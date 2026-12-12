@@ -2134,7 +2134,14 @@ takes it. A change that fails to save is the window's notice, in the red box wit
 warning a main view shows it in, at the foot of the pane ([Notices](#notices)), in the core's
 words, which name the file that couldn't be written; the field goes back to what was saved last.
 The close button, ⌘W and Escape close the window. The repository's settings are a sheet of its
-window, from Repository › Repository Settings….
+window, from Repository › Repository Settings…. Where origin is reached over SSH, its field SSH
+Key stands under the remote's URL: a pop-up button as wide as the fields, "SSH Agent and Config"
+first, then each key of `~/.ssh` beside its `.pub` by the comment of its public key with its file
+as the item's subtitle, as the signing keys' pop-up marks theirs; under it, in secondary text, the
+Host, what it Connects with and the Key files ssh offers, a path to a line, each label at the
+trailing side of a column before its value, which can be selected
+([A detail of labelled fields](#a-detail-of-labelled-fields)). A pick is saved with Save, as the
+sheet's other fields are; over HTTPS, or with no remote, the field is not there (docs/decisions.md).
 
 ## About
 

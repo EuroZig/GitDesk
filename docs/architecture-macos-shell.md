@@ -657,7 +657,10 @@ Why: [ADR 0045](adr/index.md#0045).
   over the fields, an explanation it draws under them, and for the
   repository settings whether their name and email can be edited, which they can't while git's
   global config is picked:
-  [ADR 0143](adr/index.md#0143)), one that
+  [ADR 0143](adr/index.md#0143), and, where origin is reached over SSH, `connection`, the host,
+  the key it connects with and the files ssh offers, which the sheet draws under the pop-up of
+  `sshKeys`, the choices of the field `sshKey`, by their labels `GD_TEXT_ssh_*`; the field is
+  hidden while `connection` is null: [decisions](decisions.md)), one that
   picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
   the one picked, which the sheet shows in secondary text; the error of the branch picked, as
   `gd_<Form>_error` reads it, is in red under the list, as a form's field has its error under it),

@@ -198,6 +198,10 @@
 #                        light and dark, git's global config written; a commit signed, its signature
 #                        good in the history's details, light and dark; the repository settings
 #                        turning signing off in a local config
+#   ssh-key              the repository settings with no key over HTTPS, and over SSH the host and
+#                        the key it connects with, light and dark, and the keys of ~/.ssh in its
+#                        pop-up; a key picked and saved, read back from core.sshCommand, and SSH
+#                        Agent and Config picked, which unsets it
 #   tags                one of a commit's two tags deleted from its menu, the cherry-pick dialog's
 #                        new branch, and amend mode entered after the warning of a force push,
 #                        its box ticked, and left
@@ -421,7 +425,7 @@ issue-commits reflog files blame files-at-commit branches branch-folders pinned 
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-workflow issue-columns
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
-tags exports reorder squash edit-message fixup completion
+ssh-key tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
@@ -5142,6 +5146,62 @@ session
 test "$(git config --local commit.gpgSign)" = false
 test "$(git config --local --get user.signingKey)" = "$tmp/home/.ssh/id_ed25519.pub"
 test "$(git config --local --get gpg.ssh.allowedSignersFile)" = "$tmp/home/.ssh/allowed_signers"
+}
+
+# ---- the key a repository connects with over SSH (docs/decisions.md) ----
+part_ssh_key() {
+begin ssh-key
+numbers_repo
+# Two keys of SSH in the part's home, each beside its .pub, and no agent of the person's: the
+# settings read what ssh resolves for the host, which nothing connects to.
+unset SSH_AUTH_SOCK
+mkdir -p "$tmp/home/.ssh"
+ssh-keygen -q -t ed25519 -N "" -C ada@example.com -f "$tmp/home/.ssh/id_ed25519"
+ssh-keygen -q -t ed25519 -N "" -C work@example.com -f "$tmp/home/.ssh/work"
+git remote add origin https://github.com/example/numbers.git
+open_repo
+# Over HTTPS the settings show no key; over SSH they show the host and the key ssh connects with,
+# and pick a key, which Save writes as the repository's own core.sshCommand, and SSH Agent and
+# Config unsets.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+menubar menubar.repository.settings.open
+expect dialog.title Repository Settings
+expect field:remoteUrl https://github.com/example/numbers.git
+gone field:sshKey
+click dialog.cancel
+gone dialog.title
+run git -C $tmp/repo remote set-url origin git@github.com:example/numbers.git
+menubar menubar.repository.settings.open
+expect dialog.title Repository Settings
+expect field:sshKey.host github.com
+expect field:sshKey.host.label Host
+expect field:sshKey.connectsWith.label Connects with
+is field:sshKey SSH Agent and Config
+options field:sshKey 3
+option field:sshKey ada@example.com
+option field:sshKey work@example.com
+$(light_and_dark $out/30f-ssh-key-settings $out/30g-ssh-key-settings-dark)
+popupmenu field:sshKey
+snapshot $out/30h-ssh-key-menu
+closemenu
+choose field:sshKey work@example.com
+click dialog.submit
+gone dialog.title
+holds test "\$(git config --local core.sshCommand)" = "ssh -i '$tmp/home/.ssh/work' -o IdentitiesOnly=yes"
+menubar menubar.repository.settings.open
+expect dialog.title Repository Settings
+is field:sshKey work@example.com
+expect field:sshKey.connectsWith ~/.ssh/work
+snapshot $out/30i-ssh-key-picked
+choose field:sshKey SSH Agent and Config
+click dialog.submit
+gone dialog.title
+holds test -z "\$(git config --local core.sshCommand)"
+quit
+SCRIPT
+session
+test -z "$(git config --local core.sshCommand)"
 }
 
 # ---- a commit with two tags ----

@@ -322,6 +322,12 @@ pub const rebase_current_branch_ellipsis = "Rebase Current Branch\u{2026}";
 pub const remove_ellipsis = "Remove\u{2026}";
 pub const new_worktree_ellipsis = "New Worktree\u{2026}";
 pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
+// The labels of how the repository settings say a repository connects to the host of origin over
+// SSH, beside the values of `FormDialogModel.connection`: its host, the key it connects with, and the
+// files of the keys ssh offers (docs/decisions.md).
+pub const ssh_host = "Host";
+pub const ssh_connects_with = "Connects with";
+pub const ssh_key_files = "Key files";
 // Repository › Add Remote… and the button of the sidebar's group of the remotes (`remote.add.open`);
 // the menu of a remote's row: Fetch {remote}, of its view model, Rename… (`rename_ellipsis`), Edit
 // URL… and Remove…

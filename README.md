@@ -570,7 +570,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   those found, and the file of the allowed signers SSH signatures are checked with, for all
   repositories or in a repository's settings for one, and a commit's
   signature in the history's details, as git checks it ([decisions](docs/decisions.md)), a
-  confirmation's box that turns its prompt off, the settings of a repository, a file
+  confirmation's box that turns its prompt off, the settings of a repository, with the host and
+  the key it connects with over SSH and a pop-up of the keys of `~/.ssh` to pick it
+  ([decisions](docs/decisions.md)), a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, of which a destructive one has no default button, forms, the pick of a branch,
   conflicts, errors titled by what failed, each with the window's notice where it holds one of

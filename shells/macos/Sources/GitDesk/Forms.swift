@@ -462,6 +462,81 @@ enum FormFields {
                 popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
             })
         }
+
+        /// The key a repository connects over SSH with, of the choices the model lists, `items`: a
+        /// popup of their names, each with its mark under it, the one the model says is chosen
+        /// selected, as wide as the row; picking one sends its choice as an edit. Under it, in
+        /// secondary text, how the repository connects, `connection`: its host, the key it connects
+        /// with and the files of the keys ssh offers, each label at the trailing side of a column
+        /// before its value, which can be selected (docs/ux/macos-conventions.md, "A detail of
+        /// labelled fields").
+        func sshKey(_ name: String, _ field: Field, items: @escaping (Shown) -> [gd_SshKeyItem],
+                    connection: @escaping (Shown) -> gd_ConnectionModel?,
+                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_SshKeyChoice>?) -> UInt64)
+            -> Row {
+            let (id, core) = (self.id, self.core)
+            let popup = PopupButton(titles: [], identifier: "field:\(name)")
+            popup.controlSize = .large
+            // What each item stands for, its tag and its key's file, and what it shows.
+            var choices: [(tag: gd_SshKeyChoice_tag, key: String?)] = []
+            var drawn: [[String?]] = []
+            popup.picked = { index in
+                guard index >= 0, index < choices.count else { return }
+                let picked = choices[index]
+                CText.lend { text in
+                    let choice = gd_SshKeyChoice(tag: picked.tag, key: picked.key.map { text($0) })
+                    withUnsafePointer(to: choice) { core.edit(id, Optional($0), edit) }
+                }
+            }
+            let detail = { (part: String, words: String) -> (label: NSTextField, value: NSTextField) in
+                let label = NSTextField(labelWithString: words)
+                label.textColor = .secondaryLabelColor
+                label.setAccessibilityIdentifier("field:\(name).\(part).label")
+                let value = GitDesk.label()
+                value.textColor = .secondaryLabelColor
+                value.isSelectable = true
+                // A path wraps within the sheet, beside the column of the labels.
+                value.preferredMaxLayoutWidth = DialogFrame.width - 160
+                value.setAccessibilityIdentifier("field:\(name).\(part)")
+                value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                return (label, value)
+            }
+            let host = detail("host", GD_TEXT_ssh_host)
+            let key = detail("connectsWith", GD_TEXT_ssh_connects_with)
+            let files = detail("files", GD_TEXT_ssh_key_files)
+            let grid = NSGridView(views: [host, key, files].map { [$0.label, $0.value] })
+            grid.rowSpacing = 4
+            grid.columnSpacing = 8
+            grid.column(at: 0).xPlacement = .trailing
+            grid.column(at: 1).xPlacement = .leading
+            grid.rowAlignment = .firstBaseline
+            let control = column([popup, grid], spacing: 10)
+            return fills(popup, row(name, field, control: control, named: popup, show: { shown, current in
+                let listed = items(shown)
+                let described: [[String?]] = listed.map {
+                    [$0.choice.key.map { GitDesk.text($0) }, GitDesk.text($0.name), optional($0.has_mark, $0.mark)]
+                }
+                if described != drawn {
+                    drawn = described
+                    choices = listed.map { ($0.choice.tag, $0.choice.key.map { GitDesk.text($0) }) }
+                    popup.removeAllItems()
+                    for item in listed {
+                        let menuItem = NSMenuItem(title: GitDesk.text(item.name), action: nil, keyEquivalent: "")
+                        menuItem.subtitle = optional(item.has_mark, item.mark)
+                        popup.menu?.addItem(menuItem)
+                    }
+                }
+                if let shownConnection = connection(shown) {
+                    host.value.stringValue = GitDesk.text(shownConnection.host)
+                    key.value.stringValue = GitDesk.text(shownConnection.key)
+                    let offered = list(shownConnection.files, shownConnection.files_len).map { GitDesk.text($0) }
+                    files.value.stringValue = offered.joined(separator: "\n")
+                    grid.row(at: 2).isHidden = offered.isEmpty
+                }
+                guard current else { return }
+                popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
+            }))
+        }
     }
 
     /// Rows that belong together, closer to each other than to the rest of the form, each as wide
@@ -545,9 +620,21 @@ enum FormFields {
                 else { return [] }
                 return Array(list(model.signingKeys, model.signingKeys_len))
             }
+            // The key it connects with, while origin is reached over SSH (docs/decisions.md).
+            let connection: (Shown) -> gd_ConnectionModel? = { shown in
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return nil }
+                return optional(model.has_connection, model.connection)
+            }
+            let sshKeys: (Shown) -> [gd_SshKeyItem] = { shown in
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee, model.has_sshKeys != 0
+                else { return [] }
+                return Array(list(model.sshKeys, model.sshKeys_len))
+            }
             return [
                 f.text("remoteUrl", GD_RepositorySettingsDialog_remoteUrl, has: \.has_remoteUrl,
                        value: \.remoteUrl, edit: gd_edit_RepositorySettingsDialog_remoteUrl),
+                f.sshKey("sshKey", GD_RepositorySettingsDialog_sshKey, items: sshKeys, connection: connection,
+                         edit: gd_edit_RepositorySettingsDialog_sshKey).shown { connection($0) != nil },
                 f.lines("ignored", GD_RepositorySettingsDialog_ignored, has: \.has_ignored, value: \.ignored,
                         edit: gd_edit_RepositorySettingsDialog_ignored),
                 f.choice("gitConfig", GD_RepositorySettingsDialog_gitConfig, title: gd_GitConfigScope_text,

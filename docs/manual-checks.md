@@ -308,6 +308,12 @@ Not run by anyone:
   expects. An agent socket, `GIT_SSH_COMMAND` or `GIT_SSH` a shell's profile sets doesn't reach
   an app started from the Finder: such an agent is named in `~/.ssh/config` with
   `IdentityAgent`, and such a command in git's config as `core.sshCommand`, which both read
+- [ ] The key a repository connects with, against a real host with the person's own keys and
+  agent: the repository settings' Host and Connects with naming what `ssh -G <host>` resolves, a
+  key picked in SSH Key and saved, then a fetch that connects with it alone
+  (`GIT_SSH_COMMAND` unset, `ssh -v` through a `core.sshCommand` of the same key offering no
+  other), and SSH Agent and Config picked, after which the agent's key connects again; the smoke
+  test reads what is written, and connects to no host (docs/decisions.md)
 - [ ] A stash GitHub Desktop made on a branch, shown, restored and overwritten in GitDesk, and
   one GitDesk made shown in GitHub Desktop, on the same repository
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md))

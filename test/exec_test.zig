@@ -6204,6 +6204,57 @@ test "git keeps the branch a stash names in its message, by place, and a commit 
     try expectEqualStrings("renamed\n", try s.read("work/a.txt"));
 }
 
+test "the stack of stashes is read whole: a marked stash, one with a message, a plain one, a detached one" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const stash_entries = sandbox.exec.stash_entries;
+
+    try s.write("work/a.txt", "marked\n");
+    _ = try s.git("work", &marked_stash_push);
+    try s.write("work/a.txt", "with a message\n");
+    _ = try s.git("work", &.{ "stash", "push", "--quiet", "-m", "Draft the menu for the summer party" });
+    try s.write("work/a.txt", "plain\n");
+    _ = try s.git("work", &.{ "stash", "push", "--quiet" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
+    try s.write("work/a.txt", "detached\n");
+    _ = try s.git("work", &.{ "stash", "push", "--quiet" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "--short", "HEAD" }), "\n");
+    const plain = try s.arena().print("{s} Add a", .{head});
+
+    const text = try s.git("work", &stash_entries.list_args);
+    const listed = try stash_entries.parseEntries(s.arena(), text, "main");
+    try expectEqual(4, listed.len);
+    // Newest first, by place; the detached one names no branch.
+    try expectEqualStrings("refs/stash@{0}", listed[0].place);
+    try expectEqualStrings(plain, listed[0].message.?);
+    try expectEqual(null, listed[0].branch);
+    try expectEqualStrings("refs/stash@{1}", listed[1].place);
+    try expectEqualStrings(plain, listed[1].message.?);
+    try expectEqualStrings("main", listed[1].branch.?);
+    try expectEqualStrings("Draft the menu for the summer party", listed[2].message.?);
+    try expectEqualStrings("main", listed[2].branch.?);
+    // The marked one has no message, and is the branch's stash alone.
+    try expectEqualStrings("refs/stash@{3}", listed[3].place);
+    try expectEqual(null, listed[3].message);
+    try expectEqualStrings("main", listed[3].branch.?);
+    for (listed, 0..) |entry, at| try expectEqual(at == 3, entry.ofBranch);
+    // Each by its commit and the date it was made, as git has them.
+    const shas = try s.git("work", &.{ "log", "-g", "--format=%H %ct", "refs/stash", "--" });
+    var lines = std.mem.splitScalar(u8, shas, '\n');
+    for (listed) |entry| {
+        const line = try s.arena().print("{s} {d}", .{ entry.sha, entry.date });
+        try expectEqualStrings(line, lines.next().?);
+        try expect(entry.date > 0);
+    }
+    try expectEqualStrings("refs/stash@{2}", stash_entries.bySha(listed, listed[2].sha).?.place);
+    try expectEqualStrings("refs/stash@{3}", stash_entries.ofBranch(listed, "main").?.place);
+    // Off a branch none is marked.
+    for (try stash_entries.parseEntries(s.arena(), text, null)) |entry| try expect(!entry.ofBranch);
+}
+
 test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, and drops it by place" {
     const s = try Sandbox.create();
     defer s.destroy();

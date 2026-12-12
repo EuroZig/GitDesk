@@ -51,7 +51,8 @@ const branches = @import("branches.zig");
 const stack = @import("stack.zig");
 const git_flow = @import("git_flow.zig");
 const stash = @import("stash.zig");
-const stash_entries = @import("stash_entries.zig");
+// The reading of git's stack of stashes, which `test/exec_test.zig` holds to what git writes.
+pub const stash_entries = @import("stash_entries.zig");
 const tags = @import("tags.zig");
 const exports = @import("exports.zig");
 const patch_files = @import("patch_files.zig");

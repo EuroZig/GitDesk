@@ -29,6 +29,7 @@ const models = @import("types/models.zig");
 
 pub const CommitInfo = status.CommitInfo;
 pub const Author = status.Author;
+pub const StashEntry = status.StashEntry;
 pub const ChangeKind = status.ChangeKind;
 pub const StatusKind = status.StatusKind;
 pub const Change = status.Change;

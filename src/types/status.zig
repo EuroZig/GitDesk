@@ -94,6 +94,28 @@ pub const Author = struct {
     offset: i16 = 0,
 };
 
+/// An entry of git's stack of stashes, which is of the repository: every worktree has the same
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+pub const StashEntry = struct {
+    /// Its commit, which doesn't move as entries above it come and go.
+    sha: []const u8,
+    /// Where it lies on the stack, `refs/stash@{<n>}`: what `git stash pop` and `drop` take.
+    place: []const u8,
+    /// What git's reflog message says after its `On <branch>: ` or `WIP on <branch>: `: the
+    /// message it was made with, or the summary of the commit it was made on with its short sha.
+    /// Null for one that GitDesk or GitHub Desktop made, which their marker names as its branch's
+    /// stash (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+    message: ?[]const u8,
+    /// The branch it was made on: the one the marker names, else git's message; null for one
+    /// made on a detached HEAD, and for one whose message names no branch.
+    branch: ?[]const u8,
+    /// When it was made: seconds since 1970-01-01 00:00 UTC.
+    date: i64,
+    /// It is the stash of the branch checked out: the newest one made by GitDesk or GitHub
+    /// Desktop for it. None is while HEAD is detached.
+    ofBranch: bool = false,
+};
+
 /// The kind of a change a person sees: of a row of the changes view, and of a file of a commit or
 /// of the stash
 /// (docs/adr/index.md#0186). Only a row of the changes view is conflicted or resolved, as

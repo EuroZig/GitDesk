@@ -855,10 +855,14 @@ Why: [ADR 0042](adr/index.md#0042).
   `Git.StashPush` runs `git stash push --include-untracked -m '!!GitHub_Desktop<branch>'`, and
   an entry of git's stack is a branch's where its message ends with that marker; one without it,
   made in a terminal, is no branch's, and GitDesk neither shows, restores nor drops it. The
-  branch's stash is its newest entry, listed with `git log -g refs/stash` by its place, its commit
-  and its message (`src/exec/stash_entries.zig`). Stashing takes every change, untracked files too, and
-  leaves ignored ones; a detached HEAD stashes nothing, and the push fails before git is asked.
-  Once the new stash is made, the branch's older one is dropped: a branch has one. Restoring and
+  branch's stash is its newest marked entry. `git log -g refs/stash` lists every entry, newest
+  first, by its place, its commit, its date and its message, which is read into the branch it
+  names, the marker's or the one git's `On <branch>: ` or `WIP on <branch>: ` names, none for
+  `(no branch)`, and the message after it, none for a marked one (`src/exec/stash_entries.zig`,
+  [ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)). Stashing takes every
+  change, untracked files too, and leaves ignored ones; a detached HEAD stashes nothing, and
+  the push fails before git is asked. Once the new stash is made, the branch's older one is
+  dropped: a branch has one. Restoring and
   dropping find the branch's entry and pop or drop it by its place, `refs/stash@{<n>}`; without
   one they fail and run nothing
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)).

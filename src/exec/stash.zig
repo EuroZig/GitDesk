@@ -13,15 +13,16 @@ const git = @import("git.zig");
 const stash_entries = @import("stash_entries.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
-const Entry = stash_entries.Entry;
+const Entry = t.StashEntry;
 const messageOf = stash_entries.messageOf;
 const ofBranch = stash_entries.ofBranch;
 const bySha = stash_entries.bySha;
 
-/// The entries of git's stack that name a branch, newest first; none without a stash.
+/// Every entry of git's stack, newest first, none marked as the current branch's; none without a
+/// stash.
 pub fn entries(r: *git.Run) ![]const Entry {
     if (try newest(r) == null) return &.{};
-    return stash_entries.parseEntries(r.arena, try r.out(&stash_entries.list_args));
+    return stash_entries.parseEntries(r.arena, try r.out(&stash_entries.list_args), null);
 }
 
 /// The branch HEAD is on, the one without a commit too; null while HEAD is detached.

@@ -110,13 +110,15 @@ pub fn parseSubmodules(a: Allocator, text: []const u8) Allocator.Error![]const t
     return out.items;
 }
 
-/// The files of the stash of `branch`, the newest entry that names it
+/// The files of the stash of `branch`, the newest entry with the marker of its name
 /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), as
 /// `stash_files_args` lists them; null where the branch has none.
 fn branchStashFiles(r: *Run, branch: []const u8) git.Error!?[]const u8 {
     const a = r.arena;
-    const listed = try stash_entries.parseEntries(a, try r.out(&stash_entries.list_args));
-    const entry = stash_entries.ofBranch(listed, branch) orelse return null;
+    const listed = try stash_entries.parseEntries(a, try r.out(&stash_entries.list_args), branch);
+    const entry = for (listed) |each| {
+        if (each.ofBranch) break each;
+    } else return null;
     const sha = entry.sha;
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &stash_files_args);

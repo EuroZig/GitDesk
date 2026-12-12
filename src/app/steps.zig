@@ -28,7 +28,8 @@
 //!   (`branchAgain`, ADR 0215), the search of the history listed from its newest commit
 //!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), HEAD's tree, of the
 //!   area Files with its file selected and the window's files of HEAD, where HEAD moved from the
-//!   commit it read (`treeAgain` of files.zig) and, last,
+//!   commit it read (`treeAgain` of files.zig), the authors where the window read them with the
+//!   commits of the one selected by week (`authorsAgain`) and, last,
 //!   the issues (`issuesAgain`,
 //!   docs/adr/0286-issues-are-an-area-of-the-window.md). A call that only reads the repository
 //!   runs beside one that changes it, and what it read may be a state between two commands of
@@ -297,6 +298,8 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // The file is selected before its content arrives.
         .@"Op.ShowFile" => app.selectTreeFile(call.request.path),
         .@"Op.ShowFiles" => app.filesShowStarts(call.request),
+        // The author is selected before their commits arrive.
+        .@"Op.SelectAuthor" => app.selectAuthor(call.action.@"author.select".authorId),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;
@@ -895,9 +898,9 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 /// The reads after the status that ends a call's commands, in their order: the diff that is
 /// shown, the comparison asked for, the first page of the branch the history shows, the search of
 /// the history listed, the reflog, the tree of the area Files with the content and the blame of its
-/// file selected, and last the issues. Each is read where the call can have changed it and the
-/// window shows it.
-const ReadAgain = enum { diff, comparison, branch, search, reflog, tree, content, blame, issues };
+/// file selected, the authors with the commits of the one selected by week, and last the issues.
+/// Each is read where the call can have changed it and the window shows it.
+const ReadAgain = enum { diff, comparison, branch, search, reflog, tree, content, blame, authors, weeks, issues };
 
 /// The read that follows `after`, the status that ends a call's commands or a read after it: the
 /// first of the reads after the one that ended that is wanted; the end of the call once none is,
@@ -928,6 +931,8 @@ fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.
         .@"Git.Files" => .tree,
         .@"Git.FileContent" => .content,
         .@"Git.Blame" => .blame,
+        .@"Git.Authors" => .authors,
+        .@"Git.AuthorWeeks" => .weeks,
         .@"Git.Issues" => .issues,
         else => null,
     };
@@ -963,8 +968,32 @@ fn readAgain(
             if (ended != .content) return null;
             return .{ .@"Git.Blame" = Window.treeFileAgain(call.keep, app) orelse return null };
         },
+        .authors => authorsAgain(op, app),
+        // The commits of the author selected by week, right after the authors were read again.
+        .weeks => {
+            if (comptime !readsAuthorsAgain(op)) return null;
+            if (ended != .authors) return null;
+            return .{ .@"Git.AuthorWeeks" = Window.authorWeeksAgain(call.keep, app) orelse return null };
+        },
         .issues => issuesAgain(op, call),
     };
+}
+
+/// The authors read again after the status of a call that can have moved HEAD, or of a refresh,
+/// whether its command failed or not, where the window read them and HEAD moved since, as the
+/// history of HEAD is read again: the operations that list `Git.Authors` among their effects, as
+/// `head_moves.effects` of the machine lists it. Null for another operation, while the window has
+/// read none, and while HEAD is where it was.
+fn authorsAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
+    if (comptime !readsAuthorsAgain(op)) return null;
+    if (!app.authorsMoved()) return null;
+    return .@"Git.Authors";
+}
+
+/// Whether a call of `op` reads the authors, and the commits of the one selected by week, again
+/// after its status. Showing the area reads its own, and so does an author selected.
+fn readsAuthorsAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.ShowAuthors" and op != .@"Op.SelectAuthor" and @hasField(M.Next(op), "Git.Authors");
 }
 
 /// Whether a call of `op` reads the tree of the area Files, and its file selected, again after its
@@ -1234,6 +1263,7 @@ fn stepFailed(
             (effect == .@"Git.Reflog" and readsReflogAgain(op)) or
             ((effect == .@"Git.Files" or effect == .@"Git.FileContent" or effect == .@"Git.Blame") and
                 readsTreeAgain(op)) or
+            ((effect == .@"Git.Authors" or effect == .@"Git.AuthorWeeks") and readsAuthorsAgain(op)) or
             (effect == .@"Git.Issues" and readsIssuesAgain(op));
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
@@ -1388,12 +1418,12 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 }
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
-/// diff shown, the comparison, the history, the reflog, the files of the area Files, the issues and
-/// the commits related to one.
+/// diff shown, the comparison, the history, the reflog, the files of the area Files, the authors,
+/// the issues and the commits related to one.
 fn readsOnly(comptime name: []const u8) bool {
     const reads = [_][]const u8{
-        "Git.Status",      "Git.Diff",  "Git.Log",    "Git.Compare",      "Git.Reflog", "Git.Files",
-        "Git.FileContent", "Git.Blame", "Git.Issues", "Git.IssueCommits",
+        "Git.Status",      "Git.Diff",  "Git.Log",     "Git.Compare",     "Git.Reflog", "Git.Files",
+        "Git.FileContent", "Git.Blame", "Git.Authors", "Git.AuthorWeeks", "Git.Issues", "Git.IssueCommits",
     };
     for (reads) |read| {
         if (std.mem.eql(u8, name, read)) return true;

@@ -1,5 +1,5 @@
-//! The main views of a repository open: its changes, its history, its stash, its reflog, its files
-//! and its issues.
+//! The main views of a repository open: its changes, its history, its stash, its reflog, its files,
+//! its authors and its issues.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -545,6 +545,22 @@ pub const views: []const uim.def.View = &.{
                 .given = file,
             },
             .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
+        },
+    },
+    // The Authors of the sidebar: the people who wrote the commits of every branch or worked on an
+    // issue, each an e-mail address, the most commits first and narrowed by a search, and the page
+    // of the one selected with how many issues they worked on and their commits by week
+    // (docs/decisions.md). The rows are a long list, which the shell reads in ranges.
+    .{
+        .name = .AuthorsView,
+        .kind = .main,
+        .global = true,
+        .requires = of_repository,
+        .view_model = t.AuthorsModel,
+        .lists = &.{.{ .name = .authors, .type = t.AuthorRow }},
+        .actions = &.{
+            .{ .name = .@"author.select", .do = .to(.@"Op.SelectAuthor"), .payload = t.AuthorPick },
+            .{ .name = .@"authors.search", .do = .to(.@"Op.FilterAuthors"), .payload = t.AuthorSearch },
         },
     },
     // The Issues of the sidebar, or a milestone of it: the issues the filter shows, nested under

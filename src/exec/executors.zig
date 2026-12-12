@@ -108,6 +108,8 @@ pub const routed = [_]M.Effect{
     .@"Git.Files",
     .@"Git.FileContent",
     .@"Git.Blame",
+    .@"Git.Authors",
+    .@"Git.AuthorWeeks",
     // The link to the command line tool the shell ships.
     .@"CommandLineTool.Install",
     // Changes of a working tree, and making one.
@@ -403,6 +405,8 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Files",
         .@"Git.FileContent",
         .@"Git.Blame",
+        .@"Git.Authors",
+        .@"Git.AuthorWeeks",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.IssueCommits",
@@ -463,6 +467,14 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Files" => files.tree(work, request),
         .@"Git.FileContent" => files.content(work, request),
         .@"Git.Blame" => files.blame(work, request),
+        .@"Git.Authors" => {
+            try work.inSubject();
+            return authors.read(&work.run);
+        },
+        .@"Git.AuthorWeeks" => {
+            try work.inSubject();
+            return authors.weeks(&work.run, request);
+        },
         .@"File.Write" => changes.writeFile(work, request),
         .@"File.AppendLine" => changes.appendLine(work, request),
         .@"Git.LfsTrack" => lfs.track(work, request),

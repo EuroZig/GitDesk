@@ -1882,14 +1882,14 @@ fn expectAreas(sidebar: t.Sidebar, areas: []const t.Area, selected: t.Area) !voi
 test "the sidebar lists the areas of the repository open, the one shown selected" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const all: []const t.Area = &.{ .changes, .history, .issues, .reflog, .files };
+    const all: []const t.Area = &.{ .changes, .history, .issues, .reflog, .files, .authors };
     try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, all, .changes);
     j.send(.@"area.select", .{ .area = .history });
     try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, all, .history);
 
     // Stashed Changes is listed while the repository holds a stash, under Issues.
     j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
-    const stashed: []const t.Area = &.{ .changes, .history, .issues, .stash, .reflog, .files };
+    const stashed: []const t.Area = &.{ .changes, .history, .issues, .stash, .reflog, .files, .authors };
     try expectAreas((try j.modelOf(.HistoryView)).chrome.sidebar, stashed, .history);
     j.send(.@"area.select", .{ .area = .stash });
     try expectAreas((try j.modelOf(.StashView)).chrome.sidebar, stashed, .stash);
@@ -2051,7 +2051,7 @@ test "Stashed Changes is there with stashes made outside alone, and none is the 
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .stashes = &.{drafted} }) });
     try expect(j.state().repo.hasStash and !j.state().repo.branchHasStash);
-    const stashed: []const t.Area = &.{ .changes, .history, .issues, .stash, .reflog, .files };
+    const stashed: []const t.Area = &.{ .changes, .history, .issues, .stash, .reflog, .files, .authors };
     try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, stashed, .changes);
     try expectEqualStrings("1", (try j.modelOf(.ChangesView)).chrome.sidebar.areas[3].badge.?);
     j.send(.@"area.select", .{ .area = .stash });

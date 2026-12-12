@@ -21,7 +21,9 @@ Why: [ADR 0042](adr/index.md#0042).
       `Git.Reflog`, the newest entries of HEAD's reflog, and those of the area Files
       (`src/exec/files.zig`): `Git.Files`, a commit's tree (`git ls-tree -r`), `Git.FileContent`,
       a file of it coloured by its language (`git cat-file`, the tokeniser), and `Git.Blame`, the
-      commit that last changed each of its lines (`git blame --porcelain`)
+      commit that last changed each of its lines (`git blame --porcelain`), and those of the area
+      Authors (`src/exec/authors.zig`): `Git.Authors`, the authors of every branch, and
+      `Git.AuthorWeeks`, one author's commits by week and the fixes of issues that are theirs
     - making a repository: `Git.Init`, `Git.Clone`
     - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
       `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`,
@@ -395,8 +397,12 @@ Why: [ADR 0042](adr/index.md#0042).
   first. One author's commits are counted by week from `git log --use-mailmap
   --author=<<email>> --format=%ad --date=raw`, which matches the address the mailmap gives, as
   the list joins them, and prints a line of each of their commits alone: a commit is of the
-  week, from Monday, of the day its author wrote it on in their time zone. No effect routes the
-  two reads: the tests against real git run them (`test/exec_test.zig`).
+  week, from Monday, of the day its author wrote it on in their time zone. `Git.Authors` runs the
+  first, and `Git.AuthorWeeks` the second, beside which it reads which of the commits the
+  request names by a sha's prefix, the fixes the issues' Fixed-By names, are the author's:
+  `git log --no-walk=unsorted --ignore-missing --use-mailmap --format=%H%x09%aE <shas>`, a text
+  that is no sha or names no commit left out, a text kept where its commit's address as the
+  mailmap gives it is the author's, whatever the case of its letters.
 - **git's config** is the person's, but for the keys that change what a command the executors
   read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
   `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over

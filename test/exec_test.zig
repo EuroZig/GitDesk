@@ -1150,21 +1150,42 @@ test "one of the authors' commits counted by the week of their day, the oldest f
     try authorsRepo(s);
     var run = try s.runIn("work");
     // 19674 is Monday, 2023-11-13; 19681 and 19688 the Mondays after it.
-    const ann = try exec.authors.weeks(&run, "ANN@new.example");
+    const ann = try exec.authors.weeks(&run, .{ .email = "ANN@new.example" });
     try expectEqual(2, ann.weeks.len);
     try expectEqual(t.WeekCount{ .monday = 19674, .commits = 2 }, ann.weeks[0]);
     try expectEqual(t.WeekCount{ .monday = 19688, .commits = 1 }, ann.weeks[1]);
-    const bob = try exec.authors.weeks(&run, "BOB@X.EXAMPLE");
+    try expectEqual(0, ann.fixedBy.len);
+    const bob = try exec.authors.weeks(&run, .{ .email = "BOB@X.EXAMPLE" });
     try expectEqual(2, bob.weeks.len);
     try expectEqual(t.WeekCount{ .monday = 19681, .commits = 1 }, bob.weeks[0]);
     try expectEqual(t.WeekCount{ .monday = 19688, .commits = 2 }, bob.weeks[1]);
 
     // The address the mailmap replaces, a part of one, and one of the issues alone have none.
     for ([_][]const u8{ "ann@old.example", "x.example", "zed@x.example" }) |email|
-        try expectEqual(0, (try exec.authors.weeks(&run, email)).weeks.len);
+        try expectEqual(0, (try exec.authors.weeks(&run, .{ .email = email })).weeks.len);
     _ = try s.init("empty");
     var empty = try s.runIn("empty");
-    try expectEqual(0, (try exec.authors.weeks(&empty, "ann@new.example")).weeks.len);
+    try expectEqual(0, (try exec.authors.weeks(&empty, .{ .email = "ann@new.example" })).weeks.len);
+}
+
+test "the authors' fixes of issues are the commits the Fixed-By names whose author has their address" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try authorsRepo(s);
+    var run = try s.runIn("work");
+    const tip = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const old = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }), "\n");
+    // Bob's tip in full and in part; Ann's first commit under the address the mailmap replaces; a
+    // sha of no commit, a ref and an option, which name none.
+    const named = [_][]const u8{ tip, tip[0..7], old[0..10], "deadbeefdeadbeef", "main", "--all" };
+    const bob = try exec.authors.weeks(&run, .{ .email = "bob@X.example", .fixedBy = &named });
+    try expectEqual(2, bob.fixedBy.len);
+    try expectEqualStrings(tip, bob.fixedBy[0]);
+    try expectEqualStrings(tip[0..7], bob.fixedBy[1]);
+    const ann = try exec.authors.weeks(&run, .{ .email = "ann@new.example", .fixedBy = &named });
+    try expectEqual(1, ann.fixedBy.len);
+    try expectEqualStrings(old[0..10], ann.fixedBy[0]);
+    try expectEqual(0, (try exec.authors.weeks(&run, .{ .email = "cy@x.example", .fixedBy = &named })).fixedBy.len);
 }
 
 test "a commit of the history has its author, with the time zone, and its description" {

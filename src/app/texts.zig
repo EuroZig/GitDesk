@@ -22,6 +22,18 @@ const app_windows = @import("texts/app_windows.zig");
 const outside = @import("texts/outside.zig");
 const files = @import("texts/files.zig");
 const completion = @import("texts/completion.zig");
+const authors = @import("texts/authors.zig");
+
+pub const authorCount = authors.authorCount;
+pub const noAuthorMatches = authors.noAuthorMatches;
+pub const authorCommits = authors.authorCommits;
+pub const issuesWorkedOn = authors.issuesWorkedOn;
+pub const day = authors.day;
+pub const monthOf = authors.monthOf;
+pub const yearOfDay = authors.yearOf;
+pub const tick = authors.tick;
+pub const weekHelp = authors.weekHelp;
+pub const chartSummary = authors.chartSummary;
 
 pub const completionHelp = completion.completionHelp;
 pub const closing_detail = completion.closing_detail;

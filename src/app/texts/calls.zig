@@ -171,6 +171,8 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.ShowCommit" => "Couldn't Show the Commit",
         .@"Op.ShowFiles" => "Couldn't Read the Files",
         .@"Op.ShowFile" => "Couldn't Read the File",
+        .@"Op.ShowAuthors", .@"Op.FilterAuthors" => "Couldn't Read the Authors",
+        .@"Op.SelectAuthor" => "Couldn't Read the Author's Commits",
         .@"Op.Merge" => "Couldn't Merge",
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
         .@"Op.OpenLink" => "Couldn't Open the Link",
@@ -502,6 +504,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.RefreshStatus" => switch (waits_for) {
             .@"Git.Issues" => "Reading the issues\u{2026}",
             .@"Git.Reflog" => "Reading the reflog\u{2026}",
+            .@"Git.Authors", .@"Git.AuthorWeeks" => "Reading the authors\u{2026}",
             else => "Reading the changes\u{2026}",
         },
         .@"Op.ShowReflog" => "Reading the reflog\u{2026}",
@@ -579,6 +582,11 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             else => "Reading the files\u{2026}",
         },
         .@"Op.ShowFile" => if (waits_for == .@"Git.Blame") "Reading the blame\u{2026}" else "Reading the file\u{2026}",
+        .@"Op.ShowAuthors" => if (waits_for == .@"Git.AuthorWeeks")
+            "Reading the author's commits\u{2026}"
+        else
+            "Reading the authors\u{2026}",
+        .@"Op.SelectAuthor" => "Reading the author's commits\u{2026}",
         .@"Op.ShowCommit" => if (waits_for == .@"Git.Log")
             "Searching the history\u{2026}"
         else
@@ -706,6 +714,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.CompareToBranch",
         .@"Op.SelectIssue",
         .@"Op.FilterIssues",
+        .@"Op.FilterAuthors",
         .@"Op.EditColumns",
         .@"Op.EditIssueText",
         => unreachable,

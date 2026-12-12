@@ -157,6 +157,7 @@ pub fn lasting(
         // any failure of its git does (`fake_git/commands.zig`).
         .@"Git.MergeTree" => false,
         .@"Git.Reflog", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => false,
+        .@"Git.Authors", .@"Git.AuthorWeeks" => false,
         else => true,
     };
     // A full disk is told from another failure by git's words alone: it stays `Git.Failed`.

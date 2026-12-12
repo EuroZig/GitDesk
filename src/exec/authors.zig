@@ -29,9 +29,74 @@ pub fn read(r: *Run) git.Error!t.Authors {
 }
 
 /// The commits of every branch whose author, as the mailmap gives them, has the address `email`,
-/// whatever the case of its letters, as `read` joins the addresses, counted by week.
-pub fn weeks(r: *Run, email: []const u8) git.Error!t.AuthorWeeks {
-    return .{ .weeks = try parseWeeks(r.arena, try r.out(try weeksArgs(r.arena, email))) };
+/// whatever the case of its letters, as `read` joins the addresses, counted by week; and those of
+/// `fixed_by` that name a commit of theirs.
+pub fn weeks(r: *Run, request: t.AuthorWeeksRequest) git.Error!t.AuthorWeeks {
+    const counted = try parseWeeks(r.arena, try r.out(try weeksArgs(r.arena, request.email)));
+    return .{ .weeks = counted, .fixedBy = try fixes(r, request.email, request.fixedBy) };
+}
+
+/// Those of `named`, each a sha or a part of one as an issue's `Fixed-By` has it, that name a
+/// commit whose author, as the mailmap gives them, has the address `email`, whatever the case of
+/// its letters. One that is no sha, or names no commit, names none of theirs.
+fn fixes(r: *Run, email: []const u8, named: []const []const u8) git.Error![]const []const u8 {
+    const shas = try shaLike(r.arena, named);
+    if (shas.len == 0) return &.{};
+    const out = try r.out(try fixesArgs(r.arena, shas));
+    return parseFixes(r.arena, out, email, shas);
+}
+
+/// Those of `named` that git can take as a sha or a part of one: four to 64 hexadecimal digits.
+/// Anything else, which git would read as a ref or an option, is left out.
+fn shaLike(a: Allocator, named: []const []const u8) Allocator.Error![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    for (named) |text| if (isShaLike(text)) try out.append(a, text);
+    return out.items;
+}
+
+fn isShaLike(text: []const u8) bool {
+    if (text.len < 4 or text.len > 64) return false;
+    for (text) |c| if (!std.ascii.isHex(c)) return false;
+    return true;
+}
+
+/// The arguments that list, for each of `shas` that names a commit, its sha and its author's
+/// address as the mailmap gives it, one a line, `<sha>\t<email>`; a part of a sha that names no
+/// commit, or more than one, is skipped.
+pub fn fixesArgs(a: Allocator, shas: []const []const u8) Allocator.Error![]const []const u8 {
+    const head = [_][]const u8{
+        "log",        "--no-walk=unsorted", "--ignore-missing",    "--use-mailmap",
+        "--no-color", "--format=%H%x09%aE", "--no-show-signature",
+    };
+    const args = try a.alloc([]const u8, head.len + shas.len + 1);
+    @memcpy(args[0..head.len], &head);
+    @memcpy(args[head.len..][0..shas.len], shas);
+    args[args.len - 1] = "--";
+    return args;
+}
+
+/// Reads the output of `fixesArgs`: those of `shas` that a line of a commit by `email`, whatever
+/// the case of its letters, starts with, in their order.
+pub fn parseFixes(
+    a: Allocator,
+    text: []const u8,
+    email: []const u8,
+    shas: []const []const u8,
+) Allocator.Error![]const []const u8 {
+    var theirs: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (it.next()) |line| {
+        const tab = std.mem.findScalar(u8, line, '\t') orelse continue;
+        if (std.ascii.eqlIgnoreCase(line[tab + 1 ..], email)) try theirs.append(a, line[0..tab]);
+    }
+    var out: std.ArrayList([]const u8) = .empty;
+    for (shas) |named| for (theirs.items) |sha| {
+        if (std.ascii.startsWithIgnoreCase(sha, named)) {
+            try out.append(a, named);
+            break;
+        }
+    };
+    return out.items;
 }
 
 /// The arguments that list the raw dates of the commits of every branch whose author, as the

@@ -650,11 +650,28 @@ pub const AuthorCount = struct {
     commits: u32,
 };
 
+/// What `Git.AuthorWeeks` reads: the commits of one author of `Authors`, by their address, and
+/// which of the commits some issues name as the one that fixed them are theirs.
+pub const AuthorWeeksRequest = struct {
+    email: []const u8,
+    /// The `Fixed-By` of issues, each as it was written: a sha or a part of one. Each that names a
+    /// commit whose author, as the mailmap gives them, has the address is in `AuthorWeeks.fixedBy`.
+    fixedBy: []const []const u8 = &.{},
+};
+
+/// What `Op.ShowAuthors` reads: the authors, then the commits of the author selected by week,
+/// where one is selected who wrote any.
+pub const AuthorsShown = struct {
+    weeks: ?AuthorWeeksRequest = null,
+};
+
 /// The commits of every branch by one author of `Authors`, by address, counted by week, the
 /// oldest week first; a week without one is none of them. A commit is of the week of the day its
 /// author wrote it on, in their own time zone.
 pub const AuthorWeeks = struct {
     weeks: []const WeekCount = &.{},
+    /// Those of the request's `fixedBy` that name a commit of theirs, each as it was written.
+    fixedBy: []const []const u8 = &.{},
 };
 
 /// The commits of a week of `AuthorWeeks`.

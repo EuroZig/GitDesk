@@ -1043,6 +1043,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Reflog" => true,
         // The objects of a commit, which no status reads.
         .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => true,
+        .@"Git.Authors", .@"Git.AuthorWeeks" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         // The keys are outside every repository.
         .@"Git.SigningKeys" => true,
@@ -1182,6 +1183,8 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Files",
         .@"Git.FileContent",
         .@"Git.Blame",
+        .@"Git.Authors",
+        .@"Git.AuthorWeeks",
         .@"Git.RepositorySettings",
         .@"Git.SigningKeys",
         .@"Git.Issues",
@@ -1421,6 +1424,7 @@ pub fn leaveWork(
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel", .@"Git.Locate" => {},
         .@"Git.Reflog", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => {},
+        .@"Git.Authors", .@"Git.AuthorWeeks" => {},
         // The link is made, or not at all.
         .@"CommandLineTool.Install" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
@@ -1711,6 +1715,72 @@ fn holdsFolder(world: *World, repo: *const Repo, path: []const u8) bool {
 fn touches(c: *const Commit, path: []const u8) bool {
     for (c.files) |file| if (eql(file.path, path)) return true;
     return false;
+}
+
+/// The commits the branches of `repo` name, and those of its remotes as the last fetch saw them:
+/// what `--branches --remotes` walks from.
+fn branchTips(world: *const World, a: Allocator, repo: *const Repo) ![]const []const u8 {
+    var tips: std.ArrayList([]const u8) = .empty;
+    for (repo.git.branches.items) |branch| try tips.append(a, branch.sha);
+    try tips.appendSlice(a, try world.trackingTips(a, repo.git));
+    return tips.items;
+}
+
+/// The authors of the commits `reached` holds, as `Git.Authors` answers them.
+fn authorsOf(a: Allocator, world: *const World, reached: repo_file.Reached) ![]const t.AuthorCount {
+    // A line of shortlog's: one name and one address as written, with its commits.
+    var lines: std.ArrayList(t.AuthorCount) = .empty;
+    for (world.made.items) |c| if (reached.has(c)) {
+        for (lines.items) |*line| {
+            if (eql(line.name, c.author.name) and eql(line.email, c.author.email)) {
+                line.commits += 1;
+                break;
+            }
+        } else try lines.append(a, .{ .name = c.author.name, .email = c.author.email, .commits = 1 });
+    };
+    // The lines of one address, whatever the case of its letters, are one author.
+    var authors: std.ArrayList(t.AuthorCount) = .empty;
+    for (lines.items, 0..) |line, i| {
+        const first = for (lines.items[0..i]) |before| {
+            if (std.ascii.eqlIgnoreCase(before.email, line.email)) break false;
+        } else true;
+        if (!first) continue;
+        var author: t.AuthorCount = .{ .name = line.name, .email = line.email, .commits = 0 };
+        var name_most: u32 = 0;
+        var email_most: u32 = 0;
+        for (lines.items) |one| if (std.ascii.eqlIgnoreCase(one.email, line.email)) {
+            author.commits += one.commits;
+            var by_name: u32 = 0;
+            var by_email: u32 = 0;
+            for (lines.items) |other| if (std.ascii.eqlIgnoreCase(other.email, line.email)) {
+                if (eql(other.name, one.name)) by_name += other.commits;
+                if (eql(other.email, one.email)) by_email += other.commits;
+            };
+            if (by_name > name_most) {
+                name_most = by_name;
+                author.name = one.name;
+            }
+            if (by_email > email_most) {
+                email_most = by_email;
+                author.email = one.email;
+            }
+        };
+        try authors.append(a, author);
+    }
+    std.mem.sort(t.AuthorCount, authors.items, {}, struct {
+        fn before(_: void, x: t.AuthorCount, y: t.AuthorCount) bool {
+            if (x.commits != y.commits) return x.commits > y.commits;
+            return std.ascii.lessThanIgnoreCase(x.email, y.email);
+        }
+    }.before);
+    return authors.items;
+}
+
+/// The Monday of the week of the time `time` in the time zone `offset` minutes east of UTC, in
+/// days since 1970-01-01, which was a Thursday.
+fn mondayOf(time: i64, offset: i16) i64 {
+    const day = @divFloor(time + @as(i64, offset) * 60, std.time.s_per_day);
+    return day - @mod(day + 3, 7);
 }
 
 /// The commit `rev` names in `repo`, as `git cat-file` reads `<rev>:<path>`.
@@ -2048,6 +2118,52 @@ fn perform(
                 .author = last.author,
             }});
             return .{ .rev = request.rev, .path = request.path, .commits = commits, .lines = lines };
+        },
+        // The authors of the commits of every branch and of those of the remotes as the last fetch
+        // saw them, each address once whatever the case of its letters, with the name and the
+        // address of the most commits, the most commits first and of as many by address, as the
+        // executor joins shortlog's lines. The fake knows no mailmap.
+        .@"Git.Authors" => {
+            const repo = try world.subjectRepo(subject);
+            const reached = try world.reach(a, try branchTips(world, a, repo));
+            return .{ .authors = try authorsOf(a, world, reached) };
+        },
+        // One author's commits of the same, by the week of their day in their time zone, the
+        // oldest first, and those of the Fixed-Bys that name a commit of theirs: four hex digits or
+        // more that one commit's sha alone starts with, as git finds one.
+        .@"Git.AuthorWeeks" => {
+            const repo = try world.subjectRepo(subject);
+            const reached = try world.reach(a, try branchTips(world, a, repo));
+            var counts: std.AutoArrayHashMapUnmanaged(i64, u32) = .empty;
+            for (world.made.items) |c| if (reached.has(c) and std.ascii.eqlIgnoreCase(c.author.email, request.email)) {
+                const entry = try counts.getOrPut(a, mondayOf(c.author.time, c.author.offset));
+                entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* + 1 else 1;
+            };
+            const weeks = try a.alloc(t.WeekCount, counts.count());
+            for (weeks, counts.keys(), counts.values()) |*week, monday, commits|
+                week.* = .{ .monday = monday, .commits = commits };
+            std.mem.sort(t.WeekCount, weeks, {}, struct {
+                fn before(_: void, x: t.WeekCount, y: t.WeekCount) bool {
+                    return x.monday < y.monday;
+                }
+            }.before);
+            var fixed: std.ArrayList([]const u8) = .empty;
+            for (request.fixedBy) |text| {
+                if (text.len < 4 or text.len > 64) continue;
+                const hex = for (text) |ch| {
+                    if (!std.ascii.isHex(ch)) break false;
+                } else true;
+                if (!hex) continue;
+                var named: ?*Commit = null;
+                var count: usize = 0;
+                for (world.made.items) |c| if (std.ascii.startsWithIgnoreCase(c.sha, text)) {
+                    count += 1;
+                    named = c;
+                };
+                if (count == 1 and std.ascii.eqlIgnoreCase(named.?.author.email, request.email))
+                    try fixed.append(a, text);
+            }
+            return .{ .weeks = weeks, .fixedBy = fixed.items };
         },
         // The commits each branch has that the other hasn't, each newest first, as one log of
         // both shows them.

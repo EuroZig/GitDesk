@@ -100,6 +100,14 @@ pub const reset_to_entry_ellipsis = "Reset to Entry\u{2026}";
 pub const files = "Files";
 pub const files_help = "Show the files of the last commit, each line beside the commit that last changed it";
 pub const no_files = "No files";
+// The area Authors: the title and the help of its row, which is the title of its list too, the
+// placeholder of its search field (`authors.search`), what its list says with no author, and what
+// its detail says while none is selected (docs/decisions.md).
+pub const authors = "Authors";
+pub const authors_help = "Show who wrote the commits and worked on the issues, and how often over time";
+pub const search_authors = "Search";
+pub const no_authors = "No authors";
+pub const no_author_selected = "No author selected";
 // What the gutter of the file shown says while the commit of each line is read.
 pub const loading_blame = "Loading the blame\u{2026}";
 // The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of

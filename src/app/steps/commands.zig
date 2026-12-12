@@ -144,6 +144,9 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ShowFile" => &.{ .{ .@"Git.FileContent" = r }, .{ .@"Git.Blame" = r } },
         // HEAD's files, which an issue's text completes and refers to.
         .@"Op.ReadHeadFiles" => &.{.{ .@"Git.Files" = .{ .rev = "HEAD" } }},
+        // The authors, and the commits of the one selected by week; those of one selected.
+        .@"Op.ShowAuthors" => &.{ .@"Git.Authors", if (r.weeks) |weeks| .{ .@"Git.AuthorWeeks" = weeks } else null },
+        .@"Op.SelectAuthor" => &.{if (r.weeks) |weeks| .{ .@"Git.AuthorWeeks" = weeks } else null},
         .@"Op.ShowCommit" => &.{
             if (r.page) |page| .{ .@"Git.Log" = page } else null,
             .{ .@"Git.Diff" = r.diff },
@@ -392,6 +395,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.CompareToBranch",
         .@"Op.SelectIssue",
         .@"Op.FilterIssues",
+        .@"Op.FilterAuthors",
         .@"Op.EditColumns",
         .@"Op.EditIssueText",
         .@"Op.ToggleDontShowAgain",

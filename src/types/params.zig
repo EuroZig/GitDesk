@@ -185,8 +185,8 @@ pub const FilterParams = struct {
 
 /// An area of the repository open, a row of the sidebar, in the order of the rows: Issues is the
 /// third, which is always there, the stash's comes and goes under it, the Reflog follows, as Tower
-/// lists it under its others, and Files is the last, its key the next of the View menu. Its title
-/// is `text`
+/// lists it under its others, then Files, and Authors is the last, each its key the next of the
+/// View menu. Its title is `text`
 /// (docs/adr/index.md#0213, docs/adr/0286-issues-are-an-area-of-the-window.md, docs/decisions.md).
 pub const Area = enum {
     changes,
@@ -195,6 +195,7 @@ pub const Area = enum {
     stash,
     reflog,
     files,
+    authors,
 
     /// The title of its row and of its item of the View menu.
     pub fn text(area: Area) []const u8 {
@@ -205,6 +206,7 @@ pub const Area = enum {
             .issues => texts.issues,
             .reflog => texts.reflog,
             .files => texts.files,
+            .authors => texts.authors,
         };
     }
 
@@ -217,8 +219,20 @@ pub const Area = enum {
             .issues => texts.issues_help,
             .reflog => texts.reflog_help,
             .files => texts.files_help,
+            .authors => texts.authors_help,
         };
     }
+};
+
+/// The text of the search field of the area Authors, which `authors.search` sets; empty for none.
+pub const AuthorSearch = struct {
+    search: []const u8,
+};
+
+/// An author of the area Authors, by its id, which a row names and `author.select` selects: its
+/// place among every author the area lists, whatever the search shows.
+pub const AuthorPick = struct {
+    authorId: u32,
 };
 
 /// The area `area.select` goes to.

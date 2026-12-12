@@ -12,8 +12,8 @@
 //! (`forms`), the params and payloads (`params`), diffs (`diff`), the requests
 //! and results of the effects (`effects`), the issues a repository keeps
 //! (`issues`), an issue's text as a document of blocks (`documents`), the area Files (`files`), the
-//! live state (`state`) and the view models (`models`). This file names each, as the machine and the
-//! app core read them.
+//! models of the area Authors (`authors`), the live state (`state`) and the view models
+//! (`models`). This file names each, as the machine and the app core read them.
 
 const status = @import("types/status.zig");
 const settings = @import("types/settings.zig");
@@ -24,6 +24,7 @@ const effects = @import("types/effects.zig");
 const issues = @import("types/issues.zig");
 const documents = @import("types/documents.zig");
 const files = @import("types/files.zig");
+const authors = @import("types/authors.zig");
 const state = @import("types/state.zig");
 const models = @import("types/models.zig");
 
@@ -165,6 +166,8 @@ pub const IssueBlockers = params.IssueBlockers;
 pub const IssueSearch = params.IssueSearch;
 pub const HistorySearch = params.HistorySearch;
 pub const AuthorChoice = params.AuthorChoice;
+pub const AuthorSearch = params.AuthorSearch;
+pub const AuthorPick = params.AuthorPick;
 pub const IssueStateChoice = params.IssueStateChoice;
 pub const IssuesLayoutChoice = params.IssuesLayoutChoice;
 pub const IssueMoveChoice = params.IssueMoveChoice;
@@ -351,6 +354,8 @@ pub const reflog_limit = effects.reflog_limit;
 pub const Authors = effects.Authors;
 pub const AuthorCount = effects.AuthorCount;
 pub const AuthorWeeks = effects.AuthorWeeks;
+pub const AuthorWeeksRequest = effects.AuthorWeeksRequest;
+pub const AuthorsShown = effects.AuthorsShown;
 pub const WeekCount = effects.WeekCount;
 pub const CreateRepositoryRequest = effects.CreateRepositoryRequest;
 pub const CloneRequest = effects.CloneRequest;
@@ -468,6 +473,13 @@ pub const BlameCell = files.BlameCell;
 pub const FilesModel = files.FilesModel;
 pub const FileArea = files.FileArea;
 pub const FileView = files.FileView;
+pub const AuthorsModel = authors.AuthorsModel;
+pub const AuthorRow = authors.AuthorRow;
+pub const AuthorPage = authors.AuthorPage;
+pub const WeekChartArea = authors.WeekChartArea;
+pub const WeekChart = authors.WeekChart;
+pub const WeekBar = authors.WeekBar;
+pub const WeekTick = authors.WeekTick;
 
 pub const ContinueWithheld = state.ContinueWithheld;
 pub const FetchWithheld = state.FetchWithheld;

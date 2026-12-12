@@ -904,6 +904,17 @@ pub const Journey = struct {
                     // So is the reflog read again after a command.
                 else if (effect == .@"Git.Reflog")
                     .{ .@"Git.Reflog" = uim.typed.clone(j.arena.allocator(), j.app.reflog.get() orelse t.Reflog{}) }
+                    // So are the authors, and the commits of the one selected by week.
+                else if (effect == .@"Git.Authors")
+                    .{ .@"Git.Authors" = uim.typed.clone(
+                        j.arena.allocator(),
+                        j.app.authors.read.get() orelse t.Authors{},
+                    ) }
+                else if (effect == .@"Git.AuthorWeeks")
+                    .{ .@"Git.AuthorWeeks" = uim.typed.clone(
+                        j.arena.allocator(),
+                        j.app.authors.weeks.get() orelse t.AuthorWeeks{},
+                    ) }
                 else {
                     std.debug.print("{t} has a result: answer it\n", .{effect});
                     return error.TestStepHasAResult;

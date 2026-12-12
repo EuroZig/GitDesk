@@ -30,14 +30,18 @@ pub fn Of(comptime M: type) type {
                 .changes => .ChangesView,
                 .history => .HistoryView,
                 .stash => .StashView,
-                // Issues reads them again, and shows every milestone's; the Reflog and Files read
-                // theirs again.
-                .issues, .reflog, .files => return false,
+                // Issues reads them again, and shows every milestone's; the Reflog, Files and
+                // Authors read theirs again.
+                .issues, .reflog, .files, .authors => return false,
             });
         }
 
         pub fn areaIsFiles(payload: Payload) bool {
             return areaOf(payload) == .files;
+        }
+
+        pub fn areaIsAuthors(payload: Payload) bool {
+            return areaOf(payload) == .authors;
         }
 
         /// The menu of a file of the area Files is of one the tree read holds.
@@ -1502,6 +1506,7 @@ pub fn Of(comptime M: type) type {
                 .StashView,
                 .ReflogView,
                 .FilesView,
+                .AuthorsView,
                 .IssuesView,
                 .TreeFileContextMenu,
                 .RemoteActionMenu,

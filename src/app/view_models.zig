@@ -119,6 +119,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.IssuesModel => Window.issuesModel(a, app, chrome(a, app, .issues, running), running),
         t.ReflogModel => reflog(a, app, running),
         t.FilesModel => Window.filesModel(a, app, chrome(a, app, .files, running), running),
+        t.AuthorsModel => Window.authorsModel(a, app, chrome(a, app, .authors, running), running),
         t.NewIssueModel => Window.newIssueModel(a, app),
         t.EditColumnsModel => Window.editColumnsModel(a, app),
         t.DiffSettingsModel => diffSettings(a, app),
@@ -270,7 +271,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
                 .changes => texts.areaBadge(a, s.changes.len),
                 .issues => texts.areaBadge(a, app.openIssues()),
                 .stash => texts.areaBadge(a, s.stashes.len),
-                .history, .reflog, .files => null,
+                .history, .reflog, .files, .authors => null,
             },
         }));
     }

@@ -34,7 +34,7 @@ fn clock(a: Allocator, there: i64) []const u8 {
 /// The year, month and day of the day `days` after 1970-01-01, in the proleptic Gregorian
 /// calendar (Howard Hinnant's `civil_from_days`). `std.time.epoch` counts unsigned seconds from
 /// 1970 in a year of 16 bits, and a date in the author's zone can fall before 1970.
-fn civil(days: i64) struct { i64, i64, i64 } {
+pub fn civil(days: i64) struct { i64, i64, i64 } {
     const z = days + 719468;
     const era = @divFloor(z, 146097);
     const of_era = z - era * 146097;

@@ -72,6 +72,7 @@ const message_links = @import("app/links.zig");
 const commit_message = @import("app/message.zig");
 const area_reflog = @import("app/reflog.zig");
 const area_files = @import("app/files.zig");
+const area_authors = @import("app/authors.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
@@ -206,6 +207,10 @@ pub const Window = struct {
     /// The tree of the area Files and the file selected of it, read of the working tree open: none
     /// until the area was shown in it.
     files: area_files.FilesArea = .{},
+    /// The authors of the working tree open joined with the people of its issues, the search of
+    /// their list and the author selected with their commits by week: none read until the area was
+    /// shown in it.
+    authors: area_authors.AuthorsArea = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -397,6 +402,7 @@ pub const Window = struct {
         app.issues_area.clear();
         app.clearReflog();
         app.files.clear();
+        app.authors.clear();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -520,6 +526,19 @@ pub const Window = struct {
     pub const selectedTreeFile = area_files.selectedTreeFile;
     pub const blameNames = area_files.blameNames;
     pub const filesModel = area_files.filesModel;
+
+    // ---- the area Authors (app/authors.zig) ----
+
+    pub const takeAuthors = area_authors.takeAuthors;
+    pub const joinAuthors = area_authors.joinAuthors;
+    pub const filterAuthors = area_authors.filterAuthors;
+    pub const authorsShown = area_authors.showRequest;
+    pub const authorSelectable = area_authors.selectRequest;
+    pub const selectAuthor = area_authors.selectAuthor;
+    pub const takeAuthorWeeks = area_authors.takeAuthorWeeks;
+    pub const authorWeeksAgain = area_authors.weeksAgain;
+    pub const authorsMoved = area_authors.authorsMoved;
+    pub const authorsModel = area_authors.authorsModel;
 
     // ---- the area Issues (app/issues.zig) ----
     // docs/adr/0286-issues-are-an-area-of-the-window.md
@@ -1203,6 +1222,7 @@ pub const Window = struct {
         app.issues_area.clear();
         app.clearReflog();
         app.files.clear();
+        app.authors.clear();
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();
@@ -1370,6 +1390,11 @@ pub const Window = struct {
             // The rows of the tree of the area Files, and the lines of its file shown.
             .fileTree => return if (view == .FilesView) area_files.treeRows(app, offset, offset +| limit) else null,
             .fileLines => return if (view == .FilesView) area_files.lineRows(a, app, offset, offset +| limit) else null,
+            // The authors the search of the area Authors shows.
+            .authors => {
+                if (view != .AuthorsView) return null;
+                return area_authors.authorRows(a, app, offset, offset +| limit);
+            },
             .diffLines, .diffPairs, .diffWords => {
                 const of: FileOf = switch (view) {
                     .ChangesView => .working,

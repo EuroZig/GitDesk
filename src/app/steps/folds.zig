@@ -118,6 +118,8 @@ pub fn fold(
         .@"CommandLineTool.Install" => app.tool_installed.set(app.gpa, result),
         .@"Git.Issues" => {
             app.takeIssues(result);
+            // The people of the issues are authors of the area Authors too.
+            app.joinAuthors();
             // Read after a write of the description that another's edit refused.
             if (kept.failure) |failure| if (failure.name == .@"Issue.Changed") app.descriptionReread();
         },
@@ -130,6 +132,8 @@ pub fn fold(
         },
         .@"Git.FileContent" => app.takeFileContent(result),
         .@"Git.Blame" => app.takeBlame(result),
+        .@"Git.Authors" => app.takeAuthors(result),
+        .@"Git.AuthorWeeks" => app.takeAuthorWeeks(call.step.?.@"Git.AuthorWeeks".email, result),
         .@"Git.IssueCommits" => app.takeIssueCommits(call.step.?.@"Git.IssueCommits".issue, result),
         // The issue made is selected, before it is read (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Git.CreateIssue" => app.selectIssue(result.id),
@@ -334,6 +338,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.SelectIssue" => app.selectIssue(call.action.@"issue.select".issue),
         .@"Op.FilterIssues" => app.filterIssues(call.action),
+        .@"Op.FilterAuthors" => app.filterAuthors(call.action),
         .@"Op.EditColumns" => app.editColumns(call.action),
         .@"Op.EditIssueText" => app.editIssueText(call.action),
         .@"Op.EditIssue" => app.issueEdited(call.action),

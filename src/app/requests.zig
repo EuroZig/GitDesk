@@ -416,6 +416,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ShowFiles" => Window.filesShown(a, app, call),
         .@"Op.ShowFile" => return Window.treeFileRequest(a, app, call),
         .@"Op.FilterIssues" => return Window.issuesFilterable(a, app, call),
+        // The authors, with the commits of the one selected; an author the area lists.
+        .@"Op.ShowAuthors" => Window.authorsShown(a, app),
+        .@"Op.SelectAuthor" => return Window.authorSelectable(a, app, call),
         .@"Op.CreateIssue" => Window.newIssue(a, app),
         .@"Op.EditIssueText" => return app.issueTextEditable(call),
         .@"Op.EditIssue" => return Window.issueEdit(a, app, call),

@@ -36,6 +36,7 @@ const operations = struct {
     const changes = @import("machine/operations/changes.zig").operations;
     const history = @import("machine/operations/history.zig").operations;
     const files = @import("machine/operations/files.zig").operations;
+    const authors = @import("machine/operations/authors.zig").operations;
 };
 
 pub const machine: uim.Machine = .{
@@ -246,6 +247,7 @@ pub const machine: uim.Machine = .{
         } },
         .{ .name = .reflogShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showReflog") } },
         .{ .name = .areaIsFiles, .reads = &.{.payload} },
+        .{ .name = .areaIsAuthors, .reads = &.{.payload} },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -1222,6 +1224,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .areaIsIssues, .do = .to(.@"Op.ShowIssues") },
             .{ .when = .areaIsReflog, .do = .to(.@"Op.ShowReflog") },
             .{ .when = .areaIsFiles, .do = .to(.@"Op.ShowFiles") },
+            .{ .when = .areaIsAuthors, .do = .to(.@"Op.ShowAuthors") },
         }, .otherwise = .to(.ChangesView) },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
@@ -1546,7 +1549,8 @@ pub const machine: uim.Machine = .{
     // `Git.Status`: it reads the diff that is shown again once its commands are done. An error it
     // routes none of falls back to the routes of the kind of the window its call was made in.
     .operations = operations.app ++ operations.repositories ++ operations.remote ++ operations.branches ++
-        operations.conflicts ++ operations.display ++ operations.changes ++ operations.history ++ operations.files,
+        operations.conflicts ++ operations.display ++ operations.changes ++ operations.history ++ operations.files ++
+        operations.authors,
     // The effects: each one git command, one read of several such as the status, or one change of
     // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
     // last step of every call that asks for it ends its call
@@ -1641,6 +1645,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Files", .request = t.FilesRequest, .result = t.FileTree },
         .{ .name = .@"Git.FileContent", .request = t.FileAt, .result = t.FileContent },
         .{ .name = .@"Git.Blame", .request = t.FileAt, .result = t.Blame },
+        // The authors of the commits of every branch, as the mailmap joins them, with their
+        // commits counted, and one author's commits by week with the issues' fixes that are theirs
+        // (`git shortlog`, `git log --author`).
+        .{ .name = .@"Git.Authors", .result = t.Authors },
+        .{ .name = .@"Git.AuthorWeeks", .request = t.AuthorWeeksRequest, .result = t.AuthorWeeks },
         // ---- the stash, and tags ----
         .{ .name = .@"Git.StashPush", .result = t.Stashed },
         // A stash of some files, the others left; the change of one file of the stash brought back,

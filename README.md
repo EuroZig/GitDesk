@@ -308,6 +308,14 @@ core, a library with a C ABI that a shell links, is further along than the shell
   of that commit, its first 1 MiB, with `git cat-file`, a binary, a larger and an empty one each
   saying so, and its blame after it, with `git blame --porcelain`, so its lines show before their
   commits.
+  The core's area Authors lists the authors of the commits of every branch and remote branch,
+  most commits first, as `git shortlog --summary --email` counts them through the mailmap, and
+  after them the people the issues alone name, narrowed by a search of name and address; the
+  author selected has a page with the number of issues they wrote, commented on, were assigned or
+  fixed by a commit, and their commits by week, each week from their first to their last, for a
+  chart whose words the core gives. It is read as it shows and after a call that moved HEAD; the
+  macOS shell draws it in a step of its own
+  ([decisions](docs/decisions.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)). A field at the top of the list filters it by the name

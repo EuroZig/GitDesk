@@ -291,10 +291,10 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqualSlices(
         []const u8,
         &.{
-            "State.PromptOff", "Git.ResetIndex", "Git.Add",    "Git.Apply",
-            "Git.Commit",      "Git.EditIssue",  "Git.Status", "Git.Compare",
-            "Git.Issues",      "Git.Log",        "Git.Reflog", "Git.Files",
-            "Git.FileContent", "Git.Blame",
+            "State.PromptOff", "Git.ResetIndex", "Git.Add",     "Git.Apply",
+            "Git.Commit",      "Git.EditIssue",  "Git.Status",  "Git.Compare",
+            "Git.Issues",      "Git.Log",        "Git.Reflog",  "Git.Files",
+            "Git.FileContent", "Git.Blame",      "Git.Authors", "Git.AuthorWeeks",
         },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );
@@ -315,7 +315,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(121, with_subject);
+    try std.testing.expectEqual(123, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

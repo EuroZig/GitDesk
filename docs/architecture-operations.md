@@ -417,8 +417,17 @@ none crosses as JSON text.
   until the page arrives; HEAD's reflog where the window read it; and the tree of HEAD the area
   Files read, or the window's files of HEAD the area Issues read, where HEAD is another commit
   now, one read for both, then, where the area shows HEAD, the content and the blame of its file
-  selected, of the new commit, each shown as read before until it arrives. One that fails leaves
-  what was read as it is.
+  selected, of the new commit, each shown as read before until it arrives; and the authors, where
+  the window read them at another commit of HEAD, then the weeks of the author selected. One that
+  fails leaves what was read as it is.
+- **The authors.** `area.select` of Authors goes to `Op.ShowAuthors`, whose `then` shows
+  `AuthorsView` as the call is made: it reads the authors (`Git.Authors`), then the weeks of the
+  author selected where one with commits is (`Git.AuthorWeeks`), its request naming the Fixed-By
+  of the issues the author is in nothing else of. `author.select` starts `Op.SelectAuthor`,
+  which selects the author whose place the payload names as the call is made and reads their
+  weeks; `prepare` fails it with `Input.Invalid`, quiet, for a place no author has, and an author
+  with no commit reads nothing. `authors.search`, `Op.FilterAuthors`, narrows the list and reads
+  nothing. The issues read join their people to the authors read as they arrive.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
   concurrent call, to a notice

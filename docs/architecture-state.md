@@ -527,20 +527,20 @@ The library's rule, applied to GitDesk:
     a commit and amend mode left find it, not in amend mode nor while an operation waits, whose
     message git takes in its place: the core sets it, nothing of it is touched, and it is the
     draft from then on
-- The area of the repository shown: the changes, the history, the issues, the stash, the reflog
-  or the files
+- The area of the repository shown: the changes, the history, the issues, the stash, the reflog,
+  the files or the authors
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView`,
-    `IssuesView`, `StashView`, `ReflogView` or `FilesView`
-  - Why: The sidebar lists the areas, and the model of each of the six main views carries its
+    `IssuesView`, `StashView`, `ReflogView`, `FilesView` or `AuthorsView`
+  - Why: The sidebar lists the areas, and the model of each of the seven main views carries its
     rows beside the toolbar, in its `chrome`, a `Chrome`
     ([ADR 0213](adr/index.md#0213)):
     `chrome.sidebar.areas`, Changes, History, Issues and Reflog each while View shows it
-    (`chrome.sidebar.sections`, which checks its item), and Files, while a repository is open, and
-    Stashed Changes before Reflog while the repository holds a stash (`repo.hasStash`), none
-    while no repository is open, each an `Area` worded by `Area.text`, the one shown `selected`,
-    Changes with the count of the changed files as its `badge`, Stashed Changes with the count of
-    the stashes and Issues with the count of the open issues read. `area.select` goes to the area
-    its payload `AreaChoice` names,
+    (`chrome.sidebar.sections`, which checks its item), and Files and Authors, while a repository
+    is open, and Stashed Changes before Reflog while the repository holds a stash
+    (`repo.hasStash`), none while no repository is open, each an `Area` worded by `Area.text`, the
+    one shown `selected`, Changes with the count of the changed files as its `badge`, Stashed
+    Changes with the count of the stashes and Issues with the count of the open issues read.
+    `area.select` goes to the area its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
     without one shows the changes, under a sheet too, which stays. Issues shows every
@@ -554,6 +554,22 @@ The library's rule, applied to GitDesk:
     too, withheld on the worktree open (`worktreeNotOpen`, of the projection `worktreeIsOpen`); both are global and
     offered while a repository is open
     ([ADR 0225](adr/index.md#0225))
+- The authors, the one selected and the search of them
+  - Owner: core (`src/app/authors.zig`)
+  - Why: `AuthorsView` lists the authors of the commits of every branch as `Git.Authors` read
+    them, and after them, by address, the people the issues name who wrote none of those: an
+    issue's author, a commenter and an assignee, joined by their address whatever the case of its
+    letters. The list `authors` is read in ranges; an `AuthorRow`'s `id` is the author's place
+    among them all, which `author.select` names, and a search, `authors.search`, narrows the rows
+    to those whose name or address holds it, whatever the case, as other lists are narrowed. The
+    selection is the author's address, so it outlasts a search and a read again. `page`, the
+    author selected, counts the issues they worked on: those they wrote, commented on or were
+    assigned, and those a commit of theirs fixed, as `Git.AuthorWeeks` names the Fixed-By that
+    are theirs; and `chart`, a `WeekChart`, gives each week from their first commit's to their
+    last's, an empty one among them, with the words of its help, its axis and its summary, so a
+    shell draws bars and writes no word. The authors are read as the area shows, and after a
+    call that moved HEAD from the commit they were read at, as the history is, with the weeks of
+    the author selected after them
 - Expanded or collapsed sections
   - Owner: shell
   - Why: Nothing reads them; they move to the core as soon as a rule does

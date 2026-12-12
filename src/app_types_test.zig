@@ -10,6 +10,7 @@ test "the types of the app core hold no IO" {
     try layers.check.expectTypesKnowing(layers.rules.app, &layers.library, &.{
         @import("app.zig"),
         @import("app/arrival.zig"),
+        @import("app/authors.zig"),
         @import("app/check.zig"),
         @import("app/commit_list.zig"),
         @import("app/dialogs.zig"),
@@ -51,6 +52,7 @@ test "the types of the app core hold no IO" {
         @import("app/upstream.zig"),
         @import("app/texts.zig"),
         @import("app/texts/app_windows.zig"),
+        @import("app/texts/authors.zig"),
         @import("app/texts/calls.zig"),
         @import("app/texts/changes.zig"),
         @import("app/texts/completion.zig"),

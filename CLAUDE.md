@@ -49,8 +49,8 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   user has `needs-decision`, until the choice is made.
 - **A todo is in a milestone, and the open milestones are done in this order:** The full
   runs in CI, Missing features, Loose ends, UI tweaks, Findings from use, Stashes, keys and
-  authors, Linux, Terminal, Windows. A milestone's name holds no number: a new one is put in its place in this
-  line. A gap has none.
+  authors, Findings of the further runs, Linux, Terminal, Windows. A milestone's name holds
+  no number: a new one is put in its place in this line. A gap has none.
 - **A todo is one step, or the parent of steps.** A step is what one sub-agent builds in some
   150 calls: it has the label of one area, it waits for no decision, and its description
   names its files and ends "Done when …". What is larger is created as a parent with its

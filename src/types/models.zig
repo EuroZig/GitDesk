@@ -160,13 +160,14 @@ pub const AreaItem = struct {
     area: Area,
     /// The main view shown is this area's.
     selected: bool,
-    /// The count beside the title, in words: "12" changed files; null for none.
+    /// The count beside the title, in words: "12" changed files, "2" stashes, "5" open issues;
+    /// null for none.
     badge: ?[]const u8 = null,
 };
 
 /// The rows of the sidebar, in order; an area that is not listed has no row. A main view's model
 /// carries it in its `Chrome`, beside the toolbar: Changes and History while a repository is open,
-/// Stashed Changes while the current branch has a stash, and none while no repository is open.
+/// Stashed Changes while the repository holds a stash, and none while no repository is open.
 pub const Sidebar = struct {
     areas: []const AreaItem,
     /// The repository open, by its path as the list of repositories holds it, whichever of its
@@ -768,13 +769,37 @@ pub const TagItem = struct {
     title: []const u8,
 };
 
+/// The area Stashed Changes: every stash of the repository, newest first, as `git stash list`
+/// has them, the current branch's marked, and the files of the current branch's stash with the
+/// diff of the file selected (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
 pub const StashModel = struct {
     notice: ?Notice = null,
     chrome: Chrome,
-    /// The files the stash holds.
+    /// The stashes, newest first.
+    rows: []const StashRow = &.{},
+    /// What the rows are, as a number: rows that are the same have the same key, so a shell that
+    /// drew them draws them again only where it changed.
+    rowsKey: u64 = 0,
+    /// The files the current branch's stash holds.
     files: ?[]const CommittedFile = null,
     /// The diff of the selected file of the stash, or why there is none.
     diff: DiffArea,
+};
+
+/// A stash of the list of Stashed Changes.
+pub const StashRow = struct {
+    /// What it holds: the message it was made with, "Draft the menu"; the commit it was made on,
+    /// "1234567 Add the menu", for a plain `git stash`; `texts.stashed_changes` for one GitDesk
+    /// or GitHub Desktop made.
+    message: []const u8,
+    /// The branch it was made on, "main"; `texts.detached_head` for a detached HEAD.
+    branch: []const u8,
+    /// When it was made, as the history says when a commit was: "3 hours ago", from seven days on
+    /// the date.
+    date: []const u8,
+    /// It is the current branch's stash, the one Stash All Changes made, which the row marks
+    /// `texts.this_branch`.
+    ofBranch: bool = false,
 };
 
 /// The area Reflog: where HEAD was, the newest entry first, and the entry selected

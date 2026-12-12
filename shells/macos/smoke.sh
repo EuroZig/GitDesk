@@ -7254,7 +7254,8 @@ item menu.copyTag Copy Tag
 pick menu.copyTag
 holds test "\$(pbpaste)" = v1
 # Branch › Stash All Changes, View › Stashed Changes by its shortcut and the sidebar's row, which
-# shows while there is a stash, and restoring them; the badge of Changes counts the changed files.
+# shows while there is a stash, and restoring them; the badge of Changes counts the changed files,
+# and that of Stashed Changes the stashes.
 run echo more >> $tmp/repo/moved.txt
 activate
 menubar menubar.area.select.changes
@@ -7265,7 +7266,8 @@ menubar menubar.changes.stashAll
 rows changes.files 0
 gone sidebar.changes.badge
 wait sidebar.stash
-help sidebar.stash Show the changes stashed on the current branch
+is sidebar.stash.badge 1
+help sidebar.stash Show the stashes of the repository
 key cmd+4
 expect stash.title Stashed Changes
 select sidebar.changes

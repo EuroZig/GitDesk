@@ -85,7 +85,7 @@ pub const changes = "Changes";
 pub const history = "History";
 pub const changes_help = "Show the changes of the working tree";
 pub const history_help = "Show the history of the current branch";
-pub const stash_help = "Show the changes stashed on the current branch";
+pub const stash_help = "Show the stashes of the repository";
 // The area Reflog: the title and the help of its row, the title of its list, what its list says
 // with no entry, what its detail says while none is selected, and the items of an entry's menu
 // (`reflog.createBranch`, `reflog.reset`), worded as Tower's are (docs/decisions.md).
@@ -476,8 +476,12 @@ pub const save_as_patch = "Save as Patch";
 pub const export_button = "Export";
 pub const save_button = "Save";
 
-// The stash view (`stash.restore`, `stash.discard`).
+// The stash view (`stash.restore`, `stash.discard`), and of its list the message of a stash
+// GitDesk made, the branch of one made on a detached HEAD, and the mark of the current branch's
+// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
 pub const stashed_changes = "Stashed Changes";
+pub const detached_head = "Detached HEAD";
+pub const this_branch = "This branch";
 pub const restore = "Restore";
 pub const discard = "Discard";
 pub const restore_explanation = "Restore will move your stashed files to the Changes list.";

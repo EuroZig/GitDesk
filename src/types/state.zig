@@ -368,8 +368,11 @@ pub const Repo = struct {
     allowEmptyCommit: bool,
     amending: bool,
     canUndoCommit: bool,
-    /// The current branch has a stash (`Status.stash`).
+    /// The repository holds a stash, any stash (`Status.stashes`)
+    /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
     hasStash: bool,
+    /// The current branch has a stash, the one GitDesk made on it (`StashEntry.ofBranch`).
+    branchHasStash: bool = false,
     /// The review of the branches has a branch picked that it lists (docs/decisions.md).
     reviewPicked: bool = false,
     /// What HEAD is on. Only a branch that has a commit has a stash

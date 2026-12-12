@@ -197,7 +197,7 @@ test "a pull asks to stash only where it rebases over changes on a branch, from 
 test "a pull over changes on a branch that has a stash asks first to overwrite it" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .behind = 1, .pullRebases = true, .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .behind = 1, .pullRebases = true, .stashes = journey.main_stash }) });
     j.send(.@"remote.pull", {});
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
@@ -219,7 +219,7 @@ test "a pull over changes that stops at a conflict keeps the stash, and one whos
     const stopped = j.status(.{
         .pullRebases = true,
         .changes = no_changes,
-        .stash = true,
+        .stashes = journey.main_stash,
         .operation = .rebase,
         .conflicts = journey.app_js_conflicted,
     });
@@ -257,7 +257,12 @@ test "a pull over changes that fails restores the stash, and a restore that conf
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
     // The remote fails, and nothing waits: the stash is restored before the call ends.
-    const nothing_waits = j.status(.{ .behind = 1, .pullRebases = true, .changes = no_changes, .stash = true });
+    const nothing_waits = j.status(.{
+        .behind = 1,
+        .pullRebases = true,
+        .changes = no_changes,
+        .stashes = journey.main_stash,
+    });
     const refused = "fatal: unable to access 'https://example.com/': Could not resolve host";
     try j.failWith(.@"Op.StashAndPull", .{ .name = .@"Remote.Failed", .cause = refused }, nothing_waits);
     _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
@@ -297,7 +302,12 @@ test "a pull over changes whose question is cancelled, or that is cancelled, res
     try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .SignInDialog });
     j.send(.@"dialog.cancel", {});
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.GiveUp" = {} });
-    const nothing_waits = j.status(.{ .behind = 1, .pullRebases = true, .changes = no_changes, .stash = true });
+    const nothing_waits = j.status(.{
+        .behind = 1,
+        .pullRebases = true,
+        .changes = no_changes,
+        .stashes = journey.main_stash,
+    });
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = nothing_waits });
     _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPop" = {} });
@@ -395,10 +405,10 @@ test "a pull whose merge nothing is in the way of asks nothing; one cancelled at
 test "a pull whose merge changes are in the way of, on a branch with a stash, asks first to overwrite it" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .behind = 1, .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .behind = 1, .stashes = journey.main_stash }) });
     j.send(.@"remote.pull", {});
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{ .inTheWay = &.{ "app.js", "notes.txt", "a.c", "b.c" } } });
-    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .stash = true }) });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .stashes = journey.main_stash }) });
     const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
     const named = "The pull would overwrite your changes to app.js, notes.txt and 2 other files. ";
     try expect(std.mem.startsWith(u8, asked.message, named));
@@ -419,7 +429,7 @@ test "a pull that stashed first, whose merge something is still in the way of, r
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
     // A file came back from outside, in the way again: nothing was merged, and the stash comes back.
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{ .inTheWay = &.{"app.js"} } });
-    const nothing_waits = j.status(.{ .behind = 1, .stash = true });
+    const nothing_waits = j.status(.{ .behind = 1, .stashes = journey.main_stash });
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = nothing_waits });
     _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPop" = {} });
@@ -959,7 +969,7 @@ test "while a call of the remote runs, the button says which, in every main view
     try expect(!button.busy);
     try expectEqualStrings("Fetch origin", button.title);
 
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"remote.fetch", {});
     try expectEqualStrings("Fetching origin", (try j.shown()).top().view_model.StashView.chrome.remote.title);

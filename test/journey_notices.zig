@@ -83,7 +83,9 @@ test "an error dialog that says the changes couldn't be read shows no notice tha
     try expectEqualStrings(unread, (try j.shown()).top().view_model.ChangesView.notice.?.text);
     // The dialog of another failure says that the changes shown are from before.
     j.send(.@"changes.stashAll", {});
-    try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "no" }, j.status(.{ .stash = true }));
+    try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "no" }, j.status(.{
+        .stashes = journey.main_stash,
+    }));
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqual(null, (try j.shown()).top().view_model.ErrorDialog.notice); // the status it read took it
 }

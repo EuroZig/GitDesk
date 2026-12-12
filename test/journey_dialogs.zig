@@ -169,7 +169,7 @@ test "the toolbar names the repository open, after a switch by its alias" {
     try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     // The toolbar's button and the View menu's item open the list.
     try expect(try j.can(.@"repositoryList.toggle") and try j.can(.@"repositoryList.open"));
-    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .stash = true }));
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .stashes = journey.main_stash }));
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("Other app", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     j.send(.@"area.select", .{ .area = .history });

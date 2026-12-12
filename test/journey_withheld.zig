@@ -24,12 +24,12 @@ fn why(j: *Journey, action: M.Action) ![]const u8 {
 /// one. Those on a branch with a commit have a stash, which the stashed changes' view requires;
 /// the others have none, as only a branch with a commit has one (ADR 0247).
 const states = [_]Over{
-    .{ .remote = false, .published = &.{}, .stash = true },
-    .{ .published = &.{"feature-x"}, .stash = true },
-    .{ .ahead = 1, .stash = true },
-    .{ .behind = 1, .stash = true },
-    .{ .ahead = 1, .behind = 1, .stash = true },
-    .{ .changes = &.{}, .stash = true },
+    .{ .remote = false, .published = &.{}, .stashes = journey.main_stash },
+    .{ .published = &.{"feature-x"}, .stashes = journey.main_stash },
+    .{ .ahead = 1, .stashes = journey.main_stash },
+    .{ .behind = 1, .stashes = journey.main_stash },
+    .{ .ahead = 1, .behind = 1, .stashes = journey.main_stash },
+    .{ .changes = &.{}, .stashes = journey.main_stash },
     .{ .tip = .detached, .branch = "" },
     .{ .tip = .detached, .branch = "", .operation = .rebase },
     .{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0 },
@@ -41,7 +41,7 @@ const states = [_]Over{
 /// commit.
 fn visit(j: *Journey, view: M.View) !void {
     for (states) |over| {
-        if (view == .StashView and !over.stash) continue;
+        if (view == .StashView and over.stashes.len == 0) continue;
         if (view == .ChangedFileContextMenu and over.changes.len == 0) continue;
         if (view == .CommittedFileContextMenu and over.commits.len == 0) continue;
         if (view == .CommitContextMenu and over.commits.len == 0) continue;
@@ -52,7 +52,7 @@ fn visit(j: *Journey, view: M.View) !void {
         };
     }
     // The state the views were opened in again.
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
 }
 
 /// `view`, which `open` opens over the diff of the changed `app.js`, in each state that has
@@ -75,8 +75,8 @@ fn visitOpening(j: *Journey, view: M.View, while_waiting: bool, open: *const fn 
         };
         j.send(.dismiss, {});
     }
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
-    try showDiff(j, .{ .stash = true });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
+    try showDiff(j, .{ .stashes = journey.main_stash });
 }
 
 /// The lines of `app.js`'s one hunk, whose rows, from 1, are the header and these.
@@ -111,7 +111,7 @@ fn showDiff(j: *Journey, over: Over) !void {
 test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
 
     // The words of each reason, in the changes.
     j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{} }) });
@@ -141,7 +141,7 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     try expectEqualStrings("The default branch can't be deleted", try why(j, .@"branch.delete.open"));
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     try expect(try j.can(.@"branch.delete.open"));
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
 
     // The views of the changes and the menus and popovers over them.
     try visit(j, .ChangesView);
@@ -153,11 +153,11 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     j.send(.dismiss, {});
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"diff.text.contextMenu", .{});
     try visit(j, .DiffTextContextMenu);
     j.send(.dismiss, {});
-    try showDiff(j, .{ .stash = true });
+    try showDiff(j, .{ .stashes = journey.main_stash });
     try visitOpening(j, .DiffSettingsPopover, true, struct {
         fn open(o: *Journey) void {
             o.send(.@"diffSettings.open", {});
@@ -192,14 +192,16 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     j.send(.dismiss, {});
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
     const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{ .stash = true }));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
+        .stashes = journey.main_stash,
+    }));
     j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
     try visit(j, .CommittedFileContextMenu);
     j.send(.dismiss, {});
 
     // Over the diff of a file of a commit, with no changes: the popover of the diff's settings and
     // the menu of its gutter.
-    const none: Over = .{ .changes = &.{}, .stash = true };
+    const none: Over = .{ .changes = &.{}, .stashes = journey.main_stash };
     j.notify(.{ .status = j.status(none) });
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(none));
@@ -212,7 +214,7 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     j.notify(.{ .status = j.status(.{ .changes = &.{}, .tip = .detached, .branch = "", .operation = .rebase }) });
     try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
     j.send(.dismiss, {});
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
 
     // The stashed changes.
     j.send(.@"area.select", .{ .area = .stash });
@@ -235,7 +237,7 @@ fn expectReasons(j: *Journey, reasons: []const M.Reason) !void {
 test "the menu of a file of the area Files says why the global actions are not offered, as the menu bar does" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"area.select", .{ .area = .files });
     const tree: t.FileTree = .{ .rev = "HEAD", .commit = "b2", .entries = &.{.{ .path = "app.js" }} };
     try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = tree });
@@ -244,7 +246,7 @@ test "the menu of a file of the area Files says why the global actions are not o
     j.send(.@"files.file.contextMenu", .{ .path = "app.js" });
     try visit(j, .TreeFileContextMenu);
     const R = M.Reason;
-    j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{}, .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{}, .stashes = journey.main_stash }) });
     try expectReasons(j, &.{ R{ .canFetch = .noRemote }, R{ .canPull = .noRemote } });
     j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
     try expectReasons(j, &.{
@@ -263,7 +265,11 @@ test "the menu of a file of the area Files says why the global actions are not o
         R{ .canRebaseBranch = .unborn },
     });
     // A merge stopped at a conflict, on the branch.
-    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted, .stash = true }) });
+    j.notify(.{ .status = j.status(.{
+        .operation = .merge,
+        .conflicts = journey.app_js_conflicted,
+        .stashes = journey.main_stash,
+    }) });
     try j.expectView(.TreeFileContextMenu);
     try expectReasons(j, &.{
         R{ .onBranchWithCommit = .waiting }, R{ .canRebaseBranch = .waiting },
@@ -285,7 +291,7 @@ test "Stashed Changes closes as HEAD leaves the branch, and gives no reason off 
         .{ .tip = .unborn, .branch = "orphan", .commits = &.{}, .totalCommits = 0 },
     };
     for (off_branch) |over| {
-        j.notify(.{ .status = j.status(.{ .stash = true }) });
+        j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
         j.send(.@"area.select", .{ .area = .stash });
         try j.expectView(.StashView);
         j.notify(.{ .status = j.status(over) });
@@ -296,12 +302,12 @@ test "Stashed Changes closes as HEAD leaves the branch, and gives no reason off 
 test "Stashed Changes says a new branch waits for a rebase that waits with HEAD on a branch" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"area.select", .{ .area = .stash });
     try j.expectView(.StashView);
     // A rebase stopped at a conflict, and a branch was checked out in a terminal while it waits:
     // HEAD is on a branch with a commit, which has a stash.
-    j.notify(.{ .status = j.status(.{ .stash = true, .operation = .rebase }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash, .operation = .rebase }) });
     try j.expectView(.StashView);
     for ((try j.shown()).withheld) |entry| {
         if (std.meta.eql(entry.reason, M.Reason{ .canCreateBranch = .rebasing })) break;

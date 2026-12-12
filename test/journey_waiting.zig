@@ -125,7 +125,7 @@ test "while a cherry-pick waits, every view of a repository says why Merge and R
     // withholds: the menus and the popovers among them.
     const j = try Journey.start(.{});
     defer j.destroy();
-    const pick: Over = .{ .operation = .cherryPick, .stash = true };
+    const pick: Over = .{ .operation = .cherryPick, .stashes = journey.main_stash };
     j.notify(.{ .status = j.status(pick) });
 
     // The changes, and the menus and popovers over them.

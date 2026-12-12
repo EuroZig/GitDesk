@@ -209,7 +209,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   [ADR 0158](docs/adr/index.md#0158),
   [ADR 0272](docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). The model
   of each main view of a repository carries the rows of the sidebar, its areas, the one shown
-  selected and the changes with their count, and the stash while there is one; `area.select`
+  selected and the changes with their count, and the stashes with theirs while the repository
+  holds one; the model of the stash's area lists every stash of the repository, newest first,
+  with its message, branch and date, the current branch's marked
+  ([ADR 0309](docs/adr/0309-every-stash-of-the-repository-is-listed.md)); `area.select`
   goes to the area its payload names, and stays on the one shown, History only while no branch
   is shown
   ([ADR 0213](docs/adr/index.md#0213)), and
@@ -574,8 +577,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the app carries in `Contents/Helpers`, over a clone's progress as over a fetch's
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
-  changed files, History, Issues with the count of the open issues, Stashed Changes while the
-  branch has a stash, Reflog and Files, which collapses in a narrow
+  changed files, History, Issues with the count of the open issues, Stashed Changes with the
+  count of the stashes while the repository holds one, Reflog and Files, which collapses in a narrow
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, and whose
   areas, milestones, branches, remotes and worktrees have icons of GitDesk's own, the list and
   the detail

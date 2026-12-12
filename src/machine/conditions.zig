@@ -847,7 +847,15 @@ pub fn Of(comptime M: type) type {
             return toggles;
         }
 
+        /// The repository holds a stash, any stash: Stashed Changes is there
+        /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
         pub fn hasStash(value: bool) bool {
+            return value;
+        }
+
+        /// The current branch has its stash, the one GitDesk made on it, which a new one overwrites
+        /// (ADR 0247).
+        pub fn branchHasStash(value: bool) bool {
             return value;
         }
 
@@ -879,8 +887,8 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// A relation: a stash is only there while HEAD is on a branch with a commit, as git
-        /// names one only there (ADR 0247).
+        /// A relation: the current branch has a stash only while HEAD is on a branch with a
+        /// commit, as git names one only there (ADR 0247).
         pub fn stashOnBranch(stash: bool, tip: t.Tip) bool {
             return !stash or tip == .branch;
         }

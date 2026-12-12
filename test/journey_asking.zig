@@ -388,7 +388,7 @@ test "a deletion of a branch on its remote that git asks another question goes o
 test "Stashed Changes whose stash goes while a deletion runs gives way to the changes once git asks" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.delete.open", {});

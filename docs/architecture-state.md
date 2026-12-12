@@ -56,7 +56,11 @@ The library's rule, applied to GitDesk:
 
 - Repository facts (status, branches, commits, stash, operation in progress)
   - Owner: core
-  - Why: Conditions and operations read them
+  - Why: Conditions and operations read them. The status lists every stash of the repository,
+    newest first, in `Status.stashes`, each a `StashEntry` with its commit, place, message,
+    branch and date, the current branch's `ofBranch`: `repo.hasStash` holds while there is one,
+    `repo.branchHasStash` while the branch has its own, which Stash All Changes overwrites
+    ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md))
 - Selection: the file, commits, compare branch
   - Owner: core
   - Why: Operations act on it. A file is selected when the call that loads its diff starts, not
@@ -532,11 +536,11 @@ The library's rule, applied to GitDesk:
     ([ADR 0213](adr/index.md#0213)):
     `chrome.sidebar.areas`, Changes, History, Issues and Reflog each while View shows it
     (`chrome.sidebar.sections`, which checks its item), and Files, while a repository is open, and
-    Stashed Changes before Reflog while the current branch has a stash (`repo.hasStash`), none
-    while no
-    repository is open, each an `Area` worded by `Area.text`, the one shown `selected`, Changes
-    with the count of the changed files as its `badge` and Issues with the count of the open
-    issues read. `area.select` goes to the area its payload `AreaChoice` names,
+    Stashed Changes before Reflog while the repository holds a stash (`repo.hasStash`), none
+    while no repository is open, each an `Area` worded by `Area.text`, the one shown `selected`,
+    Changes with the count of the changed files as its `badge`, Stashed Changes with the count of
+    the stashes and Issues with the count of the open issues read. `area.select` goes to the area
+    its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
     without one shows the changes, under a sheet too, which stays. Issues shows every

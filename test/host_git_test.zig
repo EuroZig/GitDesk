@@ -606,7 +606,7 @@ test "a restored stash that conflicts shows the changes and their banner, has no
     defer c.destroy();
     _ = try c.start();
     const added = try c.addRepository(repo);
-    try expect(added.status.stash);
+    try expect(added.status.branchHasStash());
     _ = try c.send(.@"area.select", .{ .area = .stash });
     const restored = try c.send(.@"stash.restore", {});
     // The changes, with their banner, as GitHub Desktop shows them (ADR 0248).
@@ -614,7 +614,7 @@ test "a restored stash that conflicts shows the changes and their banner, has no
     try expectEqualStrings("Git.MergeConflict", restored.failed.?);
     try expectEqual(.conflictsLeft, restored.status.operation.?);
     // Dropped, as GitHub Desktop drops a stash restored with conflicts.
-    try expect(!restored.status.stash);
+    try expect(!restored.status.branchHasStash());
     try expect(restored.view_model.ChangesView.banner != null);
     const opened = try c.send(.@"conflicts.view", {});
     try expectEqualStrings("a.txt", opened.view_model.ConflictsDialog.conflicts[0].path);
@@ -627,7 +627,7 @@ test "a restored stash that conflicts shows the changes and their banner, has no
     try expectEqual(null, resolved.failed);
     try expectEqual(null, resolved.status.operation);
     try expectEqual(0, resolved.status.conflicts.len);
-    try expect(!resolved.status.stash);
+    try expect(!resolved.status.branchHasStash());
     try expectEqualStrings("committed\n", try s.read("work/a.txt"));
 }
 
@@ -656,7 +656,7 @@ test "a rebase over changes whose restore conflicts shows the changes and their 
     try expectEqual(.ChangesView, rebased.view);
     try expectEqualStrings("Git.MergeConflict", rebased.failed.?);
     try expectEqual(.conflictsLeft, rebased.status.operation.?);
-    try expect(!rebased.status.stash);
+    try expect(!rebased.status.branchHasStash());
     try expect(rebased.view_model.ChangesView.banner != null);
     // The rebase is done: no notice.
     try expectEqual(null, rebased.view_model.ChangesView.notice);
@@ -1096,7 +1096,7 @@ test "the changes are stashed and the stash dropped; a commit is tagged and its 
     const stashed = try c.send(.@"changes.stashAll", {});
     try expectEqual(null, stashed.failed);
     try expectEqual(.ChangesView, stashed.view);
-    try expect(stashed.status.stash);
+    try expect(stashed.status.branchHasStash());
     try expectEqual(0, stashed.status.changes.len);
     try expect(!try s.exists("work/new.txt"));
 
@@ -1115,7 +1115,7 @@ test "the changes are stashed and the stash dropped; a commit is tagged and its 
     const dropped = if (asked.view == .ConfirmDiscardStashDialog) try c.send(.@"dialog.submit", {}) else asked;
     try expectEqual(null, dropped.failed);
     try expectEqual(.ChangesView, dropped.view);
-    try expect(!dropped.status.stash);
+    try expect(!dropped.status.branchHasStash());
     try expectEqualStrings("", try s.git("work", &.{ "stash", "list" }));
 
     // Tagged from the commit's menu in the history, and the tag deleted there.

@@ -1111,13 +1111,13 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     // A pop brings it back, and leaves none.
     try s.call(.@"Git.StashPop", repo, {});
     try f.call(.@"Git.StashPop", {});
-    try expect(!(try s.status(repo)).stash);
-    try expect(!(try f.status()).stash);
+    try expect(!(try s.status(repo)).branchHasStash());
+    try expect(!(try f.status()).branchHasStash());
     // A drop without one drops nothing, as GitHub Desktop's does where no stash matches.
     try s.call(.@"Git.StashDrop", repo, {});
     try f.call(.@"Git.StashDrop", {});
-    try expect(!(try s.status(repo)).stash);
-    try expect(!(try f.status()).stash);
+    try expect(!(try s.status(repo)).branchHasStash());
+    try expect(!(try f.status()).branchHasStash());
     _ = try s.expectFailure(.@"Git.StashPop", repo, {});
     try f.fails(.@"Git.StashPop", {});
     // Without a stash, the diff of a file of it fails too.
@@ -1169,7 +1169,7 @@ test "a stash of some files leaves the others, and its file is brought back with
     try s.call(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
     try f.call(.@"Git.StashRestoreFile", .{ .path = "a.txt" });
     for ([_]t.Status{ try s.status(repo), try f.status() }) |restored| {
-        try expect(restored.stash);
+        try expect(restored.branchHasStash());
         try expectEqual(1, restored.changes.len);
         try std.testing.expectEqualStrings("a.txt", restored.changes[0].path);
     }
@@ -1196,7 +1196,7 @@ test "a stash is of its branch: a rename takes it along, another branch has none
     try f.call(.@"Git.BranchRename", .{ .branch = "main", .name = "trunk" });
     for ([_]t.Status{ try s.status(repo), try f.status() }) |renamed| {
         try std.testing.expectEqualStrings("trunk", renamed.branch);
-        try expect(renamed.stash);
+        try expect(renamed.branchHasStash());
         try expectFiles(&.{.{ .path = "b.txt", .kind = .modified }}, renamed.stashFiles);
     }
 
@@ -1204,8 +1204,8 @@ test "a stash is of its branch: a rename takes it along, another branch has none
     try f.call(.@"Git.Branch", .{ .name = "topic", .from = null });
     try s.call(.@"Git.Switch", repo, .{ .branch = "topic" });
     try f.call(.@"Git.Switch", .{ .branch = "topic" });
-    try expect(!(try s.status(repo)).stash);
-    try expect(!(try f.status()).stash);
+    try expect(!(try s.status(repo)).branchHasStash());
+    try expect(!(try f.status()).branchHasStash());
     // trunk's stash is no stash of topic's: a drop on topic leaves it.
     try s.call(.@"Git.StashDrop", repo, {});
     try f.call(.@"Git.StashDrop", {});
@@ -1219,8 +1219,8 @@ test "a stash is of its branch: a rename takes it along, another branch has none
     try f.change(&.{.{ .path = "b.txt", .kind = .modified }});
     _ = try s.expectFailure(.@"Git.StashPush", repo, {});
     try f.fails(.@"Git.StashPush", {});
-    try expect(!(try s.status(repo)).stash);
-    try expect(!(try f.status()).stash);
+    try expect(!(try s.status(repo)).branchHasStash());
+    try expect(!(try f.status()).branchHasStash());
 }
 
 test "deleting a tag that is not there fails once the others are deleted" {
@@ -2089,7 +2089,7 @@ test "another git's lock of the index fails what writes it, and a folder that is
     // A status reads on beside the lock, and finds the change where it was.
     for ([_]t.Status{ try s.status(repo), try f.call(.@"Git.Status", sandbox.readIn(f.path)) }) |read| {
         try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, read.changes);
-        try expect(!read.stash);
+        try expect(!read.branchHasStash());
     }
 
     try s.remove("work/.git");
@@ -2353,7 +2353,7 @@ test "worktrees share commits, branches and the stash, and a branch another has 
     try inTree(f, .@"File.Write", .{ .path = "a.txt", .text = "a, changed\n" });
     try expect((try inTree(f, .@"Git.StashPush", {})).stashed);
     for ([_]t.Status{ try s.status(repo), try f.status() }) |main| {
-        try expect(!main.stash);
+        try expect(!main.branchHasStash());
         try std.testing.expectEqualStrings("main", main.branch);
         try std.testing.expectEqualStrings("Add a", main.commits[0].summary);
     }
@@ -2361,7 +2361,7 @@ test "worktrees share commits, branches and the stash, and a branch another has 
         try s.call(.@"Git.Status", tree, sandbox.readIn(tree)),
         try inTree(f, .@"Git.Status", sandbox.readIn(fake_tree)),
     };
-    for (topics) |topic| try expect(topic.stash);
+    for (topics) |topic| try expect(topic.branchHasStash());
     try expectEqual(1, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
     const real_topic = try revParse(s, "topic");
     const fake_topic = (try inTree(f, .@"Git.Status", sandbox.readIn(fake_tree))).commits[0].sha;

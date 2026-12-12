@@ -686,7 +686,11 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     try w.writeByte('\n');
     try w.writeAll("changes:");
     for (try sortedChanges(a, s.changes)) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
-    try w.print("\nstash {any}:", .{s.stash});
+    // Every stash, newest first, by its place, branch and whether it has a message of its own, as
+    // a message of a stash made by `git stash` names a commit by its sha.
+    try w.writeAll("\nstashes:");
+    for (s.stashes) |e| try w.print(" {s} {?s} {any} {any},", .{ e.place, e.branch, e.message != null, e.ofBranch });
+    try w.writeAll("\nstash:");
     for (s.stashFiles) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
     // The branches the sides are named by, on a line of their own: the line of the operation is
     // what a named difference reads.

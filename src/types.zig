@@ -561,6 +561,7 @@ pub const BranchMenuModel = models.BranchMenuModel;
 pub const BranchParentItem = models.BranchParentItem;
 pub const BehindParentBar = models.BehindParentBar;
 pub const StashModel = models.StashModel;
+pub const StashRow = models.StashRow;
 pub const IssuesModel = models.IssuesModel;
 pub const ReflogModel = models.ReflogModel;
 pub const ReflogRow = models.ReflogRow;

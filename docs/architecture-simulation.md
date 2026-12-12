@@ -142,9 +142,8 @@ repository's settings, each the last step of its calls
 What git gives makes no point either, where the machine names it as a relation, a condition
 that always holds of a window's state, which the trial of a view's actions reads with the view's
 `requires` and the simulation holds of every open view after every message
-([ADR 0284](adr/0284-a-machine-says-how-values-of-its-state-go-together.md)): a stash is only
-there while HEAD is on a branch with a commit (ADR 0247), so Stashed Changes, which requires one,
-gives none of the 22 reasons of HEAD detached, a rebase that waits and a branch without a commit;
+([ADR 0284](adr/0284-a-machine-says-how-values-of-its-state-go-together.md)): the current
+branch has a stash only while HEAD is on a branch with a commit (ADR 0247);
 and a file the status lists as changed is a change of the repository, so the menu of a changed
 file gives no reason of no change. A new branch is withheld for a rebase that waits wherever
 HEAD is, and a branch checked out in a terminal while the rebase waits has a stash: that reason
@@ -268,9 +267,12 @@ from the calls the simulator hands it.
   flight and changes the world between two. The fake never reports an error only the app core
   raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid` and `Git.MergeConflict` are the
   machine's `core_errors`. It behaves as git does where a session can tell: a stack of stashes,
-  each named for the branch it was made on or, made in a terminal without GitHub Desktop's
-  marker, for none, of which the status, a pop and a drop take the current branch's newest, a
-  push drops the branch's older one and a rename moves it to the top
+  each with its commit, its date and the branch it was made on, none on a detached HEAD, and
+  named for that branch with GitHub Desktop's marker or, made in a terminal without it, by a
+  message or by the commit it was made on; the status lists every one, newest first
+  ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)), and the files of the current
+  branch's newest marked one, which a pop and a drop take, a push drops the branch's older one
+  and a rename moves to the top
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   refusals over tracked changes, a commit or a reset that ends what waits, a continue that
   skips a commit that brings nothing. It refuses what git refuses: a merge, a pull, a
@@ -404,7 +406,8 @@ from the calls the simulator hands it.
   the repository has no remote, one not called `origin`, or a second, `upstream`, that it was
   forked from and `main` may track, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
-  a stash of its branch, now and then over one without the marker, no worktrees, a clean
+  a stash of its branch, now and then over one without the marker, with a message or without,
+  no worktrees, a clean
   tree, a merge, rebase, cherry-pick, revert or `git am` that
   waits with a conflicted file, a rebase stopped at an `edit` step, a `git am` or a rebase that
   applies patches stopped at a patch that doesn't apply, before one that is applied, one that
@@ -629,7 +632,9 @@ from the calls the simulator hands it.
   remote has it; the details of the commit selected, the one selected, its sha, summary,
   description, author and date as the core words them, and, of a commit of HEAD's history, its
   tags as git has them;
-  the stash view the files of the stash; the area Issues the issues the repository keeps as the
+  the stash view every stash of git's stack in its order, by its message and branch, the
+  current branch's alone marked, and the files of that one; the sidebar's row of the stash
+  their count; the area Issues the issues the repository keeps as the
   core read them, now or as a read answered them before a write, which a window keeps until it
   reads them again, a row for each issue its filter shows,
   once, a sub-issue under its parent where the list shows that and at the top where not, the

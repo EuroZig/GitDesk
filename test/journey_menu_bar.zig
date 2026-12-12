@@ -47,7 +47,7 @@ const behind: Over = .{
     .branchTips = behind_tips,
     .branchCounts = counts,
     .gitFlow = flow,
-    .stash = true,
+    .stashes = &.{journey.stashOf("feature/ui", true)},
     .stashFiles = journey.app_js_modified,
     .submodules = &submodules,
 };

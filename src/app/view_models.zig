@@ -260,7 +260,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     const milestone_shown = milestones_listed and shown == .issues and app.shownMilestone() != null;
     var areas: std.ArrayList(t.AreaItem) = .empty;
     for (std.enums.values(t.Area)) |area| {
-        if (area == .stash and !s.stash) continue;
+        if (area == .stash and s.stashes.len == 0) continue;
         if (area == .issues and !app.shared.shows(.issues)) continue;
         if (area == .reflog and !app.shared.shows(.reflog)) continue;
         must(areas.append(a, .{
@@ -269,7 +269,8 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
             .badge = switch (area) {
                 .changes => texts.areaBadge(a, s.changes.len),
                 .issues => texts.areaBadge(a, app.openIssues()),
-                .history, .stash, .reflog, .files => null,
+                .stash => texts.areaBadge(a, s.stashes.len),
+                .history, .reflog, .files => null,
             },
         }));
     }
@@ -948,10 +949,32 @@ pub fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.C
     };
 }
 
+/// The area Stashed Changes: every stash of the repository, newest first, each with when it was
+/// made as of the model's time, the current branch's marked; and the files of the current
+/// branch's stash with the diff of the file selected
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
 fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.StashModel {
     const s = app.st();
+    const rows = must(a.alloc(t.StashRow, s.stashes.len));
+    var h: std.hash.Wyhash = .init(0);
+    for (rows, s.stashes) |*row, entry| {
+        row.* = .{
+            .message = entry.message orelse M.texts.stashed_changes,
+            .branch = entry.branch orelse M.texts.detached_head,
+            .date = texts.when(a, .{
+                .name = "",
+                .email = "",
+                .time = entry.date,
+                .offset = @intCast(@divTrunc(app.shared.utc_offset, 60)),
+            }, app.shared.now),
+            .ofBranch = entry.ofBranch,
+        };
+        uim.typed.hash(&h, row.*);
+    }
     return .{
         .chrome = chrome(a, app, .stash, running),
+        .rows = rows,
+        .rowsKey = h.final(),
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };

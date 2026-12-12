@@ -265,9 +265,9 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
         },
         .conflictsLeft => {
             // A stash of a change of the file, and the index holding another one.
-            const branch: ?[]const u8 = if (eql(repo.branch, detached)) null else repo.branch;
+            const named: repo_file.Named = if (eql(repo.branch, detached)) .plain else .{ .marked = repo.branch };
             try world.writeText(repo, conflicted, try world.conflictingText(was, "stashed"));
-            try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }}, branch);
+            try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }}, named);
             unchange(repo, conflicted);
             try world.writeText(repo, conflicted, try world.conflictingText(was, "staged"));
             try repo.staged.append(world.w(), conflicted);
@@ -540,13 +540,19 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             };
         },
         // The changes are stashed, or the newest stash is dropped. A stash made in a terminal is now
-        // and then the user's own, without GitHub Desktop's marker, which GitDesk leaves out; else
-        // it names the branch, as GitHub Desktop makes it (ADR 0247).
+        // and then the user's own, without GitHub Desktop's marker, with a message or without, on a
+        // branch or on a detached HEAD, which Stashed Changes lists and marks as no branch's
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md); else it names the branch, as
+        // GitHub Desktop makes it (ADR 0247).
         7 => if (repo.git.stashes.items.len != 0 and random.boolean()) {
             world.dropStash(repo) catch unreachable;
         } else if (repo.conflicts.items.len == 0 and tipOf(repo) != null) {
-            const marked = !eql(repo.branch, detached) and random.boolean();
-            try world.stashChanges(repo, if (marked) repo.branch else null);
+            const named: repo_file.Named = switch (random.uintLessThan(u8, 3)) {
+                0 => if (eql(repo.branch, detached)) .plain else .{ .marked = repo.branch },
+                1 => .{ .message = "Draft from a terminal" },
+                else => .plain,
+            };
+            try world.stashChanges(repo, named);
         },
         // A commit is made, or the newest ones get the tags of a release.
         8 => if (resting) {

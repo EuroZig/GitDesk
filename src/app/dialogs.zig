@@ -219,7 +219,7 @@ pub fn switchBranch(a: Allocator, params: t.CheckoutParams, app: *const Window) 
         .changes = choice,
         .text = texts.leaveOrBring(a, choice, current, target),
         // Leaving them overwrites the branch's stash, as GitHub Desktop warns (ADR 0247).
-        .warning = if (choice == .leave and app.st().stash) texts.stash_overwritten else null,
+        .warning = if (choice == .leave and app.st().branchHasStash()) texts.stash_overwritten else null,
     };
     return .{ .confirmation = confirmation(a, .SwitchBranchDialog, params, app), .changes = changes };
 }

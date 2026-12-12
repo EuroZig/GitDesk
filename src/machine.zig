@@ -115,9 +115,9 @@ pub const machine: uim.Machine = .{
         .history_past_its_first_page,
     },
     // What always holds of a window's state, which the trial of a view's actions reads and the
-    // simulation holds (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md): a
-    // stash is only there while HEAD is on a branch with a commit (ADR 0247), and a file the
-    // status lists as changed is a change of the repository.
+    // simulation holds (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md): the
+    // current branch has a stash only while HEAD is on a branch with a commit (ADR 0247), and a
+    // file the status lists as changed is a change of the repository.
     .relations = &.{ .{ .always = .stashOnBranch }, .{ .always = .changedFileIsChange } },
     // `Git.Failed`: a command of git failed. A failure whose cause lasts, which the executors find
     // by what is there and the app core words
@@ -599,6 +599,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
         .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },
         .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
+        .{ .name = .branchHasStash, .reads = &.{.window(.@"repo.branchHasStash")} },
         // The review of the branches has a branch picked (docs/decisions.md).
         .{ .name = .reviewHasPicks, .reads = &.{.window(.@"repo.reviewPicked")} },
         // Close Issue and Reopen Issue, of the issue selected: git-native-issuez closes none with
@@ -624,7 +625,7 @@ pub const machine: uim.Machine = .{
             .why = t.EditColumnsWithheld,
         },
         // How values of a window's state go together, named in `relations`.
-        .{ .name = .stashOnBranch, .reads = &.{ .window(.@"repo.hasStash"), .window(.@"repo.tip") } },
+        .{ .name = .stashOnBranch, .reads = &.{ .window(.@"repo.branchHasStash"), .window(.@"repo.tip") } },
         .{ .name = .changedFileIsChange, .reads = &.{ .projection(.pathIsChanged), .window(.@"repo.hasChanges") } },
         // Only a branch with a commit has a stash: changes are stashed there alone, and a switch
         // from a detached HEAD brings them along (ADR 0247). Conflicted files are stashed by no
@@ -680,7 +681,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .askedToStash, .reads = &.{.view} },
         // The conflicted files are those a restore of the stash left (ADR 0248).
         .{ .name = .restoreConflicted, .reads = &.{.window(.@"repo.operation")} },
-        .{ .name = .leavesChangesOverStash, .reads = &.{ .payload, .window(.@"repo.hasStash") } },
+        .{ .name = .leavesChangesOverStash, .reads = &.{ .payload, .window(.@"repo.branchHasStash") } },
         // A commit of a branch not checked out is neither amended nor reset to, whatever it is
         // (ADR 0215).
         // Each reads the commit of the menu, or the one the menu bar's item is given (ADR 0267).
@@ -1207,8 +1208,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"CompareList.Route", .cases = &.{
             .{ .when = .historyComparable, .do = .to(.CompareListFoldout) },
         }, .otherwise = .stay },
-        // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
-        // stash, and shows the changes without one
+        // The area of `area.select`: the one shown stays, another is shown. `StashView` requires the
+        // repository to hold a stash, and shows the changes without one
         // (docs/adr/index.md#0213).
         // History while a branch is shown goes back to the history of the branch checked out
         // (docs/adr/index.md#0222). Issues reads the issues, and shows every milestone's
@@ -1337,7 +1338,7 @@ pub const machine: uim.Machine = .{
         // What the stash is made before, as the dialog that asked was opened for (ADR 0210). Where
         // the branch has a stash, it asks first to overwrite it (ADR 0247).
         .{ .name = .@"StashBeforeRebase.Route", .cases = &.{
-            .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog) },
+            .{ .when = .branchHasStash, .do = .to(.ConfirmOverwriteStashDialog) },
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
             .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
@@ -1349,7 +1350,11 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.StashAndRebase") },
         // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
         .{ .name = .@"StashAll.Route", .cases = &.{
-            .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog), .params = .of(.{ .stashFor = .stash }) },
+            .{
+                .when = .branchHasStash,
+                .do = .to(.ConfirmOverwriteStashDialog),
+                .params = .of(.{ .stashFor = .stash }),
+            },
         }, .otherwise = .to(.@"Op.StashAll") },
         // The stash that overwrites the branch's, made for what the dialog that asked was opened for
         // (ADR 0247).
@@ -1446,7 +1451,11 @@ pub const machine: uim.Machine = .{
             .{ .when = .notOnBranch, .do = .to(.@"Op.CheckoutBranch") },
             .{ .when = .asksOnBranchSwitch, .do = .to(.SwitchBranchDialog) },
             .{ .when = .bringsChangesOnBranchSwitch, .do = .to(.@"Op.CheckoutBranch") },
-            .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog), .params = .of(.{ .stashFor = .checkout }) },
+            .{
+                .when = .branchHasStash,
+                .do = .to(.ConfirmOverwriteStashDialog),
+                .params = .of(.{ .stashFor = .checkout }),
+            },
         }, .otherwise = .to(.@"Op.StashAndCheckout") },
         // Choice made in SwitchBranchDialog.
         .{ .name = .@"SwitchBranch.Route", .cases = &.{

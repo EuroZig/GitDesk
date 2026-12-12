@@ -193,7 +193,7 @@ test "a status that fails after a command is read again" {
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try expectEqualStrings(journey.demo, (try j.step(.@"Op.StashAll", .@"Git.Status")).worktree);
-    try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .changes = &.{}, .stash = true }) });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .changes = &.{}, .stashes = journey.main_stash }) });
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, (try j.shown()).@"error");
     try expect(j.state().repo.hasStash and !j.state().repo.statusUnread);
@@ -216,7 +216,10 @@ test "a status that fails twice after a command is said, with a way to read it a
 
     j.send(.@"status.readAgain", {});
     try j.expectStack(&.{.ChangesView});
-    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = &.{}, .stash = true }) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{
+        .changes = &.{},
+        .stashes = journey.main_stash,
+    }) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
     try expect(!j.state().repo.statusUnread and j.state().repo.hasStash);
     try expectEqual(null, j.app.notice.get());

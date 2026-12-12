@@ -1546,13 +1546,14 @@ pub fn leaveWork(
         // not dropped yet.
         .@"Git.StashPush" => if (repo) |r| {
             const made = random.boolean() and r.changes.items.len != 0 and tipOf(r) != null;
-            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, r.changes.items, r.branch);
+            if (made and !eql(r.branch, repo_file.detached))
+                try world.putAway(r, r.changes.items, .{ .marked = r.branch });
         },
         // The same, of the files named.
         .@"Git.StashFiles" => if (repo) |r| {
             const some = try changesOf(world, r, request.paths);
             const made = random.boolean() and some.len != 0 and tipOf(r) != null;
-            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, some, r.branch);
+            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, some, .{ .marked = r.branch });
         },
         // git applies a patch whole or not at all.
         .@"Git.StashRestoreFile" => {},
@@ -3497,7 +3498,7 @@ fn perform(
             if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
             const made = repo.changes.items.len != 0;
             const older = stashOfBranch(repo, repo.branch);
-            try world.stashChanges(repo, repo.branch);
+            try world.stashChanges(repo, .{ .marked = repo.branch });
             if (made) if (older) |i| {
                 _ = repo.git.stashes.orderedRemove(i);
             };
@@ -3514,7 +3515,7 @@ fn perform(
             if (some.len == 0) return .{ .stashed = false };
             if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
             const older = stashOfBranch(repo, repo.branch);
-            try world.putAway(repo, some, repo.branch);
+            try world.putAway(repo, some, .{ .marked = repo.branch });
             for (some) |change| unchange(repo, change.path);
             if (older) |i| _ = repo.git.stashes.orderedRemove(i);
             return .{ .stashed = true };
@@ -3975,7 +3976,7 @@ fn switchBringing(world: *World, a: Allocator, repo: *Repo, request: t.SwitchReq
         if (repo.conflicts.items.len != 0) return refused;
         // The stash is refused where another git holds the lock of the index.
         try world.indexFree(a, repo);
-        try world.stashChanges(repo, request.branch);
+        try world.stashChanges(repo, .{ .marked = request.branch });
         // The newest of git's stack, which nothing moves until it is popped.
         const place = repo.git.stashes.items.len - 1;
         switchOnce(world, a, repo, request) catch |again| {
@@ -4355,14 +4356,14 @@ pub fn abandon(world: *World, repo: *Repo) !void {
     if (orig) |commit| if (!eql(commit, tipOf(repo) orelse "")) try world.setTip(repo, commit);
 }
 
-/// The changes of `repo` go to the stash, named for `branch` with GitHub Desktop's marker or for
-/// none, and the index and the working tree are those of the last commit again, as after a hard
-/// reset, which ends what waits as `resetIndex` does.
-pub fn stashChanges(world: *World, repo: *Repo, branch: ?[]const u8) !void {
+/// The changes of `repo` go to the stash, named as `named` says, and the index and the working
+/// tree are those of the last commit again, as after a hard reset, which ends what waits as
+/// `resetIndex` does.
+pub fn stashChanges(world: *World, repo: *Repo, named: repo_file.Named) !void {
     // Without a change there is nothing to put away, no stash is made and nothing is reset.
     if (repo.changes.items.len == 0) return;
     if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
-    try world.putAway(repo, repo.changes.items, branch);
+    try world.putAway(repo, repo.changes.items, named);
     repo.changes.clearRetainingCapacity();
     resetIndex(repo);
 }

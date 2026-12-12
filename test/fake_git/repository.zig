@@ -206,9 +206,19 @@ pub const hook_refused = "the hook says no";
 
 /// The changes of the working tree put away by a stash push.
 pub const Stash = struct {
+    /// Its commit, which names it however the stashes above it come and go.
+    sha: []const u8,
     /// The branch its message names with GitHub Desktop's marker, as GitDesk and GitHub Desktop
     /// make it; null for one made in a terminal without it, which is no branch's (ADR 0247).
     branch: ?[]const u8,
+    /// The branch checked out as it was made, which git's message names; null on a detached HEAD.
+    on: ?[]const u8,
+    /// What git's message says after its `On <branch>: ` or `WIP on <branch>: `: the message it
+    /// was made with, or the short sha and summary of the commit it was made on; null for a marked
+    /// one (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    message: ?[]const u8,
+    /// When it was made: seconds since 1970-01-01 00:00 UTC.
+    date: i64,
     /// As git lists them: the tracked files by path, then the untracked ones by path.
     files: std.ArrayList(t.ChangedFile) = .empty,
     /// The text of each of its files that is not deleted, as the working tree had it.
@@ -962,7 +972,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .lastFetched = repo.fetched,
         .pullRebases = on_branch and mainOf(repo).pull_rebases,
         .changes = try statusChanges(world, a, repo),
-        .stash = branchStash(repo) != null,
+        .stashes = try stashesOf(a, repo),
         .stashFiles = if (branchStash(repo)) |s| try a.dupe(t.ChangedFile, s.files.items) else &.{},
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
@@ -983,6 +993,27 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .lfsPatterns = try lfsPatternsOf(a, try world.workingText(a, repo, ".gitattributes") orelse ""),
         .gitFlow = try gitFlowOf(a, repo.git),
     };
+}
+
+/// Every stash of `repo`, newest first, as the executors list them: the branch's marked
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+fn stashesOf(a: Allocator, repo: *const Repo) ![]const t.StashEntry {
+    const stashes = repo.git.stashes.items;
+    const of_branch = branchStashIndex(repo);
+    const entries = try a.alloc(t.StashEntry, stashes.len);
+    for (entries, 0..) |*entry, place| {
+        const at_ = stashes.len - 1 - place;
+        const stash = stashes[at_];
+        entry.* = .{
+            .sha = stash.sha,
+            .place = try a.print("refs/stash@{{{d}}}", .{place}),
+            .message = stash.message,
+            .branch = stash.branch orelse stash.on,
+            .date = stash.date,
+            .ofBranch = of_branch == at_,
+        };
+    }
+    return entries;
 }
 
 /// The patterns of the lines of `text`, a `.gitattributes`, that set `filter=lfs`, each once, as the
@@ -1989,14 +2020,37 @@ pub fn foundBranchStash(world: *World, repo: *Repo) Failed!usize {
     return stashOfBranch(repo, repo.branch) orelse world.refuse("{s} has no stash", .{repo.branch});
 }
 
+/// How a stash names itself: with GitHub Desktop's marker of a branch, as GitDesk makes it; with a
+/// message, as `git stash push -m` does; or by the commit it was made on, as a plain `git stash`.
+pub const Named = union(enum) {
+    marked: []const u8,
+    message: []const u8,
+    plain,
+};
+
 /// `changes` are put away on a new stash of `repo`, as git lists them: those git tracks by
-/// path, then the untracked ones by path. It names `branch` with GitHub Desktop's marker, or none.
-pub fn putAway(world: *World, repo: *Repo, changes: []const t.ChangedFile, branch: ?[]const u8) !void {
+/// path, then the untracked ones by path, named as `named` says.
+pub fn putAway(world: *World, repo: *Repo, changes: []const t.ChangedFile, named: Named) !void {
     const a = world.w();
+    const base = tipOf(repo) orelse "";
     var stash: Stash = .{
-        .branch = if (branch) |b| try world.keep(b) else null,
+        .sha = try world.newSha(),
+        .branch = switch (named) {
+            .marked => |b| try world.keep(b),
+            .message, .plain => null,
+        },
+        .on = if (eql(repo.branch, detached)) null else try world.keep(repo.branch),
+        .message = switch (named) {
+            .marked => null,
+            .message => |text| try world.keep(text),
+            .plain => if (world.commitOf(base)) |c|
+                try a.print("{s} {s}", .{ c.sha[0..@min(7, c.sha.len)], c.summary })
+            else
+                "",
+        },
+        .date = world.seconds(),
         .ignored = repo.ignored,
-        .base = tipOf(repo) orelse "",
+        .base = base,
     };
     for ([_]bool{ false, true }) |untracked_part| for (changes) |file| {
         const untracked = file.kind == .new and !world.inIndex(repo, file.path);

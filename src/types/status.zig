@@ -249,11 +249,13 @@ pub const Status = struct {
     /// refuses it over a change of a file it tracks. False on a detached HEAD.
     pullRebases: bool = false,
     changes: []const Change,
-    /// The current branch has a stash: the newest entry of git's stack whose message names it with
-    /// GitHub Desktop's marker, `!!GitHub_Desktop<branch>`. A detached HEAD and a branch without a
-    /// commit have none
+    /// Every entry of git's stack of stashes, newest first, as `git stash list` has them
+    /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md). The current branch's stash,
+    /// the newest entry whose message names it with GitHub Desktop's marker,
+    /// `!!GitHub_Desktop<branch>`, is `ofBranch`; a detached HEAD and a branch without a commit
+    /// have none
     /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
-    stash: bool,
+    stashes: []const StashEntry = &.{},
     /// The files the current branch's stash holds, its untracked ones among them; empty without one.
     stashFiles: []const ChangedFile = &.{},
     operation: ?Operation = null,
@@ -348,6 +350,12 @@ pub const Status = struct {
         var left: u32 = 0;
         for (s.conflicts) |c| left += @intFromBool(!c.resolvedByHand());
         return left;
+    }
+
+    /// The current branch has a stash: an entry is `ofBranch`.
+    pub fn branchHasStash(s: Status) bool {
+        for (s.stashes) |entry| if (entry.ofBranch) return true;
+        return false;
     }
 };
 

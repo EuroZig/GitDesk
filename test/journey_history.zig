@@ -2037,7 +2037,7 @@ test "a fixup is withheld without changes checked, and Autosquash over changes s
 test "Autosquash of commits not pushed over changes and a stash asks to stash and to overwrite it" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .ahead = 3, .totalCommits = 3, .stash = true, .commits = &.{
+    j.notify(.{ .status = j.status(.{ .ahead = 3, .totalCommits = 3, .stashes = journey.main_stash, .commits = &.{
         .{ .sha = "c3", .summary = "fixup! Add app.js", .pushed = false, .tags = &.{} },
         .{ .sha = "b2", .summary = "Add app.js", .pushed = false, .tags = &.{} },
         .{ .sha = "a1", .summary = "Initial commit", .pushed = false, .tags = &.{} },
@@ -2054,7 +2054,7 @@ test "Autosquash of commits not pushed over changes and a stash asks to stash an
     try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
     const stopped = j.status(.{
         .changes = no_changes,
-        .stash = true,
+        .stashes = journey.main_stash,
         .operation = .rebase,
         .conflicts = journey.app_js_conflicted,
     });
@@ -2422,7 +2422,7 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
     const stopped = j.status(.{
         .changes = no_changes,
-        .stash = true,
+        .stashes = journey.main_stash,
         .operation = .rebase,
         .conflicts = journey.app_js_conflicted,
     });
@@ -2498,7 +2498,12 @@ test "commits moved by the keyboard over changes ask to stash them first, and ca
 test "a move by the keyboard over changes where the branch has a stash asks to overwrite it" {
     const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .stash = true }) });
+    j.notify(.{ .status = j.status(.{
+        .ahead = 2,
+        .totalCommits = 4,
+        .commits = four,
+        .stashes = journey.main_stash,
+    }) });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     j.send(.@"commit.reorder", {});
@@ -2526,7 +2531,7 @@ test "a move by the keyboard over changes where the branch has a stash asks to o
 test "a squash over changes where the branch has a stash asks to overwrite it, then stashes and squashes" {
     const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
     j.edit(.{ .SquashDialog = .{ .summary = "One commit" } });
@@ -2740,12 +2745,12 @@ test "a revert git refuses over changes in its way asks to stash them, then reve
 test "a revert refused over changes on a branch with a stash asks to overwrite it, then stashes and reverts" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.revert", {});
     try j.answer(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
-    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{ .stashes = journey.main_stash }) });
     try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
     // The branch has a stash: the stash that would take its place asks first (ADR 0247).
     j.send(.@"dialog.submit", {});
@@ -2772,7 +2777,7 @@ test "a revert or a cherry-pick refused again once stashed says why in the app's
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .stashed = true } });
     // A file came back from outside, in the way again: nothing was reverted, and the stash comes back.
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
-    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Status" = j.status(.{ .stashes = journey.main_stash }) });
     _ = try j.step(.@"Op.StashAndRevert", .@"Git.StashPop");
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPop" = {} });
     try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Status" = j.status(.{}) });
@@ -2793,7 +2798,10 @@ test "a revert or a cherry-pick refused again once stashed says why in the app's
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{ "app.js", "notes.txt" } } });
-    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x", .stash = true }) });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.Status" = j.status(.{
+        .branch = "feature-x",
+        .stashes = journey.feature_x_stash,
+    }) });
     _ = try j.step(.@"Op.StashAndCherryPick", .@"Git.StashPop");
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPop" = {} });
     try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x" }) });
@@ -2853,7 +2861,10 @@ test "a cherry-pick refused over changes on a branch with a stash asks to overwr
     j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{"app.js"} } });
-    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x", .stash = true }) });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{
+        .branch = "feature-x",
+        .stashes = journey.feature_x_stash,
+    }) });
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog, .StashBeforeRebaseDialog });
     // The branch has a stash: the stash that would take its place asks first (ADR 0247).
     j.send(.@"dialog.submit", {});

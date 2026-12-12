@@ -48,6 +48,26 @@ pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head 
 /// The files of a stash or of commits that modify `app.js`.
 pub const app_js_modified: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
 
+/// The stashes of a repository where `main`, checked out, has the stash GitDesk made on it: an hour
+/// before the journeys start.
+pub const main_stash: []const t.StashEntry = &.{stashOf("main", true)};
+
+/// The stashes of a repository where `feature-x`, checked out, has the stash GitDesk made on it.
+pub const feature_x_stash: []const t.StashEntry = &.{stashOf("feature-x", true)};
+
+/// The stash GitDesk made on `branch`, the newest, an hour before the journeys start; `ofBranch`
+/// where `branch` is checked out.
+pub fn stashOf(branch: []const u8, of_branch: bool) t.StashEntry {
+    return .{
+        .sha = "5a5a5a5a",
+        .place = "refs/stash@{0}",
+        .message = null,
+        .branch = branch,
+        .date = @divExact(started, std.time.ms_per_s) - std.time.s_per_hour,
+        .ofBranch = of_branch,
+    };
+}
+
 /// When the shell of a journey started the core, in UTC, in milliseconds since 1970-01-01 00:00
 /// UTC: 2026-12-01 00:00, two weeks after the commits of the journeys, whose times it words by
 /// their dates until a minute passes.
@@ -121,7 +141,7 @@ pub const Over = struct {
         .{ .path = "app.js", .kind = .modified },
         .{ .path = "notes.txt", .kind = .untracked },
     },
-    stash: bool = false,
+    stashes: []const t.StashEntry = &.{},
     stashFiles: []const t.ChangedFile = &.{},
     operation: ?t.Operation = null,
     editing: bool = false,

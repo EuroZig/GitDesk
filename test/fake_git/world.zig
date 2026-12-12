@@ -818,10 +818,17 @@ pub const World = struct {
         }
         if (one(r, 2)) {
             // The branch's stash; now and then an older one below it, made in a terminal without
-            // GitHub Desktop's marker, which is no branch's (ADR 0247).
-            const branch: ?[]const u8 = if (eql(repo.branch, repo_file.detached)) null else repo.branch;
-            if (one(r, 3)) try world.putAway(repo, &.{.{ .path = "notes.txt", .kind = .modified }}, null);
-            try world.putAway(repo, &.{.{ .path = "README.md", .kind = .modified }}, branch);
+            // GitHub Desktop's marker, which is no branch's (ADR 0247), with a message or without
+            // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+            const named: repo_file.Named = if (eql(repo.branch, repo_file.detached))
+                .plain
+            else
+                .{ .marked = repo.branch };
+            if (one(r, 3)) try world.putAway(repo, &.{.{ .path = "notes.txt", .kind = .modified }}, if (one(r, 2))
+                .{ .message = "Draft the menu for the summer party" }
+            else
+                .plain);
+            try world.putAway(repo, &.{.{ .path = "README.md", .kind = .modified }}, named);
             // A commit since the stash changed the file the stash holds.
             if (one(r, 2)) _ = try world.commitOn(repo, "Edit the README", &.{"README.md"}, world.madeBy(repo));
         }
@@ -2121,6 +2128,7 @@ fn checkViews(
                 .ChangesView => try checkChangesView(app, model, fresh, problems),
                 .HistoryView => try checkHistoryView(world, model, seen, rt, shown.id, problems),
                 .StashView => {
+                    try checkStashRows(model.rows, seen.repo, problems);
                     const files = model.files orelse &.{};
                     if (files.len != fresh.stashFiles.len)
                         return problems.add("the stash view lists {d} files, and the stash holds {d}", .{
@@ -2375,15 +2383,48 @@ fn sameShas(x: []const []const u8, y: []const []const u8) bool {
 /// as git says; a row for each branch of a remote, as the last
 /// fetch saw them; and the worktrees, while there are more than one. Held to the status `fresh`,
 /// which equals the core's: it holds the sidebar's model to it.
+/// Stashed Changes lists every stash of `repo`, newest first, each by its message and the branch
+/// it was made on, and marks the current branch's alone
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+fn checkStashRows(rows: []const t.StashRow, repo: *const Repo, problems: *uim.sim.Problems) !void {
+    const stashes = repo.git.stashes.items;
+    if (rows.len != stashes.len)
+        return problems.add("the stash view lists {d} stashes, and git has {d}", .{ rows.len, stashes.len });
+    const of_branch = repo_file.branchStashIndex(repo);
+    for (rows, 0..) |row, place| {
+        const at_ = stashes.len - 1 - place;
+        const stash = stashes[at_];
+        const message = stash.message orelse M.texts.stashed_changes;
+        const branch = stash.branch orelse stash.on orelse M.texts.detached_head;
+        if (!eql(row.message, message) or !eql(row.branch, branch))
+            try problems.add("the stash view lists {s} of {s} at {d}, and git has {s} of {s}", .{
+                row.message, row.branch, place, message, branch,
+            });
+        if (row.ofBranch != (of_branch == at_))
+            try problems.add("the stash view marks the stash at {d} as the branch's: {}, and it is: {}", .{
+                place, row.ofBranch, of_branch == at_,
+            });
+    }
+}
+
 fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problems: *uim.sim.Problems) !void {
     // A row for each area, and none twice.
     var areas: std.EnumArray(t.Area, usize) = .initFill(0);
     for (sidebar.areas) |row| {
         areas.getPtr(row.area).* += 1;
-        if (row.area != .changes) continue;
         const count = if (row.badge) |badge| std.fmt.parseInt(usize, badge, 10) catch null else 0;
-        if (count != fresh.changes.len)
-            try problems.add("the changes' area counts {?s}, and {d} files changed", .{ row.badge, fresh.changes.len });
+        switch (row.area) {
+            .changes => if (count != fresh.changes.len)
+                try problems.add("the changes' area counts {?s}, and {d} files changed", .{
+                    row.badge, fresh.changes.len,
+                }),
+            // The stashes, as Changes counts the changed files (ADR 0309).
+            .stash => if (count != fresh.stashes.len)
+                try problems.add("the stash's area counts {?s}, and git has {d} stashes", .{
+                    row.badge, fresh.stashes.len,
+                }),
+            else => {},
+        }
     }
     var expected: std.EnumArray(t.Area, usize) = .initFill(0);
     expected.set(.changes, 1);
@@ -2391,9 +2432,9 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     if (app.shared.shows(.issues)) expected.set(.issues, 1);
     if (app.shared.shows(.reflog)) expected.set(.reflog, 1);
     expected.set(.files, 1);
-    if (fresh.stash) expected.set(.stash, 1);
+    if (fresh.stashes.len != 0) expected.set(.stash, 1);
     if (!std.mem.eql(usize, &areas.values, &expected.values))
-        try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });
+        try problems.add("the sidebar has {d} areas, and {d} stashes", .{ sidebar.areas.len, fresh.stashes.len });
 
     // The row Issues counts the open issues the core read, and the group Milestones lists the open
     // milestones of them, by their names (docs/adr/0286-issues-are-an-area-of-the-window.md).

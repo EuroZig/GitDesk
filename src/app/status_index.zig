@@ -99,7 +99,6 @@ test "an index of a status finds its paths, those resolved, its branches and the
         .behind = 0,
         .unpushedTags = 0,
         .changes = &.{.{ .path = "a.txt", .kind = .modified }},
-        .stash = false,
         .conflicts = &.{
             .{ .path = "b.txt", .head = .modified, .incoming = .modified },
             .{ .path = "c.txt", .head = .modified, .incoming = .modified, .marked = 0 },

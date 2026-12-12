@@ -68,7 +68,7 @@ test "an error dialog that says the changes couldn't be read shows no notice tha
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
@@ -94,7 +94,7 @@ test "an error dialog over changes that couldn't be read says so" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     j.send(.@"dialog.submit", {});

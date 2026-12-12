@@ -11,6 +11,7 @@ const Io = std.Io;
 const shared = @import("shared.zig");
 const git = @import("git.zig");
 const stash_entries = @import("stash_entries.zig");
+const status = @import("status.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 const Entry = t.StashEntry;
@@ -41,17 +42,19 @@ fn stashingBranch(r: *git.Run) ![]const u8 {
     return try currentBranch(r) orelse r.fail("HEAD is detached: only a branch has a stash", .{});
 }
 
-/// The current branch's stash; it fails where the branch has none.
-pub fn ofCurrentBranch(r: *git.Run) !Entry {
-    const branch = try stashingBranch(r);
-    return ofBranch(try entries(r), branch) orelse r.fail("{s} has no stash", .{branch});
+/// The stash whose commit is `sha`, where it lies on git's stack now; it fails where the stack holds
+/// it no more: another git dropped or popped it since it was listed
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+pub fn ofCommit(r: *git.Run, sha: []const u8) !Entry {
+    return bySha(try entries(r), sha) orelse r.fail("the stash is gone: git's stash holds no {s}", .{sha});
 }
 
 /// Puts every change of the working tree on the stash of the current branch, the files git doesn't
 /// track too, and leaves the index and the working tree as the last commit has them. Ignored files
 /// stay. Without a change there is nothing to put away, and no stash is made. Conflicted files make
-/// it fail, and so does a detached HEAD, before git is asked. It says whether it made a stash:
-/// `refs/stash` names another commit after it than before, or is there after and not before. A
+/// it fail, and so does a detached HEAD, before git is asked. It names the stash it made by its
+/// commit, where `refs/stash` names another commit after it than before, or is there after and not
+/// before. A
 /// stash another git pushes between the two reads is not told apart from its own
 /// (docs/adr/index.md#0218,
 /// `test/exec_test.zig`, "a stash push with nothing to put away leaves refs/stash as it was, and one
@@ -81,11 +84,11 @@ fn pushOf(work: *Work, paths: ?[]const []const u8) !t.Stashed {
     const branch = try stashingBranch(r);
     const older = ofBranch(try entries(r), branch);
     const made = if (paths) |some| try pushAlone(work, branch, some) else try pushMarkedOf(r, branch, null);
-    _ = made orelse return .{ .stashed = false };
+    const sha = made orelse return .{ .made = null };
     if (older) |entry| if (bySha(try entries(r), entry.sha)) |moved| {
         _ = try r.out(&.{ "stash", "drop", "--quiet", moved.place });
     };
-    return .{ .stashed = true };
+    return .{ .made = sha };
 }
 
 /// Puts every change of the working tree on a new stash marked for `branch`, as `push` does, and
@@ -165,18 +168,20 @@ fn pushOfIndex(
     return pushMarkedOf(r, branch, from);
 }
 
-/// Brings the change the stash of the current branch holds of the file at `path` back into the
-/// working tree, and keeps the stash, as Tower applies a file of a stash: the stash's patch of the
+/// Brings the change the stash `file.sha` holds of the file `file.path` back into the working tree,
+/// and keeps the stash, as Tower applies a file of a stash: the stash's patch of the
 /// file, from the commit it was made on, or, for a file git didn't track, the file it put away, is
 /// applied to the working tree alone, whole or not at all. A file the working tree changed where
 /// the patch changes it, or a new one that is there, is refused with git's words, and nothing of
 /// the working tree is lost (docs/decisions.md, `test/exec_test.zig`, "a stash of one file leaves
-/// the others, and one file of a stash is brought back with the stash kept").
-pub fn restoreFile(work: *Work, path: []const u8) !void {
+/// the others, and one file of a stash is brought back with the stash kept"). A stash that is gone
+/// fails, and nothing runs.
+pub fn restoreFile(work: *Work, file: t.StashFile) !void {
     try work.inSubject();
     const r = &work.run;
     const a = work.arena;
-    const entry = try ofCurrentBranch(r);
+    const path = file.path;
+    const entry = try ofCommit(r, file.sha);
     // Its third parent holds the files git didn't track, which its first doesn't have.
     const untracked = try r.succeeds(&.{ "cat-file", "-e", try a.print("{s}^3:{s}", .{ entry.sha, path }) });
     const base = try a.print("{s}^1", .{entry.sha});
@@ -192,6 +197,19 @@ pub fn restoreFile(work: *Work, path: []const u8) !void {
     _ = try r.out(&.{ "apply", "--whitespace=nowarn", "--", where });
 }
 
+/// The files of the stash whose commit is `sha`, its untracked ones among them, as
+/// `stash_files_args` of the status lists them: `Git.StashEntryFiles`. A commit git doesn't have
+/// fails with git's words (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+pub fn entryFiles(work: *Work, sha: []const u8) !t.StashContents {
+    try work.inSubject();
+    const r = &work.run;
+    const a = work.arena;
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &status.stash_files_args);
+    try args.appendSlice(a, &.{ sha, try a.print("^{s}^1", .{sha}), try a.print("^{s}^2", .{sha}), "--" });
+    return .{ .sha = sha, .files = try status.parseStashFiles(a, try r.out(args.items)) };
+}
+
 /// The commit `refs/stash` names, without the end of its line; null where there is none.
 fn newest(r: *git.Run) !?[]const u8 {
     const args: []const []const u8 = &.{ "rev-parse", "--verify", "--quiet", "refs/stash" };
@@ -201,14 +219,12 @@ fn newest(r: *git.Run) !?[]const u8 {
     return std.mem.trim(u8, read.stdout, " \r\n");
 }
 
-/// Drops the stash of the current branch. A branch without one, and a detached HEAD, which has
-/// none, drop nothing: the stash shown went meanwhile, and GitHub Desktop's
-/// `dropDesktopStashEntry` drops nothing where no stash matches either (docs/decisions.md).
-pub fn drop(work: *Work) !void {
+/// Drops the stash whose commit is `sha`, by its place on git's stack now. One that is gone fails,
+/// and nothing runs (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+pub fn drop(work: *Work, sha: []const u8) !void {
     try work.inSubject();
     const r = &work.run;
-    const branch = try currentBranch(r) orelse return;
-    const entry = ofBranch(try entries(r), branch) orelse return;
+    const entry = try ofCommit(r, sha);
     _ = try r.out(&.{ "stash", "drop", "--quiet", entry.place });
 }
 

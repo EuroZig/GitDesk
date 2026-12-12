@@ -951,15 +951,18 @@ pub fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.C
 }
 
 /// The area Stashed Changes: every stash of the repository, newest first, each with when it was
-/// made as of the model's time, the current branch's marked; and the files of the current
-/// branch's stash with the diff of the file selected
+/// made as of the model's time, the current branch's marked; and the stash selected with its files
+/// and the diff of the file selected
 /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
 fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.StashModel {
     const s = app.st();
+    const selected = app.selectedStash();
     const rows = must(a.alloc(t.StashRow, s.stashes.len));
     var h: std.hash.Wyhash = .init(0);
+    var shown: ?t.StashRow = null;
     for (rows, s.stashes) |*row, entry| {
         row.* = .{
+            .sha = entry.sha,
             .message = entry.message orelse M.texts.stashed_changes,
             .branch = entry.branch orelse M.texts.detached_head,
             .date = texts.when(a, .{
@@ -969,14 +972,17 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
                 .offset = @intCast(@divTrunc(app.shared.utc_offset, 60)),
             }, app.shared.now),
             .ofBranch = entry.ofBranch,
+            .selected = if (selected) |picked| std.mem.eql(u8, picked.sha, entry.sha) else false,
         };
+        if (row.selected) shown = row.*;
         uim.typed.hash(&h, row.*);
     }
     return .{
         .chrome = chrome(a, app, .stash, running),
         .rows = rows,
         .rowsKey = h.final(),
-        .files = committedFiles(a, app, .stash, s.stashFiles),
+        .selected = shown,
+        .files = if (app.selectedStashFiles()) |files| committedFiles(a, app, .stash, files) else null,
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };
 }

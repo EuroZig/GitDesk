@@ -63,10 +63,19 @@ pub const Folder = struct {
     path: []const u8,
 };
 
-/// What `Git.StashPush` did: it made a stash, where `refs/stash` names another commit after it
-/// than before (docs/adr/index.md#0218).
+/// What `Git.StashPush` did: the commit of the stash it made, where `refs/stash` names another
+/// commit after it than before; null where it made none (docs/adr/index.md#0218). The call that
+/// made it restores it by that commit
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
 pub const Stashed = struct {
-    stashed: bool,
+    made: ?[]const u8,
+};
+
+/// What `Git.StashEntryFiles` read: the files of the stash whose commit is `sha`, its untracked
+/// ones among them (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+pub const StashContents = struct {
+    sha: []const u8,
+    files: []const status.ChangedFile = &.{},
 };
 
 /// What a read of the status is asked: the working tree it reads in, the repository's own folder

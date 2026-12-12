@@ -51,6 +51,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.ShowIssues" => "Couldn't read the issues",
         .@"Op.ShowReflog" => "Couldn't read the reflog",
+        .@"Op.ShowStash", .@"Op.SelectStash" => "Couldn't read the stash",
         .@"Op.ReadIssueCommits" => "Couldn't read the commits of the issue",
         .@"Op.ShowCommit" => "Couldn't show the commit",
         .@"Op.ShowFiles" => "Couldn't read the files",
@@ -201,6 +202,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.ResetToCommit" => "Couldn't Reset to the Commit",
         .@"Op.ResetToEntry" => "Couldn't Reset to the Entry",
         .@"Op.ShowReflog" => "Couldn't Read the Reflog",
+        .@"Op.ShowStash", .@"Op.SelectStash" => "Couldn't Read the Stash",
         .@"Op.ResolveConflictedFile" => "Couldn't Resolve the File",
         .@"Op.RestoreStash" => "Couldn't Restore the Stash",
         .@"Op.RestoreStashFile" => "Couldn't Restore the File",
@@ -508,6 +510,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             else => "Reading the changes\u{2026}",
         },
         .@"Op.ShowReflog" => "Reading the reflog\u{2026}",
+        .@"Op.ShowStash", .@"Op.SelectStash" => "Reading the stash\u{2026}",
         .@"Op.ResetToEntry" => if (waits_for == .@"Git.Reflog")
             "Reading the reflog\u{2026}"
         else

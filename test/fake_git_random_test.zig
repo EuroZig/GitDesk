@@ -262,6 +262,14 @@ const View = struct {
         return commits[n % @min(commits.len, within)].sha;
     }
 
+    /// A stash by its place on git's stack, its commit on this side; one that is gone where there
+    /// is none or where `step` says so.
+    fn stash(view: *const View, step: Step, n: u8) []const u8 {
+        const stashes = view.status.stashes;
+        if (step.other() or stashes.len == 0) return missing_sha;
+        return stashes[n % stashes.len].sha;
+    }
+
     fn branch(view: *const View, step: Step, n: u8) []const u8 {
         if (step.other() or view.branches.len == 0) return missing_branch;
         return view.branches[n % view.branches.len];
@@ -570,9 +578,11 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.Continue",
         .@"Git.Skip",
         .@"Git.Abort",
-        .@"Git.StashPush",
+        // A stash by its place among them, newest first, which names the same one on both sides.
         .@"Git.StashPop",
         .@"Git.StashDrop",
+        => .{ .sha = view.stash(s, s.a) },
+        .@"Git.StashPush",
         .@"Git.RepositorySettings",
         .@"Git.Identity",
         .@"Git.Issues",
@@ -693,8 +703,6 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     // a message of a stash made by `git stash` names a commit by its sha.
     try w.writeAll("\nstashes:");
     for (s.stashes) |e| try w.print(" {s} {?s} {any} {any},", .{ e.place, e.branch, e.message != null, e.ofBranch });
-    try w.writeAll("\nstash:");
-    for (s.stashFiles) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
     // The branches the sides are named by, on a line of their own: the line of the operation is
     // what a named difference reads.
     try w.print("\nrebased {?s}, merged {?s}", .{ s.rebasedBranch, s.mergedBranch });

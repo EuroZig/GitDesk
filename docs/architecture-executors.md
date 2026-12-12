@@ -208,8 +208,7 @@ Why: [ADR 0042](adr/index.md#0042).
   `git for-each-ref`, `git remote`, `git config` for the remote each branch names,
   `git worktree list --porcelain -z`, `git rev-list`, `git log`
   with a format of GitDesk's own, `git grep` of the conflicted files while there are any,
-  and, where git has a stash and HEAD is on a branch with a commit,
-  `git log -g refs/stash` of the stashes and `git log` of the commits of the branch's. A path
+  and, where git has a stash, `git log -g refs/stash` of the stashes. A path
   git names twice is one change, as the later entry says: a file whose delete is staged and that
   is in the working tree again, `git rm --cached`, is untracked, as GitHub Desktop lists it
   (`test/exec_test.zig`, "a file git names twice in the status"); an unmerged path git names
@@ -232,7 +231,7 @@ Why: [ADR 0042](adr/index.md#0042).
   have an upstream, the remote the branch's fetch, pull and push use (the one
   `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
   first there is, [ADR 0148](adr/index.md#0148)),
-  the distance to the upstream, the changes, whether the current branch has a stash and its files,
+  the distance to the upstream, the changes, every stash of the repository,
   the operation in progress and its conflicts, and the newest commits of the commit the status
   names as HEAD, as many as the read asks for (`StatusRead.commits`), the first page at least,
   with their tags and whether a branch of a remote holds each. How many commits that history holds,
@@ -860,18 +859,22 @@ Why: [ADR 0042](adr/index.md#0042).
 - **The stash and tags.** A stash is of the branch it was made on, as GitHub Desktop marks it:
   `Git.StashPush` runs `git stash push --include-untracked -m '!!GitHub_Desktop<branch>'`, and
   an entry of git's stack is a branch's where its message ends with that marker; one without it,
-  made in a terminal, is no branch's, and GitDesk neither shows, restores nor drops it. The
-  branch's stash is its newest marked entry. `git log -g refs/stash` lists every entry, newest
+  made in a terminal, is no branch's: GitDesk lists, restores and drops it, and never overwrites
+  or moves it. The branch's stash is its newest marked entry. `git log -g refs/stash` lists every entry, newest
   first, by its place, its commit, its date and its message, which is read into the branch it
   names, the marker's or the one git's `On <branch>: ` or `WIP on <branch>: ` names, none for
   `(no branch)`, and the message after it, none for a marked one (`src/exec/stash_entries.zig`,
   [ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)). Stashing takes every
   change, untracked files too, and leaves ignored ones; a detached HEAD stashes nothing, and
   the push fails before git is asked. Once the new stash is made, the branch's older one is
-  dropped: a branch has one. Restoring and
-  dropping find the branch's entry and pop or drop it by its place, `refs/stash@{<n>}`; without
-  one they fail and run nothing
+  dropped: a branch has one
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)).
+  `Git.StashPop`, `Git.StashDrop` and `Git.StashRestoreFile` take the stash by its commit, find
+  its entry on the stack (`stash_entries.bySha`) and pop or drop it by its place,
+  `refs/stash@{<n>}`, onto whatever branch is checked out; where it is gone they fail and run
+  nothing. `Git.StashEntryFiles` reads the files of a stash by its commit, its untracked ones as
+  new, with the commands `Git.Diff` reads one of them by
+  ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)).
   A pop that fails leaves the entry on git's stack. Where it exits with 1 and says nothing on
   stderr, git applied the stash with conflicts, and the entry is then dropped by its place, as
   GitHub Desktop's `popStashEntry` drops it; the pop fails still, with words of GitDesk's own,
@@ -879,9 +882,10 @@ Why: [ADR 0042](adr/index.md#0042).
   why on stderr, and the stash stays (`test/exec_test.zig`, "git keeps a stash whose pop stops
   at a conflict, says so on stdout alone, and drops it by place").
   `Git.StashPush` says
-  whether it made a stash (`Stashed`): `refs/stash`, read with `git rev-parse --verify --quiet`
-  before and after the push, is there after and not before, or names another commit; a stash
-  another git pushes between the two reads is taken for its own. A switch that stashed the
+  which stash it made, by its commit, or that it made none (`Stashed.made`): `refs/stash`, read
+  with `git rev-parse --verify --quiet` before and after the push, is there after and not
+  before, or names another commit; a stash another git pushes between the two reads is taken for
+  its own. An operation that stashes before its command restores that stash by its commit. A switch that stashed the
   changes and then fails restores them (`Op.StashAndCheckout`), as a rewrite does
   ([ADR 0218](adr/index.md#0218)). A tag is annotated,
   with an empty message, so a push takes it along; deleting a tag deletes it here, not on the

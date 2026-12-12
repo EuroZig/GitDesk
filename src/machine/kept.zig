@@ -43,8 +43,9 @@ pub fn Of(comptime M: type) type {
         /// The status of the working tree an operation of `isRepositoryOp` opens, held while the
         /// saved state is made to name it: the model takes it once that is done.
         held: ?t.Status = null,
-        /// The call's `Git.StashPush` made a stash: only then is it restored (ADR 0218).
-        stashed: bool = false,
+        /// The commit of the stash the call's `Git.StashPush` made: only then is it restored
+        /// (ADR 0218), by that commit (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        stashed: ?[]const u8 = null,
         /// The command after the push failed without stopping, or was refused, and the stash it
         /// made is restored before the status is read again (ADR 0218).
         restoring: bool = false,

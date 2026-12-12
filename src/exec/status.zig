@@ -5,8 +5,8 @@
 //! output run at the same time: eight, the commit template's and the submodules' among them, then
 //! the count and the
 //! newest commits
-//! of the history the read asks for with those of it no branch of a remote has, the stashes and
-//! the files of the current branch's if git has any, the files resolved
+//! of the history the read asks for with those of it no branch of a remote has, the stashes if
+//! git has any, the files resolved
 //! while an operation waits or conflicts are left, the conflicts the markers of
 //! each conflicted file mark, and while a `git am` or a
 //! rebase that applies patches waits with no file conflicted whether its patch
@@ -45,7 +45,7 @@ pub const remote_args = [_][]const u8{"remote"};
 /// `P` and its parents: the stash, whose changes are against its first parent, the commit it was
 /// made on; and its third parent if it has one, a commit without a parent of the untracked files
 /// it took.
-const stash_files_args = [_][]const u8{
+pub const stash_files_args = [_][]const u8{
     "log",           "-z",     "--no-color",                 "--no-show-signature", "--no-renames",
     "--name-status", "--root", "--diff-merges=first-parent", "--format=P%P",        "--end-of-options",
 };
@@ -110,29 +110,12 @@ pub fn parseSubmodules(a: Allocator, text: []const u8) Allocator.Error![]const t
     return out.items;
 }
 
-/// Every stash of the repository, newest first
-/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md), and the files of the stash of
-/// `current`, the branch checked out, the newest entry with the marker of its name
-/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
-const Stashes = struct {
-    entries: []const t.StashEntry,
-    /// As `stash_files_args` lists them; null where the branch has no stash.
-    files: ?[]const u8,
-};
-
-/// Reads `Stashes`: the files of the branch's stash only where it has one. None is the branch's
-/// while `current` is null.
-fn readStashes(r: *Run, current: ?[]const u8) git.Error!Stashes {
-    const a = r.arena;
-    const listed = try stash_entries.parseEntries(a, try r.out(&stash_entries.list_args), current);
-    const entry = for (listed) |each| {
-        if (each.ofBranch) break each;
-    } else return .{ .entries = listed, .files = null };
-    const sha = entry.sha;
-    var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &stash_files_args);
-    try args.appendSlice(a, &.{ sha, try a.print("^{s}^1", .{sha}), try a.print("^{s}^2", .{sha}), "--" });
-    return .{ .entries = listed, .files = try r.out(args.items) };
+/// Every stash of the repository, newest first, the stash of `current`, the branch checked out,
+/// marked: the newest entry with the marker of its name; none while `current` is null
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md,
+/// docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+fn readStashes(r: *Run, current: ?[]const u8) git.Error![]const t.StashEntry {
+    return stash_entries.parseEntries(r.arena, try r.out(&stash_entries.list_args), current);
 }
 
 /// A folder git names `git`, which the status names `named`: null where git's name of it isn't
@@ -257,7 +240,7 @@ pub fn snapshot(
     const head: ?[]const u8 = if (tree.unborn) null else tree.oid;
     const known = if (head) |sha| totals.get(io, repository, sha, cut_at) else null;
     const history_read = history_of.History.read(r, head, refs.has_remote_refs, first_page, known);
-    const stash_out: ?git.Beside(Stashes) = if (stash_read) |*f| f.await(io) else null;
+    const stash_out: ?git.Beside([]const t.StashEntry) = if (stash_read) |*f| f.await(io) else null;
     const resolved_out: ?git.Beside([]const u8) = if (resolved_read) |*f| f.await(io) else null;
     const index_out: ?git.Beside(bool) = if (index_read) |*f| f.await(io) else null;
     const merged_out: ?git.Beside([]const u8) = if (merged_read) |*f| f.await(io) else null;
@@ -275,8 +258,7 @@ pub fn snapshot(
     const merged = if (merged_out) |out| what_waits.onlyBranch(try out.take(r)) else null;
     const conflicts = if (marked_out) |out| try out.take(r) else tree.conflicts;
     const rebased = if (kept) |w| try what_waits.rebasedBranch(r, paths, w) else null;
-    const stashes: Stashes = if (stash_out) |out| try out.take(r) else .{ .entries = &.{}, .files = null };
-    const stash_files = if (stashes.files) |text| try parseStashFiles(a, text) else &.{};
+    const stashes: []const t.StashEntry = if (stash_out) |out| try out.take(r) else &.{};
     const resolved = if (resolved_out) |out|
         try what_waits.parseResolved(a, try out.take(r), tree.conflicts)
     else
@@ -300,8 +282,7 @@ pub fn snapshot(
         .lastFetched = fetched,
         .pullRebases = !is_detached and branch_config.pullConfigOf(branch_remotes, branch).refusesChanges(),
         .changes = tree.changes,
-        .stashes = stashes.entries,
-        .stashFiles = stash_files,
+        .stashes = stashes,
         .operation = in_progress,
         .editing = kept == .rebase_edit,
         .patchNotApplied = not_applied,

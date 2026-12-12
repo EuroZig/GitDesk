@@ -234,7 +234,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .areaShown, .reads = &.{ .payload, .view, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
-        .{ .name = .areaIsStash, .reads = &.{.payload} },
+        .{ .name = .areaIsStash, .reads = &.{ .payload, .window(.@"repo.hasStash") } },
         // The Issues and the Reflog are areas while View shows them in the sidebar, and the group
         // Milestones is listed while it shows both it and the Issues (docs/decisions.md).
         .{ .name = .areaIsIssues, .reads = &.{ .payload, .state(.@"settings.showIssues") } },
@@ -1220,7 +1220,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .areaShown, .do = .stay },
             .{ .when = .areaIsHistoryWhileBranchShown, .do = .to(.@"Op.ShowHistory") },
             .{ .when = .areaIsHistory, .do = .to(.HistoryView) },
-            .{ .when = .areaIsStash, .do = .to(.StashView) },
+            .{ .when = .areaIsStash, .do = .to(.@"Op.ShowStash") },
             .{ .when = .areaIsIssues, .do = .to(.@"Op.ShowIssues") },
             .{ .when = .areaIsReflog, .do = .to(.@"Op.ShowReflog") },
             .{ .when = .areaIsFiles, .do = .to(.@"Op.ShowFiles") },
@@ -1615,7 +1615,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.UndoFirstCommit", .request = t.Commit },
         // ---- commands that can stop at a conflict, and what follows one ----
         .{ .name = .@"Git.Revert", .request = t.Commit, .result = t.PickEnd },
-        .{ .name = .@"Git.StashPop" },
+        // The stash of the commit asked, popped by its place; one that is gone fails, and nothing
+        // runs (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        .{ .name = .@"Git.StashPop", .request = t.Commit },
         .{ .name = .@"Git.ResolveFile", .request = t.ResolveConflictRequest },
         .{ .name = .@"Git.Continue" },
         .{ .name = .@"Git.Skip" },
@@ -1655,8 +1657,11 @@ pub const machine: uim.Machine = .{
         // A stash of some files, the others left; the change of one file of the stash brought back,
         // the stash kept (docs/decisions.md).
         .{ .name = .@"Git.StashFiles", .request = t.Paths, .result = t.Stashed },
-        .{ .name = .@"Git.StashRestoreFile", .request = t.Path },
-        .{ .name = .@"Git.StashDrop" },
+        // Each names its stash by its commit, as `Git.StashPop` does; the files of one are read by it
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        .{ .name = .@"Git.StashRestoreFile", .request = t.StashFile },
+        .{ .name = .@"Git.StashDrop", .request = t.Commit },
+        .{ .name = .@"Git.StashEntryFiles", .request = t.Commit, .result = t.StashContents },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },
         .{ .name = .@"Git.TagDelete", .request = t.Tags },
         // The parent a branch is stacked on, in git's config, or none

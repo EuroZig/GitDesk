@@ -326,9 +326,11 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.StashAll" => &.{
             if (r.paths) |paths| .{ .@"Git.StashFiles" = .{ .paths = paths } } else .@"Git.StashPush",
         },
-        .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
+        // The stash selected, by its commit (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        .@"Op.RestoreStash" => &.{.{ .@"Git.StashPop" = r }},
         .@"Op.RestoreStashFile" => &.{.{ .@"Git.StashRestoreFile" = r }},
-        .@"Op.DiscardStash" => &.{ off, .@"Git.StashDrop" },
+        .@"Op.DiscardStash" => &.{ off, .{ .@"Git.StashDrop" = r } },
+        .@"Op.ShowStash", .@"Op.SelectStash" => &.{.{ .@"Git.StashEntryFiles" = r }},
         // The box of the warning of a force push, and nothing else (ADR 0119).
         .@"Op.BeginRewrite", .@"Op.ConfirmAmend" => &.{off},
         .@"Op.ResetToCommit" => &.{.{ .@"Git.ResetMixed" = r }},
@@ -477,7 +479,7 @@ fn issuesSynced(comptime op: M.Operation, call: Rt.StepCall(op), may_ask: bool) 
 
 /// The pop that restores what the call's own push stashed: null where it stashed nothing.
 fn popped(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
-    return if (kept.stashed) .@"Git.StashPop" else null;
+    return if (kept.stashed) |sha| .{ .@"Git.StashPop" = .{ .sha = sha } } else null;
 }
 
 /// The step that saves the tags that wait once the call's command is done: null where it changes

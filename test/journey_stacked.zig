@@ -212,7 +212,7 @@ test "the history's bar restacks the current branch, warning of the force push a
     try expectEqual(2, restack.steps.len);
     // The rebase ends on feature/ui, which needs no checkout after it.
     try expectEqual(null, restack.back);
-    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
     try j.finishWith(.@"Op.StashAndRestack", on_ui);
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Restack", .@"Git.StashPop", .@"Git.Status" });
 }

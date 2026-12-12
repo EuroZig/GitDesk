@@ -48,7 +48,6 @@ const behind: Over = .{
     .branchCounts = counts,
     .gitFlow = flow,
     .stashes = &.{journey.stashOf("feature/ui", true)},
-    .stashFiles = journey.app_js_modified,
     .submodules = &submodules,
 };
 
@@ -81,7 +80,7 @@ const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{.{
 }} };
 
 /// Each read that waits is answered as the repository `over` holds it: a diff of `app.js`, the
-/// tree, the reflog, the status.
+/// tree, the reflog, the files of the stash, the status.
 fn settle(j: *Journey, over: Over) !void {
     while (true) {
         const calls = j.rt.calls(j.arena.allocator());
@@ -95,6 +94,10 @@ fn settle(j: *Journey, over: Over) !void {
             .@"Git.Files" => .{ .@"Git.Files" = tree },
             .@"Git.Reflog" => .{ .@"Git.Reflog" = reflog },
             .@"Git.Issues" => .{ .@"Git.Issues" = .{} },
+            .@"Git.StashEntryFiles" => .{ .@"Git.StashEntryFiles" = .{
+                .sha = j.status(over).stashes[0].sha,
+                .files = journey.app_js_modified,
+            } },
             .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = j.status(over).commits, .total = 2 } },
             else => |effect| {
                 std.debug.print("{t} waits for {t}\n", .{ call.request.call.op, effect });

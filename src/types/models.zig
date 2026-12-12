@@ -801,8 +801,9 @@ pub const TagItem = struct {
 };
 
 /// The area Stashed Changes: every stash of the repository, newest first, as `git stash list`
-/// has them, the current branch's marked, and the files of the current branch's stash with the
-/// diff of the file selected (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+/// has them, the current branch's marked, and the stash selected with its files and the diff of
+/// the file selected (docs/adr/0309-every-stash-of-the-repository-is-listed.md). A row sends
+/// `stash.entry.select` with its commit.
 pub const StashModel = struct {
     notice: ?Notice = null,
     chrome: Chrome,
@@ -811,7 +812,10 @@ pub const StashModel = struct {
     /// What the rows are, as a number: rows that are the same have the same key, so a shell that
     /// drew them draws them again only where it changed.
     rowsKey: u64 = 0,
-    /// The files the current branch's stash holds.
+    /// The stash selected, as its row says it, which the detail shows over Restore and Discard;
+    /// null while the repository holds none.
+    selected: ?StashRow = null,
+    /// The files the stash selected holds; null until they are read.
     files: ?[]const CommittedFile = null,
     /// The diff of the selected file of the stash, or why there is none.
     diff: DiffArea,
@@ -819,6 +823,8 @@ pub const StashModel = struct {
 
 /// A stash of the list of Stashed Changes.
 pub const StashRow = struct {
+    /// Its commit, which `stash.entry.select` sends.
+    sha: []const u8,
     /// What it holds: the message it was made with, "Draft the menu"; the commit it was made on,
     /// "1234567 Add the menu", for a plain `git stash`; `texts.stashed_changes` for one GitDesk
     /// or GitHub Desktop made.
@@ -831,6 +837,7 @@ pub const StashRow = struct {
     /// It is the current branch's stash, the one Stash All Changes made, which the row marks
     /// `texts.this_branch`.
     ofBranch: bool = false,
+    selected: bool = false,
 };
 
 /// The area Reflog: where HEAD was, the newest entry first, and the entry selected

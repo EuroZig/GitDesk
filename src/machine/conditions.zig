@@ -62,8 +62,9 @@ pub fn Of(comptime M: type) type {
             return showsBranch and areaOf(payload) == .history;
         }
 
-        pub fn areaIsStash(payload: Payload) bool {
-            return areaOf(payload) == .stash;
+        /// Stashed Changes, while the repository holds a stash: without one, the changes show.
+        pub fn areaIsStash(payload: Payload, holdsStash: bool) bool {
+            return holdsStash and areaOf(payload) == .stash;
         }
 
         pub fn areaIsIssues(payload: Payload, showIssues: bool) bool {

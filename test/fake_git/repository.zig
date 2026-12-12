@@ -976,7 +976,6 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .pullRebases = on_branch and mainOf(repo).pull_rebases,
         .changes = try statusChanges(world, a, repo),
         .stashes = try stashesOf(a, repo),
-        .stashFiles = if (branchStash(repo)) |s| try a.dupe(t.ChangedFile, s.files.items) else &.{},
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
         .patchNotApplied = patchNotApplied(repo),
@@ -2011,16 +2010,17 @@ pub fn branchStashIndex(repo: *const Repo) ?usize {
     return stashOfBranch(repo, repo.branch);
 }
 
-/// The stash of the current branch of `repo`, which GitDesk shows, pops and drops.
-pub fn branchStash(repo: *Repo) ?*Stash {
-    return &repo.git.stashes.items[branchStashIndex(repo) orelse return null];
+/// Where the stash whose commit is `sha` lies on the stack of `repo`'s git; null where it is gone.
+pub fn stashOfCommit(repo: *const Repo, sha: []const u8) ?usize {
+    for (repo.git.stashes.items, 0..) |stash, i| if (eql(stash.sha, sha)) return i;
+    return null;
 }
 
-/// The stash of the current branch of `repo`, as the executors find it, or their failure: HEAD is
-/// detached, or the branch has none, which they refuse before git is asked.
-pub fn foundBranchStash(world: *World, repo: *Repo) Failed!usize {
-    if (eql(repo.branch, detached)) return world.refuse("HEAD is detached: only a branch has a stash", .{});
-    return stashOfBranch(repo, repo.branch) orelse world.refuse("{s} has no stash", .{repo.branch});
+/// The stash whose commit is `sha`, as the executors find it by its commit, or their failure: it
+/// is gone, which they refuse before git is asked
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+pub fn foundStash(world: *World, repo: *const Repo, sha: []const u8) Failed!usize {
+    return stashOfCommit(repo, sha) orelse world.refuse("the stash is gone: git's stash holds no {s}", .{sha});
 }
 
 /// How a stash names itself: with GitHub Desktop's marker of a branch, as GitDesk makes it; with a

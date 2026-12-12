@@ -54,7 +54,12 @@ pub fn confirmation(
             .name = app.repositoryName(app.current.get() orelse ""),
             .files = s.changes.len,
         } },
-        .ConfirmDiscardStashDialog => .{ .discardStash = s.branch },
+        // The stash selected: one GitDesk made by its branch, another by its message
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        .ConfirmDiscardStashDialog => .{ .discardStash = if (app.selectedStash()) |entry|
+            if (entry.message) |message| .{ .message = message } else .{ .branch = entry.branch orelse s.branch }
+        else
+            .{ .branch = s.branch } },
         .ConfirmOverwriteStashDialog => .{ .overwriteStash = s.branch },
         .ConfirmCheckoutCommitDialog => .{ .checkoutCommit = commitName(a, app, params.sha) },
         .ConfirmForcePushDialog => .{ .forcePush = s.branch },

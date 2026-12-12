@@ -256,8 +256,6 @@ pub const Status = struct {
     /// have none
     /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
     stashes: []const StashEntry = &.{},
-    /// The files the current branch's stash holds, its untracked ones among them; empty without one.
-    stashFiles: []const ChangedFile = &.{},
     operation: ?Operation = null,
     /// A rebase waits, and the step it stopped at is an `edit`: it waits for the commit to be
     /// changed, and is continued and given up as a rebase
@@ -356,6 +354,12 @@ pub const Status = struct {
     pub fn branchHasStash(s: Status) bool {
         for (s.stashes) |entry| if (entry.ofBranch) return true;
         return false;
+    }
+
+    /// The stash whose commit is `sha`; null where git's stack holds it no more.
+    pub fn stashOf(s: Status, sha: []const u8) ?StashEntry {
+        for (s.stashes) |entry| if (std.mem.eql(u8, entry.sha, sha)) return entry;
+        return null;
     }
 };
 

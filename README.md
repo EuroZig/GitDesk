@@ -211,8 +211,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   of each main view of a repository carries the rows of the sidebar, its areas, the one shown
   selected and the changes with their count, and the stashes with theirs while the repository
   holds one; the model of the stash's area lists every stash of the repository, newest first,
-  with its message, branch and date, the current branch's marked
-  ([ADR 0309](docs/adr/0309-every-stash-of-the-repository-is-listed.md)); `area.select`
+  with its message, branch and date, the current branch's marked, and the one selected, the
+  branch's as the area opens, else the newest, with its files; a row selects its stash by its
+  commit ([ADR 0309](docs/adr/0309-every-stash-of-the-repository-is-listed.md)); `area.select`
   goes to the area its payload names, and stays on the one shown, History only while no branch
   is shown
   ([ADR 0213](docs/adr/index.md#0213)), and
@@ -417,12 +418,14 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0210](docs/adr/index.md#0210)), a rebase, a reorder and a squash that warn of the force
   push they will require where the upstream holds a commit they write again, and an amend where a
   remote holds HEAD, as GitHub Desktop does, each warning with its box "Do not show this message
-  again", listing, adding and removing worktrees, stashing, restoring and dropping
-  the stash of the current branch, which GitHub Desktop's marker names in its message and a new
-  one overwrites once asked, which a renamed branch takes along and a restore that conflicts
-  drops, and whose view gives way to the changes as soon as it goes, under a sheet too, where a
-  Discard drops nothing, as GitHub Desktop's does
+  again", listing, adding and removing worktrees, stashing on the current branch, whose stash
+  GitHub Desktop's marker names in its message and a new one overwrites once asked, which a
+  renamed branch takes along
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
+  restoring and dropping any stash of the repository, selected in Stashed Changes, made by
+  GitDesk or in a terminal, onto the branch checked out, as Tower does, a restore that conflicts
+  dropping it, and the view giving way to the changes as soon as the last one goes, under a sheet
+  too ([ADR 0309](docs/adr/0309-every-stash-of-the-repository-is-listed.md)),
   a changed file stashed alone, or the files whose boxes are checked, the others left, and a file
   of the stash restored alone, the stash kept, from their menus and the Branch menu, as Tower does
   ([decisions](docs/decisions.md)), a changed file, or every file of its extension, tracked with

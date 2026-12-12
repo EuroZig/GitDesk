@@ -8,6 +8,7 @@ const params = @import("params.zig");
 const ChangedFile = status.ChangedFile;
 const Path = params.Path;
 const Shas = params.Shas;
+const StashFile = params.StashFile;
 const CompareTool = @import("settings.zig").CompareTool;
 const SigningFormat = @import("settings.zig").SigningFormat;
 
@@ -599,17 +600,18 @@ pub const CommitsFile = struct {
 };
 
 /// Whose diff: a file of the working tree, a file of the selected commits,
-/// the selected commits with all their files, or a file of the stash.
+/// the selected commits with all their files, or a file of the stash selected, by its commit.
 pub const DiffOf = union(enum) {
     working: Path,
     commit: CommitsFile,
     commits: Shas,
-    stash: Path,
+    stash: StashFile,
 
     /// The file the diff is of; null for the diff of commits with all their files.
     pub fn path(of: DiffOf) ?[]const u8 {
         return switch (of) {
-            .working, .stash => |file| file.path,
+            .working => |file| file.path,
+            .stash => |file| file.path,
             .commit => |file| file.path,
             .commits => null,
         };

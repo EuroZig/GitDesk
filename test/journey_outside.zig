@@ -190,7 +190,7 @@ test "a status that fails after a command is read again" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try expectEqualStrings(journey.demo, (try j.step(.@"Op.StashAll", .@"Git.Status")).worktree);
     try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .changes = &.{}, .stashes = journey.main_stash }) });
@@ -203,7 +203,7 @@ test "a status that fails twice after a command is said, with a way to read it a
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.expectView(.ErrorDialog);
@@ -234,7 +234,7 @@ test "a notice that the changes couldn't be read goes with the working tree it w
     };
     j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     j.send(.@"dialog.submit", {});

@@ -118,7 +118,7 @@ test "a pull that stops at conflicts reads the status they left, and fails as a 
 // docs/adr/index.md#0210, docs/adr/index.md#0218,
 // docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md
 
-const made_stash: t.Stashed = .{ .stashed = true };
+const made_stash: t.Stashed = .{ .made = "5a5a5a5a" };
 const credentials: t.GitPrompt = .{ .credentials = .{ .host = "example.com" } };
 
 /// What git says where a pull or a restore of the stash stops at a conflict.

@@ -1364,6 +1364,14 @@ pub const World = struct {
             };
             return .{ .bytes = paths.items };
         }
+        // A row of Stashed Changes is of a stash git's stack holds, or of one gone since, as a
+        // row drawn before it went sends (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        if (place == .payload and place.payload == .@"stash.entry.select" and eql(field, "sha")) {
+            var shas: std.ArrayList([]const u8) = .empty;
+            for (repo.git.stashes.items) |stash| try shas.append(a, stash.sha);
+            try shas.append(a, "0000000000000000000000000000000000000000");
+            return .{ .bytes = shas.items };
+        }
         const tips: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
         if (eql(field, "sha") or eql(field, "shas") or eql(field, "onto")) {
             const newest = try world.walk(a, tips, 0, 8);
@@ -2127,18 +2135,7 @@ fn checkViews(
             switch (view) {
                 .ChangesView => try checkChangesView(app, model, fresh, problems),
                 .HistoryView => try checkHistoryView(world, model, seen, rt, shown.id, problems),
-                .StashView => {
-                    try checkStashRows(model.rows, seen.repo, problems);
-                    const files = model.files orelse &.{};
-                    if (files.len != fresh.stashFiles.len)
-                        return problems.add("the stash view lists {d} files, and the stash holds {d}", .{
-                            files.len, fresh.stashFiles.len,
-                        });
-                    for (files, fresh.stashFiles) |row, file| if (!eql(row.path, file.path) or row.kind != file.kind)
-                        try problems.add("the stash view lists {s} {t}, and the stash holds {s} {t}", .{
-                            row.path, row.kind, file.path, file.kind,
-                        });
-                },
+                .StashView => try checkStashView(model, seen.repo, problems),
                 .IssuesView => try checkIssuesView(world, app, model, seen.repo, problems),
                 else => comptime unreachable,
             }
@@ -2404,7 +2401,39 @@ fn checkStashRows(rows: []const t.StashRow, repo: *const Repo, problems: *uim.si
             try problems.add("the stash view marks the stash at {d} as the branch's: {}, and it is: {}", .{
                 place, row.ofBranch, of_branch == at_,
             });
+        if (!eql(row.sha, stash.sha))
+            try problems.add("the stash view lists {s} at {d}, and git has {s}", .{ row.sha, place, stash.sha });
     }
+}
+
+/// Stashed Changes lists every stash of `repo` (`checkStashRows`), selects one of them, which its
+/// detail shows, and lists the files of the one selected as git holds them, once they are read
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+fn checkStashView(model: t.StashModel, repo: *const Repo, problems: *uim.sim.Problems) !void {
+    try checkStashRows(model.rows, repo, problems);
+    var selected: ?t.StashRow = null;
+    for (model.rows) |row| if (row.selected) {
+        if (selected != null) return problems.add("the stash view selects two stashes", .{});
+        selected = row;
+    };
+    const row = selected orelse {
+        if (model.rows.len != 0) try problems.add("the stash view lists stashes and selects none", .{});
+        return;
+    };
+    const shown = model.selected orelse return problems.add("the stash view shows no stash selected", .{});
+    if (!eql(shown.sha, row.sha))
+        try problems.add("the stash view shows {s}, and selects {s}", .{ shown.sha, row.sha });
+    const files = model.files orelse return;
+    const place = repo_file.stashOfCommit(repo, row.sha) orelse return;
+    const held = repo.git.stashes.items[place].files.items;
+    if (files.len != held.len)
+        return problems.add("the stash view lists {d} files, and the stash selected holds {d}", .{
+            files.len, held.len,
+        });
+    for (files, held) |listed, file| if (!eql(listed.path, file.path) or listed.kind != file.kind)
+        try problems.add("the stash view lists {s} {t}, and the stash selected holds {s} {t}", .{
+            listed.path, listed.kind, file.path, file.kind,
+        });
 }
 
 fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problems: *uim.sim.Problems) !void {

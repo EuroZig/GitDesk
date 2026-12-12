@@ -270,9 +270,9 @@ from the calls the simulator hands it.
   each with its commit, its date and the branch it was made on, none on a detached HEAD, and
   named for that branch with GitHub Desktop's marker or, made in a terminal without it, by a
   message or by the commit it was made on; the status lists every one, newest first
-  ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)), and the files of the current
-  branch's newest marked one, which a pop and a drop take, a push drops the branch's older one
-  and a rename moves to the top
+  ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)), whose files are read, and
+  which a pop, a drop and the restore of a file take, by its commit, refusing one that is gone;
+  a push drops the branch's older one and a rename moves it to the top
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   refusals over tracked changes, a commit or a reset that ends what waits, a continue that
   skips a commit that brings nothing. It refuses what git refuses: a merge, a pull, a
@@ -335,8 +335,8 @@ from the calls the simulator hands it.
   expanded one cut out of it, and, hiding white space, a line whose white space alone changed as
   context, or a file that changes nothing else said so; of a change of the working tree against
   the last commit, of a file of commits from before the oldest to the newest, and of a file of the
-  stash against the commit it was made on, which fails where the current branch has no stash, as
-  the executor's does. A conflicted file's diff is that of what the working tree holds, its
+  stash against the commit it was made on, which fails where git's stack holds no stash of that
+  commit, as the executor's does. A conflicted file's diff is that of what the working tree holds, its
   markers among its lines, where both sides and the last commit have it, and has no lines else.
   A patch of lines applies as `git apply` applies it, where its lines are, to what the index
   holds or, taken back, to what the working tree holds, and is refused where they are not, as
@@ -633,7 +633,8 @@ from the calls the simulator hands it.
   description, author and date as the core words them, and, of a commit of HEAD's history, its
   tags as git has them;
   the stash view every stash of git's stack in its order, by its message and branch, the
-  current branch's alone marked, and the files of that one; the sidebar's row of the stash
+  current branch's alone marked, one row selected, and the files of the stash selected where
+  they are read; the sidebar's row of the stash
   their count; the area Issues the issues the repository keeps as the
   core read them, now or as a read answered them before a write, which a window keeps until it
   reads them again, a row for each issue its filter shows,

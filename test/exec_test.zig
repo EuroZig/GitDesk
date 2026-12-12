@@ -29,6 +29,29 @@ fn plainDiff(of: t.DiffOf) t.DiffRequest {
     return .{ .extent = .{ .plain = of } };
 }
 
+/// A commit git's stash holds none of, as a stash that is gone names.
+const gone_stash = "0000000000000000000000000000000000000000";
+
+/// The stash of the branch checked out in `repo`, by its commit, as the status marks it; one that
+/// is gone where it has none.
+fn branchStash(s: *Sandbox, repo: []const u8) !t.Commit {
+    for ((try s.status(repo)).stashes) |entry| if (entry.ofBranch) return .{ .sha = entry.sha };
+    return .{ .sha = gone_stash };
+}
+
+/// The files of the stash of the branch checked out in `repo`, as `Git.StashEntryFiles` reads
+/// them; none where it has none.
+fn branchStashFiles(s: *Sandbox, repo: []const u8) ![]const t.ChangedFile {
+    const stash = try branchStash(s, repo);
+    if (std.mem.eql(u8, stash.sha, gone_stash)) return &.{};
+    return (try s.call(.@"Git.StashEntryFiles", repo, stash)).files;
+}
+
+/// The diff of the file `file` of the stash of the branch checked out in `repo`.
+fn stashDiffOf(s: *Sandbox, repo: []const u8, file: t.Path) !t.DiffRequest {
+    return plainDiff(.{ .stash = .{ .sha = (try branchStash(s, repo)).sha, .path = file.path } });
+}
+
 /// The read of the diff of `of` with the whole file, white space shown.
 fn wholeDiff(of: t.DiffOf) t.DiffRequest {
     return .{ .extent = .{ .wholeFile = of } };
@@ -701,8 +724,8 @@ test "hidden white space: the diff of a commit, of commits and of the stash" {
 
     // A stash of white space alone.
     try s.write("work/a.txt", "one\n\ttwo\nthree\nfour\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
-    const of_stash = plainDiff(.{ .stash = .{ .path = "a.txt" } });
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
+    const of_stash = try stashDiffOf(s, repo, .{ .path = "a.txt" });
     const stashed = try s.call(.@"Git.Diff", repo, hidingWhitespace(of_stash));
     try expectEqual(.{ 0, true }, .{ stashed.hunks.len, stashed.onlyWhitespace });
     try expectEqual(1, (try s.call(.@"Git.Diff", repo, of_stash)).hunks.len);
@@ -1341,14 +1364,14 @@ test "the status names the remote the branch's config names, else origin, else t
     try expectEqualStrings("origin", (try s.status(repo)).remoteName.?);
 }
 
-test "the status lists the files of the newest stash, its untracked ones as new" {
+test "a stash's files are read by its commit, its untracked ones as new, and any stash is dropped by it" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.commitFile("work", "gone.txt", "gone\n", "Add gone");
-    try expectEqual(0, (try s.status(repo)).stashFiles.len);
+    try expectEqual(0, (try branchStashFiles(s, repo)).len);
 
     try s.write("work/a.txt", "a, changed\n");
     _ = try s.git("work", &.{ "mv", "b.txt", "renamed.txt" });
@@ -1356,7 +1379,7 @@ test "the status lists the files of the newest stash, its untracked ones as new"
     try s.write("work/staged.txt", "staged\n");
     _ = try s.git("work", &.{ "add", "staged.txt" });
     try s.write("work/notes/new file.txt", "new\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     const stashed = try s.status(repo);
     try expect(stashed.branchHasStash());
     try expectFiles(&.{
@@ -1366,37 +1389,37 @@ test "the status lists the files of the newest stash, its untracked ones as new"
         .{ .path = "renamed.txt", .kind = .new },
         .{ .path = "staged.txt", .kind = .new },
         .{ .path = "notes/new file.txt", .kind = .new },
-    }, stashed.stashFiles);
+    }, try branchStashFiles(s, repo));
 
     // A stash of untracked files alone, in place of the branch's one (ADR 0247); then one without
     // untracked files, as GitHub Desktop makes it.
     try s.write("work/only.txt", "only\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
-    try expectFiles(&.{.{ .path = "only.txt", .kind = .new }}, (try s.status(repo)).stashFiles);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
+    try expectFiles(&.{.{ .path = "only.txt", .kind = .new }}, try branchStashFiles(s, repo));
     try expectEqual(1, try stashCount(s, "work"));
-    try s.call(.@"Git.StashDrop", repo, {});
+    try s.call(.@"Git.StashDrop", repo, try branchStash(s, repo));
     try s.write("work/a.txt", "a, again\n");
     _ = try s.git("work", &marked_stash_push);
-    try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, (try s.status(repo)).stashFiles);
-    try s.call(.@"Git.StashDrop", repo, {});
-    const none = try s.status(repo);
-    try expect(!none.branchHasStash());
-    try expectEqual(0, none.stashFiles.len);
+    try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, try branchStashFiles(s, repo));
+    try s.call(.@"Git.StashDrop", repo, try branchStash(s, repo));
+    try expectEqual(0, (try s.status(repo)).stashes.len);
 
     // A stash made without GitHub Desktop's marker is no branch's: the status lists it, by the
-    // commit it was made on, and not as the branch's
-    // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    // commit it was made on, and not as the branch's; its files are read and it is dropped by its
+    // commit (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
     try s.write("work/a.txt", "a, mine\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
     const mine = try s.status(repo);
     try expect(!mine.branchHasStash());
-    try expectEqual(0, mine.stashFiles.len);
     try expectEqual(1, mine.stashes.len);
     try expect(std.mem.endsWith(u8, mine.stashes[0].message.?, " Add gone"));
     try expectEqualStrings("main", mine.stashes[0].branch.?);
     try expect(mine.stashes[0].date > 0);
-    try s.call(.@"Git.StashDrop", repo, {});
-    try expectEqual(1, try stashCount(s, "work"));
+    const own: t.Commit = .{ .sha = mine.stashes[0].sha };
+    const own_files = (try s.call(.@"Git.StashEntryFiles", repo, own)).files;
+    try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, own_files);
+    try s.call(.@"Git.StashDrop", repo, own);
+    try expectEqual(0, try stashCount(s, "work"));
 }
 
 /// A stash of the changes git tracks on `main`, as GitHub Desktop makes it, without untracked files.
@@ -1939,10 +1962,10 @@ test "a switch git refuses over changes stashes them, switches and restores them
     try s.commitFile("work", "t.txt", "t\n", "Add t");
     // Each branch has a stash of its own, which a switch that brings the changes leaves as it is.
     try s.write("work/topic-stash.txt", "on topic\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.write("work/main-stash.txt", "on main\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
 
     // git refuses to carry a change of a file the branches have differently: it comes along,
     // merged with what topic has, and so does an untracked file.
@@ -1962,7 +1985,7 @@ test "a switch git refuses over changes stashes them, switches and restores them
     // The stash made for the switch is gone; each branch keeps its own.
     try expectEqual(2, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
     try expect(on_topic.branchHasStash());
-    try expectEqualStrings("topic-stash.txt", on_topic.stashFiles[0].path);
+    try expectEqualStrings("topic-stash.txt", (try branchStashFiles(s, repo))[0].path);
 
     // A restore that conflicts leaves the conflicts on the branch switched to, drops the stash
     // made for the switch, and fails.
@@ -1977,7 +2000,7 @@ test "a switch git refuses over changes stashes them, switches and restores them
     try expectEqualStrings("a.txt", on_main.conflicts[0].path);
     try expectEqual(2, std.mem.count(u8, try s.git("work", &.{ "stash", "list" }), "\n"));
     try expect(on_main.branchHasStash());
-    try expectEqualStrings("main-stash.txt", on_main.stashFiles[0].path);
+    try expectEqualStrings("main-stash.txt", (try branchStashFiles(s, repo))[0].path);
 }
 
 test "a commit is checked out without a branch, with the changes along" {
@@ -2955,7 +2978,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     // Stashed as a switch stashes, the rebase stops at the conflict, and the stash is on the stack.
     // While it waits HEAD is detached, which has no stash: topic's shows once it is over (ADR 0247).
     try stashedChanges(s);
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
@@ -2970,7 +2993,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     try expectEqualStrings("topic", aborted.branch);
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
     try expect(aborted.branchHasStash());
-    try s.call(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const restored = try s.status(repo);
     try expect(!restored.branchHasStash());
     try expectChanges(&stashed_changes, restored.changes);
@@ -2978,7 +3001,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     try expectEqualStrings("new\n", try s.read("work/new.txt"));
 
     // Again, resolved and continued: the branch is rebased, and the pop brings the changes back on it.
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
     try expect(!(try s.status(repo)).branchHasStash());
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .incoming });
@@ -2989,7 +3012,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
     try expect(continued.branchHasStash());
     try expectEqual(1, try stashCount(s, "work"));
-    try s.call(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const popped = try s.status(repo);
     try expect(!popped.branchHasStash());
     try expectChanges(&stashed_changes, popped.changes);
@@ -3063,20 +3086,20 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     // A rebase onto a base that is gone: nothing waits, HEAD is where it was, and the pop restores.
     try s.write("work/a.txt", "a, changed\n");
     try s.write("work/new.txt", "new\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "gone" });
     const refused = try s.status(repo);
     try expectEqual(null, refused.operation);
     try expect(refused.branchHasStash());
     try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
-    try s.call(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const popped = try s.status(repo);
     try expect(!popped.branchHasStash());
     try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
     try expectEqualStrings("new\n", try s.read("work/new.txt"));
 
     // A reorder over an index another git locked: the same.
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try s.write("work/.git/index.lock", "");
     _ = try s.expectError(.@"Git.Reorder", .@"Repository.Locked", repo, .{ .shas = &.{d}, .before = b });
     try s.remove("work/.git/index.lock");
@@ -3085,7 +3108,7 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     try expect(locked.branchHasStash());
     try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
     try expect(!try s.exists("work/.git/rebase-merge"));
-    try s.call(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     try expect(!(try s.status(repo)).branchHasStash());
     try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
     try expectEqualStrings("new\n", try s.read("work/new.txt"));
@@ -5431,7 +5454,7 @@ test "a stash pop that conflicts leaves conflicts and drops the stash; they are 
 
     // git keeps nothing of the pop: the conflicts are left, and the stash is dropped, as GitHub
     // Desktop drops it.
-    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    _ = try s.expectFailure(.@"Git.StashPop", repo, try branchStash(s, repo));
     const popped = try s.status(repo);
     try expectEqual(.conflictsLeft, popped.operation.?);
     try expectEqual(1, popped.conflicts.len);
@@ -5458,7 +5481,7 @@ test "a stash pop that conflicts leaves conflicts and drops the stash; they are 
     // The stash's commit stored again, popped again, and resolved: once no file is conflicted,
     // nothing is left to do.
     _ = try s.git("work", &.{ "stash", "store", "-m", "!!GitHub_Desktop<main>", stashed });
-    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    _ = try s.expectFailure(.@"Git.StashPop", repo, try branchStash(s, repo));
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .incoming });
     const resolved = try s.status(repo);
     try expectEqual(null, resolved.operation);
@@ -5719,7 +5742,7 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try s.write("work/new.txt", "new\n");
     try s.write("work/build.log", "ignored\n");
 
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     const stashed = try s.status(repo);
     try expect(stashed.branchHasStash());
     try expectEqual(0, stashed.changes.len);
@@ -5729,7 +5752,7 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try expect(try s.exists("work/build.log"));
 
     // Restored, the untracked file comes back with the rest.
-    try s.call(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const restored = try s.status(repo);
     try expect(!restored.branchHasStash());
     try expectChanges(&.{
@@ -5739,25 +5762,26 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     }, restored.changes);
 
     // Without a change, stashing makes no stash, and says so (ADR 0218).
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
-    try expect(!(try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
+    try expectEqual(null, (try s.call(.@"Git.StashPush", repo, {})).made);
     try expectEqual(1, try stashCount(s, "work"));
 
-    // Dropped, the changes are gone; once there is no stash, a drop drops nothing, as GitHub
-    // Desktop's does where no stash matches the one shown.
-    try s.call(.@"Git.StashDrop", repo, {});
+    // Dropped, the changes are gone; a drop of a stash that is gone fails, and drops nothing
+    // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    const dropping = try branchStash(s, repo);
+    try s.call(.@"Git.StashDrop", repo, dropping);
     const dropped = try s.status(repo);
     try expect(!dropped.branchHasStash());
     try expectEqual(0, dropped.changes.len);
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
-    try s.call(.@"Git.StashDrop", repo, {});
+    _ = try s.expectFailure(.@"Git.StashDrop", repo, dropping);
     try expectEqual(0, try stashCount(s, "work"));
-    // Nor does one on a detached HEAD, which has no stash, whatever stash a branch has.
+    // A stash is dropped by its commit on a detached HEAD too, which marks none.
     try s.write("work/a.txt", "a, kept\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    const kept = (try s.call(.@"Git.StashPush", repo, {})).made.?;
     _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
-    try s.call(.@"Git.StashDrop", repo, {});
-    try expectEqual(1, try stashCount(s, "work"));
+    try s.call(.@"Git.StashDrop", repo, .{ .sha = kept });
+    try expectEqual(0, try stashCount(s, "work"));
 }
 
 test "a stash of one file leaves the others, and one file of a stash is brought back with the stash kept" {
@@ -5775,14 +5799,15 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
 
     // One tracked file, then one git doesn't track, named as it is: the others stay, b.txt in the
     // index too, and the second stash takes the place of the first, as the branch has one.
-    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).stashed);
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made != null);
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
-    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"new [1].txt"} })).stashed);
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"new [1].txt"} })).made != null);
     try expectEqual(1, try stashCount(s, "work"));
     const stashed = try s.status(repo);
     try expect(stashed.branchHasStash());
     try expect(!try s.exists("work/new [1].txt"));
-    try expectFiles(&.{.{ .path = "new [1].txt", .kind = .new }}, stashed.stashFiles);
+    try expectFiles(&.{.{ .path = "new [1].txt", .kind = .new }}, try branchStashFiles(s, repo));
+    const kept = (try branchStash(s, repo)).sha;
     try expectChanges(&.{
         .{ .path = "b.txt", .kind = .modified },
         .{ .path = "other.txt", .kind = .untracked },
@@ -5790,10 +5815,10 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     try expectEqualStrings("b.txt\n", try s.git("work", &.{ "diff", "--cached", "--name-only" }));
 
     // The file git didn't track comes back, and the stash stays; again, the file is in the way.
-    try s.call(.@"Git.StashRestoreFile", repo, .{ .path = "new [1].txt" });
+    try s.call(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
     try expectEqual(1, try stashCount(s, "work"));
-    const twice = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "new [1].txt" });
+    const twice = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
     try expect(std.mem.indexOf(u8, twice, "already exists in working directory") != null);
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
 
@@ -5801,21 +5826,22 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     // where the working tree changed the line the stash changes, which stays as it was.
     _ = try s.git("work", &.{ "clean", "--quiet", "--force", "--", "new [1].txt" });
     try s.write("work/a.txt", "a, changed\n");
-    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).stashed);
+    const of_a = (try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made.?;
     try s.write("work/a.txt", "a, mine\n");
-    const changed = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
+    const changed = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "a.txt" });
     try expect(std.mem.indexOf(u8, changed, "patch does not apply") != null);
     try expectEqualStrings("a, mine\n", try s.read("work/a.txt"));
     _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
-    try s.call(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
+    try s.call(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "a.txt" });
     try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
     try expectEqual(1, try stashCount(s, "work"));
-    // A file the stash doesn't hold is refused.
-    _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "b.txt" });
+    // A file the stash doesn't hold is refused, and so is a stash that is gone.
+    _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "b.txt" });
+    _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
 
     // A file git knows with no change makes no stash.
     _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
-    try expect(!(try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).stashed);
+    try expectEqual(null, (try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made);
     try expectEqual(1, try stashCount(s, "work"));
 }
 
@@ -5843,7 +5869,7 @@ test "a stash of some files leaves the others" {
     try s.write("work/other.txt", "other\n");
 
     const some: []const []const u8 = &.{ "a.txt", "b.txt", "c*.txt", "gone.txt", "new [1].txt", "dir/deep.txt" };
-    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = some })).stashed);
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = some })).made != null);
     try expectEqual(1, try stashCount(s, "work"));
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
@@ -6106,8 +6132,8 @@ test "the diff of an image holds its versions, in the changes, a commit and the 
 
     // The stash: the commit's blob, and the stashed one.
     try s.write("work/art/logo.PNG", before);
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
-    const stashed = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "art/logo.PNG" } }));
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
+    const stashed = try s.call(.@"Git.Diff", repo, try stashDiffOf(s, repo, .{ .path = "art/logo.PNG" }));
     try expectEqual(.image, stashed.content);
     try expectEqual(changed.newImage.?.key, stashed.oldImage.?.key);
     try expectEqual(old.key, stashed.newImage.?.key);
@@ -6122,7 +6148,7 @@ test "the diff of a file of the stash shows it changed, added to the index, or u
     try s.write("work/staged.txt", "staged\n");
     _ = try s.git("work", &.{ "add", "staged.txt" });
     try s.write("work/notes/new file.txt", "one\ntwo\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
 
     const Expected = struct { path: []const u8, lines: []const t.DiffLineKind };
     const files = [_]Expected{
@@ -6131,7 +6157,7 @@ test "the diff of a file of the stash shows it changed, added to the index, or u
         .{ .path = "notes/new file.txt", .lines = &.{ .added, .added } },
     };
     for (files) |file| {
-        const of: t.DiffOf = .{ .stash = .{ .path = file.path } };
+        const of: t.DiffOf = .{ .stash = .{ .sha = (try branchStash(s, repo)).sha, .path = file.path } };
         const diff = try s.call(.@"Git.Diff", repo, plainDiff(of));
         try expectEqual(.text, diff.content);
         try expectEqual(1, diff.hunks.len);
@@ -6140,24 +6166,24 @@ test "the diff of a file of the stash shows it changed, added to the index, or u
         const whole = try s.call(.@"Git.Diff", repo, wholeDiff(of));
         try expectEqual(1, whole.hunks.len);
     }
-    const untracked = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "notes/new file.txt" } }));
+    const untracked = try s.call(.@"Git.Diff", repo, try stashDiffOf(s, repo, .{ .path = "notes/new file.txt" }));
     try expectEqualStrings("two", untracked.hunks[0].lines[1].text);
 
-    // A stash without untracked files has no commit of them. The diff is of the branch's stash,
-    // though one of the user's own lies above it (ADR 0247).
-    try s.call(.@"Git.StashPop", repo, {});
+    // A stash without untracked files has no commit of them. The diff is of the stash named by its
+    // commit, though another lies above it (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     _ = try s.git("work", &marked_stash_push);
     try s.write("work/a.txt", "a, mine\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
-    const modified = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "a.txt" } }));
+    const modified = try s.call(.@"Git.Diff", repo, try stashDiffOf(s, repo, .{ .path = "a.txt" }));
     try expectEqual(1, modified.hunks.len);
     try expectEqualStrings("a, changed", modified.hunks[0].lines[1].text);
-    const missing = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "notes/new file.txt" } }));
+    const missing = try s.call(.@"Git.Diff", repo, try stashDiffOf(s, repo, .{ .path = "notes/new file.txt" }));
     try expectEqual(0, missing.hunks.len);
-    // Without a stash of the branch, there is no diff of a file of it.
-    try s.call(.@"Git.StashDrop", repo, {});
-    const none = try s.expectFailure(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "a.txt" } }));
-    try expectEqualStrings("main has no stash", none);
+    // A commit that is no stash has no diff of a file of it.
+    const no_stash = plainDiff(.{ .stash = .{ .sha = gone_stash, .path = "a.txt" } });
+    const none = try s.expectFailure(.@"Git.Diff", repo, no_stash);
+    try expect(none.len != 0);
 }
 
 /// The entries of git's stack of stashes in the repository `work`, newest first: each place, commit
@@ -6356,40 +6382,40 @@ test "a branch has one stash, which a new one overwrites, and others' lie apart 
 
     // A stash of main, made with GitHub Desktop's marker; a second one takes its place (ADR 0247).
     try s.write("work/a.txt", "first\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try expect(std.mem.find(u8, try stashLines(s), "\tOn main: !!GitHub_Desktop<main>\n") != null);
     try s.write("work/a.txt", "second\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try expectEqual(1, try stashCount(s, "work"));
     // Nothing to put away: no stash is made, and the branch's stays.
-    try expect(!(try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expectEqual(null, (try s.call(.@"Git.StashPush", repo, {})).made);
     try expectEqual(1, try stashCount(s, "work"));
 
     // topic has none; its own lies above main's, with one of the user's own above both.
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
     try expect(!(try s.status(repo)).branchHasStash());
-    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    _ = try s.expectFailure(.@"Git.StashPop", repo, try branchStash(s, repo));
     try s.write("work/a.txt", "topic\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try s.write("work/a.txt", "mine\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
     try expectEqual(3, try stashCount(s, "work"));
-    try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, (try s.status(repo)).stashFiles);
+    try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, try branchStashFiles(s, repo));
 
     // Back on main, its stash below the others is popped by its place; the others stay.
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try expect((try s.status(repo)).branchHasStash());
-    try s.call(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     try expectEqualStrings("second\n", try s.read("work/a.txt"));
     try expect(!(try s.status(repo)).branchHasStash());
     try expectEqual(2, try stashCount(s, "work"));
-    try s.call(.@"Git.StashDrop", repo, {});
+    _ = try s.expectFailure(.@"Git.StashDrop", repo, try branchStash(s, repo));
     try expectEqual(2, try stashCount(s, "work"));
 
     // topic's is dropped by its place below the user's own, which stays.
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "a.txt" });
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
-    try s.call(.@"Git.StashDrop", repo, {});
+    try s.call(.@"Git.StashDrop", repo, try branchStash(s, repo));
     try expect(!(try s.status(repo)).branchHasStash());
     try expectEqual(1, try stashCount(s, "work"));
     try expect(std.mem.find(u8, try stashLines(s), "WIP on topic") != null);
@@ -6403,7 +6429,7 @@ test "a renamed branch takes its stash along, and a deleted one leaves it" {
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
     try s.write("work/a.txt", "on topic\n");
     try s.write("work/new.txt", "new\n");
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try s.write("work/a.txt", "mine\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
 
@@ -6420,14 +6446,14 @@ test "a renamed branch takes its stash along, and a deleted one leaves it" {
     try expectFiles(&.{
         .{ .path = "a.txt", .kind = .modified },
         .{ .path = "new.txt", .kind = .new },
-    }, renamed.stashFiles);
-    try s.call(.@"Git.StashPop", repo, {});
+    }, try branchStashFiles(s, repo));
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     try expectEqualStrings("on topic\n", try s.read("work/a.txt"));
     try expectEqualStrings("new\n", try s.read("work/new.txt"));
 
     // A branch without a stash is renamed with none; one deleted leaves its stash on git's stack,
     // which a branch made later with its name has.
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.call(.@"Git.BranchRename", repo, .{ .branch = "main", .name = "trunk" });
     try expectEqual(2, try stashCount(s, "work"));
@@ -8750,8 +8776,8 @@ test "syntax: a diff's lines carry their language's colours, in the working tree
     // The stash's file.
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard", "HEAD~1" });
     try s.write("work/a.ts", changed);
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
-    try expectColouredChange(try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "a.ts" } })));
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
+    try expectColouredChange(try s.call(.@"Git.Diff", repo, try stashDiffOf(s, repo, .{ .path = "a.ts" })));
 
     // A diff that only adds colours its lines of context by the new file.
     try s.write("work/a.ts", typescript ++ "// more\n");
@@ -9108,10 +9134,10 @@ test "a pull that merges tells the changes in the way of its merge, and merges n
     const again = try pullInTheWay(s, repo);
     try expectEqual(1, again.len);
     try expectEqualStrings("a.txt", again[0]);
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
     try expectEqual(0, (try s.status(repo)).behind);
-    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    _ = try s.expectFailure(.@"Git.StashPop", repo, try branchStash(s, repo));
     try expectEqualStrings("a.txt", (try s.status(repo)).conflicts[0].path);
 }
 
@@ -9150,9 +9176,9 @@ test "the status says a pull rebases as the branch's config, else pull.rebase, s
     _ = try s.expectFailure(.@"Git.Pull", repo, .{ .branch = "main" });
     try expectEqual(.{ 1, 1 }, .{ (try s.status(repo)).ahead, (try s.status(repo)).behind });
     // Stashed first and restored after, as GitDesk's pull over changes does, it rebases.
-    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
-    try s.call(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const pulled = try s.status(repo);
     try expectEqual(.{ 1, 0 }, .{ pulled.ahead, pulled.behind });
     try expectEqualStrings("Third", pulled.commits[0].summary);

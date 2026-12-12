@@ -71,6 +71,7 @@ const edit_columns = @import("app/columns.zig");
 const message_links = @import("app/links.zig");
 const commit_message = @import("app/message.zig");
 const area_reflog = @import("app/reflog.zig");
+const area_stash = @import("app/stash.zig");
 const area_files = @import("app/files.zig");
 const area_authors = @import("app/authors.zig");
 pub const HistoryModel = commit_history.HistoryModel;
@@ -204,6 +205,9 @@ pub const Window = struct {
     /// The area Reflog is open in the window: the files of its entry are listed while it is, and
     /// not while the history shows a list that lacks the entry's commit.
     reflog_open: bool = false,
+    /// The stash selected in the area Stashed Changes, and the files read of a stash
+    /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    stash_area: area_stash.StashArea = .{},
     /// The tree of the area Files and the file selected of it, read of the working tree open: none
     /// until the area was shown in it.
     files: area_files.FilesArea = .{},
@@ -401,6 +405,7 @@ pub const Window = struct {
         app.issues.clear();
         app.issues_area.clear();
         app.clearReflog();
+        app.stash_area.clear();
         app.files.clear();
         app.authors.clear();
         app.status.clear();
@@ -506,6 +511,18 @@ pub const Window = struct {
     pub const reflogEntry = area_reflog.reflogEntry;
     pub const entryShowsSelectedCommit = area_reflog.entryShowsSelectedCommit;
     pub const resetToEntryRequest = area_reflog.resetRequest;
+
+    // ---- the area Stashed Changes (app/stash.zig) ----
+
+    pub const selectStash = area_stash.selectStash;
+    pub const selectedStash = area_stash.selectedStash;
+    pub const followStash = area_stash.followStash;
+    pub const selectedStashFiles = area_stash.selectedStashFiles;
+    pub const stashChanges = area_stash.stashChanges;
+    pub const stashFilesWanted = area_stash.stashFilesWanted;
+    pub const takeStashFiles = area_stash.takeStashFiles;
+    pub const showStashRequest = area_stash.showRequest;
+    pub const selectedStashRequest = area_stash.selectedRequest;
 
     // ---- the area Files (app/files.zig) ----
 
@@ -703,12 +720,6 @@ pub const Window = struct {
     /// Whether the working tree has a change of the file at `path`.
     pub fn isChanged(app: *const Window, path: []const u8) bool {
         return app.status_index.changed.contains(path);
-    }
-
-    /// Whether the stash the status read changes the file at `path`.
-    pub fn stashChanges(app: *const Window, path: []const u8) bool {
-        for (app.st().stashFiles) |file| if (eql(file.path, path)) return true;
-        return false;
     }
 
     /// The conflict of the file at `path`; null where it is not conflicted.
@@ -1221,6 +1232,7 @@ pub const Window = struct {
         app.issues.clear();
         app.issues_area.clear();
         app.clearReflog();
+        app.stash_area.clear();
         app.files.clear();
         app.authors.clear();
         app.history.commits.clear();

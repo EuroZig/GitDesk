@@ -1,5 +1,7 @@
 # A stash is of the branch it was made on, as GitHub Desktop marks it
 
+Superseded by [ADR 0309](0309-every-stash-of-the-repository-is-listed.md)
+
 On `feature`, Switch Branch to `main` with "Leave my changes on feature": `main` then shows
 Stashed Changes, the changes left on `feature`. Restoring them there puts them on `main`, and
 discarding them asks "Are you sure you want to discard the stash of main?". A stash made in a

@@ -128,16 +128,14 @@ pub fn lasting(
         // Lines staged are applied to the index; lines discarded to the working tree alone.
         .@"Git.Apply" => request.action == .stage,
         .@"Git.RestoreFile" => true,
-        // Only on a branch, and a pop only of the branch's stash: the executor refuses the others
-        // before git is asked (ADR 0247).
+        // A stash only on a branch (ADR 0247), and a pop only of a stash git's stack holds: the
+        // executor refuses the others before git is asked
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
         .@"Git.StashPush", .@"Git.StashFiles" => if (repo) |r|
             !std.mem.eql(u8, r.branch, repo_file.detached)
         else
             true,
-        .@"Git.StashPop" => if (repo) |r|
-            !std.mem.eql(u8, r.branch, repo_file.detached) and repo_file.stashOfBranch(r, r.branch) != null
-        else
-            true,
+        .@"Git.StashPop" => if (repo) |r| repo_file.stashOfCommit(r, request.sha) != null else true,
         // An undo of a file git holds no conflict of changes nothing, and takes no lock.
         .@"Git.ResolveFile" => request.choice != .undo,
         // git adds the file the tool saved.

@@ -216,10 +216,10 @@ test "a commit's diff in the history is copied, shown whole and hidden again; th
 
     // The stash's diff grows by nothing, and its text is copied as the others'.
     const stashed = journey.app_js_modified;
-    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash, .stashFiles = stashed }) });
-    j.send(.@"area.select", .{ .area = .stash });
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
+    try j.showStash(stashed);
     j.send(.@"stashFile.select", .{ .path = "app.js" });
-    const status = j.status(.{ .stashes = journey.main_stash, .stashFiles = stashed });
+    const status = j.status(.{ .stashes = journey.main_stash });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf(j, lines, false) }, status);
     try j.expectStack(&.{.StashView});
     j.send(.@"diff.text.contextMenu", .{});

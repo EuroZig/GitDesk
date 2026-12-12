@@ -12,7 +12,6 @@ const status_of = @import("status.zig");
 const history_of = @import("history.zig");
 const what_waits = @import("waiting.zig");
 const patch_of = @import("patch.zig");
-const stash_of = @import("stash.zig");
 const submodules = @import("submodules.zig");
 const diff_syntax = @import("diff_syntax.zig");
 const images = @import("images.zig");
@@ -125,12 +124,12 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             break :at at;
         },
         .stash => |stash| at: {
-            // The stash of the current branch, by its commit
-            // (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+            // The stash selected, by its commit
+            // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
             // It is a commit of the working tree on the commit it was made on, and the files it took
             // untracked are in its third parent, a commit of them alone: such a file is new, against
             // nothing.
-            const sha = (try stash_of.ofCurrentBranch(r)).sha;
+            const sha = stash.sha;
             const untracked_of_stash = try a.print("{s}^3", .{sha});
             const untracked_file = try a.print("{s}:{s}", .{ untracked_of_stash, stash.path });
             const at = if (try r.succeeds(&.{ "cat-file", "-e", untracked_file }))

@@ -24,8 +24,9 @@ pub const Asked = union(enum) {
     discardHunk: struct { path: []const u8, line: u32 },
     /// Every change of the repository `name`, of `files` changed files.
     discardAll: struct { name: []const u8, files: usize },
-    /// The stash of a branch.
-    discardStash: []const u8,
+    /// A stash: the current branch's by the branch, another by its message
+    /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    discardStash: union(enum) { branch: []const u8, message: []const u8 },
     /// The branch whose stash a new one overwrites.
     overwriteStash: []const u8,
     /// A commit, by its name (`commitName`).
@@ -145,11 +146,18 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .primary = "Discard All Changes",
             .destructive = true,
         },
-        .discardStash => |branch| .{
+        .discardStash => |stash| .{
             .title = "Discard Stash",
-            .message = must(a.print("Are you sure you want to discard the stash of {s}? Its changes are lost.", .{
-                branch,
-            })),
+            .message = switch (stash) {
+                .branch => |branch| must(a.print(
+                    "Are you sure you want to discard the stash of {s}? Its changes are lost.",
+                    .{branch},
+                )),
+                .message => |message| must(a.print(
+                    "Are you sure you want to discard the stash \u{201C}{s}\u{201D}? Its changes are lost.",
+                    .{message},
+                )),
+            },
             .primary = "Discard",
             .destructive = true,
         },
@@ -521,7 +529,8 @@ test "a confirmation's title and button are in title case, but a title that is a
         .{ .discardLines = .{ .path = "a.txt", .lines = 2 } },
         .{ .discardHunk = .{ .path = "a.txt", .line = 3 } },
         .{ .discardAll = .{ .name = "demo", .files = 2 } },
-        .{ .discardStash = "main" },
+        .{ .discardStash = .{ .branch = "main" } },
+        .{ .discardStash = .{ .message = "Draft the menu" } },
         .{ .overwriteStash = "main" },
         .{ .checkoutCommit = "a1" },
         .{ .forcePush = "main" },

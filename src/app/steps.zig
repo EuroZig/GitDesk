@@ -100,7 +100,7 @@ fn inOrder(comptime op: M.Operation, kept: *const Kept, asked: M.Next(op)) void 
     if (kept.held != null) {
         Always.at(.held_status_untaken_and_nothing_failed, !kept.status_read and kept.failure == null);
     }
-    if (kept.restoring) Always.at(.own_stash_restored_after_a_failure, kept.stashed and kept.failure != null);
+    if (kept.restoring) Always.at(.own_stash_restored_after_a_failure, kept.stashed != null and kept.failure != null);
     switch (asked) {
         .done => Always.at(.done_call_failed_nothing_and_holds_nothing, kept.failure == null and kept.held == null),
         .fail => {},
@@ -129,7 +129,10 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                 .call_starts_with_nothing_kept,
                 kept.taken == 0 and !kept.status_read and kept.failure == null and kept.held == null,
             );
-            Always.at(.call_starts_with_nothing_kept, kept.candidates.len == 0 and !kept.restoring and !kept.stashed);
+            Always.at(
+                .call_starts_with_nothing_kept,
+                kept.candidates.len == 0 and !kept.restoring and kept.stashed == null,
+            );
         }
         started(app, op, call);
         const refused = refusal(app, op, call);
@@ -226,6 +229,9 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             selectDiff(app, call);
             app.selection.asked.set(app.gpa, call.request);
         },
+        // The stash is selected as its call starts, before its files arrive, so its row is
+        // highlighted without waiting for them (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        .@"Op.ShowStash", .@"Op.SelectStash" => app.selectStash(call.request.sha),
         // A comparison asked for ends the search, whose list it takes the place of.
         .@"Op.LoadCompare" => {
             app.history.compare_asked.setMaybe(app.gpa, call.request.branch);
@@ -673,8 +679,9 @@ fn succeeded(
         };
         return taken(app, op, call, result);
     }
-    // Whether `Git.StashPush` made a stash is the call's, whatever repository is shown (ADR 0218).
-    if (comptime effect == .@"Git.StashPush") kept.stashed = result.stashed;
+    // Whether `Git.StashPush` made a stash is the call's, whatever repository is shown (ADR 0218),
+    // and the call restores it by its commit (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    if (comptime effect == .@"Git.StashPush") kept.stashed = if (result.made) |sha| keep(op, call, sha) else null;
     // A prompt turned off, the tags that wait for a push, the branches pinned and the groups of
     // the repositories are the app's, whatever repository is shown.
     const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush" or
@@ -794,7 +801,7 @@ fn taken(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), result: 
     if (comptime restoresStash(op)) if (restoresAfter(kept, result)) {
         kept.restoring = true;
         kept.status_read = false;
-        return .@"Git.StashPop";
+        return .{ .@"Git.StashPop" = .{ .sha = kept.stashed.? } };
     };
     if (kept.failure) |failure| {
         const restored = kept.restoring or switchedAndRestored(op, call, result);
@@ -818,7 +825,7 @@ fn switchedAndRestored(comptime op: M.Operation, call: Rt.StepCall(op), after: t
 /// (docs/adr/index.md#0218).
 /// A command that stopped leaves the stash, as ADR 0210 decides.
 fn restoresAfter(kept: *const Kept, after: t.Status) bool {
-    if (kept.failure == null or !kept.stashed or kept.restoring) return false;
+    if (kept.failure == null or kept.stashed == null or kept.restoring) return false;
     // The push ended, and the command after it did not.
     if (kept.taken != 1) return false;
     // A status names what waits wherever a file is conflicted or a patch is not applied
@@ -897,10 +904,24 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 
 /// The reads after the status that ends a call's commands, in their order: the diff that is
 /// shown, the comparison asked for, the first page of the branch the history shows, the search of
-/// the history listed, the reflog, the tree of the area Files with the content and the blame of its
-/// file selected, the authors with the commits of the one selected by week, and last the issues.
-/// Each is read where the call can have changed it and the window shows it.
-const ReadAgain = enum { diff, comparison, branch, search, reflog, tree, content, blame, authors, weeks, issues };
+/// the history listed, the reflog, the files of the stash selected, the tree of the area Files with
+/// the content and the blame of its file selected, the authors with the commits of the one selected
+/// by week, and last the issues. Each is read where the call can have changed it and the window
+/// shows it.
+const ReadAgain = enum {
+    diff,
+    comparison,
+    branch,
+    search,
+    reflog,
+    stash,
+    tree,
+    content,
+    blame,
+    authors,
+    weeks,
+    issues,
+};
 
 /// The read that follows `after`, the status that ends a call's commands or a read after it: the
 /// first of the reads after the one that ended that is wanted; the end of the call once none is,
@@ -928,6 +949,7 @@ fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.
             return if (page.searches()) .search else .branch;
         },
         .@"Git.Reflog" => .reflog,
+        .@"Git.StashEntryFiles" => .stash,
         .@"Git.Files" => .tree,
         .@"Git.FileContent" => .content,
         .@"Git.Blame" => .blame,
@@ -958,6 +980,7 @@ fn readAgain(
         .branch => branchAgain(op, call, app),
         .search => searchAgain(op, call, app),
         .reflog => reflogAgain(op, app),
+        .stash => stashAgain(op, call, app),
         .tree => .{ .@"Git.Files" = app.treeAgain() orelse return null },
         .content => {
             // A tree of HEAD read for the window's files alone leaves the area's commit as it is.
@@ -1018,6 +1041,24 @@ fn reflogAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
 /// Whether a call of `op` reads the reflog again after its status. Showing it reads its own.
 fn readsReflogAgain(comptime op: M.Operation) bool {
     return op != .@"Op.ShowReflog" and @hasField(M.Next(op), "Git.Reflog");
+}
+
+/// The files of the stash selected, read after the status of a call that can have changed the
+/// stashes: the operations that list `Git.StashEntryFiles` among their effects, as
+/// `head_moves.effects` of the machine lists it. Read where the stash selected went, and the newest
+/// is selected in its place, whose files are not held
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md). Null for another operation, and
+/// while the area Stashed Changes was not shown.
+fn stashAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
+    if (comptime !readsStashAgain(op)) return null;
+    const sha = app.stashFilesWanted() orelse return null;
+    return .{ .@"Git.StashEntryFiles" = .{ .sha = keep(op, call, sha) } };
+}
+
+/// Whether a call of `op` reads the files of the stash selected again after its status. Showing
+/// the area and selecting a stash read their own.
+fn readsStashAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.ShowStash" and op != .@"Op.SelectStash" and @hasField(M.Next(op), "Git.StashEntryFiles");
 }
 
 /// The issues read again, last, after the status of a refresh, whether something before failed
@@ -1261,6 +1302,7 @@ fn stepFailed(
             (effect == .@"Git.Compare" and readsComparisonAgain(op)) or
             (effect == .@"Git.Log" and readsBranchAgain(op)) or
             (effect == .@"Git.Reflog" and readsReflogAgain(op)) or
+            (effect == .@"Git.StashEntryFiles" and readsStashAgain(op)) or
             ((effect == .@"Git.Files" or effect == .@"Git.FileContent" or effect == .@"Git.Blame") and
                 readsTreeAgain(op)) or
             ((effect == .@"Git.Authors" or effect == .@"Git.AuthorWeeks") and readsAuthorsAgain(op)) or
@@ -1418,12 +1460,13 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 }
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
-/// diff shown, the comparison, the history, the reflog, the files of the area Files, the authors,
-/// the issues and the commits related to one.
+/// diff shown, the comparison, the history, the reflog, the files of the stash selected, the files
+/// of the area Files, the authors, the issues and the commits related to one.
 fn readsOnly(comptime name: []const u8) bool {
     const reads = [_][]const u8{
-        "Git.Status",      "Git.Diff",  "Git.Log",     "Git.Compare",     "Git.Reflog", "Git.Files",
-        "Git.FileContent", "Git.Blame", "Git.Authors", "Git.AuthorWeeks", "Git.Issues", "Git.IssueCommits",
+        "Git.Status",          "Git.Diff",   "Git.Log",          "Git.Compare", "Git.Reflog",
+        "Git.StashEntryFiles", "Git.Files",  "Git.FileContent",  "Git.Blame",   "Git.Authors",
+        "Git.AuthorWeeks",     "Git.Issues", "Git.IssueCommits",
     };
     for (reads) |read| {
         if (std.mem.eql(u8, name, read)) return true;

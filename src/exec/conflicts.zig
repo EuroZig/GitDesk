@@ -18,18 +18,18 @@ const t = shared.t;
 
 const literal = git.literal;
 
-/// Brings the stash of the current branch back into the working tree and drops it, by its place
-/// on git's stack; without one it fails and runs nothing
-/// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
+/// Brings the stash whose commit is `sha` back into the working tree, on a branch or a detached
+/// HEAD, and drops it, by its place on git's stack now; where it is gone it fails and runs nothing
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
 /// A pop that fails leaves the stash on git's stack. One that exits with 1 and says nothing on
 /// stderr applied the stash with conflicts, and the stash is then dropped by its place, as GitHub
 /// Desktop's `popStashEntry` drops it; the pop fails still, and the conflicts are left. One git
 /// refused, or whose untracked files were in the way, says why on stderr, and the stash stays
 /// (`test/exec_test.zig`, "git keeps a stash whose pop stops at a conflict, says so on stdout
 /// alone, and drops it by place").
-pub fn stashPop(work: *Work) !void {
+pub fn stashPop(work: *Work, sha: []const u8) !void {
     try work.inSubject();
-    try popEntry(&work.run, try stash.ofCurrentBranch(&work.run));
+    try popEntry(&work.run, try stash.ofCommit(&work.run, sha));
 }
 
 /// Brings the stash `entry` back into the working tree and drops it, as `stashPop` does.

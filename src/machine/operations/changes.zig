@@ -124,33 +124,59 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"Git.StashPush", .@"Git.StashFiles", .@"Git.Status", .@"Git.Diff" },
     },
-    // git stash pop. One that conflicts drops the stash and shows the changes, whose banner
-    // opens the conflicts, as GitHub Desktop shows the changes with no dialog
+    // Show Stashed Changes with the current branch's stash selected, else the newest, and read its
+    // files; a row of the list selects its stash, and reads its files
+    // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    .{
+        .name = .@"Op.ShowStash",
+        .then = .to(.StashView),
+        .mode = .concurrent,
+        .request = t.Commit,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.StashEntryFiles"},
+    },
+    .{
+        .name = .@"Op.SelectStash",
+        .then = .back,
+        .mode = .concurrent,
+        .request = t.Commit,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.StashEntryFiles"},
+    },
+    // git stash pop of the stash selected, onto the branch checked out, whichever it was made on.
+    // One that conflicts drops the stash and shows the changes, whose banner opens the conflicts,
+    // as GitHub Desktop shows the changes with no dialog
     // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
     .{
         .name = .@"Op.RestoreStash",
         .effects = &.{ .@"Git.StashPop", .@"Git.Status", .@"Git.Diff" },
         .then = .to(.ChangesView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
+        .request = t.Commit,
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // The change of one file of the stash brought back into the working tree, as Tower applies a
-    // file of a stash: the stash stays (docs/decisions.md).
+    // The change of one file of the stash selected brought back into the working tree, as Tower
+    // applies a file of a stash: the stash stays (docs/decisions.md).
     .{
         .name = .@"Op.RestoreStashFile",
         .effects = &.{ .@"Git.StashRestoreFile", .@"Git.Status", .@"Git.Diff" },
         .then = .back,
         // The file of its menu, or the one selected that the menu bar's item is given.
         .params = t.MaybePath,
-        .request = t.Path,
+        .request = t.StashFile,
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // git stash drop.
+    // git stash drop of the stash selected.
     .{
         .name = .@"Op.DiscardStash",
         .then = .to(.ChangesView),
+        .request = t.Commit,
         .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"State.PromptOff", .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff" },

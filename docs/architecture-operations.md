@@ -414,7 +414,9 @@ none crosses as JSON text.
   for each after its status, in the order of `ReadAgain` in `src/app/steps.zig`, where the
   window holds what it reads: the search of the history listed, from the newest commit of the
   history where the search started from another, as many commits as it found, its commits shown
-  until the page arrives; HEAD's reflog where the window read it; and the tree of HEAD the area
+  until the page arrives; HEAD's reflog where the window read it; the files of the stash
+  selected, where it went and the newest is selected in its place, by its commit
+  ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)); and the tree of HEAD the area
   Files read, or the window's files of HEAD the area Issues read, where HEAD is another commit
   now, one read for both, then, where the area shows HEAD, the content and the blame of its file
   selected, of the new commit, each shown as read before until it arrives; and the authors, where

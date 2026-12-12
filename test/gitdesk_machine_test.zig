@@ -22,7 +22,6 @@ const Name = @TypeOf(gitdesk.machine.conditions[0].name);
 const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .actsOnLocalBranch, "fails over a remote's branch's menu, which leaves the item out" },
     .{ .amending, "Cancel Amend is hidden while no amend is under way" },
-    .{ .branchHasStash, "Restore and Discard of the branch's stash: the list marks none while they are dimmed" },
     .{ .branchIsNotDefault, "Update from {default} names the default branch it is dimmed on" },
     .{ .branchNotPinned, "the menu of a branch has Unpin in the place of Pin" },
     .{ .branchPinned, "the menu of a branch has Pin in the place of Unpin" },
@@ -291,10 +290,11 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqualSlices(
         []const u8,
         &.{
-            "State.PromptOff", "Git.ResetIndex", "Git.Add",     "Git.Apply",
-            "Git.Commit",      "Git.EditIssue",  "Git.Status",  "Git.Compare",
-            "Git.Issues",      "Git.Log",        "Git.Reflog",  "Git.Files",
-            "Git.FileContent", "Git.Blame",      "Git.Authors", "Git.AuthorWeeks",
+            "State.PromptOff",     "Git.ResetIndex", "Git.Add",     "Git.Apply",
+            "Git.Commit",          "Git.EditIssue",  "Git.Status",  "Git.Compare",
+            "Git.Issues",          "Git.Log",        "Git.Reflog",  "Git.Files",
+            "Git.FileContent",     "Git.Blame",      "Git.Authors", "Git.AuthorWeeks",
+            "Git.StashEntryFiles",
         },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );
@@ -315,7 +315,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(123, with_subject);
+    try std.testing.expectEqual(125, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

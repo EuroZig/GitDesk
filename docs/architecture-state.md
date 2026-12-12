@@ -543,7 +543,14 @@ The library's rule, applied to GitDesk:
     `area.select` goes to the area its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
-    without one shows the changes, under a sheet too, which stays. Issues shows every
+    without one shows the changes, under a sheet too, which stays. Stashed Changes is shown by
+    `Op.ShowStash`, which selects the current branch's stash, else the newest, and reads its
+    files by its commit (`Git.StashEntryFiles`); a row's `stash.entry.select` selects another by
+    its commit (`Op.SelectStash`). The window keeps the commit of the stash selected and the files
+    read last with their commit (`src/app/stash.zig`): the selection follows its stash as the
+    status lists the stashes, falls to the newest where it went, and a call that can have changed
+    the stashes reads the files of the one selected where they are not read
+    ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)). Issues shows every
     milestone's: `Op.ShowIssues`, whose `then` shows `IssuesView` as the call is made, and which
     reads the issues only where none were read
     ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). Under the branches,

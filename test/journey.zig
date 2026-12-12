@@ -142,7 +142,6 @@ pub const Over = struct {
         .{ .path = "notes.txt", .kind = .untracked },
     },
     stashes: []const t.StashEntry = &.{},
-    stashFiles: []const t.ChangedFile = &.{},
     operation: ?t.Operation = null,
     editing: bool = false,
     patchNotApplied: bool = false,
@@ -846,6 +845,14 @@ pub const Journey = struct {
         try j.expectRejected(.stale);
     }
 
+    /// The area Stashed Changes is shown, and the files of the stash it selects read are `files`
+    /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    pub fn showStash(j: *Journey, files: []const t.ChangedFile) !void {
+        j.send(.@"area.select", .{ .area = .stash });
+        const read = try j.step(.@"Op.ShowStash", .@"Git.StashEntryFiles");
+        try j.answer(.@"Op.ShowStash", .{ .@"Git.StashEntryFiles" = .{ .sha = read.sha, .files = files } });
+    }
+
     /// The newest call of `op` reads `result`, then the status `after`: how a read ends.
     pub fn finishRead(j: *Journey, op: M.Operation, result: M.Result, after: t.Status) !void {
         try j.answer(op, result);
@@ -915,6 +922,9 @@ pub const Journey = struct {
                         j.arena.allocator(),
                         j.app.authors.weeks.get() orelse t.AuthorWeeks{},
                     ) }
+                    // The files of a stash selected anew after a command, which has none.
+                else if (effect == .@"Git.StashEntryFiles")
+                    .{ .@"Git.StashEntryFiles" = .{ .sha = (try j.step(op, effect)).sha } }
                 else {
                     std.debug.print("{t} has a result: answer it\n", .{effect});
                     return error.TestStepHasAResult;

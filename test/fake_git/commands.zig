@@ -36,9 +36,9 @@ const textIn = repo_file.textIn;
 const setText = repo_file.setText;
 const text_file = @import("text.zig");
 const issues_file = @import("issues.zig");
-const branchStash = repo_file.branchStash;
 const stashOfBranch = repo_file.stashOfBranch;
-const foundBranchStash = repo_file.foundBranchStash;
+const stashOfCommit = repo_file.stashOfCommit;
+const foundStash = repo_file.foundStash;
 const infoOf = repo_file.infoOf;
 const into = repo_file.into;
 const specialOf = repo_file.specialOf;
@@ -1540,7 +1540,8 @@ pub fn leaveWork(
             if (effect == .@"Git.ResetHard") resetIndex(r);
         },
         // A stash pop that brought back some of its files and kept the stash.
-        .@"Git.StashPop" => if (repo) |r| if (branchStash(r)) |stash| {
+        .@"Git.StashPop" => if (repo) |r| if (stashOfCommit(r, request.sha)) |place| {
+            const stash = &r.git.stashes.items[place];
             const brought_back = random.uintLessThan(usize, stash.files.items.len + 1);
             for (stash.files.items[0..brought_back]) |file| {
                 if (!changed(r, file.path)) try bringBack(world, r, stash, file);
@@ -3621,10 +3622,10 @@ fn perform(
             const made = repo.changes.items.len != 0;
             const older = stashOfBranch(repo, repo.branch);
             try world.stashChanges(repo, .{ .marked = repo.branch });
-            if (made) if (older) |i| {
-                _ = repo.git.stashes.orderedRemove(i);
-            };
-            return .{ .stashed = made };
+            if (!made) return .{ .made = null };
+            const sha = repo.git.stashes.items[repo.git.stashes.items.len - 1].sha;
+            if (older) |i| _ = repo.git.stashes.orderedRemove(i);
+            return .{ .made = sha };
         },
         // As `Git.StashPush` does, of the files named: the others stay as they are, in the index
         // and the working tree. Files of no change make no stash, files git doesn't know neither.
@@ -3634,21 +3635,23 @@ fn perform(
                 return world.refuse("HEAD is detached: only a branch has a stash", .{});
             try world.noneConflicted(repo);
             const some = try changesOf(world, repo, request.paths);
-            if (some.len == 0) return .{ .stashed = false };
+            if (some.len == 0) return .{ .made = null };
             if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
             const older = stashOfBranch(repo, repo.branch);
             try world.putAway(repo, some, .{ .marked = repo.branch });
             for (some) |change| unchange(repo, change.path);
+            const sha = repo.git.stashes.items[repo.git.stashes.items.len - 1].sha;
             if (older) |i| _ = repo.git.stashes.orderedRemove(i);
-            return .{ .stashed = true };
+            return .{ .made = sha };
         },
         // The stash's change of one file applied to the working tree, as `git apply` applies the
         // patch, whole or not at all, and the stash kept: the fake refuses it where the working
         // tree changed the file, or the last commit holds another version of it than the one the
-        // stash was made on.
+        // stash was made on. The stash is found by its commit, and one that is gone is refused
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
         .@"Git.StashRestoreFile" => {
             const repo = try world.subjectRepo(subject);
-            const stash = &repo.git.stashes.items[try foundBranchStash(world, repo)];
+            const stash = &repo.git.stashes.items[try foundStash(world, repo, request.sha)];
             const file = for (stash.files.items) |file| {
                 if (eql(file.path, request.path)) break file;
             } else return world.fail("the stash holds no change of {s}", .{request.path});
@@ -3661,20 +3664,30 @@ fn perform(
             }
             try bringBack(world, repo, stash, file);
         },
-        // As git pops it (`popStash`), the current branch's, by its place on git's stack (ADR 0247).
+        // As git pops it (`popStash`), the stash of the commit asked, by its place on git's stack,
+        // onto a branch or a detached HEAD (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
         .@"Git.StashPop" => {
             const repo = try world.subjectRepo(subject);
             // The executor finds the stash before git is asked.
-            const place = try foundBranchStash(world, repo);
+            const place = try foundStash(world, repo, request.sha);
             try world.noneConflicted(repo);
             return popStash(world, a, repo, place, true);
         },
-        // The current branch's stash, by its place on git's stack (ADR 0247); none where the
-        // branch has none, or HEAD is detached.
+        // The stash of the commit asked, by its place on git's stack; one that is gone is refused.
         .@"Git.StashDrop" => {
             const repo = try world.subjectRepo(subject);
-            if (eql(repo.branch, detached)) return;
-            _ = repo.git.stashes.orderedRemove(stashOfBranch(repo, repo.branch) orelse return);
+            _ = repo.git.stashes.orderedRemove(try foundStash(world, repo, request.sha));
+        },
+        // The files of the stash of the commit asked, as the status listed the current branch's;
+        // a commit that is no stash fails, as git's log of a commit it doesn't have.
+        .@"Git.StashEntryFiles" => {
+            const repo = try world.subjectRepo(subject);
+            const place = stashOfCommit(repo, request.sha) orelse
+                return world.fail("fatal: bad object {s}", .{request.sha});
+            return .{
+                .sha = request.sha,
+                .files = try a.dupe(t.ChangedFile, repo.git.stashes.items[place].files.items),
+            };
         },
         .@"Git.Tag" => {
             const repo = try world.subjectRepo(subject);
@@ -3973,9 +3986,12 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
             const newest = world.commitOf(file.shas[0]).?;
             break :sides .{ try world.treeText(a, before, path), try world.treeText(a, newest.tree, path) };
         },
-        // The current branch's stash, which the executor finds first, and fails without (ADR 0247).
-        .stash => sides: {
-            const stash = &repo.git.stashes.items[try foundBranchStash(world, repo)];
+        // The stash of the commit asked: one git doesn't have fails, as git's diff of it does
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        .stash => |asked| sides: {
+            const place = stashOfCommit(repo, asked.sha) orelse
+                return world.fail("fatal: bad object {s}", .{asked.sha});
+            const stash = &repo.git.stashes.items[place];
             const base: []const Entry = if (world.commitOf(stash.base)) |c| c.tree else &.{};
             const held = for (stash.files.items) |file| {
                 if (eql(file.path, path)) break file;

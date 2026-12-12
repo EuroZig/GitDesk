@@ -78,6 +78,13 @@ pub const Commit = struct {
     sha: []const u8,
 };
 
+/// A file of a stash, by the stash's commit, which doesn't move as other stashes come and go
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+pub const StashFile = struct {
+    sha: []const u8,
+    path: []const u8,
+};
+
 /// The params of the repository settings: they were opened to give the repository a remote, and
 /// publish the current branch to it once it is saved.
 pub const RepositorySettingsParams = struct {

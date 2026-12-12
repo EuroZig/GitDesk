@@ -379,7 +379,10 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
         if (!app.isChanged(path)) app.clearFileSelection();
     };
-    // Nor is a file the stash doesn't change, of a stash that is gone or another.
+    // The stash selected follows its commit, and the newest is selected where it went
+    // (docs/adr/0309-every-stash-of-the-repository-is-listed.md). Nor is a file the stash selected
+    // doesn't change selected, of a stash that is gone or another.
+    app.followStash();
     if (app.selection.file_of == .stash) if (app.selection.file.get()) |path| {
         if (!app.stashChanges(path)) app.clearFileSelection();
     };

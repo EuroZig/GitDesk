@@ -419,10 +419,10 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"reorder.cancel", .do = .to(.@"Op.StopReorder"), .when = .moving },
         },
     },
-    // StashView: every stash of the repository, newest first, the current branch's marked
-    // (docs/adr/0309-every-stash-of-the-repository-is-listed.md), and the files of the current
-    // branch's, the newest stash GitDesk or GitHub Desktop made on it (ADR 0247). It is there
-    // while the repository holds a stash.
+    // StashView: every stash of the repository, newest first, the current branch's marked, and the
+    // stash selected with its files and the diff of the file selected; Restore and Discard act on
+    // it (docs/adr/0309-every-stash-of-the-repository-is-listed.md). It is there while the
+    // repository holds a stash.
     .{
         .name = .StashView,
         .kind = .main,
@@ -431,6 +431,7 @@ pub const views: []const uim.def.View = &.{
         .lists = &diff_lists,
         .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
         .actions = &.{
+            .{ .name = .@"stash.entry.select", .do = .to(.@"Op.SelectStash"), .payload = t.Commit },
             .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
             .{ .name = .@"stashFile.contextMenu", .do = .to(.StashFileContextMenu), .payload = t.Path },
             // The item of the menu of a file of the stash, in the menu bar: it is given the file of
@@ -450,9 +451,9 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.DiffTextSelection,
             },
             compare_images,
-            // Of the current branch's stash, while it has one.
-            .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash"), .when = .branchHasStash },
-            .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash"), .when = .branchHasStash },
+            // Of the stash selected, onto the branch checked out or a detached HEAD.
+            .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
+            .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
         },
     },
     // The Reflog of the sidebar: where HEAD was, entry by entry, the newest first, each with its

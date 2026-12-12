@@ -124,6 +124,7 @@ pub fn fold(
             if (kept.failure) |failure| if (failure.name == .@"Issue.Changed") app.descriptionReread();
         },
         .@"Git.Reflog" => app.takeReflog(result),
+        .@"Git.StashEntryFiles" => app.takeStashFiles(result),
         // A tree of HEAD is the window's files of HEAD, whichever call read it; the area takes the
         // trees of its own calls, and one read again where it holds one.
         .@"Git.Files" => {

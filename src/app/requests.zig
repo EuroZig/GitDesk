@@ -499,9 +499,15 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             checkedPaths(a, app) orelse return invalid(op, "no changed file is checked")
         else
             null },
+        // A file of the stash selected, by the stash's commit; Restore and Discard act on the stash
+        // selected, the area shows the current branch's, else the newest, and a row its own
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
         .@"Op.RestoreStashFile" => .{
+            .sha = dupe(a, (app.selectedStash() orelse return invalid(op, "the repository holds no stash")).sha),
             .path = dupe(a, p.path orelse return invalid(op, "no file of the stash is named")),
         },
+        .@"Op.RestoreStash", .@"Op.DiscardStash" => return Window.selectedStashRequest(a, op, app),
+        .@"Op.ShowStash", .@"Op.SelectStash" => return Window.showStashRequest(a, op, app, call),
         .@"Op.CreatePatch" => return changesPatch(a, app),
         .@"Op.ApplyPatch" => .{ .kind = .patch, .title = M.texts.apply_patch, .prompt = M.texts.apply_button },
         // The commit before the last is where the branch goes back to, and a branch of one commit
@@ -1328,7 +1334,8 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
 fn diffOf(a: Allocator, app: *const Window, of: core.FileOf, path: []const u8) t.DiffOf {
     return switch (of) {
         .working => .{ .working = .{ .path = dupe(a, path) } },
-        .stash => .{ .stash = .{ .path = dupe(a, path) } },
+        // Of the stash selected, by its commit: `stashChanges` held of the file, so one is.
+        .stash => .{ .stash = .{ .sha = dupe(a, app.selectedStash().?.sha), .path = dupe(a, path) } },
         .commit => .{ .commit = .{
             .shas = uim.typed.clone(a, app.selection.commits.get() orelse &.{}),
             .path = dupe(a, path),

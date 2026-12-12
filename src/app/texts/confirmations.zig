@@ -346,7 +346,7 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                 .destructive = false,
             },
             // The warning is of a rewrite of the branch alone.
-            .pull, .pullMerge, .revert, .stash, .checkout => unreachable,
+            .pull, .pullMerge, .revert, .cherryPick, .stash, .checkout => unreachable,
         },
         .amendForcePush => |branch| .{
             .title = "Amend Will Require Force Push",
@@ -439,13 +439,15 @@ fn stashBeforeRebase(
         .restack => .{ "Stash Changes and Restack", "restack" },
         .pull, .pullMerge => .{ "Stash Changes and Pull", "pull" },
         .revert => .{ "Stash Changes and Revert", "revert" },
-        // The dialog asks before a rewrite, a pull or a revert alone; a stash of its own or before a switch asks
-        // nothing there (ADR 0247).
+        .cherryPick => .{ "Stash Changes and Cherry-Pick", "cherry-pick" },
+        // The dialog asks before a rewrite, a pull, a revert or a cherry-pick alone; a stash of its own or before
+        // a switch asks nothing there (ADR 0247).
         .stash, .checkout => unreachable,
     };
-    // A pull that fetched says why it merged nothing, and a revert git refused why it reverted nothing, as
-    // GitHub Desktop names the files that would be overwritten (`local-changes-overwritten-dialog.tsx`).
-    const why = if ((stash_for == .pullMerge or stash_for == .revert) and in_the_way.len != 0)
+    // A pull that fetched says why it merged nothing, and a revert or a cherry-pick git refused why it did
+    // nothing, as GitHub Desktop names the files that would be overwritten (`local-changes-overwritten-dialog.tsx`).
+    const refused = stash_for == .pullMerge or stash_for == .revert or stash_for == .cherryPick;
+    const why = if (refused and in_the_way.len != 0)
         must(a.print("The {s} would overwrite your changes to {s}. ", .{ what, filesNamed(a, in_the_way) }))
     else
         "";

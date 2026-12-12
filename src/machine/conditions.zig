@@ -1327,6 +1327,11 @@ pub fn Of(comptime M: type) type {
             return stashFor == .revert;
         }
 
+        /// The dialog that stashes the changes was opened for a cherry-pick they are in the way of.
+        pub fn stashesForCherryPick(stashFor: t.StashFor) bool {
+            return stashFor == .cherryPick;
+        }
+
         pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {
             return remoteStatus == .ahead;
         }
@@ -1403,8 +1408,9 @@ pub fn Of(comptime M: type) type {
         }
 
         /// A failure of a command of git in the working tree: git failed or stopped at conflicts, its
-        /// index is locked, its remote failed, or changes are in the way of a pull or a revert. Git that
-        /// can't be started, a repository that is gone, and the platform's failures are not.
+        /// index is locked, its remote failed, or changes are in the way of a pull, a revert or a
+        /// cherry-pick. Git that can't be started, a repository that is gone, and the platform's
+        /// failures are not.
         pub fn failedInGit(err: ?M.ErrorInfo, open: bool) bool {
             const failed = err orelse return false;
             return open and switch (failed.name) {
@@ -1414,6 +1420,7 @@ pub fn Of(comptime M: type) type {
                 .@"Remote.Failed",
                 .@"Pull.ChangesInTheWay",
                 .@"Revert.ChangesInTheWay",
+                .@"CherryPick.ChangesInTheWay",
                 => true,
                 else => false,
             };

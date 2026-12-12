@@ -516,6 +516,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
         // The commit of the revert git refused, which the question to stash holds.
         .@"Op.StashAndRevert" => .{ .sha = dupe(a, p.sha orelse return invalid(op, "no commit to revert is named")) },
+        // The commits of the cherry-pick git refused, which the question to stash holds, onto the
+        // current branch: the refused pick switched to the branch they go onto, and the changes
+        // came along, so they are stashed and restored there.
+        .@"Op.StashAndCherryPick" => picked: {
+            const s = app.st();
+            if (s.tip != .branch or s.branch.len == 0) return cannot(op, "HEAD is not on a branch");
+            const one: [1][]const u8 = .{p.sha orelse ""};
+            const shas: []const []const u8 = p.shas orelse &one;
+            if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
+            break :picked .{ .shas = uim.typed.clone(a, shas), .branch = dupe(a, s.branch) };
+        },
         .@"Op.ReorderCommits" => switch (call.action) {
             .@"commit.drag" => |drag| .{
                 .shas = uim.typed.clone(a, p.shas orelse drag.shas),
@@ -1210,6 +1221,7 @@ fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_
         .pull,
         .pullMerge,
         .revert,
+        .cherryPick,
         .stash,
         .checkout,
         => return invalid(

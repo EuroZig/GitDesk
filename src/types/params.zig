@@ -424,6 +424,9 @@ pub const StashFor = enum {
     pullMerge,
     /// A revert of a commit, which git refused over changes in its way (`PickEnd.inTheWay`).
     revert,
+    /// A cherry-pick, which git refused over changes in its way once it switched to the branch the
+    /// commits go onto (`PickEnd.inTheWay`).
+    cherryPick,
 };
 
 /// The params of `ConfirmOverwriteStashDialog`: what the stash is made for, the branch a switch

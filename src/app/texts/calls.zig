@@ -68,6 +68,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.StashAndRestack" => "Couldn't restack",
         .@"Op.StashAndPull" => "Couldn't pull",
         .@"Op.StashAndRevert" => "Couldn't revert the commit",
+        .@"Op.StashAndCherryPick" => "Couldn't cherry-pick",
         else => "Something went wrong",
     };
     if (cause.len == 0) return must(a.dupe(u8, what));
@@ -118,7 +119,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         => "Couldn't Reorder the Commits",
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => "Couldn't Switch Branch",
         .@"Op.CheckoutCommit" => "Couldn't Check Out the Commit",
-        .@"Op.CherryPick", .@"Op.CreateBranchAndCherryPick" => "Couldn't Cherry-Pick",
+        .@"Op.CherryPick", .@"Op.CreateBranchAndCherryPick", .@"Op.StashAndCherryPick" => "Couldn't Cherry-Pick",
         .@"Op.CloneRepository" => "Couldn't Clone the Repository",
         .@"Op.Commit" => "Couldn't Commit",
         .@"Op.CompleteWelcome" => "Couldn't Save Your Name and Email",
@@ -553,6 +554,11 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
             .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
             else => "Reverting the commit\u{2026}",
+        },
+        .@"Op.StashAndCherryPick" => switch (waits_for) {
+            .@"Git.StashPush" => "Stashing the changes\u{2026}",
+            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
+            else => "Cherry-picking\u{2026}",
         },
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
         .@"Op.CreateBranchAndCherryPick" => if (waits_for == .@"Git.Branch")

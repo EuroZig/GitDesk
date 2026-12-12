@@ -629,14 +629,20 @@ fn succeeded(
         return status(app, op, call) orelse end(op, call);
     };
     // git refused a revert or a cherry-pick over changes in its way, and nothing moved: the status
-    // is read, and the call fails in the app's words. A revert of its own asks to stash them
-    // (`Revert.ChangesInTheWay`), as a pull does; one that stashed first restores the stash.
+    // is read, and the call fails in the app's words. A revert or a cherry-pick of its own asks to
+    // stash them (`Revert.ChangesInTheWay`, `CherryPick.ChangesInTheWay`), as a pull does; one that
+    // stashed first restores the stash.
     if (comptime M.ResultOf(effect) == t.PickEnd) if (result.inTheWay.len != 0) {
-        const asks = op == .@"Op.RevertCommit" and !dropped;
+        const asking: ?M.Error = switch (op) {
+            .@"Op.RevertCommit" => .@"Revert.ChangesInTheWay",
+            .@"Op.CherryPick" => .@"CherryPick.ChangesInTheWay",
+            else => null,
+        };
+        const asks = asking != null and !dropped;
         if (asks) app.in_the_way.set(app.gpa, result.inTheWay);
         const refused: texts.Refused = if (effect == .@"Git.Revert") .revert else .@"cherry-pick";
         kept.failure = .{
-            .name = if (asks) .@"Revert.ChangesInTheWay" else .@"Git.Failed",
+            .name = if (asks) asking.? else .@"Git.Failed",
             .cause = texts.inTheWay(call.keep, refused, result.inTheWay),
         };
         return status(app, op, call) orelse end(op, call);

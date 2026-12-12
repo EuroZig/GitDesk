@@ -291,7 +291,8 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Cherry-pick commit(s) onto a branch.
+    // Cherry-pick commit(s) onto a branch. One git refuses over changes in its way, once it switched
+    // to that branch, asks to stash them there, as a revert does.
     .{
         .name = .@"Op.CherryPick",
         .effects = head_moves.effects(&.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
@@ -299,7 +300,29 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{
             .{ .name = .@"Form.Invalid", .do = .stay },
             .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            .{ .name = .@"CherryPick.ChangesInTheWay", .do = .to(.@"PickInTheWay.Route"), .quiet = true },
         },
+        .params = t.CherryPickParams,
+        .request = t.CherryPickRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Stash the changes, pick the commits onto the current branch, the one the refused pick switched
+    // to, and restore them, for a cherry-pick git refused over changes in its way. A pick that stops
+    // at a conflict keeps the stash; one that fails without stopping restores it, as
+    // `Op.StashAndRevert` does. Done, it closes the dialogs that asked.
+    .{
+        .name = .@"Op.StashAndCherryPick",
+        .effects = head_moves.effects(&.{
+            .@"Git.StashPush",
+            .@"Git.CherryPick",
+            .@"Git.StashPop",
+            .@"Git.Status",
+            .@"Git.Diff",
+            .@"Git.Compare",
+        }),
+        .then = .home,
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.CherryPickParams,
         .request = t.CherryPickRequest,
         .keeps_of = kept.Of,

@@ -161,7 +161,8 @@ pub const machine: uim.Machine = .{
     // `Git.TooOld`: the git the settings name is older than the oldest GitDesk runs with
     // (docs/adr/index.md#0162); `Pull.ChangesInTheWay`: a pull fetched, and merged nothing, as
     // changes of the working tree are in the way of its merge (`t.RemoteEnd.inTheWay`);
-    // `Revert.ChangesInTheWay`: git refused a revert over changes in its way (`t.PickEnd.inTheWay`).
+    // `Revert.ChangesInTheWay`, `CherryPick.ChangesInTheWay`: git refused a revert or a cherry-pick
+    // over changes in its way (`t.PickEnd.inTheWay`).
     .core_errors = &.{
         .@"Form.Invalid",
         .@"Input.Invalid",
@@ -170,6 +171,7 @@ pub const machine: uim.Machine = .{
         .@"Git.TooOld",
         .@"Pull.ChangesInTheWay",
         .@"Revert.ChangesInTheWay",
+        .@"CherryPick.ChangesInTheWay",
     },
     // `Git.TooOld` comes with the git found: its program and its version.
     .error_data = &.{.{ .name = .@"Git.TooOld", .type = t.GitVersion }},
@@ -775,6 +777,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .stashesForPull, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForCheckout, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForRevert, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForCherryPick, .reads = &.{.param(.stashFor)} },
         // A pull that rebases over changes asks to stash them first, as a rebase does.
         .{ .name = .pullRebasesOverChanges, .reads = &.{
             .window(.@"repo.pullRebases"),
@@ -1342,6 +1345,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForRestack, .do = .to(.@"Op.StashAndRestack") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
             .{ .when = .stashesForRevert, .do = .to(.@"Op.StashAndRevert") },
+            .{ .when = .stashesForCherryPick, .do = .to(.@"Op.StashAndCherryPick") },
         }, .otherwise = .to(.@"Op.StashAndRebase") },
         // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
         .{ .name = .@"StashAll.Route", .cases = &.{
@@ -1358,6 +1362,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
             .{ .when = .stashesForRevert, .do = .to(.@"Op.StashAndRevert") },
+            .{ .when = .stashesForCherryPick, .do = .to(.@"Op.StashAndCherryPick") },
             .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.StashAll") },
         // A rewrite or a pull that stashed stops at a conflict, once the top view closed. Where its restore
@@ -1414,6 +1419,14 @@ pub const machine: uim.Machine = .{
             .cases = &.{},
             .otherwise = .to(.StashBeforeRebaseDialog),
             .otherwise_params = .of(.{ .stashFor = .revert }),
+        },
+        // A cherry-pick git refused over changes in its way, once it switched to the branch the
+        // commits go onto: it asks to stash them there, as `RevertInTheWay.Route` does.
+        .{
+            .name = .@"PickInTheWay.Route",
+            .cases = &.{},
+            .otherwise = .to(.StashBeforeRebaseDialog),
+            .otherwise_params = .of(.{ .stashFor = .cherryPick }),
         },
         // Repository › Push, which says Push whatever it does, as GitHub Desktop's does: asks for
         // the remote if there is none, publishes an unpublished branch, otherwise pushes.

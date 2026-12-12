@@ -778,14 +778,19 @@ Why: [ADR 0042](adr/index.md#0042).
   with `Pull.ChangesInTheWay`, whose quiet route (`PullInTheWay.Route`) opens the dialog for
   `StashFor.pullMerge`, which names the files in the way, as the model keeps them
   (`in_the_way`); git's refusal is never shown, and a pull nothing is in the way of asks
-  nothing. A revert git refused asks the same: where `git revert` or `git cherry-pick` fails, HEAD
-  did not move, the index is not locked (which git refuses for first, and which fails as
-  `Repository.Locked`), and changes are in the way of the commits (`branches.inTheWayOfPicks`: the files
-  `git diff-tree` names of each, against `git status --porcelain`, and any change in the index,
-  as each writes a commit), the executor forgets the list of the commits left (`--quit`) and ends
-  with them (`PickEnd.inTheWay`). `Op.RevertCommit` fails with `Revert.ChangesInTheWay`, whose
-  quiet route (`RevertInTheWay.Route`) opens the dialog for `StashFor.revert` with the commit, and
-  its submit runs `Op.StashAndRevert`; a cherry-pick, and a revert refused again once stashed,
+  nothing. A revert or a cherry-pick git refused asks the same: where `git revert` or
+  `git cherry-pick` fails, HEAD did not move, the index is not locked (which git refuses for
+  first, and which fails as `Repository.Locked`), and changes are in the way of the commits
+  (`branches.inTheWayOfPicks`: the files `git diff-tree` names of each, against
+  `git status --porcelain`, and any change in the index, as each writes a commit), the executor
+  forgets the list of the commits left (`--quit`) and ends with them (`PickEnd.inTheWay`).
+  `Op.RevertCommit` fails with `Revert.ChangesInTheWay`, whose quiet route
+  (`RevertInTheWay.Route`) opens the dialog for `StashFor.revert` with the commit, and its
+  submit runs `Op.StashAndRevert`. `Op.CherryPick` fails with `CherryPick.ChangesInTheWay`
+  (`PickInTheWay.Route`, `StashFor.cherryPick`, `Op.StashAndCherryPick`): git switched to the
+  branch the commits go onto before it refused, the changes came along, and the commits are
+  picked onto the current branch, so the stash is made and restored there. A revert or a
+  cherry-pick refused again once stashed, and one onto a branch the cherry-pick dialog makes,
   fail as `Git.Failed` with the app's sentence, "The revert would overwrite your changes to
   app.js. Commit or stash them first." (`texts.inTheWay`). The dialog's params
   hold what it was opened for, `StashFor`, and the drag's commits and drop; where the branch has
@@ -797,7 +802,8 @@ Why: [ADR 0042](adr/index.md#0042).
   conflicts a rewrite stopped at show in place of both (`StashConflict.Route`) (ADR 0247). Its
   submit leads by
   them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder`,
-  `Op.StashAndSquash`, `Op.StashAndEditMessage`, `Op.StashAndAutosquash` or `Op.StashAndPull`, which
+  `Op.StashAndSquash`, `Op.StashAndEditMessage`, `Op.StashAndAutosquash`, `Op.StashAndPull`,
+  `Op.StashAndRevert` or `Op.StashAndCherryPick`, which
   stash as a switch does (`Git.StashPush`), run
   the command of the operation they stand for with its request and its errors, and restore the
   changes (`Git.StashPop`). A rebase's base is the one of the rebase dialog under the question,

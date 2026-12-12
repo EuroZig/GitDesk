@@ -98,6 +98,7 @@ pub fn confirmation(
                 .pull,
                 .pullMerge,
                 .revert,
+                .cherryPick,
                 .stash,
                 .checkout,
                 => null,

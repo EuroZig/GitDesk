@@ -2760,7 +2760,7 @@ test "a revert refused over changes on a branch with a stash asks to overwrite i
     try expectEqual(null, (try j.shown()).@"error");
 }
 
-test "a revert refused again once stashed, or a cherry-pick refused, says why in the app's words" {
+test "a revert or a cherry-pick refused again once stashed says why in the app's words" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .history });
@@ -2784,18 +2784,90 @@ test "a revert refused again once stashed, or a cherry-pick refused, says why in
     try expectEqualStrings("Couldn't Revert the Commit", dialog.title);
     try expect(!j.state().repo.hasStash);
 
-    // A cherry-pick git refuses so fails in the same words, and asks nothing.
+    // A cherry-pick refused again once stashed fails in the same words.
     j.send(.@"dialog.cancel", {});
     j.send(.@"dialog.cancel", {});
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
-    try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{ "app.js", "notes.txt" } } });
-    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x" }) });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{ "app.js", "notes.txt" } } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x", .stash = true }) });
+    _ = try j.step(.@"Op.StashAndCherryPick", .@"Git.StashPop");
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x" }) });
     const refused = (try j.shown()).@"error".?;
     try expectEqual(.@"Git.Failed", refused.name);
     try expectEqualStrings(
         "The cherry-pick would overwrite your changes to app.js and notes.txt. Commit or stash them first.",
         refused.cause,
     );
+    try expectEqualStrings("Couldn't Cherry-Pick", (try j.shown()).top().view_model.ErrorDialog.title);
+}
+
+test "a cherry-pick git refuses over changes in its way asks to stash them, then picks and restores them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{"app.js"} } });
+    // git switched to feature-x, the changes came along, and it refused the pick there.
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x" }) });
+    try j.expectSteps(&.{ .@"Git.CherryPick", .@"Git.Status" });
+    // The question opens, in the app's words, and git's refusal is never shown.
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    try expectEqualStrings("Stash Changes and Cherry-Pick", asked.title);
+    try expectEqualStrings(
+        "The cherry-pick would overwrite your changes to app.js. Your changes are stashed on feature-x before " ++
+            "the cherry-pick, and restored after it. If the cherry-pick stops at a conflict, they stay stashed: " ++
+            "restore them from the stashed changes once it is done.",
+        asked.message,
+    );
+    try expectEqualStrings("Stash Changes and Cherry-Pick", asked.primary);
+
+    j.send(.@"dialog.submit", {});
+    // The commits picked onto the branch the refused pick switched to, where the changes are.
+    const picked = (try j.request(.@"Op.StashAndCherryPick")).request.@"Op.StashAndCherryPick";
+    try expectEqualStrings("feature-x", picked.branch);
+    try expectEqual(1, picked.shas.len);
+    try expectEqualStrings("b2", picked.shas[0]);
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.CherryPick" = .{} });
+    _ = try j.step(.@"Op.StashAndCherryPick", .@"Git.StashPop");
+    try j.finishWith(.@"Op.StashAndCherryPick", j.status(.{ .branch = "feature-x", .ahead = 1 }));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.CherryPick", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(j.state().repo.hasChanges);
+}
+
+test "a cherry-pick refused over changes on a branch with a stash asks to overwrite it, then stashes and picks" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.cherryPick", {});
+    j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x", .stash = true }) });
+    try j.expectStack(&.{ .HistoryView, .CherryPickDialog, .StashBeforeRebaseDialog });
+    // The branch has a stash: the stash that would take its place asks first (ADR 0247).
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .CherryPickDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    const picked = (try j.request(.@"Op.StashAndCherryPick")).request.@"Op.StashAndCherryPick";
+    try expectEqualStrings("feature-x", picked.branch);
+    try expectEqualStrings("a1", picked.shas[0]);
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.CherryPick" = .{} });
+    _ = try j.step(.@"Op.StashAndCherryPick", .@"Git.StashPop");
+    try j.finishWith(.@"Op.StashAndCherryPick", j.status(.{ .branch = "feature-x", .ahead = 1 }));
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(null, (try j.shown()).@"error");
 }
 
 /// Three commits, the newest of which no remote holds and `v1` points at.

@@ -815,8 +815,10 @@ pub const StashModel = struct {
     /// The stash selected, as its row says it, which the detail shows over Restore and Discard;
     /// null while the repository holds none.
     selected: ?StashRow = null,
-    /// The files the stash selected holds; null until they are read.
+    /// The files the stash selected holds, and how many in words, as the history says a commit's;
+    /// null until they are read.
     files: ?[]const CommittedFile = null,
+    filesLabel: ?[]const u8 = null,
     /// The diff of the selected file of the stash, or why there is none.
     diff: DiffArea,
 };

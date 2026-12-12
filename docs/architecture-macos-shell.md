@@ -67,7 +67,9 @@ Why: [ADR 0045](adr/index.md#0045).
     `CommitCell.swift` (a commit's row and its part of the graph, `GraphView`),
     `CommitDetails.swift`, `Compare.swift` (the comparison, whose button the toolbar's center holds) and
     `MovedCommits.swift`,
-    `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
+    `StashScreen.swift`, the stashes and the details of the one selected over its files and
+    diff, as the history shows a commit, `CommittedFiles.swift`, the files of a commit or of a
+    stash, and
     `IssuesScreen.swift` with `IssueDetail.swift` and `IssuesBoard.swift`, the area Issues as a
     list or a board, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its

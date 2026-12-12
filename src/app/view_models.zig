@@ -977,12 +977,14 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
         if (row.selected) shown = row.*;
         uim.typed.hash(&h, row.*);
     }
+    const files = app.selectedStashFiles();
     return .{
         .chrome = chrome(a, app, .stash, running),
         .rows = rows,
         .rowsKey = h.final(),
         .selected = shown,
-        .files = if (app.selectedStashFiles()) |files| committedFiles(a, app, .stash, files) else null,
+        .files = if (files) |changed| committedFiles(a, app, .stash, changed) else null,
+        .filesLabel = if (files) |changed| texts.changedFiles(a, changed.len) else null,
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };
 }

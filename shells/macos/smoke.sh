@@ -283,12 +283,14 @@
 #   remote              the remote's button, menu and last fetch, a published branch rebased
 #                        after the warning of a force push, its box ticked, a commit's details,
 #                        files and diff, a tag made that waits for the next push, the sha and
-#                        tag copied from the diff's gutter, the stash made, overwritten and
-#                        restored, and a file in a folder
+#                        tag copied from the diff's gutter, the stash made, listed with its details,
+#                        overwritten and restored, and a file in a folder
 #   stash-files          a changed file stashed alone from its menu and from Branch › Stash File,
 #                        over the branch's stash, and a file of the stash restored from its menu
 #                        and from Branch › Restore File, the stash kept, and refused once changed;
-#                        the files checked stashed from a changed file's menu, the others left
+#                        the files checked stashed from a changed file's menu, the others left;
+#                        a stash made in a terminal listed above the branch's own, selected, its
+#                        details, files and diff read, restored, and the branch's discarded
 #   lfs                  a changed file's extension tracked with Git LFS from its menu and
 #                        untracked again, Branch's items named for the file selected; with the
 #                        system's search path alone, a file tracked and committed as a pointer by
@@ -7516,6 +7518,10 @@ select sidebar.changes
 rows changes.files 0
 select sidebar.stash
 expect stash.title Stashed Changes
+rows stash.entries 1
+expect stash.message Stashed Changes
+expect stash.branch feature
+expect stash.ofBranch This branch
 rows stash.files 1
 click stashFile:moved.txt
 rows diff.lines 3
@@ -7649,6 +7655,59 @@ quit
 SCRIPT
 session
 test "$(git stash list | wc -l | tr -d ' ')" = 1
+test "$(git status --porcelain)" = " M numbers.txt"
+# A stash made in a terminal, with a message, is listed above the branch's own, which is marked
+# "This branch" and selected as the area opens; the sidebar counts both. Selected, the terminal's
+# shows its message, branch and date over its files and the diff of one, and Restore brings its
+# change back and drops it, whichever stash GitDesk made; Discard then drops the branch's, asked
+# first (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+own=$(git rev-parse refs/stash)
+git stash push -q -m "Draft the menu for the summer party"
+typed=$(git rev-parse refs/stash)
+test -z "$(git status --porcelain)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 0
+wait sidebar.stash
+is sidebar.stash.badge 2
+select sidebar.stash
+expect stash.title Stashed Changes
+rows stash.entries 2
+expect stash:$typed Draft the menu for the summer party
+expect stashBranch:$typed main
+gone stashMark:$typed
+expect stash:$own Stashed Changes
+expect stashMark:$own This branch
+rowselected stash:$own
+expect stash.message Stashed Changes
+expect stash.ofBranch This branch
+rows stash.files 2
+$(light_and_dark $out/25j-stashes-light $out/25k-stashes-dark)
+click stash:$typed
+rowselected stash:$typed
+expect stash.message Draft the menu for the summer party
+expect stash.branch main
+gone stash.ofBranch
+rows stash.files 1
+expect stash.filesLabel 1 changed file
+click stashFile:numbers.txt
+wait diff.lines
+$(light_and_dark $out/25l-stash-detail-light $out/25m-stash-detail-dark)
+click stash.restore
+rows changes.files 1
+is sidebar.changes.badge 1
+is sidebar.stash.badge 1
+select sidebar.stash
+rows stash.entries 1
+rowselected stash:$own
+click stash.discard
+expect dialog.title Discard Stash
+click dialog.submit
+gone dialog.title
+gone sidebar.stash
+quit
+SCRIPT
+session
+test -z "$(git stash list)"
 test "$(git status --porcelain)" = " M numbers.txt"
 }
 

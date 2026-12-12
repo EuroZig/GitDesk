@@ -170,8 +170,8 @@ HEAD was, as Tower lists its Reflog last among the views of the repository, and 
 of the last commit, after it ([below](#a-file-beside-the-commits-of-its-lines)), and Authors, the
 people who wrote the commits or worked on the issues, last
 ([below](#the-authors-and-the-page-of-an-author)), each row with a
-symbol in the accent color, its title, and its count beside it, of the changed files or of the
-open issues, as Mail has a mailbox's; the row of the
+symbol in the accent color, its title, and its count beside it, of the changed files, of the
+stashes or of the open issues, as Mail has a mailbox's; the row of the
 area shown is selected, and selecting a row shows its area. Under the areas, the group
 "Milestones" lists the open milestones of the repository's issues, each with a signpost, its
 name and how many of its issues are done ("1/3") as its count; selecting one shows its issues
@@ -209,10 +209,20 @@ tooltip is the core's "New Worktree…": the square button, within the view it a
 with the control while the pointer is over the header, as Mail's Add Mailbox is, and there for
 VoiceOver all the while; Repository › New Worktree… does the same. A branch's row and a
 folder's have GitDesk's icon of a branch and the symbol `folder`, in the accent color as the
-areas' are. The list is content: the changed files, the commits or the stash's files, with the
-detail beside it, the diff, or the commit's details over its files and diff, a split view of
-its own (`SplitView`). The sidebar is 180 to 280 points wide, 200 to begin with; the list 260
-to 480 (240 in the history), 320 to begin with; the detail at least 360 (520 in the history).
+areas' are. The list is content: the changed files, the commits, the stashes or the entries of
+the reflog, with the detail beside it, the diff, or the details of the commit or of the stash
+selected over its files and diff, a split view of its own (`SplitView`). The stashes are every
+stash of the repository, newest first, as `git stash list` has them, as Tower lists them in its
+view Stashes: a row has the stash's message over its branch and when it was made, and the
+branch's own stash, the one Stash All Changes made, is marked "This branch" at the trailing end
+of its message, as a commit's tags are; one row is selected, as a commit is. The stash's details
+are as a commit's: its message as their headline, its branch and when it was made under it, and
+under them Restore, the prominent button, after Discard, at the trailing end of a row that
+starts with what Restore does
+([ADR 0309](../adr/0309-every-stash-of-the-repository-is-listed.md)). The sidebar is 180 to
+280 points wide, 200 to begin with; the list 260 to 480 (240 in the history, the reflog and
+Stashed Changes), 320 to begin with; the detail at least 360 (520 in the history, 420 in the
+reflog and Stashed Changes).
 Below the width of the three at their least, the sidebar collapses, and it comes back as the
 window widens unless the user hid it. The toolbar's button, View › Show Sidebar / Hide Sidebar
 and ⌃⌘S hide and show it; shown in a window narrower than the three panes, it widens the
@@ -258,10 +268,12 @@ sidebar and no panes.
   open to begin with, what a list shows when it is empty, or what the keyboard does in an
   outline.
 
-GitDesk: the changed files, the files of a commit and of a stash, and the commits are tables of
-one column, without a heading, in the inset style (`ChangesScreen.swift`, `HistoryScreen.swift`,
-`CommittedFiles.swift`). The changed files and the commits have a header over them. The rows of files are 28
-points tall, one selected at most; the rows of commits 44 points, several selected at once. No
+GitDesk: the changed files, the files of a commit and of a stash, the commits and the stashes
+are tables of one column, without a heading, in the inset style (`ChangesScreen.swift`,
+`HistoryScreen.swift`, `CommittedFiles.swift`, `StashScreen.swift`). The changed files, the
+commits and the stashes have a header over them. The rows of files are 28 points tall, one
+selected at most; the rows of commits 44 points, several selected at once; the rows of stashes
+44 points, one selected. No
 row alternates its color. A file's name is cut in the middle and its folder at its head. A
 right click on a row asks the core for the row's menu. Space includes or leaves out the changed
 file selected, as its checkbox does (see [Accessibility](#accessibility)). The sidebar is an outline view in the

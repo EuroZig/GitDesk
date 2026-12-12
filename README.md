@@ -570,11 +570,14 @@ core, a library with a C ABI that a shell links, is further along than the shell
   file in the area Files, and the
   menus of a commit, of its files and of its diff's gutter, which is
   offered over the diff of one commit
-  ([ADR 0190](docs/adr/index.md#0190)), the stashed
-  changes, the worktrees with switching, adding and removing, a comparison of branches with a
-  merge from it, picked from the list, with its filter, of the button "Compare" in the toolbar's
-  center while the History is shown, the settings with the editor and the terminal chosen among
-  those installed
+  ([ADR 0190](docs/adr/index.md#0190)), Stashed Changes: every stash of the repository, each
+  with its message, branch and date, the branch's own marked "This branch", and the stash selected
+  with its message, branch and date over Restore and Discard, its files and the diff of the file
+  selected, as the history shows a commit
+  ([ADR 0309](docs/adr/0309-every-stash-of-the-repository-is-listed.md)), the worktrees with
+  switching, adding and removing, a comparison of branches with a merge from it, picked from the
+  list, with its filter, of the button "Compare" in the toolbar's center while the History is
+  shown, the settings with the editor and the terminal chosen among those installed
   ([ADR 0207](docs/adr/index.md#0207)), and the diff and the merge tool, and the default branch
   name for new repositories, the signing of commits and tags with a GPG or an SSH key picked among
   those found, and the file of the allowed signers SSH signatures are checked with, for all

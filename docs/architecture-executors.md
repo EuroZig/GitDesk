@@ -140,14 +140,16 @@ Why: [ADR 0042](adr/index.md#0042).
 - **The files of `src/exec/` depend on each other one way,** which the map of `zam` shows
   (CLAUDE.md, "Commands"), in this order:
   - `git.zig`, `disk.zig`, `lfs_patterns.zig`, `store.zig`, `patch.zig`, `stash_entries.zig`,
-    `refs.zig`, `branch_config.zig`, `waiting.zig`, `history.zig` and `status.zig`: running git,
+    `refs.zig`, `branch_config.zig`, `waiting.zig`, `history.zig`, `authors.zig` and
+    `status.zig`: running git,
     the words of a disk's error, the patterns `.gitattributes` stores with Git LFS, the saved
     state, a patch read into the machine's types, git's stack of
     stashes read into the entries that name a branch, what the status reads, each by what it
     reads, into the machine's types (the refs and the counts of the branches against HEAD, what
     git's config says of the branches, the parent each is stacked on and what it lacks of it
-    among it, what waits and where it stands, the history and its count), and the status
-    snapshot, which reads the working tree, its worktrees and the stash and puts those together;
+    among it, what waits and where it stands, the history and its count), the authors of every
+    branch and one author's commits by week, and the status snapshot, which reads the working
+    tree, its worktrees and the stash and puts those together;
   - `diff_syntax.zig`: the colours of a diff's lines, its two files read and tokenised, on the
     tokeniser (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
   - `images.zig`: the versions of an image a diff shows, its format by its extension, its bytes
@@ -384,6 +386,17 @@ Why: [ADR 0042](adr/index.md#0042).
   angle brackets matching it whole and no longer one, newest first. With `search` or `file`
   too, the commits those find are kept in their order where the author's list has them. The page
   is written as a search's is.
+- **The authors of a repository** are those of the commits of every branch, its own and its
+  remotes' (`--branches --remotes`): no tag, stash or ref of the issues is one
+  (`src/exec/authors.zig`). `git shortlog --summary --email` counts the commits of each name and
+  address as git's mailmap gives them, in git, so its output grows with the authors and not with
+  the history; the read joins the lines of one address, whatever the case of its letters, into
+  one author with the name and the address as written of the most commits, the most commits
+  first. One author's commits are counted by week from `git log --use-mailmap
+  --author=<<email>> --format=%ad --date=raw`, which matches the address the mailmap gives, as
+  the list joins them, and prints a line of each of their commits alone: a commit is of the
+  week, from Monday, of the day its author wrote it on in their time zone. No effect routes the
+  two reads: the tests against real git run them (`test/exec_test.zig`).
 - **git's config** is the person's, but for the keys that change what a command the executors
   read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
   `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over

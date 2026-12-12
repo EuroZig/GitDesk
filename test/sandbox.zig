@@ -273,15 +273,20 @@ pub const Sandbox = struct {
         try Io.Dir.cwd().deleteTree(s.io, try s.path(sub));
     }
 
-    /// Runs `git <args>` in the folder `sub` of the sandbox, as a user would in a terminal.
-    pub fn git(s: *Sandbox, sub: []const u8, args: []const []const u8) ![]const u8 {
-        var run: exec.git.Run = .{
+    /// The git commands of the folder `sub` of the sandbox, run as a user would in a terminal.
+    pub fn runIn(s: *Sandbox, sub: []const u8) !exec.git.Run {
+        return .{
             .git = &s.executors.shared.git,
             .io = s.io,
             .arena = s.arena(),
             .cwd = try s.path(sub),
             .env = &s.harness_env,
         };
+    }
+
+    /// Runs `git <args>` in the folder `sub` of the sandbox, as a user would in a terminal.
+    pub fn git(s: *Sandbox, sub: []const u8, args: []const []const u8) ![]const u8 {
+        var run = try s.runIn(sub);
         return run.out(args) catch |e| {
             std.debug.print("git {s} in {s} failed: {s}\n", .{ args[0], sub, run.cause });
             return e;
@@ -291,13 +296,7 @@ pub const Sandbox = struct {
     /// Runs `git <args>` in the folder `sub` and returns what it printed and its exit code, whatever
     /// that is.
     pub fn gitOutput(s: *Sandbox, sub: []const u8, args: []const []const u8) !exec.git.Output {
-        var run: exec.git.Run = .{
-            .git = &s.executors.shared.git,
-            .io = s.io,
-            .arena = s.arena(),
-            .cwd = try s.path(sub),
-            .env = &s.harness_env,
-        };
+        var run = try s.runIn(sub);
         return run.exec(args);
     }
 
@@ -333,13 +332,7 @@ pub const Sandbox = struct {
 
     /// Runs `git <args>` in the folder `sub`: null if it succeeded, or what git said if it failed.
     pub fn tryGit(s: *Sandbox, sub: []const u8, args: []const []const u8) !?[]const u8 {
-        var run: exec.git.Run = .{
-            .git = &s.executors.shared.git,
-            .io = s.io,
-            .arena = s.arena(),
-            .cwd = try s.path(sub),
-            .env = &s.harness_env,
-        };
+        var run = try s.runIn(sub);
         _ = run.out(args) catch |e| switch (e) {
             error.GitFailed => return run.cause,
             else => return e,

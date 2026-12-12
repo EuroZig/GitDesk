@@ -36,6 +36,9 @@ pub const refs = @import("refs.zig");
 pub const branch_config = @import("branch_config.zig");
 pub const waiting = @import("waiting.zig");
 pub const history = @import("history.zig");
+// The authors of every branch's commits, and one author's commits by week, which
+// test/exec_test.zig reads against real git.
+pub const authors = @import("authors.zig");
 const store = @import("store.zig");
 const repositories = @import("repositories.zig");
 const command_line_tool = @import("command_line_tool.zig");
@@ -567,6 +570,7 @@ test {
     _ = issues;
     _ = tools;
     _ = files;
+    _ = authors;
     _ = signing;
     _ = @import("lfs_patterns.zig");
     _ = lfs;

@@ -9,6 +9,7 @@ const sandbox = @import("sandbox.zig");
 const app_lines = @import("gitdesk_app").lines;
 const app_texts = @import("gitdesk_app").texts;
 const Sandbox = sandbox.Sandbox;
+const exec = sandbox.exec;
 const t = sandbox.t;
 const expectChanges = sandbox.expectChanges;
 const expectFiles = sandbox.expectFiles;
@@ -1084,6 +1085,86 @@ test "the commits related to an issue: its Fixed-By first, then those whose mess
     });
     try expectEqual(null, none.fixedBy);
     try expectEqual(0, none.commits.len);
+}
+
+/// A repository, `work`, whose authors the tests of `exec.authors` read: Ann, by two addresses the
+/// mailmap joins, three commits; Bob, by one address in two cases, two on the current branch and
+/// one on another; Cy, one only a branch of a remote has; and Zed, one of a ref of the issues
+/// alone, which is no branch.
+fn authorsRepo(s: *Sandbox) !void {
+    _ = try s.init("work");
+    const commit = struct {
+        fn by(sb: *Sandbox, author: []const u8, date: []const u8) !void {
+            const a = sb.arena();
+            const named = try a.print("--author={s}", .{author});
+            const dated = try a.print("--date={s}", .{date});
+            _ = try sb.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Work", named, dated });
+        }
+    }.by;
+    try commit(s, "Ann Old <ann@old.example>", "1700000000 -0500");
+    try commit(s, "Ann <ann@new.example>", "1700100000 +0100");
+    // Sunday at noon in UTC, and Monday where she is.
+    try commit(s, "Ann <ann@new.example>", "1701000000 +1200");
+    try commit(s, "Bob <bob@x.example>", "1701000000 +0000");
+    try commit(s, "Bob <bob@x.example>", "1701200000 +0000");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
+    try commit(s, "BOB <Bob@X.example>", "1701100000 +0000");
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
+    try commit(s, "Cy <cy@x.example>", "1701100000 +0000");
+    _ = try s.git("work", &.{ "update-ref", "refs/remotes/origin/topic", "HEAD" });
+    const issue = try s.git("work", &.{
+        "-c", "user.name=Zed", "-c", "user.email=zed@x.example", "commit-tree", "-m", "Issue", "HEAD^{tree}",
+    });
+    _ = try s.git("work", &.{ "update-ref", "refs/issues/0000", std.mem.trimEnd(u8, issue, "\n") });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-" });
+    try s.write("work/.mailmap", "Ann Lovelace <ann@new.example> <ann@old.example>\n" ++
+        "Ann Lovelace <ann@new.example>\n");
+}
+
+test "the authors of every branch, each address once as the mailmap joins them, the most commits first" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try authorsRepo(s);
+    var run = try s.runIn("work");
+    const read = try exec.authors.read(&run);
+    try expectEqual(3, read.authors.len);
+    try expectEqualStrings("Ann Lovelace", read.authors[0].name);
+    try expectEqualStrings("ann@new.example", read.authors[0].email);
+    try expectEqual(3, read.authors[0].commits);
+    // As many commits as Ann, and after her by address; the name and the address of the most.
+    try expectEqualStrings("Bob", read.authors[1].name);
+    try expectEqualStrings("bob@x.example", read.authors[1].email);
+    try expectEqual(3, read.authors[1].commits);
+    try expectEqualStrings("Cy", read.authors[2].name);
+    try expectEqual(1, read.authors[2].commits);
+
+    // A repository without a commit has no author.
+    _ = try s.init("empty");
+    var empty = try s.runIn("empty");
+    try expectEqual(0, (try exec.authors.read(&empty)).authors.len);
+}
+
+test "one of the authors' commits counted by the week of their day, the oldest first" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try authorsRepo(s);
+    var run = try s.runIn("work");
+    // 19674 is Monday, 2023-11-13; 19681 and 19688 the Mondays after it.
+    const ann = try exec.authors.weeks(&run, "ANN@new.example");
+    try expectEqual(2, ann.weeks.len);
+    try expectEqual(t.WeekCount{ .monday = 19674, .commits = 2 }, ann.weeks[0]);
+    try expectEqual(t.WeekCount{ .monday = 19688, .commits = 1 }, ann.weeks[1]);
+    const bob = try exec.authors.weeks(&run, "BOB@X.EXAMPLE");
+    try expectEqual(2, bob.weeks.len);
+    try expectEqual(t.WeekCount{ .monday = 19681, .commits = 1 }, bob.weeks[0]);
+    try expectEqual(t.WeekCount{ .monday = 19688, .commits = 2 }, bob.weeks[1]);
+
+    // The address the mailmap replaces, a part of one, and one of the issues alone have none.
+    for ([_][]const u8{ "ann@old.example", "x.example", "zed@x.example" }) |email|
+        try expectEqual(0, (try exec.authors.weeks(&run, email)).weeks.len);
+    _ = try s.init("empty");
+    var empty = try s.runIn("empty");
+    try expectEqual(0, (try exec.authors.weeks(&empty, "ann@new.example")).weeks.len);
 }
 
 test "a commit of the history has its author, with the time zone, and its description" {

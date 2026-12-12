@@ -632,6 +632,38 @@ pub const ReflogEntry = struct {
     offset: i16 = 0,
 };
 
+/// The authors of the commits of every branch of a repository, its own and those of its remotes:
+/// a person is an e-mail address, as git's mailmap joins the addresses and names of a person,
+/// whatever the case of its letters. The most commits first, and of as many those by address.
+pub const Authors = struct {
+    authors: []const AuthorCount = &.{},
+};
+
+/// An author of `Authors`, each address once.
+pub const AuthorCount = struct {
+    /// The name the mailmap gives the address; of several, the one of the most commits.
+    name: []const u8,
+    /// The address as the mailmap gives it; of several that differ in the case of their letters
+    /// alone, the one of the most commits.
+    email: []const u8,
+    /// How many commits of every branch they wrote, merges among them.
+    commits: u32,
+};
+
+/// The commits of every branch by one author of `Authors`, by address, counted by week, the
+/// oldest week first; a week without one is none of them. A commit is of the week of the day its
+/// author wrote it on, in their own time zone.
+pub const AuthorWeeks = struct {
+    weeks: []const WeekCount = &.{},
+};
+
+/// The commits of a week of `AuthorWeeks`.
+pub const WeekCount = struct {
+    /// The Monday the week starts with, in days since 1970-01-01.
+    monday: i64,
+    commits: u32,
+};
+
 pub const CreateRepositoryRequest = struct {
     /// Where the repository is created: the folder of the form and the name in it.
     path: []const u8,

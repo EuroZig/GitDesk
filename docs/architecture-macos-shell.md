@@ -79,7 +79,9 @@ Why: [ADR 0045](adr/index.md#0045).
     area Files: the tree of a commit's files and the lines of one beside their commits, with
     `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
     and finds as a text view does, and its gutter of the commits and the numbers, the ruler of its
-    scroll view, whose cells are placed beside the lines in sight
+    scroll view, whose cells are placed beside the lines in sight, and `AuthorsScreen.swift`, the
+    area Authors: the authors under a search field and the page of the one selected, with
+    `WeekChartView`, the chart of their commits by week
   - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
@@ -394,6 +396,17 @@ Why: [ADR 0045](adr/index.md#0045).
   model's `parentPicker` and `blockerPicker` as the detail's do; each pick an edit of the form, a
   list of places or ids by `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`, and what is
   typed an edit of `parentSearch` or `blockedBySearch`.
+  The area Authors (`AuthorsScreen.swift`) draws the `AuthorsModel`: its search field sends
+  `authors.search` as the history's does, and its rows, read with `gd_slice` from the list
+  `authors` 2000 at a time and again only where `rowsKey` differs, send `author.select` with the
+  row's id as one is selected. The page draws `AuthorPage`, and its chart (`WeekChartView`) the
+  `WeekChart` with AppKit's own drawing: bars from a baseline at zero to `most`, the core's `top`
+  over a grid line and its `ticks` under the bars, in the accent colour and the label colours,
+  resolved as the view draws, so the chart follows light, dark and the accent colour, drawn again
+  where those change. Each week's column, the plot's whole height, has its bar's `help` as its
+  tooltip (`NSViewToolTipOwner`), and to accessibility the view is a group labelled by the
+  `summary`, whose children are an `NSAccessibilityElement` a bar, labelled by its `help`; the
+  chart builds no word of its own.
   The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too

@@ -99,7 +99,12 @@
 #   files-at-commit      View Repository at Commit from a commit's menu: its files and a file's
 #                        lines and blame as they were there, under the bar that names the commit,
 #                        light and dark, and Show Current Files, with nothing checked out
-#   branches             the sidebar's branches in folders, their marks, their group closed and
+#   authors              the area Authors of commits by three people over some weeks and an
+#                        issue assigned to a fourth: the list, a search by name, by address and
+#                        one that finds no one, an author's page, its numbers and the bars of
+#                        their weeks by their accessibility labels, light and dark, and the page
+#                        of the person of the issue alone, without commits
+#   branches            the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
 #   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
@@ -424,7 +429,7 @@ diff-settings
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
 commit-links history-references
-issue-commits reflog files blame files-at-commit branches branch-folders pinned stacked
+issue-commits reflog files blame files-at-commit authors branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
 issue-columns
@@ -2603,6 +2608,110 @@ SCRIPT
 session
 test "$(git rev-parse HEAD)" != "$added"
 test "$(git symbolic-ref --short HEAD)" = main
+}
+
+# ---- the authors ----
+part_authors() {
+begin authors
+identity
+git init -q -b main .
+# Commits at noon of the weeks from Monday, 2026-01-05: Ada's in the first, second and fourth,
+# none in the third; Grace's in the second and third; Margaret's one in the third.
+week() { echo $((1767614400 + $1 * 604800)); }
+by() {
+    at="$(week "$3")"
+    GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="@$at +0000" GIT_COMMITTER_DATE="@$at +0000" \
+        git commit -q --allow-empty -m "$4"
+}
+by "Ada Lovelace" ada@example.com 0 "Start the engine"
+by "Ada Lovelace" ada@example.com 0 "Add the cards"
+by "Ada Lovelace" ada@example.com 1 "Read the cards"
+by "Grace Hopper" grace@example.com 1 "Add a compiler"
+by "Grace Hopper" grace@example.com 2 "Fix a moth"
+by "Margaret Hamilton" margaret@nasa.example 2 "Land softly"
+by "Ada Lovelace" ada@example.com 3 "Note the numbers"
+by "Ada Lovelace" ada@example.com 3 "Add a loop"
+by "Ada Lovelace" ada@example.com 3 "Bernoulli numbers"
+# Ada's issue, assigned to Katherine, who wrote no commit: the issues alone name her.
+git issue create -a katherine@example.com "Check the orbit" > /dev/null
+open_repo
+# The authors, most commits first, then Katherine by her address; the search narrows them by name
+# and by address, and says so where it finds no one; Ada's page counts her commits and her issue,
+# and charts her four weeks, the third without a commit; Katherine's says she has none.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.authors
+select sidebar.authors
+wait authors.list
+rows authors.list 4
+is authors.count 4 authors
+expect author:0 Ada Lovelace
+expect authorEmail:0 ada@example.com
+is authorCommits:0 6 commits
+expect author:1 Grace Hopper
+is authorCommits:1 2 commits
+expect author:2 Margaret Hamilton
+expect author:3 katherine@example.com
+is authorCommits:3 No commits
+expect authors.placeholder No author selected
+selected authors.list 0
+snapshot $out/authors-1-list
+type authors.search grace
+rows authors.list 1
+is authors.count 1 of 4 authors
+expect author:1 Grace Hopper
+type authors.search nasa
+rows authors.list 1
+expect author:2 Margaret Hamilton
+type authors.search nobody
+rows authors.list 0
+expect authors.noMatch No authors match
+snapshot $out/authors-2-search
+click authors.search
+key escape
+rows authors.list 4
+gone authors.noMatch
+select author:0
+rowselected author:0
+is author.name Ada Lovelace
+is author.email ada@example.com
+is author.commits 6 commits
+is author.issues 1 issue worked on
+is author.summary 6 commits in 3 weeks, from 2026-01-05 to 2026-01-26
+label author.chart 6 commits in 3 weeks
+axchildren author.chart 4
+axchild author.chart 0 Week of 2026-01-05: 2 commits
+axchild author.chart 2 Week of 2026-01-19: No commits
+axchild author.chart 3 Week of 2026-01-26: 3 commits
+gone author.chartNote
+$(light_and_dark $out/authors-3-page-light $out/authors-3-page-dark)
+# The search keeps the author selected where it still lists them.
+type authors.search ada
+rows authors.list 1
+rowselected author:0
+is author.name Ada Lovelace
+click authors.search
+key escape
+rows authors.list 4
+select author:2
+is author.name Margaret Hamilton
+is author.summary 1 commit in the week of 2026-01-19
+axchildren author.chart 1
+is author.issues No issues worked on
+select author:3
+is author.name katherine@example.com
+is author.commits No commits
+is author.issues 1 issue worked on
+is author.chartNote No commits
+gone author.chart
+$(light_and_dark $out/authors-4-no-commits-light $out/authors-4-no-commits-dark)
+menubar menubar.area.select.changes
+wait changes.filesLabel
+menubar menubar.area.select.authors
+wait authors.list
+rowselected author:3
+quit
+SCRIPT
+session
 }
 
 # ---- the history of a file ----

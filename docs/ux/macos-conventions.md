@@ -167,7 +167,9 @@ GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
 repository, Changes, History, Issues, Stashed Changes while there is a stash, Reflog, where
 HEAD was, as Tower lists its Reflog last among the views of the repository, and Files, the files
-of the last commit, after it ([below](#a-file-beside-the-commits-of-its-lines)), each row with a
+of the last commit, after it ([below](#a-file-beside-the-commits-of-its-lines)), and Authors, the
+people who wrote the commits or worked on the issues, last
+([below](#the-authors-and-the-page-of-an-author)), each row with a
 symbol in the accent color, its title, and its count beside it, of the changed files or of the
 open issues, as Mail has a mailbox's; the row of the
 area shown is selected, and selecting a row shows its area. Under the areas, the group
@@ -1358,7 +1360,7 @@ description has the focus, and New Issue…'s again once the sheet ends.
   folder, the remote's with a cloud on it, History as a clock with an arrow around it, Stashes
   as a clipboard, and a worktree as a folder's outline with a row of marks in it.
 
-GitDesk: eleven icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
+GitDesk: twelve icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
 each an SVG of `shells/macos/Icons`, on a grid of 16 with one stroke of 1.2 and round ends,
 which the bundle holds among its resources and the shell draws by its name as a template image,
 in the accent color, 14, 16 or 18 points square by the sidebar's size people chose in the
@@ -1370,12 +1372,13 @@ octicon draws one; Changes
 a sheet with a plus and a minus; History three commits on a line beside a clock; Issues a
 circle with a dot in it, as GitHub marks an open issue; a milestone a signpost, as GitHub's is;
 Stashed Changes a sheet in a tray; Reflog an arrow that turns back round a commit; Files a folder
-with two sheets on its branches. The placeholder of the detail of the issues shows the icon of
-Issues, 44 points square, in tertiary color, that of the reflog the icon of Reflog, and that of
-the files the icon of Files. A folder of branches has the symbol `folder` and the row checked
-out or open `checkmark`, a row of the area Files the Finder's icon of its type, and every other
-icon of the app is a symbol of SF Symbols,
-loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`). The signature of a commit,
+with two sheets on its branches; Authors two people, one before the other, as SF Symbols'
+`person.2` draws them. The placeholder of the detail of the issues shows the icon of
+Issues, 44 points square, in tertiary color, that of the reflog the icon of Reflog, that of
+the files the icon of Files, and that of the authors the icon of Authors. A folder of branches
+has the symbol `folder` and the row checked out or open `checkmark`, a row of the area Files the
+Finder's icon of its type, and every other icon of the app is a symbol of SF Symbols, loaded by
+its name (`symbol` of `Controls.swift`, `Toolbar.swift`). The signature of a commit,
 under the line of its author, date, sha and tags in its details, is the one icon in a color of
 the system that says how it stands, as Tower colors its mark: `checkmark.seal.fill` in green for
 a good one, `xmark.seal.fill` in red for a bad one, `exclamationmark.triangle.fill` in orange for
@@ -1447,6 +1450,76 @@ header a bar says which commit, "Files of 3e05b23 Add the app" after a clock, wi
 Files at its trailing end, a small button that shows HEAD's files again, as the history's bar of
 a file's history has Show All Commits. The file selected stays selected where the other tree holds
 it. The area stays at the commit as other areas show, until Show Current Files.
+
+## The authors and the page of an author
+
+[Charts](https://developer.apple.com/design/human-interface-guidelines/charts),
+[Charting data](https://developer.apple.com/design/human-interface-guidelines/charting-data),
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Color](https://developer.apple.com/design/human-interface-guidelines/color)
+
+- **A chart highlights what people learn from the data, and stays simple:** a familiar type, as
+  a bar chart, whose bars suit a sum over a time, as the steps of a day; too much data
+  overwhelms it. Where people only need the data, a list or a table serves better.
+- **A bar chart starts its axis of the values at zero,** so the heights compare, and its top
+  may follow the data, so the largest value nears the top, as Health's Steps does.
+- **Descriptive text titles a chart and sums it up,** a headline over it that gives the main
+  message at a glance, which a summary for VoiceOver doesn't replace.
+- **The data is most prominent;** axes, grid lines and their labels give context without
+  competing, few and light, and a tick's labels are a familiar sequence. A chart's leading edge
+  lines up with the views beside it.
+- **Every chart is accessible:** an accessibility label for each mark that matters, here each
+  bar, as Health has one for each bar of Steps, that gives the value with its context ("June
+  6"), in actual values and unambiguous formats, without saying what the mark looks like; an
+  overview of the chart's type, axes and bounds, or an audio graph; the visible labels of the
+  axes and ticks hidden from assistive technologies, which the marks' labels make needless.
+- **No information needs an interaction to be found,** and where a mark is small, the whole
+  plot area is its target, so people scrub across it to read the values.
+- **Colour is never the only carrier of a meaning,** and follows light and dark: a system
+  colour, as the accent colour, adapts by itself.
+- The pages have no list of people. GitHub's contributors graph, the reference here as neither
+  GitHub Desktop nor Tower has a view of authors ([decisions](../decisions.md)), shows each
+  contributor with their commits as weekly bars over time.
+
+GitDesk: the area Authors is the last row of the sidebar, after Files, with an icon of GitDesk's
+own, two people, and Authors ⌘7 in the View menu. Its list has at its top a search field the width
+of the list, with the core's placeholder "Search", which is also its accessibility label, as the
+search over the issues has: it sends `authors.search` at each keystroke, is emptied by its clear
+button and Escape, and shows the model's text while it isn't typed into. Under it a header,
+"Authors" with the core's count at its trailing end ("12 authors", "3 of 12 authors" while the
+search narrows it), over a table of one column in the inset style, as the commits are: a row is
+44 points tall, the author's initials on the accent colour's circle, 24 points, as a commit's
+row has its author's, then their name in the label's colour, medium, over their address in
+small secondary text, both cut at their end, and their commits ("12 commits") in small
+secondary text at the row's trailing end, its digits of one width. One row is selected at most,
+the author whose page shows, and a click selects it; the keyboard moves the selection as in any
+table. While the search finds no author the list says the core's sentence ("No authors match
+“ada”") in secondary text in its middle.
+
+The detail is the page of the author selected. At its top, inset by 20 points, their initials
+on a circle of 48 points, beside their name, large and semibold, over their address in
+secondary text, each selectable, as an address is copied; under them, in a line, the core's
+"128 commits" and "4 issues worked on" in secondary text, each a label of its own, the second
+absent while it is read. Under a separator, the chart of their commits by week: the core's
+summary first, a headline over it ("128 commits in 23 weeks, from 2025-03-03 to 2026-12-07"),
+then the bars, drawn by AppKit in the view of the chart, 160 points tall and as wide as the
+page within its insets: a bar for each week from the first with a commit to the last, empty
+weeks among them, in the accent colour, which follows the colour people chose and light and
+dark; their heights from a baseline at zero to the week with the most, as high as the plot
+area, and the core's words for that ("12 commits") at its top over a grid line, in small
+secondary text, the one value of the axis the core names; under the baseline the core's ticks,
+a month ("2026-03") or a year at the first week of each, each after a short mark at the leading
+edge of its bar, in small secondary text, and left out where the one before it leaves no room. A
+bar is as wide as its week's
+share of the width, with a gap of a fifth of it where that is two points or more; past that the
+bars touch. Pointed at, the whole height of a week's column is its target, and its tooltip is
+the core's "Week of 2026-03-02: 4 commits". To VoiceOver the chart is a group labelled by the
+summary, whose children are the bars, each labelled by the same words as its tooltip; the axis'
+words and the ticks say nothing, as the bars say each value. While the commits are read, or
+where they couldn't be, and for an author without a commit, the place of the chart shows the
+core's sentence in secondary text ("Loading the commits…", "No commits"). While no author is
+selected, the pane shows the icon of Authors, 44 points, in tertiary colour, and the core's "No
+author selected" in its middle, as the reflog's placeholder does.
 
 ## A diff side by side
 
@@ -1954,7 +2027,7 @@ as Notes has it, [A table in a text](#a-table-in-a-text)), whose items act on th
 edited as rich text while it has the focus, are checked where in effect and are disabled elsewhere
 ([A text edited in place](#a-text-edited-in-place)), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
-Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, in the order of the sidebar's rows, each its place as
+Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, Authors ⌘7, in the order of the sidebar's rows, each its place as
 its key, as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and
 Show Reflog in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
@@ -2614,7 +2687,8 @@ says that the click was taken.
 | ⌘? | Help menu | app | — |
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
-Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘R,
+Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘6,
+⌘7, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
 ⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S and ⌘K.
 The table has no key with K or R.

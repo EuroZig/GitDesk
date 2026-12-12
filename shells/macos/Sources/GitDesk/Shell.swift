@@ -255,6 +255,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         case GD_VIEW_StashView: return StashScreen(core: core)
         case GD_VIEW_ReflogView: return ReflogScreen(core: core)
         case GD_VIEW_FilesView: return FilesScreen(core: core)
+        case GD_VIEW_AuthorsView: return AuthorsScreen(core: core)
         case GD_VIEW_IssuesView: return IssuesScreen(core: core)
         case GD_VIEW_StartErrorView: return StartErrorScreen(core: core)
         case GD_VIEW_MissingRepositoryView: return MissingRepositoryScreen(core: core)

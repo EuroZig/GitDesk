@@ -1201,7 +1201,8 @@ enum MainMenu {
         // The areas of the repository, as the sidebar lists them, each its number as its key.
         for (area, name, key) in [(GD_Area_changes, "changes", "1"), (GD_Area_history, "history", "2"),
                                   (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4"),
-                                  (GD_Area_reflog, "reflog", "5"), (GD_Area_files, "files", "6")] {
+                                  (GD_Area_reflog, "reflog", "5"), (GD_Area_files, "files", "6"),
+                                  (GD_Area_authors, "authors", "7")] {
             view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
         }
         view.addItem(.separator())

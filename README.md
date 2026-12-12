@@ -314,8 +314,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   after them the people the issues alone name, narrowed by a search of name and address; the
   author selected has a page with the number of issues they wrote, commented on, were assigned or
   fixed by a commit, and their commits by week, each week from their first to their last, for a
-  chart whose words the core gives. It is read as it shows and after a call that moved HEAD; the
-  macOS shell draws it in a step of its own
+  chart whose words the core gives. It is read as it shows and after a call that moved HEAD
   ([decisions](docs/decisions.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
@@ -636,6 +635,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   Show File History; View Repository at Commit, in a commit's menu and
   the Commit menu, shows the area at that commit, with nothing checked out, under a bar that names
   it, until Show Current Files
+  ([decisions](docs/decisions.md));
+  the area Authors, View › Authors ⌘7: the people who wrote the commits or worked on the issues,
+  each with their initials, name, address and commits, under a search field of names and
+  addresses, and the page of the one selected: their commits, the issues they worked on, and a
+  chart of their commits by week, a bar a week in the accent colour, each with its week and
+  count as its tooltip and to VoiceOver
   ([decisions](docs/decisions.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with

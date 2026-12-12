@@ -55,6 +55,11 @@ in dark mode. What was done once says so.
   settings opened from an item there (they open where the pointer is)
 - [ ] The toolbar's repository button with VoiceOver: it says "Current Repository" and the name
   of the repository open, and a long name is cut at its end with the chevron still shown
+- [ ] The chart of an author's page with VoiceOver: the group read by its summary, then each bar
+  by its week and count, and the axis' words not read; and with the pointer, each week's column
+  showing its tooltip, a narrow bar's too; the bars in another accent colour chosen in System
+  Settings while the window is open; the smoke test reads the bars' labels, not what VoiceOver
+  says, and no tooltip
 - [ ] The board of the issues with VoiceOver: a column is read as a list by its name, a card by
   its title and its state, the card selected as selected; and a trackpad's swipe over a column
   scrolls its cards, and sideways the board
@@ -188,7 +193,8 @@ in dark mode. What was done once says so.
 The smoke test presses shortcuts as keys the UI script posts, made from their codes on a US
 keyboard.
 
-- [ ] ⇧⌘E, ⇧⌘N and ⌘5 (View › Reflog). Pressed once: ⌘1, ⌘2, ⌘3, ⌘4, ⌘,, ⌘N,
+- [ ] ⇧⌘E, ⇧⌘N, ⌘5 (View › Reflog) and ⌘7 (View › Authors). Pressed once: ⌘1, ⌘2, ⌘3,
+  ⌘4, ⌘,, ⌘N,
   ⌘T, ⇧⌘O, ⇧⌘U, ⌘⌫ and ⌘O
 - [ ] ⌘⌫ while a text is edited, which is the text's: tried once; the smoke test holds it by
   the dialog that doesn't open, not by the text deleted

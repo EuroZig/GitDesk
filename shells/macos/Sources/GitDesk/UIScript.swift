@@ -103,6 +103,9 @@
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   label <id> <text>    until the accessibility label of the view, what VoiceOver says of it,
 //                        contains this text
+//   axchildren <id> <n>  until the view has n children for accessibility, as the bars of a chart
+//   axchild <id> <n> <text>  until the accessibility label of the child at place n of the view
+//                        contains this text
 //   height <id> <other>  until the view is as tall as the other, such as two buttons of the toolbar
 //   trailing <id> <other>  until the view ends where the other does, in the window: a mark at the
 //                        trailing end of its line
@@ -1136,6 +1139,21 @@ final class UIScript {
         case "label":
             let said = find(argument)?.accessibilityLabel() ?? ""
             if !said.contains(rest) { return retry("\(argument) has the label \"\(said)\", not \"\(rest)\"") }
+        case "axchildren":
+            let children = find(argument)?.accessibilityChildren()?.count ?? -1
+            if children != Int(rest) { return retry("\(argument) has \(children) accessibility children, not \(rest)") }
+        case "axchild":
+            // The label of an accessibility child of a view, by its place: `axchild author.chart 3 Week of …`.
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let place = Int(parts[0]) else { fail("axchild needs a place and a text") }
+            let children = find(argument)?.accessibilityChildren() ?? []
+            guard children.indices.contains(place), let child = children[place] as? NSAccessibilityElement else {
+                return retry("\(argument) has no accessibility child \(place)")
+            }
+            let said = child.accessibilityLabel() ?? ""
+            if !said.contains(parts[1]) {
+                return retry("child \(place) of \(argument) has the label \"\(said)\", not \"\(parts[1])\"")
+            }
         case "height":
             guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }
             let (tall, its) = (view.frame.height, other.frame.height)

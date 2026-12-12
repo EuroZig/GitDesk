@@ -793,6 +793,64 @@ pub const RepositorySettings = struct {
     /// `tag.gpgSign`, `user.signingKey`, `gpg.format` and `gpg.ssh.allowedSignersFile`, and git's
     /// global config says.
     signing: ?Signing = null,
+    /// The private key the repository's own `core.sshCommand` holds ssh to, where GitDesk wrote it,
+    /// `ssh -i <key> -o IdentitiesOnly=yes`, by the absolute path of its file; null where it has
+    /// none of GitDesk's.
+    sshKey: ?[]const u8 = null,
+    /// The `core.sshCommand` git runs ssh with where GitDesk didn't write it; null where it is
+    /// GitDesk's, or git's config sets none.
+    sshCommand: ?SshCommand = null,
+    /// How ssh connects to the host of origin; null where origin is not reached over SSH: a remote
+    /// over HTTPS, a path, or none.
+    connection: ?SshConnection = null,
+    /// The private keys the settings offer to connect with, in the order of their names.
+    sshKeys: []const SshKey = &.{},
+};
+
+/// A `core.sshCommand` of git's config that GitDesk didn't write, which it shows as it is and
+/// changes only where the person picks another way to connect.
+pub const SshCommand = struct {
+    /// The command, as git's config has it.
+    command: []const u8,
+    /// It is the repository's own: picking another unsets or replaces it. Where it is of git's
+    /// global or system config, the repository's own config would only hide it.
+    local: bool,
+};
+
+/// How ssh connects to the host of a remote, as `ssh -G` resolves it for git: the host's options of
+/// `~/.ssh/config`, and the key of the repository's own `core.sshCommand` where GitDesk wrote one.
+/// Under a `core.sshCommand` GitDesk didn't write, which may be no ssh at all, nothing is resolved.
+pub const SshConnection = struct {
+    /// The host as the remote's URL names it, which ssh's config may know by another name:
+    /// `github.com`, `work`.
+    host: []const u8,
+    /// ssh offers the keys an agent holds first: `IdentityAgent` or `SSH_AUTH_SOCK` names one, and
+    /// `IdentitiesOnly` doesn't hold ssh to its files.
+    agent: bool = false,
+    /// The files of the private keys ssh offers, in its order, after the agent's, by their absolute
+    /// paths: those of `IdentityFile` that are there, ssh's defaults where nothing names one.
+    files: []const []const u8 = &.{},
+    /// `IdentitiesOnly`: ssh offers the keys of `files` alone.
+    identitiesOnly: bool = false,
+};
+
+/// A private key of SSH the repository settings offer to connect with: the file `~/.ssh/<name>`
+/// beside its public key, `~/.ssh/<name>.pub`.
+pub const SshKey = struct {
+    /// Its id, the absolute path of its file, which `ssh -i` takes.
+    file: []const u8,
+    /// The comment of its public key; the name of its file where it has none.
+    name: []const u8,
+    /// Its file in the home: `~/.ssh/id_ed25519`.
+    detail: []const u8,
+};
+
+/// What `Git.SetSshKey` writes: the repository's own `core.sshCommand`, which connects with the
+/// key `key` alone, `ssh -i <key> -o IdentitiesOnly=yes`; or unsets it for null, so that ssh
+/// connects its own way. The repository's own config is shared by its linked worktrees.
+pub const SshKeyRequest = struct {
+    /// The absolute path of the private key's file.
+    key: ?[]const u8 = null,
 };
 
 /// The name and email of a repository's own config: `Git.SetLocalConfig` sets both, or unsets
@@ -821,6 +879,8 @@ pub const RepositorySettingsRequest = struct {
     localConfig: ?LocalConfig = null,
     /// The repository's own signing, set or unset; null leaves it.
     localSigning: ?LocalSigning = null,
+    /// The key the repository connects over SSH with, set or unset; null leaves it.
+    sshKey: ?SshKeyRequest = null,
     /// The branch published to the remote once its URL is set; null publishes none.
     publish: ?[]const u8 = null,
 };

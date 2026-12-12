@@ -168,6 +168,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
             if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
             if (r.localSigning) |config| .{ .@"Git.SetLocalSigning" = config } else null,
+            if (r.sshKey) |key| .{ .@"Git.SetSshKey" = key } else null,
             if (r.publish) |branch| .{ .@"Git.Push" = .{
                 .branch = branch,
                 .kind = .plain,

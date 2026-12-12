@@ -43,7 +43,8 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
     },
     // Read the keys that can sign, then what the repository settings start with: the URL of
-    // origin, .gitignore, and the repository's own identity and signing (docs/adr/index.md#0121).
+    // origin, .gitignore, the repository's own identity and signing (docs/adr/index.md#0121), and
+    // the key it connects over SSH with, as ssh resolves it (docs/decisions.md).
     .{
         .name = .@"Op.LoadRepositorySettings",
         .effects = &.{ .@"Git.SigningKeys", .@"Git.RepositorySettings" },
@@ -52,9 +53,9 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .reads = true,
     },
-    // Write what changed of the remote URL, .gitignore and the local git config, its identity and
-    // its signing; publish the
-    // branch once a remote is set, where the dialog was opened to give it one.
+    // Write what changed of the remote URL, .gitignore and the local git config, its identity, its
+    // signing and the key it connects over SSH with (docs/decisions.md); publish the branch once a
+    // remote is set, where the dialog was opened to give it one.
     .{
         .name = .@"Op.SaveRepositorySettings",
         .effects = &.{
@@ -63,6 +64,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"File.Write",
             .@"Git.SetLocalConfig",
             .@"Git.SetLocalSigning",
+            .@"Git.SetSshKey",
             .@"Git.Push",
             .@"Git.Answer",
             .@"Git.GiveUp",

@@ -6934,6 +6934,110 @@ test "the repository settings read the URL of origin, .gitignore and the reposit
     _ = try s.expectFailure(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
 }
 
+/// The files of the keys ssh offers for `argv` after `ssh -G`, as it prints them, `~/` in the
+/// sandbox's home, those that are there; null where there is no ssh.
+fn sshResolves(s: *Sandbox, argv: []const []const u8) !?[]const []const u8 {
+    const a = s.arena();
+    const printed = std.process.run(a, s.io, .{
+        .argv = try std.mem.concat(a, []const u8, &.{ &.{ "ssh", "-G" }, argv }),
+        .environ_map = &s.harness_env,
+    }) catch return null;
+    if (!printed.term.success()) return null;
+    const said = try exec.ssh_keys.options(a, printed.stdout);
+    var files: std.ArrayList([]const u8) = .empty;
+    for (said.files) |named| {
+        const in_home = std.mem.startsWith(u8, named, "~/");
+        const file = if (in_home) try s.path(try std.fs.path.join(a, &.{ "home", named[2..] })) else named;
+        std.Io.Dir.cwd().access(s.io, file, .{}) catch continue;
+        try files.append(a, file);
+    }
+    return files.items;
+}
+
+test "the repository settings show the key ssh resolves for origin, and write the key picked in its config" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // Two keys of SSH in the sandbox's home, one with a space and a quote in its name, and a public
+    // key with no private one beside it.
+    const own = try s.path("home/.ssh/id_ed25519");
+    const work = try s.path("home/.ssh/ada's work");
+    for ([_][]const u8{ own, work }) |file| {
+        try std.Io.Dir.cwd().createDirPath(s.io, try s.path("home/.ssh"));
+        const made = try std.process.run(s.arena(), s.io, .{
+            .argv = &.{ "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "ada@example.com", "-f", file },
+        });
+        if (!made.term.success()) return error.SkipZigTest;
+    }
+    try s.write("home/.ssh/lone.pub", try s.read("home/.ssh/id_ed25519.pub"));
+    // No origin, and one over HTTPS: no connection over SSH.
+    var read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqual(null, read.connection);
+    try expectEqual(2, read.sshKeys.len);
+    try expectEqualStrings(work, read.sshKeys[0].file);
+    try expectEqualStrings("~/.ssh/ada's work", read.sshKeys[0].detail);
+    try expectEqualStrings(own, read.sshKeys[1].file);
+    try expectEqualStrings("ada@example.com", read.sshKeys[1].name);
+    _ = try s.git("work", &.{ "remote", "add", "origin", "https://example.com/ada/r.git" });
+    try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).connection);
+
+    // Over SSH, what ssh resolves for the host, as `ssh -G` prints it; nothing is fixed.
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", "git@example.com:ada/r.git" });
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    const plain = try sshResolves(s, &.{ "-l", "git", "--", "example.com" }) orelse return error.SkipZigTest;
+    try expectEqualStrings("example.com", read.connection.?.host);
+    try expectEqual(plain.len, read.connection.?.files.len);
+    for (plain, read.connection.?.files) |want, got| try expectEqualStrings(want, got);
+    try expectEqual(null, read.sshKey);
+    try expectEqual(null, read.sshCommand);
+
+    // A key picked: the repository's own config holds ssh to it alone, as the git command line takes
+    // it, and ssh resolves it first.
+    try s.call(.@"Git.SetSshKey", repo, .{ .key = work });
+    try expectEqualStrings(
+        try s.arena().print("ssh -i '{s}/home/.ssh/ada'\\''s work' -o IdentitiesOnly=yes\n", .{s.root}),
+        try s.git("work", &.{ "config", "--local", "core.sshCommand" }),
+    );
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings(work, read.sshKey.?);
+    try expectEqual(null, read.sshCommand);
+    const held = (try sshResolves(s, &.{ "-i", work, "-o", "IdentitiesOnly=yes", "-l", "git", "--", "example.com" })).?;
+    try expectEqual(held.len, read.connection.?.files.len);
+    for (held, read.connection.?.files) |want, got| try expectEqualStrings(want, got);
+    try expectEqualStrings(work, read.connection.?.files[0]);
+    try expect(read.connection.?.identitiesOnly);
+    try expect(!read.connection.?.agent);
+    // A linked worktree shares the repository's own config, and the key with it.
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Start" });
+    _ = try s.git("work", &.{ "worktree", "add", "--quiet", "-b", "side", try s.path("side") });
+    try expectEqualStrings(work, (try s.call(.@"Git.RepositorySettings", try s.path("side"), {})).sshKey.?);
+
+    // None picked unsets it; unsetting twice is once.
+    try s.call(.@"Git.SetSshKey", repo, .{});
+    try s.call(.@"Git.SetSshKey", repo, .{});
+    try s.gitFails("work", &.{ "config", "--local", "core.sshCommand" });
+    try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).sshKey);
+
+    // A command GitDesk didn't write is read as it is, and nothing of it is resolved: the
+    // repository's own, then the global config's.
+    _ = try s.git("work", &.{ "config", "--local", "core.sshCommand", "ssh -F /dev/null" });
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings("ssh -F /dev/null", read.sshCommand.?.command);
+    try expect(read.sshCommand.?.local);
+    try expectEqual(null, read.sshKey);
+    try expectEqual(0, read.connection.?.files.len);
+    _ = try s.git("work", &.{ "config", "--local", "--unset", "core.sshCommand" });
+    _ = try s.git("", &.{ "config", "--global", "core.sshCommand", "ssh -i ~/.ssh/other" });
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings("ssh -i ~/.ssh/other", read.sshCommand.?.command);
+    try expect(!read.sshCommand.?.local);
+    // A key picked is written over it in the repository's own, which git takes.
+    try s.call(.@"Git.SetSshKey", repo, .{ .key = own });
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings(own, read.sshKey.?);
+    try expectEqual(null, read.sshCommand);
+}
+
 test "signing lists the keys of ~/.ssh, signs with the one the config names, and checks the signature" {
     const s = try Sandbox.create();
     defer s.destroy();

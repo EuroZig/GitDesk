@@ -168,6 +168,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
                 .signTags = signing.tags,
                 .signingKey = forms.keyChoiceOf(signing.key),
                 .allowedSigners = signing.allowedSigners orelse "",
+                .sshKey = forms.sshKeyChoiceOf(read),
             });
         },
         // What a dialog that makes or adds a repository made is not made yet. The dialog that

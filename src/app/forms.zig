@@ -176,6 +176,35 @@ pub fn keyChoiceOf(key: ?t.SigningKeyId) t.ProgramChoice {
     return if (key) |k| .{ .program = k.id } else .default;
 }
 
+/// The choice of the key to connect over SSH with that the repository settings open with, as
+/// `read` has it: the `core.sshCommand` GitDesk didn't write, where one is in force, kept; the key
+/// of GitDesk's; else ssh's own way.
+pub fn sshKeyChoiceOf(read: t.RepositorySettings) t.SshKeyChoice {
+    if (read.sshCommand != null) return .command;
+    return if (read.sshKey) |file| .{ .key = file } else .ssh;
+}
+
+/// What saving `choice` writes of the key to connect over SSH with, against what the settings
+/// opened with, `read`: the repository's own `core.sshCommand` unset, where ssh's own way is picked
+/// over a command of the repository's own; GitDesk's command of a key picked that `read` found, or
+/// the one its config names; null where nothing changes, a command GitDesk didn't write kept, or a
+/// key that is neither.
+pub fn sshKeyRequestOf(choice: t.SshKeyChoice, read: t.RepositorySettings) ?t.SshKeyRequest {
+    switch (choice) {
+        .command => return null,
+        .ssh => {
+            const local = if (read.sshCommand) |command| command.local else false;
+            return if (read.sshKey != null or local) .{} else null;
+        },
+        .key => |file| {
+            const kept = if (read.sshKey) |own| std.mem.eql(u8, own, file) else false;
+            if (kept) return null;
+            for (read.sshKeys) |key| if (std.mem.eql(u8, key.file, file)) return .{ .key = file };
+            return null;
+        },
+    }
+}
+
 /// The key to sign with that `choice` names: one of `found` by its id, else the one `named`, the
 /// key the config names, where its id is that; one of neither is of GPG, as git takes an id without
 /// `gpg.format`. None for the default.

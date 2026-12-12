@@ -1709,6 +1709,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.RenameRemote", .request = t.RenameRemoteRequest },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.SetLocalSigning", .request = t.LocalSigning },
+        // The repository's own `core.sshCommand`, which connects with one key alone, or unset.
+        .{ .name = .@"Git.SetSshKey", .request = t.SshKeyRequest },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
         // `git submodule update --init --recursive` of one submodule, which may clone it.

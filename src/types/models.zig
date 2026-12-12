@@ -26,6 +26,7 @@ const MergeStrategy = params.MergeStrategy;
 const LeaveOrBring = params.LeaveOrBring;
 const SettingsPane = settings.SettingsPane;
 const ProgramChoice = settings.ProgramChoice;
+const SshKeyChoice = settings.SshKeyChoice;
 const RemoteAction = state.RemoteAction;
 
 /// A concurrent request failed, and no dialog says so. Which call failed, and
@@ -95,6 +96,36 @@ pub const ProgramItem = struct {
     mark: ?[]const u8 = null,
     /// The form holds it.
     chosen: bool = false,
+};
+
+/// A choice of the key a repository connects over SSH with, in its settings
+/// (`FormDialogModel.sshKeys`, docs/decisions.md).
+pub const SshKeyItem = struct {
+    /// What picking it sets the field `sshKey` to.
+    choice: SshKeyChoice,
+    /// "SSH Agent and Config", the comment of a key's public key, or the command of a
+    /// `core.sshCommand` GitDesk didn't write.
+    name: []const u8,
+    /// What tells it from the others: a key's file, "~/.ssh/id_ed25519", "Not found" of the key the
+    /// repository's config names that none found is, "core.sshCommand" of a command; null for ssh's
+    /// own way.
+    mark: ?[]const u8 = null,
+    /// The form holds it.
+    chosen: bool = false,
+};
+
+/// How a repository connects to the host of origin over SSH, as its settings show it
+/// (`FormDialogModel.connection`).
+pub const ConnectionModel = struct {
+    /// The host the remote's URL names: "github.com".
+    host: []const u8,
+    /// The key it connects with: the file of the one key ssh is held to, "~/.ssh/work"; "The SSH
+    /// agent's and ssh's own" where none is fixed, "ssh's own" where no agent is asked, "No key"
+    /// where ssh has none; or the `core.sshCommand` GitDesk didn't write, as it is.
+    key: []const u8,
+    /// The files of the keys ssh offers, in its order, after the agent's where it asks one:
+    /// "~/.ssh/id_ed25519". Empty under a `core.sshCommand` GitDesk didn't write.
+    files: []const []const u8 = &.{},
 };
 
 /// A changed file, as the list of the changes shows it. Its path is the folder and the name
@@ -1424,6 +1455,15 @@ pub const FormDialogModel = struct {
     /// its mark, "GPG · 4AEE18F83AFDEB23"; the key the config names where none found is it, marked
     /// "Not found". Null for another dialog (docs/decisions.md).
     signingKeys: ?[]const ProgramItem = null,
+    /// Of the repository settings, how the repository connects to the host of origin over SSH, as
+    /// ssh resolves it; null for another dialog, and where origin is not reached over SSH: a remote
+    /// over HTTPS, a path, or none (docs/decisions.md).
+    connection: ?ConnectionModel = null,
+    /// The choices of the key the repository connects with, while `connection` is there: the
+    /// `core.sshCommand` GitDesk didn't write, where one is in force, first, chosen as the form
+    /// opens; ssh's own way, but where that command is of git's global config; then the keys found;
+    /// and the key the repository's config names where none found is it, marked "Not found".
+    sshKeys: ?[]const SshKeyItem = null,
     /// The names of GitDesk's commit templates, a row each of the pane Templates in their order;
     /// null for another dialog (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templates: ?[]const []const u8 = null,

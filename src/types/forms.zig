@@ -5,6 +5,7 @@ const std = @import("std");
 const uim = @import("uim");
 const settings = @import("settings.zig");
 const ProgramChoice = settings.ProgramChoice;
+const SshKeyChoice = settings.SshKeyChoice;
 const Document = @import("documents.zig").Document;
 const WorkflowColumn = @import("issues.zig").WorkflowColumn;
 
@@ -91,6 +92,9 @@ pub const RemoteFields = struct {
     signTags: ?bool = null,
     signingKey: ?ProgramChoice = null,
     allowedSigners: ?[]const u8 = null,
+    /// The key the repository connects to origin over SSH with, of the choices
+    /// `FormDialogModel.sshKeys` lists (docs/decisions.md).
+    sshKey: ?SshKeyChoice = null,
 
     pub const initial: RemoteFields = .{
         .remoteUrl = "",
@@ -102,6 +106,7 @@ pub const RemoteFields = struct {
         .signTags = false,
         .signingKey = .default,
         .allowedSigners = "",
+        .sshKey = .ssh,
     };
 
     pub fn label(field: std.meta.FieldEnum(RemoteFields)) []const u8 {
@@ -115,6 +120,7 @@ pub const RemoteFields = struct {
             .signTags => settings.sign_tags,
             .signingKey => settings.signing_key,
             .allowedSigners => settings.allowed_signers,
+            .sshKey => "SSH Key",
         };
     }
 };

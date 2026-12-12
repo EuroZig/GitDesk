@@ -19,6 +19,7 @@ test {
     _ = @import("stop_git_test.zig");
     _ = @import("credentials_test.zig");
     _ = @import("ssh_askpass_test.zig");
+    _ = @import("ssh_key_test.zig");
     _ = @import("askpass_test.zig");
 }
 

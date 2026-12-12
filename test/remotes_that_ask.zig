@@ -165,7 +165,7 @@ pub const SshServer = struct {
         const free, var child = while (true) : (tries += 1) {
             const free = try freePort(s.io);
             const port_text = try a.print("{d}", .{free});
-            var child = try spawnSshd(s, &sshd_env, &.{ sshd, "-D", "-e", "-f", config, "-p", port_text });
+            var child = try spawnHeld(s, &sshd_env, &.{ sshd, "-D", "-e", "-f", config, "-p", port_text }, "sshd.log");
             errdefer endShell(s.io, &child);
             switch (try awaitListening(s)) {
                 .listening => break .{ free, child },
@@ -197,13 +197,18 @@ pub const SshServer = struct {
         endShell(server.s.io, &server.child);
     }
 
-    /// Starts `sshd` with its arguments in a shell of the sandbox, its output in `sshd.log`.
+    /// Starts `sshd` with its arguments in a shell of the sandbox, its output in the file `log`.
     /// `sshd -D` outlives the process that started it. The shell holds it, and kills it once its
     /// input ends: when `stop` closes it, and when the test's process ends however it ends, a
-    /// test that panics or a run that is killed among them.
-    fn spawnSshd(s: *Sandbox, environment: *const Env, argv: []const []const u8) !std.process.Child {
+    /// test that panics or a run that is killed among them. `ssh-agent -D` is held so too.
+    fn spawnHeld(
+        s: *Sandbox,
+        environment: *const Env,
+        argv: []const []const u8,
+        log_name: []const u8,
+    ) !std.process.Child {
         const a = s.arena();
-        const log = try Io.Dir.cwd().createFile(s.io, try s.path("sshd.log"), .{});
+        const log = try Io.Dir.cwd().createFile(s.io, try s.path(log_name), .{});
         defer log.close(s.io);
         const shell: []const []const u8 = &.{ "/bin/sh", "-c", watchdog, "sh" };
         return std.process.spawn(s.io, .{
@@ -319,6 +324,60 @@ pub const SshServer = struct {
         const key = try s.read("host_key.pub");
         const end = std.mem.findScalarLast(u8, key, ' ').?;
         try s.write("known_hosts", try s.arena().print("[127.0.0.1]:{d} {s}\n", .{ server.port, key[0..end] }));
+    }
+};
+
+/// An `ssh-agent` of the test's, on the socket `agent.sock` of the sandbox, held as `sshd` is: the
+/// agent a person's `SSH_AUTH_SOCK` names, holding the keys added to it.
+pub const SshAgent = struct {
+    s: *Sandbox,
+    child: std.process.Child,
+    /// Its socket, which `SSH_AUTH_SOCK` names.
+    socket: []const u8,
+
+    /// Starts it, or skips the test where there is no `ssh-agent`.
+    pub fn start(s: *Sandbox) !SshAgent {
+        if (builtin.os.tag == .windows) return error.SkipZigTest;
+        const agent = try sandbox.findProgram(s.arena(), s.io, s.git_environment.searchPath.?, "ssh-agent") orelse
+            return error.SkipZigTest;
+        const socket = try s.path("agent.sock");
+        var env: Env = .init(s.gpa);
+        defer env.deinit();
+        try env.put("PATH", s.git_environment.searchPath.?);
+        var child = try SshServer.spawnHeld(s, &env, &.{ agent, "-D", "-a", socket }, "agent.log");
+        errdefer SshServer.endShell(s.io, &child);
+        var tries: usize = 0;
+        while (!try s.exists("agent.sock")) : (tries += 1) {
+            if (tries == 1000 or std.mem.find(u8, try s.read("agent.log"), ended_line) != null) {
+                std.debug.print("ssh-agent didn't start: {s}\n", .{try s.read("agent.log")});
+                return error.AgentNeverListened;
+            }
+            try s.io.sleep(.fromMilliseconds(10), .awake);
+        }
+        return .{ .s = s, .child = child, .socket = socket };
+    }
+
+    pub fn stop(agent: *SshAgent) void {
+        SshServer.endShell(agent.s.io, &agent.child);
+    }
+
+    /// Adds the key of the file `file`, which has no passphrase.
+    pub fn add(agent: *SshAgent, file: []const u8) !void {
+        const s = agent.s;
+        var env: Env = .init(s.gpa);
+        defer env.deinit();
+        try env.put("PATH", s.git_environment.searchPath.?);
+        try env.put("SSH_AUTH_SOCK", agent.socket);
+        const program = try sandbox.findProgram(s.arena(), s.io, s.git_environment.searchPath.?, "ssh-add") orelse
+            return error.SkipZigTest;
+        const added = try std.process.run(s.arena(), s.io, .{
+            .argv = &.{ program, "-q", file },
+            .environ_map = &env,
+        });
+        if (!added.term.success()) {
+            std.debug.print("ssh-add failed: {s}\n", .{added.stderr});
+            return error.CommandFailed;
+        }
     }
 };
 

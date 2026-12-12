@@ -454,6 +454,17 @@ pub const ProgramChoice = union(enum) {
     program: []const u8,
 };
 
+/// What a repository connects to its remote over SSH with, as its settings pick it: ssh's own way,
+/// the agent's keys and those ssh's config names, with no `core.sshCommand` of the repository's
+/// own; a private key GitDesk found, by its id, the path of its file, which the repository's own
+/// `core.sshCommand` then holds ssh to; or the `core.sshCommand` GitDesk didn't write, kept as it
+/// is (docs/decisions.md).
+pub const SshKeyChoice = union(enum) {
+    ssh,
+    key: []const u8,
+    command,
+};
+
 /// A prompt a confirmation turned off, with its box "Do not show this message again".
 pub const PromptOff = struct {
     prompt: Prompt,

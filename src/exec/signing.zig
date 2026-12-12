@@ -45,7 +45,7 @@ fn gpgProgram(work: *Work) !?[]const u8 {
 }
 
 /// What `argv` printed, run with git's environment; null where it could not start or failed.
-fn ran(work: *Work, argv: []const []const u8) !?[]const u8 {
+pub fn ran(work: *Work, argv: []const []const u8) !?[]const u8 {
     const output = std.process.run(work.arena, work.io, .{
         .exe = .{ .path = Io.Dir.cwd() },
         .argv = argv,
@@ -155,7 +155,7 @@ fn sshFiles(work: *Work, found: *std.ArrayList(t.SigningKey), data: *std.ArrayLi
     }
 }
 
-fn lessThan(_: void, one: []const u8, other: []const u8) bool {
+pub fn lessThan(_: void, one: []const u8, other: []const u8) bool {
     return std.mem.order(u8, one, other) == .lt;
 }
 
@@ -177,14 +177,14 @@ pub fn agentKeys(a: std.mem.Allocator, listed: []const u8, files: []const []cons
 
 /// An SSH public key as a line of a `.pub` file or of `ssh-add -L` has it: its type, its data, and
 /// its comment, which may be empty.
-const PublicKey = struct {
+pub const PublicKey = struct {
     type: []const u8,
     data: []const u8,
     comment: []const u8,
 };
 
 /// The key of the first line of `text`; null where it holds none.
-fn publicKey(text: []const u8) ?PublicKey {
+pub fn publicKey(text: []const u8) ?PublicKey {
     const line = std.mem.trim(u8, text[0 .. std.mem.findScalar(u8, text, '\n') orelse text.len], " \t\r");
     var parts = std.mem.tokenizeAny(u8, line, " \t");
     const kind = parts.next() orelse return null;

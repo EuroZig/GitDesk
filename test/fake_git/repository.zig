@@ -354,6 +354,9 @@ pub const Repo = struct {
     /// How its own git config signs, where it says anything of it; null where the global one's
     /// signing holds.
     local_signing: ?t.Signing = null,
+    /// The private key its own `core.sshCommand` holds ssh to, where GitDesk wrote it; null for
+    /// none. The fake's remotes are paths, which no ssh reaches.
+    ssh_key: ?[]const u8 = null,
     /// Its own git config has a pull rebase, as `pull.rebase` set to true does, and not stash the
     /// changes: a pull rebases the current branch onto what it fetched, and git refuses it over a
     /// change of a file it tracks.

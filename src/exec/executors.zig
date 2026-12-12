@@ -65,6 +65,7 @@ const issues = @import("issues.zig");
 const tools = @import("tools.zig");
 const files = @import("files.zig");
 const signing = @import("signing.zig");
+pub const ssh_keys = @import("ssh_keys.zig");
 const lfs = @import("lfs.zig");
 
 pub const M = shared.M;
@@ -185,6 +186,7 @@ pub const routed = [_]M.Effect{
     .@"Git.RepositorySettings",
     .@"Git.SetLocalConfig",
     .@"Git.SetLocalSigning",
+    .@"Git.SetSshKey",
     // The issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .@"Git.Issues",
     .@"Git.IssueCommits",
@@ -527,6 +529,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.SyncIssues" => ended(issues.sync(work, request)),
         .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
         .@"Git.SetLocalSigning" => signing.setLocal(work, request),
+        .@"Git.SetSshKey" => ssh_keys.set(work, request),
         .@"Git.Fetch" => ended(remote.fetch(work, request)),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => ended(remote.push(work, request)),
@@ -573,6 +576,7 @@ test {
     _ = files;
     _ = authors;
     _ = signing;
+    _ = ssh_keys;
     _ = @import("lfs_patterns.zig");
     _ = lfs;
 }

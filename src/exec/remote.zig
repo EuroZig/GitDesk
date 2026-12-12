@@ -16,6 +16,7 @@ const disk = @import("disk.zig");
 const branch_config = @import("branch_config.zig");
 const stash = @import("stash.zig");
 const signing = @import("signing.zig");
+const ssh_keys = @import("ssh_keys.zig");
 const submodules = @import("submodules.zig");
 const lfs = @import("lfs.zig");
 const Work = @import("work.zig").Work;
@@ -123,8 +124,8 @@ pub fn removeRemote(work: *Work, request: t.Remote) !void {
 }
 
 /// What the repository settings start with: the URL of `origin`, what `.gitignore` at the top of
-/// the working tree holds, and the name and email and the signing of the repository's own config
-/// (docs/adr/index.md#0121).
+/// the working tree holds, the name and email and the signing of the repository's own config
+/// (docs/adr/index.md#0121), and the key it connects to origin over SSH with (`ssh_keys.zig`).
 pub fn readSettings(work: *Work) !t.RepositorySettings {
     try work.inSubject();
     const url = try work.run.configLine(&.{ "config", "--get", "remote.origin.url" });
@@ -136,11 +137,16 @@ pub fn readSettings(work: *Work) !t.RepositorySettings {
         error.FileNotFound => "",
         else => return work.run.fail(".gitignore can't be read, as {s}", .{disk.why(e, .read) orelse return e}),
     };
+    const ssh = try ssh_keys.read(work, url);
     return .{
         .remoteUrl = url,
         .ignored = ignored,
         .identity = if (name == null and email == null) null else .{ .name = name orelse "", .email = email orelse "" },
         .signing = try signing.configured(&work.run, "--local"),
+        .sshKey = ssh.key,
+        .sshCommand = ssh.command,
+        .connection = ssh.connection,
+        .sshKeys = ssh.keys,
     };
 }
 

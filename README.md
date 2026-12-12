@@ -384,7 +384,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   on in git's global config, the status of
   a repository, the top of a working tree, a new repository with a `.gitignore` and a
   license, a clone, the settings of a repository (the remote's URL, the ignored files, its
-  own identity), when a repository was last fetched, a file of the working tree, the diff of a
+  own identity, and the key it connects to origin over SSH with, as `ssh -G` resolves it, one of
+  `~/.ssh` picked into its own `core.sshCommand`, [decisions](docs/decisions.md)), when a
+  repository was last fetched, a file of the working tree, the diff of a
   file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
   picked lines, throwing changes away, whole or by the line, undoing a commit, the first of a
@@ -816,8 +818,10 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 It needs Zig 0.17.1, and `git` on the `PATH` for the tests that run it; without git they are
 skipped. The tests give git a home of their own in a temporary folder, so they never read or
 write your global git config. The tests of what ssh asks start an `sshd` of their own on a port
-of the loopback, as you, with keys they make in that folder; they read nothing of `~/.ssh` and
-use no agent, and are skipped where there is no `sshd`.
+of the loopback, as you, with keys they make in that folder, and one an `ssh-agent` of their own
+holds; they read nothing of `~/.ssh`, use no agent of yours, and are skipped where there is no
+`sshd`. The test of the key ssh resolves for a remote runs `ssh -G`, which reads your
+`~/.ssh/config` and connects nowhere.
 
 ```bash
 zig build test

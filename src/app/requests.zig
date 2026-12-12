@@ -857,6 +857,10 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
     } else null;
     const same_signing = if (now_signing) |now| sameSigning(now, was_signing) else read.signing == null;
     if (!same_signing) out.localSigning = .{ .signing = now_signing };
+    // The key it connects over SSH with, where another was picked (docs/decisions.md).
+    if (forms.sshKeyRequestOf(v.sshKey orelse forms.sshKeyChoiceOf(read), read)) |key| {
+        out.sshKey = .{ .key = if (key.key) |file| dupe(a, file) else null };
+    }
     // The current branch, while it is one the remote doesn't have, once a remote is set.
     const s = app.st();
     const publishes = p.publishBranch == true and url.len != 0 and

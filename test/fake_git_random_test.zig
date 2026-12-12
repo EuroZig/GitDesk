@@ -130,6 +130,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.SyncIssues", 1 },
     .{ .@"Git.Reword", 1 },
     .{ .@"Git.SetLocalSigning", 1 },
+    .{ .@"Git.SetSshKey", 1 },
     // Taken by a case alone: drawn, the seeds part at differences of other effects first.
     .{ .@"Git.SetParent", 0 },
     .{ .@"Git.Restack", 0 },
@@ -508,6 +509,8 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         // The repository's own signing, which signs nothing, or none: a key to sign with is one
         // neither side has.
         .@"Git.SetLocalSigning" => .{ .signing = if (s.a % 3 == 0) null else .{} },
+        // The repository's own key to connect with, a path with a space and a quote, or none.
+        .@"Git.SetSshKey" => .{ .key = if (s.a % 3 == 0) null else "/keys/ada's key" },
         .@"Git.Init", .@"Git.TopLevel" => .{ .path = try view.folder(a, s.b) },
         .@"Git.Clone" => .{ .source = view.url, .path = try view.folder(a, s.b) },
         .@"Git.SetGlobalConfig" => switch (s.a % 3) {
@@ -774,6 +777,7 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
                 signing.tags,
                 if (signing.key) |key| key.id else null,
             });
+            if (result.sshKey) |file| try w.print(", connects with {s}", .{file});
         },
         .@"Git.Identity" => {
             if (result.identity) |who| try w.print("{s} <{s}>", .{ who.name, who.email }) else try w.writeAll("no one");

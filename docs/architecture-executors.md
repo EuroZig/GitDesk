@@ -66,7 +66,7 @@ Why: [ADR 0042](adr/index.md#0042).
       `Git.GiveUp`, which refuses it
       ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
     - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
-      with, and `Git.SetLocalConfig`
+      with, `Git.SetLocalConfig`, `Git.SetLocalSigning` and `Git.SetSshKey`
     - the issues the repository keeps: `Git.Issues`, which reads them and its milestones,
       `Git.IssueCommits`, which lists the commits of HEAD's history its `Fixed-By` names and
       whose message holds its id or its number (`git rev-list --grep`), `Git.CreateIssue`
@@ -1073,6 +1073,20 @@ Why: [ADR 0042](adr/index.md#0042).
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
   author ([ADR 0121](adr/index.md#0121)).
+- **The key a repository connects over SSH with** (`ssh_keys.zig`, [decisions](decisions.md)) is
+  read with the rest of the repository settings: the repository's own `core.sshCommand` and the
+  one in force (`git config --local --get`, `git config --get`), the private keys of `~/.ssh`
+  beside a `.pub` of the same name, and, where origin's URL is of ssh (`ssh://`, `git+ssh://`,
+  `ssh+git://`, scp's `[user@]host:path`), what ssh resolves for its host: `ssh -G` with the
+  user and the port of the URL, and the key of GitDesk's command, run with git's environment.
+  Of what it prints, `identityfile` gives the files ssh offers, `~/` in the home git names, those
+  that are there; `identitiesonly` and `identityagent`, with `SSH_AUTH_SOCK`, whether it offers
+  an agent's keys first. A `core.sshCommand` of another form than GitDesk's
+  `ssh -i '<key>' -o IdentitiesOnly=yes` is read as it is, and nothing is resolved under it, as it
+  may run no ssh. `Git.SetSshKey` writes GitDesk's command to the repository's own config, the
+  key's path quoted for the shell git runs it with, or unsets it (`git config --local
+  --unset-all`), which a config without it takes as done. ssh expands `~` of its own config to
+  the home of the person's account, which is the home the shell names outside the tests.
 - **A request from outside GitDesk** is located by `Git.Locate` (`repositories.zig`), which runs
   in no repository: the working tree of the folder it names, or of a file's folder
   (`git rev-parse --show-toplevel`), its main working tree where it is a linked one (`git

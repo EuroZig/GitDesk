@@ -9,6 +9,7 @@ test {
     _ = @import("journey_groups.zig");
     _ = @import("journey_custom_tools.zig");
     _ = @import("journey_signing.zig");
+    _ = @import("journey_ssh_keys.zig");
     _ = @import("journey_split.zig");
     _ = @import("journey_words.zig");
     _ = @import("journey_diff_text.zig");

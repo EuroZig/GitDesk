@@ -170,6 +170,37 @@ pub fn noRemoteToPublish(a: Allocator, branch: []const u8) []const u8 {
 /// The primary button of the repository settings that publish the branch once they are saved.
 pub const save_and_publish = "Save and Publish Branch";
 
+/// The choice of the repository settings that connects over SSH as ssh does on its own, with the
+/// agent's keys and those of ssh's config (`FormDialogModel.sshKeys`, docs/decisions.md).
+pub const ssh_own_way = "SSH Agent and Config";
+/// The mark of the choice that keeps a `core.sshCommand` GitDesk didn't write.
+pub const ssh_command_mark = "core.sshCommand";
+/// The key a repository connects with where none is fixed: ssh offers the agent's keys, then its
+/// own files; its own files alone; or nothing (`ConnectionModel.key`).
+pub const connects_with_agent = "The SSH agent's and ssh's own";
+pub const connects_with_files = "ssh's own";
+pub const connects_with_none = "No key";
+
+/// `path` as the settings show it: with `~` for the home `home` it is in.
+pub fn underHome(a: Allocator, home: ?[]const u8, path: []const u8) []const u8 {
+    const folder = std.mem.trimEnd(u8, home orelse return path, "/");
+    if (folder.len == 0 or !std.mem.startsWith(u8, path, folder)) return path;
+    const rest = path[folder.len..];
+    if (rest.len == 0) return "~";
+    if (rest[0] != '/') return path;
+    return must(std.mem.concat(a, u8, &.{ "~", rest }));
+}
+
+test underHome {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("~/.ssh/id", underHome(a, "/Users/ada", "/Users/ada/.ssh/id"));
+    try std.testing.expectEqualStrings("~/.ssh/id", underHome(a, "/Users/ada/", "/Users/ada/.ssh/id"));
+    try std.testing.expectEqualStrings("/Users/adam/id", underHome(a, "/Users/ada", "/Users/adam/id"));
+    try std.testing.expectEqualStrings("/keys/id", underHome(a, null, "/keys/id"));
+}
+
 /// The title and the primary button of the alias dialog, for a repository that has an alias
 /// (docs/adr/index.md#0172).
 pub const edit_alias = "Edit Alias";

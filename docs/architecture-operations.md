@@ -237,7 +237,9 @@ none crosses as JSON text.
     each where it waits, and the settings the core keeps with what waits over them, where any
     does; a call that replaced one in flight writes what that one would have (ADR 0260).
   - `RepositorySettingsRequest`: what the repository settings change of what they were read
-    with, and the branch to publish once a remote is set.
+    with, the key the repository connects over SSH with among them, and the branch to publish
+    once a remote is set. A key is picked by its id, the path of its file, among the keys the
+    read found or the one the repository's config names; another changes nothing.
   - `CommitRequest`: a commit and an amended commit, with the files included whole, the patch
     of the lines of those included in part, and whether the index is kept; each step takes what
     its effect needs of it, such as `Git.Commit {message}`.

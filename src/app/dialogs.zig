@@ -349,6 +349,11 @@ pub fn formDialog(
             const read = app.repository_settings.get() orelse t.RepositorySettings{};
             const named = if (read.signing) |own| own.key else app.shared.globalSigning().key;
             model.signingKeys = keyItems(a, app, values.signingKey, named);
+            // The key it connects with over SSH, while origin is reached over SSH (docs/decisions.md).
+            if (read.connection) |connection| {
+                model.connection = connectionOf(a, app, read, connection);
+                model.sshKeys = sshKeyItems(a, app, read, values.sshKey orelse forms.sshKeyChoiceOf(read));
+            }
             break :settings model;
         },
         // The year's field applies where the license picked names one (ADR 0193).
@@ -698,6 +703,61 @@ fn chosen(held: ?t.ProgramChoice, id: []const u8) bool {
         .default => false,
         .program => |program| core.eql(program, id),
     };
+}
+
+/// How the repository connects to the host of origin, as the repository settings show it: the key
+/// ssh is held to, else what it offers, or the `core.sshCommand` GitDesk didn't write, as it is.
+fn connectionOf(a: Allocator, app: *const Window, read: t.RepositorySettings, c: t.SshConnection) t.ConnectionModel {
+    if (read.sshCommand) |command| return .{ .host = c.host, .key = command.command };
+    const home = app.shared.home.get();
+    const files = must(a.alloc([]const u8, c.files.len));
+    for (files, c.files) |*shown, file| shown.* = texts.underHome(a, home, file);
+    const key = if (c.identitiesOnly and files.len == 1)
+        files[0]
+    else if (c.agent)
+        texts.connects_with_agent
+    else if (files.len != 0) texts.connects_with_files else texts.connects_with_none;
+    return .{ .host = c.host, .key = key, .files = files };
+}
+
+/// The choices of the key to connect over SSH with: the `core.sshCommand` GitDesk didn't write
+/// where one is in force; ssh's own way, but where that command is of git's global config, which
+/// that way would leave in force; the keys found; and the key the repository's config names where
+/// none found is it. The one `held` is chosen.
+fn sshKeyItems(
+    a: Allocator,
+    app: *const Window,
+    read: t.RepositorySettings,
+    held: t.SshKeyChoice,
+) []const t.SshKeyItem {
+    var items: std.ArrayList(t.SshKeyItem) = .empty;
+    if (read.sshCommand) |command| must(items.append(a, .{
+        .choice = .command,
+        .name = command.command,
+        .mark = texts.ssh_command_mark,
+        .chosen = held == .command,
+    }));
+    const global = if (read.sshCommand) |command| !command.local else false;
+    if (!global) must(items.append(a, .{ .choice = .ssh, .name = texts.ssh_own_way, .chosen = held == .ssh }));
+    const picked: ?[]const u8 = switch (held) {
+        .key => |file| file,
+        .ssh, .command => null,
+    };
+    for (read.sshKeys) |key| must(items.append(a, .{
+        .choice = .{ .key = key.file },
+        .name = key.name,
+        .mark = key.detail,
+        .chosen = if (picked) |file| core.eql(file, key.file) else false,
+    }));
+    const kept = read.sshKey orelse return items.items;
+    for (read.sshKeys) |key| if (core.eql(key.file, kept)) return items.items;
+    must(items.append(a, .{
+        .choice = .{ .key = kept },
+        .name = texts.underHome(a, app.shared.home.get(), kept),
+        .mark = texts.program_not_found,
+        .chosen = if (picked) |file| core.eql(file, kept) else false,
+    }));
+    return items.items;
 }
 
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.

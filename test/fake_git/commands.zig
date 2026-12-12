@@ -2116,6 +2116,7 @@ fn perform(
                 // The worktrees of a repository share its config.
                 .identity = mainOf(repo).local_identity,
                 .signing = mainOf(repo).local_signing,
+                .sshKey = mainOf(repo).ssh_key,
             };
         },
         // The issues the worktrees of the repository share, which the library reads.
@@ -2243,6 +2244,11 @@ fn perform(
                 .key = if (signing.key) |key| .{ .format = key.format, .id = try world.keep(key.id) } else null,
                 .allowedSigners = if (signing.allowedSigners) |path| try world.keep(path) else null,
             } else null;
+        },
+        // The worktrees of a repository share its config.
+        .@"Git.SetSshKey" => {
+            const repo = mainOf(try world.subjectRepo(subject));
+            repo.ssh_key = if (request.key) |file| try world.keep(file) else null;
         },
         // A worktree is added from any worktree of the repository, with a branch no worktree has
         // checked out.

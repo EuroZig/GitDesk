@@ -599,9 +599,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the detail
   ([ADR 0213](docs/adr/index.md#0213));
   the area Issues: under the areas the open milestones with how many of their issues are done,
-  one showing its issues alone; a list under a search field, Open and Closed and the pop-up of
-  the labels, each issue with its short id, its ids on the forges, its labels and "Blocked", a
-  sub-issue under its
+  one showing its issues alone; a list under a search field, Open and Closed and the pop-ups of
+  the labels and of the authors, each author by name with their e-mail address under it, each
+  issue with its short id, its ids on the forges, its labels and "Blocked", a sub-issue under its
   parent, whose row opens and closes as a folder does and counts its sub-issues done; and the
   issue selected, its fields, the issues it names as links that select them, its description
   and its comments, drawn from their Markdown as the rich text editor draws them, with headings,

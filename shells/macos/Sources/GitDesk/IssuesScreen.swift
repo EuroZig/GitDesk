@@ -1,7 +1,7 @@
 // `IssuesView`: the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md),
 // laid out as a list or as a board, as the model says (docs/ux/macos-conventions.md, "A board of
-// cards"). The list: a search field, Open and Closed, the pop-up of the labels, and under a header
-// that names what it lists and counts it, the issues as an outline, a sub-issue under its parent;
+// cards"). The list: a search field, Open and Closed, the pop-ups of the labels and of the authors,
+// and under a header that names what it lists and counts it, the issues as an outline, a sub-issue under its parent;
 // beside it the issue selected (`IssueDetailView`). The board (`IssueBoard`): the same filter and
 // header over a column per workflow state and done work, beside the sidebar, the issue of the card
 // selected in a pane at its trailing side. Everything shown is of the last event; a click or a
@@ -274,11 +274,11 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     }
 }
 
-/// The search, Open and Closed and the pop-up of the labels over the issues, the header that names
-/// what they are and counts them, and the lines under them of what is not in step with the remote
-/// (docs/ux/macos-conventions.md, "A status line under a list"). Over the list the search stands
-/// over the filter, each the list's width; over the board they are one row, the search a column's
-/// width.
+/// The search, Open and Closed and the pop-ups of the labels and of the authors over the issues,
+/// the header that names what they are and counts them, and the lines under them of what is not
+/// in step with the remote (docs/ux/macos-conventions.md, "A status line under a list"). Over the
+/// list the search, Open and Closed and the pop-ups are three rows, each the list's width; over the
+/// board they are one row, the search a column's width.
 @MainActor
 final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     private let core: Core
@@ -295,6 +295,14 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     private let labelMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     /// The names of the labels the pop-up lists after All Labels, as the model lists them.
     private(set) var labelNames: [String] = []
+    /// All Authors, then the people who wrote the issues, each by name, the e-mail address under it.
+    private let authorMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    /// The names and addresses of the authors the pop-up lists after All Authors, as the model lists them.
+    private var authorsShown: [Author] = []
+    private struct Author: Equatable {
+        let name: String
+        let email: String
+    }
     /// What is listed, and how many issues are shown.
     private let title: NSTextField = {
         let title = headerLabel("issues.title")
@@ -338,7 +346,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         let insets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         if wide {
             // The search as wide as a column of the board, the filter after it; on a narrow board
-            // the search gives way before the labels' pop-up does.
+            // the search gives way before the pop-ups do.
             let wide = search.widthAnchor.constraint(equalToConstant: IssueBoard.columnWidth)
             wide.priority = .init(700)
             wide.isActive = true
@@ -354,7 +362,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             edit.help = GD_TEXT_edit_columns_item
             edit.setAccessibilityLabel(GD_TEXT_edit_columns)
             editColumns = edit
-            let bar = row([search, state, labelMenu, NSView(), edit], spacing: 8)
+            let bar = row([search, state, labelMenu, authorMenu, NSView(), edit], spacing: 8)
             bar.setCustomSpacing(12, after: search)
             bar.edgeInsets = insets
             bars = [bar]
@@ -363,9 +371,15 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             search.setContentHuggingPriority(.init(1), for: .horizontal)
             let searchBar = row([search], spacing: 6)
             searchBar.edgeInsets = insets
-            let filterBar = row([state, NSView(), labelMenu], spacing: 8)
-            filterBar.edgeInsets = insets
-            bars = [searchBar, filterBar]
+            // Open and Closed across the list's width, and under them the two pop-ups, each half
+            // of it: beside Open and Closed the list's narrow width leaves them too little room.
+            state.setContentHuggingPriority(.init(1), for: .horizontal)
+            let stateBar = row([state], spacing: 6)
+            stateBar.edgeInsets = insets
+            let menusBar = row([labelMenu, authorMenu], spacing: 8)
+            menusBar.distribution = .fillEqually
+            menusBar.edgeInsets = insets
+            bars = [searchBar, stateBar, menusBar]
         }
         super.init()
         search.placeholderString = GD_TEXT_search_issues
@@ -390,7 +404,17 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         labelMenu.setAccessibilityIdentifier("issues.label")
         labelMenu.setAccessibilityLabel(GD_TEXT_label)
         labelMenu.toolTip = GD_TEXT_label
-        if !wide { labelMenu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+        authorMenu.target = self
+        authorMenu.action = #selector(authorChosen)
+        authorMenu.setAccessibilityIdentifier("issues.author")
+        authorMenu.setAccessibilityLabel(GD_TEXT_author)
+        authorMenu.toolTip = GD_TEXT_author
+        if !wide {
+            for menu in [labelMenu, authorMenu] {
+                menu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                menu.setContentHuggingPriority(.init(1), for: .horizontal)
+            }
+        }
     }
 
     func render(_ model: gd_IssuesModel, of shown: Shown) {
@@ -408,6 +432,10 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         let labels = list(model.labels, model.labels_len)
         showLabels(labels.map { text($0.name) }, picked: labels.firstIndex { $0.selected != 0 })
         labelMenu.enable(GD_ACTION_issues_label, in: shown)
+        let authors = list(model.authors, model.authors_len)
+        showAuthors(authors.map { Author(name: text($0.name), email: text($0.email)) },
+                    picked: authors.firstIndex { $0.selected != 0 })
+        authorMenu.enable(GD_ACTION_issues_author, in: shown)
         editColumns?.enable(shown)
         let notPushedSaid = optional(model.has_notPushed, model.notPushed)
         let unmergedSaid = optional(model.has_unmerged, model.unmerged)
@@ -445,6 +473,26 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         labelMenu.selectItem(at: picked.map { $0 + 1 } ?? 0)
     }
 
+    /// The pop-up lists All Authors and `authors`, the one at `picked` shown, All Authors for none.
+    /// An author's item has their e-mail address as its subtitle, which tells two of one name apart,
+    /// as the repositories' menu has their paths.
+    private func showAuthors(_ authors: [Author], picked: Int?) {
+        if authors != authorsShown || authorMenu.numberOfItems == 0 {
+            authorsShown = authors
+            authorMenu.removeAllItems()
+            let all = NSMenuItem(title: GD_TEXT_all_authors, action: nil, keyEquivalent: "")
+            all.identifier = .init("issues.author.all")
+            authorMenu.menu?.addItem(all)
+            for (name, email) in authors.map({ ($0.name, $0.email) }) {
+                let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+                item.subtitle = email
+                item.identifier = .init("issues.author:\(email)")
+                authorMenu.menu?.addItem(item)
+            }
+        }
+        authorMenu.selectItem(at: picked.map { $0 + 1 } ?? 0)
+    }
+
     /// The field takes the focus, its text selected.
     func focusSearch() {
         search.window?.makeFirstResponder(search)
@@ -480,6 +528,15 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         let choice = index == 0 ? gd_LabelChoice(has_label: 0, label: 0)
             : gd_LabelChoice(has_label: 1, label: UInt32(index - 1))
         core.send(choice, gd_send_issues_label)
+    }
+
+    /// All Authors sends none, an author their place in the model's authors.
+    @objc private func authorChosen() {
+        let index = authorMenu.indexOfSelectedItem
+        guard index >= 0, shown?.can(GD_ACTION_issues_author) == true else { return }
+        let choice = index == 0 ? gd_IssueAuthorChoice(has_issueAuthor: 0, issueAuthor: 0)
+            : gd_IssueAuthorChoice(has_issueAuthor: 1, issueAuthor: UInt32(index - 1))
+        core.send(choice, gd_send_issues_author)
     }
 }
 

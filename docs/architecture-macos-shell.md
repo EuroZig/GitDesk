@@ -224,13 +224,16 @@ Why: [ADR 0045](adr/index.md#0045).
   field sends `issues.search` as the changes' filter sends its text, Open and Closed, a segmented
   control of `IssueState.text`, `issues.state`, and the pop-up of the labels, "All Labels"
   (`GD_TEXT_all_labels`) then the model's `labels`, `issues.label` with the place of the label
-  picked, or none. Its rows are an outline built from each row's `parent`, a row that is a
-  `folder` expandable, and are drawn again only where what they show differs from the rows drawn,
-  as the shell compares them; the parents open are the shell's, kept by the issue's id in
-  `issues.folders.<path>` as the sidebar keeps its folders, and the parents of the issue selected
-  open as it is newly selected. Open and Closed have `gd_IssueState_help` as their segments' help.
-  The search, the filter, the header and the status lines are an `IssuesFilter`, one over the
-  list and one over the board, each drawn from every event. List | Board, the toolbar's
+  picked, or none, and after it the pop-up of the authors, "All Authors" (`GD_TEXT_all_authors`)
+  then the model's `authors`, each by `name` with its `email` as the item's subtitle,
+  `issues.author` with the place of the author picked, or none. Its rows are an outline built
+  from each row's `parent`, a row that is a `folder` expandable, and are drawn again only where
+  what they show differs from the rows drawn, as the shell compares them; the parents open are
+  the shell's, kept by the issue's id in `issues.folders.<path>` as the sidebar keeps its
+  folders, and the parents of the issue selected open as it is newly selected. Open and Closed
+  have `gd_IssueState_help` as their segments' help. The search, the filter, the header and the
+  status lines are an `IssuesFilter`, one over the list and one over the board, each drawn from
+  every event. List | Board, the toolbar's
   `IssuesLayoutControl` in its center while the area is shown, and View's Show as List and Show
   as Board, checked by `IssuesModel.layout`, send `issues.layout`. On the board
   (`IssuesBoard.swift`) the screen's content is `ScreenContent.wide`, one pane beside the sidebar

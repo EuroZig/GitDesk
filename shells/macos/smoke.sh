@@ -143,6 +143,9 @@
 #                        `git issue`; the line of the issues not pushed to a local remote, Sync
 #                        Issues read back from a second clone, and a title changed in both that
 #                        can't be merged; and a repository with none, light and dark
+#   issue-authors        the pop-up of the issues' authors: each address once by name, its address
+#                        under it, two of one name, light and dark; an author picked, by name and
+#                        by item, alone and with a label, and All Authors
 #   hidden-issues        View's checked items of the sidebar's parts: the Issues hidden over a
 #                        milestone's issues, with their count and milestones, the sidebar light
 #                        and dark, View › Issues dimmed, kept across a launch and shown again,
@@ -423,7 +426,8 @@ file-history
 commit-links history-references
 issue-commits reflog files blame files-at-commit branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
-review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-workflow issue-columns
+review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
+issue-columns
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 ssh-key tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -3934,6 +3938,75 @@ click issue.new
 expect dialog.title New Issue
 click dialog.cancel
 gone dialog.title
+quit
+SCRIPT
+session
+}
+
+# ---- the issues filtered by their author ----
+part_issue_authors() {
+begin issue-authors
+numbers_repo
+created() { sed -n 's/^Created issue //p'; }
+# Two issues of Ada's, two of Grace's, and one of another Ada Lovelace's, of another address.
+by() { GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" git issue create -l todo "$3" | created; }
+ada1="$(git issue create -l todo "Read the issues" | created)"
+ada2="$(git issue create -l gap "Write the issues" | created)"
+grace1="$(by "Grace Hopper" grace@example.com "Fix the compiler")"
+grace2="$(by "Grace Hopper" grace@example.com "Add a debugger")"
+other="$(by "Ada Lovelace" ada@example.org "Note the engine")"
+test -n "$ada1" && test -n "$ada2" && test -n "$grace1" && test -n "$grace2" && test -n "$other"
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+rows issues.list 5
+# The menu: All Authors, then each address once by name, the address under the name, so that the
+# two of one name are told apart.
+is issues.author All Authors
+options issues.author 4
+help issues.author Author
+popupmenu issues.author
+checked issues.author.all
+item issues.author:ada@example.com Ada Lovelace
+item issues.author:ada@example.com ada@example.com
+item issues.author:ada@example.org ada@example.org
+item issues.author:grace@example.com grace@example.com
+snapshot $out/issue-authors-1-menu
+closemenu
+appearance dark
+popupmenu issues.author
+snapshot $out/issue-authors-1-menu-dark
+closemenu
+appearance light
+# An author picked lists their issues alone, and the count is theirs.
+choose issues.author Grace Hopper
+is issues.author Grace Hopper
+rows issues.list 2
+wait issue:$grace1
+wait issue:$grace2
+expect issues.count 2 open issues
+$(light_and_dark $out/issue-authors-2-picked $out/issue-authors-2-picked-dark)
+# The second Ada Lovelace, by her item of the menu: her issue alone.
+popupmenu issues.author
+checked issues.author:grace@example.com
+pick issues.author:ada@example.org
+is issues.author Ada Lovelace
+rows issues.list 1
+wait issue:$other
+# With a label: the author's issues that have it.
+popupmenu issues.author
+pick issues.author:ada@example.com
+rows issues.list 2
+choose issues.label gap
+rows issues.list 1
+wait issue:$ada2
+choose issues.label All Labels
+# All Authors lists everyone's again.
+choose issues.author All Authors
+is issues.author All Authors
+rows issues.list 5
+expect issues.count 5 open issues
 quit
 SCRIPT
 session

@@ -603,13 +603,21 @@ GitDesk: over the issues, a search field the width of the list (`NSSearchField`,
 placeholder "Search"), which sends `issues.search` at each keystroke, and empty from its clear
 button and Escape, and shows the model's text while it isn't typed into, as the filter of the
 changed files does; under it, Open and Closed, a segmented control of one choice
-(`IssueState.text`) at the leading side, which filters the list and switches no view, and at
-the trailing side a pop-up button of the labels, whose first item, "All Labels", is the default
-and whose others are the labels the issues have, the one the list is filtered by shown; it has
-the core's "Label" as its accessibility label and tooltip, and no introductory label, which the
-list's narrow width has no room for and which "All Labels" makes needless. The filter and the
-search are the core's: the shell filters nothing. While the filter shows no issue, the list
-says the core's sentence why.
+(`IssueState.text`) the list's width, which filters the list and switches no view; and under
+that two pop-up buttons, each half the list's width, as the list's narrow width leaves them too
+little room beside Open and Closed. The first is of the labels: its first item, "All Labels", is
+the default, its others the labels the issues have, the one the list is filtered by shown; it
+has the core's "Label" as its accessibility label and tooltip, and no introductory label, which
+the list's narrow width has no room for and which "All Labels" makes needless. The second is of
+the people who wrote the issues, drawn as the labels' is: its first item, "All Authors", is the
+default, its others the authors by name, the one the list is filtered by shown, and the core's
+"Author" its accessibility label and tooltip. An author's item has their e-mail address as its
+subtitle, as the repository button's menu has each repository's path under its name, so that
+two people of one name are told apart in the menu with no words of the shell's; the button
+shows the name alone, as a pop-up button shows the title of its item. Over the board, which is
+wide, the search, Open and Closed and the two pop-ups are one row. The filter and the search
+are the core's: the shell filters nothing. While the filter shows no issue, the list says the
+core's sentence why.
 
 GitDesk: over the commits of the history, a search field the width of the list, alone at its
 top, as the search of the issues is over its list: it searches that list

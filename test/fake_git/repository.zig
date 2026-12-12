@@ -252,6 +252,12 @@ pub const AfterAm = struct {
     /// The commits a cherry-pick or a revert of several has left, which git's sequencer keeps past
     /// its `CHERRY_PICK_HEAD` or `REVERT_HEAD`, and past the end of the `git am`.
     left: []Pick = &.{},
+    /// The operation whose commits `left` are, where another stopped beside them since.
+    left_of: ?t.Operation = null,
+    /// Where git's sequencer of `left` began, and where it last left HEAD, which an abort of it
+    /// goes back to and checks (`orig_head`, `abort_safety`).
+    orig_head: ?[]const u8 = null,
+    abort_safety: ?[]const u8 = null,
     /// What a merge keeps: its other commit, none for a squash, and its message.
     merge_head: ?[]const u8 = null,
     merge_msg: []const u8 = "",
@@ -316,9 +322,13 @@ pub const Repo = struct {
     /// branch while it runs, and the branch names the last commit once it is done. Null for a
     /// rebase started on a detached HEAD.
     head_name: ?[]const u8 = null,
-    /// The commit HEAD named as the `git am` in progress last stopped (`abort-safety`): giving it
-    /// up sets the index back only while HEAD names it still.
+    /// The commit HEAD named as the `git am`, or the cherry-pick or revert of several, in progress
+    /// last stopped (`abort-safety`): giving it up sets HEAD and the index back only while HEAD
+    /// names it still.
     abort_safety: ?[]const u8 = null,
+    /// The cherry-pick whose commits left git's sequencer keeps, where a revert stopped at a
+    /// conflict beside them: the revert waits, and the cherry-pick once its `REVERT_HEAD` is gone.
+    sequencer_of: ?t.Operation = null,
     /// The summary of the commit the merge in progress makes: git's message of it.
     merge_msg: []const u8 = "",
     /// What git's message of the squash merge in progress holds after its summary, as far as its

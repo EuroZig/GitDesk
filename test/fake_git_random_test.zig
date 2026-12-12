@@ -1847,6 +1847,33 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.RepositorySettings", .a = 60, .b = 131, .c = 217, .fork = .merge },
         .{ .effect = .@"Git.Abort", .a = 174, .b = 72, .c = 94 },
     },
+    // A revert that conflicts beside the commits a cherry-pick of several left after a commit:
+    // the revert waits, and the cherry-pick's sequencer beside it.
+    &.{
+        .{ .effect = .@"Git.Commit", .a = 119, .b = 252, .c = 7 },
+        .{ .effect = .@"Git.CherryPick", .a = 118, .b = 171, .c = 249 },
+        .{ .effect = .@"Git.Commit", .a = 21, .b = 233, .c = 103, .fork = .revert },
+    },
+    // A revert that conflicts beside a `git am` and the commits a cherry-pick of several left
+    // there, then the am's abort: the cherry-pick waits with them.
+    &.{
+        .{ .effect = .@"Git.ResolveFile", .a = 232, .b = 156, .c = 29, .mail = .then_not_applied },
+        .{ .effect = .@"Git.Commit", .a = 119, .b = 252, .c = 7 },
+        .{ .effect = .@"Git.CherryPick", .a = 118, .b = 171, .c = 249 },
+        .{ .effect = .@"Git.Commit", .a = 21, .b = 233, .c = 103, .fork = .revert },
+        .{ .effect = .@"Git.RepositorySettings", .a = 60, .b = 131, .c = 217, .fork = .merge },
+        .{ .effect = .@"Git.Abort", .a = 174, .b = 72, .c = 94 },
+    },
+    // The same revert waiting once the am's abort is over, and its abort: git's sequencer goes
+    // back to where the cherry-pick began.
+    &.{
+        .{ .effect = .@"Git.ResolveFile", .a = 232, .b = 156, .c = 29, .mail = .then_not_applied },
+        .{ .effect = .@"Git.Commit", .a = 119, .b = 252, .c = 7 },
+        .{ .effect = .@"Git.CherryPick", .a = 118, .b = 171, .c = 249 },
+        .{ .effect = .@"Git.Commit", .a = 21, .b = 233, .c = 103, .fork = .revert },
+        .{ .effect = .@"Git.Abort", .a = 174, .b = 72, .c = 94 },
+        .{ .effect = .@"Git.Abort", .a = 48, .b = 61, .c = 152 },
+    },
     // An abort of a cherry-pick of several that waits, after commits moved HEAD: git forgets it
     // and leaves HEAD where it is.
     &.{

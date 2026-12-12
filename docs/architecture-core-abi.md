@@ -102,7 +102,10 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   with a cause that names the path (ADR 0165). A
   child gets the variables of the fields of `gitEnvironment` that are set, and those GitDesk
   sets on purpose (`GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `LANGUAGE=C`, `GIT_PAGER=cat`,
-  `GIT_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`, `GIT_OPTIONAL_LOCKS=0`), and nothing else. A shell fills each field from a
+  `GIT_EDITOR=true`, `GIT_SEQUENCE_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`, `GIT_OPTIONAL_LOCKS=0`,
+  and off Windows `SSH_ASKPASS=false` with `SSH_ASKPASS_REQUIRE=force`, so that ssh never asks a
+  terminal the app was started from, and `GIT_ASKPASS` empty, so that git asks no program where
+  no askpass helper is named), and nothing else. A shell fills each field from a
   variable of its own environment, the same one the core sets for git:
 
   | Field            | macOS and Linux       | Windows                          |

@@ -905,13 +905,20 @@ Why: [ADR 0042](adr/index.md#0042).
 - **git asks through the askpass helper**
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md), `src/exec/askpass.zig`),
   where the settings name one (`CoreSettings.askpass`, §6). A clone, a fetch, a pull, a push, a
-  sync of the issues and a deletion of a branch on its remote whose request says its call can ask (`mayAsk`, which the
-  app core sets) run with `GIT_ASKPASS` and `SSH_ASKPASS` naming the helper,
-  `SSH_ASKPASS_REQUIRE=force`, and `GIT_TERMINAL_PROMPT=0` as every command; git asks the
-  person's credential helpers and SSH agent first, and starts the helper only where none
-  answers. Without a helper in the settings, or for a request without `mayAsk`, such as one of a
-  task's call, nothing of this is set, git asks nothing, and a command that needs an answer
-  fails with git's "terminal prompts disabled".
+  sync of the issues and a deletion of a branch on its remote whose request says its call can
+  ask (`mayAsk`, which the app core sets) run with `GIT_ASKPASS` and `SSH_ASKPASS` naming the
+  helper, `SSH_ASKPASS_REQUIRE=force`, and `GIT_TERMINAL_PROMPT=0` as every command; git asks
+  the person's credential helpers and SSH agent first, and starts the helper only where none
+  answers. Which key ssh connects with is ssh's to pick, as in a terminal: the keys of the
+  agent the settings' `sshAgentSocket` names first, then those of the person's `~/.ssh/config`
+  or ssh's own files, the first the server takes ([decisions](decisions.md)). Without a helper
+  in the settings, or for a request without `mayAsk`, such as one of a task's call, git asks
+  nothing, and a command that needs an answer fails with git's "terminal prompts disabled", or
+  ssh's "Permission denied" and "Host key verification failed": every command runs with
+  `SSH_ASKPASS=false` and `SSH_ASKPASS_REQUIRE=force` off Windows, so that ssh refuses at once
+  where it would otherwise ask the terminal an app started from one hands git, and be stopped
+  there, and with `GIT_ASKPASS` set and empty, so that git itself asks neither that `false`
+  nor the program of the person's `core.askPass`.
   - **The helper** (`askpass/askpass.zig`, built as `gitdesk-askpass`) is a program of its own,
     which git or ssh starts with the question as its argument. It reads two variables of its
     environment, `GITDESK_ASKPASS_SOCKET`, the path of the executors' socket, and

@@ -210,7 +210,8 @@ test "an askpass program that exits with 1 makes git give up, as with no program
     // Asked once: git gives up at the first question it has no answer to.
     try expectEqualStrings("Username for 'https://example.com': \n", try linesOf(s, "asked"));
 
-    _ = env.swapRemove("GIT_ASKPASS");
+    // No program, as the executors run a command that asks nothing: `GIT_ASKPASS` set and empty.
+    try env.put("GIT_ASKPASS", "");
     out = try gitWithInput(s, &env, &.{ "credential", "fill" }, "url=https://example.com/r.git\n\n");
     try expectEqual(128, out.code);
     try expectEqualStrings(

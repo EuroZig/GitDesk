@@ -29,7 +29,21 @@ pub const Git = struct {
 
     /// What GitDesk sets on purpose: the variables of `fixed_variables`, and those that hand git
     /// the config of `fixed_config`.
-    const fixed = fixed_variables ++ configVariables(&fixed_config);
+    const fixed = fixed_variables ++ no_terminal_for_ssh ++ configVariables(&fixed_config);
+
+    /// ssh and ssh-keygen ask the program `SSH_ASKPASS` names, and never a terminal: an app
+    /// started from a terminal, as `zig build run` starts it, leaves git that terminal, on which
+    /// ssh would ask a passphrase or whether to trust a host where no askpass helper is named, and
+    /// be stopped as it reads from a process group that isn't the terminal's. `false` refuses
+    /// every question, as ssh with no terminal does; the askpass helper is named over it
+    /// (`askpass.zig`). `GIT_ASKPASS` set and empty keeps git from asking the program of
+    /// `core.askPass` or of `SSH_ASKPASS` itself, where it would ask `false` and say so: a command
+    /// with no helper asks nothing. OpenSSH for Windows has no such terminal to read.
+    const no_terminal_for_ssh = if (builtin.os.tag == .windows) [0][2][]const u8{} else [_][2][]const u8{
+        .{ "GIT_ASKPASS", "" },
+        .{ "SSH_ASKPASS", "false" },
+        .{ "SSH_ASKPASS_REQUIRE", "force" },
+    };
 
     const fixed_variables = [_][2][]const u8{
         // Never ask for a password or a passphrase on a terminal nobody sees.

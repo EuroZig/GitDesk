@@ -302,6 +302,12 @@ Not run by anyone:
   real SSH key with a passphrase and a host seen for the first time, through the system's ssh,
   where the smoke test runs an ssh of its own; a clone from GitHub over HTTPS with a token
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
+- [ ] The key a fetch connects with, in GitDesk started from the Finder and in a terminal, in the
+  same repository: `ssh -G <host>` names the same `identityfile` and `identityagent` in both,
+  and `GIT_SSH_COMMAND="ssh -v" git fetch` in the terminal offers first the key the person
+  expects. An agent socket, `GIT_SSH_COMMAND` or `GIT_SSH` a shell's profile sets doesn't reach
+  an app started from the Finder: such an agent is named in `~/.ssh/config` with
+  `IdentityAgent`, and such a command in git's config as `core.sshCommand`, which both read
 - [ ] A stash GitHub Desktop made on a branch, shown, restored and overwritten in GitDesk, and
   one GitDesk made shown in GitHub Desktop, on the same repository
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md))

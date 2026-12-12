@@ -10,6 +10,8 @@
 //!   the first 100 characters of the path. A passphrase that is wrong is asked for again, three
 //!   times in all, and then ssh fails as "Permission denied (publickey).", as it does at once
 //!   where the program exits with 1.
+//! - Where git runs with no askpass helper, ssh asks `false`, which the executors name so that ssh
+//!   never asks a terminal the app was started from, and fails as it does without a terminal.
 //!
 //! The tests are skipped where there is no `sshd` or no `ssh-keygen`, or the `sshd` doesn't take
 //! the config, and on Windows.
@@ -121,4 +123,28 @@ test "a wrong passphrase is asked for three times, and no answer fails the comma
     try expectEqual(128, out.code);
     try expectEqualStrings(denied, out.stderr);
     try expectEqualStrings(question, try asked(s));
+}
+
+test "with no askpass helper, ssh asks the executors' refusal and no terminal" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var server = try Server.start(s);
+    defer server.stop();
+    // git's environment as the executors make it for a command that asks nothing.
+    var map = try s.harness_env.clone(s.gpa);
+    defer map.deinit();
+    try expectEqualStrings("false", map.get("SSH_ASKPASS").?);
+    try expectEqualStrings("force", map.get("SSH_ASKPASS_REQUIRE").?);
+    try map.put("GIT_SSH_COMMAND", try server.sshCommand());
+
+    var out = try s.gitOutputWith("", &map, &.{ "ls-remote", server.url });
+    try expectEqual(128, out.code);
+    try expectEqualStrings("Host key verification failed.\r\n" ++ could_not_read, out.stderr);
+
+    try server.know();
+    out = try s.gitOutputWith("", &map, &.{ "ls-remote", server.url });
+    try expectEqual(128, out.code);
+    try expectEqualStrings(try s.arena().print("{s}@127.0.0.1: Permission denied (publickey).\r\n" ++ could_not_read, .{
+        try remotes.userName(s),
+    }), out.stderr);
 }

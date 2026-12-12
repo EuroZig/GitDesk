@@ -427,7 +427,7 @@ patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
 open-with command-line help shortcuts behind about notices clone-cancel accessibility repositories repository-groups
 git-asks quit-at-start drive"
-samples="pantry trailmap ledger kitchen-notes kettle"
+samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
         "[part ... | --drive <sample> [<dir>]]; the parts:" $parts "; the samples:" $samples >&2

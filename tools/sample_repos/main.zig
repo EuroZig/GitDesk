@@ -1,4 +1,4 @@
-//! gitdesk-sample-repos: builds the five sample repositories that people who don't know GitDesk
+//! gitdesk-sample-repos: builds the ten sample repositories that people who don't know GitDesk
 //! work their tasks in, and checks in git which of those tasks hold.
 //!
 //!     gitdesk-sample-repos build <dir> [<sample>]
@@ -21,12 +21,15 @@ const trailmap = @import("trailmap.zig");
 const ledger = @import("ledger.zig");
 const kitchen_notes = @import("kitchen_notes.zig");
 const kettle = @import("kettle.zig");
+const atlas = @import("atlas.zig");
+const harbor = @import("harbor.zig");
+const quarry = @import("quarry.zig");
+const meadow = @import("meadow.zig");
+const beacon = @import("beacon.zig");
 
-const usage =
-    \\usage: gitdesk-sample-repos build <dir> [pantry|trailmap|ledger|kitchen-notes|kettle]
-    \\       gitdesk-sample-repos check <dir> [pantry|trailmap|ledger|kitchen-notes|kettle]
-    \\
-;
+const names = "pantry|trailmap|ledger|kitchen-notes|kettle|atlas|harbor|quarry|meadow|beacon";
+const usage = "usage: gitdesk-sample-repos build <dir> [" ++ names ++ "]\n" ++
+    "       gitdesk-sample-repos check <dir> [" ++ names ++ "]\n";
 
 /// A repository of the samples: how it is built, its tasks, and a check of each.
 pub const Sample = struct {
@@ -43,7 +46,10 @@ pub const Check = struct {
     holds: *const fn (r: *Repo) anyerror!bool,
 };
 
-const samples = [_]Sample{ pantry.sample, trailmap.sample, ledger.sample, kitchen_notes.sample, kettle.sample };
+const samples = [_]Sample{
+    pantry.sample, trailmap.sample, ledger.sample, kitchen_notes.sample, kettle.sample,
+    atlas.sample,  harbor.sample,   quarry.sample, meadow.sample,        beacon.sample,
+};
 
 /// The people who author the commits and the issues.
 pub const Person = struct {

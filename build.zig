@@ -326,7 +326,7 @@ pub fn build(b: *std.Build) void {
     const build_samples = b.addRunArtifact(sample_repos);
     build_samples.addArg("build");
     build_samples.addPassthruArgs();
-    b.step("sample-repos", "Build the five sample repositories and their tasks anew in the folder after --")
+    b.step("sample-repos", "Build the ten sample repositories and their tasks anew in the folder after --")
         .dependOn(&build_samples.step);
     const check_samples = b.addRunArtifact(sample_repos);
     check_samples.addArg("check");

@@ -612,7 +612,7 @@ an assertion, which stays.
 
 ## Sample repositories
 
-Five sample repositories are worked in GitDesk by someone who doesn't know it, each with five
+Ten sample repositories are worked in GitDesk by someone who doesn't know it, each with five
 tasks, so that where its UI is not found or is misread shows. `zig build sample-repos -- <dir>`
 builds them anew in a folder outside every repository, which it refuses where git finds one
 around it, and a relative path is read from the folder `zig build` runs in. Each is made by
@@ -638,6 +638,26 @@ from the tasks, so that who works the tasks can't read them.
 - `kettle`, a TypeScript library whose issues `git issue` keeps (`git issue` must be on the
   `PATH`): an issue closed, one moved to a workflow state, one created with a label and a
   milestone, one made a sub-issue, and one closed by the commit that fixes it
+- `atlas`, a command line tool in Rust whose history is tidied: the last commit amended with
+  a file it left out, a change folded into an older commit as its fixup, three commits squashed,
+  one moved to the top, and a branch rebased onto main
+- `harbor`, a C library with the submodules `data` and `vendor/unity`, their bare repositories
+  in `server/` beside it: the output of a build ignored by a committed rule, an identity of the
+  repository's own, a submodule brought back to the commit recorded and one recorded at the
+  commit it is at, and a fix committed on a release branch in a second worktree
+- `quarry`, a Python tool with a history of fifteen commits to search: a commit found by the
+  words of its message and tagged, one by its author, a file's last change undone, the commit
+  that wrote a line found by its blame, and a commit a reset lost brought back from the reflog
+- `meadow`, a field guide in Markdown kept with git-flow, with the bare repository
+  `server/meadow-photos.git` beside it: a file's changes discarded, a rename committed, some
+  lines of a file discarded, that repository cloned, and a release finished
+- `beacon`, a Ruby program with the bare repository `server/beacon.git` beside it: a tag made
+  and pushed, one changed file stashed alone, a photograph committed with Git LFS, a branch
+  merged as one squashed commit, and a patch file applied as its commit
+
+A clone is looked for beside the samples and in the folder the app proposes, the home's
+`Documents/GitDesk`, of the `HOME` the check runs with. The submodules are cloned in the build
+with git's `protocol.file.allow`, as git clones no submodule from a folder by default.
 
 `git issue` gives an issue and a milestone a random id, which the build replaces, after each
 is created, with one made from its title, so that its refs are the same in every build. The

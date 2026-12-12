@@ -383,12 +383,15 @@ The library's rule, applied to GitDesk:
     and the area reads them as it is shown. A read that fails keeps what was read before. The
     list shows the issues in the state Open or Closed,
     of the milestone the sidebar selected, with the label picked, by its name, which a read that
-    moves its place keeps, and holding the search text; a milestone or a label the issues read
-    hold none of filters nothing. A sub-issue's row follows its parent's where the list shows
-    the parent; which parents are open, as folders, the shell keeps, as it keeps the sidebar's
-    folders. The area lays the issues out as that list or as a board (`IssuesArea.layout`,
-    `issues.layout`), a choice of the window kept while it is open, whatever working tree it
-    opens, and not saved. The board, as git-native-issuez's terminal UI has it, has a column
+    moves its place keeps, written by the author picked, by their e-mail address, which a read
+    keeps as well, and holding the search text; a milestone, a label or an author the issues read
+    hold none of filters nothing. The authors to pick among are the people who wrote the issues
+    read, each e-mail address once, named by the newest of their issues, by their names; the
+    action names one by its place among them (`issues.author`). A sub-issue's row follows its
+    parent's where the list shows the parent; which parents are open, as folders, the shell
+    keeps, as it keeps the sidebar's folders. The area lays the issues out as that list or as a
+    board (`IssuesArea.layout`, `issues.layout`), a choice of the window kept while it is open,
+    whatever working tree it opens, and not saved. The board, as git-native-issuez's terminal UI has it, has a column
     per workflow state, in their order, then done work (`IssuesModel.columns`), the same filter
     picking its cards, each column's in the person's order (`Issue.rank`); done work says it is
     hidden while the filter shows the open issues, and the workflow states that open work is

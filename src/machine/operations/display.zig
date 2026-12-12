@@ -125,9 +125,9 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },
     },
-    // Set the search text of the issues, which of them the list shows, Open or Closed, or the
-    // label they have, or lay them out as a list or as a board; a label the issues read have none
-    // of filters nothing, and says nothing.
+    // Set the search text of the issues, which of them the list shows, Open or Closed, the label
+    // they have or the person who wrote them, or lay them out as a list or as a board; a label or
+    // an author the issues read have none of filters nothing, and says nothing.
     .{
         .name = .@"Op.FilterIssues",
         .then = .stay,

@@ -328,6 +328,13 @@ pub const LabelChoice = struct {
     label: ?u32 = null,
 };
 
+/// The person the list of issues is filtered by (`issues.author`), the author of the issues it
+/// shows: their place in the issues' authors, as `IssuesModel.authors` lists them; null for
+/// everyone.
+pub const IssueAuthorChoice = struct {
+    issueAuthor: ?u32 = null,
+};
+
 /// A tag of a commit, by its name.
 pub const Tag = struct {
     tag: []const u8,

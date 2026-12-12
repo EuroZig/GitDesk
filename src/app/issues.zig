@@ -32,6 +32,10 @@ pub const IssuesArea = struct {
     /// The label the list is filtered by, by its name: a read that moves its place in the labels
     /// keeps it. One the issues read have none of filters nothing.
     label: Held([]const u8) = .{},
+    /// The person the list is filtered by, the author of the issues it shows, by their e-mail
+    /// address: a read that moves their place in the authors keeps it. One who wrote none of the
+    /// issues read filters nothing.
+    author: Held([]const u8) = .{},
     /// The milestone the sidebar selected, by its id, whose issues alone the list shows; none for
     /// every milestone's. One the issues read have none of selects nothing.
     milestone: Held([]const u8) = .{},
@@ -61,6 +65,7 @@ pub const IssuesArea = struct {
         area.search.clear();
         area.state = .open;
         area.label.clear();
+        area.author.clear();
         area.milestone.clear();
         area.selected.clear();
         area.editing = .empty;
@@ -80,7 +85,7 @@ pub const Related = struct {
 
 /// The area is shown, by `area.select` of every milestone's issues or by `milestone.select` of
 /// that milestone's alone; by `commit.link.issue` with the issue of the link selected, and the
-/// list showing it: every milestone's issues of its state, with no label nor search.
+/// list showing it: every milestone's issues of its state, with no label, author nor search.
 pub fn showIssues(a: Allocator, app: *Window, action: M.CallAction(.@"Op.ShowIssues")) void {
     switch (action) {
         .@"area.select" => app.issues_area.milestone.clear(),
@@ -91,6 +96,7 @@ pub fn showIssues(a: Allocator, app: *Window, action: M.CallAction(.@"Op.ShowIss
             const area = &app.issues_area;
             area.milestone.clear();
             area.label.clear();
+            area.author.clear();
             area.search.clear();
             area.state = issue.state;
             selectIssue(app, issue.id);
@@ -281,12 +287,20 @@ pub fn selectable(app: *const Window, call: Rt.Call(.@"Op.SelectIssue")) Rt.Prep
     return .{ .request = {} };
 }
 
-/// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have.
-pub fn filterable(app: *const Window, call: Rt.Call(.@"Op.FilterIssues")) Rt.Prepared(.@"Op.FilterIssues") {
+/// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have, and an
+/// author one in their authors.
+pub fn filterable(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.FilterIssues"),
+) Rt.Prepared(.@"Op.FilterIssues") {
+    const read = app.issues.get() orelse t.Issues{};
     switch (call.action) {
         .@"issues.label" => |choice| if (choice.label) |place| {
-            const read = app.issues.get() orelse t.Issues{};
             if (place >= read.labels.len) return invalid(.@"Op.FilterIssues", "the issues have no such label");
+        },
+        .@"issues.author" => |choice| if (choice.issueAuthor) |place| {
+            if (place >= authorsOf(a, read).len) return invalid(.@"Op.FilterIssues", "no issue has such an author");
         },
         .@"issues.search", .@"issues.state", .@"issues.layout" => {},
     }
@@ -744,7 +758,8 @@ fn lessThan(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.lessThan(u8, x, y);
 }
 
-/// The search text, which issues the list shows, the label, or the layout, as `action` sets it.
+/// The search text, which issues the list shows, the label, the author, or the layout, as `action`
+/// sets it.
 pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) void {
     const area = &app.issues_area;
     switch (action) {
@@ -758,7 +773,41 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
             // `prepare` refused a place the labels read don't have, in the same message.
             area.label.set(app.gpa, app.issues.get().?.labels[place]);
         } else area.label.clear(),
+        .@"issues.author" => |choice| if (choice.issueAuthor) |place| {
+            var arena: std.heap.ArenaAllocator = .init(app.gpa);
+            defer arena.deinit();
+            // `prepare` refused a place the authors read don't have, in the same message.
+            area.author.set(app.gpa, authorsOf(arena.allocator(), app.issues.get().?)[place].email);
+        } else area.author.clear(),
     }
+}
+
+/// A person who wrote issues: their e-mail address, which tells one from another, and their name.
+const Person = struct {
+    name: []const u8,
+    email: []const u8,
+
+    fn before(_: void, x: Person, y: Person) bool {
+        if (!std.ascii.eqlIgnoreCase(x.name, y.name)) return std.ascii.lessThanIgnoreCase(x.name, y.name);
+        if (!eql(x.name, y.name)) return std.mem.lessThan(u8, x.name, y.name);
+        return std.mem.lessThan(u8, x.email, y.email);
+    }
+};
+
+/// The people who wrote the issues of `read`, each e-mail address once, by the name the newest of
+/// their issues gives, in the order of their names whatever the case of their letters, then of
+/// their addresses: `issues.author` names one by its place here.
+fn authorsOf(a: Allocator, read: t.Issues) []const Person {
+    var people: std.StringArrayHashMapUnmanaged([]const u8) = .empty;
+    // The issues are read newest first: the first name of an address is the newest.
+    for (read.issues) |issue| {
+        const entry = must(people.getOrPut(a, issue.author.email));
+        if (!entry.found_existing) entry.value_ptr.* = issue.author.name;
+    }
+    const out = must(a.alloc(Person, people.count()));
+    for (out, people.keys(), people.values()) |*person, email, name| person.* = .{ .name = name, .email = email };
+    std.mem.sort(Person, out, {}, Person.before);
+    return out;
 }
 
 fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
@@ -940,6 +989,7 @@ fn boardColumns(
     const family = kinOf(a, read, index);
     const states: u32 = @intCast(read.workflowStates.len);
     const selected = app.issues_area.selected.get();
+    const filter: Filter = .of(app);
     const items = must(a.alloc(t.IssueColumnItem, columns.len));
     for (items, columns, 0..) |*item, column, c| {
         const done = c == states;
@@ -948,7 +998,7 @@ fn boardColumns(
             // In done work, or out of it, as its move puts it.
             var issue = read.issues[place];
             issue.state = if (done) .closed else .open;
-            if (!showsIssue(app, issue)) continue;
+            if (!filter.shows(issue)) continue;
             must(cards.append(a, .{
                 .id = issue.id,
                 .shortId = issue.shortId,
@@ -1058,6 +1108,14 @@ fn shownLabel(app: *const Window) ?u32 {
     return null;
 }
 
+/// The e-mail address of the person the list is filtered by, where one of the issues read is theirs.
+fn shownAuthor(app: *const Window) ?[]const u8 {
+    const email = app.issues_area.author.get() orelse return null;
+    const read = app.issues.get() orelse return null;
+    for (read.issues) |issue| if (eql(issue.author.email, email)) return email;
+    return null;
+}
+
 /// How many of the issues read are open: the count beside the row Issues.
 pub fn openIssues(app: *const Window) usize {
     const read = app.issues.get() orelse return 0;
@@ -1066,16 +1124,44 @@ pub fn openIssues(app: *const Window) usize {
     return count;
 }
 
-/// Whether the list shows `issue`, of the issues read: it is in the state the list shows and in
-/// the milestone shown, has the label the list is filtered by, and holds the search text.
+/// Whether the list shows `issue`, of the issues read, as `Filter.shows` says.
 pub fn showsIssue(app: *const Window, issue: t.Issue) bool {
-    const area = &app.issues_area;
-    if (issue.state != area.state) return false;
-    if (shownMilestone(app)) |milestone| if (!core.optionalEql(issue.milestone, milestone.id)) return false;
-    if (shownLabel(app)) |label| if (std.mem.findScalar(u32, issue.labels, label) == null) return false;
-    if (area.search.get()) |text| if (!matches(issue, text)) return false;
-    return true;
+    return Filter.of(app).shows(issue);
 }
+
+/// What of the issues read the list shows: the area's filter, of what the issues read hold.
+const Filter = struct {
+    state: t.IssueState,
+    /// The id of the milestone shown.
+    milestone: ?[]const u8,
+    label: ?u32,
+    /// The e-mail address of the person the list is filtered by.
+    author: ?[]const u8,
+    search: ?[]const u8,
+
+    fn of(app: *const Window) Filter {
+        const area = &app.issues_area;
+        return .{
+            .state = area.state,
+            .milestone = if (shownMilestone(app)) |milestone| milestone.id else null,
+            .label = shownLabel(app),
+            .author = shownAuthor(app),
+            .search = area.search.get(),
+        };
+    }
+
+    /// Whether it shows `issue`: it is in the state the list shows and in the milestone shown, has
+    /// the label the list is filtered by, was written by the person it is filtered by, and holds
+    /// the search text.
+    fn shows(filter: Filter, issue: t.Issue) bool {
+        if (issue.state != filter.state) return false;
+        if (filter.milestone) |id| if (!core.optionalEql(issue.milestone, id)) return false;
+        if (filter.label) |label| if (std.mem.findScalar(u32, issue.labels, label) == null) return false;
+        if (filter.author) |email| if (!eql(issue.author.email, email)) return false;
+        if (filter.search) |text| if (!matches(issue, text)) return false;
+        return true;
+    }
+};
 
 /// Whether `issue` holds the search text `text`: its title holds it, whatever the case of its
 /// letters, or its id starts with it, with a `#` before it or not.
@@ -1151,6 +1237,15 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .selected = if (label) |shown| shown == place else false,
     };
     out.labels = labels;
+    const author = shownAuthor(app);
+    const people = authorsOf(a, read);
+    const authors = must(a.alloc(t.IssueAuthorItem, people.len));
+    for (authors, people) |*item, person| item.* = .{
+        .name = person.name,
+        .email = person.email,
+        .selected = core.optionalEql(author, person.email),
+    };
+    out.authors = authors;
     const index = indexOf(a, read);
     const sub_issues: SubIssues = .of(a, read, &index);
     const rows = issueRows(a, app, read, &index, sub_issues);
@@ -1158,7 +1253,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     if (area.layout == .board) out.columns = boardColumns(a, app, read, &index, sub_issues, running);
     out.rowsLabel = texts.issueCount(a, area.state, rows.len);
     if (rows.len == 0 and read.issues.len != 0) {
-        out.empty = texts.noneShown(area.state, area.search.get() != null or label != null);
+        out.empty = texts.noneShown(area.state, area.search.get() != null or label != null or author != null);
     }
     if (read.notPushed != 0 and app.st().remote) out.notPushed = texts.notPushed(a, read.notPushed);
     if (read.unmerged != 0) out.unmerged = texts.unmerged(a, read.unmerged);
@@ -1207,7 +1302,8 @@ fn issueRows(
 ) []const t.IssueRow {
     const count = read.issues.len;
     const shown = must(a.alloc(bool, count));
-    for (shown, read.issues) |*s, issue| s.* = showsIssue(app, issue);
+    const filter: Filter = .of(app);
+    for (shown, read.issues) |*s, issue| s.* = filter.shows(issue);
     // Of each issue, the sub-issues the list shows, which follow its row.
     const under = must(a.alloc(std.ArrayList(u32), count));
     @memset(under, .empty);

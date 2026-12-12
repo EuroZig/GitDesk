@@ -237,7 +237,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   The issues and milestones a repository keeps are read as a window opens it, after its changes,
   and again by every refresh: the row Issues counts the open ones from the start, the open
   milestones are listed under the areas with how many of their issues are done, and one shows
-  its issues alone; the list of the area Issues has a search, Open or Closed and a label, nests a
+  its issues alone; the list of the area Issues has a search, Open or Closed, a label and an
+  author, picked among the people who wrote the issues, each e-mail address once, nests a
   sub-issue under its parent with how many of a parent's sub-issues are done, marks an issue
   an open one blocks, and says under it how many issues are not pushed to the remote; the
   toolbar's List | Board and View lay the issues out instead as a board, a column per workflow

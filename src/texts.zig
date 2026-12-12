@@ -105,9 +105,10 @@ pub const loading_blame = "Loading the blame\u{2026}";
 // The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of
 // its row, the title of the sidebar's group of milestones (`Sidebar.milestones`), the placeholder
 // of the list's search field (`issues.search`), the menu of its labels and its item of every label
-// (`issues.label`), Open and Closed (`IssueState.text`) and their help (`IssueState.help`), the
-// mark of a row an open issue blocks (`IssueRow.blocked`), the titles of the detail's fields, and
-// what the detail says while no issue is selected (`IssuesModel.placeholder`).
+// (`issues.label`), the menu of their authors and its item of everyone (`issues.author`), Open and
+// Closed (`IssueState.text`) and their help (`IssueState.help`), the mark of a row an open issue
+// blocks (`IssueRow.blocked`), the titles of the detail's fields, and what the detail says while
+// no issue is selected (`IssuesModel.placeholder`).
 pub const issues = "Issues";
 pub const issues_help = "Show the issues the repository keeps";
 pub const milestones = "Milestones";
@@ -116,6 +117,8 @@ pub const search_issues = "Search";
 pub const search_issues_item = "Search Issues";
 pub const label = "Label";
 pub const all_labels = "All Labels";
+pub const author = "Author";
+pub const all_authors = "All Authors";
 pub const issue_open = "Open";
 pub const issue_closed = "Closed";
 pub const issue_open_help = "Show the open issues";

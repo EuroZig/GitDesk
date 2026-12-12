@@ -826,7 +826,8 @@ pub const ReflogRow = struct {
 
 /// The area Issues: the list of the issues the filter shows, and the issue selected
 /// (docs/adr/0286-issues-are-an-area-of-the-window.md). The list's controls send `issues.search`,
-/// `issues.state` and `issues.label`, a row and an issue the detail names `issue.select`.
+/// `issues.state`, `issues.label` and `issues.author`, a row and an issue the detail names
+/// `issue.select`.
 pub const IssuesModel = struct {
     notice: ?Notice = null,
     chrome: Chrome,
@@ -846,12 +847,16 @@ pub const IssuesModel = struct {
     /// a row names its labels by their places here. Its first item, `texts.all_labels`, sends
     /// `issues.label` with none, and is checked while no label is.
     labels: []const LabelItem = &.{},
+    /// The items of the menu Author (`texts.author`), the people who wrote the issues, each
+    /// e-mail address once, by their names and then their addresses. Its first item,
+    /// `texts.all_authors`, sends `issues.author` with none, and is checked while no author is.
+    authors: []const IssueAuthorItem = &.{},
     /// The issues the filter shows, a sub-issue under its parent where the filter shows that, and
     /// at the top where it doesn't; null until the issues of the working tree open were read.
     rows: ?[]const IssueRow = null,
     /// The board, while it is the layout and the issues of the working tree open were read: a
     /// column per workflow state, in their order, then done work; empty otherwise. The search, the
-    /// state and the label filter it as they filter the list. A card dropped sends `issue.move`.
+    /// state, the label and the author filter it as they filter the list. A card dropped sends `issue.move`.
     columns: []const IssueColumnItem = &.{},
     /// How many issues the list shows, in words: "3 open issues"; "Loading…" while the first read
     /// runs, and empty where it failed, which the notice says.
@@ -885,6 +890,15 @@ pub const IssuesModel = struct {
 pub const LabelItem = struct {
     name: []const u8,
     /// The list shows the issues with this label alone: the item is checked.
+    selected: bool,
+};
+
+/// A person who wrote issues, as the menu Author lists them: by their e-mail address, which tells
+/// one from another, and the name the newest of their issues gives.
+pub const IssueAuthorItem = struct {
+    name: []const u8,
+    email: []const u8,
+    /// The list shows the issues this person wrote alone: the item is checked.
     selected: bool,
 };
 

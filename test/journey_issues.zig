@@ -388,6 +388,98 @@ test "Closed, a label and the search filter the list, and a sub-issue whose pare
     try expectEqualStrings("No closed issues", (try issues(j)).empty.?);
 }
 
+/// The e-mail addresses of the menu Author's items, and the one checked.
+fn expectAuthors(j: *Journey, emails: []const []const u8, picked: ?usize) !void {
+    const authors = (try issues(j)).authors;
+    const got = try j.arena.allocator().alloc([]const u8, authors.len);
+    for (got, authors) |*email, author| email.* = author.email;
+    try expectEqualDeep(emails, got);
+    for (authors, 0..) |author, place| try expectEqual(picked == place, author.selected);
+}
+
+test "an author shows the issues they wrote alone, with the state, a label and the search, and none shows all" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    // The people who wrote the issues, each e-mail address once, by their names.
+    try expectAuthors(j, &.{ ada.email, grace.email }, null);
+    try expectEqualStrings("Ada Lovelace", (try issues(j)).authors[0].name);
+    try expectEqualStrings("Grace Hopper", (try issues(j)).authors[1].name);
+
+    // Grace's open issue, whose parent, Ada's, the list doesn't show, stands at the top.
+    j.send(.@"issues.author", .{ .issueAuthor = 1 });
+    try expectAuthors(j, &.{ ada.email, grace.email }, 1);
+    try expectRows(j, &.{sub_id});
+    try expectEqual(0, (try issues(j)).rows.?[0].depth);
+    try expectEqualStrings("1 open issue", (try issues(j)).rowsLabel);
+    j.send(.@"issues.state", .{ .state = .closed });
+    try expectRows(j, &.{closed_id});
+
+    // With a label: `bug` is on Grace's, `ui` on Ada's alone.
+    j.send(.@"issues.state", .{ .state = .open });
+    j.send(.@"issues.label", .{ .label = 0 });
+    try expectRows(j, &.{sub_id});
+    j.send(.@"issues.label", .{ .label = 1 });
+    try expectRows(j, &.{});
+    try expectEqualStrings("No issue matches the filter", (try issues(j)).empty.?);
+    j.send(.@"issues.label", .{ .label = null });
+
+    // With the search: the library's issue is Ada's.
+    j.send(.@"issues.search", .{ .search = "rows" });
+    try expectRows(j, &.{sub_id});
+    j.send(.@"issues.search", .{ .search = "library" });
+    try expectRows(j, &.{});
+    j.send(.@"issues.search", .{ .search = "" });
+
+    // Ada's: the parent, and the blocker.
+    j.send(.@"issues.author", .{ .issueAuthor = 0 });
+    try expectAuthors(j, &.{ ada.email, grace.email }, 0);
+    try expectRows(j, &.{ parent_id, blocker_id });
+    try expectEqualStrings("2 open issues", (try issues(j)).rowsLabel);
+
+    // None shows everyone's.
+    j.send(.@"issues.author", .{ .issueAuthor = null });
+    try expectAuthors(j, &.{ ada.email, grace.email }, null);
+    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+
+    // An author no issue has filters nothing, and says nothing.
+    j.send(.@"issues.author", .{ .issueAuthor = 9 });
+    try expectEqual(0, j.unresolved());
+    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+}
+
+test "a read that moves an author's place keeps them, named by their newest issue, and one with none filters nothing" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.send(.@"issues.author", .{ .issueAuthor = 1 });
+    try expectRows(j, &.{sub_id});
+
+    // A refresh reads a new issue of Alan's, and one of Grace's, who calls herself otherwise now.
+    const alan: t.Author = .{ .name = "alan Turing", .email = "alan@example.com", .time = 1794850000 };
+    var renamed = grace;
+    renamed.name = "Grace B. Hopper";
+    const new_ids = [_][]const u8{ "a7000000-0000-4000-8000-000000000007", "a8000000-0000-4000-8000-000000000008" };
+    const more = try j.arena.allocator().alloc(t.Issue, example.issues.len + 2);
+    more[0] = .{ .id = new_ids[0], .shortId = "a700000", .title = "By Grace", .state = .open, .author = renamed };
+    more[1] = .{ .id = new_ids[1], .shortId = "a800000", .title = "By Alan", .state = .open, .author = alan };
+    @memcpy(more[2..], example.issues);
+    var read = example;
+    read.issues = more;
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = read });
+    // By their names whatever the case of their letters.
+    try expectAuthors(j, &.{ ada.email, alan.email, grace.email }, 2);
+    try expectEqualStrings("Grace B. Hopper", (try issues(j)).authors[2].name);
+    try expectRows(j, &.{ new_ids[0], sub_id });
+
+    // Grace's issues gone, the list shows everyone's.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{ .issues = more[1..2] } });
+    try expectAuthors(j, &.{alan.email}, null);
+    try expectRows(j, &.{new_ids[1]});
+}
+
 test "the detail shows the issue selected, and an issue it names selects it" {
     const j = try shownWith(example);
     defer j.destroy();

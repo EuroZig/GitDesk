@@ -415,7 +415,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The tree of the area Files, and a file of it the tree read holds.
         .@"Op.ShowFiles" => Window.filesShown(a, app, call),
         .@"Op.ShowFile" => return Window.treeFileRequest(a, app, call),
-        .@"Op.FilterIssues" => return app.issuesFilterable(call),
+        .@"Op.FilterIssues" => return Window.issuesFilterable(a, app, call),
         .@"Op.CreateIssue" => Window.newIssue(a, app),
         .@"Op.EditIssueText" => return app.issueTextEditable(call),
         .@"Op.EditIssue" => return Window.issueEdit(a, app, call),

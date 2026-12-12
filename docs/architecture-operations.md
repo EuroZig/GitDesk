@@ -322,8 +322,8 @@ none crosses as JSON text.
   of some 20,000 files it takes some 20 ms and keeps some 1.5 MB. A milestone the issues read
   hold none of fails `Op.ShowIssues` in `prepare` with `Input.Invalid`, whose route is quiet.
   `Op.SelectIssue` and `Op.FilterIssues` read nothing: they select an issue, or set the search,
-  Open or Closed, or the label of the list (`Window.issues_area`), and refuse an issue or a label
-  the issues read have none of in the same way. `Op.ShowIssues` and `Op.SelectIssue` go on to
+  Open or Closed, the label or the author of the list (`Window.issues_area`), and refuse an issue,
+  a label or an author the issues read have none of in the same way. `Op.ShowIssues` and `Op.SelectIssue` go on to
   `Op.ReadIssueCommits`, which lists the commits of HEAD's history related to the issue selected
   (`Git.IssueCommits`), what may name it, as git finds it; the detail keeps those whose message
   names it as a link of the history does (`src/app/links.zig`), and the one its `Fixed-By` names.

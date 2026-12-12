@@ -561,6 +561,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
             .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
+            .{ .name = .@"issues.author", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueAuthorChoice },
             // The toolbar's List | Board, and View's Show as List and Show as Board.
             .{ .name = .@"issues.layout", .do = .to(.@"Op.FilterIssues"), .payload = t.IssuesLayoutChoice },
             // The toolbar's New Issue, and the button of "No issues yet".

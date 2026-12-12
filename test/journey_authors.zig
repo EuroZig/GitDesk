@@ -224,6 +224,64 @@ test "an author of the issues alone has a page with no commits, and nothing is r
     try expectEqualStrings("1 issue worked on", (try j.modelOf(.AuthorsView)).page.?.issues.?);
 }
 
+test "commits by week that git can't read leave the page without its chart, and a read again shows it" {
+    const j = try shown();
+    defer j.destroy();
+    j.send(.@"author.select", .{ .authorId = 0 });
+    try j.fail(.@"Op.SelectAuthor", .{ .name = .@"Git.Failed", .cause = "fatal: bad revision" });
+    try expectEqual(0, j.unresolved());
+    try expectEqualStrings("Ada Lovelace", (try j.modelOf(.AuthorsView)).page.?.name);
+    // Selected again, they are read again.
+    j.send(.@"author.select", .{ .authorId = 0 });
+    try j.answer(.@"Op.SelectAuthor", .{ .@"Git.AuthorWeeks" = ada_weeks });
+    try expectEqualStrings("3 issues worked on", (try j.modelOf(.AuthorsView)).page.?.issues.?);
+}
+
+test "a refresh after HEAD moved outside reads the stash, the authors and their weeks again, each once" {
+    const j = try shown();
+    defer j.destroy();
+    j.send(.@"author.select", .{ .authorId = 1 });
+    const hers: t.AuthorWeeks = .{ .weeks = &.{.{ .monday = 19674, .commits = 2 }} };
+    try j.answer(.@"Op.SelectAuthor", .{ .@"Git.AuthorWeeks" = hers });
+    // Two stashes, the older selected in Stashed Changes.
+    const older: t.StashEntry = .{
+        .sha = "d1d1d1d1",
+        .place = "refs/stash@{1}",
+        .message = "Draft the list",
+        .branch = "main",
+        .date = journey.stashOf("main", true).date - 60,
+    };
+    const stashes: []const t.StashEntry = &.{ journey.stashOf("main", true), older };
+    j.notify(.{ .status = j.status(.{ .stashes = stashes }) });
+    try j.showStash(journey.app_js_modified);
+    j.send(.@"stash.entry.select", .{ .sha = "d1d1d1d1" });
+    try j.answer(.@"Op.SelectStash", .{ .@"Git.StashEntryFiles" = .{ .sha = "d1d1d1d1", .files = &.{} } });
+    try expectEqual(0, j.unresolved());
+
+    // A commit made and the older stash dropped in a terminal: the refresh reads the files of the
+    // stash selected anew, the authors and Grace's weeks again after its status, then the issues.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{
+        .stashes = stashes[0..1],
+        .commits = &.{
+            .{ .sha = "c3", .summary = "Add the list", .pushed = false, .tags = &.{} },
+            .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+        },
+    }) });
+    try expectEqualStrings("5a5a5a5a", (try j.step(.@"Op.RefreshStatus", .@"Git.StashEntryFiles")).sha);
+    // A second report of each read comes late, and changes nothing.
+    try j.answerTwice(.@"Op.RefreshStatus", .{ .@"Git.StashEntryFiles" = .{
+        .sha = "5a5a5a5a",
+        .files = journey.app_js_modified,
+    } });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Authors" = read });
+    try expectEqualStrings("grace@example.com", (try j.step(.@"Op.RefreshStatus", .@"Git.AuthorWeeks")).email);
+    try j.answerTwice(.@"Op.RefreshStatus", .{ .@"Git.AuthorWeeks" = hers });
+    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .stashes = stashes[0..1] }));
+    try expectEqual(0, j.unresolved());
+    try expectEqualStrings("5a5a5a5a", j.app.selectedStash().?.sha);
+}
+
 test "a commit by a new author lists them, the author selected staying, and a refresh reads nothing" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

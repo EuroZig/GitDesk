@@ -1895,6 +1895,31 @@ test "an older commit's message edited over changes asks to stash them first; HE
     try j.expectStack(&.{.HistoryView});
 }
 
+test "an older commit's message edited over changes and a stash asks to stash and to overwrite it" {
+    const j = try Journey.start(no_force_push_prompt);
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "The start" } });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    // The branch has a stash, which the new one would overwrite (ADR 0247).
+    try j.expectStack(&.{
+        .HistoryView,
+        .EditCommitMessageDialog,
+        .StashBeforeRebaseDialog,
+        .ConfirmOverwriteStashDialog,
+    });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("a1", (try j.request(.@"Op.StashAndEditMessage")).request.@"Op.StashAndEditMessage".sha);
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    try j.finishWith(.@"Op.StashAndEditMessage", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reword", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+}
+
 test "an older commit's message edited over changes whose restore conflicts shows the changes and their banner" {
     const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
@@ -2881,6 +2906,27 @@ test "a cherry-pick refused over changes on a branch with a stash asks to overwr
     try expectEqual(null, (try j.shown()).@"error");
 }
 
+test "a cherry-pick refused over changes that stops at a conflict once stashed shows the conflicts" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{ .branch = "feature-x" }) });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndCherryPick", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    // The pick stops at its conflict: the changes stay stashed, and the conflicts show.
+    const stopped = j.status(.{
+        .branch = "feature-x",
+        .changes = no_changes,
+        .stashes = journey.feature_x_stash,
+        .operation = .cherryPick,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndCherryPick", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+}
+
 /// Three commits, the newest of which no remote holds and `v1` points at.
 fn threeCommits(j: *Journey) t.Status {
     return j.status(.{ .ahead = 1, .totalCommits = 3, .commits = &.{
@@ -3511,6 +3557,21 @@ test "the branch shown is checked out by the menu bar over the menu of a changed
     try expect(try j.can(.@"branch.checkoutSelected"));
     j.send(.@"branch.checkoutSelected", {});
     try expect((try j.top()).view != .ChangedFileContextMenu);
+}
+
+test "the branch shown is checked out by the menu bar over the menu of a file of its commit" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    try showFeature(j);
+    j.send(.@"commit.select", .{ .shas = &.{"f2"} });
+    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{ .changes = no_changes }));
+    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
+    try j.expectStack(&.{ .HistoryView, .CommittedFileContextMenu });
+    try expect(try j.can(.@"branch.checkoutSelected"));
+    j.send(.@"branch.checkoutSelected", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch".branch);
 }
 
 test "a branch shown is checked out by the menu bar, follows a switch away, a rename and a deletion" {

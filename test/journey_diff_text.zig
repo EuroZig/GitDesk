@@ -222,6 +222,11 @@ test "a commit's diff in the history is copied, shown whole and hidden again; th
     const status = j.status(.{ .stashes = journey.main_stash });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf(j, lines, false) }, status);
     try j.expectStack(&.{.StashView});
+    j.send(.@"diff.text.select", .{ .start = place(2, 0), .end = place(2, 1) });
+    try expectEqualStrings("a", try copied(j));
+    // Edit › Select All, from the view.
+    j.send(.@"diff.text.selectAll", .{});
+    try expectEqualStrings("@@ -1,3 +1,3 @@\na\nlet b = 1;\nlet b = 3;\nd", try copied(j));
     j.send(.@"diff.text.contextMenu", .{});
     try expect(!try j.can(.@"diff.expandWholeFile") and !try j.can(.@"diff.collapseExpanded"));
     j.send(.@"diff.text.selectAll", .{});

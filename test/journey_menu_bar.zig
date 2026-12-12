@@ -80,7 +80,7 @@ const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{.{
 }} };
 
 /// Each read that waits is answered as the repository `over` holds it: a diff of `app.js`, the
-/// tree, the reflog, the files of the stash, the status.
+/// tree, the reflog, the files of the stash, the authors, the status.
 fn settle(j: *Journey, over: Over) !void {
     while (true) {
         const calls = j.rt.calls(j.arena.allocator());
@@ -94,6 +94,7 @@ fn settle(j: *Journey, over: Over) !void {
             .@"Git.Files" => .{ .@"Git.Files" = tree },
             .@"Git.Reflog" => .{ .@"Git.Reflog" = reflog },
             .@"Git.Issues" => .{ .@"Git.Issues" = .{} },
+            .@"Git.Authors" => .{ .@"Git.Authors" = .{} },
             .@"Git.StashEntryFiles" => .{ .@"Git.StashEntryFiles" = .{
                 .sha = j.status(over).stashes[0].sha,
                 .files = journey.app_js_modified,
@@ -118,7 +119,7 @@ const toured = [_]M.View{
     .BranchContextMenu,    .RemoteBranchContextMenu, .RemoteContextMenu,      .WorktreeContextMenu,
     .SubmoduleContextMenu, .HistoryView,             .CommitContextMenu,      .CommittedFileContextMenu,
     .StashView,            .StashFileContextMenu,    .ReflogView,             .FilesView,
-    .TreeFileContextMenu,  .IssuesView,
+    .TreeFileContextMenu,  .IssuesView,              .AuthorsView,
 };
 
 /// Opens `view` from the changes, the repository as `over` holds it.
@@ -173,6 +174,7 @@ fn open(j: *Journey, view: M.View, over: Over) !void {
             if (view == .TreeFileContextMenu) j.send(.@"files.file.contextMenu", .{ .path = "app.js" });
         },
         .IssuesView => j.send(.@"area.select", .{ .area = .issues }),
+        .AuthorsView => j.send(.@"area.select", .{ .area = .authors }),
         else => unreachable,
     }
     try settle(j, over);

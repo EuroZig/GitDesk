@@ -2185,6 +2185,78 @@ test "Stashed Changes is there with stashes made outside alone, and none is the 
     try expect(try j.can(.@"stash.restore"));
 }
 
+/// Each of `reasons` withholds an item of the view on top.
+fn expectWithheld(j: *Journey, reasons: []const journey.M.Reason) !void {
+    const shown = try j.shown();
+    for (reasons) |reason| {
+        for (shown.withheld) |entry| {
+            if (std.meta.eql(entry.reason, reason)) break;
+        } else {
+            std.debug.print("no item is withheld for {any}\n", .{reason});
+            return error.TestExpectedWithheld;
+        }
+    }
+}
+
+test "off a branch with a commit, the menu of a file of a stash says why the branch's items wait" {
+    // A stash made on a detached HEAD, which every state below lists
+    // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+    const stashes: []const t.StashEntry = &.{.{
+        .sha = "e5e5e5e5",
+        .place = "refs/stash@{0}",
+        .message = "b2 Add app.js",
+        .branch = null,
+        .date = started_s - std.time.s_per_hour,
+    }};
+    const Case = struct { over: journey.Over, reasons: []const journey.M.Reason };
+    const cases = [_]Case{
+        // HEAD detached, over changes, which can't be stashed there.
+        .{ .over = .{ .tip = .detached, .branch = "", .stashes = stashes }, .reasons = &.{
+            .{ .canUseRemote = .detached },        .{ .canPull = .detached },
+            .{ .canPush = .detached },             .{ .canRenameBranch = .detached },
+            .{ .canDeleteBranch = .detached },     .{ .onBranchWithCommit = .detached },
+            .{ .canRebaseBranch = .detached },     .{ .changesOnBranch = .notOnBranch },
+            .{ .checkedStashable = .notOnBranch },
+        } },
+        // A rebase that waits at its conflict, HEAD detached as git's rebase leaves it.
+        .{ .over = .{
+            .tip = .detached,
+            .branch = "",
+            .operation = .rebase,
+            .conflicts = journey.app_js_conflicted,
+            .stashes = stashes,
+        }, .reasons = &.{
+            .{ .canUseRemote = .rebasing },    .{ .canPull = .rebasing },
+            .{ .canPush = .rebasing },         .{ .canRenameBranch = .rebasing },
+            .{ .canDeleteBranch = .rebasing }, .{ .onBranchWithCommit = .rebasing },
+            .{ .canRebaseBranch = .rebasing },
+        } },
+        // HEAD on a branch without a commit, as `git checkout --orphan` leaves it.
+        .{ .over = .{
+            .tip = .unborn,
+            .branch = "orphan",
+            .commits = &.{},
+            .totalCommits = 0,
+            .stashes = stashes,
+        }, .reasons = &.{
+            .{ .canPull = .unborn },         .{ .canPush = .unborn },
+            .{ .canCreateBranch = .unborn }, .{ .canRenameBranch = .unborn },
+            .{ .canDeleteBranch = .unborn }, .{ .onBranchWithCommit = .unborn },
+            .{ .canRebaseBranch = .unborn },
+        } },
+    };
+    for (cases) |case| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.notify(.{ .status = j.status(case.over) });
+        try j.showStash(journey.app_js_modified);
+        j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
+        try j.expectStack(&.{ .StashView, .StashFileContextMenu });
+        // The items of the current branch say why, as the menu bar's do.
+        try expectWithheld(j, case.reasons);
+    }
+}
+
 test "the stash view closes when the stash is gone" {
     const j = try Journey.start(.{});
     defer j.destroy();

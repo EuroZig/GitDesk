@@ -188,6 +188,30 @@ test "a core.sshCommand GitDesk didn't write is shown as it is, and kept unless 
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
 }
 
+test "a key written twice is taken once, and one git can't write says so" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.app.shared.home.set(j.app.gpa, home);
+    const read: t.RepositorySettings = .{ .remoteUrl = url, .connection = .{ .host = "github.com" }, .sshKeys = &keys };
+    try open(j, read);
+    j.edit(.{ .RepositorySettingsDialog = .{ .sshKey = .{ .key = work_key.file } } });
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetSshKey");
+    // A second report of the key written comes late, and changes nothing.
+    try j.answerTwice(.@"Op.SaveRepositorySettings", .{ .@"Git.SetSshKey" = {} });
+    try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+
+    // The repository's config locked by another git: the write fails, and says so.
+    try open(j, read);
+    j.edit(.{ .RepositorySettingsDialog = .{ .sshKey = .{ .key = own_key.file } } });
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetSshKey");
+    const failed: journey.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "could not lock config file" };
+    try j.failWith(.@"Op.SaveRepositorySettings", failed, j.status(.{}));
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
+}
+
 test "a remote over HTTPS, or none, shows no key" {
     const j = try Journey.start(.{});
     defer j.destroy();

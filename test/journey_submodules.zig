@@ -98,17 +98,32 @@ test "an update of a submodule asks with the dialog of each of git's questions, 
         .fingerprint = "SHA256:abc",
     } };
     const code: t.GitPrompt = .{ .other = .{ .text = "Verification code: " } };
-    inline for (.{ host, code }) |prompt| {
+    const credentials: t.GitPrompt = .{ .credentials = .{ .host = "example.com" } };
+    const passphrase: t.GitPrompt = .{ .passphrase = .{ .key = "/Users/ada/.ssh/id_ed25519" } };
+    inline for (.{ host, code, credentials, passphrase }) |prompt| {
         inline for (.{ true, false }) |answered| {
             const j = try withSubmodules();
             defer j.destroy();
             j.send(.@"submodule.contextMenu", rowOf("vendor/ui"));
             j.send(.@"submodule.update", {});
             try j.answer(.@"Op.UpdateSubmodule", .{ .@"Git.SubmoduleUpdate" = .{ .prompt = prompt } });
-            const dialog: journey.M.View = if (prompt == .host) .TrustHostDialog else .GitQuestionDialog;
+            const dialog: journey.M.View = switch (prompt) {
+                .host => .TrustHostDialog,
+                .credentials => .SignInDialog,
+                .passphrase => .PassphraseDialog,
+                else => .GitQuestionDialog,
+            };
             try j.expectStack(&.{ .ChangesView, dialog });
             if (answered) {
-                if (prompt == .other) j.edit(.{ .GitQuestionDialog = .{ .answer = .{ .text = "123456" } } });
+                switch (prompt) {
+                    .other => j.edit(.{ .GitQuestionDialog = .{ .answer = .{ .text = "123456" } } }),
+                    .credentials => j.edit(.{ .SignInDialog = .{
+                        .username = "ada",
+                        .password = .{ .text = "secret" },
+                    } }),
+                    .passphrase => j.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "pass phrase" } } }),
+                    else => {},
+                }
                 j.send(.@"dialog.submit", {});
                 _ = try j.step(.@"Op.UpdateSubmodule", .@"Git.Answer");
                 try j.answer(.@"Op.UpdateSubmodule", .{ .@"Git.Answer" = .{} });

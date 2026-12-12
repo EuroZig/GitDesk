@@ -254,6 +254,28 @@ test "a fetch of a remote from its menu asks for a passphrase, which unlocks the
     try expectEqual(null, (try j.shown()).@"error");
 }
 
+test "a fetch of a remote from its menu asks to trust a new host, trusted or cancelled" {
+    inline for (.{ true, false }) |trusted| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+        j.send(.@"remote.fetchRemote", {});
+        try asks(j, .@"Op.FetchRemote", .@"Git.Fetch", new_host);
+        try j.expectStack(&.{ .ChangesView, .TrustHostDialog });
+        if (trusted) {
+            j.send(.@"dialog.submit", {});
+            try expectEqual(.trust, (try j.step(.@"Op.FetchRemote", .@"Git.Answer")));
+            try j.answer(.@"Op.FetchRemote", .{ .@"Git.Answer" = .{} });
+        } else {
+            j.send(.@"dialog.cancel", {});
+            _ = try j.step(.@"Op.FetchRemote", .@"Git.GiveUp");
+        }
+        try j.finishWith(.@"Op.FetchRemote", j.status(.{}));
+        try j.expectStack(&.{.ChangesView});
+        try expectEqual(null, (try j.shown()).@"error");
+    }
+}
+
 test "a passphrase that is wrong is asked for again, its field empty, and the key is named from ~" {
     const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
     defer j.destroy();

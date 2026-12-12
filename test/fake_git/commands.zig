@@ -165,6 +165,15 @@ fn pickLabel(a: Allocator, c: *const Commit) ![]const u8 {
     return a.print("{s} ({s})", .{ c.sha[0..@min(7, c.sha.len)], c.summary });
 }
 
+/// What git keeps beside a `git am` of `after` once its `MERGE_HEAD`, `CHERRY_PICK_HEAD` or
+/// `REVERT_HEAD` is gone, by a commit or a reset: the sequencer of a cherry-pick or a revert with
+/// commits left, which waits once the am is over.
+fn sequenceOnly(after: ?repo_file.AfterAm) ?repo_file.AfterAm {
+    const waits = after orelse return null;
+    if (waits.left.len == 0) return null;
+    return .{ .operation = waits.operation, .left = waits.left };
+}
+
 /// The operation that waits in `repo` is over: git keeps nothing of it. A merge, a cherry-pick or
 /// a revert that stopped beside a `git am` that is over waits then.
 pub fn endOperation(repo: *Repo) void {
@@ -177,6 +186,7 @@ pub fn endOperation(repo: *Repo) void {
         repo.merge_msg = waits.merge_msg;
         repo.merge_log = waits.merge_log;
         repo.squashing = waits.squashing;
+        if (waits.left.len != 0) repo.todo = .fromOwnedSlice(waits.left);
     };
     repo.operation = null;
     repo.applies_patches = false;
@@ -435,6 +445,9 @@ fn runTodo(
                     repo.operation = operation;
                 } else endOperation(repo);
             }
+            // Where a pick or a revert waits, git's sequencer keeps where it left HEAD, which an
+            // abort rewinds from alone (`abort-safety`).
+            if (operation != .rebase and repo.operation == operation) repo.abort_safety = tipOf(repo);
             return e;
         };
         try marked(world, repo, pick.marks);
@@ -462,7 +475,13 @@ fn pickAll(
     effect: M.Effect,
 ) Error!void {
     if (repo.operation != null) {
-        for (picks) |pick| try applyPick(world, a, repo, operation, pick);
+        for (picks, 0..) |pick, i| applyPick(world, a, repo, operation, pick) catch |e| {
+            // Stopped beside a `git am`, git's sequencer keeps the commits left.
+            if (repo.after_am) |*waits| if (waits.pick) |at| if (at.commit == pick.commit and i + 1 < picks.len) {
+                waits.left = try world.w().dupe(Pick, picks[i + 1 ..]);
+            };
+            return e;
+        };
         return;
     }
     endOperation(repo);
@@ -2593,9 +2612,10 @@ fn perform(
             // keeps the conflicts of the files resolved past the commit.
             repo.applied.clearRetainingCapacity();
             // What git keeps of a merge, a pick or a revert beside a `git am` goes with the
-            // commit, which merges the one, and is the pick's, as below.
+            // commit, which merges the one, and is the pick's, as below; the sequencer of one with
+            // commits left stays.
             const beside_am = repo.after_am;
-            repo.after_am = null;
+            repo.after_am = sequenceOnly(beside_am);
             const merging_from = if (merge_waits)
                 repo.merge_head
             else if (beside_am) |b| (if (b.operation == .merge) b.merge_head else null) else null;
@@ -2730,7 +2750,7 @@ fn perform(
             // kept beside a `git am` too, and the sequencer's state where no pick is left
             // (`remove_branch_state` of git's branch.c): the pick or revert is over, and the status
             // names no file resolved.
-            repo.after_am = null;
+            repo.after_am = sequenceOnly(repo.after_am);
             if (repo.operation == .cherryPick or repo.operation == .revert) {
                 repo.stopped_at = null;
                 if (repo.todo.items.len == 0) {
@@ -3095,7 +3115,16 @@ fn perform(
         },
         .@"Git.Revert" => {
             const repo = try world.subjectRepo(subject);
-            try world.atRestFor(repo);
+            // git reverts one commit beside whatever waits, once nothing is conflicted, and refuses
+            // it where the index does not hold what HEAD has, which the executor ends with as
+            // changes in the way (`refusedPicks`). One that would run beside a merge, a pick or a
+            // revert the fake refuses (`test/exec_test.zig`, "while another waits").
+            const beside_pick = repo.operation == .merge or repo.operation == .cherryPick or
+                repo.operation == .revert;
+            if (beside_pick and repo_file.indexIsHead(repo))
+                try world.atRestFor(repo)
+            else
+                try world.noneConflicted(repo);
             const reverted = world.commitOf(request.sha) orelse
                 return world.fail("fatal: bad revision '{s}'", .{request.sha});
             if (reverted.merge()) return world.fail(
@@ -3129,9 +3158,11 @@ fn perform(
                 return world.refuse("git holds no conflict of {s} to make again", .{request.path})
             else
                 return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
-            // An undo writes the index only where there is a conflict to make again: the lock of
-            // another git fails it there (`lasting` checks it first for a side taken).
-            if (request.choice == .undo) try world.indexFree(a, repo);
+            // An undo writes the index only where there is a conflict to make again, or where both
+            // sides have the file it writes again with its markers, as `git checkout -m` does: the
+            // lock of another git fails it there (`lasting` checks it first for a side taken).
+            const both_sides = sides.head != .deleted and sides.incoming != .deleted;
+            if (request.choice == .undo and (kept != null or both_sides)) try world.indexFree(a, repo);
             const removes = switch (request.choice) {
                 .head => sides.head == .deleted,
                 .incoming => sides.incoming == .deleted,
@@ -3343,8 +3374,9 @@ fn perform(
             repo.resolved.clearRetainingCapacity();
             repo.applied.clearRetainingCapacity();
             // The reset of the index removes what git keeps of a merge, a pick or a revert beside
-            // the `git am` (`clean_index` of git's builtin/am.c).
-            repo.after_am = null;
+            // the `git am` (`clean_index` of git's builtin/am.c), but the sequencer of one with
+            // commits left.
+            repo.after_am = sequenceOnly(repo.after_am);
             // A rebase by the apply backend leaves out the commit it stopped at, and goes on with
             // those left.
             const skipped = repo.stopped_at orelse return nextPatches(world, repo);
@@ -3367,9 +3399,17 @@ fn perform(
             if (repo.operation == .am) if (repo.abort_safety) |safe| if (!eql(safe, tipOf(repo) orelse "")) {
                 return endOperation(repo);
             };
+            // Where HEAD moved since a pick or a revert of several last stopped, by a commit, git
+            // forgets it and leaves HEAD where it is ("You seem to have moved HEAD", `rollback_is_safe`
+            // of git's sequencer.c).
+            const picks = repo.operation == .cherryPick or repo.operation == .revert;
+            if (picks) if (repo.abort_safety) |safe| if (!eql(safe, tipOf(repo) orelse "")) {
+                return endOperation(repo);
+            };
             try world.indexFree(a, repo);
-            // Else the reset of the index removes that too (`clean_index` of git's builtin/am.c).
-            if (repo.operation == .am) repo.after_am = null;
+            // Else the reset of the index removes that too (`clean_index` of git's builtin/am.c),
+            // but the sequencer of a pick or a revert with commits left, which waits then.
+            if (repo.operation == .am) repo.after_am = sequenceOnly(repo.after_am);
             return world.abandon(repo);
         },
         // The branch goes to the commit, and what differs between it and the last commit is in
@@ -4183,7 +4223,9 @@ fn refusedPicks(
         if (has(written.items, path) or has(repo.staged.items, path)) try in_the_way.append(a, path);
     }
     if (in_the_way.items.len == 0) return err;
-    if (repo.operation == .cherryPick or repo.operation == .revert) endOperation(repo);
+    // The executor's `--quit` forgets what git keeps of a merge, a pick or a revert that waits
+    // (`remove_branch_state` of git's branch.c), and leaves a rebase or a `git am` waiting.
+    if (repo.operation == .cherryPick or repo.operation == .revert or repo.operation == .merge) endOperation(repo);
     return .{ .inTheWay = in_the_way.items };
 }
 
@@ -4410,8 +4452,8 @@ pub fn resetIndex(repo: *Repo) void {
     repo.partly.clearRetainingCapacity();
     repo.stopped_at = null;
     // git's reset removes the `MERGE_HEAD`, `CHERRY_PICK_HEAD` and `REVERT_HEAD` it keeps beside a
-    // `git am`.
-    repo.after_am = null;
+    // `git am`, and keeps the sequencer of one with commits left.
+    repo.after_am = sequenceOnly(repo.after_am);
     const keeps = if (repo.operation) |operation| switch (operation) {
         .rebase, .am => true,
         .cherryPick, .revert => repo.todo.items.len != 0,

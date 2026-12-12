@@ -249,6 +249,9 @@ pub const AfterAm = struct {
     operation: t.Operation,
     /// The commit a cherry-pick or a revert stopped at.
     pick: ?Pick = null,
+    /// The commits a cherry-pick or a revert of several has left, which git's sequencer keeps past
+    /// its `CHERRY_PICK_HEAD` or `REVERT_HEAD`, and past the end of the `git am`.
+    left: []Pick = &.{},
     /// What a merge keeps: its other commit, none for a squash, and its message.
     merge_head: ?[]const u8 = null,
     merge_msg: []const u8 = "",

@@ -573,15 +573,15 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             },
         },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 2))) },
+        // A stash by its place among them, newest first, which names the same one on both sides.
+        .@"Git.StashPop",
+        .@"Git.StashDrop",
+        => .{ .sha = view.stash(s, s.a) },
         .@"Git.ResetHard",
         .@"Git.ResetSoft",
         .@"Git.Continue",
         .@"Git.Skip",
         .@"Git.Abort",
-        // A stash by its place among them, newest first, which names the same one on both sides.
-        .@"Git.StashPop",
-        .@"Git.StashDrop",
-        => .{ .sha = view.stash(s, s.a) },
         .@"Git.StashPush",
         .@"Git.RepositorySettings",
         .@"Git.Identity",
@@ -1828,6 +1828,39 @@ const cases = [_][]const Step{
     &.{
         .{ .effect = .@"Git.Continue", .a = 128, .b = 225, .c = 180, .cause = .lock },
         .{ .effect = .@"Git.ResolveFile", .a = 39, .b = 236, .c = 112 },
+    },
+    // An undo of a file still conflicted that the head side deleted, while another git holds the
+    // lock of the index: git writes nothing, and the lock fails nothing.
+    &.{
+        .{ .effect = .@"Git.Add", .a = 133, .b = 51, .c = 188, .fork = .reorder },
+        .{ .effect = .@"File.Write", .a = 163, .b = 70, .c = 185, .cause = .folder },
+        .{ .effect = .@"File.Write", .a = 24, .b = 191, .c = 111, .cause = .folder },
+        .{ .effect = .@"Git.Branch", .a = 170, .b = 44, .c = 48, .cause = .lock },
+        .{ .effect = .@"Git.ResolveFile", .a = 122, .b = 95, .c = 145 },
+    },
+    // A cherry-pick of two beside a `git am`, stopped at the first, then commits and the am's
+    // abort: git's sequencer keeps the second, and the pick waits.
+    &.{
+        .{ .effect = .@"Git.ResolveFile", .a = 232, .b = 156, .c = 29, .mail = .then_not_applied },
+        .{ .effect = .@"Git.Commit", .a = 119, .b = 252, .c = 7 },
+        .{ .effect = .@"Git.CherryPick", .a = 118, .b = 171, .c = 249 },
+        .{ .effect = .@"Git.RepositorySettings", .a = 60, .b = 131, .c = 217, .fork = .merge },
+        .{ .effect = .@"Git.Abort", .a = 174, .b = 72, .c = 94 },
+    },
+    // An abort of a cherry-pick of several that waits, after commits moved HEAD: git forgets it
+    // and leaves HEAD where it is.
+    &.{
+        .{ .effect = .@"Git.Commit", .a = 119, .b = 252, .c = 7 },
+        .{ .effect = .@"Git.CherryPick", .a = 118, .b = 171, .c = 249 },
+        .{ .effect = .@"Git.RepositorySettings", .a = 60, .b = 131, .c = 217, .fork = .merge },
+        .{ .effect = .@"Git.Abort", .a = 174, .b = 72, .c = 94 },
+    },
+    // A revert while a revert waits, its conflict resolved and added: git refuses it over the
+    // change added, and the executor's `--quit` forgets the revert that waited.
+    &.{
+        .{ .effect = .@"Git.Add", .a = 235, .b = 41, .c = 50, .fork = .revert },
+        .{ .effect = .@"Git.SetLocalConfig", .a = 219, .b = 184, .c = 71 },
+        .{ .effect = .@"File.Write", .a = 40, .b = 175, .c = 255, .fork = .revert },
     },
     // A `git am --3way` whose first patch conflicts, resolved and continued: the next is not
     // applied, and the file resolved is kept.

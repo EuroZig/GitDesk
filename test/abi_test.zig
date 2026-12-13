@@ -294,7 +294,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     // The sidebar lists the areas, the changes selected with the count of the changed files, and
     // `area.select` goes to one with the area its payload names.
-    try expectEqual(5, seen.areas.len);
+    try expectEqual(6, seen.areas.len);
     try expectEqual(@as(u32, h.GD_Area_changes), seen.areas[0].area);
     try expect(seen.areas[0].selected and !seen.areas[1].selected);
     try expectEqualStrings("2", seen.areas[0].badge.?);

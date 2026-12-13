@@ -5592,6 +5592,9 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
 
     const expected = [_][2][]const u8{
         // What GitDesk sets on purpose.
+        .{ "GIT_ASKPASS", "" },
+        .{ "SSH_ASKPASS", "false" },
+        .{ "SSH_ASKPASS_REQUIRE", "force" },
         .{ "GIT_TERMINAL_PROMPT", "0" },
         .{ "LC_ALL", "C" },
         .{ "LANGUAGE", "C" },

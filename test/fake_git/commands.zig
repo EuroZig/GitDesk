@@ -1114,7 +1114,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.MergeTree" => true,
         .@"Git.Reflog" => true,
         // The objects of a commit, which no status reads.
-        .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => true,
+        .@"Git.Files", .@"Git.FileContent", .@"Git.Blame", .@"Git.StashEntryFiles" => true,
         .@"Git.Authors", .@"Git.AuthorWeeks" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         // The keys are outside every repository.
@@ -1497,7 +1497,7 @@ pub fn leaveWork(
         // A read cancelled is one the user stopped, not one that failed.
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel", .@"Git.Locate" => {},
-        .@"Git.Reflog", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => {},
+        .@"Git.Reflog", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame", .@"Git.StashEntryFiles" => {},
         .@"Git.Authors", .@"Git.AuthorWeeks" => {},
         // The link is made, or not at all.
         .@"CommandLineTool.Install" => {},

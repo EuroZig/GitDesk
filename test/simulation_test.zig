@@ -387,6 +387,33 @@ test "the columns written to .gitissuez leave the window no status from before t
     }
 }
 
+// The files of a stash are read from its commit, and change nothing a status holds: a status read
+// that fails after them is no read after a command, which the core would say is unread (seed 2,
+// round 4512).
+test "a status that fails after the files of a stash were read is no read after a command" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "the files of a stash are read, and a status fails", .steps = &.{
+        .settle,
+        .{ .send = .{ .action = .@"changes.stashAll", .window = .Repository } },
+        .settle,
+        .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .stash } } } },
+        .{ .effect = .{ .effect = .@"Git.StashEntryFiles" } },
+        .settle,
+        .{ .send = .{ .action = .@"app.activated" } },
+        .{ .effect = .{ .effect = .@"Git.Status", .end = .{ .fail = .@"Issue.WorkflowStateInvalid" } } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in

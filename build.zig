@@ -176,6 +176,7 @@ pub fn build(b: *std.Build) void {
         "a file's history ended over a branch",
         "a window reopened where its model was",
         "the columns written to .gitissuez",
+        "a status that fails after the files of a stash",
     };
     brief_options.addOption([]const []const u8, "filters", brief_filters);
     const brief_tests = addSimulationTest(

@@ -132,7 +132,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   event, the views of a window and the model of the app's error
   ([ADR 0216](docs/adr/index.md#0216)).
   GitDesk's machine has the windows `Repository`, one per repository open and one of none, the
-  welcome and the blank slate, `Settings`, `About` and `KeyboardShortcuts`; the start opens the
+  welcome and the blank slate, `Settings`, `About`, `KeyboardShortcuts` and `Log`; the start opens the
   windows a quit saved,
   and the macOS shell draws a window for each window of the event
   ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
@@ -727,7 +727,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   web in the default browser from any window and with none, a page that doesn't open said in an
   alert of the app, and Show Keyboard Shortcuts, a window of its own that lists, menu by menu,
   the items of the menu bar that have a key with their keys, read from the menu bar as it is
-  made; the
+  made; the app core's log of what the person did and what happened, each call with its steps,
+  git's commands and how they ended, each error and notice, which the window Log
+  (`app.log.open`) lists and exports as text to a file the person picks, with no secret in it,
+  which the macOS shell draws not yet; the
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and

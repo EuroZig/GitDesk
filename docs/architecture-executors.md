@@ -53,7 +53,8 @@ Why: [ADR 0042](adr/index.md#0042).
       (`lfs.installInClone`)
     - commits written to a file the person picked (`exports.zig`): `Git.Archive`, the files of a
       commit or a ref as `git archive --format=zip` writes them, and `Git.FormatPatch`, commits
-      as `git format-patch --stdout -1` writes each, one after the other, the oldest first
+      as `git format-patch --stdout -1` writes each, one after the other, the oldest first; and
+      `Log.Write`, the app's log as text, which runs no git and acts on no repository
     - patch files the person picked (`patch_files.zig`): `Git.ChangesPatch`, the changes included,
       added to an index of their own (`GIT_INDEX_FILE`) that holds the last commit, as
       `git diff --cached --binary` writes them, the working tree's index left as it is; and

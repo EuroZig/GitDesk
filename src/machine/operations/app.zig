@@ -172,6 +172,16 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .effects = &.{.@"CommandLineTool.Install"},
     },
+    // The app's log, as it is when the person asks, written as text to a file the person picks in
+    // the save panel, whose name the app core proposes. A cancel of the panel writes nothing, and
+    // shows no error.
+    .{
+        .name = .@"Op.ExportLog",
+        .effects = &.{ .@"External.SaveAs", .@"Log.Write" },
+        .then = .stay,
+        .request = t.LogExport,
+        .keeps_of = kept.Of,
+    },
     // Copy a name, path, SHA, tag or diff text (what from params).
     .{
         .name = .@"Op.CopyToClipboard",

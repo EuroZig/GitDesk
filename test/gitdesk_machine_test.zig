@@ -158,7 +158,7 @@ test "start is the app-state load, in no window, and a window of a repository op
     try std.testing.expectEqual(g.Operation.@"Op.LoadAppState", @as(g.Operation, @fromBackingInt(start.operation)));
     const repository = g.machine.windows[@backingInt(g.WindowKind.Repository)].start;
     try std.testing.expectEqual(g.Operation.@"Op.OpenWindow", @as(g.Operation, @fromBackingInt(repository.operation)));
-    try std.testing.expectEqual(4, @typeInfo(g.WindowKind).@"enum".field_names.len);
+    try std.testing.expectEqual(5, @typeInfo(g.WindowKind).@"enum".field_names.len);
 }
 
 test "every target index is in range" {

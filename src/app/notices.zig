@@ -127,6 +127,7 @@ pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, 
     const text = texts.issuesNotSynced(app.gpa, err.cause);
     defer app.gpa.free(text);
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text, .issues = true });
+    app.shared.logged(.notice, text);
 }
 
 /// A commit of the call `call` of `op` went through, and the close of the issue `issue`, by its id,
@@ -140,6 +141,7 @@ pub fn issueNotClosed(app: *Window, op: M.Operation, call: u64, task: ?M.Task, i
     const text = texts.issueNotClosed(app.gpa, short_id, err.cause);
     defer app.gpa.free(text);
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
+    app.shared.logged(.notice, text);
 }
 
 /// A sync of the issues of the working tree shown went through: one that fails after it says so
@@ -153,6 +155,7 @@ fn setNotice(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpErr
     const text = texts.notice(app.gpa, op, err.cause);
     defer app.gpa.free(text);
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
+    app.shared.logged(.notice, text);
 }
 
 fn isCheckout(op: M.Operation) bool {

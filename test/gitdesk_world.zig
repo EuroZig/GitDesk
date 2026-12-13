@@ -177,6 +177,9 @@ pub const Core = struct {
         .AppSettingsDialog,
         .CommitTemplatesMenu,
         .CustomToolsDialog,
+        // 929b02d "The window Log builds every entry of the log with each event": a row of every
+        // entry the log keeps, up to 2000, with no range.
+        .LogDialog,
     };
 
     /// Per view but those `unbound` names: the rows its view models held in the events since the
@@ -224,7 +227,8 @@ pub const Core = struct {
     /// it shows, and its lists of commits count none. So do the rows of the diff a window's
     /// selection holds: its model carries a page of them, and the selection keeps the diff of
     /// the commits selected while a tab of the comparison that doesn't list them shows nothing of
-    /// them, to show it again as the history lists them (ADR 0144).
+    /// them, to show it again as the history lists them (ADR 0144). The entries of the app's log
+    /// count as rows too, which it keeps whatever is shown.
     fn windowsAndRows(core: *Core, _: *const uim.sim.Work) u64 {
         return core.rows + core.app.windows.count();
     }
@@ -416,6 +420,9 @@ pub const Core = struct {
         for (shown.windows) |*window| for (window.stack) |*open| {
             core.rows += rowsOf(open.view_model);
         };
+        // The app's log keeps its entries, up to its bound, whatever is shown, to list them as the
+        // window Log opens: each counts as a row (src/app/log.zig).
+        core.rows += core.app.shared.log.len();
         for (core.app.windows.values()) |model| {
             const h = &model.history;
             for ([_]*const gitdesk_app.CommitList{ &h.commits, &h.branch_commits, &h.ahead, &h.behind }) |list| {

@@ -42,6 +42,7 @@ pub fn statusNotRead(app: *Window, call: u64, cause: []const u8, said: ?[]const 
         .unread = true,
         .said = said,
     });
+    app.shared.logged(.notice, text);
 }
 
 /// A status from outside: the window takes it if it is of its working tree.

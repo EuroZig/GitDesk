@@ -309,6 +309,8 @@ pub const SavedFile = enum {
     zip,
     /// A patch: commits as `git format-patch` writes them, or changes as `git diff` writes them.
     patch,
+    /// Plain text: the app's log.
+    text,
 };
 
 /// The file a call writes, whose place the person picks in the platform's save panel: the name it
@@ -349,6 +351,19 @@ pub const ArchiveExport = struct {
 pub const PatchExport = struct {
     shas: []const []const u8,
     save: SaveAs,
+};
+
+/// `Op.ExportLog`: the app's log as text, as it was when the person asked for it, to a file the
+/// person picks, which `save` proposes.
+pub const LogExport = struct {
+    text: []const u8,
+    save: SaveAs,
+};
+
+/// `text` written to the file `path`, absolute, in place of what it held: the app's log exported.
+pub const LogFile = struct {
+    path: []const u8,
+    text: []const u8,
 };
 
 /// The file a call reads, which the person picks in the platform's open panel: the panel's title

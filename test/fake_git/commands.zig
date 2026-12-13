@@ -1134,6 +1134,8 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // The file a commit is written to is one the save panel picked outside the world's
         // repositories.
         .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => true,
+        // So is the file the log is written to.
+        .@"Log.Write" => true,
         // So are the changes, which a temporary index of its own takes; the file a patch is read
         // from is one the open panel picked there, which the world doesn't hold.
         .@"External.PickFile", .@"Git.ChangesPatch" => true,
@@ -1536,7 +1538,7 @@ pub fn leaveWork(
         // adds nothing.
         .@"Git.CompareTools", .@"Git.DiffTool", .@"Git.MergeTool" => {},
         // A file written halfway is outside the world.
-        .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => {},
+        .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch", .@"Log.Write" => {},
         .@"External.PickFile", .@"Git.ChangesPatch" => {},
         // git applies a patch to the working tree whole or not at all, and `git am` that stops is
         // given up.
@@ -3948,6 +3950,9 @@ fn perform(
             for (request.shas) |sha| if (world.commitOf(sha) == null)
                 return world.fail("fatal: bad revision '{s}'", .{sha});
         },
+
+        // The log goes to a file the save panel picked outside the world, which holds no file there.
+        .@"Log.Write" => {},
 
         // ---- a patch of the changes written to a file, and one read from a file applied ----
         // The changes it names that the working tree still has; none makes no patch.

@@ -23,6 +23,7 @@ const outside = @import("texts/outside.zig");
 const files = @import("texts/files.zig");
 const completion = @import("texts/completion.zig");
 const authors = @import("texts/authors.zig");
+pub const log = @import("texts/log.zig");
 
 pub const authorCount = authors.authorCount;
 pub const noAuthorMatches = authors.noAuthorMatches;
@@ -275,4 +276,5 @@ test {
     _ = outside;
     _ = files;
     _ = completion;
+    _ = log;
 }

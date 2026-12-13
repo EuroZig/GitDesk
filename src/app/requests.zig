@@ -206,6 +206,16 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
         .@"Op.ExportArchive" => return archiveExport(a, app, p),
         .@"Op.SavePatch" => return patchExport(a, app, p.sha orelse return invalid(op, "no commit is named")),
+        // The log as it is now, to a file named by the day (app/log.zig).
+        .@"Op.ExportLog" => .{
+            .text = app.shared.log.text(a, app.shared.utc_offset),
+            .save = .{
+                .name = texts.log.exportedName(a, app.shared.now, app.shared.utc_offset),
+                .kind = .text,
+                .title = M.texts.export_log,
+                .prompt = M.texts.export_button,
+            },
+        },
 
         // ---- branches ----
         .@"Op.CreateBranch" => .{

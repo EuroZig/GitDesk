@@ -172,6 +172,8 @@ pub const routed = [_]M.Effect{
     // Commits written to a file the person picked: their files as a ZIP, and their patches.
     .@"Git.Archive",
     .@"Git.FormatPatch",
+    // The app's log written to a file the person picked.
+    .@"Log.Write",
     // The changes included written to a patch, and a patch applied.
     .@"Git.ChangesPatch",
     .@"Git.ApplyPatch",
@@ -524,6 +526,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.FinishGitFlowBranch" => git_flow.finish(work, request),
         .@"Git.Archive" => exports.archive(work, request),
         .@"Git.FormatPatch" => exports.formatPatch(work, request),
+        .@"Log.Write" => exports.writeLog(work, request),
         .@"Git.ChangesPatch" => patch_files.create(work, request),
         .@"Git.ApplyPatch" => patch_files.apply(work, request.path),
         .@"Git.WorktreeAdd" => worktrees.add(work, request),

@@ -1,0 +1,206 @@
+//! The words of the app's log: what an entry says of an action, a step of a call, its end and its
+//! error, the time of an entry, the log as the file it is exported to, and that file's name. An
+//! effect is named with the values of its request, a URL among them without its credentials, and a
+//! secret, what the askpass helper was answered with among them, is never named.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../../app.zig");
+const M = core.M;
+const t = core.t;
+const must = uim.must;
+const date = @import("times.zig").date;
+
+/// The longest a value of a request is named with, in bytes; a longer one is cut, and ends with an
+/// ellipsis.
+const longest_value = 160;
+/// The most texts of a list a request names; the others are counted.
+const most_listed = 4;
+
+/// The action the person sent, which started a call: "Sent commit.submit".
+pub fn sent(a: Allocator, action: M.Action) []const u8 {
+    return must(a.print("Sent {t}", .{action}));
+}
+
+/// A call that started: "Op.Commit started", and of a task "Op.Fetch started by AutoFetch".
+pub fn started(a: Allocator, op: M.Operation, task: ?M.Task) []const u8 {
+    if (task) |of_task| return must(a.print("{t} started by {t}", .{ op, of_task }));
+    return must(a.print("{t} started", .{op}));
+}
+
+/// A call that ended well: "Op.Commit done".
+pub fn done(a: Allocator, op: M.Operation) []const u8 {
+    return must(a.print("{t} done", .{op}));
+}
+
+/// A call that ended with `err`: "Op.Push failed: Remote.Failed: could not read from remote", and
+/// "Op.ExportLog cancelled".
+pub fn failed(a: Allocator, op: M.Operation, err: M.OpError) []const u8 {
+    if (err.name == .Cancelled) return must(a.print("{t} cancelled", .{op}));
+    if (err.cause.len == 0) return must(a.print("{t} failed: {t}", .{ op, err.name }));
+    return must(a.print("{t} failed: {t}: {s}", .{ op, err.name, oneLine(a, err.cause) }));
+}
+
+/// A step of a call of `op` that ended, its effect named with its request `request`, and how it
+/// ended: "Git.Push remote=origin branch=main: done", "Git.Commit message=Fix: failed: Git.Failed:
+/// nothing to commit". An effect not of git names the call it is a step of: "Op.ExportLog:
+/// External.SaveAs name=GitDesk Log.txt: done". `Git.Answer` is named without its request, which
+/// holds what the person typed, and `Log.Write` by its path alone.
+pub fn stepEnded(
+    a: Allocator,
+    op: M.Operation,
+    comptime effect: M.Effect,
+    request: M.RequestOf(effect),
+    err: ?M.OpError,
+) []const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    if (!isGit(effect)) must(out.print(a, "{t}: ", .{op}));
+    must(out.appendSlice(a, @tagName(effect)));
+    switch (effect) {
+        .@"Git.Answer" => {},
+        // The log is named by the file it went to, not by what it holds.
+        .@"Log.Write" => named(a, &out, "path", request.path),
+        else => named(a, &out, null, request),
+    }
+    if (err) |e| {
+        if (e.cause.len == 0) {
+            must(out.print(a, ": failed: {t}", .{e.name}));
+        } else {
+            must(out.print(a, ": failed: {t}: {s}", .{ e.name, oneLine(a, e.cause) }));
+        }
+    } else must(out.appendSlice(a, ": done"));
+    return out.items;
+}
+
+/// Is `effect` a command of git?
+pub fn isGit(effect: M.Effect) bool {
+    return std.mem.startsWith(u8, @tagName(effect), "Git.");
+}
+
+/// The time of an entry, `at` milliseconds since 1970-01-01 00:00 UTC, as a clock shows it
+/// `utc_offset` seconds ahead of UTC: "2026-11-17 14:03".
+pub fn time(a: Allocator, at: i64, utc_offset: i32) []const u8 {
+    const minutes: i16 = @intCast(@divTrunc(utc_offset, std.time.s_per_min));
+    return date(a, .{ .name = "", .email = "", .time = @divFloor(at, std.time.ms_per_s), .offset = minutes }, false);
+}
+
+/// A line of the log exported: its time, its kind and its text, a tab between each:
+/// "2026-11-17 14:03\tgit\tGit.Status: done".
+pub fn line(a: Allocator, entry: t.LogEntry) []const u8 {
+    return must(a.print("{s}\t{s}\t{s}\n", .{ entry.time, entry.kind.text(), entry.text }));
+}
+
+/// The name of the file Export Log… proposes, by the day of `now`, where the person is:
+/// "GitDesk Log 2026-11-17.txt".
+pub fn exportedName(a: Allocator, now: i64, utc_offset: i32) []const u8 {
+    const day = time(a, now, utc_offset);
+    const end = std.mem.indexOfScalar(u8, day, ' ') orelse day.len;
+    return must(a.print("GitDesk Log {s}.txt", .{day[0..end]}));
+}
+
+/// `value`, a value of a request named `name`, null for the request itself, appended to `out`: a
+/// text as " name=text", a flag that is on as " name", a number or a case of an enum as
+/// " name=value", a list of texts as " name=a,b" and any other list by its count. A secret is left
+/// out, a URL's credentials too, and a text is cut to one line of `longest_value` bytes at most.
+fn named(a: Allocator, out: *std.ArrayList(u8), name: ?[]const u8, value: anytype) void {
+    const T = @TypeOf(value);
+    if (T == uim.Secret) return;
+    switch (@typeInfo(T)) {
+        .void, .null => {},
+        .bool => if (value) {
+            if (name) |n| must(out.print(a, " {s}", .{n}));
+        },
+        .int, .float => must(out.print(a, " {s}={d}", .{ name orelse "value", value })),
+        .@"enum" => must(out.print(a, " {s}={t}", .{ name orelse "value", value })),
+        .optional => if (value) |some| named(a, out, name, some),
+        .pointer => |p| switch (p.size) {
+            .slice => if (value.len == 0) {} else if (p.child == u8) {
+                must(out.print(a, " {s}={s}", .{ name orelse "value", shown(a, value) }));
+            } else if (p.child == []const u8) {
+                must(out.print(a, " {s}=", .{name orelse "values"}));
+                for (value[0..@min(value.len, most_listed)], 0..) |each, i| {
+                    if (i != 0) must(out.append(a, ','));
+                    must(out.appendSlice(a, shown(a, each)));
+                }
+                if (value.len > most_listed) must(out.print(a, " and {d} more", .{value.len - most_listed}));
+            } else {
+                must(out.print(a, " {s}={d} items", .{ name orelse "values", value.len }));
+            },
+            .one => named(a, out, name, value.*),
+            else => {},
+        },
+        .@"struct" => |s| inline for (s.field_names) |field| named(a, out, field, @field(value, field)),
+        .@"union" => |u| if (u.tag_type != null) switch (value) {
+            inline else => |payload, tag| if (@TypeOf(payload) == void) {
+                must(out.print(a, " {s}={t}", .{ name orelse "value", tag }));
+            } else named(a, out, @tagName(tag), payload),
+        },
+        else => {},
+    }
+}
+
+/// `text` as an entry names it: on one line, a URL in it without its credentials, and cut to
+/// `longest_value` bytes, ending with an ellipsis where it was cut.
+fn shown(a: Allocator, text: []const u8) []const u8 {
+    const clean = withoutCredentials(a, oneLine(a, text));
+    if (clean.len <= longest_value) return clean;
+    var end: usize = longest_value;
+    while (end > 0 and (clean[end] & 0xC0) == 0x80) end -= 1;
+    return must(a.print("{s}\u{2026}", .{clean[0..end]}));
+}
+
+/// `text` with each line break and tab as a space.
+fn oneLine(a: Allocator, text: []const u8) []const u8 {
+    const out = must(a.dupe(u8, text));
+    for (out) |*c| if (c.* == '\n' or c.* == '\r' or c.* == '\t') {
+        c.* = ' ';
+    };
+    return out;
+}
+
+/// `text` with the user and the password left out of each URL in it, "https://ada:secret@host/x"
+/// as "https://host/x".
+pub fn withoutCredentials(a: Allocator, text: []const u8) []const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var rest = text;
+    while (std.mem.indexOf(u8, rest, "://")) |scheme_end| {
+        const host_start = scheme_end + 3;
+        must(out.appendSlice(a, rest[0..host_start]));
+        rest = rest[host_start..];
+        const authority_end = std.mem.indexOfAny(u8, rest, "/?# ") orelse rest.len;
+        if (std.mem.lastIndexOfScalar(u8, rest[0..authority_end], '@')) |at| rest = rest[at + 1 ..];
+    }
+    must(out.appendSlice(a, rest));
+    return out.items;
+}
+
+test "a URL is named without its user and its password" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings(
+        "clone https://host/x.git into /r and https://other/y",
+        withoutCredentials(a, "clone https://ada:s3cret@host/x.git into /r and https://tok@other/y"),
+    );
+    try std.testing.expectEqualStrings("git@host:x.git", withoutCredentials(a, "git@host:x.git"));
+}
+
+test "a step names its request's values, and never a secret" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const commit = stepEnded(a, .@"Op.Commit", .@"Git.Commit", .{
+        .summary = "Fix",
+        .description = "the\nbug",
+        .amend = true,
+        .allowEmpty = false,
+        .options = &.{},
+    }, null);
+    try std.testing.expectEqualStrings("Git.Commit summary=Fix description=the bug amend: done", commit);
+    const answered = stepEnded(a, .@"Op.Push", .@"Git.Answer", .{ .secret = .{ .text = "hunter2" } }, .{
+        .name = .@"Remote.Failed",
+        .cause = "denied",
+    });
+    try std.testing.expectEqualStrings("Git.Answer: failed: Remote.Failed: denied", answered);
+}

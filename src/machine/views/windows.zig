@@ -1,5 +1,5 @@
-//! The views of the windows of the settings, About and the keyboard shortcuts, and the dialogs
-//! over About.
+//! The views of the windows of the settings, About, the keyboard shortcuts and the log, and the
+//! dialogs over About.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -84,6 +84,17 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.KeyboardShortcutsModel,
         .actions = &.{
             .{ .name = .@"dialog.cancel", .do = .close },
+        },
+    },
+    // The view of the window Log: what the person did and what happened in the app, the oldest
+    // first, and the button that exports it to a file the person names in the save panel.
+    .{
+        .name = .LogDialog,
+        .kind = .main,
+        .view_model = t.LogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.cancel", .do = .close },
+            .{ .name = .@"log.export", .do = .to(.@"Op.ExportLog") },
         },
     },
     .{

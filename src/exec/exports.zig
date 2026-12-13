@@ -1,8 +1,8 @@
-//! The executors that write commits of the call's subject to a file the person picked, outside
-//! GitDesk: the files of a commit as a ZIP, and commits as patches. Each runs in the working tree
-//! of the subject, gives git a sha or a ref after `--end-of-options`, so none is read as an option,
-//! and fails with what git said: a commit or a ref that is not there, a file that can't be
-//! written.
+//! The executors that write to a file the person picked, outside GitDesk: of the call's subject,
+//! the files of a commit as a ZIP and commits as patches, and the app's log. Those of commits run
+//! in the working tree of the subject, give git a sha or a ref after `--end-of-options`, so none is
+//! read as an option, and fail with what git said: a commit or a ref that is not there, a file that
+//! can't be written.
 
 const std = @import("std");
 const Io = std.Io;
@@ -34,5 +34,12 @@ pub fn formatPatch(work: *Work, request: t.PatchRequest) !void {
         try text.appendSlice(work.arena, patch);
     }
     Io.Dir.cwd().writeFile(work.io, .{ .sub_path = request.path, .data = text.items }) catch |e|
+        return work.run.fail("{s} can't be written, as {s}", .{ request.path, disk.why(e, .write) orelse return e });
+}
+
+/// Writes the app's log, `request.text`, to `request.path`, in place of what the file held. It runs
+/// no git, and acts on no repository.
+pub fn writeLog(work: *Work, request: t.LogFile) !void {
+    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = request.path, .data = request.text }) catch |e|
         return work.run.fail("{s} can't be written, as {s}", .{ request.path, disk.why(e, .write) orelse return e });
 }

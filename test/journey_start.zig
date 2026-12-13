@@ -715,7 +715,7 @@ const of_the_app = [_]journey.M.Action{
     .@"app.settings.open",          .@"app.about.open",        .@"app.quit",
     .@"repository.create.open",     .@"repository.clone.open", .@"repository.addLocal.open",
     .@"repositoryList.toggle",      .@"repositoryList.open",   .@"help.open",
-    .@"app.keyboardShortcuts.open",
+    .@"app.keyboardShortcuts.open", .@"app.log.open",
 };
 
 test "a start whose saved window doesn't open shows the blank slate" {

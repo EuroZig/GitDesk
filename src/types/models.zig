@@ -1565,6 +1565,40 @@ pub const KeyboardShortcutsModel = struct {
     title: []const u8 = "",
 };
 
+/// What an entry of the app's log tells of: an action the person sent, a step or the end of an
+/// operation, a command of git with how it ended, an error, or a notice.
+pub const LogKind = enum {
+    action,
+    operation,
+    git,
+    @"error",
+    notice,
+
+    /// The kind as the log exported names it: "action", "git".
+    pub fn text(kind: LogKind) []const u8 {
+        return @tagName(kind);
+    }
+};
+
+/// An entry of the app's log as the window Log lists it: when it happened, as a clock shows it
+/// where the person is ("2026-11-17 14:03"), its kind, and what happened, in the core's words.
+pub const LogEntry = struct {
+    time: []const u8,
+    kind: LogKind,
+    text: []const u8,
+};
+
+/// The view model of `LogDialog`, the view of the window Log: its title, the entries of the app's
+/// log, the oldest first, and the button that exports them to a file the person names
+/// (`log.export`). The log keeps the newest entries only, as many as `log_kept` of the app core.
+pub const LogModel = struct {
+    /// "Log".
+    title: []const u8 = "",
+    entries: []const LogEntry = &.{},
+    /// "Export Log…".
+    exportLog: []const u8 = "",
+};
+
 /// The view model of a dialog that shows a text the app ships, `ReleaseNotesDialog` and
 /// `ThirdPartyNoticesDialog`: its title, and the text, Markdown the shell shows as plain text
 /// (`src/shipped.zig`).

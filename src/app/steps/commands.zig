@@ -362,6 +362,10 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             .{ .@"External.SaveAs" = r.save },
             if (kept.saved_to) |path| .{ .@"Git.FormatPatch" = .{ .shas = r.shas, .path = path } } else null,
         },
+        .@"Op.ExportLog" => &.{
+            .{ .@"External.SaveAs" = r.save },
+            if (kept.saved_to) |path| .{ .@"Log.Write" = .{ .path = path, .text = r.text } } else null,
+        },
         .@"Op.CreatePatch" => &.{
             .{ .@"External.SaveAs" = r.save },
             if (kept.saved_to) |path| .{ .@"Git.ChangesPatch" = .{

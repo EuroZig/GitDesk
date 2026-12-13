@@ -68,6 +68,9 @@ pub const machine: uim.Machine = .{
         },
         .{ .name = .About, .state = t.WindowState, .start = .to(.AboutDialog) },
         .{ .name = .KeyboardShortcuts, .state = t.WindowState, .start = .to(.KeyboardShortcutsDialog) },
+        // The window Log, whose export runs a call: a cancel of its save panel shows no error, and
+        // any other error shows in its dialog.
+        .{ .name = .Log, .state = t.WindowState, .start = .to(.LogDialog), .errors = window_errors },
     },
     // The deepest stack a window can hold, which the library lists: the changes with seven dialogs
     // over them, the question a pull that merges asks once it fetched among them, which opens over
@@ -92,6 +95,9 @@ pub const machine: uim.Machine = .{
         // Help › Show Keyboard Shortcuts: the window that lists the menus' items with their keys,
         // which comes to the front if it is open.
         .{ .name = .@"app.keyboardShortcuts.open", .do = .open(.KeyboardShortcuts) },
+        // Help › Show Log: the window that lists what the person did and what happened in the app,
+        // which comes to the front if it is open.
+        .{ .name = .@"app.log.open", .do = .open(.Log) },
         // A request from outside GitDesk: the URL the command line tool sends, or a folder the Dock
         // or `open` hands the app. The window of the repository it finds comes to the front or
         // opens, and shows what it asks for
@@ -1705,6 +1711,8 @@ pub const machine: uim.Machine = .{
         // ---- files written of the subject's commits: their files as a ZIP, and their patches ----
         .{ .name = .@"Git.Archive", .request = t.ArchiveRequest, .ends_call = true },
         .{ .name = .@"Git.FormatPatch", .request = t.PatchRequest, .ends_call = true },
+        // ---- the app's log written to a file the person picked ----
+        .{ .name = .@"Log.Write", .request = t.LogFile, .ends_call = true },
         // ---- a patch of the changes included written to a file, and one read from a file applied ----
         // The file a call reads, which the person picks in the platform's open panel.
         .{ .name = .@"External.PickFile", .request = t.PickFile, .result = t.Path },

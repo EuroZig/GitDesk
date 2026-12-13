@@ -4205,6 +4205,7 @@ const of_the_app = [_]M.Action{
     .@"help.open",
     .@"app.error.dismiss",
     .@"app.keyboardShortcuts.open",
+    .@"app.log.open",
     .@"app.openRequest",
     .@"app.openFolder",
     .dismiss,

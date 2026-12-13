@@ -117,6 +117,12 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.BranchesReviewModel => dialogs.branchesReview(a, app),
         t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
         t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
+        // The app's log, the oldest first (app/log.zig).
+        t.LogModel => .{
+            .title = M.texts.log_title,
+            .entries = app.shared.log.shown(a, app.shared.utc_offset),
+            .exportLog = M.texts.export_log_ellipsis,
+        },
         t.StashModel => stash(a, app, running),
         t.IssuesModel => Window.issuesModel(a, app, chrome(a, app, .issues, running), running),
         t.ReflogModel => reflog(a, app, running),

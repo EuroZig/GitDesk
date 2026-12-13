@@ -441,8 +441,12 @@ pub const App = struct {
         last: ?M.Last(op),
     ) M.Next(op) {
         const w = app.of(call.window);
+        app.logStep(a, op, call, last);
         const before = app.settingsShown(a);
         const asked = w.step(a, op, call, last);
+        if (asked == .done) app.shared.logged(.operation, texts.log.done(a, op));
+        // A call `step` fails ends with no `applyError`, which hears of the others alone.
+        if (asked == .fail) app.logFailed(a, op, asked.fail);
         app.shareSettings(before);
         // A worktree removed has no form left, whether its window stayed or closed.
         if (comptime op == .@"Op.RemoveWorktree") if (asked == .done) app.shared.dropDraft(call.request.worktree);
@@ -450,11 +454,43 @@ pub const App = struct {
         return asked;
     }
 
+    /// The log takes what a step of a call tells of: the first, the action the person sent and the
+    /// call that started; any other, the effect that ended, with how it ended.
+    fn logStep(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) void {
+        const ended = last orelse {
+            if (actionOf(call.action)) |action| app.shared.logged(.action, texts.log.sent(a, action));
+            app.shared.logged(.operation, texts.log.started(a, op, call.task));
+            return;
+        };
+        // A step after a question is handed no effect.
+        const of_step = call.step orelse return;
+        const err: ?OpError = switch (ended) {
+            inline else => |how| switch (how) {
+                .result => null,
+                .failure => |failure| failure,
+            },
+        };
+        switch (of_step) {
+            inline else => |request, tag| {
+                const effect = comptime @field(M.Effect, @tagName(tag));
+                const kind: t.LogKind = if (comptime texts.log.isGit(effect)) .git else .operation;
+                app.shared.logged(kind, texts.log.stepEnded(a, op, effect, request, err));
+            },
+        }
+    }
+
+    /// The log takes the error a call of `op` failed with; a cancel is no error, and is the call's.
+    fn logFailed(app: *App, a: Allocator, op: M.Operation, err: OpError) void {
+        const kind: t.LogKind = if (err.name == .Cancelled) .operation else .@"error";
+        app.shared.logged(kind, texts.log.failed(a, op, err));
+    }
+
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         const w = app.of(call.window);
         var arena: ArenaAllocator = .init(app.gpa);
         defer arena.deinit();
         const before = app.settingsShown(arena.allocator());
+        app.logFailed(arena.allocator(), op, err);
         w.applyError(op, call, err);
         app.shareSettings(before);
         app.shareDraft(w);
@@ -484,6 +520,16 @@ pub const App = struct {
         }
     }
 };
+
+/// The action behind a call, as `Rt.Call(op).action` holds it; null for a call no action made.
+fn actionOf(action: anytype) ?M.Action {
+    const T = @TypeOf(action);
+    if (@typeInfo(T) == .optional) return if (action) |some| actionOf(some) else null;
+    if (@typeInfo(T).@"union".field_names.len == 0) return null;
+    return switch (action) {
+        inline else => |_, tag| @field(M.Action, @tagName(tag)),
+    };
+}
 
 /// Whether the shell can, case by case, as the live state says it.
 fn shellCans(can: std.EnumSet(t.ShellCan)) t.ShellCans {

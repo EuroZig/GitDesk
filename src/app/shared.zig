@@ -9,6 +9,7 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const Held = @import("held.zig").Held;
 const outside = @import("outside.zig");
+const Log = @import("log.zig").Log;
 const t = core.t;
 const eql = core.eql;
 const optionalEql = core.optionalEql;
@@ -141,6 +142,14 @@ pub const Shared = struct {
     /// What the window a request from outside GitDesk found is to show, until it shows it or
     /// another request comes (app/outside.zig).
     arrival: Held(outside.Found) = .{},
+    /// What the person did and what happened in the app, the newest entries, which the window Log
+    /// lists (app/log.zig).
+    log: Log = .{},
+
+    /// Adds an entry of `kind` that says `text` to the log, at the time the app core was told last.
+    pub fn logged(shared: *Shared, kind: t.LogKind, text: []const u8) void {
+        shared.log.add(shared.gpa, shared.now, kind, text);
+    }
 
     /// The tags of the repository `repository` of the list that wait for its next push.
     pub fn tagsWaiting(shared: *const Shared, repository: []const u8) []const []const u8 {
@@ -695,6 +704,7 @@ pub const Shared = struct {
         shared.drafts.clear();
         shared.command_line_tool.clear();
         shared.arrival.clear();
+        shared.log.deinit(shared.gpa);
     }
 };
 

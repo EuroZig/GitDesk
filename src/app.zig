@@ -1655,5 +1655,6 @@ test {
     _ = @import("app/texts.zig");
     _ = area_files;
     _ = @import("app/lfs.zig");
+    _ = @import("app/log.zig");
     _ = @import("app_types_test.zig");
 }

@@ -536,6 +536,13 @@ pub const report_issue_ellipsis = "Report Issue\u{2026}";
 // in it, as its menus have them.
 pub const show_keyboard_shortcuts = "Show Keyboard Shortcuts";
 pub const keyboard_shortcuts = "Keyboard Shortcuts";
+// The item of the Help menu that opens the window of the app's log, and the window's title; its
+// button, which exports the log to a file the person names in the save panel, which the item's
+// words without the ellipsis title, and whose button they word.
+pub const show_log = "Show Log";
+pub const log_title = "Log";
+pub const export_log_ellipsis = "Export Log\u{2026}";
+pub const export_log = "Export Log";
 
 // The settings, whose panes are named by `SettingsPane.text`: the button that opens git's global
 // config in another app, in title case and with its ellipsis, and the label of the confirmations'

@@ -1652,6 +1652,7 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.OpenConflictExternally",
         .@"Op.OpenFromOutside",
         .@"Op.InstallCommandLineTool",
+        .@"Op.ExportLog",
         => false,
         else => !core.isRepositoryOp(op),
     };

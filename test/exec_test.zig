@@ -6631,6 +6631,18 @@ test "export: commits are saved as one patch, the oldest first, which git am app
     try expect(std.mem.find(u8, unwritten, "can't be written") != null);
 }
 
+test "export: the app's log is written to the file picked, in place of what it held, in no repository" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const file = try s.path("log.txt");
+    try s.call(.@"Log.Write", null, .{ .path = file, .text = "an old log that is longer\n" });
+    try s.call(.@"Log.Write", null, .{ .path = file, .text = "2026-11-17 14:03\tgit\tGit.Status: done\n" });
+    try expectEqualStrings("2026-11-17 14:03\tgit\tGit.Status: done\n", try s.read("log.txt"));
+    const nowhere = try s.path("no/folder/log.txt");
+    const unwritten = try s.expectFailure(.@"Log.Write", null, .{ .path = nowhere, .text = "" });
+    try expect(std.mem.find(u8, unwritten, "can't be written") != null);
+}
+
 test "patch: the changes included are written as a patch, untracked files and lines too, the index left" {
     const s = try Sandbox.create();
     defer s.destroy();

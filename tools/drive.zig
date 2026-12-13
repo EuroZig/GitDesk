@@ -52,7 +52,7 @@ const Verb = struct { name: []const u8, numbers: ?usize, optional: usize = 0 };
 /// The commands, with the count of the numbers each takes, and of those of them that may be left
 /// out at the end, or null for a text. `place ID` is the
 /// smoke test's alone, which the usage does not name: it prints the point of the picture in the
-/// middle of the view with that accessibility identifier, or of the menu bar's title of that menu,
+/// middle of the part in sight of the view with that accessibility identifier, or of the menu bar's title of that menu,
 /// `X Y`, and takes no picture (Drive.swift).
 const verbs = [_]Verb{
     .{ .name = "place", .numbers = null },

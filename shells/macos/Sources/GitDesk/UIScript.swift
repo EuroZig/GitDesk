@@ -2162,14 +2162,16 @@ final class UIScript {
     private var placing: Double?
 
     /// The point of the picture of a driven session in the middle of the title of the menu bar's
-    /// menu titled `id`, else of the view with the identifier `id`, once it is shown; nil while it
-    /// is not, its row scrolled into view meanwhile.
+    /// menu titled `id`, else of the part in sight of the view with the identifier `id`, as of the
+    /// lines of a long file, once it is shown; nil while it is not, its row scrolled into view
+    /// meanwhile.
     private func place(_ id: String) -> CGPoint? {
         if let title = DrivePicture.titles().first(where: { $0.menu.title == id }) {
             return CGPoint(x: title.frame.midX, y: title.frame.midY)
         }
         guard let view = revealed(id), let window = view.window else { return nil }
-        let middle = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        let shown = view.visibleRect.isEmpty ? view.bounds : view.visibleRect
+        let middle = view.convert(NSPoint(x: shown.midX, y: shown.midY), to: nil)
         let screen = window.convertPoint(toScreen: middle)
         let height = NSScreen.screens.first?.frame.height ?? DrivePicture.frame.height
         return CGPoint(x: screen.x.rounded(), y: (height - screen.y).rounded())

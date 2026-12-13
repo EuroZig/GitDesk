@@ -34,7 +34,8 @@ enum DriveAction {
     case type(String)
     case key(UInt16, CGEventFlags)
     case end
-    /// The point of the picture in the middle of the view with this accessibility identifier, its
+    /// The point of the picture in the middle of the part in sight of the view with this
+    /// accessibility identifier, its
     /// row of a table scrolled into view first, or of the title of the menu bar's menu of this
     /// title; answered with the point and no picture. The smoke test finds a row by its name so,
     /// which a person finds by its looks.

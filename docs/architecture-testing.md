@@ -303,8 +303,8 @@ The levels are the library's. GitDesk's tests at each level:
   `zig-out/bin/gitdesk-drive <dir> <command>` (`tools/drive.zig`), run from this user's side:
   `shot`, `click X Y`, `right-click X Y`, `double-click X Y`, `drag X1 Y1 X2 Y2`,
   `scroll X Y DY [DX]`, `type TEXT`, `key COMBO` and `end`; and `place ID`, which the smoke part
-  alone gives and the usage does not name: it prints the point in the middle of the view of that accessibility
-  identifier, its row scrolled into view, or of the title of the menu of that title, and takes
+  alone gives and the usage does not name: it prints the point in the middle of the part in sight of the view of
+  that accessibility identifier, its row scrolled into view, or of the title of the menu of that title, and takes
   no picture. Each waits for the session to take commands, acts, lets the
   app settle as a UI script's command that acts does, and prints the path of a PNG in `<dir>`,
   numbered in order: `0003-right-click.png`. `<dir>/commands.log` has a line a command: the time
@@ -366,7 +366,8 @@ The levels are the library's. GitDesk's tests at each level:
   Branch in the dialog that asks of the changes, after which git has it checked out. It drags a
   commit of another branch's history onto that branch in the sidebar, after which git has it
   picked there; and it scrolls the commit's diff sideways to the end of a long line and back,
-  whose pictures, once the scrollers faded, differ and then match the first. It opens Apply
+  whose pictures, once the scrollers faded, differ and then match the first; and the lines of a
+  file in the area Files down and back up, whose pictures do the same. It opens Apply
   Patch… of Branch by typing its name in the open menu and Return, types the path of a patch in
   the repository after the folder the sheet starts with, and presses Return, after which git has
   the patch's commit. It finds a row and a title by `place`, and an item of a menu from where the

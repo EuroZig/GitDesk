@@ -384,9 +384,10 @@
 #                        sidebar clicked; the menu Branch opened, then View, by their titles, and
 #                        an item of View picked; a branch's context menu opened, Rename… picked
 #                        from it, a name typed and Return pressed, read back from git; the branch
-#                        double-clicked, which checks it out
+#                        double-clicked, which checks it out; a diff scrolled sideways and a
+#                        file's lines in Files scrolled down by the wheel, and back
 #
-#   smoke.sh --list                      the names of the parts, in the order of a whole run
+#   smoke.sh --list                     the names of the parts, in the order of a whole run
 #   smoke.sh <http-remote>                every part, in that order, on this display
 #   smoke.sh <http-remote> <part> ...     the parts named, in the order named, on this display
 #   smoke.sh --in <folder> <http-remote> [<part> ...]
@@ -9986,9 +9987,11 @@ cmp "$tmp/state/state.json" "$tmp/saved.json"
 part_drive() {
 begin drive
 published_repo
-# A commit of feature with a line wider than the diff, which the drive drags and scrolls sideways.
+# A commit of feature with a line wider than the diff, which the drive drags and scrolls sideways,
+# and a file of more lines than the area Files shows, whose lines the drive scrolls down.
 printf 'word%03d ' $(seq 1 120) > long.txt
-git add long.txt
+seq 1 300 > many.txt
+git add long.txt many.txt
 git commit -qm "Add a long line"
 long="$(git rev-parse HEAD)"
 # A patch of a commit no branch has, which the drive applies.
@@ -10082,6 +10085,33 @@ sleep 2
 back="$(give shot)"
 if cmp -s "$before" "$right"; then echo "smoke: drive: the scroll to the right moved nothing" >&2; return 1; fi
 cmp -s "$before" "$back" || { echo "smoke: drive: the scroll to the left did not come back" >&2; return 1; }
+# The wheel scrolls the lines of a file in the area Files down and back up: HEAD, trunk-2, has the
+# picked commit's many.txt. The pictures are compared in their lines' text, 90 points wide around
+# the middle of the part in sight, as the gutter's numbers drawn again may differ in a pixel's shade.
+give click $(point sidebar.files)
+give click $(point treeFile:many.txt)
+set -- $(point files.lines)
+give scroll "$1" "$2" 0
+sleep 2
+before="$(give shot)"
+give scroll "$1" "$2" 400
+sleep 2
+down="$(give shot)"
+give scroll "$1" "$2" -400
+sleep 2
+back="$(give shot)"
+text() { sips -c 600 90 --cropOffset $(($2 - 300)) $(($1 - 45)) "$3" --out "$tmp/$4.png" > /dev/null; }
+text "$1" "$2" "$before" before
+text "$1" "$2" "$down" down
+text "$1" "$2" "$back" back
+if cmp -s "$tmp/before.png" "$tmp/down.png"; then
+    echo "smoke: drive: the scroll over a file's lines moved nothing" >&2
+    return 1
+fi
+cmp -s "$tmp/before.png" "$tmp/back.png" || {
+    echo "smoke: drive: the scroll up over a file's lines did not come back" >&2
+    return 1
+}
 # Apply Patch… of the menu Branch, picked as a hand picks it from the keyboard, its name typed in
 # the open menu and Return, opens the app's own sheet in place of the system's panel, which a
 # driven session's picture holds as white and which takes no key of it. Its field starts with the
@@ -10106,8 +10136,8 @@ test "$(cat "$tmp/pictures/ended")" = 0
 trap - EXIT
 pkill -x TextEdit || true
 # A picture of each command but `place`, a line of the log of each, and the rename in git.
-test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 27
-test "$(grep -c . "$tmp/pictures/commands.log")" -eq 39
+test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 35
+test "$(grep -c . "$tmp/pictures/commands.log")" -eq 50
 git rev-parse --verify -q refs/heads/trunk-2 > /dev/null
 test -z "$(git rev-parse --verify -q refs/heads/main || true)"
 }

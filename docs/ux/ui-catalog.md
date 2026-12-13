@@ -1790,7 +1790,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Help: GitDesk Help (topic `userGuides`), then after a separator Show Keyboard Shortcuts
   (`app.keyboardShortcuts.open`, an action of the app that opens the window Keyboard Shortcuts,
   or brings it to the front), Show Log (`app.log.open`, which opens the window Log, `LogDialog`,
-  or brings it to the front) and Report Issue… (`reportIssue`); GitDesk Help and Report Issue…
+  or brings it to the front, whose Export Log… sends `log.export` and saves the log as a plain
+  text file the person picks in the save panel) and Report Issue… (`reportIssue`); GitDesk Help and Report Issue…
   → `help.open` (with a `topic`), an action of the app, offered whatever window is in front and
   with none, whose request is the page of the web the core names: the repository,
   `https://github.com/brodo/GitDesk`, and its issues. A page that doesn't open is the app's error,

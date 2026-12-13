@@ -2430,6 +2430,8 @@ short SHA or the ref, such as `gitdesk-1a2b3c4.zip`; a sheet of the repository's
 window of its own where that window has a sheet. Its button writes the file; Cancel writes
 nothing, and nothing says so. Branch › Create Patch… opens it titled Create Patch, with Save, of
 the type patch, proposing the repository's folder's name and `changes`, `gitdesk-changes.patch`.
+Export Log… of the window Log opens it titled Export Log, with Export, of the type plain text,
+proposing GitDesk Log and the day, `GitDesk Log 2026-11-17.txt`, a sheet of the window Log.
 
 ## Buttons, text fields, pop-up buttons and toggles
 
@@ -2821,5 +2823,7 @@ and kind read for themselves. The oldest entry is first, as the core lists them,
 last: while the table shows its last row, a new entry scrolls it into view, and once the person
 scrolled up from it, the table stays where they left it. Nothing in it is selected. Under the
 table, at the window's trailing edge, stands the push button Export Log…, as a dialog's buttons
-stand, in the regular style, enabled while the core offers the export. The close button, ⌘W and
+stand, in the regular style, enabled while the core offers the export, which opens the save panel
+([Save panels](#save-panels)) and writes the log to the file picked as text, an entry a line. The
+close button, ⌘W and
 Escape close the window.

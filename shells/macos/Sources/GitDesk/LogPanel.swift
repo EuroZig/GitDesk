@@ -33,8 +33,10 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
     private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
 
     init(core: Core) {
-        // 145685d makes it send `log.export`, with the save panel it opens.
-        exportLog = ActionButton(GD_TEXT_export_log_ellipsis, identifier: "log.export", stands: GD_ACTION_log_export) {}
+        // The core asks for the file in the save panel, and writes the log to it.
+        exportLog = ActionButton(GD_TEXT_export_log_ellipsis, identifier: "log.export", stands: GD_ACTION_log_export) {
+            core.send(gd_send_log_export)
+        }
         super.init()
         let time = NSTableColumn(identifier: .init("time"))
         time.width = 132

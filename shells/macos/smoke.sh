@@ -343,7 +343,8 @@
 #                        no window; the keys of the issues, ⌘I, ⌘R and ⌥⌘F
 #   log                  Help › Show Log: the window of the log with the start's entries alone,
 #                        and after a commit, its action, call and git's command listed, the
-#                        newest in view, light and dark, closed by Escape and ⌘W
+#                        newest in view, light and dark, exported as text to the file the save
+#                        panel picks, closed by Escape and ⌘W
 #   behind               GitDesk behind another app's window, with a completion's list open: changes
 #                        of the working tree read, and a window opened by an action that came while
 #                        the other app was active, leave every window of GitDesk behind it
@@ -8991,7 +8992,8 @@ session
 numbers_repo
 open_repo
 # A commit, then the log: the action sent, the call it started, git's command and the call's end are
-# listed, and the newest entry is in view. ⌘W closes the window.
+# listed, and the newest entry is in view. Export Log… writes them to the file the UI script picks in
+# the save panel in place of a person. ⌘W closes the window.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 type commit.summary Add new
@@ -9007,6 +9009,10 @@ rowtext log.list Op.Commit done
 scroll log.list end
 lastshown log.list
 $(light_and_dark $out/40d-log $out/40e-log-dark)
+click log.export
+save GitDesk-Log-$(date +%F).txt $tmp/exported.txt
+holds test -s $tmp/exported.txt
+rowtext log.list Op.ExportLog done
 key cmd+w
 gone log.list
 rows changes.files 0
@@ -9014,6 +9020,13 @@ quit
 SCRIPT
 session
 test "$(git log -1 --format=%s)" = "Add new"
+# Export Log… wrote the entries the window showed to the file the save panel picked, which proposed
+# GitDesk Log and the day: a line each, the time, the kind and the text, a tab between each.
+for text in 'Sent commit.submit' 'Op.Commit started' 'Op.Commit done'; do
+    grep -q "^[0-9-]* [0-9:]*	[^	]*	$text\$" "$tmp/exported.txt"
+done
+grep -q '	Git.Commit' "$tmp/exported.txt"
+test "$(grep -cv '^[^	]*	[^	]*	' "$tmp/exported.txt")" = 0
 }
 
 # ---- GitDesk behind another app ----

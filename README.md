@@ -736,7 +736,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   git's commands and how they ended, each error and notice, which the window Log
   (`app.log.open`) lists and exports as text to a file the person picks, with no secret in it,
   and which the macOS shell opens from Help › Show Log as a table of the time, the kind and the
-  text of each entry that follows the newest, its button Export Log… sending nothing yet; the
+  text of each entry that follows the newest, its button Export Log… opening the save panel; the
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and

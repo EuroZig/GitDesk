@@ -254,7 +254,8 @@ enum Browser {
 }
 
 /// The place a file is saved at: the platform's save panel, with the name, the title and the
-/// button the core words, and the file's type, whose extension the panel keeps. It is a sheet of
+/// button the core words, and the file's type, a ZIP, a patch or plain text, whose extension the
+/// panel keeps. It is a sheet of
 /// the key window, else a window of its own where that window has a sheet or there is none, as
 /// `ProgramChooser`'s panel is. A UI script answers it in place of a person, the first opened
 /// first (`answer`).
@@ -272,8 +273,11 @@ enum SavePanel {
         panel.prompt = text(request.prompt)
         panel.nameFieldStringValue = text(request.name)
         panel.canCreateDirectories = true
-        panel.allowedContentTypes = request.kind == GD_SavedFile_zip
-            ? [.zip] : [UTType(filenameExtension: "patch") ?? .plainText]
+        switch request.kind {
+        case GD_SavedFile_zip: panel.allowedContentTypes = [.zip]
+        case GD_SavedFile_text: panel.allowedContentTypes = [.plainText]
+        default: panel.allowedContentTypes = [UTType(filenameExtension: "patch") ?? .plainText]
+        }
         open.append((panel, picked))
         let ended: (NSApplication.ModalResponse) -> Void = { response in
             guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }

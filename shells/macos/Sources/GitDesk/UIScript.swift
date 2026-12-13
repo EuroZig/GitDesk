@@ -222,7 +222,8 @@
 //                        where the path is `cancel`, in place of a person
 //   save <name> <path>   until a save panel is open, and answers the first opened with the file at
 //                        the path, or cancels it where the path is `cancel`, in place of a person;
-//                        it fails where the panel proposed another name
+//                        it fails where the panel proposed another name, its spaces as dashes in
+//                        <name>
 //   openfile <title> <path>  until an open panel of a file the core reads is open, and answers the
 //                        first opened with the file at the path, or cancels it where the path is
 //                        `cancel`; it fails where the panel has another title, its spaces as
@@ -2048,7 +2049,8 @@ final class UIScript {
         case "save":
             let url = rest == "cancel" ? nil : URL(fileURLWithPath: rest)
             guard let proposed = SavePanel.answer(url) else { return retry("no save panel is open") }
-            if proposed != argument { fail("the save panel proposed \(proposed)") }
+            let named = proposed.replacingOccurrences(of: " ", with: "-")
+            if named != argument { fail("the save panel proposed \(proposed)") }
         case "openfile":
             let url = rest == "cancel" ? nil : URL(fileURLWithPath: rest)
             guard let title = FilePicker.answer(url) else { return retry("no open panel is open") }

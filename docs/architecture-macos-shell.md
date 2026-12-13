@@ -827,9 +827,9 @@ Why: [ADR 0045](adr/index.md#0045).
   panels in place of a person, the first opened first. The place a file is saved at
   (`External.SaveAs`) is picked in the platform's save panel (`SavePanel`,
   [conventions](ux/macos-conventions.md#save-panels)), with the name, title and button the core
-  words, and is resolved with the path picked, or failed as `Cancelled` where the panel is
-  cancelled; a UI script answers it as it answers the chooser. The file a call reads
-  (`External.PickFile`) is picked in the platform's open panel (`FilePicker`,
+  words and of the type it names, a ZIP, a patch or plain text, and is resolved with the path
+  picked, or failed as `Cancelled` where the panel is cancelled; a UI script answers it as it
+  answers the chooser. The file a call reads (`External.PickFile`) is picked in the platform's open panel (`FilePicker`,
   [conventions](ux/macos-conventions.md#open-panels)), of the type the core names, with its title
   and button, and is resolved and answered as the save panel's place is. An address on the web (`web`) opens in
   the default browser with `NSWorkspace.open` (`Browser`); under a UI script no browser opens,

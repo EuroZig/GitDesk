@@ -598,7 +598,8 @@ pub const open_in_merge_tool_ellipsis = "Open in Merge Tool\u{2026}";
 pub const delete_tag = "Delete Tag";
 
 // The menu of a diff's gutter: the item that discards the hunk (`diff.hunk.discard`). The one that
-// discards the lines counts them and is its model's.
+// discards the lines counts them, and the one that discards their run names what it holds: both
+// are its model's.
 pub const discard_hunk_ellipsis = "Discard Hunk\u{2026}";
 
 // The menu of a diff's text, and View in the menu bar: the items that show the whole file

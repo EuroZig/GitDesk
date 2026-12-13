@@ -391,7 +391,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             .graph = if (p.order == null) !app.shared.history_options.graph else app.shared.history_options.graph,
             .order = p.order orelse app.shared.history_options.order,
         },
-        // Rows of the diff shown, or the hunk that holds the row `from`.
+        // Rows of the diff shown, the run of changed lines they stand in, or the hunk that holds
+        // the row `from`.
         .@"Op.DiscardChanges" => discard: {
             // No file named is every change.
             const path = p.path orelse break :discard .all;
@@ -402,7 +403,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const diff = shownLines(app, path) orelse return invalid(op, "the lines of the file are not shown");
             const to = p.to orelse from;
             if (to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
-            const picked = lines.pickedRows(a, diff.hunks, from, to, p.wholeHunk == true) orelse
+            const picked = lines.pickedRows(a, diff.hunks, from, to, lines.reachOf(p)) orelse
                 return invalid(op, "no changed line is picked");
             // Every changed line of the file: the file is discarded whole.
             if (lines.inclusionOfAll(a, diff.hunks, picked) == .all) break :discard whole_file;

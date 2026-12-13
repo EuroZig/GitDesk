@@ -86,13 +86,12 @@ pub fn of(
         .ReleaseNotesDialog => .{ .title = M.texts.release_notes, .text = shipped.release_notes },
         .ThirdPartyNoticesDialog => .{ .title = M.texts.third_party_notices, .text = shipped.third_party_notices },
         // The lines of the rows the gutter named, which a discard takes back
-        // (docs/adr/index.md#0141); over a commit's diff, none.
-        .DiffGutterContextMenu => .{
-            .discardLines = if (params.sha == null)
-                texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to))
-            else
-                null,
-        },
+        // (docs/adr/index.md#0141), and the run of changed lines they stand in, as GitHub
+        // Desktop's gutter offers it (docs/decisions.md); over a commit's diff, none.
+        .DiffGutterContextMenu => if (params.sha == null) .{
+            .discardLines = texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to, .rows)),
+            .discardRun = dialogs.discardRunItem(a, app, params.from, params.to),
+        } else .{},
         else => switch (Model) {
             t.ConfirmModel => dialogs.confirm(a, view, params, app),
             t.DeleteBranchModel => dialogs.deleteBranch(a, params, app),

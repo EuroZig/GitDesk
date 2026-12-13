@@ -2763,6 +2763,46 @@ test "a discard of lines takes their patch back out of the working tree, and of 
     try expect(!try j.can(.@"diff.gutter.contextMenu")); // no changed line to pick
 }
 
+test "a discard of a run takes back a changed line's two halves in one confirmation" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    // "two", removed, stands in a run with "2" and "2a", added: the menu offers the run between
+    // the line and the hunk, in GitHub Desktop's words (docs/decisions.md).
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 3 });
+    const gutter_menu = (try j.shown()).top().view_model.DiffGutterContextMenu;
+    try expectEqualStrings("Discard Line\u{2026}", gutter_menu.discardLines.?);
+    try expectEqualStrings("Discard Modified Lines\u{2026}", gutter_menu.discardRun.?);
+    try expect(try j.can(.@"diff.run.discard"));
+    j.send(.@"diff.run.discard", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
+    try expectEqualStrings(
+        "Are you sure you want to discard 3 changed lines of app.js?",
+        (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.confirmation.message,
+    );
+    j.send(.@"dialog.submit", {});
+    const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".lines;
+    // Every change of the first hunk goes back, which is its patch as it is; the second stays.
+    try expectEqual(1, discard.hunks.len);
+    try expectEqualStrings("@@ -1,3 +1,4 @@", discard.hunks[0].header);
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Apply" = {} });
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Diff" = picked_diff });
+    try j.expectStack(&.{.ChangesView});
+
+    // Rows that hold their whole run, and "ten", a run of its own: the menu offers no run.
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 5 });
+    try expectEqual(null, (try j.shown()).top().view_model.DiffGutterContextMenu.discardRun);
+    j.send(.dismiss, {});
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 9, .to = 9 });
+    try expectEqual(null, (try j.shown()).top().view_model.DiffGutterContextMenu.discardRun);
+    j.send(.dismiss, {});
+    // A line of context stands in no run.
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 2, .to = 2 });
+    try expectEqual(null, (try j.shown()).top().view_model.DiffGutterContextMenu.discardRun);
+}
+
 test "a discard of rows without a changed line is refused" {
     const j = try Journey.start(.{});
     defer j.destroy();

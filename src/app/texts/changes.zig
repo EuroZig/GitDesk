@@ -73,6 +73,18 @@ pub fn discardLines(a: Allocator, count: usize) ?[]const u8 {
     return must(a.print("Discard {d} Lines\u{2026}", .{count}));
 }
 
+/// The item of the gutter's menu that discards a run of `count` changed lines of the `kind` it
+/// holds, in GitHub Desktop's words of `getDiscardLabel` in `side-by-side-diff.tsx`: "Discard
+/// Modified Lines…".
+pub fn discardRun(a: Allocator, kind: t.DiffRunKind, count: usize) []const u8 {
+    const name = switch (kind) {
+        .added => "Added",
+        .removed => "Removed",
+        .modified => "Modified",
+    };
+    return must(a.print("Discard {s} {s}\u{2026}", .{ name, plural(count, "Line", "Lines") }));
+}
+
 /// How many files changed, in the working tree or in selected commits: "1 changed file",
 /// "3 changed files".
 pub fn changedFiles(a: Allocator, count: usize) []const u8 {
@@ -149,6 +161,9 @@ test "the gutter's menu counts the lines it discards" {
     try std.testing.expectEqual(null, discardLines(a, 0));
     try std.testing.expectEqualStrings("Discard Line\u{2026}", discardLines(a, 1).?);
     try std.testing.expectEqualStrings("Discard 3 Lines\u{2026}", discardLines(a, 3).?);
+    try std.testing.expectEqualStrings("Discard Modified Lines\u{2026}", discardRun(a, .modified, 2));
+    try std.testing.expectEqualStrings("Discard Added Line\u{2026}", discardRun(a, .added, 1));
+    try std.testing.expectEqualStrings("Discard Removed Lines\u{2026}", discardRun(a, .removed, 3));
     // A mark of the gutter says what a click on it does, as `diff.hunk.toggleInclude` toggles.
     try std.testing.expectEqualStrings(
         "Partly included in the next commit: click to include all of it",

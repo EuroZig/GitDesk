@@ -169,7 +169,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   word a run of letters, digits and `_`, a run of white space or any other character alone; a
   row's gutter picks its run of changed lines whole, and its text is selected, found and copied
   as drawn
-  ([ADR 0289](docs/adr/0289-the-diff-compares-by-words.md)). The diff of an image, a PNG, JPEG,
+  ([ADR 0289](docs/adr/0289-the-diff-compares-by-words.md)). The menu of a diff's gutter
+  discards the changed lines of its rows, the run of added and removed lines they stand in, worded
+  as GitHub Desktop words it, "Discard Modified Lines…", or their hunk. The diff of an image, a PNG, JPEG,
   GIF, ICO, WebP, BMP or AVIF git takes as binary, shows the image, in the changes, the history
   and the stash: one added or deleted alone, one that changed 2-up, side by side with the width,
   the height and the size of each and the change of the size, by a swipe, one over the other or

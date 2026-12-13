@@ -18,14 +18,30 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 
-/// How many changed lines the rows `from` to `to` of the diff shown hold, as the gutter names them:
-/// the lines a discard of them takes back. Rows past the diff's are none of its.
-pub fn changedLines(a: Allocator, app: *const Window, from: u32, to: u32) usize {
-    const hunks = app.shownHunks();
-    const picked = lines.pickedRows(a, hunks, from, @min(to, diffs.rowCount(hunks)), false) orelse return 0;
+/// How many changed lines the rows `from` to `to` of the diff shown hold, as the gutter names them,
+/// as far as `reach` takes them: the lines a discard of them takes back. Rows past the diff's are
+/// none of its.
+pub fn changedLines(a: Allocator, app: *const Window, from: u32, to: u32, reach: lines.Reach) usize {
+    const picked = pickedOfShown(a, app, from, to, reach) orelse return 0;
     var count: usize = 0;
     for (picked) |pick| count += @intFromBool(pick);
     return count;
+}
+
+/// The item of the gutter's menu that discards the run of changed lines the rows `from` to `to`
+/// of the diff shown stand in; null where the run holds no changed line the rows don't.
+pub fn discardRunItem(a: Allocator, app: *const Window, from: u32, to: u32) ?[]const u8 {
+    const run = pickedOfShown(a, app, from, to, .run) orelse return null;
+    const count = changedLines(a, app, from, to, .run);
+    if (count == changedLines(a, app, from, to, .rows)) return null;
+    const kind = lines.pickedKind(lines.flat(a, app.shownHunks()), run).?;
+    return texts.discardRun(a, kind, count);
+}
+
+/// The changed lines of the rows `from` to `to` of the diff shown, as far as `reach` takes them.
+fn pickedOfShown(a: Allocator, app: *const Window, from: u32, to: u32, reach: lines.Reach) ?[]bool {
+    const hunks = app.shownHunks();
+    return lines.pickedRows(a, hunks, from, @min(to, diffs.rowCount(hunks)), reach);
 }
 
 /// What the confirmation `view` says, with `params` its params.
@@ -47,7 +63,7 @@ pub fn confirmation(
                 const line = if (hunk) |i| hunks[i].newStart else 0;
                 break :discard .{ .discardHunk = .{ .path = path, .line = line } };
             }
-            const count = changedLines(a, app, from, params.to orelse from);
+            const count = changedLines(a, app, from, params.to orelse from, lines.reachOf(params));
             break :discard .{ .discardLines = .{ .path = path, .lines = count } };
         },
         .ConfirmDiscardAllChangesDialog => .{ .discardAll = .{

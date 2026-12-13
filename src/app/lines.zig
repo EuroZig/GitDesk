@@ -194,27 +194,72 @@ pub fn hunkLines(hunks: []const t.DiffHunk, index: usize) ?struct { start: usize
     return .{ .start = start, .end = start + hunks[index].lines.len };
 }
 
-/// The changed lines of the rows `from` to `to` of `hunks`, or of the whole hunk the row `from`
-/// is in, as a pick. Null if they hold no changed line.
-pub fn pickedRows(a: Allocator, hunks: []const t.DiffHunk, from: u32, to: u32, whole_hunk: bool) ?[]bool {
+/// How far a pick of rows reaches: the changed lines of the rows alone; with the changed lines
+/// that stand next to them, up to a line of context or the edge of the hunk, as GitHub Desktop's
+/// gutter takes a run of added and removed lines; or the whole hunk the first row is in.
+pub const Reach = enum { rows, run, hunk };
+
+/// How far the discard `params` reaches.
+pub fn reachOf(params: t.DiscardParams) Reach {
+    if (params.wholeHunk == true) return .hunk;
+    if (params.wholeRun == true) return .run;
+    return .rows;
+}
+
+/// The changed lines of the rows `from` to `to` of `hunks`, as far as `reach` takes them, as a
+/// pick. Null if they hold no changed line.
+pub fn pickedRows(a: Allocator, hunks: []const t.DiffHunk, from: u32, to: u32, reach: Reach) ?[]bool {
     const out = filled(a, hunks, false);
     const lines = flat(a, hunks);
     var any = false;
-    if (whole_hunk) {
+    if (reach == .hunk) {
         const hunk = hunkOfRow(hunks, from) orelse return null;
         const span = hunkLines(hunks, hunk).?;
         for (span.start..span.end) |i| if (isChange(lines[i])) {
             out[i] = true;
             any = true;
         };
-    } else {
-        var spans: RowSpans = .of(hunks, from, to);
-        while (spans.next()) |span| for (span.start..span.end) |i| if (isChange(lines[i])) {
-            out[i] = true;
-            any = true;
-        };
+        return if (any) out else null;
+    }
+    var spans: RowSpans = .of(hunks, from, to);
+    while (spans.next()) |span| for (span.start..span.end) |i| if (isChange(lines[i])) {
+        out[i] = true;
+        any = true;
+    };
+    if (any and reach == .run) {
+        var start: usize = 0;
+        for (hunks) |hunk| {
+            const end = start + hunk.lines.len;
+            defer start = end;
+            // A changed line next to a picked one in the same hunk is of its run: downwards, then
+            // up.
+            if (end - start < 2) continue;
+            for (start + 1..end) |i| {
+                if (out[i - 1] and isChange(lines[i])) out[i] = true;
+            }
+            var i = end - 1;
+            while (i > start) : (i -= 1) {
+                if (out[i] and isChange(lines[i - 1])) out[i - 1] = true;
+            }
+        }
     }
     return if (any) out else null;
+}
+
+/// What the changed lines picked in `picks` of `lines` are: all added, all removed, or some of
+/// each; null for none.
+pub fn pickedKind(lines: []const t.DiffLine, picks: []const bool) ?t.DiffRunKind {
+    var added = false;
+    var removed = false;
+    for (lines, picks) |line, pick| if (pick) switch (line.kind) {
+        .added => added = true,
+        .removed => removed = true,
+        .context => {},
+    };
+    if (added and removed) return .modified;
+    if (added) return .added;
+    if (removed) return .removed;
+    return null;
 }
 
 /// The hunk the row `row` belongs to, its header or one of its lines; null beyond them.
@@ -421,6 +466,26 @@ test "rows name lines, hunks and the header of each" {
     try expectEqual(0, hunkOfRow(sample, 7));
 }
 
+test "the run of a row is the changed lines next to it, up to context or the hunk's edge" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines = flat(a, sample);
+    // "2": the line it changes, "two", is of its run, "3a" past "three" is not.
+    const changed = pickedRows(a, sample, 4, 4, .run).?;
+    try std.testing.expectEqualSlices(bool, &.{ false, true, true, false, false, false, false, false }, changed);
+    try expectEqual(.modified, pickedKind(lines, changed));
+    const added = pickedRows(a, sample, 6, 6, .run).?;
+    try expectEqual(.added, pickedKind(lines, added));
+    try expect(added[4] and !added[2]);
+    try expectEqual(null, pickedRows(a, sample, 2, 2, .run)); // context alone
+    // Rows over two hunks: the run of each changed line they hold, and no line of context.
+    const both = pickedRows(a, sample, 3, 10, .run).?;
+    try std.testing.expectEqualSlices(bool, &.{ false, true, true, false, true, false, false, true }, both);
+    try expectEqual(.removed, pickedKind(lines[7..], both[7..]));
+    try expectEqual(null, pickedKind(lines[0..1], both[0..1]));
+}
+
 test "toggling rows follows the first changed line of them, and a hunk all or none" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -585,13 +650,13 @@ test "the patch of a new file starts after nothing" {
     try expectEqualStrings("@@ -0,0 +1,2 @@", stagePatch(a, hunks, picks)[0].header);
     // Taking "x" and "z" back out of the working tree leaves "y".
     try expectEqualStrings("@@ -1,1 +1,3 @@", discardPatch(a, hunks, picks)[0].header);
-    try expectEqual(null, pickedRows(a, hunks, 1, 1, false)); // the header alone
-    const rows = pickedRows(a, hunks, 2, 3, false).?;
+    try expectEqual(null, pickedRows(a, hunks, 1, 1, .rows)); // the header alone
+    const rows = pickedRows(a, hunks, 2, 3, .rows).?;
     try expect(rows[0] and rows[1] and !rows[2]);
-    const whole = pickedRows(a, hunks, 3, 3, true).?;
+    const whole = pickedRows(a, hunks, 3, 3, .hunk).?;
     try expect(whole[0] and whole[1] and whole[2]);
     // A range past the rows picks up to the last line, without walking the rows it names.
-    const past = pickedRows(a, hunks, 3, std.math.maxInt(u32), false).?;
+    const past = pickedRows(a, hunks, 3, std.math.maxInt(u32), .rows).?;
     try expect(!past[0] and past[1] and past[2]);
     var toggled = [_]bool{ false, false, false };
     try expect(toggleRows(&toggled, hunks, hunks[0].lines, 2, std.math.maxInt(u32)));

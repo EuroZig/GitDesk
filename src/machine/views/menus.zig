@@ -257,6 +257,14 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.DiffGutterMenuModel,
         .actions = &.{
             .{ .name = .@"diff.line.discard", .do = .to(.@"Prompt.DiscardChanges"), .when = .linesOfWorkingTree },
+            // The run of changed lines the rows stand in, as GitHub Desktop's gutter offers it
+            // (docs/decisions.md).
+            .{
+                .name = .@"diff.run.discard",
+                .do = .to(.@"Prompt.DiscardChanges"),
+                .when = .linesOfWorkingTree,
+                .params = .of(.{ .wholeRun = true }),
+            },
             .{
                 .name = .@"diff.hunk.discard",
                 .do = .to(.@"Prompt.DiscardChanges"),

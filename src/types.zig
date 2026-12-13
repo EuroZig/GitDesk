@@ -240,6 +240,7 @@ pub const LayoutChoice = diff.LayoutChoice;
 pub const DiffSettingsModel = diff.DiffSettingsModel;
 pub const DiffGutterMenuModel = diff.DiffGutterMenuModel;
 pub const DiffLineKind = diff.DiffLineKind;
+pub const DiffRunKind = diff.DiffRunKind;
 pub const DiffLine = diff.DiffLine;
 pub const DiffHunk = diff.DiffHunk;
 pub const DiffContent = diff.DiffContent;

@@ -1403,7 +1403,9 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
     // A commit's lines are not discarded.
     try expectEqual(null, (try j.shown()).top().view_model.DiffGutterContextMenu.discardLines);
+    try expectEqual(null, (try j.shown()).top().view_model.DiffGutterContextMenu.discardRun);
     try expect(!try j.can(.@"diff.line.discard") and !try j.can(.@"diff.hunk.discard"));
+    try expect(!try j.can(.@"diff.run.discard"));
     try expect(try j.can(.@"commit.copySha"));
     j.send(.@"commit.copyTag", {});
     try expectEqualStrings("v1", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);

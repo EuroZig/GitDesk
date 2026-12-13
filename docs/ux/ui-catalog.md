@@ -600,10 +600,13 @@ this repository. Here are some friendly suggestions for what to do next." It hol
 - `DiffGutterContextMenu`
   - Kind: menu
   - Notes: *Discard Line…* / *Discard 3 Lines…*, which `DiffGutterMenuModel.discardLines`
-    counts, null for rows without a changed line, and *Discard Hunk…*
+    counts, null for rows without a changed line, then *Discard Modified Lines…*, *Discard Added
+    Lines…* or *Discard Removed Lines…*, which `DiffGutterMenuModel.discardRun` words, null where
+    the run of changed lines the rows stand in holds none they don't
+    ([decisions](../decisions.md)), and *Discard Hunk…*
     (`GD_TEXT_discard_hunk_ellipsis`) ([ADR 0141](../adr/index.md#0141)).
-    The changed lines of the rows, or the hunk of the first row, are taken back out of the working
-    tree; all the changed lines of a file discard the file
+    The changed lines of the rows, their run, or the hunk of the first row, are taken back out of
+    the working tree; all the changed lines of a file discard the file
     ([ADR 0113](../adr/index.md#0113)).
     Over the diff of a commit's file in the history, `commitDiff.gutter.contextMenu` opens it
     with the commit in its params: it discards nothing, `discardLines` is null, and it copies the
@@ -612,7 +615,8 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     while the diff shown is of a file of one commit; over the diff of several commits' file it is
     not offered
     ([ADR 0190](../adr/index.md#0190))
-  - Actions: `diff.line.discard`, `diff.hunk.discard`, `commit.copySha`, `commit.copyTag`
+  - Actions: `diff.line.discard`, `diff.run.discard`, `diff.hunk.discard`, `commit.copySha`,
+    `commit.copyTag`
 - `DiffTextContextMenu`
   - Kind: menu
   - Notes: *Copy*, dimmed while no text is selected, and *Select All*, the platform's words, of
@@ -1865,7 +1869,7 @@ GitDesk's machine follows these conventions on top of it:
   and the payload stand for (`DeleteBranchRequest` with the branch by its name, `DiscardRequest`
   with a case for what it throws away: `all`, `file`, or `lines`, the patch of the lines of a file).
   `diff.hunk.discard` sets the param `wholeHunk`, so the confirmation dialog passes on that the hunk
-  is meant. Everything opened
+  is meant, and `diff.run.discard` the param `wholeRun`, for the run of changed lines. Everything opened
   outside GitDesk is an `OpenRequest` with a `target`: `editor`, `terminal`, `fileManager`,
   `defaultProgram` or `chooser` for a path; `web` for the address of a page of the help; `gitConfig`
   ([ADR 0040](../adr/index.md#0040)).

@@ -56,6 +56,7 @@ pub const ignoreFolder = changes.ignoreFolder;
 pub const lfsFile = changes.lfsFile;
 pub const lfsExtension = changes.lfsExtension;
 pub const discardLines = changes.discardLines;
+pub const discardRun = changes.discardRun;
 pub const changedFiles = changes.changedFiles;
 pub const shownFiles = changes.shownFiles;
 pub const filterHidesAll = changes.filterHidesAll;

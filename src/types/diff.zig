@@ -100,9 +100,18 @@ pub const DiffGutterMenuModel = struct {
     /// "Discard 3 Lines…". Null where the rows hold no changed line, such as a hunk's header, and
     /// the menu offers the hunk alone; and over the diff of a commit, which discards nothing.
     discardLines: ?[]const u8 = null,
+    /// The item that discards the run of changed lines the rows stand in, the added and removed
+    /// lines next to them, which the menu offers between `discardLines` and the hunk's, in GitHub
+    /// Desktop's words: "Discard Modified Lines…", "Discard Added Lines…". Null where the run holds
+    /// no changed line the rows don't, and over the diff of a commit.
+    discardRun: ?[]const u8 = null,
 };
 
 pub const DiffLineKind = enum { context, added, removed };
+
+/// What a run of changed lines holds, as GitHub Desktop's gutter names it: added lines alone,
+/// removed lines alone, or some of each.
+pub const DiffRunKind = enum { added, removed, modified };
 
 /// A line of a hunk, without the sign in front of it.
 pub const DiffLine = struct {
@@ -557,6 +566,9 @@ pub const DiscardParams = struct {
     to: ?u32 = null,
     /// The whole hunk around the lines `from` to `to` is meant, not the lines alone.
     wholeHunk: ?bool = null,
+    /// The run of changed lines the lines `from` to `to` stand in is meant: with the added and
+    /// removed lines next to them, up to a line of context or the edge of the hunk.
+    wholeRun: ?bool = null,
 };
 
 /// The signature of a commit, as git checks it: `%G?`, with the signer, `%GS`, and the key, `%GK`,

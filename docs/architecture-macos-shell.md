@@ -59,7 +59,9 @@ Why: [ADR 0045](adr/index.md#0045).
     `UIScript.swift` (the script that drives the app for the smoke test)
   - the windows: `Windows.swift` (a window per window of the event), `Shell.swift` (a window of a
     repository, its sheets and menus), `Window.swift` (its sidebar, list and detail),
-    `Toolbar.swift`, `Settings.swift` (the settings' window) and `Shortcuts.swift` (the window
+    `Toolbar.swift` (whose items of the center, each in a glass of its own, are put in the toolbar
+    and taken out of it, not hidden: AppKit shows a hidden one again as its glass without its
+    control), `Settings.swift` (the settings' window) and `Shortcuts.swift` (the window
     Keyboard Shortcuts)
   - the sidebar: `Sidebar.swift` and `SidebarCells.swift`
   - the main views: `Screens.swift` (the onboarding, the blank slate, a start that failed, a

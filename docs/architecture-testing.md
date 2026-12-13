@@ -239,7 +239,9 @@ The levels are the library's. GitDesk's tests at each level:
     `<name>.sheet.png`, `<name>.menu.png` and the like, and fails where it has no picture at
     all or a file is not written: with no window open, a menu of the menu bar is one.
     `is <id> <text>` holds a view to its whole text, for a count or a badge, which `expect` would
-    find within a greater one. A part finds a row by its name and not by its place or a count:
+    find within a greater one; `drawn <id>` holds a view to what the window server draws of it,
+    more than one shade in its frame, where AppKit holds a title it doesn't draw. A part finds a
+    row by its name and not by its place or a count:
     `reveal <id>` scrolls the row of a table or an outline that holds the view into view, made
     first where it lies under the list's edge, and `menubarlist shortcuts.list` holds the list of
     keyboard shortcuts to the items of GitDesk's actions in the menu bar that have a key, so a row added to the sidebar

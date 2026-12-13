@@ -148,21 +148,35 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         let laysOutIssues = issuesLayout.render(shown, main: main)
         // A main view of no repository, such as the onboarding, has none of the items, the
         // sidebar's button included. Each item the overflow menu has is worded as its control is.
+        center(Toolbar.compareItem, shows: button != nil && compares)
+        center(Toolbar.issuesLayoutItem, shows: button != nil && laysOutIssues)
         for item in toolbar.items {
             item.isHidden = button == nil
             if item.itemIdentifier == Toolbar.newIssueItem {
                 item.isHidden = button == nil || main.mainView != GD_VIEW_IssuesView
             }
-            if item.itemIdentifier == Toolbar.compareItem {
-                item.isHidden = button == nil || !compares
-            }
-            if item.itemIdentifier == Toolbar.issuesLayoutItem {
-                item.isHidden = button == nil || !laysOutIssues
-            }
             if item.itemIdentifier == Toolbar.repositoryItem {
                 item.menuFormRepresentation?.title = repositoryName ?? GD_TEXT_current_repository
             }
         }
+    }
+
+    /// Puts the item of the center `identifier` in the toolbar, in its place, while it `shows`, and
+    /// takes it out while it doesn't. An item of the center is not hidden: it stands in a glass of
+    /// its own, which AppKit takes down as it hides the item, and builds again without the control
+    /// in it as it shows the item again, a blank pill.
+    private func center(_ identifier: NSToolbarItem.Identifier, shows: Bool) {
+        let items = toolbar.items
+        let at = items.firstIndex { $0.itemIdentifier == identifier }
+        if !shows, let at { toolbar.removeItem(at: at) }
+        guard shows, at == nil else { return }
+        // After the items of the default order before it that the toolbar has.
+        var place = 0
+        for before in toolbarDefaultItemIdentifiers(toolbar).prefix(while: { $0 != identifier })
+            where place < items.count && items[place].itemIdentifier == before {
+            place += 1
+        }
+        toolbar.insertItem(withItemIdentifier: identifier, at: place)
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {

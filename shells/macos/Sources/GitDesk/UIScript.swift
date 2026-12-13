@@ -105,6 +105,9 @@
 //   is <id> <text>       until the view shows this text and no other: the title of a button, else
 //                        the text of a control or a text view; for a count, which `expect` takes
 //                        within a greater one
+//   drawn <id>           until the window, as the window server draws it, shows something in the
+//                        view's frame, its text or its symbol, more than one shade: not the glass
+//                        under it alone
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   label <id> <text>    until the accessibility label of the view, what VoiceOver says of it,
 //                        contains this text
@@ -1180,6 +1183,27 @@ final class UIScript {
             if !chip.help.contains(parts[1]) {
                 return retry("the chip \"\(parts[0])\" has the help \"\(chip.help)\", not \"\(parts[1])\"")
             }
+        case "drawn":
+            guard let view = find(argument), let window = view.window else { return retry("no \(argument) shown") }
+            guard let png = capture(window) ?? windowImage(window), let picture = NSBitmapImageRep(data: png) else {
+                fail("no picture of the window of \(argument)")
+            }
+            // The view's frame in the picture, whose rows go down, within its edges: the glass's rim
+            // is a shade of its own.
+            let scale = CGFloat(picture.pixelsWide) / window.frame.width
+            let frame = view.convert(view.bounds, to: nil).insetBy(dx: 4, dy: 3)
+            let columns = Int(frame.minX * scale)..<Int(frame.maxX * scale)
+            let rows = Int((window.frame.height - frame.maxY) * scale)..<Int((window.frame.height - frame.minY) * scale)
+            var (darkest, lightest) = (CGFloat(1), CGFloat(0))
+            for y in rows where y >= 0 && y < picture.pixelsHigh {
+                for x in columns where x >= 0 && x < picture.pixelsWide {
+                    guard let shade = picture.colorAt(x: x, y: y)?.usingColorSpace(.genericGray)?.whiteComponent
+                    else { continue }
+                    darkest = min(darkest, shade)
+                    lightest = max(lightest, shade)
+                }
+            }
+            if lightest - darkest < 0.25 { return retry("\(argument) is drawn as one shade: blank") }
         case "help":
             let help = find(argument)?.toolTip ?? ""
             if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }

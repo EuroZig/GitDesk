@@ -191,6 +191,9 @@
 #   compare-overflow     the toolbar's button of the comparison given way to the overflow menu
 #                        beside a long repository's name in a narrow window, and back as it widens;
 #                        Compare to Branch there leaving the list closed
+#   compare-again        the toolbar's button of the comparison drawn, its title and its chevron,
+#                        each time the History is shown again: after the Changes, after a commit's
+#                        menu, and from a file's menu in the Files
 #   merge-preview        what the merge and the rebase dialogs and the comparison foresee before a
 #                        merge: the files that would conflict, a clean merge, and unrelated
 #                        histories, whose merge is not offered
@@ -440,7 +443,7 @@ issue-commits reflog files blame files-at-commit authors branches branch-folders
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
 issue-columns
-sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
+sidebar-size compare compare-overflow compare-again merge-preview settings new-repository repository-settings signing
 ssh-key tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
@@ -4905,6 +4908,51 @@ width 1100
 wait toolbar.compare
 help toolbar.compare Compare: $branch
 snapshot $out/9d-compare-toolbar-long-name
+quit
+SCRIPT
+session
+}
+
+# ---- the button of the comparison when the History is shown again ----
+part_compare_again() {
+begin compare-again
+numbers_repo
+git branch -q topic
+head="$(git rev-parse HEAD)"
+open_repo
+# The button that compares draws its title and its chevron each time the History is shown: the
+# first time, after the Changes, after a commit's menu took the window to the Changes, and from a
+# file's menu in the Files, as the window server draws the window.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.history
+wait toolbar.compare
+is toolbar.compare Compare
+drawn toolbar.compare
+snapshot $out/compare-again-1-first
+select sidebar.changes
+gone toolbar.compare
+select sidebar.history
+wait toolbar.compare
+is toolbar.compare Compare
+drawn toolbar.compare
+snapshot $out/compare-again-2-changes
+rightclick commit:$head
+pick menu.amend
+gone toolbar.compare
+select sidebar.history
+wait toolbar.compare
+drawn toolbar.compare
+snapshot $out/compare-again-3-amend
+select sidebar.files
+wait files.tree
+rightclick treeFile:numbers.txt
+pick menu.fileHistory
+expect history.fileHistory History of numbers.txt
+wait toolbar.compare
+is toolbar.compare Compare
+drawn toolbar.compare
+snapshot $out/compare-again-4-files
 quit
 SCRIPT
 session

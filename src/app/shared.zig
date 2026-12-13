@@ -112,6 +112,9 @@ pub const Shared = struct {
     utc_offset: i32 = 0,
     /// The repositories the start's `.openEach` opens windows of: those a quit saved.
     opens: Held([]const []const u8) = .{},
+    /// How the Issues of those windows were laid out at the quit, of those not laid out as the
+    /// list, until the window of each opens and takes its own (`App.onOpenWindow`).
+    issues_layouts: Held([]const t.WindowIssuesLayout) = .{},
     /// The working tree a call read for a window to open, with its status, which the next window
     /// that opens takes: a switch, a clone, a create and an add reopen their window with it.
     handoff: Held(Handoff) = .{},
@@ -696,6 +699,7 @@ pub const Shared = struct {
         shared.pending_groups.clear();
         shared.pending_tools.clear();
         shared.opens.clear();
+        shared.issues_layouts.clear();
         shared.handoff.clear();
         shared.home.clear();
         shared.config_home.clear();

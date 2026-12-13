@@ -57,7 +57,7 @@ pub const IssuesArea = struct {
     /// shown last; those of another issue are shown of none.
     commits: Held(Related) = .{},
     /// How the issues are laid out: a choice of the window, which another working tree opened
-    /// keeps, and which is not saved.
+    /// keeps, and which a quit saves with the window, as the start opens it again.
     layout: t.IssuesLayout = .list,
 
     /// Everything but the layout starts again.

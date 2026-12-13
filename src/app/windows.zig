@@ -134,8 +134,9 @@ pub const App = struct {
 
     /// The repositories open in windows, the window acted in last last: what a quit saves. A
     /// window that shows none names the one it opens, which its start records once it opens, and
-    /// the one it can't find while GitDesk knows it.
-    pub fn openWindows(app: *const App, a: Allocator) []const []const u8 {
+    /// the one it can't find while GitDesk knows it. With them, how the Issues of each are laid
+    /// out, of those not laid out as the list.
+    pub fn openWindows(app: *const App, a: Allocator) t.OpenWindows {
         const open = must(a.dupe(*Window, app.windows.values()));
         std.mem.sort(*Window, open, {}, struct {
             fn before(_: void, x: *Window, y: *Window) bool {
@@ -143,15 +144,18 @@ pub const App = struct {
             }
         }.before);
         var out: std.ArrayList([]const u8) = .empty;
+        var layouts: std.ArrayList(t.WindowIssuesLayout) = .empty;
         for (open) |w| {
-            const repository = w.current.get() orelse opening: {
+            const repository = must(a.dupe(u8, w.current.get() orelse opening: {
                 const of_window = w.opened_for.get() orelse continue;
                 if (!w.opening and !forms.contains(app.none.repositoryList(), of_window)) continue;
                 break :opening of_window;
-            };
-            must(out.append(a, must(a.dupe(u8, repository))));
+            }));
+            must(out.append(a, repository));
+            const layout = w.issues_area.layout;
+            if (layout != .list) must(layouts.append(a, .{ .repository = repository, .layout = layout }));
         }
-        return out.items;
+        return .{ .windows = out.items, .issuesLayouts = layouts.items };
     }
 
     /// What `w` did to its commit form is the draft of its working tree, which every other window
@@ -320,6 +324,12 @@ pub const App = struct {
             .Repository => |params| if (params.repository) |repository| {
                 w.opened_for.set(app.gpa, repository);
                 w.opening = true;
+                // The window a start opens again lays out its Issues as at the quit, once.
+                for (app.shared.issues_layouts.get() orelse &.{}) |kept| if (eql(kept.repository, repository)) {
+                    w.issues_area.layout = kept.layout;
+                    app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, null);
+                    break;
+                };
                 if (app.shared.handoff.get()) |handed| if (eql(handed.open.repository, repository)) {
                     w.handed.set(app.gpa, handed);
                 };
@@ -425,7 +435,7 @@ pub const App = struct {
 
     /// The request of a call; that of the quit is the windows open, of every window's model.
     pub fn prepare(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
-        if (comptime op == .@"Op.SaveWindows") return .{ .request = .{ .windows = app.openWindows(a) } };
+        if (comptime op == .@"Op.SaveWindows") return .{ .request = app.openWindows(a) };
         return app.of(call.window).prepare(a, op, call);
     }
 

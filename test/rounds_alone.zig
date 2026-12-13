@@ -505,7 +505,6 @@ pub const points = [_]S.Point{
     .{ .action = .{ .view = .IssuesView, .action = .@"repository.copyName" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"repository.copyPath" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"branch.copyName" } },
-    .{ .action = .{ .view = .IssuesView, .action = .@"app.quit" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"app.settings.open" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"app.about.open" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"window.new" } },

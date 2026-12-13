@@ -64,6 +64,13 @@ pub fn fold(
                     must(restored.append(app.gpa, path));
             }
             shared.opens.set(app.gpa, restored.items);
+            // Each lays out its Issues as at the quit; one the file says nothing of, as the list.
+            var layouts: std.ArrayList(t.WindowIssuesLayout) = .empty;
+            defer layouts.deinit(app.gpa);
+            for (saved.issuesLayouts) |kept_layout| {
+                if (forms.contains(restored.items, kept_layout.repository)) must(layouts.append(app.gpa, kept_layout));
+            }
+            shared.issues_layouts.set(app.gpa, layouts.items);
         },
         .@"Git.Identity" => {
             app.shared.identity.setMaybe(app.gpa, result.identity);

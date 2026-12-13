@@ -20,6 +20,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .welcomeCompleted = saved.welcomeCompleted,
         .repositories = saved.repositories,
         .windows = saved.windowsToOpen(),
+        .issuesLayouts = saved.issuesLayouts,
         .aliases = saved.aliases,
         .diff = saved.diff,
         .history = saved.history,

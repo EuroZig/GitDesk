@@ -1,6 +1,7 @@
 //! The app state that survives a restart: whether the onboarding is done,
 //! the repositories GitDesk knows, their aliases, the worktree each has open,
-//! the windows open at the last quit, how a diff is shown, how the history
+//! the windows open at the last quit and how their Issues were laid out, how a diff is shown, how
+//! the history
 //! lists its commits, the app's
 //! settings, the tags made in GitDesk that wait for a push and the branches
 //! pinned to the top of the sidebar. It is one JSON file, `state.json`, in
@@ -37,6 +38,9 @@ pub const Saved = struct {
     /// The repositories open in windows at the last quit, the one in front last; null in a file
     /// that has none, which a quit has not written yet.
     windows: ?[]const []const u8 = null,
+    /// How the Issues of those windows were laid out, of those not laid out as the list; a file
+    /// without them lays out every window's as the list.
+    issuesLayouts: []const t.WindowIssuesLayout = &.{},
     /// The repository that is current in a file of the GitDesk of one window, which names no
     /// windows: its window opens. GitDesk reads it and never writes it (`Store.write`).
     current: ?[]const u8 = null,
@@ -334,9 +338,11 @@ pub fn saveTagsToPush(saved: *Saved, arena: Allocator, waiting: t.RepositoryTags
     saved.tagsToPush = rest.items;
 }
 
-/// The windows open now are those of `open_now.windows`: what a quit saves.
+/// The windows open now are those of `open_now.windows`, their Issues laid out as
+/// `open_now.issuesLayouts` say: what a quit saves.
 pub fn saveWindows(saved: *Saved, _: Allocator, open_now: t.OpenWindows) Allocator.Error!void {
     saved.windows = open_now.windows;
+    saved.issuesLayouts = open_now.issuesLayouts;
     saved.current = null;
 }
 
@@ -487,6 +493,30 @@ test "a quit saves the windows open, and a file of one window opens the window o
     // None open at the quit: none opens again, whatever the file named as current.
     try saveWindows(&saved, arena, .{ .windows = &.{} });
     try expectEqual(0, saved.windowsToOpen().len);
+}
+
+test "a quit saves how the Issues of its windows are laid out, and a file without it shows the list" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
+    var saved = try std.json.parseFromSliceLeaky(Saved, arena, "{\"windows\":[\"/r/one\"]}", options);
+    try expectEqual(0, saved.issuesLayouts.len);
+    try saveWindows(&saved, arena, .{
+        .windows = &.{ "/r/two", "/r/one" },
+        .issuesLayouts = &.{.{ .repository = "/r/one", .layout = .board }},
+    });
+    // Written and read back under `issuesLayouts`, the layout by its name.
+    const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
+    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\"}]";
+    try expect(std.mem.find(u8, written, kept) != null);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    try expectEqual(1, back.issuesLayouts.len);
+    try expectEqualStrings("/r/one", back.issuesLayouts[0].repository);
+    try expectEqual(t.IssuesLayout.board, back.issuesLayouts[0].layout);
+    // The next quit says how the windows open then are laid out.
+    try saveWindows(&saved, arena, .{ .windows = &.{"/r/one"} });
+    try expectEqual(0, saved.issuesLayouts.len);
 }
 
 test "a file without settings has the defaults, and one with some has the rest by default" {

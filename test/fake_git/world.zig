@@ -248,6 +248,8 @@ pub const World = struct {
     /// the names it shows some under and how it shows a diff.
     known: std.ArrayList([]const u8) = .empty,
     windows: std.ArrayList([]const u8) = .empty,
+    /// How the Issues of those windows were laid out, of those not laid out as the list.
+    issues_layouts: std.ArrayList(t.WindowIssuesLayout) = .empty,
     aliases: std.ArrayList(t.RepositoryAlias) = .empty,
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     /// How the history lists its commits, as the saved state keeps it.

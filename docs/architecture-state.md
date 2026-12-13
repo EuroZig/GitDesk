@@ -222,7 +222,12 @@ The library's rule, applied to GitDesk:
     whose start still opens its repository (`Window.opening`) is saved by the one it opens, which
     that start records once it opens. The start opens them again (`.openEach`), those of the
     repositories the list holds; a file of the GitDesk of one window names its current repository,
-    whose window opens. A shell holds no setting and sends none: the settings come
+    whose window opens. With them the quit saves how the Issues of each are laid out, of those not
+    laid out as the list, as `issuesLayouts`, pairs of repository and layout
+    (`t.WindowIssuesLayout`), which saved state without the key reads as none: the start keeps
+    those of the windows it opens in `Shared.issues_layouts`, and the window of each takes its
+    own as it opens (`App.onOpenWindow`), once; a window the file names none of shows the list.
+    A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings' window changes them as a form, each field applied at once,
     and a confirmation's box "Do not show this message again" turns its prompt off
     ([ADR 0119](adr/index.md#0119)). A field a step changed, in whichever window its call ran,

@@ -1933,6 +1933,7 @@ fn perform(
             .welcomeCompleted = world.welcome_completed,
             .repositories = try a.dupe([]const u8, world.known.items),
             .windows = try a.dupe([]const u8, world.windows.items),
+            .issuesLayouts = try a.dupe(t.WindowIssuesLayout, world.issues_layouts.items),
             .aliases = try a.dupe(t.RepositoryAlias, world.aliases.items),
             .diff = world.diff,
             .history = world.history_options,
@@ -1974,10 +1975,16 @@ fn perform(
         .@"State.TagsToPush" => try saveTagsToPush(world, request),
         // The branches of a repository pinned: none of it is kept without one.
         .@"State.PinnedBranches" => try savePinnedBranches(world, request),
-        // What a quit saves: the repositories open in windows (ADR 0235).
+        // What a quit saves: the repositories open in windows (ADR 0235), and how their Issues
+        // are laid out.
         .@"State.Windows" => {
             world.windows.clearRetainingCapacity();
             for (request.windows) |path| try world.windows.append(world.w(), try world.keep(path));
+            world.issues_layouts.clearRetainingCapacity();
+            for (request.issuesLayouts) |kept| try world.issues_layouts.append(world.w(), .{
+                .repository = try world.keep(kept.repository),
+                .layout = kept.layout,
+            });
         },
         // Without an alias, the state holds none of the repository.
         .@"State.Rename" => {

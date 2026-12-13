@@ -930,7 +930,8 @@ pub const IssuesModel = struct {
     state: IssueState = .open,
     /// How the issues the filter shows are laid out, as a list (`rows`) or as a board (`columns`),
     /// which `issues.layout` changes: a choice of the window, kept while it is open, whatever
-    /// repository it opens; the item of View that names it is checked.
+    /// repository it opens, and saved with it at a quit, as the start opens it again; the item of
+    /// View that names it is checked.
     layout: IssuesLayout = .list,
     /// The items of the menu Label (`texts.label`), the labels the issues have, by their names;
     /// a row names its labels by their places here. Its first item, `texts.all_labels`, sends

@@ -318,6 +318,7 @@ pub const ConfigKey = effects.ConfigKey;
 pub const ConfigValue = effects.ConfigValue;
 pub const ForgetRepository = effects.ForgetRepository;
 pub const OpenWindows = effects.OpenWindows;
+pub const WindowIssuesLayout = effects.WindowIssuesLayout;
 pub const RepositoryAlias = effects.RepositoryAlias;
 pub const RepositoryRename = effects.RepositoryRename;
 pub const Identity = effects.Identity;

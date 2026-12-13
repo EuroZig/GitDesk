@@ -8,6 +8,7 @@ const status = @import("status.zig");
 const params = @import("params.zig");
 const settings = @import("settings.zig");
 const diff = @import("diff.zig");
+const issues = @import("issues.zig");
 const CommitInfo = status.CommitInfo;
 const Counted = status.Counted;
 const RemoteBranch = params.RemoteBranch;
@@ -170,6 +171,9 @@ pub const SavedState = struct {
     /// start opens again
     /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     windows: []const []const u8 = &.{},
+    /// How the Issues of each of those windows were laid out at the last quit, of those not laid
+    /// out as the list: a window without one shows the list.
+    issuesLayouts: []const WindowIssuesLayout = &.{},
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
     diff: DiffSettings,
@@ -276,6 +280,15 @@ pub const ForgetRepository = struct {
 /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
 pub const OpenWindows = struct {
     windows: []const []const u8,
+    /// How the Issues of those windows are laid out, of those not laid out as the list.
+    issuesLayouts: []const WindowIssuesLayout = &.{},
+};
+
+/// How the Issues of the window of the repository `repository` are laid out, which the window
+/// shows again when a start opens it.
+pub const WindowIssuesLayout = struct {
+    repository: []const u8,
+    layout: issues.IssuesLayout,
 };
 
 pub const RepositoryAlias = struct {

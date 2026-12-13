@@ -368,6 +368,49 @@ test "the settings open at the pane shown last, after a restart too" {
     try expectEqualStrings("Prompts", model.title);
 }
 
+test "a window quit on the board of its issues opens on the board, and one a file says nothing of on the list" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
+    try expectEqual(.list, (try j.modelOf(.IssuesView)).layout);
+    j.send(.@"issues.layout", .{ .issuesLayout = .board });
+    j.send(.@"app.quit", {});
+    const quit = try j.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(1, quit.issuesLayouts.len);
+    try expectEqualStrings(demo, quit.issuesLayouts[0].repository);
+    try expectEqual(.board, quit.issuesLayouts[0].layout);
+
+    // The next start reads it, and the window of the repository opens on the board.
+    const k = try Journey.begin();
+    defer k.destroy();
+    try k.gitFound(journey.new_git);
+    var saved = k.saved(.{});
+    saved.issuesLayouts = quit.issuesLayouts;
+    try k.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try k.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try k.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = k.status(.{}) });
+    try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    k.send(.@"area.select", .{ .area = .issues });
+    try k.readHeadFiles(&.{});
+    try expectEqual(.board, (try k.modelOf(.IssuesView)).layout);
+    // Its next quit saves it on the board again.
+    k.send(.@"app.quit", {});
+    const again = try k.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(1, again.issuesLayouts.len);
+    try expectEqual(.board, again.issuesLayouts[0].layout);
+
+    // A saved state without the key: the window shows the list, and a quit on the list names
+    // none.
+    const older = try Journey.start(.{});
+    defer older.destroy();
+    older.send(.@"area.select", .{ .area = .issues });
+    try older.readHeadFiles(&.{});
+    try expectEqual(.list, (try older.modelOf(.IssuesView)).layout);
+    older.send(.@"app.quit", {});
+    try expectEqual(0, (try older.step(.@"Op.SaveWindows", .@"State.Windows")).issuesLayouts.len);
+}
+
 test "About is a window of its own, which closes" {
     const j = try Journey.start(.{});
     defer j.destroy();

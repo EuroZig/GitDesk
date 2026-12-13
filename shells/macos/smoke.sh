@@ -304,6 +304,9 @@
 #                        untracked again, Branch's items named for the file selected; with the
 #                        system's search path alone, a file tracked and committed as a pointer by
 #                        the app's own Git LFS, and its diff of the two sizes
+#   ignore-folder        the folders that hold a changed file two folders deep, in its menu's
+#                        submenu Ignore Folder, one ignored from it and one from Branch's, their
+#                        files leaving the changes and their lines in .gitignore
 #   diff-tools           a diff and a merge tool chosen in the settings among those installed, a
 #                        changed file opened in the diff tool from its menu and from File, and a
 #                        conflicted file merged in the merge tool, which the window waits for
@@ -450,7 +453,7 @@ issue-columns
 sidebar-size compare compare-overflow compare-again merge-preview settings new-repository repository-settings signing
 ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
-patches dialogs conflict-marks remote stash-files lfs
+patches dialogs conflict-marks remote stash-files lfs ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
 open-with command-line help shortcuts behind about notices clone-cancel accessibility repositories repository-groups
 git-asks login-shell quit-at-start drive"
@@ -7941,6 +7944,51 @@ snapshot $out/44d-lfs-diff
 quit
 SCRIPT
 (export PATH=/usr/bin:/bin:/usr/sbin:/sbin; session)
+}
+
+# ---- a folder that holds a changed file ignored ----
+part_ignore_folder() {
+begin ignore-folder
+numbers_repo
+mkdir -p docs/api
+echo notes > docs/api/notes.txt
+echo more > docs/api/more.txt
+echo guide > docs/guide.txt
+open_repo
+# A changed file's menu has the submenu Ignore Folder, the folders that hold the file, the deepest
+# first, each named by the line it adds to .gitignore, as GitHub Desktop's has it
+# (docs/decisions.md); a file at the top of the working tree has none. Branch has it for the file
+# selected.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 4
+rightclick file:docs/api/notes.txt
+item menu.ignoreFolder Ignore Folder (Add to .gitignore)
+item menu.ignoreFolder:docs/api /docs/api
+item menu.ignoreFolder:docs /docs
+snapshot $out/45a-ignore-folder-menu
+pick menu.ignoreFolder:docs/api
+rows changes.files 3
+gone file:docs/api/notes.txt
+gone file:docs/api/more.txt
+holds test "\$(cat $tmp/repo/.gitignore)" = /docs/api
+rightclick file:new.txt
+item menu.ignore Ignore File
+noitem menu.ignoreFolder
+closemenu
+click file:docs/guide.txt
+menubarmenu Branch
+item menubar.changes.file.ignoreFolder Ignore Folder (Add to .gitignore)
+snapshot $out/45b-ignore-folder-menubar
+closemenu
+menubartitle menubar.changes.file.ignoreFolder.docs /docs
+menubar menubar.changes.file.ignoreFolder.docs
+rows changes.files 2
+gone file:docs/guide.txt
+holds grep -qx /docs $tmp/repo/.gitignore
+quit
+SCRIPT
+session
+grep -qx /docs/api .gitignore
 }
 
 # ---- the diff and merge tools ----

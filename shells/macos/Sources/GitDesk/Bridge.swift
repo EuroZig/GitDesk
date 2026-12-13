@@ -127,6 +127,7 @@ protocol TextPayload {
 }
 
 extension gd_Path: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(path: text) } }
+extension gd_IgnoreFolder: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(folder: text) } }
 extension gd_Branch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(branch: text) } }
 extension gd_Repository: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(repository: text) } }
 extension gd_Tag: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(tag: text) } }

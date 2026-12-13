@@ -1935,7 +1935,11 @@ them; making a branch or a tag of it; and what takes it out of GitDesk, Export a
 Patch…, absent on a merge, an Export … as ZIP… per tag, and copying; after them, in a group of its
 own, Show Commits by {author}, which lists the author's commits alone in the history, as Show File
 History ends a file's menu, absent where the history lists them already. A changed file's menu has
-three groups: what changes the changes, from Discard Changes… to Ignore All *.txt Files, then
+three groups: what changes the changes, from Discard Changes… to Ignore All *.txt Files, with
+the submenu Ignore Folder after Ignore File, one level deep, which lists the folders that hold
+the file, the deepest first, as GitHub Desktop's does, absent for a file at the top of the
+working tree, and which Branch has too, for the file selected, with no submenu and dimmed
+while it has no folder; then
 Track with Git LFS and Track All *.psd Files with Git LFS, each "Untrack …" where
 `.gitattributes` tracks it so, beside the items that ignore it, as both write a file of git's
 rules for paths, where Tower's menu of a file of the working copy has them in a submenu LFS, one

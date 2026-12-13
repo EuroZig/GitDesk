@@ -257,6 +257,17 @@ enum Menus {
                     }
                 }
             }
+            // The folders that hold the file, the deepest first, after Ignore File, as GitHub
+            // Desktop's menu has them; none for a file at the top of the working tree.
+            open.addSubmenu(GD_TEXT_ignore_folder, id: "menu.ignoreFolder") {
+                for item in list(model.ignoreFolders, model.ignoreFolders_len) {
+                    let folder = text(item.folder)
+                    open.add(text(item.title), id: "menu.ignoreFolder:\(folder)",
+                             action: GD_ACTION_changes_file_ignoreFolder, in: shown) {
+                        core.send(folder, gd_send_changes_file_ignoreFolder)
+                    }
+                }
+            }
             if let ignoreExtension = optional(model.has_ignoreExtension, model.ignoreExtension) {
                 open.add(ignoreExtension, id: "menu.ignoreExtension", action: GD_ACTION_changes_file_ignoreExtension,
                          in: shown) { core.send(gd_send_changes_file_ignoreExtension) }
@@ -875,6 +886,7 @@ enum MainMenu {
         lfs?.title = changes.flatMap { optional($0.has_lfs, $0.lfs) } ?? GD_TEXT_track_with_git_lfs
         lfsExtension?.title = changes.flatMap { optional($0.has_lfsExtension, $0.lfsExtension) }
             ?? GD_TEXT_lfs_extension_of_selected
+        renderIgnoreFolders(changes.map { Array(list($0.ignoreFolders, $0.ignoreFolders_len)) } ?? [])
         let history = main.flatMap { gd_model_HistoryView($0) }?.pointee
         reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
         squash?.title = history.map { text($0.squash) } ?? GD_TEXT_squash_commits_ellipsis
@@ -935,6 +947,40 @@ enum MainMenu {
             submenu.addItem(item)
         }
         parentBranch.submenu = submenu
+    }
+
+    /// Branch › Ignore Folder (Add to .gitignore), its items the folders that hold the changed file
+    /// selected, as the changes' model lists them; with none, the item has no submenu and is
+    /// dimmed. Its items are made again only where they changed.
+    private static var ignoreFolder: NSMenuItem?
+    private static var ignoreFolderTag = 0
+    private static var ignoreFoldersShown: [FolderPick] = []
+
+    /// An item of Ignore Folder: the folder it sends and its title.
+    private struct FolderPick: Equatable {
+        let folder: String
+        let title: String
+    }
+
+    private static func renderIgnoreFolders(_ items: [gd_FolderItem]) {
+        guard let ignoreFolder else { return }
+        let shown = items.map { FolderPick(folder: text($0.folder), title: text($0.title)) }
+        guard shown != ignoreFoldersShown else { return }
+        ignoreFoldersShown = shown
+        guard !shown.isEmpty else {
+            ignoreFolder.submenu = nil
+            return
+        }
+        let submenu = NSMenu(title: GD_TEXT_ignore_folder)
+        for pick in shown {
+            let item = NSMenuItem(title: pick.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
+            item.target = ignoreFolder.target
+            item.tag = ignoreFolderTag
+            item.representedObject = pick.folder
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.changes.file.ignoreFolder.\(pick.folder)")
+            submenu.addItem(item)
+        }
+        ignoreFolder.submenu = submenu
     }
 
     /// Repository › Remotes, an item for each remote the model of the main view lists, whose
@@ -1409,6 +1455,17 @@ enum MainMenu {
         // The items of the menu of a changed file that change the changes, for the one selected
         // (ADR 0259); the one that ignores its extension is worded by the changes' model.
         addShared(SharedItems.changedFile, to: branch)
+        // The submenu of a changed file's menu, for the one selected; its items send the folder
+        // each carries.
+        entries.append(Entry(action: GD_ACTION_changes_file_ignoreFolder, send: { _ in }, pick: { core, item in
+            (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreFolder) }
+        }))
+        ignoreFolderTag = entries.count
+        let ignoreFolderItem = NSMenuItem(title: GD_TEXT_ignore_folder, action: nil, keyEquivalent: "")
+        ignoreFolderItem.target = windows
+        ignoreFolderItem.identifier = NSUserInterfaceItemIdentifier("menubar.changes.file.ignoreFolder")
+        ignoreFolder = ignoreFolderItem
+        branch.addItem(ignoreFolderItem)
         let ignoreExtensionItem = item(GD_TEXT_ignore_extension_of_selected, GD_ACTION_changes_file_ignoreExtension,
                                        gd_send_changes_file_ignoreExtension)
         ignoreExtension = ignoreExtensionItem

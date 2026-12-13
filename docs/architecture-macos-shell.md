@@ -620,7 +620,8 @@ Why: [ADR 0045](adr/index.md#0045).
   [ADR 0167](adr/index.md#0167); a side by a branch where GitHub Desktop names one,
   [ADR 0246](adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md)), the item of
   a file's menu that ignores its extension ("Ignore All *.txt
-  Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
+  Files (Add to .gitignore)") and the items of its submenu Ignore Folder, each the line it adds
+  to .gitignore ("/docs/api"), the remote's button with its counts ("Push origin", "2↑") and the
   items of the menu under it, which each main view's model carries in its `chrome`
   ([ADR 0096](adr/index.md#0096)), the name of
   the repository open, its alias or the last part of its path, which those models carry as

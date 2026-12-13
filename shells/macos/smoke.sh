@@ -228,6 +228,8 @@
 #                        that stashes first
 #   squash               commits dropped on a commit, the message the squash dialog starts with,
 #                        edited, and the squash with it over a stash
+#   squash-menu          the commits selected squashed from a commit's menu into it and from the
+#                        menu bar's Commit into the oldest, over a stash, and Squash withheld for one
 #   edit-message         an older commit's message edited from its menu over a stash, and HEAD's
 #                        amended
 #   fixup                the changes committed as the fixup and the squash of older commits from a
@@ -446,7 +448,7 @@ parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
 issue-columns
 sidebar-size compare compare-overflow compare-again merge-preview settings new-repository repository-settings signing
-ssh-key tags exports reorder squash edit-message fixup completion
+ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
@@ -5796,6 +5798,68 @@ SCRIPT
 session
 test "$(git log -2 --format=%s)" = "$(printf 'Count to thirty\nSpell a number')"
 test "$(git log -1 --format=%b)" = "$(printf '#7 asked for it.\nIn tens.')"
+test "$(git status --porcelain)" = "?? new.txt"
+test -z "$(git stash list)"
+}
+
+# ---- a squash from a menu ----
+part_squash_menu() {
+begin squash-menu
+numbers_repo
+git commit -q --allow-empty -m "Count to ten"
+git commit -q --allow-empty -m "Count to twenty"
+git commit -q --allow-empty -m "Count to thirty"
+open_repo
+# One commit selected: its menu has no Squash, and the menu bar's is dimmed and says why. The two
+# newest selected: the menu of the newest squashes them into it, the dialog counting them and
+# starting with its message; cancelled, nothing changes. The menu bar's Commit squashes them into
+# the oldest of them, its message first, over a stash of the untracked new.txt; git's log has the
+# one commit, and new.txt is back with no stash left.
+ten="$(git rev-parse HEAD~2)"
+middle="$(git rev-parse HEAD~1)"
+newest="$(git rev-parse HEAD)"
+cat > "$tmp/script" <<SCRIPT
+select sidebar.history
+wait history.count
+click commit:$ten
+selected history.commits 1
+rightclick commit:$ten
+item menu.reorder Reorder Commit
+noitem menu.squash
+closemenu
+menubarhelp menubar.commit.squash Select two or more commits to squash
+click commit:$newest
+key shift+down
+selected history.commits 2
+rightclick commit:$newest
+item menu.squash Squash 2 Commits…
+snapshot $out/14o-squash-by-menu
+pick menu.squash
+expect dialog.title Squash 2 Commits
+expect dialog.submit Squash 2 Commits
+expect field:summary Count to thirty
+expect field:description Count to twenty
+click dialog.cancel
+gone dialog.title
+menubartitle menubar.commit.squash Squash 2 Commits…
+menubarmenu Commit
+item menubar.commit.squash Squash 2 Commits…
+snapshot $out/14o-squash-menubar
+closemenu
+menubar menubar.commit.squash
+expect dialog.title Squash 2 Commits
+expect field:summary Count to twenty
+expect field:description Count to thirty
+click dialog.submit
+expect dialog.title Stash Changes and Squash
+click dialog.submit
+gone dialog.title
+gone commit:$middle
+quit
+SCRIPT
+session
+test "$(git log -2 --format=%s)" = "$(printf 'Count to twenty\nCount to ten')"
+test "$(git log -1 --format=%b)" = "Count to thirty"
 test "$(git status --porcelain)" = "?? new.txt"
 test -z "$(git stash list)"
 }

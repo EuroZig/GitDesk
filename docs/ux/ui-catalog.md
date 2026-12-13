@@ -760,6 +760,7 @@ from Commit… to the items that delete tags, what makes a branch or a tag of it
 | Reset to Commit…          | `commit.reset`        | the commit is not pushed   |
 | Check Out Commit          | `commit.checkout`     | not HEAD                   |
 | Reorder Commit, Reorder {n} Commits… | `commit.reorder` | no merge from it to HEAD, and no comparison shown |
+| Squash {n} Commits…       | `commit.squash`       | one of two or more selected, as Reorder {n} Commits… |
 | Edit Commit Message…      | `commit.editMessage`  | as Reorder Commit, of one commit |
 | Revert Changes in Commit  | `commit.revert`       | –                          |
 | Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
@@ -1769,7 +1770,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Commit (`GD_TEXT_commit_menu`), GitDesk's own, for the commit the history has selected: Amend
   Commit… (`commit.amend`), Reset to Commit… (`commit.reset`), Check Out Commit
   (`commit.checkout`), Reorder Commit (`commit.reorder`, for the commits selected, worded by
-  `HistoryModel.reorder`), Edit Commit Message… (`commit.editMessage`), Revert Changes in Commit
+  `HistoryModel.reorder`), Squash Commits… (`commit.squash`, into the oldest of the commits
+  selected, worded by `HistoryModel.squash`), Edit Commit Message… (`commit.editMessage`), Revert
+  Changes in Commit
   (`commit.revert`), Cherry-pick Commit…
   (`commit.cherryPick`); Create Branch from Commit… (`commit.createBranch`), Create
   Tag… (`commit.createTag`), Delete Tag (`tag.delete`, worded by `HistoryModel.deleteTag`,

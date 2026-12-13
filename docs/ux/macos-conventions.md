@@ -2046,7 +2046,8 @@ Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lin
 Graph, Sort Commits by Date, Sort Commits by Topology, Show Everyone's Commits; Show as List, Show
 as Board, checked as
 the issues are laid out; View Conflicts…), Repository, Branch,
-Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Edit Commit Message…,
+Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Squash Commits…, Edit
+Commit Message…,
 Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag; Create Branch from Entry…, Reset to Entry…), Issue (Move
 to, with the board's columns, Move Up ⌥⌘↑ and Move Down ⌥⌘↓, for the card the board has
@@ -2096,16 +2097,18 @@ Files with Git LFS, and Commit's act on what the key
 window has selected: a file of the stash, a changed file in the changes, a file of a commit or a
 commit in the history, or an entry of the reflog, as the item of its
 context menu acts on its own. Each is disabled, not hidden, while nothing it acts on is
-selected, Commit's but Reorder while several commits are, and every one of Commit's while commits
+selected, Commit's but Reorder and Squash while several commits are, and every one of Commit's while commits
 are moved by the keyboard; Reset to Entry… while something waits, as the entry's menu leaves it
 out; the one that ignores the extension says "Ignore All Files of Its
 Extension (Add to .gitignore)" while no file with one is selected, and the one that tracks it with
 Git LFS "Track All Files of Its Extension with Git LFS"; the two of Git LFS say "Untrack …" where
 `.gitattributes` tracks the file selected so, as its context menu words them; Reorder counts the commits
-it moves. File's name the file, apart from Repository › Open in Editor and Show in Finder, which
-open the repository's folder; Commit has one Delete Tag, which names the tags of the commit
-selected and deletes them all, where the context menu has an item per tag. None of them has a
-key: Copy SHA's ⌘C would be Edit › Copy's, live at the same time
+it moves, and Squash those it squashes into the oldest of them, where a commit's menu squashes
+them into its own, which is one of them, and leaves the item out for one commit selected. File's
+name the file, apart from Repository › Open in Editor and Show in Finder, which open the
+repository's folder; Commit has one Delete Tag, which names the tags of the commit selected and
+deletes them all, where the context menu has an item per tag. None of them has a key: Copy SHA's
+⌘C would be Edit › Copy's, live at the same time
 ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). Each group of items a
 context menu and the menu bar both have is one table, `SharedItems`, which both read. An
 item that

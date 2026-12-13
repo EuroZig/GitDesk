@@ -52,7 +52,7 @@ enum SharedItems {
     ]
     /// A commit's items that write a branch with it, cherry-picking it among them, the changes
     /// committed as its fixup or its squash and the autosquash that folds those in among them;
-    /// Reorder counts the commits it moves where a model words it.
+    /// Reorder counts the commits it moves, and Squash those it squashes, where a model words them.
     static let commitWrites = [
         SharedItem(title: GD_TEXT_amend_commit_ellipsis, id: "amend", action: GD_ACTION_commit_amend,
                    send: gd_send_commit_amend),
@@ -62,6 +62,8 @@ enum SharedItems {
                    send: gd_send_commit_checkout),
         SharedItem(title: GD_TEXT_reorder_commit, id: "reorder", action: GD_ACTION_commit_reorder,
                    send: gd_send_commit_reorder),
+        SharedItem(title: GD_TEXT_squash_commits_ellipsis, id: "squash", action: GD_ACTION_commit_squash,
+                   send: gd_send_commit_squash),
         SharedItem(title: GD_TEXT_edit_commit_message_ellipsis, id: "editMessage", action: GD_ACTION_commit_editMessage,
                    send: gd_send_commit_editMessage),
         SharedItem(title: GD_TEXT_create_fixup_commit, id: "createFixup", action: GD_ACTION_commit_createFixup,
@@ -603,9 +605,13 @@ enum Menus {
     /// write a branch with the commit, cherry-picking it among them; those that make a branch or a
     /// tag of it; and those that take it out of GitDesk, to a file or by copying its sha or its tag.
     private static func commitItems(_ open: Open, _ model: gd_CommitMenuModel, shown: Shown, core: Core) {
-        // Reorder counts the commits it moves, in the model's words.
+        // Reorder counts the commits it moves, and Squash those it squashes, in the model's words.
         open.add(SharedItems.commitWrites, in: shown, core: core) { item in
-            item.action == GD_ACTION_commit_reorder ? text(model.reorder) : item.title
+            switch item.action {
+            case GD_ACTION_commit_reorder: text(model.reorder)
+            case GD_ACTION_commit_squash: text(model.squash)
+            default: item.title
+            }
         }
         open.separate()
         // The core gives Create Branch the menu's commit as the start of the branch.
@@ -862,7 +868,7 @@ enum MainMenu {
         checkOut?.title = model?.checkoutSelected ?? GD_TEXT_check_out
         gitFlowFinish?.title = model?.gitFlowFinish ?? GD_TEXT_finish_branch_ellipsis
         // The items for what is selected: the changes word the one that ignores the extension of
-        // the file selected, the history Reorder and the one that deletes tags (ADR 0259).
+        // the file selected, the history Reorder, Squash and the one that deletes tags (ADR 0259).
         let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
         ignoreExtension?.title = changes.flatMap { optional($0.has_ignoreExtension, $0.ignoreExtension) }
             ?? GD_TEXT_ignore_extension_of_selected
@@ -871,6 +877,7 @@ enum MainMenu {
             ?? GD_TEXT_lfs_extension_of_selected
         let history = main.flatMap { gd_model_HistoryView($0) }?.pointee
         reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
+        squash?.title = history.map { text($0.squash) } ?? GD_TEXT_squash_commits_ellipsis
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
         renderParents(model?.parentBranches ?? [])
         renderRemotes(model?.remotes ?? [])
@@ -969,13 +976,14 @@ enum MainMenu {
         remotesItem.submenu = submenu
     }
 
-    /// Branch › Ignore All *.txt Files, Commit › Reorder Commit and Delete Tag, whose titles the
+    /// Branch › Ignore All *.txt Files, Commit › Reorder Commit, Squash Commits… and Delete Tag, whose titles the
     /// models of the main views give.
     private static var ignoreExtension: NSMenuItem?
     /// Branch › Track with Git LFS and Track All *.psd Files with Git LFS, or their Untrack.
     private static var lfs: NSMenuItem?
     private static var lfsExtension: NSMenuItem?
     private static var reorder: NSMenuItem?
+    private static var squash: NSMenuItem?
     private static var deleteTag: NSMenuItem?
 
     /// Whether the entry can be chosen in `shown`: the event offers its action, and the sidebar of
@@ -1025,17 +1033,19 @@ enum MainMenu {
             item.identifier = NSUserInterfaceItemIdentifier("menubar.\(id)")
             return item
         }
-        // Adds to `menu` the items of a group the menu of a view has too; the item of `action`, if
-        // the group has it, is returned.
+        // Adds to `menu` the items of a group the menu of a view has too; the items of `actions`
+        // the group has are returned, in their order.
         @discardableResult
-        func addShared(_ items: [SharedItem], to menu: NSMenu, returning action: gd_action_id? = nil) -> NSMenuItem? {
-            var found: NSMenuItem?
+        func addShared(_ items: [SharedItem], to menu: NSMenu, returning actions: [gd_action_id] = [])
+            -> [NSMenuItem]
+        {
+            var found: [(action: gd_action_id, item: NSMenuItem)] = []
             for shared in items {
                 let made = item(shared.title, shared.action, shared.send)
                 menu.addItem(made)
-                if shared.action == action { found = made }
+                if actions.contains(shared.action) { found.append((shared.action, made)) }
             }
-            return found
+            return actions.compactMap { action in found.first { $0.action == action }?.item }
         }
         let shifted: NSEvent.ModifierFlags = [.command, .shift]
 
@@ -1426,11 +1436,14 @@ enum MainMenu {
                             gd_send_branch_rebase_open, key: "e", modifiers: shifted))
 
         // The items of a commit's menu for the commit the history has selected, in its three
-        // groups; Reorder for the commits selected, and one item that deletes every tag of the
-        // commit, as a menu always shows the same items (ADR 0259). No item has a key: Copy SHA's
-        // ⌘C would be Edit › Copy's.
+        // groups; Reorder and Squash for the commits selected, Squash into the oldest of them, and
+        // one item that deletes every tag of the commit, as a menu always shows the same items
+        // (ADR 0259). No item has a key: Copy SHA's ⌘C would be Edit › Copy's.
         let commit = NSMenu(title: GD_TEXT_commit_menu)
-        reorder = addShared(SharedItems.commitWrites, to: commit, returning: GD_ACTION_commit_reorder)
+        let worded = addShared(SharedItems.commitWrites, to: commit,
+                               returning: [GD_ACTION_commit_reorder, GD_ACTION_commit_squash])
+        reorder = worded.first
+        squash = worded.last
         commit.addItem(.separator())
         addShared(SharedItems.commitMakes, to: commit)
         let deleteTagItem = item(GD_TEXT_delete_tag, GD_ACTION_tag_delete, gd_send_tag_delete)

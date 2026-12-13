@@ -239,7 +239,11 @@ The levels are the library's. GitDesk's tests at each level:
     `<name>.sheet.png`, `<name>.menu.png` and the like, and fails where it has no picture at
     all or a file is not written: with no window open, a menu of the menu bar is one.
     `is <id> <text>` holds a view to its whole text, for a count or a badge, which `expect` would
-    find within a greater one. Each copy onto the clipboard a
+    find within a greater one. A part finds a row by its name and not by its place or a count:
+    `reveal <id>` scrolls the row of a table or an outline that holds the view into view, made
+    first where it lies under the list's edge, and `menubarlist shortcuts.list` holds the list of
+    keyboard shortcuts to the items of GitDesk's actions in the menu bar that have a key, so a row added to the sidebar
+    or an item added to a menu moves no part. Each copy onto the clipboard a
     part checks is made onto a clipboard the script set to `nothing` first, so the check can't pass
     on what was there
   - Waits: the UI script waits for what it checks, never for a time. A check, such as `expect`,
@@ -276,8 +280,8 @@ The levels are the library's. GitDesk's tests at each level:
 - What: the app on one sample repository (below, "Sample repositories"), used as a person uses it,
   one command at a time, by someone who sees nothing but pictures of the screen, such as a
   sub-agent that knows nothing of GitDesk. Each command is a mouse's or a keyboard's, and is
-  answered with the picture after it; no command names a view, and none reads the window's text
-  or its accessibility
+  answered with the picture after it; no command of the brief names a view, and none reads the
+  window's text or its accessibility
 - The brief: `tools/sample_repos/brief.md` is what a sub-agent of such a run is told, with the
   command, the folder, the number of commands a task may take and the sample's tasks in the
   places it marks. It asks for no log: the session records each command with its picture, and
@@ -293,7 +297,10 @@ The levels are the library's. GitDesk's tests at each level:
   (`shells/macos/Sources/GitDesk/Drive.swift`). The commands are those of
   `zig-out/bin/gitdesk-drive <dir> <command>` (`tools/drive.zig`), run from this user's side:
   `shot`, `click X Y`, `right-click X Y`, `double-click X Y`, `drag X1 Y1 X2 Y2`, `scroll X Y DY`,
-  `type TEXT`, `key COMBO` and `end`. Each waits for the session to take commands, acts, lets the
+  `type TEXT`, `key COMBO` and `end`; and `place ID`, which the smoke part alone gives and the
+  usage does not name: it prints the point in the middle of the view of that accessibility
+  identifier, its row scrolled into view, or of the title of the menu of that title, and takes
+  no picture. Each waits for the session to take commands, acts, lets the
   app settle as a UI script's command that acts does, and prints the path of a PNG in `<dir>`,
   numbered in order: `0003-right-click.png`. `<dir>/commands.log` has a line a command: the time
   it was given, the seconds it took, the command and its picture. `end` ends the app; the sample's
@@ -328,7 +335,8 @@ The levels are the library's. GitDesk's tests at each level:
   run has as sent; it opens the menu Branch by its title, then View by its, and picks Changes
   there; it opens a branch's context menu, picks Rename…, types the new name and presses Return,
   and reads the rename back from git; and it double-clicks the renamed branch and picks Switch
-  Branch in the dialog that asks of the changes, after which git has it checked out
+  Branch in the dialog that asks of the changes, after which git has it checked out. It finds a
+  row and a title by `place`, and an item of a menu from where the menu opens
 
 ## Watcher, replay, the order of calls and the fake git against git
 

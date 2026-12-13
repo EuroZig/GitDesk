@@ -360,7 +360,8 @@
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
 #                        no windows over those saved
 #   drive                a driven session (below) given a person's commands by gitdesk-drive, by
-#                        points of its pictures alone: with TextEdit in front, a row of the
+#                        points of its pictures, which `place` finds by the names of their rows
+#                        and titles: with TextEdit in front, a row of the
 #                        sidebar clicked; the menu Branch opened, then View, by their titles, and
 #                        an item of View picked; a branch's context menu opened, Rename… picked
 #                        from it, a name typed and Return pressed, read back from git; the branch
@@ -7984,7 +7985,9 @@ open_repo
 # fetched, its history, its menu, and its commit dropped on a local branch, which picks it there;
 # then checkouts by a double click, of a branch a local one tracks and of one none does, which
 # makes one, and by the menu; and a local branch of the remote's name that tracks nothing, which
-# git refuses to make again. The changes wait in a stash meanwhile.
+# git refuses to make again. The changes wait in a stash meanwhile. Each row of a remote's branch
+# is scrolled to by its name (`reveal`) before it is checked or clicked, as the rows above it may
+# put it under the sidebar's edge, where the list makes no view of it.
 git stash push -q -u -m smoke-remote-branches
 git branch -q pick main
 git branch -q lonely main
@@ -7996,34 +7999,38 @@ git -C "$tmp/other" push -q origin HEAD:refs/heads/topic/x HEAD~1:refs/heads/lon
 topic="$(git -C "$tmp/other" rev-parse HEAD)"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 0
+reveal sidebar.remoteBranches
 expect sidebar.remoteBranches Remote Branches
-wait sidebar.refs/remotes/origin/
+reveal sidebar.refs/remotes/origin/
 gone sidebar.refs/remotes/origin/main
 click sidebar.refs/remotes/origin/
-wait sidebar.refs/remotes/origin/main
+reveal sidebar.refs/remotes/origin/main
 rowunselected sidebar.refs/remotes/origin/
 sidebarwidth 280
 expect sidebar.refs/remotes/origin/main.default Default
 expect sidebar.refs/remotes/origin/main.trackedBy Tracked by main
+reveal sidebar.refs/remotes/origin/feature
 expect sidebar.refs/remotes/origin/feature.trackedBy Tracked by feature
 help sidebar.refs/remotes/origin/feature feature
 gone sidebar.refs/remotes/origin/topic/
 # A fetch brings the branches pushed from the other clone, in a folder of their own.
 click toolbar.remoteMenu
 pick menu.fetch
-wait sidebar.refs/remotes/origin/topic/
-wait sidebar.refs/remotes/origin/lonely
+reveal sidebar.refs/remotes/origin/topic/
+reveal sidebar.refs/remotes/origin/lonely
 gone sidebar.refs/remotes/origin/lonely.trackedBy
+reveal sidebar.refs/remotes/origin/topic/
 click sidebar.refs/remotes/origin/topic/
-wait sidebar.refs/remotes/origin/topic/x
+reveal sidebar.refs/remotes/origin/topic/x
 gone sidebar.refs/remotes/origin/topic/x.trackedBy
 # Selecting a remote's branch shows its history, and leaves the checkout as it is.
 click sidebar.refs/remotes/origin/topic/x
 rowselected sidebar.refs/remotes/origin/topic/x
 expect history.title origin/topic/x
 expect commit:$topic Add topic
-wait sidebar.refs/heads/feature.current
+reveal sidebar.refs/heads/feature.current
 menubartitle menubar.branch.checkoutSelected Check Out origin/topic/x
+reveal sidebar.refs/remotes/origin/topic/x
 snapshot $out/26a-remote-branches
 # Its menu checks it out and copies its name, the remote's before it.
 rightclick sidebar.refs/remotes/origin/topic/x
@@ -8037,29 +8044,33 @@ holds test "\$(pbpaste)" = origin/topic/x
 # Its commit dropped on a local branch's row is picked onto that branch, which git checks out
 # for it; a remote's branch takes no drop.
 click commit:$topic
+reveal sidebar.refs/remotes/origin/main
 nodrop commit:$topic sidebar.refs/remotes/origin/main
+reveal sidebar.refs/heads/pick
 drop commit:$topic sidebar.refs/heads/pick
-wait sidebar.refs/heads/pick.current
+reveal sidebar.refs/heads/pick.current
 run test "\$(git -C $tmp/repo log -1 --format=%s pick)" = "Add topic"
 click sidebar.refs/heads/pick
 expect history.title pick
 wait history.count
 snapshot $out/26c-dropped-on-branch
 # A double click on a branch a local one tracks checks that one out.
+reveal sidebar.refs/remotes/origin/feature
 doubleclick sidebar.refs/remotes/origin/feature
-wait sidebar.refs/heads/feature.current
+reveal sidebar.refs/heads/feature.current
 # On one no local branch tracks, it makes one of its name that tracks it.
+reveal sidebar.refs/remotes/origin/topic/x
 doubleclick sidebar.refs/remotes/origin/topic/x
-wait sidebar.refs/heads/topic/x.current
-# The rows of the new branch put the remote's under the sidebar's edge, where the list makes no
-# view of it: the sidebar scrolled to its end shows it.
-wheel sidebar 0 2000
+reveal sidebar.refs/heads/topic/x.current
+reveal sidebar.refs/remotes/origin/topic/x.trackedBy
 expect sidebar.refs/remotes/origin/topic/x.trackedBy Tracked by topic/x
 # The menu's Check Out of the default branch checks main out.
+reveal sidebar.refs/remotes/origin/main
 rightclick sidebar.refs/remotes/origin/main
 pick menu.checkOut
-wait sidebar.refs/heads/main.current
+reveal sidebar.refs/heads/main.current
 # A local branch of the name that tracks nothing: git refuses, in its words, and nothing changes.
+reveal sidebar.refs/remotes/origin/lonely
 doubleclick sidebar.refs/remotes/origin/lonely
 expect dialog.title Couldn't Switch Branch
 expect error.cause already exists
@@ -8067,7 +8078,7 @@ expect dialog.submit Close
 snapshot $out/26d-remote-branch-refused
 click dialog.submit
 gone dialog.title
-wait sidebar.refs/heads/main.current
+reveal sidebar.refs/heads/main.current
 quit
 SCRIPT
 session
@@ -8607,8 +8618,9 @@ numbers_repo
 open_repo
 # Help › Show Keyboard Shortcuts, after GitDesk Help and before Report Issue…: a window of its own
 # that lists the menus with a key, each with its items that have one and their keys as the menus
-# write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. The
-# menus GitDesk, File, Edit, Format, View, Repository, Branch, Issue and Window: 9 titles and 57 items. First the
+# write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. It lists
+# every item of GitDesk's actions that has a key, and no item the menu bar has not (`menubarlist`),
+# and each row checked is scrolled to by its name, so an item added to a menu moves none. First the
 # keys of the issues: ⌥⌘F takes the focus to their search field, ⌘I opens New Issue, ⌘R syncs.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -8631,7 +8643,7 @@ item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 closemenu
 menubarkey menubar.app.keyboardShortcuts.open none
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 66
+menubarlist shortcuts.list
 keytitle Keyboard Shortcuts
 expect shortcuts.menu:GitDesk GitDesk
 expect shortcuts.title:menubar.app.settings.open Settings…
@@ -8640,28 +8652,37 @@ expect shortcuts.keys:menubar.app.hideOthers ⌥⌘H
 expect shortcuts.keys:menubar.window.new ⌥⌘N
 expect shortcuts.keys:menubar.repository.clone.open ⇧⌘O
 $(light_and_dark $out/40-shortcuts $out/40a-shortcuts-dark)
-scroll shortcuts.list 23
+reveal shortcuts.title:menubar.issues.search
 expect shortcuts.title:menubar.issues.search Search Issues
 expect shortcuts.keys:menubar.issues.search ⌥⌘F
-scroll shortcuts.list 28
+reveal shortcuts.menu:Format
 expect shortcuts.menu:Format Format
+reveal shortcuts.keys:menubar.format.bold
 expect shortcuts.keys:menubar.format.bold ⌘B
+reveal shortcuts.keys:menubar.format.italic
 expect shortcuts.keys:menubar.format.italic ⌘I
+reveal shortcuts.keys:menubar.format.link
 expect shortcuts.keys:menubar.format.link ⌘K
-scroll shortcuts.list 38
+reveal shortcuts.title:menubar.area.select.authors
 expect shortcuts.title:menubar.area.select.authors Authors
 expect shortcuts.keys:menubar.area.select.authors ⌘7
-scroll shortcuts.list 47
+reveal shortcuts.title:menubar.issue.new.open
 expect shortcuts.title:menubar.issue.new.open New Issue…
 expect shortcuts.keys:menubar.issue.new.open ⌘I
+reveal shortcuts.keys:menubar.issues.sync
 expect shortcuts.keys:menubar.issues.sync ⌘R
-scroll shortcuts.list 65
+reveal shortcuts.menu:Issue
 expect shortcuts.menu:Issue Issue
-expect shortcuts.menu:Window Window
+reveal shortcuts.title:menubar.branch.updateFromDefault
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
 expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
+reveal shortcuts.keys:menubar.branch.rebase.open
 expect shortcuts.keys:menubar.branch.rebase.open ⇧⌘E
+reveal shortcuts.keys:menubar.changes.discardAll
 expect shortcuts.keys:menubar.changes.discardAll ⇧⌘⌫
+# The list's end: the menu Window is its last, and Help, whose item has no key, is not listed.
+scroll shortcuts.list end
+expect shortcuts.menu:Window Window
 gone shortcuts.menu:Commit
 gone shortcuts.menu:Help
 snapshot $out/40b-shortcuts-end
@@ -8671,7 +8692,7 @@ rows changes.files 1
 key cmd+w
 gone changes.files
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 66
+menubarlist shortcuts.list
 key cmd+w
 gone shortcuts.list
 quit
@@ -9613,26 +9634,31 @@ until lsappinfo info -only name "$(lsappinfo front)" | grep -q '"TextEdit"'; do
     [ "$tries" -lt 100 ] || { echo "smoke: drive: TextEdit did not come in front" >&2; return 1; }
     sleep 0.1
 done
-# The points of the pictures: the row History of the sidebar; the titles Branch and View of the
-# menu bar, and the item Changes of the menu View; the branch main in the sidebar, under feature,
-# and Rename… in the menu that opens where it was clicked. A change of the window's layout or of
-# the menus moves them.
-give click 85 142
+# The points of the pictures, which a person finds by their looks, the part finds by their names
+# (`place`, which scrolls a row of the sidebar into view): the row History of the sidebar; the
+# titles Branch and View of the menu bar; the branch main in the sidebar, under feature. An item of
+# a menu is found from where its menu opens, which an item added after it does not move: Changes,
+# the first area of View, which opens under its title, at the menu bar's foot, twice the height of
+# a title's middle; and Rename… of a branch's menu, which opens where the branch was clicked.
+point() { give place "$1"; }
+give click $(point sidebar.history)
 grep -q '"action":"area.select","payload":{"AreaChoice":{"area":"history"' "$out/drive.log"
 # A click on a title of the menu bar while another menu is open opens that menu, whose item
 # Changes then selects the Changes again.
-give click 395 15
-give click 254 15
-give click 287 101
+give click $(point Branch)
+set -- $(point View)
+give click "$1" "$2"
+give click $(($1 + 33)) $(($2 * 2 + 71))
 grep -q '"action":"area.select","payload":{"AreaChoice":{"area":"changes"' "$out/drive.log"
-give right-click 87 366
-give click 132 437
+set -- $(point sidebar.refs/heads/main)
+give right-click "$1" "$2"
+give click $(($1 + 45)) $(($2 + 71))
 give type trunk-2
 give key return
 # A double click on the renamed branch checks it out, as a person's does: Switch Branch of the
 # dialog that asks what becomes of the changes leaves them on feature. Return presses it: a
 # dialog's buttons lie where the window's size puts them, which the screen's bounds.
-give double-click 87 366
+give double-click $(point sidebar.refs/heads/trunk-2)
 give key return
 tries=0
 until [ "$(git symbolic-ref --short HEAD)" = trunk-2 ]; do
@@ -9645,9 +9671,9 @@ wait "$driven"
 test "$(cat "$tmp/pictures/ended")" = 0
 trap - EXIT
 pkill -x TextEdit || true
-# A picture of each command, and the rename in git.
+# A picture of each command but `place`, a line of the log of each, and the rename in git.
 test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 12
-test "$(grep -c . "$tmp/pictures/commands.log")" -eq 12
+test "$(grep -c . "$tmp/pictures/commands.log")" -eq 17
 git rev-parse --verify -q refs/heads/trunk-2 > /dev/null
 test -z "$(git rev-parse --verify -q refs/heads/main || true)"
 }

@@ -2,15 +2,17 @@
 // (tools/drive.zig), and answers each with a picture of the screen, as a person sees it. It runs
 // where GITDESK_UI_DRIVE names a folder, which the UI script (UIScript.swift) reads its commands
 // from in place of a script. The commands are points of the picture, keys and text, and nothing
-// else: no view is looked up, by an identifier or otherwise. A click is the events of a mouse,
-// posted to the app at the point, where the window under it takes them as a hand's; a key and a
-// text are the events of a keyboard, which the key window takes.
+// else: no view is looked up, by an identifier or otherwise, but by `place`, which the smoke test
+// alone gives and the driver's usage does not name. A click is the events of a mouse, posted to
+// the app at the point, where the window under it takes them as a hand's; a key and a text are
+// the events of a keyboard, which the key window takes.
 //
 // The folder holds:
 //
 //   ready              made once the session takes commands
 //   commands/<n>       a command, one line, which the driver writes and the app takes and removes
-//   answers/<n>        the answer to the command <n>: `ok <picture>` or `error <why>`
+//   answers/<n>        the answer to the command <n>: `ok <picture>`, `at <x> <y>` to `place`, or
+//                      `error <why>`
 //   shots/<n>.png      the picture after the command <n>
 //
 // The picture is the top left of the main screen, at most 1440 by 900 points, a pixel a point:
@@ -31,12 +33,17 @@ enum DriveAction {
     case type(String)
     case key(UInt16, CGEventFlags)
     case end
+    /// The point of the picture in the middle of the view with this accessibility identifier, its
+    /// row of a table scrolled into view first, or of the title of the menu bar's menu of this
+    /// title; answered with the point and no picture. The smoke test finds a row by its name so,
+    /// which a person finds by its looks.
+    case place(String)
 
     /// Whether the action is a hand's on the mouse or the keyboard, which reaches the app as the
     /// active one: a person's click on a window of an app behind another makes it active first.
     var acts: Bool {
         switch self {
-        case .shot, .end: false
+        case .shot, .end, .place: false
         default: true
         }
     }
@@ -93,6 +100,11 @@ enum DriveAction {
                 return .failure(DriveRefusal("key takes one key with its modifiers, such as cmd+shift+n or return"))
             }
             return .success(.key(code, flags))
+        case "place":
+            guard words.count == 2 else {
+                return .failure(DriveRefusal("place takes the identifier of a view, or the title of a menu"))
+            }
+            return .success(.place(words[1]))
         default:
             return .failure(DriveRefusal("no command \(verb)"))
         }

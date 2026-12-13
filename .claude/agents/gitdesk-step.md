@@ -46,10 +46,9 @@ hold for you; what follows is what a brief would otherwise repeat.
 - Never wait for a command in a shell loop, in Bash or in Monitor: the hooks refuse both. A
   command you run in the background notifies you when it ends. Go on with what doesn't need
   its result, or end your message and wait for the notification.
-- A step that adds an item to a menu or a row to the sidebar runs the smoke parts
-  `shortcuts`, `drive` and `remote-branches` too. One that adds a view, an operation or a
-  state to the machine writes the journey that reaches each new point, or names it in the
-  maker's `never` with its reason (`test/gitdesk_world.zig`).
+- A step that adds a view, an operation or a state to the machine writes the journey that
+  reaches each new point, or names it in the maker's `never` with its reason
+  (`test/gitdesk_world.zig`).
 - Send the output of a run that is long to a file in the scratch space, and read what failed
   from there with Grep, not the whole file.
 - Make the calls that don't depend on each other in one message.

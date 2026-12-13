@@ -125,8 +125,6 @@ minute, with no git. It runs no full suite and not the whole smoke test. Beside 
   alone means the screen is locked, that is the user's to mend: say so and stop. Never judge
   whether the screen is locked yourself, and never run it on this display instead
   (`-Dsmoke-display`) unasked;
-- a step that adds an item to a menu or a row to the sidebar runs the parts that count them
-  or click by their place too: `shortcuts`, `drive` and `remote-branches`;
 - a step that adds a view, an operation or a state to the machine writes the journey that
   reaches each new point, or names the point in the maker's `never` with its reason
   (`test/gitdesk_world.zig`): the brief exploration of the fast tests doesn't hold a step to

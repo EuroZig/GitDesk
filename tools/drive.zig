@@ -48,8 +48,12 @@ const wait_end = 300;
 
 const Verb = struct { name: []const u8, numbers: ?usize };
 
-/// The commands, with the count of the numbers each takes, or null for a text.
+/// The commands, with the count of the numbers each takes, or null for a text. `place ID` is the
+/// smoke test's alone, which the usage does not name: it prints the point of the picture in the
+/// middle of the view with that accessibility identifier, or of the menu bar's title of that menu,
+/// `X Y`, and takes no picture (Drive.swift).
 const verbs = [_]Verb{
+    .{ .name = "place", .numbers = null },
     .{ .name = "shot", .numbers = 0 },
     .{ .name = "click", .numbers = 2 },
     .{ .name = "right-click", .numbers = 2 },
@@ -182,10 +186,13 @@ pub fn main(init: std.process.Init) !u8 {
     const said = std.mem.trimEnd(u8, answer, "\n");
 
     var result: []const u8 = undefined;
+    const answered = std.mem.startsWith(u8, said, "ok ") or std.mem.startsWith(u8, said, "at ");
     if (std.mem.startsWith(u8, said, "ok ")) {
         const picture = try std.fmt.allocPrint(arena, "{d:0>4}-{s}.png", .{ number, verb.name });
         try Io.Dir.copyFile(cwd, said[3..], dir, picture, io, .{});
         result = try std.fs.path.join(arena, &.{ root, picture });
+    } else if (answered) {
+        result = said[3..];
     } else {
         result = said;
     }
@@ -198,7 +205,7 @@ pub fn main(init: std.process.Init) !u8 {
         result,
     });
     try dir.writeFile(io, .{ .sub_path = "commands.log", .data = entry });
-    if (!std.mem.startsWith(u8, said, "ok ")) {
+    if (!answered) {
         std.debug.print("gitdesk-drive: {s}\n", .{said});
         return 1;
     }

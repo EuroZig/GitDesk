@@ -68,6 +68,11 @@
 //                        help, why its action is withheld, contains the text
 //   menubarkey <id> <keys>  the item of the menu bar with this identifier has this key, written as
 //                        `key` writes it (shift+cmd+p), or none
+//   menubarlist <id>     until the table with this identifier lists, by a row each, every item of
+//                        the menu bar of an action of GitDesk's (an identifier `menubar.…`) that
+//                        has a key now, and every menu that has one, by their identifiers and
+//                        titles after a colon in the identifiers of the rows' views, and lists no
+//                        item or menu the menu bar has not: the list of keyboard shortcuts
 //   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
 //                        GitDesk), else a submenu of one with it, in the key window, else the
 //                        main one, or at the top left of the screen with no window, as the open
@@ -115,7 +120,11 @@
 //   taller <id>          until the view is taller than its scroll view shows, which scrolls
 //   rows <id> <count>    until the table, or the diff's text, has this many rows
 //   selected <id> <count>  until the table has this many rows selected
-//   scroll <id> <row>    the table, or the diff's text, shows this row
+//   scroll <id> <row>    the table, or the diff's text, shows this row, or its last for `end`
+//   reveal <id>          until the view with this identifier is shown: the row of a table or an
+//                        outline that holds it scrolled into view, as a person scrolls to it, made
+//                        first where the table has made no view of it, under the edge of its
+//                        scroll view
 //   wheel <id> <x> <y>   a scroll of the wheel or the trackpad over the view, x points sideways and y
 //                        down, as the view and those around it take it
 //   scrolled <id> <axis>  until a scroll view around the view is scrolled along x, sideways, or y,
@@ -788,6 +797,44 @@ final class UIScript {
         return table as? NSTableView
     }
 
+    /// The view with the identifier `id` where it is shown; else nil, and the row of a table or an
+    /// outline that holds it scrolled into view, made first where the table has made no view of it,
+    /// as of a row under the edge of its scroll view.
+    private func revealed(_ id: String) -> NSView? {
+        if let view = find(id) {
+            guard let table = enclosing(view) else {
+                view.scrollToVisible(view.bounds)
+                return view
+            }
+            let row = table.row(for: view)
+            if row < 0 || table.visibleRect.contains(table.rect(ofRow: row)) { return view }
+            table.scrollRowToVisible(row)
+            return nil
+        }
+        func holds(_ view: NSView) -> Bool {
+            view.accessibilityIdentifier() == id || view.subviews.contains(where: holds)
+        }
+        var tables: [NSTableView] = []
+        func collect(_ view: NSView) {
+            if let table = view as? NSTableView, !table.isHiddenOrHasHiddenAncestor { tables.append(table) }
+            view.subviews.forEach(collect)
+        }
+        for window in NSApp.windows.reversed() where window.isVisible && inFront(window) {
+            if let frame = frameView(of: window) { collect(frame) }
+        }
+        for table in tables {
+            for row in 0 ..< table.numberOfRows {
+                let views = [table.rowView(atRow: row, makeIfNecessary: true) as NSView?]
+                    + (0 ..< table.numberOfColumns).map { table.view(atColumn: $0, row: row, makeIfNecessary: true) }
+                if views.contains(where: { $0.map(holds) == true }) {
+                    table.scrollRowToVisible(row)
+                    return nil
+                }
+            }
+        }
+        return nil
+    }
+
     /// What a drag of the row of `table` that holds `view` carries, written to the script's
     /// pasteboard of a drag: that row, with the rows selected beside it where it is one of them,
     /// as the table's data source writes them. It fails where the table drags none of them.
@@ -1305,6 +1352,52 @@ final class UIScript {
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
             let has = Self.keys(of: item)
             if has != rest { fail("\(argument) has the key \(has), not \(rest)") }
+        case "menubarlist":
+            guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
+            // What each row names: the part after the colon of an identifier of its views.
+            func names(_ view: NSView) -> [String] {
+                let own = view.accessibilityIdentifier().split(separator: ":", maxSplits: 1)
+                return (own.count == 2 ? [String(own[1])] : []) + view.subviews.flatMap(names)
+            }
+            var listed: [String] = []
+            for row in 0 ..< table.numberOfRows {
+                let named = Set(table.view(atColumn: 0, row: row, makeIfNecessary: true).map(names) ?? [])
+                guard named.count == 1, let name = named.first else {
+                    fail("the row \(row) of \(argument) names \(named.sorted()), not one item or menu")
+                }
+                listed.append(name)
+            }
+            // The menus and the items of the menu bar, by their identifiers; those of GitDesk's own
+            // actions, `menubar.…`, that have a key now, and the menus that have one. The standard
+            // items, such as Copy, are named by their selectors, as are those AppKit adds to the
+            // menus, which the list leaves out.
+            var known: Set<String> = [], keyed: [String] = []
+            func walk(_ menu: NSMenu) -> Bool {
+                var has = false
+                for item in menu.items {
+                    if let submenu = item.submenu {
+                        if walk(submenu) { has = true }
+                        continue
+                    }
+                    guard let id = item.identifier?.rawValue else { continue }
+                    known.insert(id)
+                    if !item.keyEquivalent.isEmpty, id.hasPrefix("menubar.") {
+                        keyed.append(id)
+                        has = true
+                    }
+                }
+                return has
+            }
+            for top in NSApp.mainMenu?.items ?? [] {
+                guard let menu = top.submenu else { continue }
+                known.insert(menu.title)
+                if walk(menu) { keyed.append(menu.title) }
+            }
+            let missing = keyed.filter { !listed.contains($0) }
+            let stray = listed.filter { !known.contains($0) }
+            if !missing.isEmpty || !stray.isEmpty {
+                return retry("\(argument) lacks \(missing), and lists \(stray), which the menu bar has not")
+            }
         case "popupmenu":
             // The button's own click, which opens its menu and tracks it until a choice or a close.
             guard let popup = find(argument) as? NSPopUpButton, let open = popup.menu else {
@@ -1497,13 +1590,15 @@ final class UIScript {
                     Notification(name: NSControl.textDidChangeNotification, object: field))
             }
         case "scroll":
-            guard let row = Int(rest) else { fail("no row") }
+            guard let row = Int(rest) ?? (rest == "end" ? -1 : nil) else { fail("no row") }
             if let lines = find(argument) as? DiffLines {
-                lines.scroll(toRow: row)
+                lines.scroll(toRow: row < 0 ? lines.rowCount - 1 : row)
                 break
             }
             guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
-            table.scrollRowToVisible(row)
+            table.scrollRowToVisible(row < 0 ? table.numberOfRows - 1 : row)
+        case "reveal":
+            if revealed(argument) == nil { return retry("no view \(argument) is shown") }
         case "wheel":
             // A scroll of a wheel or a trackpad over the view, in points sideways and down.
             let deltas = rest.split(separator: " ").compactMap { Int32($0) }
@@ -1949,7 +2044,7 @@ final class UIScript {
     }
 
     // A driven session (Drive.swift): each command that comes is its action, `driveact`, and the
-    // picture after it, `driveshot`, which answers it.
+    // picture after it, `driveshot`, which answers it; `place` is answered by its action.
 
     /// Where a driven session has no command left: it takes the next that came, else looks again
     /// in a moment, and ends once it waited `driveIdle` seconds for one. The main window is placed
@@ -1976,7 +2071,8 @@ final class UIScript {
                 drive.answer(number, "error " + refusal.why)
             case .success(let action):
                 driving[number] = action
-                commands = [["driveact", String(number)], ["driveshot", String(number)]]
+                commands = [["driveact", String(number)]]
+                if case .place = action {} else { commands.append(["driveshot", String(number)]) }
             }
             return after(0) { self.step() }
         }
@@ -1996,6 +2092,22 @@ final class UIScript {
     private var firstClick: Double?
     /// The picture of the last try of `driveshot`, and when its first try was.
     private var lastDrivePicture: (png: Data, since: Double)?
+    /// When a driven `place` first looked for its view, while it waits for it.
+    private var placing: Double?
+
+    /// The point of the picture of a driven session in the middle of the title of the menu bar's
+    /// menu titled `id`, else of the view with the identifier `id`, once it is shown; nil while it
+    /// is not, its row scrolled into view meanwhile.
+    private func place(_ id: String) -> CGPoint? {
+        if let title = DrivePicture.titles().first(where: { $0.menu.title == id }) {
+            return CGPoint(x: title.frame.midX, y: title.frame.midY)
+        }
+        guard let view = revealed(id), let window = view.window else { return nil }
+        let middle = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        let screen = window.convertPoint(toScreen: middle)
+        let height = NSScreen.screens.first?.frame.height ?? DrivePicture.frame.height
+        return CGPoint(x: screen.x.rounded(), y: (height - screen.y).rounded())
+    }
 
     private func driveCommand(_ command: [String], _ argument: String) -> Outcome? {
         switch command[0] {
@@ -2020,6 +2132,23 @@ final class UIScript {
             switch action {
             case .shot, .end:
                 break
+            case .place(let id):
+                // Answered with the point once the view is shown, or why not after 15 seconds.
+                guard let at = place(id) else {
+                    let since = placing ?? Self.now
+                    placing = since
+                    if Self.now - since < 15 {
+                        after(0.05) { self.step() }
+                        return .later
+                    }
+                    placing = nil
+                    drive?.answer(number, "error no view \(id) is shown, and no menu of the menu bar has that title")
+                    driving[number] = nil
+                    return .done
+                }
+                placing = nil
+                drive?.answer(number, "at \(Int(at.x)) \(Int(at.y))")
+                driving[number] = nil
             case .click(let at):
                 if !barClick(at) { Mouse.click(at) }
             case .rightClick(let at):

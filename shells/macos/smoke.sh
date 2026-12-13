@@ -8051,6 +8051,9 @@ wait sidebar.refs/heads/feature.current
 # On one no local branch tracks, it makes one of its name that tracks it.
 doubleclick sidebar.refs/remotes/origin/topic/x
 wait sidebar.refs/heads/topic/x.current
+# The rows of the new branch put the remote's under the sidebar's edge, where the list makes no
+# view of it: the sidebar scrolled to its end shows it.
+wheel sidebar 0 2000
 expect sidebar.refs/remotes/origin/topic/x.trackedBy Tracked by topic/x
 # The menu's Check Out of the default branch checks main out.
 rightclick sidebar.refs/remotes/origin/main
@@ -8605,7 +8608,7 @@ open_repo
 # Help › Show Keyboard Shortcuts, after GitDesk Help and before Report Issue…: a window of its own
 # that lists the menus with a key, each with its items that have one and their keys as the menus
 # write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. The
-# menus GitDesk, File, Edit, Format, View, Repository, Branch and Window: 8 titles and 54 items. First the
+# menus GitDesk, File, Edit, Format, View, Repository, Branch, Issue and Window: 9 titles and 57 items. First the
 # keys of the issues: ⌥⌘F takes the focus to their search field, ⌘I opens New Issue, ⌘R syncs.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -8628,7 +8631,7 @@ item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 closemenu
 menubarkey menubar.app.keyboardShortcuts.open none
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 65
+rows shortcuts.list 66
 keytitle Keyboard Shortcuts
 expect shortcuts.menu:GitDesk GitDesk
 expect shortcuts.title:menubar.app.settings.open Settings…
@@ -8645,11 +8648,15 @@ expect shortcuts.menu:Format Format
 expect shortcuts.keys:menubar.format.bold ⌘B
 expect shortcuts.keys:menubar.format.italic ⌘I
 expect shortcuts.keys:menubar.format.link ⌘K
-scroll shortcuts.list 46
+scroll shortcuts.list 38
+expect shortcuts.title:menubar.area.select.authors Authors
+expect shortcuts.keys:menubar.area.select.authors ⌘7
+scroll shortcuts.list 47
 expect shortcuts.title:menubar.issue.new.open New Issue…
 expect shortcuts.keys:menubar.issue.new.open ⌘I
 expect shortcuts.keys:menubar.issues.sync ⌘R
-scroll shortcuts.list 63
+scroll shortcuts.list 65
+expect shortcuts.menu:Issue Issue
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
 expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
@@ -8664,7 +8671,7 @@ rows changes.files 1
 key cmd+w
 gone changes.files
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 65
+rows shortcuts.list 66
 key cmd+w
 gone shortcuts.list
 quit
@@ -9618,14 +9625,14 @@ give click 395 15
 give click 254 15
 give click 287 101
 grep -q '"action":"area.select","payload":{"AreaChoice":{"area":"changes"' "$out/drive.log"
-give right-click 87 334
-give click 132 405
+give right-click 87 366
+give click 132 437
 give type trunk-2
 give key return
 # A double click on the renamed branch checks it out, as a person's does: Switch Branch of the
 # dialog that asks what becomes of the changes leaves them on feature. Return presses it: a
 # dialog's buttons lie where the window's size puts them, which the screen's bounds.
-give double-click 87 334
+give double-click 87 366
 give key return
 tries=0
 until [ "$(git symbolic-ref --short HEAD)" = trunk-2 ]; do

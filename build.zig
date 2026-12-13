@@ -545,6 +545,11 @@ pub fn build(b: *std.Build) void {
             .include_extensions = &.{".zig"},
         });
     }
+    // The files of markdownz's module `markdown`, the parser, and none of its renderers'.
+    const markdownz_src = modules.markdownz_dep.path("src");
+    for ([_][]const u8{ "Parser.zig", "Blocks.zig", "Inlines.zig", "Characters.zig", "tables.zig" }) |name| {
+        _ = layers_dir.addCopyFile(markdownz_src.path(b, name), b.fmt("markdownz/{s}", .{name}));
+    }
     const layers_paths = b.addOptions();
     layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
     const layers_tests = b.addTest(.{
@@ -666,6 +671,7 @@ const Modules = struct {
     issues: *std.Build.Module,
     machine: *std.Build.Module,
     layers: *std.Build.Module,
+    markdownz_dep: *std.Build.Dependency,
     markdown: *std.Build.Module,
     app: *std.Build.Module,
     build_name: *std.Build.Module,
@@ -815,6 +821,11 @@ fn addModules(
         .imports = &.{.{ .name = "uim", .module = uim }},
     });
 
+    // The parser of Markdown, markdownz's module `markdown`, which `src/markdown/` alone imports
+    // (docs/adr/0311-markdownz-reads-an-issues-text.md).
+    const markdownz_dep = b.dependency("markdown", .{ .target = target, .optimize = optimize });
+    const markdownz = markdownz_dep.module("markdown");
+
     // Markdown read into a document of the machine's types, which the app core alone imports
     // (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
     const markdown = b.createModule(.{
@@ -822,7 +833,10 @@ fn addModules(
         .target = target,
         .optimize = optimize,
         .sanitize_thread = sanitize_thread,
-        .imports = &.{.{ .name = "gitdesk_machine", .module = machine }},
+        .imports = &.{
+            .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "markdownz", .module = markdownz },
+        },
     });
 
     // GitDesk's app core: the pure part of the core the runtime runs the machine against. Only its
@@ -849,6 +863,7 @@ fn addModules(
         .issues = issues,
         .machine = machine,
         .layers = layers,
+        .markdownz_dep = markdownz_dep,
         .markdown = markdown,
         .app = app,
         .build_name = build_name,

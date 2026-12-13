@@ -31,8 +31,6 @@ const Allocator = std.mem.Allocator;
 const types = @import("gitdesk_machine").types;
 const Block = types.Block;
 const Run = types.Run;
-const blocks = @import("blocks.zig");
-const Source = blocks.Source;
 const chars = @import("chars.zig");
 const inlines = @import("inlines.zig");
 const tables = @import("tables.zig");
@@ -46,6 +44,10 @@ fn hasText(runs: []const Run) bool {
 /// How a block is written: as its source; anew, joined to the blocks beside it as read; or anew
 /// and joined anew.
 pub const State = enum { source, edited, anew };
+
+/// Where a block was read in a text, as byte offsets into it: from the start of its first line to
+/// the end of its last, without the line's ending.
+pub const Source = struct { start: usize, end: usize };
 
 /// The text as read, with its blocks and their sources.
 pub const AsRead = struct { text: []const u8, blocks: []const Block, sources: []const Source };

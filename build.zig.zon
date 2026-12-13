@@ -11,6 +11,14 @@
             .hash = "uim-0.0.0-wFQ-VnsWQgAMk1a1E8XrdqcqLH3UeH98-o2TkH0IDnOt",
         },
         .nightwatch = .{ .path = "third_party/nightwatch" },
+        // The parser of Markdown an issue's text is read with, its module `markdown`: a commit of
+        // the branch `gitdesk` of GitDesk's fork of markdownz
+        // (docs/adr/0311-markdownz-reads-an-issues-text.md). As a dependency it builds the parser
+        // alone. A change to it is tried here with `zig build <step> --fork=<its checkout>`.
+        .markdown = .{
+            .url = "https://github.com/brodo/markdownz/archive/7cf86fd4c675343d9b360d68d15c515565399020.tar.gz",
+            .hash = "markdown-0.1.0-B0nUV74vBwCeG80HOdkur0meZxnJJWmtCaR9Kq47ohwN",
+        },
         // The issues a repository keeps under refs/issues/, which the executors read through its
         // module `issuez` (docs/adr/0286-issues-are-an-area-of-the-window.md): the commit of its
         // release 0.8.0. As a dependency it builds the library alone.

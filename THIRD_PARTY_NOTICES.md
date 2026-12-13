@@ -133,6 +133,39 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTI
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## markdownz
+
+A parser of Markdown, which GitDesk's core reads the text of an issue and of a comment with.
+<https://github.com/StaffinityAI/markdownz>
+
+GitDesk is built with the commit `7cf86fd4c675343d9b360d68d15c515565399020` of the branch
+`gitdesk` of GitDesk's fork, <https://github.com/brodo/markdownz>, which reads blocks and inlines
+as CommonMark 0.31.2 with GitHub's extensions, and compiles its parser alone into the app.
+
+```
+MIT License
+
+Copyright (c) 2026 DidaS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Oniguruma
 
 A library of regular expressions, which GitDesk's core runs the grammars of languages with.

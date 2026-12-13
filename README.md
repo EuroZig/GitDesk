@@ -11,7 +11,9 @@ shell only draws views and reports what the user does:
 - Windows and Linux: one shell in Zig, drawn with [dvui](https://github.com/david-vanderson/dvui)
   ([ADR 0290](docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md))
 
-Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issuez), a Zig library.
+Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issuez), a Zig library,
+and their text is read by [markdownz](https://github.com/StaffinityAI/markdownz), a parser of
+Markdown in Zig, of which GitDesk builds a fork ([ADR 0311](docs/adr/0311-markdownz-reads-an-issues-text.md)).
 
 ## How it works
 
@@ -811,7 +813,7 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   ([ADR 0155](docs/adr/index.md#0155),
   [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md),
   [ADR 0291](docs/adr/0291-the-copy-of-nightwatch-takes-xcode-frameworks-from-codeberg.md)).
-  git-native-issuez, Oniguruma, the grammars of languages (the package tm-grammars, Visual
+  git-native-issuez, markdownz, Oniguruma, the grammars of languages (the package tm-grammars, Visual
   Studio Code's grammar of YAML and taplo's of TOML) and GitHub's linguist are packages
   `build.zig.zon` names by their URL and hash, and no copy. `THIRD_PARTY_NOTICES.md` names them
   with their licenses, the 204 grammars of tm-grammars each with the notice it carries, which

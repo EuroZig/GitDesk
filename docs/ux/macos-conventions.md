@@ -2455,7 +2455,10 @@ the type patch, proposing the repository's folder's name and `changes`, `gitdesk
   a pop-up button for more. A switch is for a setting to stress, and doesn't replace a checkbox.
 - The pages don't say whether a choice in a form applies at once.
 
-GitDesk: a form's field has its label over it and its error and hint under it (`Forms.swift`),
+GitDesk: a form's field has its label over it and its error and hint under it (`Forms.swift`);
+under the clone dialog's Local Path a line of its own names the folder the clone makes, the core's
+"Clones into /Users/ada/Documents/GitDesk/engine", in secondary text as a hint, one line whose
+middle is cut where the path is long, with the whole as its tooltip, as a path is cut in a title;
 and the list of a dialog that picks a branch has the error of the branch picked under it, in red
 as a field's, apart from what a submit does with it, in secondary text (`Sheets.swift`). A form
 has large controls, a text field at least 300 points wide; a field of a folder or a file has

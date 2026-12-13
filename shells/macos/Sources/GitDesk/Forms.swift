@@ -73,9 +73,12 @@ enum FormFields {
         /// The label, the error and the hint of `field`, under the control. The core says when the
         /// error shows: a field that is not valid has none while it has nothing to show yet. The
         /// label names `named`, the control a person types into or picks from, else `control`, for
-        /// VoiceOver, as a placeholder names nothing once typed over.
+        /// VoiceOver, as a placeholder names nothing once typed over. `line` gives from the model
+        /// a line of its own under the hint, such as the folder a clone makes: one line of secondary
+        /// text, a long path cut in its middle with the whole as its tooltip, hidden while it is nil.
         private func row(_ name: String, _ field: Field, control: NSView, named: NSView? = nil,
-                         input: NSTextField? = nil, show: @escaping (Shown, Bool) -> Void,
+                         input: NSTextField? = nil, line: ((Shown) -> String?)? = nil,
+                         show: @escaping (Shown, Bool) -> Void,
                          attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {
             let words = GitDesk.text(label(field))
             (named ?? control).setAccessibilityLabel(words)
@@ -84,14 +87,27 @@ enum FormFields {
             let error = errorLabel(identifier: "field:\(name).error")
             let hint = hintLabel(identifier: "field:\(name).hint")
             for text in [error, hint] { text.preferredMaxLayoutWidth = DialogFrame.width - 40 }
-            let view = column([title, control, error, hint], spacing: 4)
+            let under = hintLabel(identifier: "field:\(name).line")
+            under.usesSingleLineMode = true
+            under.cell?.wraps = false
+            under.maximumNumberOfLines = 1
+            under.lineBreakMode = .byTruncatingMiddle
+            under.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            under.isHidden = true
+            let view = column([title, control, error, hint, under], spacing: 4)
             view.setCustomSpacing(6, after: title)
+            under.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor).isActive = true
             return Row(view: view, input: input, render: { shown, current in
                 show(shown, current)
                 error.stringValue = GitDesk.text(self.error(shown.formEntry, field))
                 error.isHidden = error.stringValue.isEmpty
                 hint.stringValue = GitDesk.text(self.hint(shown.formEntry, field))
                 hint.isHidden = hint.stringValue.isEmpty
+                if let line {
+                    under.stringValue = line(shown) ?? ""
+                    under.toolTip = under.stringValue.isEmpty ? nil : under.stringValue
+                    under.isHidden = under.stringValue.isEmpty
+                }
             }, attach: attach)
         }
 
@@ -99,10 +115,11 @@ enum FormFields {
         /// is sent as an edit, and applied in the settings. `editable` says from the model whether
         /// the field, and its button, can be edited; without it, it can. `content` tells password
         /// AutoFill what the field holds. `prefix` gives from the model the text shown before the
-        /// field, the prefix the dialog puts before what is typed, such as "feature/".
+        /// field, the prefix the dialog puts before what is typed, such as "feature/". `line` gives
+        /// from the model the line under its hint, as `row` draws it.
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, chooses: Chooses? = nil,
-                  prefix: ((Shown) -> String?)? = nil,
+                  prefix: ((Shown) -> String?)? = nil, line: ((Shown) -> String?)? = nil,
                   editable: ((Shown) -> Bool)? = nil, content: NSTextContentType? = nil,
                   applies: gd_SettingsField? = nil, applying: (() -> Void)? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
@@ -139,7 +156,8 @@ enum FormFields {
             before.setContentHuggingPriority(.required, for: .horizontal)
             let control: NSView = chooses != nil ? GitDesk.row([input.field, choose])
                 : prefix != nil ? GitDesk.row([before, input.field]) : input.field
-            return row(name, field, control: control, named: input.field, input: input.field, show: { shown, current in
+            return row(name, field, control: control, named: input.field, input: input.field, line: line,
+                       show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
@@ -599,11 +617,16 @@ enum FormFields {
             let f = Form(id: form, core: core, label: gd_CloneRepositoryDialog_label,
                          error: gd_CloneRepositoryDialog_error, hint: gd_CloneRepositoryDialog_hint,
                          fields: gd_form_CloneRepositoryDialog)
+            // Under the Local Path, the core's line that names the folder the clone makes.
+            let clonesInto: (Shown) -> String? = { shown in
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return nil }
+                return optional(model.has_clonesInto, model.clonesInto)
+            }
             return [
                 f.text("source", GD_CloneRepositoryDialog_source, has: \.has_source, value: \.source,
                        edit: gd_edit_CloneRepositoryDialog_source),
                 f.text("path", GD_CloneRepositoryDialog_path, has: \.has_path, value: \.path, chooses: .folder,
-                       edit: gd_edit_CloneRepositoryDialog_path),
+                       line: clonesInto, edit: gd_edit_CloneRepositoryDialog_path),
             ]
         case GD_FORM_RepositorySettingsDialog:
             let f = Form(id: form, core: core, label: gd_RepositorySettingsDialog_label,

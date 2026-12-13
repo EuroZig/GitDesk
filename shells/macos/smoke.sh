@@ -2,8 +2,9 @@
 # Runs GitDesk without a person, in parts, each one or more sessions of the built app:
 #
 #   first-session        the onboarding, the blank slate's buttons and the clone dialog one opens,
-#                        adding a repository, including all files and none, the filter of the
-#                        changed files by a text and by an option, the diff of a changed file with
+#                        the folder its clone makes named under its Local Path, adding a
+#                        repository, including all files and none, the filter of the changed
+#                        files by a text and by an option, the diff of a changed file with
 #                        a line wider than the view, lines of it selected and copied, the menu of
 #                        its text and the whole file it shows and hides again, the hint of a long
 #                        summary, and a commit with a description of two lines, ended by Quit from
@@ -815,6 +816,12 @@ menubardisabled menubar.branch.updateFromDefault
 click blank.clone
 expect dialog.title Clone a Repository
 wait field:source
+# Under the Local Path, the core's line names the folder the clone makes, once a URL names one.
+type field:path $tmp/clones
+gone field:path.line
+type field:source https://example.com/ada/engine.git
+expect field:path.line Clones into $tmp/clones/engine
+snapshot $out/1b-clone
 click dialog.cancel
 gone dialog.title
 click blank.addLocal

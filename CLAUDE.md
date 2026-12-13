@@ -61,7 +61,8 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   than a step cuts it first, and what a sub-agent that stopped left is a sub-issue.
 - **A step that is mechanical has the label `sonnet`,** set by the session that creates or
   cuts it: a change of wording, of docs alone, a rename, a row of `docs/decisions.md`, a part
-  of the smoke test made after one that exists. A step of the machine, the app core, the
+  of the smoke test made after one that exists, what a test or a part of the smoke test
+  expects brought in line with what a step changed. A step of the machine, the app core, the
   executors, uim, the simulation or the C ABI, one that changes how a shell is laid out, and
   one that may meet a choice has none, and is built on Opus.
 - **Its relations name the ADRs it rests on,** by their path, and `conflict` where it can't be
@@ -95,7 +96,7 @@ area is in sections, which a Grep for `^## ` names with their lines.
 
 ## Commands
 
-Zig 0.17.1. A step is done when its checks pass on this Mac, and a milestone when the full
+Zig 0.17.1. A step is done when its checks pass, and a milestone when the full
 runs for its commit of `main` do: the full suite on the rented server and the smoke test of CI
 (skill `milestone`).
 
@@ -116,12 +117,26 @@ minute, with no git. It runs no full suite and not the whole smoke test. Beside 
   alone means the screen is locked, that is the user's to mend: say so and stop. Never judge
   whether the screen is locked yourself, and never run it on this display instead
   (`-Dsmoke-display`) unasked;
+- a step that adds an item to a menu or a row to the sidebar runs the parts that count them
+  or click by their place too: `shortcuts`, `drive` and `remote-branches`;
+- a step that adds a view, an operation or a state to the machine writes the journey that
+  reaches each new point, or names the point in the maker's `never` with its reason
+  (`test/gitdesk_world.zig`): the brief exploration of the fast tests doesn't hold a step to
+  it, and the full one does;
 - a step that changes uim runs what the skill `uim-change` names.
 
 The fast tests, a suite, the smoke test and an end-to-end test of one feature are run through
 `tools/slot.sh`, never bare, by the main session and by every sub-agent. The script waits
-where no slot is free, so run it in the background and wait for its notification. Never wait
-for a command in a shell loop (`until … do sleep`, `while pgrep …`). The output of a run that
+where no slot is free, so run it in the background and wait for its notification. Where three
+or more sub-agents build at once, each runs its fast tests on a kept rented server instead,
+from its worktree, and its brief says so:
+`tools/cloud-run.sh -k dev -t ccx53 -m 60 -o <scratch>/cloud-<name> zig build test-fast --summary all`.
+`-t ccx53` is needed, and `--fork` has no effect there: the server gets the worktree alone.
+The tests against git, the smoke parts and the Swift shell stay on this Mac, in their slots.
+The main session deletes the server with `tools/cloud-run.sh -x dev` when the last of them
+has landed. Never wait
+for a command in a shell loop (`until … do sleep`, `while pgrep …`), in Bash or in Monitor:
+a command in the background notifies the one that started it when it ends. The output of a run that
 is long goes to a file in the scratch space, and what failed is read from there with Grep,
 not the whole file.
 

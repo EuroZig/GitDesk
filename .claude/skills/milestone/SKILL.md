@@ -18,6 +18,22 @@ and the smoke test of CI.
 The main session puts the issues of it that have `needs-decision` to the user, all at once,
 before its first step.
 
+## Before its end
+
+When the last step that touches the machine, the app core or the executors is merged, and
+the shell's steps may still be in the making, the main session runs on a kept rented server,
+in the background, what the fast tests leave out and the full suite would find 80 minutes
+in: every test against git and the fake git, and the whole exploration, which names the
+points no round and no journey reached.
+
+```bash
+tools/cloud-run.sh -k dev -t ccx53 -m 120 -o <scratch>/pre \
+  zig build test-git test-sim --color off --summary all > <scratch>/pre.log 2>&1; echo "exit $?"
+```
+
+What it finds is fixed as a step of the milestone. `tools/cloud-run.sh -x dev` deletes the
+server after it.
+
 ## Its end
 
 1. **A pass over the open gaps,** before its full runs: each becomes a todo, is put to the
@@ -31,13 +47,17 @@ before its first step.
    milestone changed uim (skill `uim-change`). The push starts GitDesk's "Smoke test" (every
    part, some 40 minutes), and uim's "Suite" (some 10). It need not wait for the full suite:
    the two run side by side.
-4. What the runs find is fixed before the milestone is marked complete, and both are green
-   for the same commit.
+4. What the runs find is fixed before the milestone is marked complete. After a fix, the run
+   that builds what it touched is repeated, not both: the smoke test of CI for a commit that
+   touches `shells/macos/` alone, the full suite for one that touches `test/` alone, both
+   for any other. The milestone is complete when each run is green for the last commit that
+   touched what it builds.
 
 ## The full suite
 
 ```bash
-tools/cloud-run.sh -t ccx53 -m 240 -o <scratch>/full zig build test --color off --summary all > <scratch>/full.log 2>&1; echo "full suite exit $?"
+tools/cloud-run.sh -t ccx53 -m 240 -o <scratch>/full \
+  zig build test --color off --summary all > <scratch>/full.log 2>&1; echo "full suite exit $?"
 ```
 
 - It is run in the background, and its notification waited for. The script copies the

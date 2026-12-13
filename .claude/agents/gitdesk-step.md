@@ -9,6 +9,8 @@ hold for you; what follows is what a brief would otherwise repeat.
 
 ## Before you write
 
+- In a worktree of your own, run `git reset --hard main` first: it is cut from `origin/main`,
+  which is behind `main`.
 - Read what CLAUDE.md lists under "Read before working" for the part you touch, and the whole
   ADR where the step is one of an ADR, with its considered options, which are refused.
 - For a change to how the macOS shell looks or is laid out, read the section of its component
@@ -23,7 +25,10 @@ hold for you; what follows is what a brief would otherwise repeat.
 - Edit with the Edit and Write tools. Hooks refuse `sed -i`, `perl -i` and python that writes.
 - Run `tools/slot.sh test zig build test-fast` as often as you like, in the background: the
   machine, the app core, its journeys, the executors' parsers, the layers and a brief
-  exploration, in half a minute once it has a slot.
+  exploration, in half a minute once it has a slot. Where the brief says other agents build
+  side by side, run them on the kept rented server instead, from your worktree, in the
+  background, as CLAUDE.md's "Commands" writes the line of `tools/cloud-run.sh -k dev`.
+  `-t ccx53` is needed, and `--fork` has no effect there. Never delete that server.
 - Run no full suite (`zig build test`) and not the whole smoke test (`zig build smoke`): they
   are the main session's runs at the milestone's end. Where the step changes what the shell
   draws or reports, run an end-to-end test of that feature alone, its parts of
@@ -38,7 +43,13 @@ hold for you; what follows is what a brief would otherwise repeat.
   background:
   in `/Users/brodo/repos/uim`, `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`,
   and run GitDesk's checks against it with `--fork=/Users/brodo/repos/uim`.
-- Never wait for a command in a shell loop.
+- Never wait for a command in a shell loop, in Bash or in Monitor: the hooks refuse both. A
+  command you run in the background notifies you when it ends. Go on with what doesn't need
+  its result, or end your message and wait for the notification.
+- A step that adds an item to a menu or a row to the sidebar runs the smoke parts
+  `shortcuts`, `drive` and `remote-branches` too. One that adds a view, an operation or a
+  state to the machine writes the journey that reaches each new point, or names it in the
+  maker's `never` with its reason (`test/gitdesk_world.zig`).
 - Send the output of a run that is long to a file in the scratch space, and read what failed
   from there with Grep, not the whole file.
 - Make the calls that don't depend on each other in one message.
@@ -73,6 +84,7 @@ hold for you; what follows is what a brief would otherwise repeat.
 - Leave the workflow state of your issue and its closing to the main session.
 - Commit on `main`, or on the branch of the worktree the brief names: one commit, a subject of
   72 characters at most, the rest in the body, and the trailer `Issue: <id>` of the issue the
-  brief names at its end. Never push.
+  brief names at its end. In a worktree, `git rebase main` after it, and run the checks again
+  where `main` moved. Never push.
 - Report: what you built, what you fixed or took from a reference app on the way, the result
   of each check with its last lines and the commit it ran on, and what you left.

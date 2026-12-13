@@ -161,34 +161,6 @@ test {
     try @import("test_filters.zig").expectEachMatches(options.filters);
 }
 
-/// Is the test function `name` a journey's: one of a file `journey_*.zig`?
-fn isJourney(name: []const u8) bool {
-    return std.mem.startsWith(u8, name, "journey_");
-}
-
-/// The points the journeys reach, added to `out`: each journey of this test binary is run, as
-/// its own test runs it, with a counter on its runtime (test/journey.zig). Each runs here, where
-/// the exploration's test is, so the coverage is held against the journeys of the same build,
-/// never against a list another build left.
-fn journeyPoints(out: *S.PointSet) !usize {
-    const journey = @import("journey.zig");
-    journey.gathered = out;
-    defer journey.gathered = null;
-    var ran: usize = 0;
-    for (@import("builtin").test_functions) |t| {
-        if (!isJourney(t.name)) continue;
-        t.func() catch |e| switch (e) {
-            error.SkipZigTest => continue,
-            else => {
-                std.debug.print("the journey {s} failed: {t}\n", .{ t.name, e });
-                return e;
-            },
-        };
-        ran += 1;
-    }
-    return ran;
-}
-
 test "a change from outside spares the worktree a switch is opening" {
     const journey = @import("journey.zig");
     const j = try journey.Journey.start(.{});
@@ -490,7 +462,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
 
     // What the journeys reach, beside the exploration.
     var by_journeys: S.PointSet = .{};
-    const journeys = try journeyPoints(&by_journeys);
+    const journeys = try @import("journey.zig").reachAll(&by_journeys);
     var journeys_alone: usize = 0;
     for (found.coverage.missed) |p| journeys_alone += @intFromBool(by_journeys.has(p));
     std.debug.print("{d} journeys reach {d} points; {d} of them no round reached\n", .{
@@ -535,6 +507,19 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
                 "name it in the maker's `never` where no round can (test/gitdesk_world.zig)\n",
             .{},
         );
+        wrong = true;
+        std.debug.print("    {f},\n", .{p});
+    };
+    // The list of the points the rounds alone reach, which `test-fast` holds the journeys beside
+    // (test/rounds_alone.zig), names only points a round reached here.
+    var listed_wrong = false;
+    for (&@import("rounds_alone.zig").points) |p| if (!ran.reached.has(p)) {
+        if (!listed_wrong) std.debug.print(
+            "test/rounds_alone.zig lists points no round reached: take each out of it, and write a " ++
+                "journey that reaches it or name it in the maker's `never` where no round can\n",
+            .{},
+        );
+        listed_wrong = true;
         wrong = true;
         std.debug.print("    {f},\n", .{p});
     };

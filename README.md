@@ -857,7 +857,9 @@ tried against GitDesk before it is pushed, with the checkout in place of the fet
 zig build test-fast --fork=../uim
 ```
 
-`zig build test-fast` runs the tests of the machine, the app core, its journeys, the layers and
+`zig build test-fast` runs the tests of the machine, the app core, its journeys and the check
+that they reach each point of the machine but those no round can reach and those the rounds
+alone reach (`test/rounds_alone.zig`), the layers and
 the macOS shell's layer, the parsers of git's output beside the executors, the tokeniser of
 grammars and `zig build test-syntax`, which compares it on the grammars the app ships with the
 tokens of vscode-textmate in `test/syntax/`, the check that `THIRD_PARTY_NOTICES.md` holds the

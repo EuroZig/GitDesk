@@ -127,8 +127,8 @@ minute, with no git. It runs no full suite and not the whole smoke test. Beside 
   (`-Dsmoke-display`) unasked;
 - a step that adds a view, an operation or a state to the machine writes the journey that
   reaches each new point, or names the point in the maker's `never` with its reason
-  (`test/gitdesk_world.zig`): the brief exploration of the fast tests doesn't hold a step to
-  it, and the full one does;
+  (`test/gitdesk_world.zig`), never in `test/rounds_alone.zig`: the fast tests fail on a point
+  of the machine that is in neither and no journey reaches, and name it;
 - a step that changes uim runs what the skill `uim-change` names.
 
 The fast tests, a suite, the smoke test and an end-to-end test of one feature are run through

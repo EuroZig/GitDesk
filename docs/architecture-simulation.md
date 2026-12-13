@@ -163,7 +163,18 @@ Each exploration takes them as settled and ends once it reached every other poin
 reaches one is a violation. A point a round of this budget may miss is held by a journey: the
 test runs the journeys, each with a counter on its runtime (`S.Counter`), which counts the points
 it reaches as a session counts its own, and a point no round reached counts as reached where a
-journey reached it. Beside the machine's points, the app core states what is sometimes so
+journey reached it. `zig build test-fast` holds a step to its points without the exploration:
+the binary of the journeys gathers what their counters reached, and its last test fails on a
+point of the machine that no journey reaches, that the maker's `never` doesn't name, and that
+`test/rounds_alone.zig` doesn't list, naming each, so a point a step adds is held by a journey
+or by the `never` with its reason.
+That list holds the points the rounds reach and no journey does, as the journeys' points against
+the machine's, less the `never`, give them; it only shrinks. The fast tests fail on an entry a
+journey reaches or the `never` names and on one the machine no longer has, and the full
+exploration on one no round reached, and the step that finds such an entry takes it out. Nothing
+is added to it but by a step that takes a commit of uim with a kind of point new to the machine:
+that kind's points no journey reaches, which the full exploration of the milestone then holds to
+the rounds. Beside the machine's points, the app core states what is sometimes so
 ([ADR 0283](adr/0283-an-app-core-states-what-is-sometimes-so.md)), each a point some round or
 journey must reach: a call refused at its turn (`refused_at_its_turn`) or between its commands
 (`refused_between_commands`) by what changed while it waited, one whose working tree closed

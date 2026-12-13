@@ -4,9 +4,10 @@
 //! test is the shell and the executors.
 //!
 //! A counter of the simulator's listens to each journey's runtime (`S.Counter`), and counts the
-//! points of the machine the journey reaches: where `gathered` is set, a journey adds them to it
-//! as it ends, which the coverage test of the exploration holds beside what the exploration
-//! reached (test/simulation_test.zig).
+//! points of the machine the journey reaches: a journey adds them to `reached` as it ends, which
+//! the coverage test of the exploration holds beside what the exploration reached
+//! (test/simulation_test.zig), and the test of the journeys beside the machine's points
+//! (test/journeys_test.zig).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -21,8 +22,40 @@ pub const S = uim.sim.Simulation(M);
 const must = uim.must;
 const invariants = @import("gitdesk_invariants.zig");
 
-/// The points the journeys that ended reached, where a test gathers them: null for none.
-pub var gathered: ?*S.PointSet = null;
+/// The points the journeys of this process reached, each added as it ends.
+pub var reached: S.PointSet = .{};
+
+/// Is the test `name` a journey: one of a file `journey_*.zig`?
+pub fn isJourney(name: []const u8) bool {
+    return std.mem.startsWith(u8, name, "journey_");
+}
+
+/// The points the journeys of the test binary reach, added to `out`, and how many journeys ran:
+/// each journey is run (`run`). The points are those of the journeys of the same build, never of
+/// a list another build left.
+pub fn reachAll(out: *S.PointSet) !usize {
+    const ran = try run(@import("builtin").test_functions);
+    out.add(&reached);
+    return ran;
+}
+
+/// Runs each journey of `tests`, as its own test runs it, and fails, naming the first that
+/// fails; its points go to `reached`. How many ran.
+pub fn run(tests: []const std.builtin.TestFn) !usize {
+    var ran: usize = 0;
+    for (tests) |test_fn| {
+        if (!isJourney(test_fn.name)) continue;
+        test_fn.func() catch |e| switch (e) {
+            error.SkipZigTest => continue,
+            else => {
+                std.debug.print("the journey {s} failed: {t}\n", .{ test_fn.name, e });
+                return e;
+            },
+        };
+        ran += 1;
+    }
+    return ran;
+}
 
 /// A window of a repository, as a hook of a window's model is handed it: the model reads nothing
 /// of it.
@@ -477,9 +510,9 @@ pub const Journey = struct {
         return (j.last orelse return &.{}).windows;
     }
 
-    /// Ends the journey: the points it reached go to `gathered`, where it is set.
+    /// Ends the journey: the points it reached go to `reached`.
     pub fn destroy(j: *Journey) void {
-        if (gathered) |set| set.add(&j.counter.reached);
+        reached.add(&j.counter.reached);
         j.rt.destroy();
         j.counter.deinit();
         j.core.destroy();

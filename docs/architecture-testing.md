@@ -564,10 +564,17 @@ counts the points it reaches as the simulator counts those of a session, from th
 every point but a change from outside that told the app core nothing, which only the fake git
 makes. The exploration's test runs the journeys itself, in its own binary, before it holds the
 coverage, so the points are those of the journeys of the same build and never a list another
-build left; `test-fast` runs the journeys with their counters too, and holds no coverage. The test
-fails on a point but the maker's `never` that no round and no journey reached, and names each:
-where it can be reached, a journey that reaches it is written. It prints how many points the
-journeys alone hold, and `-Dthin=N` lists them.
+build left. The test fails on a point but the maker's `never` that no round and no journey
+reached, and names each: where it can be reached, a journey that reaches it is written. It prints
+how many points the journeys alone hold, and `-Dthin=N` lists them.
+
+`test-fast` holds the journeys to the machine's points without the exploration: the binary of the
+journeys gathers the points of each as it runs, and its last test, in `test/rounds_alone.zig`,
+fails on a point that no journey reached, the maker's `never` doesn't name and the list of the
+points the rounds alone reach in that file doesn't hold, naming each as a Zig literal. The list
+only shrinks: the fast tests fail on an entry a journey reaches, the `never` names or the machine
+no longer has, and the exploration of `zig build test-sim` on one no round reached
+([architecture-simulation.md](architecture-simulation.md)).
 
 A place the exploration comes to only by a rare conjunction of choices is a script of
 `test/scripts.zig`, its steps named by what they are, which the exploration goes on from beside
@@ -587,7 +594,9 @@ outside beside a switch, and a fetch told to stop. It takes seconds and needs no
 of the fake git alone and of the recorder run with the tests against git, in `zig build test`
 and `test-git`: their binary compiles the core with its executors, which would add more than
 half again to `test-fast`. A violation a change brings shows in the first messages of a seed
-most often; what the exploration reaches, and the points it misses, are the suite's to check.
+most often; what the exploration reaches, and the points it misses, are the suite's to check,
+while the journeys' points against the list of those the rounds alone reach are the fast
+tests'.
 
 `zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
 its executors and the copy of nightwatch they import, and the journeys and the tests of the

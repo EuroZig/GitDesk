@@ -1,4 +1,6 @@
-//! The journeys through GitDesk's app core, by slice of the app.
+//! The journeys through GitDesk's app core, by slice of the app, and the check that each point of
+//! the machine is reached by a journey, named in the maker's `never`, or listed as one the rounds
+//! of the exploration alone reach (test/rounds_alone.zig).
 
 test {
     _ = @import("journey_start.zig");
@@ -42,4 +44,6 @@ test {
     _ = @import("journey_withheld.zig");
     _ = @import("journey_menu_bar.zig");
     _ = @import("journey_waiting.zig");
+    // Last, so that its check runs after the journeys and finds their points gathered.
+    _ = @import("rounds_alone.zig");
 }

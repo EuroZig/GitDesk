@@ -318,7 +318,11 @@ final class IssueDetailView {
         if details != drawn {
             drawn = details
             // The page stays, empty under the placeholder, as the toolbar draws over a view that scrolls.
+            // A field being typed into keeps the focus and its caret while the page is laid out anew
+            // around it, as when the minute of a date the page says turns.
+            let typing = typedInto()
             if let details { draw(details) } else { clear() }
+            if let typing { keepTyping(typing) }
             if details?.id != was?.id {
                 scroll.contentView.scroll(to: .zero)
                 scroll.reflectScrolledClipView(scroll.contentView)
@@ -407,6 +411,23 @@ final class IssueDetailView {
     /// arrow at the button.
     private func openPicker(_ picker: IssuePicker, _ button: NSView) {
         picker.open(under: button, below: button.superview, in: view)
+    }
+
+    /// The field of the page that is typed into, a text field by its field editor, and its selection.
+    private func typedInto() -> (field: NSView, selection: NSRange)? {
+        guard let editor = view.window?.firstResponder as? NSTextView, editor.isDescendant(of: page)
+            || (editor.isFieldEditor && (editor.delegate as? NSView)?.isDescendant(of: page) == true)
+        else { return nil }
+        let field = editor.isFieldEditor ? editor.delegate as? NSView : editor
+        return field.map { ($0, editor.selectedRange()) }
+    }
+
+    /// Gives `typing.field` the focus again with its selection, where the page drawn anew holds it.
+    private func keepTyping(_ typing: (field: NSView, selection: NSRange)) {
+        guard let window = view.window, typing.field.isDescendant(of: page),
+              window.firstResponder !== typing.field, window.makeFirstResponder(typing.field) else { return }
+        let editor = typing.field as? NSTextView ?? (typing.field as? NSTextField)?.currentEditor() as? NSTextView
+        editor?.setSelectedRange(typing.selection)
     }
 
     /// Makes `box`, which holds `text`, as tall as its text, within `lines`; past that it scrolls.

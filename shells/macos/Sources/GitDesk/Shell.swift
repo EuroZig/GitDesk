@@ -141,7 +141,10 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
     func render(_ shown: Shown) {
         self.shown = shown
         core.rendered(revision: shown.revision)
-        if NSApp.keyWindow === window { MainMenu.render(shown) }
+        // The menu bar is the key window's, or the main window's while its sheet or popover is key,
+        // as `Windows.key` takes it: an event that ends a sheet, as Rename Remote's, brings the
+        // model the menu bar shows once the sheet closes.
+        if NSApp.keyWindow === window || NSApp.mainWindow === window { MainMenu.render(shown) }
         draw(shown)
     }
 

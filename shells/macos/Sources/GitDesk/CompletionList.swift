@@ -159,13 +159,20 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     private let panel: Panel
     private let table = NSTableView()
     private let scroll = NSScrollView()
-    private var rows: [Row] = []
+    /// The rows the table draws: the table takes each change at once, as it asks for the view of a
+    /// row it counted in a later pass of layout, after a close or a shorter list too.
+    private var rows: [Row] = [] {
+        didSet { if rows != oldValue { table.reloadData() } }
+    }
+
     /// The word the rows replace, its trigger with it, which ends at the caret of `editor`.
     private var word = ""
     private weak var editor: NSTextView?
-    /// The observer of the caret of `editor` while the list shows, and the length of its text then.
+    /// The observer of the caret of `editor` while the list shows, and the length of its text and
+    /// its selection then.
     private var watched: NSObjectProtocol?
     private var shownLength = 0
+    private var shownSelection = NSRange()
     /// The list was closed by Escape, or by a caret moved without typing.
     var dismissed: () -> Void = {}
 
@@ -231,8 +238,8 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         if self.editor !== editor || watched == nil { watch(editor) }
         self.editor = editor
         shownLength = (editor.string as NSString).length
+        shownSelection = editor.selectedRange()
         if changed {
-            table.reloadData()
             table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
             table.scrollRowToVisible(0)
         }
@@ -272,9 +279,11 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     }
 
     /// A caret moved without typing, by a click or an arrow, closes the list: typing changes the
-    /// text before it moves the caret, and the list follows what is typed.
+    /// text before it moves the caret, and the list follows what is typed. A change of selection
+    /// that leaves the caret where it was, as the field's focus given back, moves none.
     private func caretMoved() {
-        guard panel.isVisible, let editor, (editor.string as NSString).length == shownLength else { return }
+        guard panel.isVisible, let editor, (editor.string as NSString).length == shownLength,
+              editor.selectedRange() != shownSelection else { return }
         close()
         dismissed()
     }

@@ -630,6 +630,9 @@ pub const views: []const uim.def.View = &.{
             // A person the issue names, or its text refers to: the history of HEAD shows their
             // commits.
             .{ .name = .@"history.author", .do = .to(.@"Op.ShowAuthorHistory"), .payload = t.AuthorChoice },
+            // A person the description or a comment mentions, by their address: the area Authors
+            // shows their page (src/app/references.zig).
+            .{ .name = .@"issue.person.show", .do = .to(.@"Op.ShowAuthors"), .payload = t.AuthorChoice },
             // A file the text refers to: the area Files shows HEAD's tree with it selected
             // (src/app/references.zig).
             .{ .name = .@"issue.path.show", .do = .to(.@"Op.ShowFiles"), .payload = t.Path },

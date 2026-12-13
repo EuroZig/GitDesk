@@ -4,10 +4,10 @@
 //! text only where they name an issue, a user and a commit of the repository (docs/decisions.md).
 //! The model of an issue's detail names each in the runs of its document
 //! (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md), which a click on one sends
-//! the Issues view's action of: `issue.select`, `history.author`, `issue.path.show`,
-//! `issue.commit.select`. A document read to be edited or written names none, and what is written
-//! back is as it was. A commit's message names them by the same rules, a path as a whole word
-//! (`messageAt`, `message.zig`).
+//! the Issues view's action of: `issue.select`, `issue.person.show`, which shows the person's page
+//! of the area Authors, `issue.path.show`, `issue.commit.select`. A document read to be edited or
+//! written names none, and what is written back is as it was. A commit's message names them by the
+//! same rules, a path as a whole word (`messageAt`, `message.zig`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

@@ -306,6 +306,11 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.ShowFiles" => app.filesShowStarts(call.request),
         // The author is selected before their commits arrive.
         .@"Op.SelectAuthor" => app.selectAuthor(call.action.@"author.select".authorId),
+        // So is a person an issue mentions, as the area is shown.
+        .@"Op.ShowAuthors" => switch (call.action) {
+            .@"issue.person.show" => |chosen| app.selectAuthorAddress(chosen.author),
+            else => {},
+        },
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;

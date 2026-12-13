@@ -1,6 +1,7 @@
 //! Journeys: the area Authors, the authors of the commits of every branch joined with the people
 //! of the issues, the list narrowed by a search, the page of the author selected with the issues
-//! they worked on and their commits by week, and the list read again after a commit.
+//! they worked on and their commits by week, the page of a person an issue mentions, and the list
+//! read again after a commit.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -280,6 +281,90 @@ test "a refresh after HEAD moved outside reads the stash, the authors and their 
     try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .stashes = stashes[0..1] }));
     try expectEqual(0, j.unresolved());
     try expectEqualStrings("5a5a5a5a", j.app.selectedStash().?.sha);
+}
+
+/// An issue of Ada's whose description mentions Grace, and whose comment by Grace mentions Edsger,
+/// who wrote no commit; each with a login on the default mirror's forge.
+const mentioning: t.Issues = .{
+    .issues = &.{.{
+        .id = "44444444-0000-0000-0000-000000000000",
+        .shortId = "4444444",
+        .title = "Mention the people",
+        .state = .open,
+        .author = ada,
+        .assignees = &.{"edsger@example.com"},
+        .description = "Ask @grace first.",
+        .comments = &.{.{ .author = grace, .text = "And **@Edsger** too." }},
+    }},
+    .logins = &.{
+        .{ .email = "grace@example.com", .login = "grace" },
+        .{ .email = "edsger@example.com", .login = "edsger" },
+    },
+};
+
+/// The run of `document` that mentions a person, in its first block.
+fn mentionIn(document: t.Document) !t.Run {
+    for (document.blocks[0].runs) |run| if (run.reference == .person) return run;
+    return error.TestExpectedMention;
+}
+
+/// The area Issues shown again, the issue that mentions selected, with the commits related to it.
+fn mentioningShown(j: *Journey) !void {
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    // HEAD's files, read again where the status names no commit they were read at.
+    try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .entries = &.{} } });
+    try expectEqual(0, j.unresolved());
+}
+
+test "a person an issue's text or a comment mentions shows their page of the area Authors" {
+    const j = try Journey.start(.{ .issues = mentioning });
+    defer j.destroy();
+    // The area Issues reads HEAD's files as it first shows, and the issue is selected.
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .entries = &.{} } });
+    j.send(.@"issue.select", .{ .issue = mentioning.issues[0].id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(0, j.unresolved());
+
+    // Grace, of the description, before the area read its authors: her commits by week are read
+    // with them, as of anyone who wrote some.
+    const detail = (try j.modelOf(.IssuesView)).issue.?;
+    const grace_run = try mentionIn(detail.document);
+    try expectEqualStrings("grace@example.com", grace_run.refersTo);
+    j.send(.@"issue.person.show", .{ .author = grace_run.refersTo });
+    try j.expectStack(&.{.AuthorsView});
+    const asked = (try j.request(.@"Op.ShowAuthors")).request.@"Op.ShowAuthors";
+    try expectEqualStrings("grace@example.com", asked.weeks.?.email);
+    try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = read });
+    try j.answer(.@"Op.ShowAuthors", .{ .@"Git.AuthorWeeks" = .{ .weeks = &.{.{ .monday = 19674, .commits = 2 }} } });
+    try expectEqual(0, j.unresolved());
+    var model = try j.modelOf(.AuthorsView);
+    try expectEqual(1, model.selectedRow.?);
+    try expectEqualStrings("Grace Hopper", model.page.?.name);
+    try expectEqualStrings("2 commits in the week of 2023-11-13", model.page.?.chart.weeks.summary);
+
+    // Edsger, of the comment, whatever the case of the login: he wrote no commit, so none are read.
+    try mentioningShown(j);
+    const edsger_run = try mentionIn((try j.modelOf(.IssuesView)).issue.?.comments[0].document);
+    try expectEqualStrings("@Edsger", edsger_run.text);
+    try expect(edsger_run.bold);
+    j.send(.@"issue.person.show", .{ .author = edsger_run.refersTo });
+    try j.expectStack(&.{.AuthorsView});
+    try expectEqual(null, (try j.request(.@"Op.ShowAuthors")).request.@"Op.ShowAuthors".weeks);
+    try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = read });
+    try expectEqual(0, j.unresolved());
+    model = try j.modelOf(.AuthorsView);
+    // Assigned the issue alone, he is named by his address.
+    try expectEqualStrings("edsger@example.com", model.page.?.name);
+    try expectEqualStrings("No commits", model.page.?.commits);
+
+    // A person the issue mentions not: the area Issues stays, and says nothing.
+    try mentioningShown(j);
+    j.send(.@"issue.person.show", .{ .author = "ada@example.com" });
+    try j.expectStack(&.{.IssuesView});
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.modelOf(.IssuesView)).notice);
 }
 
 test "a commit by a new author lists them, the author selected staying, and a refresh reads nothing" {

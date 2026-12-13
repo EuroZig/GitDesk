@@ -316,7 +316,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   after them the people the issues alone name, narrowed by a search of name and address; the
   author selected has a page with the number of issues they wrote, commented on, were assigned or
   fixed by a commit, and their commits by week, each week from their first to their last, for a
-  chart whose words the core gives. It is read as it shows and after a call that moved HEAD
+  chart whose words the core gives. It is read as it shows and after a call that moved HEAD, and
+  a person an issue's description or comment mentions by login opens it on their page
   ([decisions](docs/decisions.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list

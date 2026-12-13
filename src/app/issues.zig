@@ -255,6 +255,13 @@ fn textRefersTo(a: Allocator, app: *const Window, issue: t.Issue, kind: t.Refere
     return false;
 }
 
+/// Whether a text of the issue selected, its description or a comment, mentions the person of the
+/// address `email`, as a run of it refers to them (`references.zig`), in `a`.
+pub fn mentions(a: Allocator, app: *const Window, email: []const u8) bool {
+    const issue = selectedIssue(app) orelse return false;
+    return textRefersTo(a, app, issue, .person, email);
+}
+
 /// The commit an action of `Op.ShowCommit` names.
 pub fn shownBy(action: M.CallAction(.@"Op.ShowCommit")) []const u8 {
     return switch (action) {

@@ -186,11 +186,40 @@ pub fn filterAuthors(app: *Window, action: M.CallAction(.@"Op.FilterAuthors")) v
 }
 
 /// `prepare` of `Op.ShowAuthors`: the authors, and the commits of the author selected by week
-/// where they wrote any.
-pub fn showRequest(a: Allocator, app: *const Window) t.AuthorsShown {
-    const people = app.authors.people.get() orelse return .{};
-    const place = placeOf(people, app.authors.selected.get() orelse return .{}) orelse return .{};
-    return .{ .weeks = weeksRequest(a, app, people[place]) };
+/// where they wrote any. A person the text of the issue selected mentions (`issue.person.show`)
+/// is the author selected, by their address, as the area joins the people of the issues; one it
+/// mentions not is refused.
+pub fn showRequest(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.ShowAuthors"),
+) Rt.Prepared(.@"Op.ShowAuthors") {
+    switch (call.action) {
+        .@"issue.person.show" => |chosen| {
+            if (!Window.mentions(a, app, chosen.author))
+                return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "the issue mentions no such person" } };
+            return .{ .request = .{ .weeks = mentionedWeeks(a, app, chosen.author) } };
+        },
+        else => {},
+    }
+    return .{ .request = .{ .weeks = selectedWeeks(a, app) } };
+}
+
+/// What `Git.AuthorWeeks` reads of the author selected, where the area lists them and they wrote
+/// any commit.
+fn selectedWeeks(a: Allocator, app: *const Window) ?t.AuthorWeeksRequest {
+    const people = app.authors.people.get() orelse return null;
+    const place = placeOf(people, app.authors.selected.get() orelse return null) orelse return null;
+    return weeksRequest(a, app, people[place]);
+}
+
+/// What `Git.AuthorWeeks` reads of the person of the address `email` a text mentions: as of an
+/// author the area lists, where it lists them; else their commits whatever they are, which the
+/// authors read with them tell, none for one who wrote none.
+fn mentionedWeeks(a: Allocator, app: *const Window, email: []const u8) ?t.AuthorWeeksRequest {
+    const people = app.authors.people.get() orelse return weeksOf(a, app, email);
+    const place = placeOf(people, email) orelse return weeksOf(a, app, email);
+    return weeksRequest(a, app, people[place]);
 }
 
 /// `prepare` of `Op.SelectAuthor`: an author the area lists, whose commits by week are read where
@@ -214,26 +243,36 @@ fn invalid(cause: []const u8) Rt.Prepared(.@"Op.SelectAuthor") {
 /// they did not otherwise work on name as their fix are theirs; null for one who wrote no commit.
 fn weeksRequest(a: Allocator, app: *const Window, person: t.AuthorCount) ?t.AuthorWeeksRequest {
     if (person.commits == 0) return null;
+    return weeksOf(a, app, person.email);
+}
+
+/// What `Git.AuthorWeeks` reads of the person of the address `email`.
+fn weeksOf(a: Allocator, app: *const Window, email: []const u8) t.AuthorWeeksRequest {
     var fixes: std.ArrayList([]const u8) = .empty;
     if (app.issues.get()) |read| for (read.issues) |issue| {
         const fixed = issue.fixedBy orelse continue;
-        if (!workedOn(issue, person.email)) must(fixes.append(a, must(a.dupe(u8, fixed))));
+        if (!workedOn(issue, email)) must(fixes.append(a, must(a.dupe(u8, fixed))));
     };
-    return .{ .email = must(a.dupe(u8, person.email)), .fixedBy = fixes.items };
+    return .{ .email = must(a.dupe(u8, email)), .fixedBy = fixes.items };
 }
 
 /// The commits of the author selected by week, read again after a call that moved HEAD, where the
 /// area read them: of the author selected now.
 pub fn weeksAgain(a: Allocator, app: *const Window) ?t.AuthorWeeksRequest {
     if (app.authors.weeks.get() == null) return null;
-    return (showRequest(a, app)).weeks;
+    return selectedWeeks(a, app);
 }
 
 /// The author at `place` of the list is selected, as the read of their commits starts; `prepare`
 /// refused one it doesn't hold.
 pub fn selectAuthor(app: *Window, place: u32) void {
+    selectAddress(app, app.authors.people.get().?[place].email);
+}
+
+/// The person of the address `email` is the author selected: one a text mentions as the area is
+/// shown, which `prepare` refused where the text of the issue selected mentions them not.
+pub fn selectAddress(app: *Window, email: []const u8) void {
     const area = &app.authors;
-    const email = area.people.get().?[place].email;
     if (area.selected.get()) |was| if (std.ascii.eqlIgnoreCase(was, email)) return;
     area.selected.set(app.gpa, email);
 }

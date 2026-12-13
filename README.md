@@ -652,8 +652,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([decisions](docs/decisions.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
-  their marks, the default one and those not published among them
-  ([ADR 0192](docs/adr/index.md#0192)), and "Fully merged" and "Stale" against the default
+  their marks, the default one and those not published among them, in a repository with a
+  remote ([ADR 0192](docs/adr/index.md#0192)), and "Fully merged" and "Stale" against the default
   branch, which Branch › Review Branches… lists to delete those picked, as Tower's Branches
   Review ([decisions](docs/decisions.md)), and "Behind parent" where the branch it is stacked
   on, not the default one, has commits it lacks: New Branch… stacks the new branch on the branch

@@ -219,7 +219,8 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
         .busy = busy != null,
         .title = texts.remoteButton(a, action, busy, fetchedRemote(running) orelse remoteName(app)),
         .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now, app.shared.utc_offset) else null,
-        .badge = texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind),
+        // With no remote there is nothing to push to: Add remote counts nothing.
+        .badge = if (s.remote) texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind) else null,
         .help = texts.remoteHelp(a, action, busy != null, .{
             .commits = s.ahead,
             .tags = s.unpushedTags,
@@ -359,7 +360,9 @@ fn localRow(
         .branch = name,
         .current = core.eql(name, s.branch),
         .isDefault = core.eql(name, s.defaultBranch),
-        .published = app.isPublished(name),
+        // A repository with no remote marks no branch "Not published", as GitHub Desktop's
+        // Publish repository button counts nothing (docs/decisions.md).
+        .published = !s.remote or app.isPublished(name),
         .merged = if (tip) |known| known.merged else false,
         .stale = if (tip) |known| app.isStale(known) else false,
         .behindParent = if (tip) |known| known.behindParent != 0 else false,
@@ -1201,7 +1204,7 @@ fn branches(a: Allocator, app: *const Window, except: []const u8) []const t.Bran
             .name = name,
             .current = core.eql(name, s.branch),
             .isDefault = core.eql(name, s.defaultBranch),
-            .published = app.isPublished(name),
+            .published = !s.remote or app.isPublished(name),
             .badge = if (counts) |c| texts.compareBadge(a, c) else null,
         }));
     }

@@ -2515,7 +2515,8 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
             });
         if (row.isDefault != eql(name, fresh.defaultBranch))
             try problems.add("the branch {s} is marked default: {}", .{ name, row.isDefault });
-        if (row.published != has(fresh.published, name))
+        // A repository with no remote marks none not published (docs/decisions.md).
+        if (row.published != (!fresh.remote or has(fresh.published, name)))
             try problems.add("the branch {s} is marked published: {}", .{ name, row.published });
         // Fully merged where the default branch has its commits at another tip; stale where its tip
         // was committed six months or more before the core's time (docs/decisions.md).

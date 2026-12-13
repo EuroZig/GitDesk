@@ -50,7 +50,7 @@ pub const RemoteButton = struct {
     /// (docs/adr/index.md#0152).
     fetched: ?[]const u8 = null,
     /// The commits the branch has that its upstream hasn't, and its upstream has that the branch
-    /// hasn't, in words: "2↑ 1↓"; null while both are 0.
+    /// hasn't, in words: "2↑ 1↓"; null while both are 0, and in a repository with no remote.
     badge: ?[]const u8 = null,
     /// What a click does, as the button's help: "Push 2 commits to origin", "Publish this branch
     /// to origin"; "Hang on…" while a call of the remote runs.
@@ -303,7 +303,8 @@ pub const BranchRow = struct {
     /// Marked "Default" (`texts.default_branch`): the default branch, as `BranchItem.isDefault`;
     /// in Remote Branches, the branch the remote's HEAD names.
     isDefault: bool = false,
-    /// Marked "Not published" (`texts.not_published`) where false; true for every other row.
+    /// Marked "Not published" (`texts.not_published`) where false; true for every other row, and
+    /// for every row of a repository with no remote.
     published: bool = true,
     /// Marked "Fully merged" (`texts.fully_merged`): the local branch is fully merged into the
     /// default one (`BranchTip.merged`) (docs/decisions.md).
@@ -1333,7 +1334,8 @@ pub const BranchItem = struct {
     /// (`texts.default_branch`).
     isDefault: bool,
     /// The remote has it (`Status.published`). A row whose `published` is false is marked "Not
-    /// published" (`texts.not_published`); a published one has no mark.
+    /// published" (`texts.not_published`); a published one has no mark, and no branch of a
+    /// repository with no remote has.
     published: bool,
     /// The commits the current branch has that it hasn't, and it has that the current one hasn't,
     /// behind first, as GitHub Desktop's row counts and shows them: "0↓ 3↑"; null while they are

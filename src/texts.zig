@@ -375,7 +375,7 @@ pub const other_repositories = "Other";
 pub const edit_groups_ellipsis = "Edit Groups\u{2026}";
 
 // The marks of a branch's row of the sidebar: the default branch (`BranchRow.isDefault`), and a
-// branch the remote doesn't have (`BranchRow.published` false)
+// branch the remote doesn't have, in a repository with one (`BranchRow.published` false)
 // (docs/adr/index.md#0192).
 pub const default_branch = "Default";
 pub const not_published = "Not published";

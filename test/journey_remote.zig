@@ -919,6 +919,32 @@ test "the remote's button words its help and its counts" {
     try expect(!try j.can(.@"remote.fetch") and !try j.can(.@"remote.forcePush"));
 }
 
+test "a repository with no remote marks no branch not published and counts nothing to push" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    // Commits and a tag no remote has, and branches none has: there is no remote to push them to,
+    // as GitHub Desktop's Publish repository button counts nothing (docs/decisions.md).
+    j.notify(.{ .status = j.status(.{
+        .remote = false,
+        .remoteName = null,
+        .branches = &.{ "main", "topic" },
+        .published = &.{},
+        .ahead = 2,
+        .unpushedTags = 1,
+    }) });
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqualStrings("Add remote", changes.chrome.remote.title);
+    try expectEqual(null, changes.chrome.remote.badge);
+    const rows = changes.chrome.sidebar.branches;
+    try expectEqual(2, rows.len);
+    for (rows) |row| try expect(row.published);
+    // Nor does the list of the branches to compare with.
+    j.send(.@"area.select", .{ .area = .history });
+    const compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    try expectEqual(1, compare.branches.len);
+    try expect(compare.branches[0].published);
+}
+
 /// What the remote's button of the changes view shown says of the last fetch.
 fn fetched(j: *Journey) !?[]const u8 {
     return (try j.shown()).top().view_model.ChangesView.chrome.remote.fetched;

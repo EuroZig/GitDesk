@@ -394,6 +394,19 @@ pub const machine: uim.Machine = .{
             .window(.@"history.moving"),
             .window(.@"repo.operation"),
         }, .why = t.ReorderWithheld },
+        // Squash N Commits… squashes the commits selected, two or more, as GitHub Desktop's menu of
+        // several commits offers it, where a reorder could move them (docs/decisions.md).
+        .{ .name = .canSquashSelected, .reads = &.{
+            .param(.shas),
+            .window(.@"selection.commitsRewritable"),
+            .window(.@"history.comparing"),
+            .window(.@"history.searching"),
+            .window(.@"history.ofFile"),
+            .window(.@"history.byAuthor"),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+            .window(.@"repo.operation"),
+        }, .why = t.SquashWithheld },
         // A rewrite warns of the force push it requires where it writes again a commit the
         // upstream holds, as GitHub Desktop's `warnAboutRemoteCommits` asks (docs/decisions.md).
         .{ .name = .rebaseWarnsOfForcePush, .reads = &.{

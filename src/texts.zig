@@ -466,6 +466,9 @@ pub const amend_commit_ellipsis = "Amend Commit\u{2026}";
 pub const reset_to_commit_ellipsis = "Reset to Commit\u{2026}";
 pub const checkout_commit = "Check Out Commit";
 pub const reorder_commit = "Reorder Commit";
+// The item that squashes the commits selected (`commit.squash`), which counts them where they are
+// two or more; `squash_commits_ellipsis` words it where they are not.
+pub const squash_commits_ellipsis = "Squash Commits\u{2026}";
 // Tower's item, "Edit Commit Message", which asks for the message (`commit.editMessage`).
 pub const edit_commit_message_ellipsis = "Edit Commit Message\u{2026}";
 // The changes included committed as a `fixup!` or a `squash!` of the commit (`commit.createFixup`,

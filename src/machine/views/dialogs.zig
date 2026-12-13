@@ -341,7 +341,8 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // The message of the commit a squash makes, which opens with GitHub Desktop's from the
-    // commits squashed (params: the commits a drag dropped and the one it dropped them on).
+    // commits squashed (params: the commits a drag dropped and the one it dropped them on, or the
+    // commits selected and the one Squash N Commits… squashes them into).
     .{
         .name = .SquashDialog,
         .kind = .dialog,

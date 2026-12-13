@@ -196,6 +196,20 @@ pub const ReorderWithheld = enum {
     notRewritable,
 };
 
+/// The condition `canSquashSelected`: fewer than two commits are selected, the menu's commit is not
+/// one of them, or a merge commit is among them or after them up to HEAD.
+pub const SquashWithheld = enum {
+    moving,
+    waiting,
+    otherBranch,
+    comparing,
+    fileHistory,
+    byAuthor,
+    searching,
+    notSeveral,
+    mergeInTheWay,
+};
+
 /// The condition `canEditMessage`: the one commit named can't be written again, as a reorder
 /// can't, or none is named.
 pub const EditMessageWithheld = enum {

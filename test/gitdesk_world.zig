@@ -637,6 +637,7 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCommitFixup = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCommitFixup = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canAutosquash = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canSquashSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotMerge = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotMerge = .notOne } } },
         .{ .action = .{ .view = .StashFileContextMenu, .action = .@"file.openInDiffTool" } },

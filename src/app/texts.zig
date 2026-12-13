@@ -202,6 +202,7 @@ pub const deleteTags = history.deleteTags;
 pub const exportTag = history.exportTag;
 pub const savedName = history.savedName;
 pub const reorderCommits = history.reorderCommits;
+pub const squashCommitsItem = history.squashCommitsItem;
 pub const moving = history.moving;
 
 pub const date = times.date;

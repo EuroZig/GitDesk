@@ -297,6 +297,9 @@ pub const views: []const uim.def.View = &.{
             // A merge from the commit up to HEAD is not written again (ADR 0108). It starts a move
             // of commits by the keyboard in the history (ADR 0184).
             .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .commitReorderable },
+            // The commits selected squashed into the menu's, one of them, as a drop of them on it
+            // squashes them (docs/decisions.md).
+            .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.SquashDrop },
             .{ .name = .@"commit.editMessage", .do = .to(.EditCommitMessageDialog), .when = .canEditMessage },
             // The changes included as a `fixup!` or a `squash!` of the commit, and the autosquash
             // that folds such commits of the current branch in (docs/decisions.md).

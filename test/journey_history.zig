@@ -2211,6 +2211,69 @@ test "the commits selected are moved together by the keyboard, where the menu's 
     try expectEqual(null, reorder.before); // the newest end
 }
 
+test "the commits selected are squashed into the menu's, one of them, or from the menu Commit into the oldest" {
+    const j = try inFour();
+    defer j.destroy();
+    j.send(.@"commit.select", .{ .shas = &.{ "d4", "b2" } });
+    // The menu of a commit not selected squashes none, as GitHub Desktop offers the item in the
+    // menu of several commits alone.
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    try expectEqualStrings("Squash Commits\u{2026}", (try j.modelOf(.CommitContextMenu)).squash);
+    try expectEqualStrings(
+        "Select two or more commits to squash, then open the menu of one",
+        (try j.withheld(.@"commit.squash")).?.why,
+    );
+    j.send(.dismiss, {});
+
+    // The menu of one of them squashes them into it, with its message first.
+    j.send(.@"commit.contextMenu", .{ .sha = "d4" });
+    try expectEqualStrings("Squash 2 Commits\u{2026}", (try j.modelOf(.CommitContextMenu)).squash);
+    j.send(.@"commit.squash", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog });
+    try expectEqualStrings("Squash 2 Commits", (try j.modelOf(.SquashDialog)).title);
+    try expectEqualStrings("Work", (try j.form(.SquashDialog)).fields.summary.?);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
+
+    // The menu Commit squashes them into the oldest.
+    try expectEqualStrings("Squash 2 Commits\u{2026}", (try j.modelOf(.HistoryView)).squash);
+    j.send(.@"commit.squash", {});
+    try j.expectStack(&.{ .HistoryView, .SquashDialog });
+    try expectEqualStrings("Add app.js", (try j.form(.SquashDialog)).fields.summary.?);
+    j.send(.@"dialog.submit", {});
+    const squash = (try j.request(.@"Op.SquashCommits")).request.@"Op.SquashCommits";
+    try expectEqualStrings("b2", squash.onto);
+    try expectEqual(2, squash.shas.len);
+    try expect(std.mem.eql(u8, squash.shas[0], "d4") or std.mem.eql(u8, squash.shas[1], "d4"));
+    try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 2, .totalCommits = 3, .changes = no_changes }));
+    try j.expectStack(&.{.HistoryView});
+
+    // One commit selected is squashed into none.
+    j.send(.@"commit.select", .{ .shas = &.{"c3"} });
+    try expectEqualStrings("Squash Commits\u{2026}", (try j.modelOf(.HistoryView)).squash);
+    try expect(!try j.can(.@"commit.squash"));
+}
+
+test "Squash is not offered for commits with a merge among them or after them up to HEAD" {
+    const j = try Journey.start(no_force_push_prompt);
+    defer j.destroy();
+    const merged: []const t.CommitInfo = &.{
+        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
+        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
+        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged, .changes = no_changes }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{ "c3", "a1" } });
+    try expectEqualStrings(
+        "A merge commit is in the way: squash commits after the last merge",
+        (try j.withheld(.@"commit.squash")).?.why,
+    );
+    j.send(.@"commit.select", .{ .shas = &.{ "d4", "c3" } });
+    try expect(try j.can(.@"commit.squash"));
+}
+
 test "commits moved by the keyboard and dropped next to themselves stay, and a move is cancelled" {
     const j = try inFour();
     defer j.destroy();

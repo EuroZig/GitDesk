@@ -273,6 +273,9 @@ pub const views: []const uim.def.View = &.{
                 .given = commit,
             },
             .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .selectedCommitsReorderable },
+            // Squash is given the commits selected and the oldest of them, which they are squashed
+            // into.
+            .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.SquashDrop },
             .{
                 .name = .@"commit.editMessage",
                 .do = .to(.EditCommitMessageDialog),

@@ -246,6 +246,13 @@ pub fn reorderCommits(a: Allocator, count: usize) []const u8 {
     return must(a.print("Reorder {d} Commits\u{2026}", .{count}));
 }
 
+/// The item of a commit's menu, and of the menu Commit, that squashes `count` commits selected,
+/// in GitHub Desktop's words: "Squash 3 Commits…"; "Squash Commits…" for fewer than two.
+pub fn squashCommitsItem(a: Allocator, count: usize) []const u8 {
+    if (count < 2) return M.texts.squash_commits_ellipsis;
+    return must(a.print("Squash {d} Commits\u{2026}", .{count}));
+}
+
 /// What a move by the keyboard moves, as its hint says it: "Moving: Fix it" of one commit by its
 /// `summary`, "Moving 3 commits". It names no key.
 pub fn moving(a: Allocator, count: usize, summary: ?[]const u8) []const u8 {
@@ -270,4 +277,12 @@ test "a move by the keyboard words its item by the commits it moves, and its hin
     try std.testing.expectEqualStrings("Moving: Fix it", moving(a, 1, "Fix it"));
     try std.testing.expectEqualStrings("Moving 1 commit", moving(a, 1, null));
     try std.testing.expectEqualStrings("Moving 2 commits", moving(a, 2, null));
+}
+
+test "the item that squashes the commits selected counts them where they are two or more" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("Squash Commits\u{2026}", squashCommitsItem(a, 1));
+    try std.testing.expectEqualStrings("Squash 2 Commits\u{2026}", squashCommitsItem(a, 2));
 }

@@ -74,6 +74,7 @@ pub fn of(
         .RemoteContextMenu => .{ .fetch = texts.fetchRemote(a, params.remote) },
         .CommitContextMenu => .{
             .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
+            .squash = texts.squashCommitsItem(a, if (app.squashedSelected(params.sha).shas) |shas| shas.len else 0),
             .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
             .deleteTags = tagItems(a, app.tagsOf(params.sha)),
             .exportTags = exportItems(a, app.tagsOf(params.sha)),
@@ -781,6 +782,7 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
         .chrome = chrome(a, app, .history, running),
         .reorder = texts.reorderCommits(a, @max(1, picked.len)),
         .deleteTag = if (app.selectedCommit()) |sha| texts.deleteTags(a, app.tagsOf(sha)) else null,
+        .squash = texts.squashCommitsItem(a, picked.len),
         .title = historyTitle(a, app),
         .commits = if (loading) null else .{
             .loaded = @intCast(shown.len),

@@ -475,6 +475,31 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// The commits selected can be squashed, where a reorder could move them: two or more, the
+        /// commit of the menu among them, which the app core gives as `shas`, null where not.
+        pub fn canSquashSelected(
+            shas: ?[]const []const u8,
+            rewritable: bool,
+            isComparing: bool,
+            isSearching: bool,
+            ofFile: bool,
+            byAuthor: bool,
+            showsOther: bool,
+            isMoving: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.SquashWithheld) {
+            if (isMoving) return .{ .no = .moving };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
+            if (showsOther) return .{ .no = .otherBranch };
+            if (isComparing) return .{ .no = .comparing };
+            if (ofFile) return .{ .no = .fileHistory };
+            if (byAuthor) return .{ .no = .byAuthor };
+            if (isSearching) return .{ .no = .searching };
+            if (shas == null) return .{ .no = .notSeveral };
+            if (!rewritable) return .{ .no = .mergeInTheWay };
+            return .yes;
+        }
+
         /// The rebase writes again a commit the upstream holds, and Settings › Prompts says to
         /// confirm a force push: it warns of the one it will require.
         pub fn rebaseWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {

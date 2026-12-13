@@ -554,9 +554,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   until Show All Commits, the history narrowed to one person's commits from a commit's menu, Show
   Commits by its author, under a bar that names them and with the search, until Show Everyone's
   Commits, a squash with the message its dialog edits, which starts as GitHub Desktop's from
-  the commits squashed, a commit's message edited from its menu, which writes it and the
-  commits after it again, the changes checked committed as a commit's fixup or squash from its
-  menu, which Autosquash folds into it as Tower does, and the keys move: the arrows
+  the commits squashed, of the commits dropped on a commit or of those selected, from Squash N
+  Commits… of the menu of one of them or of the menu Commit, a commit's message edited from its
+  menu, which writes it and the commits after it again, the changes checked committed as a
+  commit's fixup or squash from its menu, which Autosquash folds into it as Tower does, and the keys move: the arrows
   take the place of the commits a commit's menu moves, drawn as the table's drop line with their
   rows lifted under it, under a hint with its buttons, Return moves them there and Escape ends
   the move

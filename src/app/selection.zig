@@ -246,6 +246,23 @@ pub fn selectedRewritable(app: *const Window) bool {
     return shas.len != 0;
 }
 
+/// What Squash N Commits… is given: the commits the history has selected, two or more of the
+/// current branch's, and the one they are squashed into, `onto` where it is one of them, else the
+/// oldest of them; neither where they are not so, as of the menu of a commit not selected.
+pub fn squashedSelected(app: *const Window, onto: ?[]const u8) t.SquashDrop {
+    const shas = app.selection.commits.get() orelse return .{};
+    if (shas.len < 2) return .{};
+    var into = shas[0];
+    for (shas) |sha| {
+        const place = app.commitIndex(sha) orelse return .{};
+        if (onto) |named| {
+            if (std.mem.eql(u8, sha, named)) into = sha;
+        } else if (place > app.commitIndex(into).?) into = sha;
+    }
+    if (onto) |named| if (!std.mem.eql(u8, into, named)) return .{};
+    return .{ .shas = shas, .dropTarget = .{ .commit = .{ .sha = into } } };
+}
+
 /// The file of a commit the history has selected, which the menu bar's items of a file are
 /// given there; null while none is
 /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).

@@ -573,6 +573,9 @@ pub const HistoryModel = struct {
     /// selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
     reorder: []const u8,
     deleteTag: ?[]const u8 = null,
+    /// Squash counts the commits selected, two or more, "Squash 3 Commits…", else "Squash
+    /// Commits…", as the menu of a commit selected words it (`commit.squash`).
+    squash: []const u8,
     /// What the list lists, by name: the branch the sidebar selected, or of History the current
     /// branch, or for a detached HEAD "Detached at 4e99f16"
     /// (docs/adr/index.md#0215).
@@ -749,6 +752,9 @@ pub const CommitMenuModel = struct {
     /// for the commit of the menu, "Reorder 3 Commits…" for the commits selected where it is one
     /// of them and each can be written again.
     reorder: []const u8,
+    /// The item that squashes the commits selected into the commit of the menu (`commit.squash`):
+    /// "Squash 3 Commits…" where it is one of two or more selected, else "Squash Commits…".
+    squash: []const u8,
     /// The item that deletes the commit's tags: "Delete Tag v1.0", "Delete Tags v1 and v2"; null for
     /// a commit without one. It sends `tag.delete`.
     deleteTag: ?[]const u8 = null,

@@ -311,6 +311,8 @@ fn selectedCommitsWords(comptime name: []const u8) []const u8 {
         .{ "byAuthor", "Show everyone's commits to change the history's commits" },
         .{ "notOne", "Select one commit" },
         .{ "noneSelected", "Select the commits to reorder" },
+        .{ "notSeveral", "Select two or more commits to squash, then open the menu of one" },
+        .{ "mergeInTheWay", "A merge commit is in the way: squash commits after the last merge" },
         .{ "notHead", "Only the latest commit of the branch can be amended" },
         .{ "head", "The latest commit of the branch is checked out already" },
         .{ "pushed", "The remote has this commit: reset to one that is not pushed" },

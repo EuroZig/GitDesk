@@ -511,7 +511,9 @@ pub const StashedDrop = struct {
 };
 
 /// The params of `SquashDialog` and `Op.SquashCommits`: the commits a drag dropped and the commit
-/// it dropped them on, which every way to them gives.
+/// it dropped them on, which every way to them gives; what `commit.squash` is given: the commits
+/// selected and the one they are squashed into, null where fewer than two are selected or the
+/// commit of the menu is not one of them.
 pub const SquashDrop = struct {
     shas: ?[]const []const u8 = null,
     dropTarget: ?DropTarget = null,

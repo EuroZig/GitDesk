@@ -512,6 +512,7 @@ pub const ResetWithheld = state.ResetWithheld;
 pub const EntryWithheld = state.EntryWithheld;
 pub const ResetToEntryWithheld = state.ResetToEntryWithheld;
 pub const ReorderWithheld = state.ReorderWithheld;
+pub const SquashWithheld = state.SquashWithheld;
 pub const FixupWithheld = state.FixupWithheld;
 pub const AutosquashWithheld = state.AutosquashWithheld;
 pub const RestackWithheld = state.RestackWithheld;

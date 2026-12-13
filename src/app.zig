@@ -705,6 +705,7 @@ pub const Window = struct {
     pub const describedCommit = selections.describedCommit;
     const selectedCount = selections.selectedCount;
     const selectedRewritable = selections.selectedRewritable;
+    pub const squashedSelected = selections.squashedSelected;
     pub const selectedCommitFile = selections.selectedCommitFile;
     const selectedStashFile = selections.selectedStashFile;
     pub const diffShownOf = selections.diffShownOf;
@@ -1023,6 +1024,7 @@ pub const Window = struct {
                 .@"file.history",
                 => .{ .path = app.selectedCommitFile() },
                 .@"commit.createBranch" => .{ .sha = app.selectedCommit(), .startPoint = app.selectedCommit() },
+                .@"commit.squash" => app.squashedSelected(null),
                 else => .{ .sha = app.selectedCommit() },
             },
             .ReflogView => switch (action) {
@@ -1032,7 +1034,11 @@ pub const Window = struct {
                 },
                 else => .{ .sha = app.selectedEntryCommit() },
             },
-            .CommitContextMenu, .ReflogEntryContextMenu => .{ .startPoint = params.sha },
+            .CommitContextMenu => switch (action) {
+                .@"commit.squash" => app.squashedSelected(params.sha),
+                else => .{ .startPoint = params.sha },
+            },
+            .ReflogEntryContextMenu => .{ .startPoint = params.sha },
             // Stash File of a changed file's menu: its file, the one the stash takes.
             .ChangedFileContextMenu => .{ .stashPath = params.path },
             // The path typed so far: its last part is the name, the folder around it the path.
@@ -1353,6 +1359,7 @@ pub const Window = struct {
             .commitHasTag,
             .commitNotMerge,
             .selectedCommitsReorderable,
+            .canSquashSelected,
             .canEditMessage,
             .canCommitFixup,
             .canAutosquash,

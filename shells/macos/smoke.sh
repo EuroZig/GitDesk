@@ -1062,6 +1062,27 @@ session
 test "$(cat lines.txt)" = "$(seq 1 30 | sed '5d; s/^25$/twenty-five/')"
 git checkout -q -- lines.txt
 test "$(git status --porcelain)" = "?? new.txt"
+
+# A run discarded from the gutter's menu: the removed and the added line of the first hunk are one
+# run, discarded together from the menu of the removed line (row 4), after a confirmation.
+sed -i '' 's/^6$/six/' lines.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click file:lines.txt
+rows diff.lines 10
+rightgutter diff.lines 4
+item menu.discardRun Discard Modified Lines
+item menu.discardHunk Discard Hunk
+pick menu.discardRun
+expect dialog.title Discard Changes
+snapshot $out/5d-discard-run
+click dialog.submit
+gone dialog.title
+quit
+SCRIPT
+session
+test "$(cat lines.txt)" = "$(seq 1 30 | sed '5d')"
+test "$(git status --porcelain)" = "?? new.txt"
 }
 
 # ---- the options of the next commit ----

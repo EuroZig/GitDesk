@@ -290,6 +290,12 @@ enum Menus {
                     core.send(gd_send_diff_line_discard)
                 }
             }
+            // The run of changed lines the rows stand in, worded by the model, where it holds more.
+            if let discardRun = optional(model.has_discardRun, model.discardRun) {
+                open.add(discardRun, id: "menu.discardRun", action: GD_ACTION_diff_run_discard, in: shown) {
+                    core.send(gd_send_diff_run_discard)
+                }
+            }
             open.add(GD_TEXT_discard_hunk_ellipsis, id: "menu.discardHunk", action: GD_ACTION_diff_hunk_discard,
                      in: shown) { core.send(gd_send_diff_hunk_discard) }
             // Over the diff of a commit, the commit its params name.

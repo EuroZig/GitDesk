@@ -938,7 +938,10 @@ Why: [ADR 0042](adr/index.md#0042).
   the person's credential helpers and SSH agent first, and starts the helper only where none
   answers. Which key ssh connects with is ssh's to pick, as in a terminal: the keys of the
   agent the settings' `sshAgentSocket` names first, then those of the person's `~/.ssh/config`
-  or ssh's own files, the first the server takes ([decisions](decisions.md)). Without a helper
+  or ssh's own files, the first the server takes ([decisions](decisions.md)); git runs ssh by
+  the settings' `sshCommand`, `ssh` and `sshVariant` where they are set, as `GIT_SSH_COMMAND`,
+  `GIT_SSH` and `GIT_SSH_VARIANT`
+  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md)). Without a helper
   in the settings, or for a request without `mayAsk`, such as one of a task's call, git asks
   nothing, and a command that needs an answer fails with git's "terminal prompts disabled", or
   ssh's "Permission denied" and "Host key verification failed": every command runs with

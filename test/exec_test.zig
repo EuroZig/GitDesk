@@ -5630,6 +5630,51 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
     try expectVariables(&ceiling, try confined.out(&.{}));
 }
 
+test "git connects over SSH with the command, the program and the variant of ssh the settings name" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{});
+    // An ssh that notes what it was started with and runs the command for the remote here, as
+    // the host would.
+    const log = try s.path("ssh.log");
+    try s.writeScript("bin/fake-ssh", try s.arena().print(
+        \\echo "$*" >> '{s}'
+        \\eval "command=\${{$#}}"
+        \\exec sh -c "$command"
+    , .{log}));
+    const fake = try s.path("bin/fake-ssh");
+    const far = try s.arena().print("far:{s}", .{try s.path("origin.git")});
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", far });
+
+    // `GIT_SSH_COMMAND` runs through the shell, with the arguments it holds before ssh's; the
+    // variant `simple` passes ssh the host and the command alone.
+    s.git_environment.sshCommand = try s.arena().print("'{s}' --from-the-command", .{fake});
+    s.git_environment.sshVariant = "simple";
+    try s.restart();
+    try s.commitFile("seed", "b.txt", "b\n", "Add b");
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("origin.git"), "main" });
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    const pushed = try s.git("seed", &.{ "rev-parse", "main" });
+    try expectEqualStrings(pushed, try s.git("work", &.{ "rev-parse", "refs/remotes/origin/main" }));
+    const upload = try s.arena().print("git-upload-pack '{s}'", .{try s.path("origin.git")});
+    try expectEqualStrings(try s.arena().print("--from-the-command far {s}\n", .{upload}), try s.read("ssh.log"));
+
+    // `GIT_SSH` names the program alone, where no command is named.
+    s.git_environment.sshCommand = null;
+    s.git_environment.ssh = fake;
+    try s.restart();
+    try s.commitFile("seed", "c.txt", "c\n", "Add c");
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("origin.git"), "main" });
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try expectEqualStrings(try s.git("seed", &.{ "rev-parse", "main" }), try s.git("work", &.{
+        "rev-parse",
+        "refs/remotes/origin/main",
+    }));
+    const both = try s.arena().print("--from-the-command far {s}\nfar {s}\n", .{ upload, upload });
+    try expectEqualStrings(both, try s.read("ssh.log"));
+}
+
 test "git reads no system config with the settings of the sandbox, only the config in its folder" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();

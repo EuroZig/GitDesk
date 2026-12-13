@@ -99,6 +99,9 @@ pub const Git = struct {
         .user = &.{"USERNAME"},
         .tempDir = &.{ "TEMP", "TMP" },
         .sshAgentSocket = &.{"SSH_AUTH_SOCK"},
+        .sshCommand = &.{"GIT_SSH_COMMAND"},
+        .ssh = &.{"GIT_SSH"},
+        .sshVariant = &.{"GIT_SSH_VARIANT"},
         .xdgConfigHome = &.{"XDG_CONFIG_HOME"},
         .noSystemConfig = &.{"GIT_CONFIG_NOSYSTEM"},
         .userProfile = &.{"USERPROFILE"},
@@ -112,6 +115,9 @@ pub const Git = struct {
         .user = &.{"USER"},
         .tempDir = &.{"TMPDIR"},
         .sshAgentSocket = &.{"SSH_AUTH_SOCK"},
+        .sshCommand = &.{"GIT_SSH_COMMAND"},
+        .ssh = &.{"GIT_SSH"},
+        .sshVariant = &.{"GIT_SSH_VARIANT"},
         .xdgConfigHome = &.{"XDG_CONFIG_HOME"},
         .noSystemConfig = &.{"GIT_CONFIG_NOSYSTEM"},
     };
@@ -754,23 +760,28 @@ test "git gets the variables the settings name, and those GitDesk sets, and noth
         .searchPath = "/bin",
         .home = "/home/ada",
         .tempDir = "/tmp",
+        .sshCommand = "ssh -o IdentitiesOnly=yes",
         .noSystemConfig = "1",
         .appData = "C:\\Users\\ada\\AppData\\Roaming",
     });
     defer git.deinit();
     const expected: []const [2][]const u8 = if (windows) &.{
-        .{ "PATH", "/bin" },             .{ "HOME", "/home/ada" },
-        .{ "TEMP", "/tmp" },             .{ "TMP", "/tmp" },
-        .{ "GIT_CONFIG_NOSYSTEM", "1" }, .{ "APPDATA", "C:\\Users\\ada\\AppData\\Roaming" },
+        .{ "PATH", "/bin" },                                 .{ "HOME", "/home/ada" },
+        .{ "TEMP", "/tmp" },                                 .{ "TMP", "/tmp" },
+        .{ "GIT_CONFIG_NOSYSTEM", "1" },                     .{ "APPDATA", "C:\\Users\\ada\\AppData\\Roaming" },
+        .{ "GIT_SSH_COMMAND", "ssh -o IdentitiesOnly=yes" },
     } else &.{
         // A field of Windows only is ignored here.
-        .{ "PATH", "/bin" }, .{ "HOME", "/home/ada" }, .{ "TMPDIR", "/tmp" }, .{ "GIT_CONFIG_NOSYSTEM", "1" },
+        .{ "PATH", "/bin" },                                 .{ "HOME", "/home/ada" },
+        .{ "TMPDIR", "/tmp" },                               .{ "GIT_CONFIG_NOSYSTEM", "1" },
+        .{ "GIT_SSH_COMMAND", "ssh -o IdentitiesOnly=yes" },
     };
     try std.testing.expectEqual(expected.len + Git.fixed.len, git.env.count());
     for (expected) |pair| try std.testing.expectEqualStrings(pair[1], git.env.get(pair[0]).?);
     for (Git.fixed) |pair| try std.testing.expectEqualStrings(pair[1], git.env.get(pair[0]).?);
     // A field that is null leaves its variable out.
     try std.testing.expectEqual(null, git.env.get("SSH_AUTH_SOCK"));
+    try std.testing.expectEqual(null, git.env.get("GIT_SSH"));
     try std.testing.expectEqual(null, git.env.get(if (windows) "USERNAME" else "USER"));
 
     var confined = try git.confinedTo(gpa, if (windows) "C:\\r\\one" else "/r/one");

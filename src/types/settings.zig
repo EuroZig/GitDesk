@@ -75,6 +75,15 @@ pub const GitEnvironment = struct {
     tempDir: ?[]const u8 = null,
     /// `SSH_AUTH_SOCK`, on every platform: the socket of the SSH agent.
     sshAgentSocket: ?[]const u8 = null,
+    /// `GIT_SSH_COMMAND`, on every platform: the command git runs ssh with, through the shell.
+    /// Set, it is taken over `core.sshCommand` and `ssh` (ADR 0310).
+    sshCommand: ?[]const u8 = null,
+    /// `GIT_SSH`, on every platform: the program git runs as ssh, where neither
+    /// `GIT_SSH_COMMAND` nor `core.sshCommand` names a command.
+    ssh: ?[]const u8 = null,
+    /// `GIT_SSH_VARIANT`, on every platform: which ssh the program of `ssh` or `sshCommand` is,
+    /// for the options git passes it.
+    sshVariant: ?[]const u8 = null,
     /// `XDG_CONFIG_HOME`, on every platform: the other place of the global config.
     xdgConfigHome: ?[]const u8 = null,
     /// `GIT_CONFIG_NOSYSTEM`, on every platform: set, git reads no system config, such as

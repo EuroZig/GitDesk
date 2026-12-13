@@ -115,6 +115,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   | `user`           | `USER`                | `USERNAME`                       |
   | `tempDir`        | `TMPDIR`              | `TEMP` (set as `TEMP` and `TMP`) |
   | `sshAgentSocket` | `SSH_AUTH_SOCK`       | `SSH_AUTH_SOCK`                  |
+  | `sshCommand`     | `GIT_SSH_COMMAND`     | `GIT_SSH_COMMAND`                |
+  | `ssh`            | `GIT_SSH`             | `GIT_SSH`                        |
+  | `sshVariant`     | `GIT_SSH_VARIANT`     | `GIT_SSH_VARIANT`                |
   | `xdgConfigHome`  | `XDG_CONFIG_HOME`     | `XDG_CONFIG_HOME`                |
   | `noSystemConfig` | `GIT_CONFIG_NOSYSTEM` | `GIT_CONFIG_NOSYSTEM`            |
   | `userProfile`    | ignored               | `USERPROFILE`                    |
@@ -126,7 +129,10 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   A field that is unset leaves its variable out. `noSystemConfig` is set by the tests and the
   smoke test, so that git reads no system config of the machine, such as the credential helper
   beside Apple's git; an app started from the Finder has no such variable and leaves it out
-  ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). The
+  ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). `sshAgentSocket`,
+  `sshCommand`, `ssh` and `sshVariant` are those a terminal has, so that git's ssh connects
+  with the agent and the command of the person's profile
+  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md)). The
   map for the commands in a repository, with `GIT_CEILING_DIRECTORIES` beside those, is built
   once, when a command first runs there (`Environments` in `src/exec/git.zig`); it never
   changes after, so concurrent effects read it without a lock and it lives as long as the

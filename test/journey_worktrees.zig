@@ -428,6 +428,19 @@ test "a linked worktree is removed by what its row names it, after the prompt" {
     try expectEqual(0, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees.len);
 }
 
+test "a linked worktree is removed at once where Settings › Prompts asks nothing" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingWorktrees = false } } });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .worktrees = &worktrees }) });
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.remove", {});
+    const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
+    try expectEqualStrings(review, removed.worktree);
+    try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(0, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees.len);
+}
+
 // ---- the commit form of a worktree ----
 
 test "the commit form is of the worktree it was written in, and comes back with it" {

@@ -238,6 +238,21 @@ test "a clone asks for a passphrase, and a fetch of a remote asks git's question
     try expectEqual(null, (try j.shown()).@"error");
 }
 
+test "a fetch of a remote whose question is cancelled gives git up and ends as a cancel does" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    j.send(.@"remote.fetchRemote", {});
+    try asks(j, .@"Op.FetchRemote", .@"Git.Fetch", .{ .other = .{ .text = "Verification code: " } });
+    try j.expectStack(&.{ .ChangesView, .GitQuestionDialog });
+    j.send(.@"dialog.cancel", {});
+    _ = try j.step(.@"Op.FetchRemote", .@"Git.GiveUp");
+    try j.finishWith(.@"Op.FetchRemote", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+    try j.expectRunning(&.{});
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
 test "a fetch of a remote from its menu asks for a passphrase, which unlocks the key" {
     const j = try Journey.start(.{});
     defer j.destroy();

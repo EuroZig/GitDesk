@@ -81,6 +81,8 @@ test "Remove of a submodule's menu asks first, then removes it" {
     try expect(asked.destructive);
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("libs/core", (try j.step(.@"Op.RemoveSubmodule", .@"Git.SubmoduleRemove")).path);
+    // A second report of the removal comes late, and changes nothing.
+    try j.answerTwice(.@"Op.RemoveSubmodule", .{ .@"Git.SubmoduleRemove" = {} });
     try j.finishWith(.@"Op.RemoveSubmodule", j.status(.{ .submodules = submodules[1..] }));
     try j.expectStack(&.{.ChangesView});
     try expectEqual(2, (try j.modelOf(.ChangesView)).chrome.sidebar.submodules.len);

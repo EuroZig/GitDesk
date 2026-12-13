@@ -642,7 +642,10 @@ test "comparing a branch, picking a strategy and merging it" {
     try expectEqualStrings("feature-x", request.request.@"Op.LoadCompare".branch.?);
     try expectEqualStrings("feature-x", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
     const compared: t.Compared = .{ .ahead = listOf(j, &.{"b2"}), .behind = listOf(j, &.{ "f1", "f2" }) };
-    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
+    // A second report of the comparison comes late, and changes nothing.
+    try j.answerTwice(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared });
+    _ = try j.step(.@"Op.LoadCompare", .@"Git.Status");
+    try j.answer(.@"Op.LoadCompare", .{ .@"Git.Status" = j.status(.{}) });
 
     var model = (try j.shown()).top().view_model.HistoryView;
     compare = model.compare.?;
@@ -1941,6 +1944,29 @@ test "an older commit's message edited over changes asks to stash them first; HE
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("b2", (try j.request(.@"Op.EditCommitMessage")).request.@"Op.EditCommitMessage".sha);
     try j.finishWith(.@"Op.EditCommitMessage", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Reword", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+}
+
+test "HEAD's message edited, which the upstream holds, warns of the force push and is amended over the changes" {
+    const pushed: []const t.CommitInfo = &.{
+        .{ .sha = "d4", .summary = "Work", .pushed = true, .tags = &.{} },
+        four[2],
+        four[3],
+    };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .totalCommits = 3, .commits = pushed }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "d4" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "Better work" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .EditCommitMessageDialog, .ConfirmRebaseForcePushDialog });
+    // Confirmed, HEAD is amended at once: the changes stay where they are.
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("d4", (try j.request(.@"Op.EditCommitMessage")).request.@"Op.EditCommitMessage".sha);
+    try j.finishWith(.@"Op.EditCommitMessage", j.status(.{ .totalCommits = 3, .commits = pushed }));
     try j.expectSteps(&.{ .@"Git.Reword", .@"Git.Status" });
     try j.expectStack(&.{.HistoryView});
 }

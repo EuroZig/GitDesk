@@ -23,6 +23,10 @@ and hash in `build.zig.zon`, as the dependency `uim`.
   the checkout in place of the fetched commit, as `zig build test-fast --fork=…` does. Then it
   is pushed, at a milestone's end or when the user asks, and GitDesk's `build.zig.zon` takes
   the new commit: its URL, and the hash `zig fetch <url>` prints.
+- **A commit there** has a subject of 72 characters at most, an empty line, then its body,
+  and no trailer `Issue:`. uim's hook `.githooks/commit-msg` refuses another message; a
+  commit it let through with a fault is reworded by the main session before the push, unasked,
+  while it is not pushed.
 - **A step that changes it** runs the library's suite and GitDesk's checks with
   `--fork=/Users/brodo/repos/uim`.
 - **The fingerprint** in uim's `build.zig.zon` stays as it is: it names the package.

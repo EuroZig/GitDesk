@@ -3928,8 +3928,9 @@ fn perform(
             try repo.todo.appendSlice(world.w(), picks.items);
             try runTodo(world, a, repo, .rebase, effect, false);
             if (request.back) |back| {
+                // HEAD names the branch by the name its ref keeps: the request's is gone with the call.
                 const at = refIn(repo.git.branches.items, back) orelse back;
-                try world.checkout(a, repo, at, if (refIn(repo.git.branches.items, back) != null) back else null);
+                try world.checkout(a, repo, at, refName(repo.git.branches.items, back));
             }
         },
 

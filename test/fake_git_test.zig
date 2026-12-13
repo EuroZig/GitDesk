@@ -2889,6 +2889,23 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
     };
 }
 
+test "a restack checks the branch out again by the name the fake keeps, not the request's" {
+    // Of the fake alone: the request's memory is gone once the call ends, as a message's is.
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.call(.@"Git.Branch", .{ .name = "topic", .from = null });
+    try f.call(.@"Git.SetParent", .{ .branch = "topic", .parent = "main" });
+    try f.call(.@"Git.Switch", .{ .branch = "topic" });
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try f.call(.@"Git.Switch", .{ .branch = "main" });
+    try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
+    var back = "main".*;
+    try f.call(.@"Git.Restack", .{ .steps = &.{.{ .branch = "topic", .parent = "main" }}, .back = &back });
+    @memset(&back, 'x');
+    try expectEqualStrings("main", (try f.status()).branch);
+}
+
 test "the fake kills, when it is told to stop, what the executors kill" {
     // Of the fake against the executors' table, with no command run.
     const executors = @import("gitdesk_core").exec;

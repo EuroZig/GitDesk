@@ -147,6 +147,9 @@ const io_files = [_][]const u8{
     // Creates the core from the process's environment, finds git and the askpass helper of the
     // bundle, and writes the log of the session.
     "Bridge.swift",
+    // Runs the person's login shell once at the start, for the environment git runs with
+    // (docs/adr/0310-git-runs-with-the-environment-a-terminal-has.md).
+    "LoginShell.swift",
     // The shell's effects: opens files and programs, lists the programs installed, moves a folder
     // to the Trash.
     "Effects.swift",
@@ -176,6 +179,12 @@ const exceptions = [_]Exception{
         .rule = .io,
         .what = "contentsOf",
         .why = "the app's icon, from its bundle, for the Dock of an app started by its executable",
+    },
+    .{
+        .path = "LoginShell.swift",
+        .rule = .wording,
+        .what = "\"/usr/bin/awk 'BEGIN{for(k in ENVIRON) printf(\\\"%c%s=%s%c\\\", 0, k, ENVIRON[k], 0)}'\"",
+        .why = "the command the login shell runs, which prints its environment: no person reads it",
     },
     .{
         .path = "Controls.swift",

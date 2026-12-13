@@ -66,13 +66,15 @@ The levels are the library's. GitDesk's tests at each level:
       (`NSPasteboard.general`; the pasteboard of a drag is the drag's own) and the open and save
       panels, only in the files the check names: `Bridge.swift`, which
       makes the core's settings from the environment and writes the session's log,
+      `LoginShell.swift`, which asks the login shell for the environment git runs with,
       `Effects.swift`, which runs the shell's effects, and `UIScript.swift`, which reads its
       script, saves snapshots and runs commands. `UIScript.swift` draws nothing a person reads,
       and is checked for IO alone
 
     The literals in an interpolation are checked as the others; a regular expression literal is
     one token, and holds none. What the check still reports is listed in it, by file and literal
-    or name, with why: the app's icon, which `main.swift` reads from its bundle; where the
+    or name, with why: the app's icon, which `main.swift` reads from its bundle; the command
+    `LoginShell.swift` has the login shell run, which no person reads; where the
     dividers and panes of a window stand and which groups of the sidebar are expanded, which
     `Controls.swift`, `Window.swift` and `Sidebar.swift` keep in the user defaults as AppKit's
     autosave keeps a split view and an outline view; and the Choose… button of a field of a

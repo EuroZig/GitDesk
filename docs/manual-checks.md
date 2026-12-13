@@ -311,9 +311,11 @@ Not run by anyone:
 - [ ] The key a fetch connects with, in GitDesk started from the Finder and in a terminal, in the
   same repository: `ssh -G <host>` names the same `identityfile` and `identityagent` in both,
   and `GIT_SSH_COMMAND="ssh -v" git fetch` in the terminal offers first the key the person
-  expects. An agent socket, `GIT_SSH_COMMAND` or `GIT_SSH` a shell's profile sets doesn't reach
-  an app started from the Finder: such an agent is named in `~/.ssh/config` with
-  `IdentityAgent`, and such a command in git's config as `core.sshCommand`, which both read
+  expects. An agent socket, `GIT_SSH_COMMAND` or `GIT_SSH` the person's login shell's profile
+  sets, such as 1Password's agent in `.zprofile` or `env.nu`, reaches GitDesk started from the
+  Dock, and a profile that is slow or waits for input delays its start by five seconds at most;
+  the smoke test asks a login shell of its own
+  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md))
 - [ ] The key a repository connects with, against a real host with the person's own keys and
   agent: the repository settings' Host and Connects with naming what `ssh -G <host>` resolves, a
   key picked in SSH Key and saved, then a fetch that connects with it alone

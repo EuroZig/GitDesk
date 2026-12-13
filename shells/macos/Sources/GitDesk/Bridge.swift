@@ -291,20 +291,23 @@ final class Session {
     /// thread.
     init?(why: inout gd_create_failure) {
         let environment = ProcessInfo.processInfo.environment
-        guard let core = Session.create(environment, &why) else { return nil }
+        guard let core = Session.create(environment, git: LoginShell.environment(over: environment), &why)
+        else { return nil }
         pointer = core
         logFile = environment["GITDESK_RECORD"].flatMap { $0.isEmpty ? nil : LogFile(path: $0) }
         logFile?.record(core)
     }
 
-    /// A core, with settings filled from `environment`, the shell's:
+    /// A core, with settings filled from `environment`, the shell's, and from `gits`, the
+    /// environment git runs with, which is the login shell's over it where the app was started
+    /// without a terminal (`LoginShell`):
     /// - The app's state lives in the folder `GITDESK_STATE_DIR` names, for a test or a run during
     ///   development, else in `GitDesk` in the Application Support folder of the user.
-    /// - git is the first executable `git` in a folder of the shell's `PATH`, else `/usr/bin/git`.
-    /// - git runs with the shell's `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK`,
-    ///   `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM`, each left out if the shell has none; `PATH`
-    ///   ends with `Contents/Helpers/lfs` of the bundle where it holds Git LFS, so that git runs the
-    ///   person's Git LFS where they have one, else the app's
+    /// - git is the first executable `git` in a folder of the `PATH` of `gits`, else `/usr/bin/git`.
+    /// - git runs with the `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK`, `XDG_CONFIG_HOME`,
+    ///   `GIT_CONFIG_NOSYSTEM`, `GIT_SSH_COMMAND`, `GIT_SSH` and `GIT_SSH_VARIANT` of `gits`, each
+    ///   left out if it has none; `PATH` ends with `Contents/Helpers/lfs` of the bundle where it
+    ///   holds Git LFS, so that git runs the person's Git LFS where they have one, else the app's
     ///   (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
     /// - The core starts at the time of the clock, in whole milliseconds, and the system's time
     ///   zone, by how many seconds it is ahead of UTC now
@@ -319,28 +322,33 @@ final class Session {
     ///   its link is `GITDESK_COMMAND_LINE_LINK`, for a test, else `/usr/local/bin/gitdesk`
     ///   (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
     /// - Where it makes no core, `gd_create` writes why to `why`.
-    private static func create(_ environment: [String: String], _ why: inout gd_create_failure) -> OpaquePointer? {
+    private static func create(
+        _ environment: [String: String], git gits: [String: String], _ why: inout gd_create_failure
+    ) -> OpaquePointer? {
         guard let stateDir = environment["GITDESK_STATE_DIR"] ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("GitDesk").path
         else { return nil }
         return CText.lend { text in
-            func variable(_ name: String) -> (UInt8, UnsafePointer<CChar>?) { text.optional(environment[name]) }
+            func variable(_ name: String) -> (UInt8, UnsafePointer<CChar>?) { text.optional(gits[name]) }
             var git = gd_GitEnvironment()
-            (git.has_searchPath, git.searchPath) = text.optional(searchPath(environment["PATH"]))
+            (git.has_searchPath, git.searchPath) = text.optional(searchPath(gits["PATH"]))
             (git.has_home, git.home) = variable("HOME")
             (git.has_user, git.user) = variable("USER")
             (git.has_tempDir, git.tempDir) = variable("TMPDIR")
             (git.has_sshAgentSocket, git.sshAgentSocket) = variable("SSH_AUTH_SOCK")
             (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
             (git.has_noSystemConfig, git.noSystemConfig) = variable("GIT_CONFIG_NOSYSTEM")
+            (git.has_sshCommand, git.sshCommand) = variable("GIT_SSH_COMMAND")
+            (git.has_ssh, git.ssh) = variable("GIT_SSH")
+            (git.has_sshVariant, git.sshVariant) = variable("GIT_SSH_VARIANT")
             let (hasAskpass, askpass) = text.optional(askpassHelper())
             let tool = commandLineTool()
             let link = environment["GITDESK_COMMAND_LINE_LINK"] ?? "/usr/local/bin/gitdesk"
             let can: [gd_ShellCan] = [GD_ShellCan_chooseProgram]
             return can.withUnsafeBufferPointer { can in
                 var settings = gd_settings(
-                    stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])),
+                    stateDir: text(stateDir), git: text(program(searchPath: gits["PATH"])),
                     gitEnvironment: git, started: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)),
                     utcOffset: Int32(TimeZone.current.secondsFromGMT()), can: can.baseAddress, can_len: can.count,
                     has_askpass: hasAskpass, askpass: askpass,

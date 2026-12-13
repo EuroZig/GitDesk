@@ -105,8 +105,15 @@ Why: [ADR 0045](adr/index.md#0045).
   `ProcessInfo.processInfo.environment`: the folder `GITDESK_STATE_DIR` names, if that is set,
   else `GitDesk` in the user's Application Support folder; the first executable `git` in an
   absolute folder of its `PATH`, else `/usr/bin/git`; and `PATH`, `HOME`, `USER`, `TMPDIR`,
-  `SSH_AUTH_SOCK`, `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM` for git, each left out if it is
-  not set ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It names the
+  `SSH_AUTH_SOCK`, `XDG_CONFIG_HOME`, `GIT_CONFIG_NOSYSTEM`, `GIT_SSH_COMMAND`, `GIT_SSH` and
+  `GIT_SSH_VARIANT` for git, each left out if it is not set
+  ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). Started without a terminal,
+  with no `PWD`, as from the Finder or the Dock, it takes git's program and these variables from
+  the environment of the person's login shell over its own: `LoginShell.swift` runs `$SHELL`,
+  else `/bin/bash`, once, as `-ilc` with an awk that prints each variable between two NULs, and
+  takes each that is not empty; where the shell fails or doesn't end in five seconds, it is ended
+  and the app's own are taken, as GitHub Desktop does
+  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md)). It names the
   askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
   there, as for the executable run outside the bundle, where git asks nothing
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It names the command line

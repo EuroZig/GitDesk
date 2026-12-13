@@ -364,6 +364,8 @@
 #   git-asks            git's questions through the askpass helper of the bundle, over HTTP and
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
+#   login-shell          the app started without PWD, as from the Dock: a fetch over ssh by the
+#                        GIT_SSH_COMMAND a login shell of the part's sets, which the app asked
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
 #                        no windows over those saved
 #   drive                a driven session (below) given a person's commands by gitdesk-drive, by
@@ -449,7 +451,7 @@ issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
 open-with command-line help shortcuts behind about notices clone-cancel accessibility repositories repository-groups
-git-asks quit-at-start drive"
+git-asks login-shell quit-at-start drive"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
@@ -9677,6 +9679,53 @@ test "$(git -C "$tmp/asked/r" rev-parse origin/main)" = "$(git -C "$tmp/asked-so
 grep -q '"SignInDialog"' "$out/asking.log"
 grep -q '"PassphraseDialog"' "$out/asking.log"
 test "$(grep -c -F -e "$password" -e "$passphrase" -e "$answer" "$out/asking.log")" = 0
+}
+
+# ---- the login shell's environment ----
+part_login_shell() {
+begin login-shell
+numbers_repo
+open_repo
+# The app started as from the Dock, without PWD, asks the login shell SHELL names for its
+# environment (docs/adr/0310-git-runs-with-the-environment-a-terminal-has.md). The shell is a
+# script of the part's, which reads no profile of the person at this Mac: it says how it was run,
+# prints a greeting first, as a profile may, and sets GIT_SSH_COMMAND to an ssh of the part's,
+# which says it ran and runs git's command on this machine. A fetch from origin over ssh runs it.
+git init -q --bare "$tmp/remote.git"
+git push -q "$tmp/remote.git" main
+git remote add origin "ssh://git@login.example$tmp/remote.git"
+cat > "$tmp/login-shell" <<SH
+#!/bin/sh
+echo "\$1" > "$tmp/login-shell.ran"
+echo "Welcome to the login shell"
+export GIT_SSH_COMMAND="$tmp/ssh"
+exec /bin/sh -c "\$2"
+SH
+cat > "$tmp/ssh" <<SSH
+#!/bin/sh
+for word; do host="\$command"; command="\$word"; done
+echo "\$host" >> "$tmp/ssh.ran"
+exec sh -c "git \${command#git-}"
+SSH
+chmod +x "$tmp/login-shell" "$tmp/ssh"
+cat > "$tmp/from-the-dock" <<SH
+#!/bin/sh
+unset PWD
+export SHELL="$tmp/login-shell"
+exec "$app" "\$@"
+SH
+chmod +x "$tmp/from-the-dock"
+cat > "$tmp/script" <<SCRIPT
+wait changes.filesLabel
+menubar menubar.remote.fetch
+idle
+gone dialog.title
+quit
+SCRIPT
+app="$tmp/from-the-dock" session
+test "$(cat "$tmp/login-shell.ran")" = -ilc
+grep -qx git@login.example "$tmp/ssh.ran"
+test "$(git rev-parse origin/main)" = "$(git -C "$tmp/remote.git" rev-parse main)"
 }
 
 # ---- a quit at the start ----

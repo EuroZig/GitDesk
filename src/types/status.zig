@@ -241,7 +241,8 @@ pub const Status = struct {
     /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
     gonePinned: []const []const u8 = &.{},
     /// When the repository was last fetched: the time git last wrote its `FETCH_HEAD`, in seconds
-    /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. Null where git has not fetched
+    /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. GitDesk's fetch of a remote other
+    /// than the current branch's leaves the file as it was. Null where git has not fetched
     /// (docs/adr/index.md#0152).
     lastFetched: ?i64 = null,
     /// A pull of the current branch rebases it, as `branch.<name>.rebase`, else `pull.rebase`, of

@@ -2521,6 +2521,47 @@ test "a fetch of all remotes fetches each, and prunes each" {
     try expect(std.mem.find(u8, said, "gone.git") != null);
 }
 
+test "a fetch of a remote by its name writes FETCH_HEAD for the current branch's remote alone" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{});
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("fork.git"), "main:side" });
+    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+    const fetch_head = try s.path("work/.git/FETCH_HEAD");
+    const long_ago: std.Io.Dir.SetTimestampsOptions = .{
+        .modify_timestamp = .{ .new = .fromNanoseconds(1_794_920_580 * std.time.ns_per_s) },
+    };
+
+    // origin, the remote of main, fetched by its name writes it.
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .{ .named = "origin" } });
+    try expect((try s.status(repo)).lastFetched != null);
+    try std.Io.Dir.cwd().setTimestamps(s.io, fetch_head, long_ago);
+    // fork, which main doesn't track, is fetched and leaves it as it was, and so does a name
+    // that fails.
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .{ .named = "fork" } });
+    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/fork/side"));
+    try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
+    const nope: t.FetchRequest = .{ .branch = null, .remotes = .{ .named = "nope" } };
+    _ = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, nope);
+    try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
+    // Every remote fetched writes it of origin alone.
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .all });
+    try expect((try s.status(repo)).lastFetched.? > 1_794_920_580);
+    // Each line ends with the URL fetched from, which git writes without its `.git`.
+    const lines = try s.read("work/.git/FETCH_HEAD");
+    try expect(std.mem.find(u8, lines, "/origin\n") != null);
+    try expect(std.mem.find(u8, lines, "/fork\n") == null);
+
+    // On a branch that tracks fork, fork's fetch writes it, and origin's leaves it.
+    try switchTrack(s, "side", "fork", "side");
+    try std.Io.Dir.cwd().setTimestamps(s.io, fetch_head, long_ago);
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .{ .named = "origin" } });
+    try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .{ .named = "fork" } });
+    try expect((try s.status(repo)).lastFetched.? > 1_794_920_580);
+}
+
 /// The switch of `work` to a branch `branch` made from the branch `name` of `remote`, tracking it,
 /// by the executor of `Git.Switch`: `git switch --quiet --create <branch> --track
 /// refs/remotes/<remote>/<name>`.

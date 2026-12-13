@@ -339,7 +339,10 @@ Why: [ADR 0042](adr/index.md#0042).
   `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
   `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
   outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps
-  it. It is null without the file
+  it. GitDesk's fetch of a remote by its name, or of every remote, writes it for the remote of
+  the current branch alone, and passes `--no-write-fetch-head` to the fetch of any other, so the
+  time is that of the last fetch of the branch's remote; a fetch of another remote outside
+  GitDesk writes it too ([decisions](decisions.md)). It is null without the file
   ([ADR 0152](adr/index.md#0152)).
   `commitTemplate` is what the file `commit.template` names holds, its path as
   `git config --path` expands it from the home, and relative to the top of the working tree, as

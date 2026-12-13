@@ -2648,6 +2648,17 @@ test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes n
     try f.call(.@"Git.Fetch", .{ .branch = "main" });
     try expect((try s.status(repo)).lastFetched != null);
     try expectEqual(1_794_920_580, (try f.status()).lastFetched.?);
+
+    // The fetch of a remote main doesn't track, by its name, writes none, an hour later.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "fork", .remoteUrl = try s.path("fork.git") });
+    try f.call(.@"Git.SetRemote", .{ .remote = "fork", .remoteUrl = "/fake/fork.git" });
+    const at = (try s.status(repo)).lastFetched.?;
+    f.world.now += std.time.ms_per_hour;
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .{ .named = "fork" } });
+    try f.call(.@"Git.Fetch", .{ .branch = null, .remotes = .{ .named = "fork" } });
+    try expectEqual(at, (try s.status(repo)).lastFetched.?);
+    try expectEqual(1_794_920_580, (try f.status()).lastFetched.?);
 }
 
 /// What the status says of `f.txt`: its change, whether it is conflicted, and whether it is

@@ -690,8 +690,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0215](docs/adr/index.md#0215)); the group's button and Repository › Add Remote… add a
   remote, and a remote's menu has Fetch {remote}, which fetches it and shows its branches, Rename…,
   Edit URL… and Remove…, which Repository › Remotes has for each remote, dimmed while there is
-  none, and Repository › Fetch All Remotes fetches every remote
-  ([decisions](docs/decisions.md));
+  none, and Repository › Fetch All Remotes fetches every remote; the time the remote's button
+  says is that of the last fetch of the current branch's remote, which the fetch of another
+  leaves ([decisions](docs/decisions.md));
   under them the worktrees with their marks, where a double click or Switch to Worktree of a
   row's menu switches to one and the group's button adds one
   ([ADR 0225](docs/adr/index.md#0225)), and the main worktree's row opens the repository itself,

@@ -169,18 +169,20 @@ pub fn setLocalConfig(work: *Work, request: t.LocalConfig) !void {
 }
 
 /// Fetches the remotes `request.remotes` names: the remote of `request.branch`, one by its name, or
-/// every one.
+/// every one. Only the fetch of the current branch's remote writes `FETCH_HEAD`, whose time the
+/// status reads as that of the last fetch (`status.zig`), so the fetch of another remote leaves it,
+/// and its lines, as they were (`FetchHead`).
 pub fn fetch(work: *Work, request: t.FetchRequest) !void {
     try work.inSubject();
     work.watch();
     switch (request.remotes) {
         .ofBranch => _ = try fetchRemote(work, request.branch),
-        .named => |remote| try fetchNamed(work, remote),
+        .named => |remote| try fetchNamed(work, remote, try fetchHeadOf(work, remote)),
         // Each remote in the order git lists them, as `git fetch --all` fetches them; the first that
         // fails ends the fetch, those before it fetched.
         .all => {
             var remotes = std.mem.tokenizeAny(u8, try work.run.out(&.{"remote"}), " \r\n");
-            while (remotes.next()) |remote| try fetchNamed(work, remote);
+            while (remotes.next()) |remote| try fetchNamed(work, remote, try fetchHeadOf(work, remote));
         },
     }
 }
@@ -188,15 +190,30 @@ pub fn fetch(work: *Work, request: t.FetchRequest) !void {
 /// Fetches the remote of `branch`, and prunes the branches it no longer has; the remote's name.
 fn fetchRemote(work: *Work, branch: ?[]const u8) ![]const u8 {
     const remote = try remoteOf(work, branch);
-    try fetchNamed(work, remote);
+    try fetchNamed(work, remote, .write);
     return remote;
+}
+
+/// Whether a fetch writes `FETCH_HEAD`: git writes it, emptied first, by every fetch; one with
+/// `--no-write-fetch-head` leaves it as it was, also where the fetch fails.
+const FetchHead = enum { write, keep };
+
+/// Whether the fetch of `remote` writes `FETCH_HEAD`: where it is the remote of the branch HEAD is
+/// on, as `remoteOf` finds it, or of none where HEAD is detached.
+fn fetchHeadOf(work: *Work, remote: []const u8) !FetchHead {
+    const own = try remoteNamed(work, try stash.currentBranch(&work.run)) orelse return .keep;
+    return if (std.mem.eql(u8, own, remote)) .write else .keep;
 }
 
 /// Fetches the remote `remote`, and prunes the branches it no longer has. A name git doesn't know
 /// fails as git says, "does not appear to be a git repository".
-fn fetchNamed(work: *Work, remote: []const u8) !void {
+fn fetchNamed(work: *Work, remote: []const u8, head: FetchHead) !void {
     try work.talksTo(remote);
-    _ = try work.run.talk(&.{ "fetch", "--progress", "--prune", "--", remote });
+    const args: []const []const u8 = switch (head) {
+        .write => &.{ "fetch", "--progress", "--prune", "--", remote },
+        .keep => &.{ "fetch", "--progress", "--prune", "--no-write-fetch-head", "--", remote },
+    };
+    _ = try work.run.talk(args);
 }
 
 /// Pulls the upstream of the current branch from the remote of `request.branch`, as `git pull`

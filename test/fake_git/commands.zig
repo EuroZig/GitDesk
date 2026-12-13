@@ -1582,12 +1582,12 @@ pub fn leaveWork(
                 if (random.boolean()) try world.fetchNow(r, link);
             },
             .named => |name| if (repo_file.linkNamed(r.git, name)) |link| {
-                if (random.boolean()) try world.fetchNow(r, link);
+                if (random.boolean()) try world.fetchedOne(r, link);
             },
             .all => {
                 const links = try linksByName(a, r.git);
                 const reached = random.uintAtMost(usize, links.len);
-                for (links[0..reached]) |link| try world.fetchNow(r, link);
+                for (links[0..reached]) |link| try world.fetchedOne(r, link);
             },
         },
         .@"Git.Pull" => if (repo) |r| if (world.remoteOf(r.git, request.branch)) |link| {
@@ -2880,24 +2880,17 @@ fn perform(
                     try world.reachFetching(repo, link);
                     try world.fetchNow(repo, link);
                 },
-                // git takes a name it doesn't know for the path of a repository, which it empties
-                // `FETCH_HEAD` before it looks for, as `reachFetching` says.
+                // git takes a name it doesn't know for the path of a repository, which is no
+                // remote of the current branch: its fetch keeps `FETCH_HEAD`, as `fetchOne` says.
                 .named => |name| {
-                    const link = repo_file.linkNamed(repo.git, name) orelse {
-                        repo.fetched = world.seconds();
-                        return world.failAs(
-                            .@"Remote.Failed",
-                            "fatal: '{s}' does not appear to be a git repository",
-                            .{name},
-                        );
-                    };
-                    try world.reachFetching(repo, link);
-                    try world.fetchNow(repo, link);
+                    const link = repo_file.linkNamed(repo.git, name) orelse return world.failAs(
+                        .@"Remote.Failed",
+                        "fatal: '{s}' does not appear to be a git repository",
+                        .{name},
+                    );
+                    try world.fetchOne(repo, link);
                 },
-                .all => for (try linksByName(a, repo.git)) |link| {
-                    try world.reachFetching(repo, link);
-                    try world.fetchNow(repo, link);
-                },
+                .all => for (try linksByName(a, repo.git)) |link| try world.fetchOne(repo, link),
             }
         },
         // As the executor pulls, in two commands: the fetch, and then the merge of the upstream of
@@ -4395,6 +4388,31 @@ fn linksByName(a: Allocator, git: *repo_file.GitDir) ![]*Link {
 pub fn fetchNow(world: *World, repo: *Repo, link: *Link) !void {
     try world.fetchFrom(repo, link);
     repo.fetched = world.seconds();
+}
+
+/// A fetch of `repo` from the remote `link` by its name, as the executor's fetch of one remote or
+/// of every one runs it: that of the current branch's remote writes `FETCH_HEAD`, and that of any
+/// other passes `--no-write-fetch-head`, which keeps the file as it was, where it fails too.
+pub fn fetchOne(world: *World, repo: *Repo, link: *Link) !void {
+    if (ownsFetchHead(world, repo, link)) {
+        try world.reachFetching(repo, link);
+        return world.fetchNow(repo, link);
+    }
+    try world.reachRemote(link.url);
+    try world.fetchFrom(repo, link);
+}
+
+/// What `fetchOne` leaves where it went through, as of the failure of a later step.
+pub fn fetchedOne(world: *World, repo: *Repo, link: *Link) !void {
+    if (ownsFetchHead(world, repo, link)) return world.fetchNow(repo, link);
+    try world.fetchFrom(repo, link);
+}
+
+/// Whether `link` is the remote of the branch HEAD is on, or of none where HEAD is detached: the
+/// one remote whose fetch by its name writes `FETCH_HEAD`.
+fn ownsFetchHead(world: *World, repo: *Repo, link: *const Link) bool {
+    const branch: ?[]const u8 = if (eql(repo.branch, detached)) null else repo.branch;
+    return world.remoteOf(repo.git, branch) == link;
 }
 
 /// `repo` fetches from the remote `link`, as `git fetch --prune` does: what it knows of the

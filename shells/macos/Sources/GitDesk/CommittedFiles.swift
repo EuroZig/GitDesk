@@ -91,7 +91,9 @@ final class CommittedFileCell: NSTableCellView {
         super.init(frame: .zero)
         identifier = CommittedFileCell.id
         kind.setContentHuggingPriority(.required, for: .horizontal)
-        let stack = row([path, kind], spacing: 6)
+        // The mark in the stack's trailing gravity stands in one column whatever room the path takes.
+        let stack = row([path], spacing: 6)
+        stack.addView(kind, in: .trailing)
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 6)
         stack.pin(to: self)
     }

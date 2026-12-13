@@ -744,8 +744,9 @@ class Badge: NSView {
 
 /// The folder and the name of a file, as a row of files shows them: the folder dimmed, then the
 /// name in the primary colour. The folder gives way first, truncated at its head, so the name
-/// stays whole for as long as it fits; a truncated folder keeps to the name, and the space its
-/// truncation leaves is before it.
+/// stays whole for as long as it fits. A truncated folder is as wide as what it shows, its ellipsis
+/// at the leading edge and the name right after it, and the room its truncation leaves is after the
+/// name.
 final class FileName: NSStackView {
     let folder = NSTextField(labelWithString: "")
     let name = NSTextField(labelWithString: "")
@@ -782,6 +783,52 @@ final class FileName: NSStackView {
         name.stringValue = shownName
         name.setAccessibilityIdentifier("\(prefix):\(path)")
         folder.setAccessibilityIdentifier("\(prefix).folder:\(path)")
+        // The frames of the last layout fit the strings shown before.
+        needsLayout = true
+    }
+
+    /// A label truncated in a wider frame draws the room left over before its ellipsis: once the
+    /// constraints have placed them, a truncated folder is narrowed to what it shows and the name
+    /// moved to its end. The frames alone change, so the width the row gives stays what it was.
+    override func layout() {
+        super.layout()
+        guard let fitted = truncatedFolderWidth(room: folder.frame.width), fitted < folder.frame.width else {
+            return
+        }
+        // The frames overlap by the labels' insets, which the stack aligns by.
+        let overlap = folder.frame.maxX - name.frame.minX
+        folder.frame.size.width = fitted
+        name.frame.origin.x = folder.frame.maxX - overlap
+    }
+
+    /// The width of the folder shortened at its head to `room`, or nil where the whole folder fits
+    /// or there is none.
+    private func truncatedFolderWidth(room: CGFloat) -> CGFloat? {
+        guard !folder.isHidden, let cell = folder.cell?.copy() as? NSCell else { return nil }
+        if folder.intrinsicContentSize.width <= room { return nil }
+        let whole = Array(folder.stringValue)
+        // The width a label needs to draw `kept` characters of the folder's end after an ellipsis
+        // untruncated: its text and insets, and a point more, which AppKit's truncation asks.
+        func width(_ kept: Int) -> CGFloat {
+            cell.stringValue = "…" + String(whole.suffix(kept))
+            return cell.cellSize.width.rounded(.up) + 1
+        }
+        // The most characters that fit, found by halving.
+        var fits = 0
+        var low = 1
+        var high = whole.count
+        while low <= high {
+            let kept = (low + high) / 2
+            if width(kept) <= room {
+                fits = kept
+                low = kept + 1
+            } else {
+                high = kept - 1
+            }
+        }
+        // Where not even the ellipsis fits, the folder keeps its insets alone and draws nothing.
+        let insets = folder.frame.width - folder.alignmentRect(forFrame: folder.frame).width
+        return min(max(room, 0), width(0) > room ? insets : width(fits))
     }
 }
 

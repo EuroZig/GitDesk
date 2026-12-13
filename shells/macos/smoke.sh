@@ -32,6 +32,9 @@
 #                        side and unified, light and dark, a short gap shown whole and a hunk
 #                        grown down
 #   diff-settings        the diff settings: side by side, and hiding white space
+#   file-marks           the changed files and the files of a commit as first drawn, one path too
+#                        long for its row: the marks of their kinds in one column, and the folder
+#                        cut at its head with no room before its ellipsis
 #   under-popovers       the changes under a popover: Clear Filter pressed under the filter's
 #                        options once they hide every file, a click on the options' button that
 #                        closes them, and one click on the commit button under the diff
@@ -428,7 +431,7 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates placeholders split hunk-controls
-diff-settings
+diff-settings file-marks
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
 commit-links history-references
@@ -1413,6 +1416,50 @@ quit
 SCRIPT
 session
 grep -q '"split"' "$tmp/state/state.json"
+}
+
+# ---- the marks of a list of files ----
+part_file_marks() {
+begin file-marks
+identity
+git init -q -b main .
+mkdir -p docs lib/beacon assets/photos patches/for-the-beacon-timing
+echo notes > docs/operations.md
+echo schedule > lib/beacon/schedule.rb
+git add .
+git commit -q -m "Add the beacon"
+# Two changed and two added, of which one has a path too long for a row: in a commit, $added, and
+# again in the working tree.
+changes() {
+    echo "$1" >> docs/operations.md
+    echo "$1" >> lib/beacon/schedule.rb
+    echo light > "assets/photos/$2-light.jpg"
+    echo fix > "patches/for-the-beacon-timing/$3-Fix-the-beacon-timer.patch"
+}
+changes once north 0001
+git add .
+git commit -q -m "Add a photo and a patch"
+added="$(git rev-parse HEAD)"
+changes twice south 0002
+long=patches/for-the-beacon-timing/0002-Fix-the-beacon-timer.patch
+open_repo
+# The first drawing of the changed files and of those of the commit: every mark at the trailing
+# end of its row, and a folder cut at its head with no room before its ellipsis.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 4
+snapshot $out/15b-file-marks
+trailing file.kind:$long file.kind:docs/operations.md
+trailing file.kind:assets/photos/south-light.jpg file.kind:docs/operations.md
+trailing file.kind:lib/beacon/schedule.rb file.kind:docs/operations.md
+select sidebar.history
+click commit:$added
+rows history.files 4
+snapshot $out/15c-file-marks-history
+trailing commitFile.kind:${long/0002/0001} commitFile.kind:docs/operations.md
+trailing commitFile.kind:assets/photos/north-light.jpg commitFile.kind:docs/operations.md
+quit
+SCRIPT
+session
 }
 
 # ---- what is under a popover ----

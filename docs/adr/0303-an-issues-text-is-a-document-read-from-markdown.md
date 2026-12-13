@@ -1,5 +1,7 @@
 # An issue's text is a document the core reads from Markdown and writes back
 
+Which parser reads the text is superseded by [ADR 0311](0311-markdownz-reads-an-issues-text.md).
+
 ## What a person sees
 
 **What happens now.** An issue's description, a comment and the description of New Issue are

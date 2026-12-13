@@ -370,9 +370,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .mergeToolChosen, .reads = &.{.state(.@"settings.mergeTool")} },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
         .{ .name = .pathInFolder, .reads = &.{.param(.path)} },
-        // The commit of the menu, or the one commit the history has selected, which the menu bar's
-        // item is given, null while none or several are (ADR 0267): not while commits are moved by
-        // the keyboard, which offers no menu of a commit either.
+        // The commit of the menu, null where it is one of several selected, or the one commit the
+        // history has selected, which the menu bar's item is given, null while none or several are
+        // (ADR 0267): not while commits are moved by the keyboard, which offers no menu of a commit
+        // either.
         .{ .name = .oneCommitSelected, .reads = &.{
             .param(.sha),
             .window(.@"history.moving"),

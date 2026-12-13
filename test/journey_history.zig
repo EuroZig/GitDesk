@@ -1274,6 +1274,54 @@ test "what a commit's menu offers depends on the commit" {
     try expectEqualStrings("stable", tags[1]);
 }
 
+test "a commit's menu offers the items of one commit alone while one is selected" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const tagged: []const t.CommitInfo = &.{
+        .{ .sha = "c3", .summary = "Work", .pushed = false, .tags = &.{} },
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = false, .tags = &.{"v1"} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    const status = j.status(.{ .ahead = 2, .totalCommits = 3, .commits = tagged });
+    j.notify(.{ .status = status });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{ "c3", "b2" } });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, status);
+
+    // The menu of one of the two holds what acts on them, as GitHub Desktop's of several commits.
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    try expect(try j.can(.@"commit.squash") and try j.can(.@"commit.reorder") and try j.can(.@"commit.savePatch"));
+    try expectEqual(.notHead, (try j.withheld(.@"commit.amend")).?.reason.commitIsHead);
+    try expectEqual(.notOne, (try j.withheld(.@"commit.cherryPick")).?.reason.canCherryPick);
+    try expectEqual(.notOne, (try j.withheld(.@"commit.revert")).?.reason.oneCommitOfCurrentSelected);
+    for ([_]M.Action{
+        .@"commit.editMessage", .@"commit.createFixup", .@"commit.createSquash", .@"commit.createBranch",
+        .@"commit.createTag",   .@"commit.viewFiles",   .@"commit.exportZip",    .@"commit.copySha",
+    }) |action| try expect(!try j.can(action));
+    j.send(.dismiss, {});
+
+    // Nor does it offer the tags or the author of the one commit.
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try expect(!try j.can(.@"commit.reset") and !try j.can(.@"tag.delete") and !try j.can(.@"commit.copyTag"));
+    const several = try j.modelOf(.CommitContextMenu);
+    try expect(several.deleteTag == null and several.exportTags.len == 0 and several.authorCommits == null);
+    j.send(.dismiss, {});
+
+    // The menu of a commit not selected is of that commit.
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expect(try j.can(.@"commit.createTag") and try j.can(.@"commit.cherryPick"));
+    j.send(.@"commit.copySha", {});
+    try expectEqualStrings("a1", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+
+    // One commit selected, its menu holds them again.
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, status);
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try expect(try j.can(.@"commit.reset") and try j.can(.@"tag.delete") and try j.can(.@"commit.copyTag"));
+    try expect((try j.modelOf(.CommitContextMenu)).deleteTag != null);
+}
+
 test "a commit with several tags offers to delete each one" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -73,13 +73,19 @@ pub fn of(
             .gitFlowFinish = gitFlowFinishItem(a, app, params.branch),
         },
         .RemoteContextMenu => .{ .fetch = texts.fetchRemote(a, params.remote) },
-        .CommitContextMenu => .{
-            .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
-            .squash = texts.squashCommitsItem(a, if (app.squashedSelected(params.sha).shas) |shas| shas.len else 0),
-            .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
-            .deleteTags = tagItems(a, app.tagsOf(params.sha)),
-            .exportTags = exportItems(a, app.tagsOf(params.sha)),
-            .authorCommits = authorItem(a, app, params.sha),
+        // A menu of several commits selected holds no item of the one commit's tags or author
+        // (docs/decisions.md).
+        .CommitContextMenu => menu: {
+            const several = app.menuOfSeveral(params.sha);
+            const tags: []const []const u8 = if (several) &.{} else app.tagsOf(params.sha);
+            break :menu .{
+                .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
+                .squash = texts.squashCommitsItem(a, if (app.squashedSelected(params.sha).shas) |shas| shas.len else 0),
+                .deleteTag = texts.deleteTags(a, tags),
+                .deleteTags = tagItems(a, tags),
+                .exportTags = exportItems(a, tags),
+                .authorCommits = if (several) null else authorItem(a, app, params.sha),
+            };
         },
         // The texts the app ships (`src/shipped.zig`), each titled as the button of About that
         // opens it.

@@ -418,8 +418,9 @@ pub fn Of(comptime M: type) type {
 
         // What fails for the whole history comes first, the commit last: commits moved by the
         // keyboard, then the history of a branch not checked out, then the comparison. The commit is
-        // the menu's, or the one the history has selected, which the menu bar's item is given: none
-        // while none or several are (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+        // the one the item is given: the menu bar's, the one the history has selected, none while
+        // none or several are; the menu's, its own, none where it is one of several selected
+        // (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md, docs/decisions.md).
 
         /// A commit is named, and none is moved by the keyboard.
         pub fn oneCommitSelected(sha: ?[]const u8, isMoving: bool) uim.Holds(t.OneCommitWithheld) {

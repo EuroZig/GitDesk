@@ -8,6 +8,9 @@ const t = @import("../../types.zig");
 /// blank slate (`of_repository`, src/machine/views/main.zig).
 const over_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwise = .back };
 
+/// What an item of one commit of a commit's menu is given: its commit, none in a menu of several.
+const one = t.MaybeSha;
+
 pub const views: []const uim.def.View = &.{
     // Repository picker under RepositoryButton: a row switches to its repository, and has no menu
     // (docs/adr/index.md#0223).
@@ -291,6 +294,11 @@ pub const views: []const uim.def.View = &.{
     },
     // Right-click on a CommitRow (params: sha). It is of a commit the history lists: a click on a
     // row that is gone opens none, and it closes as its commit leaves the list.
+    //
+    // Its items of one commit are given its commit, `one`, and none where it is one of several
+    // the history has selected: the menu of several holds the items that act on the selection, as
+    // GitHub Desktop's (`getContextMenuMultipleCommits`), with the conditions the menu bar's
+    // items dim by while several are selected (docs/decisions.md).
     .{
         .name = .CommitContextMenu,
         .kind = .menu,
@@ -299,16 +307,18 @@ pub const views: []const uim.def.View = &.{
         .params = t.Commit,
         .view_model = t.CommitMenuModel,
         .actions = &.{
-            .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead },
+            .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead, .given = one },
             .{
                 .name = .@"commit.reset",
                 .do = .to(.ConfirmResetToCommitDialog),
                 .when = .commitNotPushed,
+                .given = one,
             },
             .{
                 .name = .@"commit.checkout",
                 .do = .to(.@"Prompt.CheckoutCommit"),
                 .when = .commitIsNotHead,
+                .given = one,
             },
             // A merge from the commit up to HEAD is not written again (ADR 0108). It starts a move
             // of commits by the keyboard in the history (ADR 0184).
@@ -316,24 +326,34 @@ pub const views: []const uim.def.View = &.{
             // The commits selected squashed into the menu's, one of them, as a drop of them on it
             // squashes them (docs/decisions.md).
             .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.SquashDrop },
-            .{ .name = .@"commit.editMessage", .do = .to(.EditCommitMessageDialog), .when = .canEditMessage },
+            .{
+                .name = .@"commit.editMessage",
+                .do = .to(.EditCommitMessageDialog),
+                .when = .canEditMessage,
+                .given = one,
+            },
             // The changes included as a `fixup!` or a `squash!` of the commit, and the autosquash
             // that folds such commits of the current branch in (docs/decisions.md).
-            .{ .name = .@"commit.createFixup", .do = .to(.@"Op.CommitFixup"), .when = .canCommitFixup },
-            .{ .name = .@"commit.createSquash", .do = .to(.@"Op.CommitFixup"), .when = .canCommitFixup },
+            .{ .name = .@"commit.createFixup", .do = .to(.@"Op.CommitFixup"), .when = .canCommitFixup, .given = one },
+            .{ .name = .@"commit.createSquash", .do = .to(.@"Op.CommitFixup"), .when = .canCommitFixup, .given = one },
             .{ .name = .@"history.autosquash", .do = .to(.@"Autosquash.Route"), .when = .canAutosquash },
             // The conditions of the menu bar's items, which are given the commit selected, read
             // the menu's commit (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-            .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit"), .when = .oneCommitOfCurrentSelected },
+            .{
+                .name = .@"commit.revert",
+                .do = .to(.@"Op.RevertCommit"),
+                .when = .oneCommitOfCurrentSelected,
+                .given = one,
+            },
             // It is given its commit as the start of the branch.
             .{
                 .name = .@"commit.createBranch",
                 .do = .to(.CreateBranchDialog),
                 .when = .oneCommitSelected,
-                .given = t.StartPoint,
+                .given = t.SelectedStart,
             },
-            .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog), .when = .oneCommitSelected },
-            .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag },
+            .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog), .when = .oneCommitSelected, .given = one },
+            .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag, .given = one },
             // One tag of a commit with several
             // (docs/adr/index.md#0123).
             .{
@@ -341,17 +361,38 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.ConfirmDeleteTagDialog),
                 .when = .commitHasTag,
                 .payload = t.Tag,
+                .given = one,
             },
-            .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .canCherryPick },
+            // The dialog picks the menu's commit alone.
+            .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .canCherryPick, .given = one },
             // The files of the commit, or of one of its tags, to a ZIP; the patch of the commit, or
             // of the commits selected with it but merges, as Tower's menu of a commit offers them
             // (docs/decisions.md).
             // The files of the repository as they were at the commit, with nothing checked out, as
             // Tower's Historic File Trees shows them (docs/decisions.md).
-            .{ .name = .@"commit.viewFiles", .do = .to(.@"Op.ShowFiles"), .when = .oneCommitSelected },
-            .{ .name = .@"commit.exportZip", .do = .to(.@"Op.ExportArchive"), .when = .oneCommitSelected },
-            .{ .name = .@"tag.exportZip", .do = .to(.@"Op.ExportArchive"), .when = .commitHasTag, .payload = t.Tag },
+            .{ .name = .@"commit.viewFiles", .do = .to(.@"Op.ShowFiles"), .when = .oneCommitSelected, .given = one },
+            .{
+                .name = .@"commit.exportZip",
+                .do = .to(.@"Op.ExportArchive"),
+                .when = .oneCommitSelected,
+                .given = one,
+            },
+            .{
+                .name = .@"tag.exportZip",
+                .do = .to(.@"Op.ExportArchive"),
+                .when = .commitHasTag,
+                .payload = t.Tag,
+                .given = one,
+            },
             .{ .name = .@"commit.savePatch", .do = .to(.@"Op.SavePatch"), .when = .commitNotMerge },
+            // Copy SHA and Copy Tag, the menu bar's items, of the one commit.
+            .{
+                .name = .@"commit.copySha",
+                .do = .to(.@"Op.CopyToClipboard"),
+                .when = .oneCommitSelected,
+                .given = one,
+            },
+            .{ .name = .@"commit.copyTag", .do = .to(.@"Op.CopyToClipboard"), .when = .commitHasTag, .given = one },
             .{ .name = .dismiss, .do = .back },
         },
     },

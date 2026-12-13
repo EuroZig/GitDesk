@@ -708,6 +708,8 @@ pub const Window = struct {
     const selectedCount = selections.selectedCount;
     const selectedRewritable = selections.selectedRewritable;
     pub const squashedSelected = selections.squashedSelected;
+    const menuCommit = selections.menuCommit;
+    pub const menuOfSeveral = selections.menuOfSeveral;
     pub const selectedCommitFile = selections.selectedCommitFile;
     const selectedStashFile = selections.selectedStashFile;
     pub const diffShownOf = selections.diffShownOf;
@@ -994,9 +996,10 @@ pub const Window = struct {
     }
 
     /// What an action is given where `view` takes it, with the view's params: the menu bar's
-    /// items, the file or the one commit selected, which their menus hold as their params; Create
-    /// Branch from Commit… of a commit's menu and Create Branch from Entry… of an entry's of the
-    /// reflog, its commit as the start; Stash File of a changed file's menu, its file as the one
+    /// items, the file or the one commit selected, which their menus hold as their params; the
+    /// items of one commit of a commit's menu, its commit, none where it is one of several
+    /// selected; Create Branch from Commit… of a commit's menu and Create Branch from Entry… of an
+    /// entry's of the reflog, its commit as the start; Stash File of a changed file's menu, its file as the one
     /// the stash takes, and of the menu bar the one selected; the file of the stash selected; the
     /// commit of the entry of the reflog selected, the start of a branch made at it; and the dialog
     /// that creates
@@ -1036,9 +1039,15 @@ pub const Window = struct {
                 },
                 else => .{ .sha = app.selectedEntryCommit() },
             },
+            // Its items of one commit are given its commit, none where it is one of several
+            // selected, whose menu holds the items of several alone (docs/decisions.md).
             .CommitContextMenu => switch (action) {
                 .@"commit.squash" => app.squashedSelected(params.sha),
-                else => .{ .startPoint = params.sha },
+                .@"commit.createBranch" => .{
+                    .sha = app.menuCommit(params.sha),
+                    .startPoint = app.menuCommit(params.sha),
+                },
+                else => .{ .sha = app.menuCommit(params.sha) },
             },
             .ReflogEntryContextMenu => .{ .startPoint = params.sha },
             // Stash File of a changed file's menu: its file, the one the stash takes.

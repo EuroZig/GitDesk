@@ -176,6 +176,23 @@ pub fn selectedCommit(app: *const Window) ?[]const u8 {
     return shas[0];
 }
 
+/// The commit the items of one commit of the menu of `sha` are given: `sha`, or null where it is
+/// one of several commits selected, whose menu holds the items of several alone, as GitHub
+/// Desktop's does and the menu bar's do (docs/decisions.md). The menu of a commit not selected is
+/// of that commit.
+pub fn menuCommit(app: *const Window, sha: []const u8) ?[]const u8 {
+    return if (app.menuOfSeveral(sha)) null else sha;
+}
+
+/// Whether the menu of `sha` is of several commits: `sha` is one of two or more the history has
+/// selected.
+pub fn menuOfSeveral(app: *const Window, sha: []const u8) bool {
+    const shas = app.selection.commits.get() orelse return false;
+    if (shas.len < 2) return false;
+    for (shas) |one| if (std.mem.eql(u8, one, sha)) return true;
+    return false;
+}
+
 /// Whether the history shows the commits selected: some are, and the list shows every one of
 /// them, not one of a tab of the comparison that isn't shown, nor one a merge from the
 /// comparison took out of its tab (docs/adr/index.md#0144).

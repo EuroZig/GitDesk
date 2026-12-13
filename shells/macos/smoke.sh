@@ -2948,17 +2948,18 @@ wait sidebar.refs/heads/main.current
 # A row shows its marks while the sidebar has room for the whole name beside them, and none at
 # the sidebar's least width, where the name comes first; its help names it all the same.
 sidebarwidth 280
-wait sidebar.refs/heads/main.notPublished
+wait sidebar.refs/heads/main.default
 expect sidebar.refs/heads/main.default Default
-expect sidebar.refs/heads/main.notPublished Not published
+gone sidebar.refs/heads/main.notPublished
 help sidebar.refs/heads/main main
-wait sidebar.refs/heads/release-next.notPublished
+wait sidebar.refs/heads/release-next
+gone sidebar.refs/heads/release-next.notPublished
 sidebarwidth 180
 gone sidebar.refs/heads/release-next.notPublished
 wait sidebar.refs/heads/release-next
 help sidebar.refs/heads/release-next release-next
 sidebarwidth 280
-wait sidebar.refs/heads/release-next.notPublished
+gone sidebar.refs/heads/release-next.notPublished
 sidebarwidth 200
 wait sidebar.refs/heads/feature/
 gone sidebar.refs/heads/feature/a
@@ -3065,6 +3066,13 @@ wait sidebar.refs/heads/export/
 gone sidebar.refs/heads/export/pdf
 disclose sidebar.refs/heads/export/
 wait sidebar.refs/heads/export/pdf
+# The repository has a remote, which lacks the branch export/pdf: its row has the mark, and a
+# branch the remote has has none.
+sidebarwidth 280
+wait sidebar.refs/heads/export/pdf.notPublished
+expect sidebar.refs/heads/export/pdf.notPublished Not published
+gone sidebar.refs/heads/feature.notPublished
+sidebarwidth 200
 snapshot $out/8s-sidebar-folder-opened
 disclose sidebar.refs/heads/export/
 gone sidebar.refs/heads/export/pdf
@@ -7476,10 +7484,10 @@ key return
 expect dialog.title Discard Changes
 click dialog.cancel
 gone dialog.title
-# Without a remote, the default branch has its mark, and no branch is published.
+# Without a remote, the default branch has its mark, and no branch is marked as not published.
 sidebarwidth 280
 expect sidebar.refs/heads/main.default Default
-expect sidebar.refs/heads/main.notPublished Not published
+gone sidebar.refs/heads/main.notPublished
 sidebarwidth 200
 # The Branch menu merges into the current branch, and makes a new branch by ⇧⌘N; the changes come
 # along.
@@ -7503,8 +7511,10 @@ expect dialog.title Delete Branch
 snapshot $out/18-delete
 click dialog.cancel
 gone dialog.title
-# A remote that takes its time: publishing the branch runs beside the user, and is cancelled.
-run git -C $tmp/repo config protocol.ext.allow always && git -C $tmp/repo remote add origin 'ext::sleep 5'
+# A remote that takes its time: publishing the branch runs beside the user, and is cancelled. It
+# takes longer than the checks and the picture before the cancel, the latter two seconds while the
+# spinner turns.
+run git -C $tmp/repo config protocol.ext.allow always && git -C $tmp/repo remote add origin 'ext::sleep 60'
 activate
 click toolbar.remote
 wait activity.cancel

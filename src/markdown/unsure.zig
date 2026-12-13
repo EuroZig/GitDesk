@@ -4,7 +4,10 @@
 //! makes a unit opaque where one of them says so.
 
 const std = @import("std");
+const markdownz = @import("markdownz");
 
+/// markdownz's classes of characters, and `unknown` for a character whose class the reading is
+/// not sure GitHub gives it, as GitHub's tables of Unicode may be of another version.
 pub const Class = enum { whitespace, punctuation, other, unknown };
 
 /// The class of the character before `at` in `text`; the start of the text is whitespace.
@@ -23,60 +26,38 @@ pub fn after(text: []const u8, at: usize) Class {
     return classOf(text[at .. at + len]);
 }
 
+/// The class of the character `bytes`, one UTF-8 sequence: markdownz's, where the character is
+/// known; bytes that are none are unknown.
 fn classOf(bytes: []const u8) Class {
-    if (bytes.len == 1) {
-        const c = bytes[0];
-        if (c == ' ' or c == '\t' or c == '\n' or c == '\r' or c == 0x0C) return .whitespace;
-        if (std.ascii.isPunctuation(c)) return .punctuation;
-        return if (c < 0x80) .other else .unknown;
-    }
-    const cp = decode(bytes) orelse return .unknown;
-    return classOfCodepoint(cp);
-}
-
-/// The character `bytes`, one UTF-8 sequence, encode; null where they are not one.
-pub fn decode(bytes: []const u8) ?u21 {
-    const len = std.unicode.utf8ByteSequenceLength(bytes[0]) catch return null;
-    if (len != bytes.len) return null;
-    var cp: u21 = switch (len) {
-        2 => bytes[0] & 0x1F,
-        3 => bytes[0] & 0x0F,
-        4 => bytes[0] & 0x07,
-        else => return null,
+    const cp = std.unicode.utf8Decode(bytes) catch return .unknown;
+    if (!isKnown(cp)) return .unknown;
+    return switch (markdownz.Characters.classOf(cp)) {
+        .whitespace => .whitespace,
+        .punctuation => .punctuation,
+        .other => .other,
     };
-    for (bytes[1..]) |b| {
-        if (b & 0xC0 != 0x80) return null;
-        cp = (cp << 6) | (b & 0x3F);
-    }
-    return cp;
 }
 
-/// What is known of a character beyond ASCII: Unicode's spaces, its punctuation and symbols in
-/// the blocks a text in Latin, Greek, Cyrillic or East Asian script and its emoji use, and the
-/// letters of those scripts. The rest is unknown.
-fn classOfCodepoint(cp: u21) Class {
+/// Whether the class of a character is one the reading is sure GitHub gives it: ASCII, Unicode's
+/// spaces, its punctuation and symbols in the blocks a text in Latin, Greek, Cyrillic or East
+/// Asian script and its emoji use, and the letters of those scripts.
+fn isKnown(cp: u21) bool {
     return switch (cp) {
-        0xA0, 0x1680, 0x2000...0x200A, 0x202F, 0x205F, 0x3000 => .whitespace,
-        // Latin-1: its punctuation and symbols, not its letters, digits and fractions.
-        0xA1...0xA9, 0xAB, 0xAC, 0xAE...0xB1, 0xB4, 0xB6...0xB8, 0xBB, 0xBF, 0xD7, 0xF7 => .punctuation,
-        0xAA, 0xAD, 0xB2, 0xB3, 0xB5, 0xB9, 0xBA, 0xBC...0xBE => .other,
-        0xC0...0xD6, 0xD8...0xF6, 0xF8...0x24F => .other,
-        // Combining marks, Greek and Cyrillic letters.
-        0x300...0x36F, 0x391...0x3A1, 0x3A3...0x3F5, 0x3F7...0x3FF, 0x400...0x481, 0x483...0x52F => .other,
-        // General punctuation, currency, letterlike symbols to dingbats, arrows and the
-        // supplemental symbols.
-        0x2010...0x2027, 0x2030...0x205E, 0x20A0...0x20C0 => .punctuation,
-        0x2190...0x23FF, 0x25A0...0x2775, 0x2794...0x27BF, 0x2900...0x2B73 => .punctuation,
-        // The zero width joiner and the variation selectors, within emoji.
-        0x200D, 0xFE00...0xFE0F => .other,
-        // CJK punctuation; kana, ideographs and Hangul.
-        0x3001...0x3003, 0x3008...0x3011, 0x3014...0x301F => .punctuation,
-        0x3041...0x3096, 0x30A1...0x30FA, 0x4E00...0x9FFF, 0xAC00...0xD7A3 => .other,
+        0...0x7F => true,
+        // Latin-1 and Latin Extended; combining marks, Greek and Cyrillic.
+        0xA0...0x24F, 0x300...0x36F, 0x391...0x3A1, 0x3A3...0x3F5, 0x3F7...0x481, 0x483...0x52F => true,
+        // Spaces, the zero width joiner, general punctuation and currency.
+        0x1680, 0x2000...0x200A, 0x200D, 0x2010...0x2027, 0x202F...0x205F, 0x20A0...0x20C0 => true,
+        // Letterlike symbols to dingbats, arrows and the supplemental symbols.
+        0x2190...0x23FF, 0x25A0...0x2775, 0x2794...0x27BF, 0x2900...0x2B73 => true,
+        // CJK punctuation; kana, ideographs and Hangul; the variation selectors, within emoji.
+        0x3000...0x3003, 0x3008...0x3011, 0x3014...0x301F, 0x3041...0x3096, 0x30A1...0x30FA => true,
+        0x4E00...0x9FFF, 0xAC00...0xD7A3, 0xFE00...0xFE0F => true,
         // Fullwidth punctuation.
-        0xFF01...0xFF0F, 0xFF1A...0xFF20, 0xFF3B...0xFF40, 0xFF5B...0xFF65 => .punctuation,
+        0xFF01...0xFF0F, 0xFF1A...0xFF20, 0xFF3B...0xFF40, 0xFF5B...0xFF65 => true,
         // Emoji and pictographs.
-        0x1F300...0x1F64F, 0x1F680...0x1F6FF, 0x1F900...0x1F9FF, 0x1FA70...0x1FAFF => .punctuation,
-        else => .unknown,
+        0x1F300...0x1F64F, 0x1F680...0x1F6FF, 0x1F900...0x1F9FF, 0x1FA70...0x1FAFF => true,
+        else => false,
     };
 }
 
@@ -95,14 +76,9 @@ pub const Reference = struct { len: usize, known: bool };
 pub fn reference(text: []const u8) ?Reference {
     if (text.len < 3 or text[0] != '&') return null;
     if (text[1] == '#') {
-        const hex = text[2] == 'x' or text[2] == 'X';
-        const digits_at: usize = if (hex) 3 else 2;
-        const most: usize = if (hex) 6 else 7;
-        var end = digits_at;
-        while (end < text.len and end - digits_at < most and
-            (if (hex) std.ascii.isHex(text[end]) else std.ascii.isDigit(text[end]))) end += 1;
-        if (end == digits_at or end >= text.len or text[end] != ';') return null;
-        return .{ .len = end + 1, .known = true };
+        var buf: [4]u8 = undefined;
+        const numeric = markdownz.Characters.reference(text, &buf) orelse return null;
+        return .{ .len = numeric.len, .known = true };
     }
     if (!std.ascii.isAlphabetic(text[1])) return null;
     var end: usize = 2;

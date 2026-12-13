@@ -20,35 +20,15 @@ pub const options: markdownz.Options = .{
     .heading_ids = false,
 };
 
-/// What inlines `alone` reads: a paragraph's, a heading's, which are one line, or a table's
-/// cell's, whose pipes are escaped.
-pub const Of = enum { paragraph, heading, cell };
-
-/// `text` as the runs of a block of its own, `of` saying which, read as `markdown.zig` reads a
-/// block's: `error.Opaque` where the reading is not sure of it or where `text` reads as more
-/// than that block or as another.
-pub fn alone(arena: Allocator, text: []const u8, of: Of) Error![]const Run {
-    const buffer = switch (of) {
-        .paragraph => text,
-        .heading => try std.mem.concat(arena, u8, &.{ "# ", text }),
-        .cell => try std.mem.concat(arena, u8, &.{ "| ", text, " |\n| --- |" }),
-    };
-    const nodes = try markdownz.parse(arena, buffer, options);
-    if (nodes.len == 0) return if (of == .paragraph) &.{} else error.Opaque;
-    if (nodes.len > 1) return error.Opaque;
-    const node = nodes[0];
-    const sections = switch (of) {
-        .paragraph => if (node.* == .text) node.text else return error.Opaque,
-        .heading => if (node.* == .heading and node.heading.children.items.len == 0)
-            node.heading.text
-        else
-            return error.Opaque,
-        .cell => if (node.* == .table and node.table.len == 1) node.table[0].header else return error.Opaque,
-    };
-    var reading: Reading = .{ .arena = arena, .text = buffer, .cell = of == .cell };
+/// `text` alone as the runs of the content of a block, `content` saying of which: a paragraph's
+/// or a heading's, or a table's cell's, whose pipes are escaped. Read as `markdown.zig` reads a
+/// block's inlines, with no definitions of links: `error.Opaque` where the reading is not sure
+/// of it.
+pub fn alone(arena: Allocator, text: []const u8, content: markdownz.Content) Error![]const Run {
+    const sections = try markdownz.parseInlines(arena, text, content, options, &.empty);
+    var reading: Reading = .{ .arena = arena, .text = text, .cell = content == .cell };
     const out = try reading.runs(sections);
-    const source = markdownz.sourceOf(node);
-    try scan(buffer, source, reading.skips.items, false);
+    try scan(text, .{ .start = 0, .end = text.len }, reading.skips.items, false);
     return out;
 }
 

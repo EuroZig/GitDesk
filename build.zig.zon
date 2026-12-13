@@ -16,8 +16,8 @@
         // (docs/adr/0311-markdownz-reads-an-issues-text.md). As a dependency it builds the parser
         // alone. A change to it is tried here with `zig build <step> --fork=<its checkout>`.
         .markdown = .{
-            .url = "https://github.com/brodo/markdownz/archive/7cf86fd4c675343d9b360d68d15c515565399020.tar.gz",
-            .hash = "markdown-0.1.0-B0nUV74vBwCeG80HOdkur0meZxnJJWmtCaR9Kq47ohwN",
+            .url = "https://github.com/brodo/markdownz/archive/3023dbcff83f9175b77a2db97f5f1c0d1cb98b0c.tar.gz",
+            .hash = "markdown-0.1.0-B0nUV6VPBwDWV_nIH3KQmFDeMgHW7k2D3XSo0gBrmyXv",
         },
         // The issues a repository keeps under refs/issues/, which the executors read through its
         // module `issuez` (docs/adr/0286-issues-are-an-area-of-the-window.md): the commit of its

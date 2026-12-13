@@ -138,7 +138,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 A parser of Markdown, which GitDesk's core reads the text of an issue and of a comment with.
 <https://github.com/StaffinityAI/markdownz>
 
-GitDesk is built with the commit `7cf86fd4c675343d9b360d68d15c515565399020` of the branch
+GitDesk is built with the commit `3023dbcff83f9175b77a2db97f5f1c0d1cb98b0c` of the branch
 `gitdesk` of GitDesk's fork, <https://github.com/brodo/markdownz>, which reads blocks and inlines
 as CommonMark 0.31.2 with GitHub's extensions, and compiles its parser alone into the app.
 

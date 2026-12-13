@@ -627,9 +627,6 @@ pub const views: []const uim.def.View = &.{
             // A commit the detail lists as related to the issue, or its text refers to: the history
             // shows it selected.
             .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
-            // A person the issue names, or its text refers to: the history of HEAD shows their
-            // commits.
-            .{ .name = .@"history.author", .do = .to(.@"Op.ShowAuthorHistory"), .payload = t.AuthorChoice },
             // A person the description or a comment mentions, by their address: the area Authors
             // shows their page (src/app/references.zig).
             .{ .name = .@"issue.person.show", .do = .to(.@"Op.ShowAuthors"), .payload = t.AuthorChoice },

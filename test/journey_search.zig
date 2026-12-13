@@ -301,14 +301,9 @@ fn byAda(j: *Journey, first: u32, count: u32) []const t.CommitInfo {
     return commits;
 }
 
-test "one person's commits, asked for in the Issues, are HEAD's, in pages, until Show Everyone's Commits" {
+test "one person's commits are the history's, in pages, until Show Everyone's Commits" {
     const j = try inLongHistory();
     defer j.destroy();
-    // From the Issues, while the history shows another branch: HEAD's history, in History.
-    j.send(.@"branch.show", .{ .branch = "feature-x" });
-    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = named(j, "x", 1, 2), .total = 2 } });
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
     try expect(!try j.can(.@"history.author.clear"));
     j.send(.@"history.author", .{ .author = " ada@example.com " });
     const asked = try j.step(.@"Op.ShowAuthorHistory", .@"Git.Log");
@@ -317,7 +312,6 @@ test "one person's commits, asked for in the Issues, are HEAD's, in pages, until
     try expectEqualStrings("ada@example.com", asked.author.?);
     try expectEqual(null, asked.search);
     try expectEqual(null, asked.file);
-    try expectEqual(null, j.app.shownBranch());
     var model = try j.modelOf(.HistoryView);
     // Until their commits arrive, they are named by their address.
     try expectEqualStrings("Commits by ada@example.com", model.authorFilter.?);

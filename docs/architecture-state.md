@@ -124,8 +124,8 @@ The library's rule, applied to GitDesk:
     found so far, read by git a page at a time from the history listed as the search started
   - Why: The three hold together, and git finds the commits of each over the whole history,
     which the pages loaded don't hold (`HistoryPage.search`, `file`, `author`). One person's
-    commits are asked for from any area (`history.author`, `Op.ShowAuthorHistory`), which shows
-    HEAD's history from another; it ends a comparison, as a file's history does. The model names
+    commits are asked for in the history (`history.author`, `Op.ShowAuthorHistory`), of the
+    history listed; it ends a comparison, as a file's history does. The model names
     who over the list (`HistoryModel.authorFilter`) and counts their commits, and
     `history.author.clear` ends it, reading the text and the file's history again over every
     author's commits ([decisions](decisions.md))
@@ -465,7 +465,7 @@ The library's rule, applied to GitDesk:
     HEAD as it is now; a call
     that moves HEAD reads them again after its status as it reads the area's tree. Completion in an
     issue's text lists them after `\`, with the changed files (`src/app/completion.zig`); the
-    commit form lists the changed files alone. A click sends `issue.select`, `history.author`,
+    commit form lists the changed files alone. A click sends `issue.select`, `issue.person.show`,
     `issue.path.show` (`Op.ShowFiles` of HEAD with the file selected) or `issue.commit.select`,
     whose request checks the text still refers to it. The details of the commit the history
     shows name the same in its summary and description (`MessagePart.reference`, `refersTo`,

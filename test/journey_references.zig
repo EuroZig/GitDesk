@@ -170,7 +170,7 @@ test "a file of HEAD's tree is known once the area Files read it" {
     try expectReference(comment[2], "src/lib/util.js", .path, "src/lib/util.js");
 }
 
-test "a reference clicked selects its issue, shows the person's commits, the file or the commit" {
+test "a reference clicked selects its issue, shows the file or the commit" {
     const j = try referring();
     defer j.destroy();
     const first = referencesOf(j, (try j.modelOf(.IssuesView)).issue.?.document, 0);
@@ -182,17 +182,9 @@ test "a reference clicked selects its issue, shows the person's commits, the fil
     j.send(.@"issue.select", .{ .issue = refers_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
 
-    // The person: the history of HEAD lists their commits.
-    j.send(.@"history.author", .{ .author = first[1].refersTo });
-    try j.expectStack(&.{.HistoryView});
-    const page = try j.step(.@"Op.ShowAuthorHistory", .@"Git.Log");
-    try expectEqualStrings("grace@users.noreply.github.com", page.author.?);
-    try expectEqualStrings(head_sha, page.from);
-    try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } });
+    // A person shows their page in the area Authors (test/journey_authors.zig).
 
     // The file: the area Files reads HEAD's tree, with it selected.
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.send(.@"issue.path.show", .{ .path = first[2].refersTo });
     try j.expectStack(&.{.FilesView});
     const shown = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";

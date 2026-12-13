@@ -713,8 +713,8 @@ fn fileHistoryPage(
 }
 
 /// The first page of one person's commits: of the history listed, with the search's text and of
-/// the file whose history is shown, where the history asks; of HEAD's from another area; from
-/// nothing for a history without a commit, which reads nothing. Show Everyone's Commits asks for
+/// the file whose history is shown; from nothing for a history without a commit, which reads
+/// nothing. Show Everyone's Commits asks for
 /// the search's text and the file's history over every author's commits again, or for nothing
 /// without them: the history lists its commits.
 fn authorHistoryPage(
@@ -738,15 +738,13 @@ fn authorHistoryPage(
         },
         .@"history.author" => |chosen| {
             const email = core.Window.authorAsked(chosen.author) orelse return invalid(op, "no person is named");
-            const head = app.loadedCommits();
-            const in_history = core.Window.madeInHistory(call.stack);
-            const from = if (in_history) app.searchFrom(a) else if (head.len != 0) head[0].sha else null;
+            const from = app.searchFrom(a);
             return .{ .request = .{
                 .from = if (from) |sha| dupe(a, sha) else "",
                 .offset = 0,
                 .limit = t.page_size,
-                .search = if (in_history) if (typed) |searched| dupe(a, searched) else null else null,
-                .file = if (in_history) if (file) |path| dupe(a, path) else null else null,
+                .search = if (typed) |searched| dupe(a, searched) else null,
+                .file = if (file) |path| dupe(a, path) else null,
                 .author = dupe(a, email),
             } };
         },

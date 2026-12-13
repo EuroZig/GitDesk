@@ -270,14 +270,12 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             app.startSearch(r, if (searches and r.from.len != 0) r.from else null);
             app.history.consistent();
         },
-        // One person's commits, asked for in another area, are of HEAD's: History is selected. They
-        // take the place of a comparison and a move, as a file's history does. Show Everyone's
-        // Commits lists the commits of the search's text and of the file, or every commit; the
-        // commits selected stay, as they are every author's commits too.
+        // One person's commits take the place of a comparison and a move, as a file's history does.
+        // Show Everyone's Commits lists the commits of the search's text and of the file, or every
+        // commit; the commits selected stay, as they are every author's commits too.
         .@"Op.ShowAuthorHistory" => {
             const r = call.request;
             if (call.action == .@"history.author") {
-                if (!core.Window.madeInHistory(call.stack)) app.showHistory();
                 app.clearComparison();
                 app.endMove();
             }

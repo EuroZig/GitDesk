@@ -1055,11 +1055,11 @@ whole: the issue's id, the person's address, the path, the commit's sha. A drag 
 whole, as Mail selects a token, the selection drawn behind it, and Copy puts its words as
 written. The pointer is the pointing hand over it, as over a link; it draws no hover state, as a
 link of a text has none, and its fill is darker while the mouse is down on it. A click sends its
-kind's action: `issue.select`, `history.author`, `issue.path.show`, `issue.commit.select`. Where
-the view withholds that action, the chip is drawn in secondary text on the quaternary fill, the
-pointer an arrow over it, a click does nothing, and its tooltip is the view's reason. In Dark
-Mode the system's colors give the chip its tint; with Increase Contrast it is outlined in its
-tint as well. A reference the core doesn't know is text. The editor shows each reference as its
+kind's action: `issue.select`, `issue.person.show`, `issue.path.show`, `issue.commit.select`.
+Where the view withholds that action, the chip is drawn in secondary text on the quaternary
+fill, the pointer an arrow over it, a click does nothing, and its tooltip is the view's reason.
+In Dark Mode the system's colors give the chip its tint; with Increase Contrast it is outlined
+in its tint as well. A reference the core doesn't know is text. The editor shows each reference as its
 words, text as typed, and draws no chip.
 
 A commit's message in the History's details draws the issues, people, files and commits the core

@@ -173,6 +173,14 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.IgnorePath"),
                 .when = .pathHasExtension,
             },
+            // A folder that holds the file, of the submenu Ignore Folder, as GitHub Desktop's
+            // menu of a changed file has it (docs/decisions.md).
+            .{
+                .name = .@"changes.file.ignoreFolder",
+                .do = .to(.@"Op.IgnorePath"),
+                .when = .pathInFolder,
+                .payload = t.IgnoreFolder,
+            },
             // The file, or every file of its extension, tracked with Git LFS, or untracked where
             // `.gitattributes` tracks it so, as Tower's menu of a file of the working copy has
             // them (docs/decisions.md).

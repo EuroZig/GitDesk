@@ -429,7 +429,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   too ([ADR 0309](docs/adr/0309-every-stash-of-the-repository-is-listed.md)),
   a changed file stashed alone, or the files whose boxes are checked, the others left, and a file
   of the stash restored alone, the stash kept, from their menus and the Branch menu, as Tower does
-  ([decisions](docs/decisions.md)), a changed file, or every file of its extension, tracked with
+  ([decisions](docs/decisions.md)), a folder that holds a changed file ignored from its menu and
+  the Branch menu, as GitHub Desktop's Ignore Folder does ([decisions](docs/decisions.md)), a
+  changed file, or every file of its extension, tracked with
   Git LFS from its menu and the Branch menu, and untracked again, as Tower does, and a Git LFS
   that the search path lacks said in GitDesk's words
   ([decisions](docs/decisions.md)), the diff of a file stored with Git LFS saying so, with its

@@ -430,12 +430,21 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.EditWorkflowStates" => Window.workflowStatesEdit(a, app),
         .@"Op.IgnorePath" => ignore: {
             const file: t.Path = .{ .path = p.path };
-            break :ignore .{ .pattern = switch (call.action) {
-                .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
-                    file.extension() orelse return invalid(op, "path has no extension"),
-                })),
-                .@"changes.file.ignore" => dupe(a, file.path),
-            } };
+            break :ignore .{
+                .pattern = switch (call.action) {
+                    .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
+                        file.extension() orelse return invalid(op, "path has no extension"),
+                    })),
+                    .@"changes.file.ignore" => dupe(a, file.path),
+                    // A folder that holds the file, from the top of the working tree, as GitHub
+                    // Desktop writes it (docs/decisions.md).
+                    .@"changes.file.ignoreFolder" => folder: {
+                        const folder = p.folder orelse return invalid(op, "no folder is named");
+                        if (!file.inFolder(folder)) return invalid(op, "the folder doesn't hold the file");
+                        break :folder must(a.print("/{s}", .{folder}));
+                    },
+                },
+            };
         },
         // The file's pattern, or its extension's, untracked where `.gitattributes` tracks it so.
         .@"Op.TrackWithLfs" => track: {

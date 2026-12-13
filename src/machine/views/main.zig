@@ -96,6 +96,13 @@ pub const views: []const uim.def.View = &.{
                 .when = .pathHasExtension,
                 .given = file,
             },
+            .{
+                .name = .@"changes.file.ignoreFolder",
+                .do = .to(.@"Op.IgnorePath"),
+                .when = .pathInFolder,
+                .given = file,
+                .payload = t.IgnoreFolder,
+            },
             .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs"), .when = .hasPath, .given = file },
             .{
                 .name = .@"changes.file.lfsExtension",

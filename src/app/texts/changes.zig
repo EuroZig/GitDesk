@@ -46,6 +46,13 @@ pub fn ignoreExtension(a: Allocator, extension: []const u8) []const u8 {
     return must(a.print("Ignore All *{s} Files (Add to .gitignore)", .{extension}));
 }
 
+/// An item of the submenu Ignore Folder of a changed file's menu: the line it adds to
+/// `.gitignore`, which names `folder` from the top of the working tree, as GitHub Desktop's items
+/// do.
+pub fn ignoreFolder(a: Allocator, folder: []const u8) []const u8 {
+    return must(a.print("/{s}", .{folder}));
+}
+
 /// The item of a changed file's menu that tracks the file with Git LFS, or untracks it where
 /// `.gitattributes` tracks it by its name.
 pub fn lfsFile(untrack: bool) []const u8 {
@@ -129,6 +136,7 @@ test "the labels of the changes view" {
     try std.testing.expectEqualStrings("Amending: Fix it", amendingCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Amending the last commit", amendingCommit(a, null));
     try std.testing.expectEqualStrings("Ignore All *.txt Files (Add to .gitignore)", ignoreExtension(a, ".txt"));
+    try std.testing.expectEqualStrings("/docs/api", ignoreFolder(a, "docs/api"));
     try std.testing.expectEqualStrings("Add Signed-off-by", commitOption(.signedOffBy));
     try std.testing.expectEqualStrings("1 option", commitOptionsOn(a, 1));
     try std.testing.expectEqualStrings("3 options", commitOptionsOn(a, 3));

@@ -68,6 +68,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .operationInProgress, "View Conflicts… is dimmed while nothing waits" },
     .{ .patchNotApplied, "the conflicts dialog hides Skip where no patch waits" },
     .{ .pathHasExtension, "the menu of a changed file leaves the item out; the menu bar's says there is none" },
+    .{ .pathInFolder, "the menu of a changed file and the menu bar leave the submenu out, its items the model's" },
     .{ .placeCanGoDown, "a key of the history while commits are moved, with no control" },
     .{ .placeCanGoUp, "a key of the history while commits are moved, with no control" },
     .{ .remoteDiverged, "the remote's menu leaves Force Push out" },

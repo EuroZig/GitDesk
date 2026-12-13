@@ -1338,7 +1338,7 @@ pub const World = struct {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
             const named = [_][]const u8{
-                "path", "sha", "shas", "onto", "branch", "remote", "worktree", "repository", "tag",
+                "path", "sha", "shas", "onto", "branch", "remote", "worktree", "repository", "tag", "folder",
             };
             for (named) |n| if (eql(n, field)) return .{ .bytes = &.{} };
             return null;
@@ -1363,6 +1363,15 @@ pub const World = struct {
                 if (!has(paths.items, path)) try paths.append(a, path);
             };
             return .{ .bytes = paths.items };
+        }
+        // A folder of Ignore Folder is one that holds a change, or one that holds none.
+        if (eql(field, "folder")) {
+            var holders: std.ArrayList([]const u8) = .empty;
+            for (repo.changes.items) |change| for (try t.Path.folders(a, .{ .path = change.path })) |holder| {
+                if (!has(holders.items, holder)) try holders.append(a, holder);
+            };
+            try holders.append(a, "elsewhere");
+            return .{ .bytes = holders.items };
         }
         // A row of Stashed Changes is of a stash git's stack holds, or of one gone since, as a
         // row drawn before it went sends (docs/adr/0309-every-stash-of-the-repository-is-listed.md).

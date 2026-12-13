@@ -28,12 +28,12 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Append a path or extension pattern to .gitignore.
+    // Append a path, a folder of it or its extension's pattern to .gitignore.
     .{
         .name = .@"Op.IgnorePath",
         .effects = &.{ .@"File.AppendLine", .@"Git.Status", .@"Git.Diff" },
         .then = .back,
-        .params = t.Path,
+        .params = t.IgnoreParams,
         .request = t.IgnoreRequest,
         .keeps_of = kept.Of,
         .subject = true,

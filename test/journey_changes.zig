@@ -2861,6 +2861,57 @@ test "ignoring a file or its extension sends the line for .gitignore" {
     try expectEqual(0, j.unresolved());
 }
 
+test "a changed file's menu ignores a folder that holds it, and the files of the folder leave the changes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const makefile: t.Change = .{ .path = "Makefile", .kind = .untracked };
+    const notes: t.Change = .{ .path = "docs/api/notes.txt", .kind = .untracked };
+    const other: t.Change = .{ .path = "docs/api/other.txt", .kind = .modified };
+    const guide: t.Change = .{ .path = "docs/guide.md", .kind = .untracked };
+    const build: t.Change = .{ .path = "build/", .kind = .untracked };
+    j.notify(.{ .status = j.status(.{ .changes = &.{ makefile, notes, other, guide, build } }) });
+    // The folders that hold the file, the deepest first, as the lines they add.
+    j.send(.@"changes.file.contextMenu", .{ .path = notes.path });
+    const folders = (try j.shown()).top().view_model.ChangedFileContextMenu.ignoreFolders;
+    try expectEqual(2, folders.len);
+    try expectEqualStrings("docs/api", folders[0].folder);
+    try expectEqualStrings("/docs/api", folders[0].title);
+    try expectEqualStrings("docs", folders[1].folder);
+    try expectEqualStrings("/docs", folders[1].title);
+    try expect(try j.can(.@"changes.file.ignoreFolder"));
+    // A folder that holds no such file, or not as it is named, is refused.
+    j.send(.@"changes.file.ignoreFolder", .{ .folder = "doc" });
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"changes.file.contextMenu", .{ .path = notes.path });
+    j.send(.@"changes.file.ignoreFolder", .{ .folder = "docs/api" });
+    const line = try j.step(.@"Op.IgnorePath", .@"File.AppendLine");
+    try expectEqualStrings(".gitignore", line.path);
+    try expectEqualStrings("/docs/api", line.line);
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{ makefile, guide, build } }));
+    try expectEqualStrings("Makefile docs/guide.md build/", try listed(j));
+    // A file at the top of the working tree, and a folder there the status lists, have none.
+    for ([_][]const u8{ makefile.path, build.path }) |path| {
+        j.send(.@"changes.file.contextMenu", .{ .path = path });
+        try expectEqual(0, (try j.shown()).top().view_model.ChangedFileContextMenu.ignoreFolders.len);
+        try expect(!try j.can(.@"changes.file.ignoreFolder"));
+        j.send(.dismiss, {});
+    }
+    // The menu bar's submenu lists the folders of the changed file selected.
+    j.send(.@"changes.file.select", .{ .path = guide.path });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = guide.path } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .changes = &.{ makefile, guide, build } }) });
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqual(1, changes.ignoreFolders.len);
+    try expectEqualStrings("/docs", changes.ignoreFolders[0].title);
+    j.send(.@"changes.file.ignoreFolder", .{ .folder = "docs" });
+    try expectEqualStrings("/docs", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{ makefile, build } }));
+    try expectEqual(0, j.unresolved());
+}
+
 test "a changed file's menu tracks it or its extension with Git LFS, and untracks the pattern tracked" {
     const j = try Journey.start(.{});
     defer j.destroy();

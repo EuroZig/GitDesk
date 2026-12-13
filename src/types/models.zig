@@ -157,6 +157,19 @@ pub const ChangedFileMenuModel = struct {
     /// Git LFS", or "Untrack All *.psd Files from Git LFS" where `.gitattributes` tracks them. Null
     /// for a file without one.
     lfsExtension: ?[]const u8 = null,
+    /// The items of its submenu Ignore Folder (Add to .gitignore), the deepest folder first; none
+    /// for a file at the top of the working tree, which the menu doesn't offer it for.
+    ignoreFolders: []const FolderItem = &.{},
+};
+
+/// An item of the submenu Ignore Folder (Add to .gitignore): one of the folders that hold the
+/// file, which it sends `changes.file.ignoreFolder` with, as GitHub Desktop's submenu lists them
+/// (docs/decisions.md).
+pub const FolderItem = struct {
+    folder: []const u8,
+    /// The line it adds to `.gitignore`, which names the folder from the top of the working
+    /// tree: "/docs/api".
+    title: []const u8,
 };
 
 /// An operation that waits to be continued, or conflicted files a command left.
@@ -359,6 +372,10 @@ pub const ChangesModel = struct {
     /// `lfs_extension_of_selected`.
     lfs: ?[]const u8 = null,
     lfsExtension: ?[]const u8 = null,
+    /// Branch › Ignore Folder (Add to .gitignore), the items of its submenu for the changed file
+    /// selected, as its menu has them (`ChangedFileMenuModel.ignoreFolders`); none while no changed
+    /// file in a folder is selected.
+    ignoreFolders: []const FolderItem = &.{},
     /// Which branch the changes are on, in words: "Branch: main", "Rebasing topic" while a rebase of
     /// it waits, "On 4e99f16" on no branch.
     branchLabel: ?[]const u8 = null,

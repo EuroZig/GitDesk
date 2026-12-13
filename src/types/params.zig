@@ -36,6 +36,40 @@ pub const Path = struct {
         const slash = std.mem.findScalarLast(u8, p.path, '/') orelse return p.path;
         return p.path[slash + 1 ..];
     }
+
+    /// The folders that hold the file, the deepest first, each without a slash at either end:
+    /// `docs/api` and `docs` of `docs/api/notes.txt`. A folder the status lists, `build/`, is
+    /// held by those above it. A file at the top of the working tree has none.
+    pub fn folders(a: std.mem.Allocator, p: Path) error{OutOfMemory}![]const []const u8 {
+        const whole = std.mem.trimEnd(u8, p.path, "/");
+        var out: std.ArrayList([]const u8) = .empty;
+        var end = whole.len;
+        while (std.mem.findScalarLast(u8, whole[0..end], '/')) |slash| {
+            if (slash != 0) try out.append(a, whole[0..slash]);
+            end = slash;
+        }
+        return out.items;
+    }
+
+    /// `holder` is one of the folders that hold the file (`folders`).
+    pub fn inFolder(p: Path, holder: []const u8) bool {
+        const whole = std.mem.trimEnd(u8, p.path, "/");
+        if (holder.len == 0 or holder[0] == '/' or holder[holder.len - 1] == '/') return false;
+        return whole.len > holder.len and std.mem.startsWith(u8, whole, holder) and whole[holder.len] == '/';
+    }
+};
+
+/// The folder an item of the submenu Ignore Folder carries, one of those that hold the file of
+/// the menu (`Path.folders`), as GitHub Desktop's submenu lists them (docs/decisions.md).
+pub const IgnoreFolder = struct {
+    folder: []const u8,
+};
+
+/// What Ignore writes to `.gitignore`: the file, and the folder of it an item of Ignore Folder
+/// names (`IgnoreFolder`).
+pub const IgnoreParams = struct {
+    path: []const u8,
+    folder: ?[]const u8 = null,
 };
 
 /// What kind of file a diff is of, and so which main view shows it: a change of the working

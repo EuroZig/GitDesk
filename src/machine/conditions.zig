@@ -409,6 +409,13 @@ pub fn Of(comptime M: type) type {
             return named.extension() != null;
         }
 
+        /// The file of the menu of a changed file is in a folder to ignore: not at the top of the
+        /// working tree.
+        pub fn pathInFolder(path: []const u8) bool {
+            const whole = std.mem.trimEnd(u8, path, "/");
+            return std.mem.findScalar(u8, whole, '/') != null;
+        }
+
         // What fails for the whole history comes first, the commit last: commits moved by the
         // keyboard, then the history of a branch not checked out, then the comparison. The commit is
         // the menu's, or the one the history has selected, which the menu bar's item is given: none

@@ -65,6 +65,7 @@ pub fn of(
                 .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
                 .lfs = items.file,
                 .lfsExtension = items.extension,
+                .ignoreFolders = folderItems(a, params.path),
             };
         },
         .BranchContextMenu => .{
@@ -729,6 +730,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             null,
         .lfs = if (selected_lfs) |items| items.file else null,
         .lfsExtension = if (selected_lfs) |items| items.extension else null,
+        .ignoreFolders = if (app.selectedChangedFile()) |path| folderItems(a, path) else &.{},
         // A rebase that waits names the branch it rebases, which git keeps (`Status.rebasedBranch`).
         .branchLabel = texts.branchLabel(
             a,
@@ -1060,6 +1062,15 @@ fn lfsItems(a: Allocator, app: *const Window, path: []const u8) struct { file: [
         else
             null,
     };
+}
+
+/// The items of the submenu Ignore Folder of the changed file `path`: each folder that holds it,
+/// the deepest first, by the line it adds to `.gitignore`.
+fn folderItems(a: Allocator, path: []const u8) []const t.FolderItem {
+    const folders = must(t.Path.folders(a, .{ .path = path }));
+    const out = must(a.alloc(t.FolderItem, folders.len));
+    for (out, folders) |*item, folder| item.* = .{ .folder = folder, .title = texts.ignoreFolder(a, folder) };
+    return out;
 }
 
 fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {

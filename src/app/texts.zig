@@ -51,6 +51,7 @@ pub const branchLabel = changes.branchLabel;
 pub const lastCommit = changes.lastCommit;
 pub const amendingCommit = changes.amendingCommit;
 pub const ignoreExtension = changes.ignoreExtension;
+pub const ignoreFolder = changes.ignoreFolder;
 pub const lfsFile = changes.lfsFile;
 pub const lfsExtension = changes.lfsExtension;
 pub const discardLines = changes.discardLines;

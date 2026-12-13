@@ -627,6 +627,9 @@ pub const show_everyones_commits = "Show Everyone's Commits";
 pub const view_repository_at_commit = "View Repository at Commit";
 pub const show_current_files = "Show Current Files";
 pub const ignore_file = "Ignore File (Add to .gitignore)";
+// A changed file's menu and Branch: the submenu of the folders that hold the file, whose items are
+// the models' (`ChangedFileMenuModel.ignoreFolders`), in GitHub Desktop's words.
+pub const ignore_folder = "Ignore Folder (Add to .gitignore)";
 pub const open_in_editor = "Open in Editor";
 /// The button of a conflicted file of the conflicts dialog, which opens another app.
 pub const open_in_editor_ellipsis = "Open in Editor\u{2026}";

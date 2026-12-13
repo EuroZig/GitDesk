@@ -131,6 +131,8 @@ pub const MergeOrSquash = forms.MergeOrSquash;
 pub const MergeFields = forms.MergeFields;
 
 pub const Path = params.Path;
+pub const IgnoreFolder = params.IgnoreFolder;
+pub const IgnoreParams = params.IgnoreParams;
 pub const FileOf = params.FileOf;
 pub const Branch = params.Branch;
 pub const BranchParentPick = params.BranchParentPick;
@@ -543,6 +545,7 @@ pub const SshKeyItem = models.SshKeyItem;
 pub const ConnectionModel = models.ConnectionModel;
 pub const FileChange = models.FileChange;
 pub const ChangedFileMenuModel = models.ChangedFileMenuModel;
+pub const FolderItem = models.FolderItem;
 pub const Banner = models.Banner;
 pub const IncludeAll = models.IncludeAll;
 pub const FilterChoice = models.FilterChoice;

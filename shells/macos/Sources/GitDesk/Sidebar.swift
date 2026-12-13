@@ -621,7 +621,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 : header === pinnedGroup ? GD_TEXT_pinned : GD_TEXT_branches
             let adds: GroupCell.Adds? = header === worktreeGroup
                 ? .init(action: GD_ACTION_worktree_new_open, send: gd_send_worktree_new_open,
-                        help: GD_TEXT_new_worktree_ellipsis)
+                        help: GD_TEXT_add_worktree_ellipsis)
                 : header === remoteGroup
                 ? .init(action: GD_ACTION_remote_add_open, send: gd_send_remote_add_open,
                         help: GD_TEXT_add_remote_ellipsis)

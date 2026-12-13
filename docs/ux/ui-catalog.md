@@ -110,7 +110,7 @@ Under them, `sidebar.worktrees` holds the worktrees under the title "Worktrees"
 `WorktreeItem` with its folder's name, its branch, its marks and the one open `current`. A
 worktree's row is never selected: a double click on it sends `worktree.select`, a right click
 `worktree.contextMenu`, and the group's header has a button "+" that sends `worktree.new.open`,
-its help `GD_TEXT_new_worktree_ellipsis`. The macOS shell draws a row with a tree's symbol, the
+its help `GD_TEXT_add_worktree_ellipsis`. The macOS shell draws a row with a tree's symbol, the
 folder's name, its path as its help, and its marks in secondary text, as a branch's: what it has
 checked out (`checkedOut`), "Locked" and "Folder missing", giving way one by one from the last,
 and a checkmark on the one open ([ADR 0225](../adr/index.md#0225)).
@@ -388,7 +388,7 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
 `locked` and `prunable` (its folder is gone).
 *Remove…* is offered for a linked worktree that is not the one open (the projection
 `worktreeRemovable` of its `worktree`). The marks and the items are texts of the machine
-(`GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_new_worktree_ellipsis`,
+(`GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_add_worktree_ellipsis`,
 `GD_TEXT_remove_ellipsis`)
 ([ADR 0117](../adr/index.md#0117)).
 
@@ -1801,7 +1801,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 
 The menus Repository and Branch, and the items of each that are the app's, are texts of the
 machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_TEXT_pull`,
-`GD_TEXT_fetch`, `GD_TEXT_remove_ellipsis`, `GD_TEXT_new_worktree_ellipsis`,
+`GD_TEXT_fetch`, `GD_TEXT_remove_ellipsis`, `GD_TEXT_add_worktree_ellipsis`,
 `GD_TEXT_repository_settings_ellipsis`, `GD_TEXT_new_branch_ellipsis`, `GD_TEXT_rename_ellipsis`,
 `GD_TEXT_copy_branch_name`, `GD_TEXT_delete_ellipsis`, `GD_TEXT_discard_all_changes_ellipsis`,
 `GD_TEXT_stash_all_changes`,

@@ -1356,7 +1356,7 @@ enum MainMenu {
         repository.addItem(item(GD_TEXT_open_with_ellipsis, GD_ACTION_repository_openWith,
                                 gd_send_repository_openWith, key: "a", modifiers: [.command, .option, .shift]))
         repository.addItem(.separator())
-        repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
+        repository.addItem(item(GD_TEXT_add_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))
         repository.addItem(item(GD_TEXT_add_remote_ellipsis, GD_ACTION_remote_add_open, gd_send_remote_add_open))
         // Remotes, a submenu of the remotes, each with the items of its menu that act on it but

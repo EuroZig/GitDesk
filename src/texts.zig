@@ -328,7 +328,7 @@ pub const squash_and_merge_into_current_branch_ellipsis = "Squash and Merge into
 pub const rebase_current_branch_ellipsis = "Rebase Current Branch\u{2026}";
 // Repository › … (`repository.remove.open`, `worktree.new.open`, `repository.settings.open`).
 pub const remove_ellipsis = "Remove\u{2026}";
-pub const new_worktree_ellipsis = "Add Worktree\u{2026}";
+pub const add_worktree_ellipsis = "Add Worktree\u{2026}";
 pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // The labels of how the repository settings say a repository connects to the host of origin over
 // SSH, beside the values of `FormDialogModel.connection`: its host, the key it connects with, and the
@@ -396,7 +396,7 @@ pub const current_branch = "Current branch";
 pub const current_worktree = "Current worktree";
 
 // The worktrees: the marks of a row of the sidebar (`WorktreeItem.locked`, `WorktreeItem.prunable`).
-// The button of the group that adds one is `new_worktree_ellipsis` (`worktree.new.open`), and the
+// The button of the group that adds one is `add_worktree_ellipsis` (`worktree.new.open`), and the
 // item of a row's menu that removes it `remove_ellipsis` (`worktree.remove`); the item that shows
 // its folder names the platform's file manager (`worktree.showInFinder`).
 pub const locked = "Locked";

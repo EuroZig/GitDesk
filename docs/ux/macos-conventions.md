@@ -205,9 +205,9 @@ Finder's and Mail's are; a group is open until the user closes it, and the group
 selected opens, as a selection stays in sight. Which groups are closed is the shell's, as the
 folders open are, kept for each repository across launches. The header of "Worktrees" has a "+"
 just before that control, a borderless button with the symbol alone, in secondary color, whose
-tooltip is the core's "New Worktree…": the square button, within the view it adds to, shown
+tooltip is the core's "Add Worktree…": the square button, within the view it adds to, shown
 with the control while the pointer is over the header, as Mail's Add Mailbox is, and there for
-VoiceOver all the while; Repository › New Worktree… does the same. A branch's row and a
+VoiceOver all the while; Repository › Add Worktree… does the same. A branch's row and a
 folder's have GitDesk's icon of a branch and the symbol `folder`, in the accent color as the
 areas' are. The list is content: the changed files, the commits, the stashes or the entries of
 the reflog, with the detail beside it, the diff, or the details of the commit or of the stash

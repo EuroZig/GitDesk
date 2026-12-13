@@ -328,7 +328,7 @@ pub const squash_and_merge_into_current_branch_ellipsis = "Squash and Merge into
 pub const rebase_current_branch_ellipsis = "Rebase Current Branch\u{2026}";
 // Repository › … (`repository.remove.open`, `worktree.new.open`, `repository.settings.open`).
 pub const remove_ellipsis = "Remove\u{2026}";
-pub const new_worktree_ellipsis = "New Worktree\u{2026}";
+pub const new_worktree_ellipsis = "Add Worktree\u{2026}";
 pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // The labels of how the repository settings say a repository connects to the host of origin over
 // SSH, beside the values of `FormDialogModel.connection`: its host, the key it connects with, and the

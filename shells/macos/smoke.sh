@@ -3522,7 +3522,7 @@ cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 expect sidebar.worktrees Worktrees
 wait sidebar.worktrees.new
-help sidebar.worktrees.new New Worktree
+help sidebar.worktrees.new Add Worktree
 wait sidebar.worktree:$tmp/repo.current
 wait sidebar.worktree:$tmp/review
 gone sidebar.worktree:$tmp/review.current

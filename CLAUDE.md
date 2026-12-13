@@ -176,9 +176,12 @@ zam . --only src -o zig-out/map/core.html --tangle-report=zig-out/map/core-tangl
 ## Rules
 
 - **Work on `main`.** It is the only branch that lasts. Two steps that touch different parts
-  may each be built on a short-lived branch in a worktree of its own: each is rebased onto
-  `main`, checked again there, fast-forwarded into `main` one at a time, and deleted with its
-  worktree.
+  may each be built on a short-lived branch in a worktree of its own, and each is landed with
+  one call, one at a time: `tools/land.sh <worktree> <issue>…` rebases the branch onto `main`,
+  runs `zig fmt --check` on what it changed and the fast tests in a slot where the rebase moved
+  it (`-n` skips them, for a branch whose checks ran on this `main`), fast-forwards `main`,
+  deletes the worktree and the branch, and closes each issue with its commit and its workflow
+  state cleared. It stops at the first stage that fails and says which. It never pushes.
 - **What can be built side by side is started unasked.** When the main session hands a step
   to a sub-agent, it starts the other issues of the milestone that nothing blocks, that wait
   for no decision and that touch different parts, each in a worktree of its own, and names
@@ -245,8 +248,9 @@ A finding is sorted before anything is put to the user, into one of three:
   what you remember.
 - For an ADR or an issue of some size, keep the main session as the orchestrator: hand
   the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), with
-  the ADR or the issue as its brief, then check its diff. Run `zig build test-fast` and
-  `zig fmt --check` on what it changed, and again after a rebase onto a `main` that moved.
+  the ADR or the issue as its brief, then check its diff, and land a worktree's branch with
+  `tools/land.sh`, which runs `zig fmt --check` on what it changed and the fast tests after a
+  rebase onto a `main` that moved.
 - `gitdesk-step` runs on Opus 5.5, whatever the main session runs on: its definition names
   the model by its id, and the Agent call passes no `model`, which would replace it. For a
   step with the label `sonnet` the call passes `model: "sonnet"`, and its brief says so. Such

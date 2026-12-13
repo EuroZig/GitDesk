@@ -411,6 +411,51 @@ test "a window quit on the board of its issues opens on the board, and one a fil
     try expectEqual(0, (try older.step(.@"Op.SaveWindows", .@"State.Windows")).issuesLayouts.len);
 }
 
+test "a window closed on the board of its issues opens again on the board, and the quit names it not" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
+    j.send(.@"issues.layout", .{ .issuesLayout = .board });
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    const other = j.window.?;
+    j.sendIn(first, .@"window.close", {});
+    try expectEqual(1, j.windows().len);
+
+    // The next window of the repository shows its issues on the board.
+    j.sendIn(other, .@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = demo });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    try expect(j.window.? != first and j.window.? != other);
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
+    try expectEqual(.board, (try j.modelOf(.IssuesView)).layout);
+
+    // Closed on the list, the next one shows the list.
+    j.send(.@"issues.layout", .{ .issuesLayout = .list });
+    j.send(.@"window.close", {});
+    // The list stays open in the other window, which opened the last one.
+    j.sendIn(other, .@"repository.openInNewWindow", .{ .repository = demo });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
+    try expectEqual(.list, (try j.modelOf(.IssuesView)).layout);
+
+    // What a closed window kept is no window's at the quit: the file names the windows open.
+    j.send(.@"issues.layout", .{ .issuesLayout = .board });
+    j.send(.@"window.close", {});
+    j.sendIn(other, .@"app.quit", {});
+    const quit = try j.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(1, quit.windows.len);
+    try expectEqual(0, quit.issuesLayouts.len);
+}
+
 test "About is a window of its own, which closes" {
     const j = try Journey.start(.{});
     defer j.destroy();

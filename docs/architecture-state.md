@@ -227,6 +227,9 @@ The library's rule, applied to GitDesk:
     (`t.WindowIssuesLayout`), which saved state without the key reads as none: the start keeps
     those of the windows it opens in `Shared.issues_layouts`, and the window of each takes its
     own as it opens (`App.onOpenWindow`), once; a window the file names none of shows the list.
+    A window that closes puts its layout there for its repository (`App.onCloseWindow`), so the
+    next window of that repository takes it; the file holds it not, as it names the windows open
+    at the quit alone.
     A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings' window changes them as a form, each field applied at once,
     and a confirmation's box "Do not show this message again" turns its prompt off

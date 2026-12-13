@@ -450,7 +450,6 @@ pub const points = [_]S.Point{
     .{ .action = .{ .view = .AuthorsView, .action = .@"app.log.open" } },
     .{ .action = .{ .view = .AuthorsView, .action = .@"app.openRequest" } },
     .{ .action = .{ .view = .AuthorsView, .action = .@"app.openFolder" } },
-    .{ .action = .{ .view = .IssuesView, .action = .@"window.close" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"commandLineTool.install" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"repository.create.open" } },
     .{ .action = .{ .view = .IssuesView, .action = .@"repository.addLocal.open" } },

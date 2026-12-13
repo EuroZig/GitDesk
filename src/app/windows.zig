@@ -324,7 +324,8 @@ pub const App = struct {
             .Repository => |params| if (params.repository) |repository| {
                 w.opened_for.set(app.gpa, repository);
                 w.opening = true;
-                // The window a start opens again lays out its Issues as at the quit, once.
+                // The window a start opens again lays out its Issues as at the quit, and one of a
+                // repository whose window closed as that one did, once.
                 for (app.shared.issues_layouts.get() orelse &.{}) |kept| if (eql(kept.repository, repository)) {
                     w.issues_area.layout = kept.layout;
                     app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, null);
@@ -345,9 +346,19 @@ pub const App = struct {
         }
     }
 
-    /// A window closed: its model goes.
+    /// A window closed: its model goes, and how its Issues are laid out stays for the next window
+    /// of its repository, in memory alone: the saved state names the layouts of the windows open
+    /// at the quit.
     pub fn onCloseWindow(app: *App, window: M.WindowRef) void {
         const w = (app.windows.fetchOrderedRemove(window.id) orelse return).value;
+        if (w.current.get() orelse w.opened_for.get()) |repository| {
+            const layout = w.issues_area.layout;
+            const kept: ?t.WindowIssuesLayout = if (layout != .list)
+                .{ .repository = repository, .layout = layout }
+            else
+                null;
+            app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, kept);
+        }
         w.destroy();
     }
 

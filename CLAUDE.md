@@ -48,7 +48,7 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   `friction` for where the library got in the way. An issue that waits for a choice of the
   user has `needs-decision`, until the choice is made.
 - **A todo is in a milestone, and the open milestones are done in this order:** The full
-  runs in CI, Missing features, Loose ends, UI tweaks, Findings from use, Stashes, keys and
+  runs in CI, The development workflow, Missing features, Loose ends, UI tweaks, Findings from use, Stashes, keys and
   authors, How steps are built, Findings of the further runs, Further features, Linux,
   Terminal, Windows. A milestone's name holds no number: a new one is put in its place in this line. A gap has none.
 - **A todo is one step, or the parent of steps.** A step is what one sub-agent builds in some

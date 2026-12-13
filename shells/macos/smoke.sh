@@ -9991,6 +9991,14 @@ printf 'word%03d ' $(seq 1 120) > long.txt
 git add long.txt
 git commit -qm "Add a long line"
 long="$(git rev-parse HEAD)"
+# A patch of a commit no branch has, which the drive applies.
+git checkout -q -b patched
+echo patched > patched.txt
+git add patched.txt
+git commit -qm "Add a patched file"
+git format-patch -q -1 --stdout > "$tmp/patched.patch"
+git checkout -q -
+git branch -q -D patched
 open_repo
 # A driven session, as `zig build drive` starts one, given commands by gitdesk-drive with its
 # folder of pictures, $tmp/pictures, which `ended` ends.
@@ -10074,14 +10082,32 @@ sleep 2
 back="$(give shot)"
 if cmp -s "$before" "$right"; then echo "smoke: drive: the scroll to the right moved nothing" >&2; return 1; fi
 cmp -s "$before" "$back" || { echo "smoke: drive: the scroll to the left did not come back" >&2; return 1; }
+# Apply Patch… of the menu Branch, picked as a hand picks it from the keyboard, its name typed in
+# the open menu and Return, opens the app's own sheet in place of the system's panel, which a
+# driven session's picture holds as white and which takes no key of it. Its field starts with the
+# folder the session started in, the repository's: the patch's path in it typed after that, Return
+# applies the patch, after which git has its commit on trunk-2.
+mkdir incoming
+mv "$tmp/patched.patch" incoming/0001-Add-a-patched-file.patch
+give click $(point Branch)
+give type "Apply Patch"
+give key return
+give type incoming/0001-Add-a-patched-file.patch
+give key return
+tries=0
+until [ "$(git log -1 --format=%s trunk-2)" = "Add a patched file" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || { echo "smoke: drive: Apply Patch… applied no patch" >&2; return 1; }
+    sleep 0.1
+done
 give end
 wait "$driven"
 test "$(cat "$tmp/pictures/ended")" = 0
 trap - EXIT
 pkill -x TextEdit || true
 # A picture of each command but `place`, a line of the log of each, and the rename in git.
-test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 22
-test "$(grep -c . "$tmp/pictures/commands.log")" -eq 33
+test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 27
+test "$(grep -c . "$tmp/pictures/commands.log")" -eq 39
 git rev-parse --verify -q refs/heads/trunk-2 > /dev/null
 test -z "$(git rev-parse --verify -q refs/heads/main || true)"
 }
@@ -10100,7 +10126,8 @@ alone() {
 # A driven session on the sample $drive (at the top): the sample built in the folder of the part
 # `session`, the onboarding finished and the repository added in a first session, and the app on
 # it, which takes the commands of gitdesk-drive from $out/drive until `end`, or until none came
-# for 10 minutes; then the check of the sample's tasks, as $out/drive/check.txt. On this display
+# for 10 minutes; then the check of the sample's tasks, as $out/drive/check.txt. The app starts in
+# the sample's folder, which a file panel of the session starts in (Drive.swift). On this display
 # with a <dir>, the folder of the session is named in <dir>, as the host names it for a run in
 # the second user's session, and <dir> gets the check and `ended` at the end.
 if [ -n "$drive" ]; then
@@ -10117,7 +10144,7 @@ if [ -n "$drive" ]; then
             echo "$status" > "$drive_dir/ended"' EXIT
         echo "drive: give the session commands with $drive_client $drive_dir <command>"
     fi
-    GITDESK_UI_DRIVE="$out/drive" "$app"
+    (cd "$tmp/samples/$drive" && GITDESK_UI_DRIVE="$out/drive" "$app")
     "$sample_repos" check "$tmp/samples" "$drive" > "$out/drive/check.txt"
     cat "$out/drive/check.txt"
     echo "ok: $out"

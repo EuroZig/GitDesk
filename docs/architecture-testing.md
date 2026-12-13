@@ -348,6 +348,16 @@ The levels are the library's. GitDesk's tests at each level:
   events of a keyboard, made from the keys' codes on a US keyboard, which the key window takes; a
   character no key types is typed by its text alone. The app takes no focus and no screen from
   the person at the Mac, whose own GitDesk goes on running
+- File panels: the platform's panels of a file or a folder, to open or to save (Apply Patch…,
+  Save as Patch…, Export as ZIP…, a program to open a folder with, a field's Choose…), draw what
+  they show in a process of the system, their content view an `NSRemoteView`: the picture holds
+  such a panel as a white box, and the events the app posts to itself reach none of it. In a
+  driven session each is a sheet of the app's own in its place (`DrivenPanel` of `Drive.swift`):
+  the panel's title, a field with the path and its buttons, Cancel and its own, which Return
+  presses, as a person types a path into the panel's Go to Folder. The field starts with the
+  folder the panel opens in, else the one the app started in, which `zig build drive` makes the
+  sample's, a slash, and the name a save panel proposes; a path typed that is not absolute is one
+  in that folder
 - Held by: the smoke part `drive`, which gives a session the commands a person gives: with
   TextEdit in front of GitDesk, it clicks the sidebar's row History, which the core's log of the
   run has as sent; it opens the menu Branch by its title, then View by its, and picks Changes
@@ -356,8 +366,11 @@ The levels are the library's. GitDesk's tests at each level:
   Branch in the dialog that asks of the changes, after which git has it checked out. It drags a
   commit of another branch's history onto that branch in the sidebar, after which git has it
   picked there; and it scrolls the commit's diff sideways to the end of a long line and back,
-  whose pictures, once the scrollers faded, differ and then match the first. It finds a row and a
-  title by `place`, and an item of a menu from where the menu opens
+  whose pictures, once the scrollers faded, differ and then match the first. It opens Apply
+  Patch… of Branch by typing its name in the open menu and Return, types the path of a patch in
+  the repository after the folder the sheet starts with, and presses Return, after which git has
+  the patch's commit. It finds a row and a title by `place`, and an item of a menu from where the
+  menu opens
 
 ## Watcher, replay, the order of calls and the fake git against git
 

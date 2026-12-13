@@ -456,6 +456,80 @@ enum Activation {
     }
 }
 
+/// The platform's panel of a file or a folder, to open or to save, as a driven session shows it: a
+/// sheet of the app's own, where its path is typed. The platform's panel draws what it shows in a
+/// process of the system, its content view an `NSRemoteView`: the picture, taken of the app's
+/// windows, holds that as a white box, and the events the app posts to itself reach none of it. The
+/// sheet holds the panel's title, a field with the path and the panel's buttons, Cancel and its
+/// own, which Return presses; Escape cancels. The field starts with the folder the panel opens in,
+/// else the one the session started in, which `zig build drive` makes the sample's, a slash, and the
+/// name a save panel proposes; a path typed that is not absolute is one in that folder, and `~` the
+/// home folder.
+@MainActor
+final class DrivenPanel: NSObject {
+    let window = SheetWindow(width: 520)
+    private let field: NSTextField
+    private let start: URL
+    private var ended: ((URL?) -> Void)?
+
+    /// The sheet that stands for `panel`, which calls `ended` once, with the path picked, or nil
+    /// where it is cancelled.
+    init(_ panel: NSSavePanel, start: URL?, _ ended: @escaping (URL?) -> Void) {
+        self.start = start ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        self.ended = ended
+        // An open panel has a name too, Untitled, which it shows nowhere.
+        field = NSTextField(string: self.start.path + "/" + (panel is NSOpenPanel ? "" : panel.nameFieldStringValue))
+        super.init()
+        field.setAccessibilityIdentifier("drivenPanel.path")
+        field.controlSize = .large
+        field.width(480)
+        let title = label(panel.title ?? "", size: 15)
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        title.isHidden = (panel.title ?? "").isEmpty
+        let cancel = ActionButton("Cancel", identifier: "drivenPanel.cancel") { [unowned self] in finish(nil) }
+        let pick = ActionButton(panel.prompt.isEmpty ? "Open" : panel.prompt, identifier: "drivenPanel.pick") {
+            [unowned self] in picked()
+        }
+        pick.keyEquivalent = "\r"
+        let buttons = row([NSView(), cancel, pick])
+        window.hold(column([title, field, buttons], spacing: 12, insets: 20))
+        buttons.widthAnchor.constraint(equalTo: field.widthAnchor).isActive = true
+        window.cancelled = { [unowned self] in finish(nil) }
+    }
+
+    /// Shows the sheet over `parent`, else in a window of its own, the field taking the keys with
+    /// its insertion point at its end.
+    func begin(over parent: NSWindow?) {
+        if let parent {
+            parent.beginSheet(window)
+        } else {
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+        }
+        window.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+    }
+
+    /// Closes the sheet as its Cancel does.
+    func cancel() {
+        finish(nil)
+    }
+
+    /// The path in the field picked, where it holds one.
+    private func picked() {
+        let typed = (field.stringValue.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
+        guard !typed.isEmpty else { return }
+        finish(URL(fileURLWithPath: typed, relativeTo: start).absoluteURL.standardizedFileURL)
+    }
+
+    private func finish(_ url: URL?) {
+        guard let ended else { return }
+        self.ended = nil
+        if let parent = window.sheetParent { parent.endSheet(window) } else { window.orderOut(nil) }
+        ended(url)
+    }
+}
+
 /// The folder a driven session takes its commands from and leaves its answers and pictures in.
 @MainActor
 final class DriveFolder {

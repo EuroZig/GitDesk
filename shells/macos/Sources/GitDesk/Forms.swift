@@ -144,8 +144,8 @@ enum FormFields {
                 panel.canChooseFiles = chooses == .file
                 panel.allowsMultipleSelection = false
                 panel.prompt = "Choose"
-                panel.beginSheetModal(for: window) { response in
-                    guard response == .OK, let url = panel.url else { return }
+                _ = beginPanel(panel, over: window) { url in
+                    guard let url else { return }
                     core.edit(id, url.path, edit)
                     if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
                 }

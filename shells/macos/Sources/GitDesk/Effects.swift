@@ -253,17 +253,66 @@ enum Browser {
     }
 }
 
+/// Opens `panel` as a sheet of `parent`, else of the key window, else as a window of its own where
+/// that window has a sheet or there is none, and calls `ended` with what is picked in it, or nil
+/// where it is cancelled; in a driven session, a `DrivenPanel` in its place, which opens in `start`.
+/// It gives what closes it as its Cancel does.
+@MainActor
+func beginPanel(_ panel: NSSavePanel, over parent: NSWindow? = nil, start: URL? = nil,
+                _ ended: @escaping (URL?) -> Void) -> () -> Void {
+    let keyWindow = NSApp.keyWindow.flatMap { $0.attachedSheet == nil && !$0.isSheet ? $0 : nil }
+    if UIScript.driven {
+        let driven = DrivenPanel(panel, start: start, ended)
+        driven.begin(over: parent ?? keyWindow)
+        return { driven.cancel() }
+    }
+    let done: (NSApplication.ModalResponse) -> Void = { ended($0 == .OK ? panel.url : nil) }
+    if let window = parent ?? keyWindow {
+        panel.beginSheetModal(for: window, completionHandler: done)
+    } else {
+        panel.begin(completionHandler: done)
+    }
+    return { panel.cancel(nil) }
+}
+
+/// The panels of one kind that are open, the first opened first, each with what closes it as its
+/// Cancel does, what it says to a UI script, and what it calls with what is picked, or nil.
+@MainActor
+final class OpenPanels {
+    private var open: [(id: Int, cancel: () -> Void, says: String, picked: (URL?) -> Void)] = []
+    private var opened = 0
+
+    /// Opens `panel` (`beginPanel`), which says `says` to a UI script, and calls `picked` with what
+    /// is picked in it, or nil where it is cancelled.
+    func begin(_ panel: NSSavePanel, says: String, start: URL? = nil, _ picked: @escaping (URL?) -> Void) {
+        opened += 1
+        let id = opened
+        let cancel = beginPanel(panel, start: start) { [unowned self] url in
+            guard let index = open.firstIndex(where: { $0.id == id }) else { return }
+            open.remove(at: index).picked(url)
+        }
+        open.append((id, cancel, says, picked))
+    }
+
+    /// Closes the first panel opened of those open as if `url` was picked in it, or as its Cancel
+    /// does where that is nil: a UI script's answer. It gives what the panel says, nil where none
+    /// is open.
+    func answer(_ url: URL?) -> String? {
+        guard !open.isEmpty else { return nil }
+        let (_, cancel, says, picked) = open.removeFirst()
+        cancel()
+        picked(url)
+        return says
+    }
+}
+
 /// The place a file is saved at: the platform's save panel, with the name, the title and the
 /// button the core words, and the file's type, a ZIP, a patch or plain text, whose extension the
-/// panel keeps. It is a sheet of
-/// the key window, else a window of its own where that window has a sheet or there is none, as
-/// `ProgramChooser`'s panel is. A UI script answers it in place of a person, the first opened
-/// first (`answer`).
+/// panel keeps, opened as `beginPanel` opens it. A UI script answers it in place of a person, the
+/// first opened first (`answer`).
 @MainActor
 enum SavePanel {
-    /// The panels that are open, the first opened first, each with what it calls with the place
-    /// picked, or nil.
-    private static var open: [(panel: NSSavePanel, picked: (URL?) -> Void)] = []
+    private static let open = OpenPanels()
 
     /// Opens the panel `request` asks for, and calls `picked` on the main thread with the place
     /// picked in it, or nil where it is cancelled.
@@ -278,41 +327,24 @@ enum SavePanel {
         case GD_SavedFile_text: panel.allowedContentTypes = [.plainText]
         default: panel.allowedContentTypes = [UTType(filenameExtension: "patch") ?? .plainText]
         }
-        open.append((panel, picked))
-        let ended: (NSApplication.ModalResponse) -> Void = { response in
-            guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }
-            open.remove(at: index).picked(response == .OK ? panel.url : nil)
-        }
-        if let window = NSApp.keyWindow, window.attachedSheet == nil, !window.isSheet {
-            panel.beginSheetModal(for: window, completionHandler: ended)
-        } else {
-            panel.begin(completionHandler: ended)
-        }
+        open.begin(panel, says: panel.nameFieldStringValue, picked)
     }
 
     /// Closes the first panel opened of those open as if the file `url` was picked in it, or as
     /// its Cancel does where that is nil: a UI script's answer. It gives the name the panel
     /// proposed, nil where none is open.
     static func answer(_ url: URL?) -> String? {
-        guard !open.isEmpty else { return nil }
-        let (panel, picked) = open.removeFirst()
-        let proposed = panel.nameFieldStringValue
-        panel.cancel(nil)
-        picked(url)
-        return proposed
+        open.answer(url)
     }
 }
 
 /// The file a call reads: the platform's open panel, with the title and the button the core words,
 /// where one file of the type the request names can be picked, a patch of the extension patch, diff
-/// or mbox. It is a sheet of the key window, else a window of its own where that window has a sheet
-/// or there is none, as `SavePanel`'s panel is. A UI script answers it in place of a person, the
-/// first opened first (`answer`).
+/// or mbox, opened as `beginPanel` opens it. A UI script answers it in place of a person, the first
+/// opened first (`answer`).
 @MainActor
 enum FilePicker {
-    /// The panels that are open, the first opened first, each with what it calls with the file
-    /// picked, or nil.
-    private static var open: [(panel: NSOpenPanel, picked: (URL?) -> Void)] = []
+    private static let open = OpenPanels()
 
     /// Opens the panel `request` asks for, and calls `picked` on the main thread with the file
     /// picked in it, or nil where it is cancelled.
@@ -325,42 +357,25 @@ enum FilePicker {
         panel.allowsMultipleSelection = false
         let extensions = request.kind == GD_SavedFile_zip ? ["zip"] : ["patch", "diff", "mbox"]
         panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
-        open.append((panel, picked))
-        let ended: (NSApplication.ModalResponse) -> Void = { response in
-            guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }
-            open.remove(at: index).picked(response == .OK ? panel.url : nil)
-        }
-        if let window = NSApp.keyWindow, window.attachedSheet == nil, !window.isSheet {
-            panel.beginSheetModal(for: window, completionHandler: ended)
-        } else {
-            panel.begin(completionHandler: ended)
-        }
+        open.begin(panel, says: panel.title ?? "", picked)
     }
 
     /// Closes the first panel opened of those open as if the file `url` was picked in it, or as its
     /// Cancel does where that is nil: a UI script's answer. It gives the panel's title, nil where
     /// none is open.
     static func answer(_ url: URL?) -> String? {
-        guard !open.isEmpty else { return nil }
-        let (panel, picked) = open.removeFirst()
-        let title = panel.title ?? ""
-        panel.cancel(nil)
-        picked(url)
-        return title
+        open.answer(url)
     }
 }
 
 /// The chooser of the program a folder opens with: the platform's open panel, as Finder's Open
 /// With › Other… shows it, on the Applications folder, where only applications can be chosen, in
-/// the platform's words. It is a sheet of the key window, else a window of its own where that
-/// window has a sheet or there is none. Neither is modal to the app, so a second panel opens beside
-/// the first, and each answers its own effect. A UI script answers them in place of a person, the
-/// first opened first (`answer`).
+/// the platform's words, opened as `beginPanel` opens it. Neither is modal to the app, so a second
+/// panel opens beside the first, and each answers its own effect. A UI script answers them in place
+/// of a person, the first opened first (`answer`).
 @MainActor
 enum ProgramChooser {
-    /// The panels that are open, the first opened first, each with what it calls with the
-    /// application chosen, or nil.
-    private static var open: [(panel: NSOpenPanel, chosen: (URL?) -> Void)] = []
+    private static let open = OpenPanels()
 
     /// Opens the panel, and calls `chosen` on the main thread with the application chosen in it,
     /// or nil where it is cancelled.
@@ -372,27 +387,15 @@ enum ProgramChooser {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.application]
-        panel.directoryURL = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
-        open.append((panel, chosen))
-        let ended: (NSApplication.ModalResponse) -> Void = { response in
-            guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }
-            open.remove(at: index).chosen(response == .OK ? panel.url : nil)
-        }
-        if let window = NSApp.keyWindow, window.attachedSheet == nil, !window.isSheet {
-            panel.beginSheetModal(for: window, completionHandler: ended)
-        } else {
-            panel.begin(completionHandler: ended)
-        }
+        let applications = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
+        panel.directoryURL = applications
+        open.begin(panel, says: "", start: applications, chosen)
     }
 
     /// Closes the first panel opened of those open as if the application at `application` was
     /// chosen in it, or as its Cancel does where that is nil: a UI script's answer. False where
     /// none is open.
     static func answer(_ application: URL?) -> Bool {
-        guard !open.isEmpty else { return false }
-        let (panel, chosen) = open.removeFirst()
-        panel.cancel(nil)
-        chosen(application)
-        return true
+        open.answer(application) != nil
     }
 }

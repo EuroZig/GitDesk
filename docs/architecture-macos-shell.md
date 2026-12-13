@@ -831,7 +831,10 @@ Why: [ADR 0045](adr/index.md#0045).
   picked, or failed as `Cancelled` where the panel is cancelled; a UI script answers it as it
   answers the chooser. The file a call reads (`External.PickFile`) is picked in the platform's open panel (`FilePicker`,
   [conventions](ux/macos-conventions.md#open-panels)), of the type the core names, with its title
-  and button, and is resolved and answered as the save panel's place is. An address on the web (`web`) opens in
+  and button, and is resolved and answered as the save panel's place is. In a driven session
+  each of these panels, and that of a field's Choose…, is a sheet of the app's own where the path
+  is typed (`DrivenPanel`, [testing](architecture-testing.md#shell-a-driven-session)). An address
+  on the web (`web`) opens in
   the default browser with `NSWorkspace.open` (`Browser`); under a UI script no browser opens,
   and the script answers the addresses as opened or as refused, in the order they were asked. It
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the

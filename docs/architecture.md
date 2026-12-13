@@ -61,8 +61,9 @@ Beside these documents:
 - [src/markdown/](../src/markdown/): Markdown read into a document of blocks and styled runs, the
   machine's `Document`, from the nodes of markdownz, a package that reads it as CommonMark and
   GitHub's extensions ([ADR 0311](adr/0311-markdownz-reads-an-issues-text.md)): what the editor
-  of an issue's text knows, a table as its cells, the rest, and what the reading is not sure
-  GitHub reads so (`unsure.zig`), an opaque block of its source; and a document written back,
+  of an issue's text knows, a table as its cells, a block's inlines as runs (`runs.zig`), the
+  rest, and what the reading is not sure GitHub reads so (`unsure.zig`), an opaque block of its
+  source; and a document written back,
   each block and each table as its source where it is as read and in the editor's one spelling
   where not, the text read again to check it
   (`write.zig`); pure, and imported by the app core alone

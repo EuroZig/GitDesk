@@ -31,9 +31,8 @@ const Allocator = std.mem.Allocator;
 const types = @import("gitdesk_machine").types;
 const Block = types.Block;
 const Run = types.Run;
-const chars = @import("chars.zig");
-const inlines = @import("inlines.zig");
-const tables = @import("tables.zig");
+const read_runs = @import("runs.zig");
+const unsure = @import("unsure.zig");
 const ColumnAlign = types.ColumnAlign;
 
 fn hasText(runs: []const Run) bool {
@@ -740,8 +739,12 @@ pub fn writeInline(arena: Allocator, runs_in: []const Run, spelling: Spelling) A
     return if (same_runs) plain else spellInline(arena, runs, spelling, true);
 }
 
-fn readInline(arena: Allocator, text: []const u8, spelling: Spelling) inlines.Error![]const Run {
-    return inlines.runs(arena, if (spelling == .cell) try tables.cellInline(arena, text) else text, false);
+fn readInline(arena: Allocator, text: []const u8, spelling: Spelling) read_runs.Error![]const Run {
+    return read_runs.alone(arena, text, switch (spelling) {
+        .text => .paragraph,
+        .heading => .heading,
+        .cell => .cell,
+    });
 }
 
 fn spellInline(arena: Allocator, runs: []const Run, spelling: Spelling, alternate: bool) Allocator.Error!Inline {
@@ -811,7 +814,17 @@ fn spellInline(arena: Allocator, runs: []const Run, spelling: Spelling, alternat
         try appendRun(arena, &expected, .{ .text = trailing });
     }
     const text = try render(arena, pieces.items, spelling);
-    return .{ .text = if (spelling == .cell) try tables.escapePipes(arena, text) else text, .runs = expected.items };
+    return .{ .text = if (spelling == .cell) try escapePipes(arena, text) else text, .runs = expected.items };
+}
+
+/// A cell's text as written in a row: each pipe escaped.
+fn escapePipes(arena: Allocator, text: []const u8) Allocator.Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (text) |c| {
+        if (c == '|') try out.append(arena, '\\');
+        try out.append(arena, c);
+    }
+    return out.items;
 }
 
 /// Runs as they are written: no empty one, a NUL as U+FFFD, a line break in code as a space, no
@@ -908,19 +921,50 @@ fn isAutolink(runs: []const Run, k: usize) bool {
     buf[0] = '<';
     @memcpy(buf[1 .. run.text.len + 1], run.text);
     buf[run.text.len + 1] = '>';
-    const auto = inlines.autolinkEnd(buf[0 .. run.text.len + 2], 0) orelse return false;
+    const auto = autolinkEnd(buf[0 .. run.text.len + 2]) orelse return false;
     return auto.end == run.text.len + 2 and auto.email == email;
+}
+
+const Autolink = struct { end: usize, email: bool };
+
+/// The autolink `<scheme:…>` or `<address@host>` that starts `s`, as CommonMark reads one.
+fn autolinkEnd(s: []const u8) ?Autolink {
+    const close = std.mem.findScalar(u8, s, '>') orelse return null;
+    const inner = s[1..close];
+    const end = close + 1;
+    // A URI: a scheme of 2 to 32 characters, a colon, and no space, control or `<`.
+    var scheme: usize = 0;
+    while (scheme < inner.len and (std.ascii.isAlphanumeric(inner[scheme]) or
+        std.mem.findScalar(u8, "+.-", inner[scheme]) != null)) scheme += 1;
+    if (scheme >= 2 and scheme <= 32 and std.ascii.isAlphabetic(inner[0]) and scheme < inner.len and
+        inner[scheme] == ':')
+    {
+        for (inner) |c| if (c <= ' ' or c == '<' or c == 0x7F) return null;
+        return .{ .end = end, .email = false };
+    }
+    // An email address, as HTML's input of email checks it.
+    const at = std.mem.findScalar(u8, inner, '@') orelse return null;
+    if (at == 0) return null;
+    for (inner[0..at]) |c| {
+        if (!std.ascii.isAlphanumeric(c) and std.mem.findScalar(u8, ".!#$%&'*+/=?^_`{|}~-", c) == null) return null;
+    }
+    var labels = std.mem.splitScalar(u8, inner[at + 1 ..], '.');
+    while (labels.next()) |label| {
+        if (label.len == 0 or label.len > 63 or label[0] == '-' or label[label.len - 1] == '-') return null;
+        for (label) |c| if (!std.ascii.isAlphanumeric(c) and c != '-') return null;
+    }
+    return .{ .end = end, .email = true };
 }
 
 fn leadingSpace(text: []const u8) usize {
     var i: usize = 0;
-    while (i < text.len and chars.after(text, i) == .whitespace) i += charLength(text, i);
+    while (i < text.len and unsure.after(text, i) == .whitespace) i += charLength(text, i);
     return i;
 }
 
 fn trailingSpace(text: []const u8) usize {
     var end = text.len;
-    while (end > 0 and chars.before(text, end) == .whitespace) {
+    while (end > 0 and unsure.before(text, end) == .whitespace) {
         end -= 1;
         while (end > 0 and text[end] & 0xC0 == 0x80) end -= 1;
     }
@@ -998,14 +1042,14 @@ fn encodeAroundDelimiters(pieces: []Piece, written: []const []const u8) Allocato
     return changed;
 }
 
-fn lastClass(written: []const u8) chars.Class {
+fn lastClass(written: []const u8) unsure.Class {
     if (written.len == 0) return .whitespace;
-    return chars.before(written, written.len);
+    return unsure.before(written, written.len);
 }
 
-fn firstClass(written: []const u8) chars.Class {
+fn firstClass(written: []const u8) unsure.Class {
     if (written.len == 0) return .whitespace;
-    return chars.after(written, 0);
+    return unsure.after(written, 0);
 }
 
 const Context = struct {
@@ -1138,7 +1182,7 @@ fn isMarkup(raw: []const u8, at: usize, line_start: bool, context: Context) bool
     return switch (raw[at]) {
         '\\', '`', '*', '~', '[', ']', '<', '_' => true,
         '&' => isReference(raw[at..]),
-        '@' => inlines.emailAround(raw, at),
+        '@' => unsure.emailAround(raw, at),
         '!' => last and context.beforeLink,
         // What GitHub links as an address.
         ':' => line_start or (std.mem.startsWith(u8, raw[at + 1 ..], "//") and
@@ -1153,8 +1197,7 @@ fn isMarkup(raw: []const u8, at: usize, line_start: bool, context: Context) bool
 }
 
 fn isReference(text: []const u8) bool {
-    var buf: [4]u8 = undefined;
-    return chars.reference(text, &buf) != null;
+    return unsure.reference(text) != null;
 }
 
 fn escaped(arena: Allocator, out: *std.ArrayList(u8), c: u8) Allocator.Error!void {
@@ -1164,6 +1207,6 @@ fn escaped(arena: Allocator, out: *std.ArrayList(u8), c: u8) Allocator.Error!voi
 
 /// A character as a numeric reference.
 fn reference(arena: Allocator, out: *std.ArrayList(u8), bytes: []const u8) Allocator.Error!void {
-    const cp: u21 = if (bytes.len == 1) bytes[0] else chars.decode(bytes) orelse 0xFFFD;
+    const cp: u21 = if (bytes.len == 1) bytes[0] else unsure.decode(bytes) orelse 0xFFFD;
     try out.print(arena, "&#{d};", .{cp});
 }

@@ -38,14 +38,14 @@ const Block = types.Block;
 const Run = types.Run;
 const unsure = @import("unsure.zig");
 const writing = @import("write.zig");
+const read_runs = @import("runs.zig");
+const Error = read_runs.Error;
+const Reading = read_runs.Reading;
 
 pub const Source = writing.Source;
 
 /// A document as read, with the source of each block, by the place of the block.
 pub const Read = struct { document: Document, sources: []const Source };
-
-/// markdownz's own inlines are off: `==a==`, `:name:` and `{id}` are text, as on GitHub.
-const options: markdownz.Options = .{ .highlight_extension = false, .emoji_shortcodes = false, .heading_ids = false };
 
 /// `text` as a document, allocated in `gpa`, which `free` frees. Each block's `readFrom` is its
 /// place.
@@ -60,7 +60,7 @@ pub fn readWithSources(gpa: Allocator, text: []const u8) Allocator.Error!Read {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const nodes = try markdownz.parse(arena, text, options);
+    const nodes = try markdownz.parse(arena, text, read_runs.options);
     var flat: Flat = .{ .arena = arena, .text = text, .definitions = definesLinks(text, nodes) };
     try flat.units(try flattened(arena, nodes));
     const document = try copy(gpa, flat.blocks.items);
@@ -219,8 +219,6 @@ fn copyBlock(gpa: Allocator, block: Block) Allocator.Error!Block {
     out.runs = runs;
     return out;
 }
-
-const Error = Allocator.Error || error{Opaque};
 
 fn sourceOf(node: *const Node) Source {
     const source = markdownz.sourceOf(node);
@@ -608,7 +606,7 @@ const Flat = struct {
     fn infoSure(f: *const Flat, source: Source, fence_len: usize) error{Opaque}!void {
         const line = f.text[source.start..lineEnd(f.text, source.start)];
         const fence = std.mem.findNone(u8, line, " \t") orelse line.len;
-        try references(line[@min(fence + fence_len, line.len)..]);
+        try read_runs.references(line[@min(fence + fence_len, line.len)..]);
     }
 
     /// The runs of a paragraph's or a heading's inlines, whose block is `source`.
@@ -619,236 +617,14 @@ const Flat = struct {
         return out;
     }
 
-    /// Reads the text of a block, `source`, but for what `skips` names, for what the reading is
-    /// not sure of: NUL, an image, what may be HTML, a reference to a character not known, an
-    /// email address, a bare address markdownz didn't link, a character beside `*`, `_` or `~`
-    /// whose class is not known, a tilde or three that may strike through, brackets around an
-    /// address, and, where the text defines links, a pair of brackets.
-    fn scan(f: *const Flat, source: Source, skips: []const Skip) error{Opaque}!void {
-        const s = f.text;
-        var brackets: usize = 0;
-        var k: usize = 0;
-        var i = source.start;
-        while (i < source.end) {
-            if (k < skips.len and skips[k].start <= i) {
-                const skip = skips[k];
-                k += 1;
-                switch (skip.kind) {
-                    .address => if (brackets > 0) return error.Opaque,
-                    .destination => try references(s[skip.start..skip.end]),
-                    .other => {},
-                }
-                i = @max(i, skip.end);
-                continue;
-            }
-            const limit = if (k < skips.len) @min(skips[k].start, source.end) else source.end;
-            switch (s[i]) {
-                0 => return error.Opaque,
-                '\\' => if (i + 1 < limit and std.ascii.isPunctuation(s[i + 1])) {
-                    i += 2;
-                    continue;
-                },
-                '*', '_', '~' => {
-                    i = try delimiterRun(s, i, limit);
-                    continue;
-                },
-                '!' => if (i + 1 < s.len and s[i + 1] == '[') return error.Opaque,
-                '<' => if (i + 1 < s.len and (std.ascii.isAlphabetic(s[i + 1]) or
-                    std.mem.findScalar(u8, "/!?", s[i + 1]) != null)) return error.Opaque,
-                '&' => if (unsure.reference(s[i..limit])) |ref| {
-                    if (!ref.known) return error.Opaque;
-                    i += ref.len;
-                    continue;
-                },
-                '@' => if (unsure.emailAround(s[0..limit], i)) return error.Opaque,
-                'h', 'H', 'w', 'W', 'f', 'F' => {
-                    if (unsure.mayBeAddress(s[0..limit], i, source.start)) return error.Opaque;
-                },
-                '[' => brackets += 1,
-                ']' => if (brackets > 0) {
-                    if (f.definitions) return error.Opaque;
-                    brackets -= 1;
-                },
-                else => {},
-            }
-            i += 1;
-        }
+    /// Reads the text of a block, `source`, but for what `skips` names (`runs.zig`).
+    fn scan(f: *const Flat, source: Source, skips: []const read_runs.Skip) error{Opaque}!void {
+        return read_runs.scan(f.text, .{ .start = source.start, .end = source.end }, skips, f.definitions);
     }
 };
-
-/// A delimiter run of `*`, `_` or `~` at `i`, up to `limit`: its end, or `error.Opaque` where the
-/// class of a character beside it is not known, or where one tilde or three may open or close.
-fn delimiterRun(s: []const u8, i: usize, limit: usize) error{Opaque}!usize {
-    const c = s[i];
-    var end = i;
-    while (end < limit and s[end] == c) end += 1;
-    const before = unsure.before(s, i);
-    const after = unsure.after(s, end);
-    if (before == .unknown or after == .unknown) return error.Opaque;
-    if (c == '~' and end - i != 2) {
-        const left = after != .whitespace and
-            (after != .punctuation or before == .whitespace or before == .punctuation);
-        const right = before != .whitespace and
-            (before != .punctuation or after == .whitespace or after == .punctuation);
-        if (left or right) return error.Opaque;
-    }
-    return end;
-}
-
-/// `error.Opaque` where `text` holds a reference to a character not known, outside backslash
-/// escapes.
-fn references(text: []const u8) error{Opaque}!void {
-    var i: usize = 0;
-    while (i < text.len) : (i += 1) {
-        if (text[i] == '\\' and i + 1 < text.len and std.ascii.isPunctuation(text[i + 1])) {
-            i += 1;
-        } else if (text[i] == '&') {
-            const ref = unsure.reference(text[i..]) orelse continue;
-            if (!ref.known) return error.Opaque;
-        }
-    }
-}
-
-/// What the scan of a block's text passes over: code, an address, a link's destination, whose
-/// references it reads, and the other marks of a link and a cell's line break.
-const Skip = struct { start: usize, end: usize, kind: enum { other, address, destination } };
-
-/// The inlines of a block as runs, and what the scan of its text passes over.
-const Reading = struct {
-    arena: Allocator,
-    /// The text the sections were read from.
-    text: []const u8,
-    /// Whether the inlines are a table's cell's, where `<br>` is a line break.
-    cell: bool,
-    skips: std.ArrayList(Skip) = .empty,
-    out: std.ArrayList(Run) = .empty,
-    /// The text of the run being read.
-    pending: std.ArrayList(u8) = .empty,
-    shape: Run = .{ .text = "" },
-    /// How many bolds, italics and strikes the text is in.
-    styles: [3]usize = .{ 0, 0, 0 },
-    link: []const u8 = "",
-    in_link: bool = false,
-
-    fn runs(r: *Reading, sections: []const Section) Error![]const Run {
-        r.out = .empty;
-        r.pending = .empty;
-        try r.walk(sections);
-        if (r.pending.items.len > 0) {
-            r.shape.text = try r.pending.toOwnedSlice(r.arena);
-            try r.out.append(r.arena, r.shape);
-        }
-        return r.out.items;
-    }
-
-    fn skip(r: *Reading, start: usize, end: usize, kind: @FieldType(Skip, "kind")) Allocator.Error!void {
-        try r.skips.append(r.arena, .{ .start = start, .end = end, .kind = kind });
-    }
-
-    fn walk(r: *Reading, sections: []const Section) Error!void {
-        const sources = markdownz.sourcesOf(sections);
-        for (sections, sources) |section, source| switch (section) {
-            .default => |text| try r.piece(text, false),
-            .code => |text| {
-                try r.skip(source.start, source.end, .other);
-                try r.piece(text, true);
-            },
-            .bold => |inner| try r.styled(0, inner),
-            .italic => |inner| try r.styled(1, inner),
-            .strike_through => |inner| {
-                const written = r.text[source.start..source.end];
-                if (!std.mem.startsWith(u8, written, "~~") or std.mem.startsWith(u8, written, "~~~")) {
-                    return error.Opaque;
-                }
-                try r.styled(2, inner);
-            },
-            .soft_break => try r.piece(" ", false),
-            .hard_break => try r.piece("\n", false),
-            .html => |html| {
-                if (!r.cell or unsure.lineBreak(html) != html.len) return error.Opaque;
-                try r.skip(source.start, source.end, .other);
-                try r.piece("\n", false);
-            },
-            .link => |link| try r.linked(link.title, link.url, link.hover_text, .{
-                .start = source.start,
-                .end = source.end,
-            }),
-            .image, .underline, .highlight, .subscript, .superscript, .emoji_shortcode, .typographic => {
-                return error.Opaque;
-            },
-        };
-    }
-
-    fn styled(r: *Reading, style: usize, inner: []const Section) Error!void {
-        r.styles[style] += 1;
-        try r.walk(inner);
-        r.styles[style] -= 1;
-    }
-
-    /// A link: inline, `[a](url)`, an autolink, `<url>`, or a bare address. One with a title,
-    /// without text or to no address, by reference, within a link, and an email address written
-    /// bare or a bare address GitHub may link otherwise, is opaque.
-    fn linked(r: *Reading, title: []const Section, url: []const u8, hover: []const u8, source: Source) Error!void {
-        if (r.in_link or title.len == 0 or url.len == 0 or hover.len > 0) return error.Opaque;
-        const text = r.text;
-        const written = text[source.start..source.end];
-        switch (written[0]) {
-            '[' => {
-                if (written[written.len - 1] != ')') return error.Opaque;
-                try r.skip(source.start, source.start + 1, .other);
-            },
-            '<' => try r.skip(source.start, source.end, .address),
-            else => {
-                if (std.mem.startsWith(u8, url, "mailto:")) return error.Opaque;
-                if (unsure.bareEnd(text, source.start) != source.end) return error.Opaque;
-                // A `www.` address links to `http://` before it.
-                const scheme = if (std.mem.startsWith(u8, written, "www.")) "http://" else "";
-                if (url.len != scheme.len + written.len or !std.mem.startsWith(u8, url, scheme) or
-                    !std.mem.endsWith(u8, url, written)) return error.Opaque;
-                try r.skip(source.start, source.end, .address);
-            },
-        }
-        r.in_link = true;
-        r.link = url;
-        try r.walk(title);
-        r.in_link = false;
-        r.link = "";
-        if (written[0] != '[') return;
-        // The destination, from the `]` after the link's text.
-        const titles = markdownz.sourcesOf(title);
-        const destination = titles[titles.len - 1].end;
-        if (r.cell and std.mem.startsWith(u8, text[destination..source.end], "](") and
-            unsure.lineBreak(text[destination + 2 .. source.end]) != null) return error.Opaque;
-        try r.skip(destination, source.end, .destination);
-    }
-
-    fn piece(r: *Reading, text: []const u8, code: bool) Allocator.Error!void {
-        if (text.len == 0) return;
-        const next: Run = .{
-            .text = "",
-            .bold = r.styles[0] > 0,
-            .italic = r.styles[1] > 0,
-            .strike = r.styles[2] > 0,
-            .code = code,
-            .link = r.link,
-        };
-        if (r.pending.items.len > 0 and !sameStyle(r.shape, next)) {
-            r.shape.text = try r.pending.toOwnedSlice(r.arena);
-            try r.out.append(r.arena, r.shape);
-        }
-        r.shape = next;
-        try r.pending.appendSlice(r.arena, text);
-    }
-};
-
-fn sameStyle(a: Run, b: Run) bool {
-    return a.bold == b.bold and a.italic == b.italic and a.strike == b.strike and a.code == b.code and
-        std.mem.eql(u8, a.link, b.link);
-}
 
 test {
     _ = @import("read_test.zig");
     _ = @import("write_test.zig");
     _ = @import("unsure.zig");
-    _ = @import("tables.zig");
 }

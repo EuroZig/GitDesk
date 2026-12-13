@@ -311,6 +311,15 @@ pub fn cloneName(source: []const u8) ?[]const u8 {
 /// What the source of a clone says where it names no folder the clone could make.
 pub const names_no_folder = "Names no folder to clone into";
 
+/// The folder a clone makes, as the clone dialog's fields `values` hold them: the name its source
+/// gives it, in the Local Path, read from the person's home `home` where it is written from `~`.
+/// Null while either field holds nothing, and where the source names no folder.
+pub fn cloneFolder(a: Allocator, home: ?[]const u8, values: t.CloneFields) ?[]const u8 {
+    if (trimmed(values.path).len == 0) return null;
+    const name = cloneName(values.source orelse return null) orelse return null;
+    return inFolder(a, home, values.path, name);
+}
+
 /// What the field of the allowed signers says under it, in the settings and the repository
 /// settings: GitDesk writes none of the file's lines (docs/decisions.md).
 pub const allowed_signers_hint = "Lists the SSH keys git checks a signature with, a line per signer. " ++
@@ -1478,6 +1487,21 @@ test "a clone needs its source and its folder, each saying so, before the folder
     // folder the person picked, or the one above it.
     const above = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = "https://example.com/..", .path = "/r" });
     try std.testing.expectEqualStrings(names_no_folder, above.errors.source.?);
+}
+
+test "the folder a clone makes is its source's name in the Local Path, and none while a field is empty" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const source = "https://example.com/ada/engine.git";
+    try std.testing.expectEqualStrings("/r/engine", cloneFolder(a, null, .{ .source = source, .path = "/r/" }).?);
+    try std.testing.expectEqualStrings("/engine", cloneFolder(a, null, .{ .source = source, .path = "/" }).?);
+    const home = cloneFolder(a, "/Users/ada", .{ .source = source, .path = " ~/code " }).?;
+    try std.testing.expectEqualStrings("/Users/ada/code/engine", home);
+    try std.testing.expectEqual(null, cloneFolder(a, null, .{ .source = source, .path = " " }));
+    try std.testing.expectEqual(null, cloneFolder(a, null, .{ .source = "", .path = "/r" }));
+    try std.testing.expectEqual(null, cloneFolder(a, null, .{ .source = null, .path = "/r" }));
+    try std.testing.expectEqual(null, cloneFolder(a, null, .{ .source = "https://example.com/..", .path = "/r" }));
 }
 
 test "a clone's folder is named as GitHub Desktop's sanitizeCloneName names it" {

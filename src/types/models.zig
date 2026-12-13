@@ -1425,6 +1425,10 @@ pub const FormDialogModel = struct {
     /// The branches its field `branch` offers to pick from, where the form has one: those of
     /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
     branches: ?[]const []const u8 = null,
+    /// Of the clone dialog, the line under its Local Path that names the folder the clone makes,
+    /// from the URL and the Local Path as typed: "Clones into /Users/ada/Documents/GitDesk/engine".
+    /// Null while either field holds nothing or the URL names no folder, and for another dialog.
+    clonesInto: ?[]const u8 = null,
     /// Where the form has the name and the email of a repository's own config, whether they and
     /// the fields of its signing can be edited: false while git's global config is picked, whose
     /// values they show read-only. Null for a dialog without them

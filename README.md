@@ -331,6 +331,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the dialog that creates one names holds a repository GitDesk has in its list, it offers Open
   Repository, which opens it as Add opens a repository GitDesk knows; for such a path, the
   dialog that adds one titles its button Open Repository.
+  The clone dialog names under its Local Path the folder the clone makes, from the URL and the
+  path as they are typed ([decisions](docs/decisions.md)).
   The commit or the worktree a menu was opened on is in the params of the menu and of what it opens, which
   act on it whatever opened since
   ([ADR 0166](docs/adr/index.md#0166)),

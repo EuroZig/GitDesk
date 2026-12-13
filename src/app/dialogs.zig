@@ -374,6 +374,13 @@ pub fn formDialog(
             const known = forms.addsKnown(app.shared.home.get(), app.repositoryList(), values.path);
             return .{ .title = title, .primary = if (known) M.texts.open_repository else primary };
         },
+        // The folder the clone makes, named under the Local Path as the fields change.
+        .CloneRepositoryDialog => {
+            const values = app.forms.get(.CloneRepositoryDialog) orelse t.CloneFields.initial;
+            const folder = forms.cloneFolder(a, app.shared.home.get(), values) orelse
+                return .{ .title = title, .primary = primary };
+            return .{ .title = title, .primary = primary, .clonesInto = texts.clonesInto(a, folder) };
+        },
         // git checks a branch out in one worktree at a time.
         .AddWorktreeDialog => free: {
             var free: std.ArrayList([]const u8) = .empty;

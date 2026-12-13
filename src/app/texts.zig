@@ -137,6 +137,7 @@ pub const connects_with_agent = form_dialogs.connects_with_agent;
 pub const connects_with_files = form_dialogs.connects_with_files;
 pub const connects_with_none = form_dialogs.connects_with_none;
 pub const underHome = form_dialogs.underHome;
+pub const clonesInto = form_dialogs.clonesInto;
 pub const edit_alias = form_dialogs.edit_alias;
 pub const save_alias = form_dialogs.save_alias;
 pub const mergeInto = form_dialogs.mergeInto;

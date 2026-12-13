@@ -623,6 +623,32 @@ test "a clone, a new repository and a new worktree go in the default folder of t
     }
 }
 
+test "the clone dialog names the folder the clone makes under its Local Path, as the fields change" {
+    const j = try atHome();
+    defer j.destroy();
+    j.send(.@"repository.clone.open", {});
+    // No URL yet: no folder is named.
+    try expectEqual(null, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto);
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/meadow-photos.git" } });
+    const named = "Clones into /Users/ada/Documents/GitDesk/meadow-photos";
+    try expectEqualStrings(named, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto.?);
+    // A Local Path typed from ~ is read from the person's home.
+    j.edit(.{ .CloneRepositoryDialog = .{ .path = "~/code/" } });
+    const moved = "Clones into /Users/ada/code/meadow-photos";
+    try expectEqualStrings(moved, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto.?);
+    // A URL that names no folder, and an empty Local Path, name none.
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/.." } });
+    try expectEqual(null, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto);
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "git@example.com:ada/engine.git", .path = "" } });
+    try expectEqual(null, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto);
+    j.edit(.{ .CloneRepositoryDialog = .{ .path = "/r" } });
+    const engine = (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto.?;
+    try expectEqualStrings("Clones into /r/engine", engine);
+    j.send(.@"dialog.submit", {});
+    const clone = (try j.request(.@"Op.CloneRepository")).request.@"Op.CloneRepository";
+    try expectEqualStrings("/r/engine", clone.path);
+}
+
 /// The year the dialog that creates a repository opens with, in `j`.
 fn yearOpened(j: *Journey) ![]const u8 {
     j.send(.@"repository.create.open", {});

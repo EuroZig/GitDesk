@@ -201,6 +201,11 @@ test underHome {
     try std.testing.expectEqualStrings("/keys/id", underHome(a, null, "/keys/id"));
 }
 
+/// What the clone dialog says under its Local Path: the folder the clone makes, `folder`.
+pub fn clonesInto(a: Allocator, folder: []const u8) []const u8 {
+    return must(a.print("Clones into {s}", .{folder}));
+}
+
 /// The title and the primary button of the alias dialog, for a repository that has an alias
 /// (docs/adr/index.md#0172).
 pub const edit_alias = "Edit Alias";

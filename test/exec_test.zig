@@ -5675,6 +5675,78 @@ test "git connects over SSH with the command, the program and the variant of ssh
     try expectEqualStrings(both, try s.read("ssh.log"));
 }
 
+test "the key picked in the repository settings connects over the settings' GIT_SSH_COMMAND" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{});
+    // The ssh of the search path, which the repository's own command runs, and the one of the
+    // settings' command: each notes which it is and what it was started with, and runs the command
+    // for the remote here, as the host would; neither resolves anything with `-G`.
+    const log = try s.path("ssh.log");
+    const script =
+        \\[ "$1" = -G ] && exit 1
+        \\echo "{s} $*" >> '{s}'
+        \\eval "command=\${{$#}}"
+        \\exec sh -c "$command"
+    ;
+    try s.writeScript("bin/ssh", try s.arena().print(script, .{ "own", log }));
+    try s.writeScript("bin/profile-ssh", try s.arena().print(script, .{ "profile", log }));
+    const far = try s.arena().print("far:{s}", .{try s.path("origin.git")});
+    _ = try s.git("work", &.{ "remote", "set-url", "origin", far });
+    const upload = try s.arena().print("git-upload-pack '{s}'", .{try s.path("origin.git")});
+    const search = s.git_environment.searchPath.?;
+    s.git_environment.searchPath = try s.arena().print("{s}:{s}", .{ try s.path("bin"), search });
+    const profile = try s.arena().print("'{s}'", .{try s.path("bin/profile-ssh")});
+    s.git_environment.sshCommand = profile;
+    s.git_environment.sshVariant = "simple";
+    try s.restart();
+    var expected: std.ArrayList(u8) = .empty;
+    const fetched = struct {
+        /// A commit pushed to origin is fetched, and the ssh named connected for it.
+        fn check(sb: *Sandbox, at: []const u8, seen: *std.ArrayList(u8), line: []const u8, name: []const u8) !void {
+            try sb.commitFile("seed", name, "x\n", "Add a file");
+            _ = try sb.git("seed", &.{ "push", "--quiet", try sb.path("origin.git"), "main" });
+            try sb.call(.@"Git.Fetch", at, .{ .branch = "main" });
+            const pushed = try sb.git("seed", &.{ "rev-parse", "main" });
+            try expectEqualStrings(pushed, try sb.git("work", &.{ "rev-parse", "refs/remotes/origin/main" }));
+            try seen.appendSlice(sb.arena(), line);
+            try expectEqualStrings(seen.items, try sb.read("ssh.log"));
+        }
+    }.check;
+
+    // No key picked: the settings' command connects, and the repository settings show it.
+    const by_profile = try s.arena().print("profile far {s}\n", .{upload});
+    try fetched(s, repo, &expected, by_profile, "a.txt");
+    var read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings(profile, read.sshCommand.?.command);
+    try expect(!read.sshCommand.?.local);
+    try expectEqual(null, read.sshKey);
+
+    // A key picked: the repository's own command connects, as the nearer setting.
+    const key = try s.path("home/.ssh/work");
+    try s.call(.@"Git.SetSshKey", repo, .{ .key = key });
+    const by_key = try s.arena().print("own -i {s} -o IdentitiesOnly=yes far {s}\n", .{ key, upload });
+    try fetched(s, repo, &expected, by_key, "b.txt");
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings(key, read.sshKey.?);
+    try expectEqual(null, read.sshCommand);
+    // Read as the repository's environment is built, in the next run of the app too.
+    try s.restart();
+    try fetched(s, repo, &expected, by_key, "c.txt");
+
+    // Unset outside GitDesk, it is taken once the repository settings read it.
+    _ = try s.git("work", &.{ "config", "--local", "--unset", "core.sshCommand" });
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings(profile, read.sshCommand.?.command);
+    try fetched(s, repo, &expected, by_profile, "d.txt");
+
+    // ssh's own way picked again: the settings' command connects.
+    try s.call(.@"Git.SetSshKey", repo, .{ .key = key });
+    try s.call(.@"Git.SetSshKey", repo, .{});
+    try fetched(s, repo, &expected, by_profile, "e.txt");
+}
+
 test "git reads no system config with the settings of the sandbox, only the config in its folder" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();

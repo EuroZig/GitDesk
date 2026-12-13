@@ -848,13 +848,14 @@ pub const RepositorySettings = struct {
     sshKeys: []const SshKey = &.{},
 };
 
-/// A `core.sshCommand` of git's config that GitDesk didn't write, which it shows as it is and
+/// A `core.sshCommand` of git's config that GitDesk didn't write, or the settings'
+/// `GIT_SSH_COMMAND` where the repository has none of its own, which it shows as it is and
 /// changes only where the person picks another way to connect.
 pub const SshCommand = struct {
-    /// The command, as git's config has it.
+    /// The command, as git's config or the settings have it.
     command: []const u8,
     /// It is the repository's own: picking another unsets or replaces it. Where it is of git's
-    /// global or system config, the repository's own config would only hide it.
+    /// global or system config, or of the settings, the repository's own config would only hide it.
     local: bool,
 };
 

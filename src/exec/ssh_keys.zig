@@ -26,12 +26,17 @@ pub const Read = struct {
     keys: []const t.SshKey = &.{},
 };
 
-/// What `core.sshCommand` of the repository and of git's config says, the keys of `~/.ssh` that
-/// can connect, and, where origin at `url` is reached over SSH, what ssh resolves for its host.
+/// The command git runs ssh with for the repository: its own `core.sshCommand`, else the
+/// settings' `GIT_SSH_COMMAND`, else `core.sshCommand` of git's config; the keys of `~/.ssh` that
+/// can connect; and, where origin at `url` is reached over SSH, what ssh resolves for its host.
+/// The repository's own command wins over the settings' (`git.Environments`), which is told what
+/// is read of it.
 pub fn read(work: *Work, url: ?[]const u8) !Read {
     const r = &work.run;
     const local = nonEmpty(try r.configLine(&.{ "config", "--local", "--get", "core.sshCommand" }));
-    const in_force = nonEmpty(try r.configLine(&.{ "config", "--get", "core.sshCommand" }));
+    try work.x.environments.ownsSshCommand(work.io, work.repository.?, local != null);
+    const in_force = nonEmpty(work.run.git.env.get("GIT_SSH_COMMAND")) orelse
+        nonEmpty(try r.configLine(&.{ "config", "--get", "core.sshCommand" }));
     var out: Read = .{ .keys = try keyFiles(work) };
     if (local) |command| {
         if (try keyOf(work.arena, command)) |file| {
@@ -55,12 +60,13 @@ pub fn set(work: *Work, request: t.SshKeyRequest) !void {
     const r = &work.run;
     if (request.key) |file| {
         _ = try r.out(&.{ "config", "--local", "core.sshCommand", try commandOf(work.arena, file) });
-        return;
+    } else {
+        // git says a key that is not set with exit code 5.
+        const args = [_][]const u8{ "config", "--local", "--unset-all", "core.sshCommand" };
+        const output = try r.exec(&args);
+        if (output.code != 0 and output.code != 5) return r.failed(&args, output);
     }
-    // git says a key that is not set with exit code 5.
-    const args = [_][]const u8{ "config", "--local", "--unset-all", "core.sshCommand" };
-    const output = try r.exec(&args);
-    if (output.code != 0 and output.code != 5) return r.failed(&args, output);
+    try work.x.environments.ownsSshCommand(work.io, work.repository.?, request.key != null);
 }
 
 /// The `core.sshCommand` GitDesk writes to connect with the key of the file `file` alone.

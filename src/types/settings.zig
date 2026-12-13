@@ -76,7 +76,8 @@ pub const GitEnvironment = struct {
     /// `SSH_AUTH_SOCK`, on every platform: the socket of the SSH agent.
     sshAgentSocket: ?[]const u8 = null,
     /// `GIT_SSH_COMMAND`, on every platform: the command git runs ssh with, through the shell.
-    /// Set, it is taken over `core.sshCommand` and `ssh` (ADR 0310).
+    /// Set, it is taken over `ssh` and git's global `core.sshCommand` (ADR 0310), and not over
+    /// a repository's own `core.sshCommand`, the key picked in its settings (docs/decisions.md).
     sshCommand: ?[]const u8 = null,
     /// `GIT_SSH`, on every platform: the program git runs as ssh, where neither
     /// `GIT_SSH_COMMAND` nor `core.sshCommand` names a command.

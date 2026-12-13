@@ -942,7 +942,9 @@ Why: [ADR 0042](adr/index.md#0042).
   or ssh's own files, the first the server takes ([decisions](decisions.md)); git runs ssh by
   the settings' `sshCommand`, `ssh` and `sshVariant` where they are set, as `GIT_SSH_COMMAND`,
   `GIT_SSH` and `GIT_SSH_VARIANT`
-  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md)). Without a helper
+  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md)), but for a repository
+  with a `core.sshCommand` of its own, which runs without `GIT_SSH_COMMAND` so that the key picked
+  in its settings connects (`git.Environments`, [decisions](decisions.md)). Without a helper
   in the settings, or for a request without `mayAsk`, such as one of a task's call, git asks
   nothing, and a command that needs an answer fails with git's "terminal prompts disabled", or
   ssh's "Permission denied" and "Host key verification failed": every command runs with
@@ -1088,8 +1090,9 @@ Why: [ADR 0042](adr/index.md#0042).
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
   author ([ADR 0121](adr/index.md#0121)).
 - **The key a repository connects over SSH with** (`ssh_keys.zig`, [decisions](decisions.md)) is
-  read with the rest of the repository settings: the repository's own `core.sshCommand` and the
-  one in force (`git config --local --get`, `git config --get`), the private keys of `~/.ssh`
+  read with the rest of the repository settings: the repository's own `core.sshCommand`
+  (`git config --local --get`) and the command git runs where it has none, the settings'
+  `GIT_SSH_COMMAND` or the one of git's config (`git config --get`), the private keys of `~/.ssh`
   beside a `.pub` of the same name, and, where origin's URL is of ssh (`ssh://`, `git+ssh://`,
   `ssh+git://`, scp's `[user@]host:path`), what ssh resolves for its host: `ssh -G` with the
   user and the port of the URL, and the key of GitDesk's command, run with git's environment.

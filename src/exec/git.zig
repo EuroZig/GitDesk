@@ -265,13 +265,24 @@ test "the ceiling of a working tree is the folder around it, or the nearest abov
 
 /// The environment of git in each repository (`Git.confinedTo`), built once
 /// when a command first runs there and kept as long as the executors.
+///
+/// git takes `GIT_SSH_COMMAND` over `core.sshCommand`. Where the settings carry one, a repository
+/// with a `core.sshCommand` of its own, the key picked in its settings (`ssh_keys.zig`), runs git
+/// without it, so that the nearer setting wins, as everywhere else in git's config
+/// (docs/decisions.md). Whether it has one is read once, as its environment is built, and told
+/// again where the repository settings read or write it (`ownsSshCommand`).
 pub const Environments = struct {
     gpa: Allocator,
     git: *const Git,
-    /// Guards `maps`.
+    /// Guards `maps` and `replaced`.
     mutex: Io.Mutex = .init,
-    /// By the path of the working tree. A map never changes once it is here.
+    /// By the path of the working tree. A map never changes once it is here: `ownsSshCommand`
+    /// replaces it with another.
     maps: std.StringArrayHashMapUnmanaged(*Environ.Map) = .empty,
+    /// The maps a repository's own `core.sshCommand` replaced: a command may still run with one.
+    replaced: std.ArrayList(*Environ.Map) = .empty,
+
+    const ssh_command = "GIT_SSH_COMMAND";
 
     /// `git` must outlive them.
     pub fn init(gpa: Allocator, git: *const Git) Environments {
@@ -281,26 +292,93 @@ pub const Environments = struct {
     pub fn deinit(e: *Environments) void {
         for (e.maps.keys(), e.maps.values()) |path, map| {
             e.gpa.free(path);
-            map.deinit();
-            e.gpa.destroy(map);
+            e.destroy(map);
         }
         e.maps.deinit(e.gpa);
+        for (e.replaced.items) |map| e.destroy(map);
+        e.replaced.deinit(e.gpa);
         e.* = undefined;
+    }
+
+    fn destroy(e: *Environments, map: *Environ.Map) void {
+        map.deinit();
+        e.gpa.destroy(map);
     }
 
     /// The environment of git in the repository whose working tree is `path`.
     pub fn of(e: *Environments, io: Io, path: []const u8) (Allocator.Error || Io.Cancelable)!*const Environ.Map {
+        {
+            try e.mutex.lock(io);
+            defer e.mutex.unlock(io);
+            if (e.maps.get(path)) |known| return known;
+        }
+        // git is asked outside the lock, so that no other repository waits for it.
+        const map = try e.build(path, false);
+        errdefer e.destroy(map);
+        if (map.get(ssh_command) != null and e.readsOwnSshCommand(io, path, map)) _ = map.swapRemove(ssh_command);
         try e.mutex.lock(io);
         defer e.mutex.unlock(io);
-        if (e.maps.get(path)) |known| return known;
-        const key = try e.gpa.dupe(u8, path);
-        errdefer e.gpa.free(key);
+        // Another command built it meanwhile: the first one stays.
+        if (e.maps.get(path)) |known| {
+            e.destroy(map);
+            return known;
+        }
+        try e.put(path, map);
+        return map;
+    }
+
+    /// The repository whose working tree is `path` has a `core.sshCommand` of its own, as `own`
+    /// says: its commands from now on run without the settings' `GIT_SSH_COMMAND` where it has.
+    pub fn ownsSshCommand(
+        e: *Environments,
+        io: Io,
+        path: []const u8,
+        own: bool,
+    ) (Allocator.Error || Io.Cancelable)!void {
+        if (e.git.env.get(ssh_command) == null) return;
+        try e.mutex.lock(io);
+        defer e.mutex.unlock(io);
+        const known = e.maps.get(path);
+        if (known) |map| if ((map.get(ssh_command) == null) == own) return;
+        const map = try e.build(path, own);
+        errdefer e.destroy(map);
+        if (known) |old| {
+            try e.replaced.append(e.gpa, old);
+            e.maps.getPtr(path).?.* = map;
+        } else try e.put(path, map);
+    }
+
+    /// A new map of the environment of the repository at `path`, without the settings'
+    /// `GIT_SSH_COMMAND` where `own` says it has a `core.sshCommand` of its own.
+    fn build(e: *Environments, path: []const u8, own: bool) Allocator.Error!*Environ.Map {
         const map = try e.gpa.create(Environ.Map);
         errdefer e.gpa.destroy(map);
         map.* = try e.git.confinedTo(e.gpa, path);
-        errdefer map.deinit();
-        try e.maps.put(e.gpa, key, map);
+        if (own) _ = map.swapRemove(ssh_command);
         return map;
+    }
+
+    fn put(e: *Environments, path: []const u8, map: *Environ.Map) Allocator.Error!void {
+        const key = try e.gpa.dupe(u8, path);
+        errdefer e.gpa.free(key);
+        try e.maps.put(e.gpa, key, map);
+    }
+
+    /// Whether the repository at `path` has a `core.sshCommand` of its own, as git, run with
+    /// `env`, reads it; not where git can't be run, or `path` is no repository yet.
+    fn readsOwnSshCommand(e: *Environments, io: Io, path: []const u8, env: *const Environ.Map) bool {
+        var arena: std.heap.ArenaAllocator = .init(e.gpa);
+        defer arena.deinit();
+        const ran = std.process.run(arena.allocator(), io, .{
+            // `argv[0]` is the file to start, and no path is searched.
+            .exe = .{ .path = Io.Dir.cwd() },
+            .argv = &.{ e.git.program, "config", "--local", "--get", "core.sshCommand" },
+            .cwd = .{ .path = path },
+            .environ_map = env,
+            .stdout_limit = .limited(64 * 1024),
+            .stderr_limit = .limited(64 * 1024),
+        }) catch return false;
+        return ran.term == .exited and ran.term.exited == 0 and std.mem.trim(u8, ran.stdout, "\r\n").len != 0;
     }
 };
 

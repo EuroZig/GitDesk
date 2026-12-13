@@ -1041,7 +1041,8 @@ Repository › Open With…. It names the folder `GITDESK_STATE_DIR` names, if i
 `/usr/bin/git`. Started from the Finder or the Dock, without a terminal, it takes git's `PATH`,
 `SSH_AUTH_SOCK`, `GIT_SSH_COMMAND` and the others from the person's login shell, which it asks
 once at its start, as a terminal has them
-([ADR 0310](docs/adr/0310-git-runs-with-the-environment-a-terminal-has.md)). Where `gd_create`
+([ADR 0310](docs/adr/0310-git-runs-with-the-environment-a-terminal-has.md)); a key picked in a
+repository's settings is taken over that `GIT_SSH_COMMAND` ([decisions](docs/decisions.md)). Where `gd_create`
 makes no core it returns `NULL` and says why in the `gd_create_failure` a shell passes: a kind,
 which the shell words for a person, and a sentence for its log
 ([ADR 0275](docs/adr/0275-the-librarys-create-says-why-it-made-no-core.md)). The callbacks come

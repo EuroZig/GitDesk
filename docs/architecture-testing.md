@@ -245,7 +245,8 @@ The levels are the library's. GitDesk's tests at each level:
     more than one shade in its frame, where AppKit holds a title it doesn't draw. A part finds a
     row by its name and not by its place or a count:
     `reveal <id>` scrolls the row of a table or an outline that holds the view into view, made
-    first where it lies under the list's edge, and `menubarlist shortcuts.list` holds the list of
+    first where it lies under the list's edge, `rowtext <table> <text>` scrolls to the row that
+    shows a text, as an entry of the log, which has no name, and `menubarlist shortcuts.list` holds the list of
     keyboard shortcuts to the items of GitDesk's actions in the menu bar that have a key, so a row added to the sidebar
     or an item added to a menu moves no part. Each copy onto the clipboard a
     part checks is made onto a clipboard the script set to `nothing` first, so the check can't pass

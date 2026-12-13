@@ -17,6 +17,7 @@ enum Dialogs {
         case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
         case GD_VIEW_AboutDialog: return AboutPanel(core: core)
         case GD_VIEW_KeyboardShortcutsDialog: return KeyboardShortcutsPanel(core: core)
+        case GD_VIEW_LogDialog: return LogPanel(core: core)
         case GD_VIEW_AppSettingsDialog: return SettingsPanel(core: core)
         case GD_VIEW_CustomToolsDialog: return CustomToolsSheet(core: core)
         case GD_VIEW_ReleaseNotesDialog, GD_VIEW_ThirdPartyNoticesDialog: return ShippedTextSheet(core: core)

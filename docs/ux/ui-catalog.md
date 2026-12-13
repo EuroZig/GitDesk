@@ -1789,6 +1789,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Window: Standard macOS items
 - Help: GitDesk Help (topic `userGuides`), then after a separator Show Keyboard Shortcuts
   (`app.keyboardShortcuts.open`, an action of the app that opens the window Keyboard Shortcuts,
+  or brings it to the front), Show Log (`app.log.open`, which opens the window Log, `LogDialog`,
   or brings it to the front) and Report Issue… (`reportIssue`); GitDesk Help and Report Issue…
   → `help.open` (with a `topic`), an action of the app, offered whatever window is in front and
   with none, whose request is the page of the web the core names: the repository,

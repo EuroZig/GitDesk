@@ -1623,6 +1623,30 @@ final class UIScript {
             table.scrollRowToVisible(row < 0 ? table.numberOfRows - 1 : row)
         case "reveal":
             if revealed(argument) == nil { return retry("no view \(argument) is shown") }
+        case "rowtext":
+            // A row of the table that shows the text, made where it lies under the list's edge, and
+            // scrolled into view.
+            guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
+            func shows(_ view: NSView) -> Bool {
+                (view as? NSTextField)?.stringValue.contains(rest) == true || view.subviews.contains(where: shows)
+            }
+            let row = (0 ..< table.numberOfRows).first { row in
+                (0 ..< table.numberOfColumns).contains { column in
+                    table.view(atColumn: column, row: row, makeIfNecessary: true).map(shows) == true
+                }
+            }
+            guard let row else { return retry("no row of \(argument) shows \"\(rest)\"") }
+            table.scrollRowToVisible(row)
+        case "lastshown", "lastunshown":
+            // Whether the last row of the table is in view, as a list that follows its newest row
+            // shows it.
+            guard let table = find(argument) as? NSTableView, table.numberOfRows > 0 else {
+                return retry("no table \(argument) with rows")
+            }
+            let shown = table.visibleRect.intersects(table.rect(ofRow: table.numberOfRows - 1))
+            if shown != (command[0] == "lastshown") {
+                return retry("the last row of \(argument) is\(shown ? "" : " not") in view")
+            }
         case "wheel":
             // A scroll of a wheel or a trackpad over the view, in points sideways and down.
             let deltas = rest.split(separator: " ").compactMap { Int32($0) }

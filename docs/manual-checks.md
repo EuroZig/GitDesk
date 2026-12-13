@@ -114,6 +114,9 @@ in dark mode. What was done once says so.
 - [ ] Help › Show Keyboard Shortcuts against the menus opened by a real click: each key the
   window lists is the one its menu item shows, the list scrolled to its end, and read by
   VoiceOver, each item's title with its key
+- [ ] Help › Show Log left open while a fetch or a commit runs in a repository's window: each new
+  entry scrolls into view while the table shows its last row, and none moves it once it was
+  scrolled up; a long text wraps and its row grows as the window is narrowed
 - [ ] VoiceOver on the dialogs of git's questions: the secure fields read as secure, with no
   character spoken, and their labels and the explanation read
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))

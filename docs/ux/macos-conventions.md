@@ -2787,3 +2787,39 @@ says what the menus do: "Check Out" and "Update from Default Branch", which the 
 branch, and "Hide Toolbar" and "Hide Sidebar" for the items that say which they do now. The items
 AppKit adds to the menus, such as Enter Full Screen, are the system's, and not listed. Nothing in
 it is selected, and the close button, ⌘W and Escape close it.
+
+## The log
+
+[Windows](https://developer.apple.com/design/human-interface-guidelines/windows),
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)
+
+- **An auxiliary window is for one task or area,** leads nowhere else, and usually has a button
+  that closes it; it can be resized where what it shows is larger than any size it opens at.
+- **Data that has no hierarchy is a table,** and **alternating row colors are for tables of
+  several columns,** wide ones above all; text that doesn't fit can be cut rather than clipped.
+- **Column headings are nouns in title case without punctuation.**
+- **A push button that opens another window or panel ends with an ellipsis,** is titled by a
+  verb in title case, and a view has one or two in the prominent style at most.
+- **Help has few items:** the app's help first, then, after a separator, a few others.
+- **Nothing critical goes in a bottom bar,** since a window is often moved with its bottom off
+  the screen.
+- The pages say nothing of a window that lists what an app did, of a table that follows its
+  newest row, nor of where a button of a window that is no dialog goes.
+
+GitDesk: Help › Show Log, after Show Keyboard Shortcuts and before Report Issue…, as GitHub
+Desktop puts Show Logs in Finder after its keyboard shortcuts, opens the log in a window of its
+own, titled "Log" by the core, which comes forward where it is open; the item acts whatever window
+is in front and with none, and has no key. The window has its close button and can be resized
+and zoomed, as the log is longer and wider than any size it opens at, 760 by 440 points, and
+narrowed to 480 by 240 at least; it is not minimized. It
+is a table of three columns in the full-width style, its rows in alternating colors: the time as
+the core words it, the kind in secondary text, and the text, which wraps within its column, so a
+row is as tall as its text. The columns have no headings, as the core words none and the time
+and kind read for themselves. The oldest entry is first, as the core lists them, and the newest
+last: while the table shows its last row, a new entry scrolls it into view, and once the person
+scrolled up from it, the table stays where they left it. Nothing in it is selected. Under the
+table, at the window's trailing edge, stands the push button Export Log…, as a dialog's buttons
+stand, in the regular style, enabled while the core offers the export. The close button, ⌘W and
+Escape close the window.

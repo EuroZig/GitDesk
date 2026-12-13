@@ -1548,7 +1548,8 @@ enum MainMenu {
         window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)),
                        keyEquivalent: "")
         // Help: GitDesk Help first, to which AppKit adds the search of the menus, then after a
-        // separator the keyboard shortcuts, a window of the app, and the issues. GitDesk Help and
+        // separator the keyboard shortcuts and the log, windows of the app, and the issues, as GitHub
+        // Desktop puts its logs after its keyboard shortcuts. GitDesk Help and
         // Report Issue… open the page of the web the core names for their topic. None has a key:
         // ⇧⌘/ is the system's, which opens the search of the Help menu.
         let help = NSMenu(title: "Help")
@@ -1562,6 +1563,7 @@ enum MainMenu {
         help.addItem(.separator())
         help.addItem(item(GD_TEXT_show_keyboard_shortcuts, GD_ACTION_app_keyboardShortcuts_open,
                           gd_send_app_keyboardShortcuts_open))
+        help.addItem(item(GD_TEXT_show_log, GD_ACTION_app_log_open, gd_send_app_log_open))
         help.addItem(helpItem(GD_TEXT_report_issue_ellipsis, GD_HelpTopic_reportIssue, name: "reportIssue"))
 
         let menus = [app, file, edit, format, view, repository, branch, commit, issue, window, help]

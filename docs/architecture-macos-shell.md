@@ -61,8 +61,8 @@ Why: [ADR 0045](adr/index.md#0045).
     repository, its sheets and menus), `Window.swift` (its sidebar, list and detail),
     `Toolbar.swift` (whose items of the center, each in a glass of its own, are put in the toolbar
     and taken out of it, not hidden: AppKit shows a hidden one again as its glass without its
-    control), `Settings.swift` (the settings' window) and `Shortcuts.swift` (the window
-    Keyboard Shortcuts)
+    control), `Settings.swift` (the settings' window), `Shortcuts.swift` (the window
+    Keyboard Shortcuts) and `LogPanel.swift` (the window Log)
   - the sidebar: `Sidebar.swift` and `SidebarCells.swift`
   - the main views: `Screens.swift` (the onboarding, the blank slate, a start that failed, a
     repository that can't be found), `ChangesScreen.swift`, `HistoryScreen.swift` with

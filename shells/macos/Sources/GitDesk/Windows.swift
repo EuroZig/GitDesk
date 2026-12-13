@@ -205,10 +205,11 @@ final class Windows: NSObject, NSMenuItemValidation {
     }
 }
 
-/// A window of the settings, of About or of the keyboard shortcuts: the view of the window drawn as
-/// the dialog it is, in a window of its own, which takes the size of what it shows and is neither
-/// minimized nor zoomed; a dialog over it is a sheet. The settings draw their toolbar of panes and
-/// title the window by the pane shown (`SettingsPanel`); About and the keyboard shortcuts have no
+/// A window of the settings, of About, of the keyboard shortcuts or of the log: the view of the
+/// window drawn as the dialog it is, in a window of its own, which takes the size of what it shows
+/// and is not minimized; a dialog over it is a sheet. The log's window can be resized and zoomed,
+/// as the log is larger than any size it opens at; the others are not. The settings draw their
+/// toolbar of panes and title the window by the pane shown (`SettingsPanel`); the others have no
 /// toolbar. Its close button, ⌘W and Escape ask the
 /// core to close it, once a field being edited ended its editing, which applies a field of the
 /// settings.
@@ -224,14 +225,18 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     init(core: Core, kind: gd_window_kind_id) {
         self.core = core
         busy = BusyView(core: core)
+        let resized = kind == GD_WINDOW_Log
         window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: DialogFrame.width, height: 200),
-                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
+                             styleMask: resized ? [.titled, .closable, .resizable] : [.titled, .closable],
+                             backing: .buffered, defer: false)
+        if resized { window.contentMinSize = LogPanel.least }
         super.init()
         // The settings are titled by their pane once it shows, and before by what the platform calls
         // them, a word of the platform's (ADR 0229), as under the error of a start that failed.
         switch kind {
         case GD_WINDOW_Settings: window.title = "Settings"
         case GD_WINDOW_KeyboardShortcuts: window.title = GD_TEXT_keyboard_shortcuts
+        case GD_WINDOW_Log: window.title = GD_TEXT_log_title
         default: window.title = GD_TEXT_about_title
         }
         window.isReleasedWhenClosed = false

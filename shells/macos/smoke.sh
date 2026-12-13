@@ -340,6 +340,9 @@
 #   shortcuts            Help › Show Keyboard Shortcuts: the window that lists the menus' items
 #                        with their keys, light and dark, closed by Escape and ⌘W, and opened with
 #                        no window; the keys of the issues, ⌘I, ⌘R and ⌥⌘F
+#   log                  Help › Show Log: the window of the log with the start's entries alone,
+#                        and after a commit, its action, call and git's command listed, the
+#                        newest in view, light and dark, closed by Escape and ⌘W
 #   behind               GitDesk behind another app's window, with a completion's list open: changes
 #                        of the working tree read, and a window opened by an action that came while
 #                        the other app was active, leave every window of GitDesk behind it
@@ -455,7 +458,7 @@ ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
-open-with command-line help shortcuts behind about notices clone-cancel accessibility repositories repository-groups
+open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
 git-asks login-shell quit-at-start drive"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
@@ -8914,6 +8917,63 @@ gone shortcuts.list
 quit
 SCRIPT
 session
+}
+
+# ---- the log ----
+part_log() {
+begin log
+identity
+# Help › Show Log, after Show Keyboard Shortcuts and before Report Issue…, with no key: a window of
+# its own titled Log, a table of the time, the kind and the text of each entry, the oldest first,
+# and Export Log… under it. With no repository open, it lists the start's calls alone, the fewest it
+# ever lists; Escape closes it.
+cat > "$tmp/script" <<SCRIPT
+expect welcome.name Ada Lovelace
+appearance light
+menubarmenu Help
+item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
+item menubar.app.log.open Show Log
+item menubar.help.open.reportIssue Report Issue…
+closemenu
+menubarkey menubar.app.log.open none
+menubar menubar.app.log.open
+keytitle Log
+rowtext log.list Op.LoadAppState started
+expect log.export Export Log…
+lastshown log.list
+snapshot $out/40c-log-start
+key escape
+gone log.list
+expect welcome.name Ada Lovelace
+quit
+SCRIPT
+session
+numbers_repo
+open_repo
+# A commit, then the log: the action sent, the call it started, git's command and the call's end are
+# listed, and the newest entry is in view. ⌘W closes the window.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+type commit.summary Add new
+click commit.submit
+expect commit.last Committed: Add new
+menubar menubar.app.log.open
+keytitle Log
+lastshown log.list
+rowtext log.list Sent commit.submit
+rowtext log.list Op.Commit started
+rowtext log.list Git.Commit
+rowtext log.list Op.Commit done
+scroll log.list end
+lastshown log.list
+$(light_and_dark $out/40d-log $out/40e-log-dark)
+key cmd+w
+gone log.list
+rows changes.files 0
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%s)" = "Add new"
 }
 
 # ---- GitDesk behind another app ----

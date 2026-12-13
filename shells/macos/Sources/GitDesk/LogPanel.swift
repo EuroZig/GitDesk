@@ -1,0 +1,158 @@
+// The window Log: what the person did and what happened in the app, as the core keeps and words it
+// (`LogModel`), the oldest entry first, in a table of the time, the kind and the text, which follows
+// the newest entry while it shows the last (docs/ux/macos-conventions.md, "The log").
+
+import AppKit
+import CGitDesk
+
+/// `LogDialog`, the view of the window Log: a table of three columns without headings, the time,
+/// the kind in secondary text and the text, which wraps, and Export Log… under it at the trailing
+/// edge. Nothing in it is selected; the window's close button, ⌘W and Escape close it.
+@MainActor
+final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegate {
+    /// The size the window opens at, and the least it is resized to.
+    static let size = NSSize(width: 760, height: 440)
+    static let least = NSSize(width: 480, height: 240)
+    let window = SheetWindow(width: LogPanel.size.width)
+    private let table = LogTable()
+    private let scroll = NSScrollView()
+    private let textColumn = NSTableColumn(identifier: .init("text"))
+    private let exportLog: ActionButton
+    private var entries: [Entry] = []
+
+    /// An entry as the model holds it.
+    private struct Entry: Equatable {
+        let time: String
+        let kind: String
+        let text: String
+    }
+
+    /// The space at either side of a cell's text, and over and under it.
+    private static let inset: CGFloat = 4
+    private static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+
+    init(core: Core) {
+        // 145685d makes it send `log.export`, with the save panel it opens.
+        exportLog = ActionButton(GD_TEXT_export_log_ellipsis, identifier: "log.export", stands: GD_ACTION_log_export) {}
+        super.init()
+        let time = NSTableColumn(identifier: .init("time"))
+        time.width = 132
+        time.resizingMask = []
+        let kind = NSTableColumn(identifier: .init("kind"))
+        kind.width = 76
+        kind.resizingMask = []
+        textColumn.resizingMask = .autoresizingMask
+        for column in [time, kind, textColumn] { table.addTableColumn(column) }
+        table.headerView = nil
+        table.style = .fullWidth
+        table.usesAlternatingRowBackgroundColors = true
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.selectionHighlightStyle = .none
+        table.allowsEmptySelection = true
+        table.focusRingType = .none
+        table.intercellSpacing = NSSize(width: 8, height: 0)
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityIdentifier("log.list")
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .noBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        // A row is as tall as its text, which wraps at the width of its column.
+        NotificationCenter.default.addObserver(self, selector: #selector(resized(_:)),
+                                               name: NSTableView.columnDidResizeNotification, object: table)
+        let buttons = row([NSView(), exportLog])
+        buttons.edgeInsets = NSEdgeInsets(top: 12, left: 20, bottom: 20, right: 20)
+        let stack = column([scroll, buttons], spacing: 0)
+        stack.alignment = .width
+        NSLayoutConstraint.activate([
+            scroll.widthAnchor.constraint(greaterThanOrEqualToConstant: LogPanel.least.width),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: LogPanel.least.height),
+        ])
+        window.hold(stack)
+        window.setContentSize(LogPanel.size)
+        window.cancelled = { core.send(gd_send_dialog_cancel) }
+    }
+
+    func render(_ shown: Shown) {
+        guard let model = gd_model_LogDialog(shown.top)?.pointee else { return }
+        // The window it is drawn in, once its shell holds it, is titled by the model.
+        scroll.window?.title = text(model.title)
+        exportLog.enable(shown)
+        let now = list(model.entries, model.entries_len).map {
+            Entry(time: text($0.time), kind: text(gd_LogKind_text($0.kind)), text: text($0.text))
+        }
+        if now == entries { return }
+        // The table follows the newest entry while it shows the last row, and stays where the
+        // person scrolled to otherwise.
+        let following = entries.isEmpty || scroll.contentView.bounds.maxY >= table.bounds.height - 1
+        entries = now
+        table.reloadData()
+        if following, !entries.isEmpty { table.scrollRowToVisible(entries.count - 1) }
+    }
+
+    @objc private func resized(_: Notification) {
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0 ..< entries.count))
+    }
+
+    func numberOfRows(in _: NSTableView) -> Int {
+        entries.count
+    }
+
+    func tableView(_: NSTableView, shouldSelectRow _: Int) -> Bool {
+        false
+    }
+
+    func tableView(_: NSTableView, heightOfRow row: Int) -> CGFloat {
+        // A text field lays its text out 2 points in from either side.
+        let width = textColumn.width - 2 * LogPanel.inset - 4
+        let bounds = (entries[row].text as NSString).boundingRect(
+            with: NSSize(width: max(width, 1), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: LogPanel.font])
+        return max(table.rowHeight, ceil(bounds.height) + 2 * LogPanel.inset)
+    }
+
+    func tableView(_: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        let entry = entries[row]
+        let shown: NSTextField
+        switch column?.identifier.rawValue {
+        case "time":
+            shown = label(entry.time)
+            shown.font = LogPanel.timeFont
+            shown.setAccessibilityIdentifier("log.time")
+        case "kind":
+            shown = label(entry.kind)
+            shown.textColor = .secondaryLabelColor
+            shown.setAccessibilityIdentifier("log.kind")
+        default:
+            shown = label(entry.text)
+            shown.font = LogPanel.font
+            shown.setAccessibilityIdentifier("log.text")
+        }
+        shown.maximumNumberOfLines = column === textColumn ? 0 : 1
+        shown.lineBreakMode = column === textColumn ? .byWordWrapping : .byTruncatingTail
+        let cell = NSView()
+        shown.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(shown)
+        NSLayoutConstraint.activate([
+            shown.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: LogPanel.inset),
+            shown.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -LogPanel.inset),
+            shown.topAnchor.constraint(equalTo: cell.topAnchor, constant: LogPanel.inset),
+        ])
+        // The text is as tall as its row, which `heightOfRow` measured for it.
+        if column === textColumn {
+            shown.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+            shown.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -LogPanel.inset).isActive = true
+        }
+        return cell
+    }
+}
+
+/// The table of the log: Escape, which it has no use for, goes to its window, which closes.
+private final class LogTable: NSTableView {
+    override func cancelOperation(_ sender: Any?) {
+        window?.cancelOperation(sender)
+    }
+}

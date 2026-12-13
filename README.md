@@ -733,7 +733,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   made; the app core's log of what the person did and what happened, each call with its steps,
   git's commands and how they ended, each error and notice, which the window Log
   (`app.log.open`) lists and exports as text to a file the person picks, with no secret in it,
-  which the macOS shell draws not yet; the
+  and which the macOS shell opens from Help › Show Log as a table of the time, the kind and the
+  text of each entry that follows the newest, its button Export Log… sending nothing yet; the
   state of a blocking operation with its progress, and the calls that run beside the user,
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
@@ -932,7 +933,7 @@ complete, the branches,
 the remotes' branches, the worktrees, a
 comparison, the tags, a commit exported as a ZIP and saved as a patch, a `git am` and rebases
 stopped at patches, a patch of the changes created and applied, the dialogs, the settings,
-what the menus copy, the Help menu, the windows of the keyboard shortcuts and About, what
+what the menus copy, the Help menu, the windows of the keyboard shortcuts, the log and About, what
 VoiceOver is told, a clone cancelled and the list of repositories, to git's questions through
 the askpass helper of the bundle and a quit as the app starts. The head of the script says what
 each part drives. `zig build smoke -- <part> …` runs the parts named alone, such as `split` or

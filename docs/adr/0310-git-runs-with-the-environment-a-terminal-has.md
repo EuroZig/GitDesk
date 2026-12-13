@@ -2,7 +2,7 @@
 
 ## What a person sees
 
-**What happens now.** A fetch, a pull or a push over SSH connects with the key ssh picks: the
+**Without it.** A fetch, a pull or a push over SSH connects with the key ssh picks: the
 keys of the agent first, then those `~/.ssh/config` names or ssh's own (`~/.ssh/id_rsa`,
 `~/.ssh/id_ed25519`, …), the first the server takes. GitDesk started from the Finder or the
 Dock has the environment macOS gives every app: `PATH` is `/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
@@ -13,7 +13,7 @@ A person whose profile names such an agent connects with its key in a terminal, 
 with a file of `~/.ssh`, or is asked for its passphrase, or is refused. A person whose Git or
 ssh comes from Homebrew runs that one in a terminal and the system's in GitDesk. Run from a
 terminal, as `zig build run` does, GitDesk has the terminal's `PATH` and `SSH_AUTH_SOCK`, but
-still drops `GIT_SSH_COMMAND` and `GIT_SSH`.
+drops `GIT_SSH_COMMAND` and `GIT_SSH`.
 
 **What GitHub Desktop and Tower do.** GitHub Desktop, started on macOS without a terminal (no
 `PWD`), runs the person's login shell once at its start, `$SHELL -ilc` with a command that
@@ -24,24 +24,37 @@ Its ssh then runs with the agent and the config the terminal has, and GitHub Des
 its askpass program (`getSSHEnvironment` of `app/src/lib/ssh/ssh.ts`). As GitHub Desktop has
 it, Tower was not looked up.
 
-**What is recommended.** As GitHub Desktop: the macOS shell, started without a terminal, asks
+**What is decided.** As GitHub Desktop: the macOS shell, started without a terminal, asks
 the person's login shell for its environment once at start, and git runs with that shell's
 `PATH`, `SSH_AUTH_SOCK`, `GIT_SSH_COMMAND`, `GIT_SSH` and `GIT_SSH_VARIANT` where it sets them,
 and with the app's where it doesn't or doesn't answer in five seconds. Where git takes a key
 in a terminal, it takes the same in GitDesk, which is what the person expects, and the key
-GitDesk shows for a repository (issue da9b666) is the one ssh takes in both.
+GitDesk shows for a repository is the one ssh takes in both.
 
 **What it costs to undo.** The settings a shell passes change: `GitEnvironment` gets the three
 variables of git's ssh, and the core puts them into git's environment as it does
 `SSH_AUTH_SOCK`. Undone, a person whose profile sets them loses them again, and the field goes
-from the C header of every shell. A login shell that prints on start, waits for input or is
-slow delays the app's start by up to five seconds; GitHub Desktop runs it while the app starts.
+from the C header of every shell.
 
 ## The code
 
-- `GitEnvironment` (`src/types/`) gains `sshCommand`, `ssh` and `sshVariant`, with the variables
+- `GitEnvironment` (`src/types/`) has `sshCommand`, `ssh` and `sshVariant`, with the variables
   of `Git.variables` in `src/exec/git.zig`; `gd_GitEnvironment` in the header with them.
 - `Bridge.swift` fills `gd_GitEnvironment` from the login shell's environment where the app was
-  started without one (no `PWD`), else from `ProcessInfo.processInfo.environment` as now.
-- Not built: a setting where the person names the agent's socket; the person's `~/.ssh/config`
-  names one already with `IdentityAgent`, which GitDesk's ssh reads as the terminal's does.
+  started without one (no `PWD`), else from `ProcessInfo.processInfo.environment`.
+
+## Consequences
+
+- To undo: the three fields leave `GitEnvironment` and the C header of every shell, and the
+  macOS shell fills the settings from its own process alone. A person whose profile sets an
+  agent's socket, `GIT_SSH_COMMAND` or `GIT_SSH` loses them in GitDesk.
+- A login shell that prints on start, waits for input or is slow delays the app's start by up
+  to five seconds.
+- The core still reads nothing from its process: the shell passes the environment in.
+
+## Considered options
+
+- **A setting where the person names the agent's socket.** Refused: the person's
+  `~/.ssh/config` names one with `IdentityAgent`, which GitDesk's ssh reads as the terminal's
+  does, and a setting would cover neither `PATH` nor git's ssh variables.
+- **The app's own environment alone.** Refused: it is what a person without the decision sees.

@@ -1066,7 +1066,7 @@ hold: before the issues are read, and where git's config sets `issue.workflowSta
     Return once Tab selected it, sends its kind's action with `refersTo`; where the view withholds
     it, the chip is dimmed, does nothing, and has the view's reason as its tooltip. Copied as its
     words; the editor shows the words as text
-  - Actions: `issue.select`, `history.author`, `issue.path.show`, `issue.commit.select`
+  - Actions: `issue.select`, `issue.person.show`, `issue.path.show`, `issue.commit.select`
 - `IssueTable`
   - Kind: table (AXTable of rows and cells), in the text
   - Notes: The cells of a table of the document

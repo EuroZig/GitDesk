@@ -729,7 +729,7 @@ final class IssueDetailView {
             switch run.reference {
             case GD_ReferenceKind_issue: core.send(run.refersTo, gd_send_issue_select)
             case GD_ReferenceKind_person:
-                core.send(gd_send_history_author) { text in gd_AuthorChoice(author: text(run.refersTo)) }
+                core.send(gd_send_issue_person_show) { text in gd_AuthorChoice(author: text(run.refersTo)) }
             case GD_ReferenceKind_path: core.send(run.refersTo, gd_send_issue_path_show)
             default: core.send(run.refersTo, gd_send_issue_commit_select)
             }
@@ -742,7 +742,7 @@ final class IssueDetailView {
     private static func action(of kind: gd_ReferenceKind) -> gd_action_id? {
         switch kind {
         case GD_ReferenceKind_issue: GD_ACTION_issue_select
-        case GD_ReferenceKind_person: GD_ACTION_history_author
+        case GD_ReferenceKind_person: GD_ACTION_issue_person_show
         case GD_ReferenceKind_path: GD_ACTION_issue_path_show
         case GD_ReferenceKind_commit: GD_ACTION_issue_commit_select
         default: nil

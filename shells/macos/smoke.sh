@@ -273,8 +273,9 @@
 #   issue-references     the issues, the person, the file and the commit an issue's description
 #                        refers to drawn as chips, light and dark, in a heading, a paragraph, a list,
 #                        a quote and a table's cell, and what it doesn't know as text; each chip
-#                        clicked to its view and back, the commit's reached by Tab and followed by
-#                        Return, and a selection over chips copied as their words
+#                        clicked to its view and back, the person's of the description and of a
+#                        comment to their page in the area Authors, the commit's reached by Tab
+#                        and followed by Return, and a selection over chips copied as their words
 #   patches      a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
@@ -6825,12 +6826,14 @@ Unknown: #fffffff, @nobody, "'`gone.txt`'" and fffffff.
 |---|---|
 | @ada-l | "'`numbers.txt`'" |"
 issue="$(git issue create -l todo -m "$description" "Refer to what is known" | created)"
+# A comment that mentions Ada too.
+git issue comment "$issue" -m "Asked @ada-l" > /dev/null
 open_repo
 # The history is read first, which holds the commit. Each reference the core knows is a chip, what it
 # knows none of text. The heading's chip selects the other issue; the file's shows it in the area
 # Files; Tab from the words before the file's chip selects it, and the commit's next, which Return
-# follows to the history; the cell's chip of Ada shows her commits. A drag over the heading and the
-# paragraph copies the chips as their words.
+# follows to the history; the cell's chip of Ada and the comment's show her page in the area Authors.
+# A drag over the heading and the paragraph copies the chips as their words.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 select sidebar.history
@@ -6865,7 +6868,13 @@ rowselected commit:$spelled
 select sidebar.issues
 expect issue.title Refer to what is known
 link issue.description @ada-l
-expect history.authorFilter Commits by Ada Lovelace
+wait author.name
+is author.name Ada Lovelace
+select sidebar.issues
+expect issue.title Refer to what is known
+link issue.comment:0.text @ada-l
+wait author.name
+is author.name Ada Lovelace
 select sidebar.issues
 expect issue.title Refer to what is known
 linedrag issue.description 1 2

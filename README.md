@@ -264,7 +264,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and its detail shows
   the issue selected, its fields, and its description and comments read as they were written,
   each link of them opening its page in the browser, each issue, person, file and commit they
-  refer to a chip that a click or the keyboard follows to the issue, the person's commits, the
+  refer to a chip that a click or the keyboard follows to the issue, the person's page, the
   file or the commit, each issue it names a link that
   selects it, and the commits related to it: the one its Fixed-By names and those whose message
   names it, each a link that selects it in the History. New Issue opens a sheet of a title, a

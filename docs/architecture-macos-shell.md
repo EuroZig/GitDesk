@@ -309,7 +309,7 @@ Why: [ADR 0045](adr/index.md#0045).
   ascender and descender on the baseline. A character, not a drawn range of the words, keeps the
   chip whole: never broken, selected whole and cut in its middle where it is wide, while the copy
   (`TableLooks.copied`) and the text's accessibility value put its words back. Each event offers
-  the chips their kind's action, `issue.select`, `history.author`, `issue.path.show` or
+  the chips their kind's action, `issue.select`, `issue.person.show`, `issue.path.show` or
   `issue.commit.select` (`RichTextReader.offer`): a chip offered carries itself as its `.link`, so
   the text view gives it the pointing hand and its click, which the detail sends; one withheld has
   no link, is drawn dimmed and has the view's reason as its tooltip. The reader's text and its

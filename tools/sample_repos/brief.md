@@ -21,7 +21,8 @@ One command, run in a shell, and nothing else:
 - `shot`: the picture, with nothing done
 - `click X Y`, `right-click X Y`, `double-click X Y`: a click at a point of the picture
 - `drag X1 Y1 X2 Y2`: the left button pressed at the first point and let go at the second
-- `scroll X Y DY`: the wheel over a point, DY points down, or up where negative
+- `scroll X Y DY DX`: the wheel over a point, DY points down, or up where negative, and DX
+  points to the right, or to the left where negative; DX may be left out
 - `type TEXT`: text typed into what has the focus
 - `key COMBO`: a key with its modifiers, such as `return`, `escape`, `tab`, `delete`, `up`,
   `cmd+z`, `cmd+shift+n`

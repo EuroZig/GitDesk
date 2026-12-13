@@ -300,9 +300,9 @@ The levels are the library's. GitDesk's tests at each level:
   UI script take its commands from a folder of the job, one at a time
   (`shells/macos/Sources/GitDesk/Drive.swift`). The commands are those of
   `zig-out/bin/gitdesk-drive <dir> <command>` (`tools/drive.zig`), run from this user's side:
-  `shot`, `click X Y`, `right-click X Y`, `double-click X Y`, `drag X1 Y1 X2 Y2`, `scroll X Y DY`,
-  `type TEXT`, `key COMBO` and `end`; and `place ID`, which the smoke part alone gives and the
-  usage does not name: it prints the point in the middle of the view of that accessibility
+  `shot`, `click X Y`, `right-click X Y`, `double-click X Y`, `drag X1 Y1 X2 Y2`,
+  `scroll X Y DY [DX]`, `type TEXT`, `key COMBO` and `end`; and `place ID`, which the smoke part
+  alone gives and the usage does not name: it prints the point in the middle of the view of that accessibility
   identifier, its row scrolled into view, or of the title of the menu of that title, and takes
   no picture. Each waits for the session to take commands, acts, lets the
   app settle as a UI script's command that acts does, and prints the path of a PNG in `<dir>`,
@@ -327,11 +327,24 @@ The levels are the library's. GitDesk's tests at each level:
   opened at the pointer opens: a right-click opens the context menu under it, and a click on an
   item of an open menu picks it. The second click of a double click comes 0.15 seconds after the
   first, as a hand's does, once the app drew what the first did: one at once would be sent for
-  the view the first replaced, which the core refuses as stale. A click on a title of the drawn
-  menu bar opens a copy of that menu under it, its items enabled as the menu bar's, where a click
-  picks one as in any menu, a click on its title again closes it, and a click on another title
-  closes it and opens that one, once the first has closed. A key and a typed text are the events
-  of a keyboard, made from the keys' codes on a US keyboard, which the key window takes; a
+  the view the first replaced, which the core refuses as stale. A drag is the events of a mouse
+  too, its button down, moves to the second point and the button up, which a divider, a scroller
+  or a selection of text follows; but from a row of a table that drags its rows, or a card of the
+  board, which start a dragging session, it is dropped as the session drops it: a dragging
+  session follows the window server's events alone, and those the app posts to itself through
+  the window server reach it in no driven session. What the row carries, the selected rows
+  with it where it is one of them, goes over the view under the second point that takes such a
+  drag, through its methods of a drag destination, and drops there where it takes it, as at the
+  button let go over it; over a view that takes none, nothing drops. A scroll is a wheel's, DY
+  points down and DX to the right, handed to the view under the point as its window hands a
+  wheel's: an event of a wheel the app makes names no window, and one posted to the app reaches
+  no view. The picture after a command waits for two pictures in a row the same, and for the rows
+  selected in the app's tables to stand still for 0.3 seconds, 2 seconds at most: a table may
+  select what a click picked a moment after its picture stood still. A click on a title of the
+  drawn menu bar opens a copy of that menu under it, its items enabled as the menu bar's, where a
+  click picks one as in any menu, a click on its title again closes it, and a click on another
+  title closes it and opens that one, once the first has closed. A key and a typed text are the
+  events of a keyboard, made from the keys' codes on a US keyboard, which the key window takes; a
   character no key types is typed by its text alone. The app takes no focus and no screen from
   the person at the Mac, whose own GitDesk goes on running
 - Held by: the smoke part `drive`, which gives a session the commands a person gives: with
@@ -339,8 +352,11 @@ The levels are the library's. GitDesk's tests at each level:
   run has as sent; it opens the menu Branch by its title, then View by its, and picks Changes
   there; it opens a branch's context menu, picks Rename…, types the new name and presses Return,
   and reads the rename back from git; and it double-clicks the renamed branch and picks Switch
-  Branch in the dialog that asks of the changes, after which git has it checked out. It finds a
-  row and a title by `place`, and an item of a menu from where the menu opens
+  Branch in the dialog that asks of the changes, after which git has it checked out. It drags a
+  commit of another branch's history onto that branch in the sidebar, after which git has it
+  picked there; and it scrolls the commit's diff sideways to the end of a long line and back,
+  whose pictures, once the scrollers faded, differ and then match the first. It finds a row and a
+  title by `place`, and an item of a menu from where the menu opens
 
 ## Watcher, replay, the order of calls and the fake git against git
 

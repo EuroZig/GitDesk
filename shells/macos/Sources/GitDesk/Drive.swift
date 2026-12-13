@@ -29,7 +29,8 @@ enum DriveAction {
     case rightClick(CGPoint)
     case doubleClick(CGPoint)
     case drag(CGPoint, CGPoint)
-    case scroll(CGPoint, Int32)
+    /// A scroll at the point, points down and points to the right.
+    case scroll(CGPoint, Int32, Int32)
     case type(String)
     case key(UInt16, CGEventFlags)
     case end
@@ -51,7 +52,7 @@ enum DriveAction {
     /// Where the mouse acts first, if it does.
     var point: CGPoint? {
         switch self {
-        case .click(let at), .rightClick(let at), .doubleClick(let at), .drag(let at, _), .scroll(let at, _): at
+        case .click(let at), .rightClick(let at), .doubleClick(let at), .drag(let at, _), .scroll(let at, _, _): at
         default: nil
         }
     }
@@ -87,10 +88,14 @@ enum DriveAction {
             guard let at = points(2) else { return .failure(DriveRefusal("drag takes X1 Y1 X2 Y2 \(inFrame)")) }
             return .success(.drag(at[0], at[1]))
         case "scroll":
-            guard numbers.count == 3, let x = numbers[0], let y = numbers[1], let down = numbers[2],
-                  DrivePicture.frame.contains(CGPoint(x: x, y: y)), abs(down) <= 10000
-            else { return .failure(DriveRefusal("scroll takes X Y \(inFrame), and DY, points down")) }
-            return .success(.scroll(CGPoint(x: x, y: y), Int32(down)))
+            guard numbers.count == 3 || numbers.count == 4, let x = numbers[0], let y = numbers[1],
+                  let down = numbers[2], let right = numbers.count == 4 ? numbers[3] : 0,
+                  DrivePicture.frame.contains(CGPoint(x: x, y: y)), abs(down) <= 10000, abs(right) <= 10000
+            else {
+                return .failure(DriveRefusal("scroll takes X Y \(inFrame), DY, points down, and DX, points to the "
+                        + "right, which may be left out"))
+            }
+            return .success(.scroll(CGPoint(x: x, y: y), Int32(down), Int32(right)))
         case "type":
             let text = line.drop { $0 == " " }.dropFirst(verb.count).dropFirst()
             guard !text.isEmpty else { return .failure(DriveRefusal("type takes a text")) }
@@ -378,7 +383,11 @@ enum Mouse {
         post(.leftMouseUp, at: point, clicks: 2)
     }
 
-    /// The button down at `from`, moved in steps to `to`, and up there.
+    /// The button down at `from`, moved in steps to `to`, and up there: a drag that starts no
+    /// dragging session, as of a divider, a scroller or a selection of text, which the app's own
+    /// loop of the mouse follows. A dragging session follows the window server's events alone, and
+    /// those the app posts to itself through the window server reach it in no driven session: a
+    /// drag that starts one is dropped as the session drops it (UIScript's `drivenDrop`).
     static func drag(_ from: CGPoint, _ to: CGPoint) {
         post(.leftMouseDown, at: from)
         let steps = 12
@@ -389,20 +398,19 @@ enum Mouse {
         post(.leftMouseUp, at: to)
     }
 
-    /// A scroll of a wheel or a trackpad at `point`, `down` points down, as the view under it takes it.
-    static func scroll(_ point: CGPoint, _ down: Int32) {
-        guard let made = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -down,
-                                 wheel2: 0, wheel3: 0)
+    /// A scroll of a wheel or a trackpad at `point`, `down` points down and `right` points to the
+    /// right, handed to the view under it, as its window hands a wheel's: an event of a wheel made
+    /// here names no window, and one posted to the app reaches none.
+    static func scroll(_ point: CGPoint, _ down: Int32, _ right: Int32) {
+        CGWarpMouseCursorPosition(point)
+        guard let made = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: -down,
+                                 wheel2: -right, wheel3: 0),
+              let window = DrivePicture.window(at: point),
+              let frame = window.contentView?.superview ?? window.contentView
         else { return }
         made.location = point
-        CGWarpMouseCursorPosition(point)
-        if let window = DrivePicture.window(at: point) {
-            made.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
-            made.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
-                                      value: Int64(window.windowNumber))
-        }
         guard let event = NSEvent(cgEvent: made) else { return }
-        NSApp.postEvent(event, atStart: false)
+        frame.hitTest(window.convertPoint(fromScreen: DrivePicture.screenPoint(point)))?.scrollWheel(with: event)
     }
 }
 

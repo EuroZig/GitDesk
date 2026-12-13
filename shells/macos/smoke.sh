@@ -9761,6 +9761,11 @@ cmp "$tmp/state/state.json" "$tmp/saved.json"
 part_drive() {
 begin drive
 published_repo
+# A commit of feature with a line wider than the diff, which the drive drags and scrolls sideways.
+printf 'word%03d ' $(seq 1 120) > long.txt
+git add long.txt
+git commit -qm "Add a long line"
+long="$(git rev-parse HEAD)"
 open_repo
 # A driven session, as `zig build drive` starts one, given commands by gitdesk-drive with its
 # folder of pictures, $tmp/pictures, which `ended` ends.
@@ -9817,14 +9822,41 @@ until [ "$(git symbolic-ref --short HEAD)" = trunk-2 ]; do
     [ "$tries" -lt 100 ] || { echo "smoke: drive: the double click checked out no trunk-2" >&2; return 1; }
     sleep 0.1
 done
+# A drag of feature's commit from its history onto the branch trunk-2 of the sidebar drops it
+# there, as a hand's does: the commit is picked onto trunk-2.
+give click $(point sidebar.refs/heads/feature)
+set -- $(point "commit:$long") $(point sidebar.refs/heads/trunk-2)
+give drag "$1" "$2" "$3" "$4"
+tries=0
+until [ "$(git log -1 --format=%s trunk-2)" = "Add a long line" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || { echo "smoke: drive: the drag picked no commit onto trunk-2" >&2; return 1; }
+    sleep 0.1
+done
+# The wheel scrolls the commit's diff sideways, to the long line's end and back: the picture after
+# each, once the scrollers faded, is another, and then the first again.
+give click $(point "commit:$long")
+give click $(point commitFile:long.txt)
+set -- $(point diff.lines)
+give scroll "$1" "$2" 0 0
+sleep 2
+before="$(give shot)"
+give scroll "$1" "$2" 0 400
+sleep 2
+right="$(give shot)"
+give scroll "$1" "$2" 0 -400
+sleep 2
+back="$(give shot)"
+if cmp -s "$before" "$right"; then echo "smoke: drive: the scroll to the right moved nothing" >&2; return 1; fi
+cmp -s "$before" "$back" || { echo "smoke: drive: the scroll to the left did not come back" >&2; return 1; }
 give end
 wait "$driven"
 test "$(cat "$tmp/pictures/ended")" = 0
 trap - EXIT
 pkill -x TextEdit || true
 # A picture of each command but `place`, a line of the log of each, and the rename in git.
-test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 12
-test "$(grep -c . "$tmp/pictures/commands.log")" -eq 17
+test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 22
+test "$(grep -c . "$tmp/pictures/commands.log")" -eq 33
 git rev-parse --verify -q refs/heads/trunk-2 > /dev/null
 test -z "$(git rev-parse --verify -q refs/heads/main || true)"
 }

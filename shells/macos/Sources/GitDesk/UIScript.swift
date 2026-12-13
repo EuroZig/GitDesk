@@ -2114,8 +2114,24 @@ final class UIScript {
     private var activating: Double?
     /// When the first click of a driven double click came, while its second waits.
     private var firstClick: Double?
-    /// The picture of the last try of `driveshot`, and when its first try was.
-    private var lastDrivePicture: (png: Data, since: Double)?
+    /// The picture of the last try of `driveshot`, the rows selected then, when its first try was,
+    /// and since when those rows have been selected.
+    private var lastDrivePicture: (png: Data, selected: [IndexSet], since: Double, still: Double)?
+    /// How long the rows selected stand still before a driven session's picture is taken.
+    private static let selectionStill = 0.3
+
+    /// The rows selected in each table and outline of the windows shown.
+    private func selections() -> [IndexSet] {
+        var tables: [NSTableView] = []
+        func collect(_ view: NSView) {
+            if let table = view as? NSTableView, !table.isHiddenOrHasHiddenAncestor { tables.append(table) }
+            view.subviews.forEach(collect)
+        }
+        for window in NSApp.windows where window.isVisible {
+            if let frame = frameView(of: window) { collect(frame) }
+        }
+        return tables.map(\.selectedRowIndexes)
+    }
     /// When a driven `place` first looked for its view, while it waits for it.
     private var placing: Double?
 
@@ -2193,9 +2209,9 @@ final class UIScript {
                 firstClick = nil
                 Mouse.secondClick(at)
             case .drag(let from, let to):
-                Mouse.drag(from, to)
-            case .scroll(let at, let down):
-                Mouse.scroll(at, down)
+                if !drivenDrop(from, to) { Mouse.drag(from, to) }
+            case .scroll(let at, let down, let right):
+                Mouse.scroll(at, down, right)
             case .type(let text):
                 for character in text {
                     if let (code, shift) = Keyboard.typing(character) {
@@ -2214,15 +2230,19 @@ final class UIScript {
                 after(0.05) { self.step() }
                 return .later
             }
-            // Two pictures in a row the same: what moves, such as a menu that opens, is done.
+            // Two pictures in a row the same, and the rows the app has selected the same for a
+            // moment: what moves, such as a menu that opens, is done, and so is what a click
+            // selects, which a table may take a moment after its picture stood still.
             guard let png = DrivePicture.picture(open: menuBarMenu) else {
                 drive.answer(number, "error the app has no picture of the screen")
                 driving[number] = nil
                 return .done
             }
+            let selected = selections()
             let since = lastDrivePicture?.since ?? Self.now
-            if lastDrivePicture?.png != png, Self.now - since < 2 {
-                lastDrivePicture = (png, since)
+            let still = lastDrivePicture.flatMap { $0.selected == selected ? $0.still : nil } ?? Self.now
+            if lastDrivePicture?.png != png || Self.now - still < Self.selectionStill, Self.now - since < 2 {
+                lastDrivePicture = (png, selected, since, still)
                 after(0.05) { self.step() }
                 return .later
             }
@@ -2258,6 +2278,58 @@ final class UIScript {
         barOpening = true
         barOpen(copy, at: DrivePicture.screenPoint(CGPoint(x: title.frame.minX, y: DrivePicture.barHeight)),
                 since: Self.now)
+        return true
+    }
+
+    /// A driven drag from what starts a dragging session, a row of a table that drags its rows or a
+    /// card of the board, dropped as the session drops it: what the row or the card carries, the
+    /// selected rows with it where it is one of them, is dragged over the view under `to` that
+    /// takes such a drag, through its methods of a drag destination, and dropped there where it
+    /// takes it, as at the button let go over it. A dragging session of AppKit follows the window
+    /// server's events alone, which a driven session posts none of. False where nothing under
+    /// `from` starts a dragging session, whose drag is the mouse's events (`Mouse.drag`).
+    private func drivenDrop(_ from: CGPoint, _ to: CGPoint) -> Bool {
+        guard let window = DrivePicture.window(at: from), let frame = frameView(of: window) else { return false }
+        let start = window.convertPoint(fromScreen: DrivePicture.screenPoint(from))
+        guard let hit = frame.hitTest(start) else { return false }
+        let ancestors = Array(sequence(first: hit, next: \.superview))
+        let source: NSView
+        let writers: [any NSPasteboardWriting]
+        if let card = ancestors.lazy.compactMap({ $0 as? BoardCardView }).first, let carried = card.dragged {
+            source = card
+            writers = [carried]
+        } else if let table = ancestors.lazy.compactMap({ $0 as? NSTableView }).first {
+            let row = table.row(at: table.convert(start, from: nil))
+            guard row >= 0 else { return false }
+            let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
+            source = table
+            writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
+        } else {
+            return false
+        }
+        guard !writers.isEmpty else { return false }
+        let board = NSPasteboard(name: .init("org.gitdesk.drive.drag"))
+        board.clearContents()
+        board.writeObjects(writers)
+        CGWarpMouseCursorPosition(to)
+        // Over nothing of the app, or over a view that takes no such drag, it drops nowhere.
+        let types = Set(board.types ?? [])
+        guard let over = DrivePicture.window(at: to), let overFrame = frameView(of: over) else { return true }
+        let end = over.convertPoint(fromScreen: DrivePicture.screenPoint(to))
+        guard let target = overFrame.hitTest(end).flatMap({ hit in
+            sequence(first: hit, next: \.superview).first { !types.isDisjoint(with: $0.registeredDraggedTypes) }
+        }) else { return true }
+        let drag = ScriptedDrag(board, from: source, over: target, at: target.convert(end, from: nil))
+        let destination = target as NSDraggingDestination
+        let entered = destination.draggingEntered?(drag) ?? []
+        let taken = destination.draggingUpdated?(drag) ?? entered
+        guard !taken.isEmpty, destination.prepareForDragOperation?(drag) ?? true,
+              destination.performDragOperation?(drag) == true
+        else {
+            destination.draggingExited?(drag)
+            return true
+        }
+        destination.concludeDragOperation?(drag)
         return true
     }
 

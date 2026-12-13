@@ -28,7 +28,8 @@ const usage =
     \\  right-click X Y          a click of the right button, which opens a context menu
     \\  double-click X Y         two clicks at X Y
     \\  drag X1 Y1 X2 Y2         the left button pressed at X1 Y1, moved to X2 Y2 and let go there
-    \\  scroll X Y DY            a scroll of the wheel over X Y, DY points down, or up where negative
+    \\  scroll X Y DY [DX]       a scroll of the wheel over X Y, DY points down, or up where negative,
+    \\                           and DX points to the right, or to the left where negative
     \\  type TEXT                the text typed, as on the keyboard, into what has the focus
     \\  key COMBO                a key with its modifiers: cmd+shift+n, alt+left, return, escape, tab,
     \\                           delete, forwarddelete, space, up, down, left, right, home, end,
@@ -46,9 +47,10 @@ const wait_ready = 600;
 const wait_answer = 120;
 const wait_end = 300;
 
-const Verb = struct { name: []const u8, numbers: ?usize };
+const Verb = struct { name: []const u8, numbers: ?usize, optional: usize = 0 };
 
-/// The commands, with the count of the numbers each takes, or null for a text. `place ID` is the
+/// The commands, with the count of the numbers each takes, and of those of them that may be left
+/// out at the end, or null for a text. `place ID` is the
 /// smoke test's alone, which the usage does not name: it prints the point of the picture in the
 /// middle of the view with that accessibility identifier, or of the menu bar's title of that menu,
 /// `X Y`, and takes no picture (Drive.swift).
@@ -59,7 +61,7 @@ const verbs = [_]Verb{
     .{ .name = "right-click", .numbers = 2 },
     .{ .name = "double-click", .numbers = 2 },
     .{ .name = "drag", .numbers = 4 },
-    .{ .name = "scroll", .numbers = 3 },
+    .{ .name = "scroll", .numbers = 4, .optional = 1 },
     .{ .name = "type", .numbers = null },
     .{ .name = "key", .numbers = null },
     .{ .name = "end", .numbers = 0 },
@@ -112,12 +114,18 @@ pub fn main(init: std.process.Init) !u8 {
     };
     const words = args[3..];
     if (verb.numbers) |count| {
-        var numbers = words.len == count;
+        var numbers = words.len <= count and words.len + verb.optional >= count;
         for (words) |word| _ = std.fmt.parseInt(i32, word, 10) catch {
             numbers = false;
         };
         if (!numbers) {
-            std.debug.print("gitdesk-drive: {s} takes {d} whole numbers\n" ++ usage, .{ verb.name, count });
+            if (verb.optional > 0) {
+                std.debug.print("gitdesk-drive: {s} takes {d} to {d} whole numbers\n" ++ usage, .{
+                    verb.name, count - verb.optional, count,
+                });
+            } else {
+                std.debug.print("gitdesk-drive: {s} takes {d} whole numbers\n" ++ usage, .{ verb.name, count });
+            }
             return 64;
         }
     } else if (words.len == 0) {

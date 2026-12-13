@@ -59,6 +59,13 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   decision it waits for as a sub-issue of its own with `needs-decision`. A parent is handed to
   no sub-agent, and is closed with its last sub-issue. A session that takes up a todo larger
   than a step cuts it first, and what a sub-agent that stopped left is a sub-issue.
+- **A step is measured by the files it names,** which the session that cuts it counts. It
+  stays in one layer: `src/` with its tests, or a shell with its smoke parts, never both. One
+  that names more than some 15 files is cut again, and so is a shell's step for a new view,
+  into the one that draws it and the one that acts on it. The exception is an addition that
+  fans out and can't pass its checks in parts, as an effect or an area of the sidebar does
+  through the machine, the executors, the fake git and the docs: its description says
+  "fans out", and it stays one step.
 - **A step that is mechanical has the label `sonnet`,** set by the session that creates or
   cuts it: a change of wording, of docs alone, a rename, a row of `docs/decisions.md`, a part
   of the smoke test made after one that exists, what a test or a part of the smoke test

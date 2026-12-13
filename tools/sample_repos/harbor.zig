@@ -1,6 +1,7 @@
 //! harbor: a C library of tide tables, with two submodules, one at another commit than the
-//! one recorded and one at a newer one to record, the output of a build to ignore, a release
-//! branch to fix beside unfinished work, and no identity of its own. The submodules' servers
+//! one recorded and one at a newer one to record, the output of a build to ignore, a fix ready
+//! on a branch of its own to pick onto a release branch beside unfinished work, and no identity
+//! of its own. The submodules' servers
 //! are the bare repositories `server/tide-data.git` and `server/unity.git` beside it.
 
 const std = @import("std");
@@ -16,7 +17,7 @@ pub const sample: main.Sample = .{
         .{ .label = "the folder build is ignored by a committed rule", .holds = buildIgnored },
         .{ .label = "the repository's own identity is Sam Okafor at the harbour office", .holds = identitySet },
         .{ .label = "data is at the commit the project records, the 2027 tables", .holds = dataRestored },
-        .{ .label = "release/2.4 has the fix, made in a second worktree, main's work intact", .holds = releaseFixed },
+        .{ .label = "release/2.4 has the fix picked in a second worktree, main's work intact", .holds = releaseFixed },
         .{ .label = "the project records the test framework 2.6, in a commit of its own", .holds = unityRecorded },
     },
 };
@@ -25,6 +26,8 @@ const tide_server = "server/tide-data.git";
 const unity_server = "server/unity.git";
 const tables_2027 = "Add the tables for 2027";
 const release_subject = "Prepare release 2.4";
+const fix_branch = "fix/high-water";
+const fix_subject = "Spell high water right";
 const identity_name = "Sam Okafor";
 const identity_email = "sam.okafor@harbour-office.example";
 
@@ -96,6 +99,12 @@ fn build(r: *Repo) !void {
     try r.commitFiles(Person.priya, 3 * 60, release_subject, &.{
         .{ .path = "README.md", .data = readme_release },
     });
+
+    // The fix of the release, ready on a branch of its own from where the release branched.
+    _ = try r.git(&.{ "switch", "--quiet", "--create", fix_branch, "release/2.4~1" });
+    try r.commitFiles(Person.tomas, 2 * 60, fix_subject, &.{
+        .{ .path = "src/format.c", .data = format_fixed },
+    });
     _ = try r.git(&.{ "switch", "--quiet", "main" });
 
     // What waits on main: the tables at 2026 from a test, the framework at 2.6 to try, work on
@@ -135,6 +144,7 @@ fn dataRestored(r: *Repo) !bool {
 fn releaseFixed(r: *Repo) !bool {
     const branch = "refs/heads/release/2.4";
     if (!std.mem.eql(u8, try r.subject(branch ++ "~1"), release_subject)) return false;
+    if (!std.mem.eql(u8, try r.subject(branch), fix_subject)) return false;
     if (!try r.changedOnly(branch, &.{"src/format.c"})) return false;
     const format = try r.fileAt(branch, "src/format.c") orelse return false;
     if (!std.mem.eql(u8, format, format_fixed)) return false;

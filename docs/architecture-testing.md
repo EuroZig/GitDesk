@@ -661,7 +661,8 @@ from the tasks, so that who works the tasks can't read them.
 - `harbor`, a C library with the submodules `data` and `vendor/unity`, their bare repositories
   in `server/` beside it: the output of a build ignored by a committed rule, an identity of the
   repository's own, a submodule brought back to the commit recorded and one recorded at the
-  commit it is at, and a fix committed on a release branch in a second worktree
+  commit it is at, and a fix ready on a branch of its own picked onto a release branch in a
+  second worktree
 - `quarry`, a Python tool with a history of fifteen commits to search: a commit found by the
   words of its message and tagged, one by its author, a file's last change undone, the commit
   that wrote a line found by its blame, and a commit a reset lost brought back from the reflog

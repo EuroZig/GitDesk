@@ -150,8 +150,10 @@ not the whole file.
 
 Run `zig fmt` on what you changed. There is no lint step. Keep lines within 120 characters,
 and put `comptime` and `Allocator` parameters first. The hooks of `.claude/settings.json`
-refuse some of what this section rules out; `.claude/hooks/guard-bash.test.sh` is run after a
-change to the first.
+refuse some of what this section rules out (`guard-bash.sh`), and hold a sub-agent to the calls
+of a step (`step-calls.sh`): past 150 it is told, past 300 it may commit, check in a slot and
+report, and nothing else. The test beside each in `.claude/hooks/`, `guard-bash.test.sh` and
+`step-calls.test.sh`, is run after a change to it.
 
 Other steps of `zig build`: `header` writes `gitdesk.h`; `run` builds and runs the app;
 `install-app` installs it as `~/Applications/GitDesk.app`; `shell-report` prints the views

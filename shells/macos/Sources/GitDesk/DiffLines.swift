@@ -138,10 +138,20 @@ final class DiffLines: NSView {
     private var hover: Place?
     private var drag: (start: ClosedRange<UInt32>, end: ClosedRange<UInt32>)?
 
-    /// The rows of `diffLines` the drag in the gutter runs over, from those of the line it starts
-    /// at to those of the line it reaches.
+    /// The rows of `diffLines` the drag in the gutter runs over, from the topmost to the lowest:
+    /// those the gutter highlights and its menu names.
     private var dragRows: ClosedRange<UInt32>? {
         drag.map { min($0.start.lowerBound, $0.end.lowerBound) ... max($0.start.upperBound, $0.end.upperBound) }
+    }
+
+    /// The rows of the drag in the gutter as `diff.line.toggleInclude` takes them: from the far
+    /// row of the line it starts at to the far row of the line it reaches, upwards where it
+    /// reaches above, so the core decides by the line it starts at.
+    private var dragSpan: (from: UInt32, to: UInt32)? {
+        drag.map {
+            $0.end.lowerBound < $0.start.lowerBound ? ($0.start.upperBound, $0.end.lowerBound)
+                : ($0.start.lowerBound, max($0.start.upperBound, $0.end.upperBound))
+        }
     }
 
     /// The header of a hunk pressed in its gutter, whose click sends when the mouse goes up on it.
@@ -928,10 +938,10 @@ final class DiffLines: NSView {
 
     /// The end of a click or a drag in the gutter, at `point` of the window.
     func released(_ point: NSPoint) {
-        if let rows = dragRows, let path {
+        if let rows = dragSpan, let path {
             drag = nil
             core?.send(gd_send_diff_line_toggleInclude) {
-                gd_LineRange(path: $0(path), from: rows.lowerBound, to: rows.upperBound)
+                gd_LineRange(path: $0(path), from: rows.from, to: rows.to)
             }
             for side in sides { side.gutter.needsDisplay = true }
         }

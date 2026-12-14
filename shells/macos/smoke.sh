@@ -9,8 +9,8 @@
 #                        its text and the whole file it shows and hides again, the hint of a long
 #                        summary, and a commit with a description of two lines, ended by Quit from
 #                        the menu bar while the clone dialog is open; the session is recorded
-#   lines                lines picked in the diff's gutter by a click, a hunk's header and a drag,
-#                        and committed; a line discarded from the gutter's menu
+#   lines                lines picked in the diff's gutter by a click, a hunk's header and a drag
+#                        down and up, and committed; a line discarded from the gutter's menu
 #   commit-options       an empty commit allowed in the menu of the commit options, and made; the
 #                        session is recorded
 #   commit-template      the commit form started from the template git's commit.template names,
@@ -1035,6 +1035,15 @@ mark diff.lines 9 off
 mark diff.lines 13 off
 mark diff.lines 14 off
 drag diff.lines 13 14
+mark diff.lines 13 on
+mark diff.lines 14 on
+mark diff.lines 9 on
+# A drag upwards from a line left out onto an included one includes them both, as the line it
+# starts on says.
+gutter diff.lines 14
+mark diff.lines 14 off
+mark diff.lines 13 on
+drag diff.lines 14 13
 mark diff.lines 13 on
 mark diff.lines 14 on
 mark diff.lines 9 on

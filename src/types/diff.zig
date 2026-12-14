@@ -12,6 +12,7 @@ const StashFile = params.StashFile;
 const CompareTool = @import("settings.zig").CompareTool;
 const SigningFormat = @import("settings.zig").SigningFormat;
 const Language = @import("settings.zig").Language;
+const words = @import("../words.zig");
 
 /// Rows of the diff of a file, as the list `diffLines` has them: `from` to `to`, the first row of
 /// the list being 1 (docs/adr/index.md#0112). `from` is the row the action starts on, the one a
@@ -61,11 +62,7 @@ pub const Inclusion = enum {
     /// click on it does (docs/adr/index.md#0141).
     pub fn text(inclusion: Inclusion, language: Language) []const u8 {
         return switch (language) {
-            .english => switch (inclusion) {
-                .all => "Included in the next commit: click to leave it out",
-                .some => "Partly included in the next commit: click to include all of it",
-                .none => "Left out of the next commit: click to include it",
-            },
+            inline else => |in| words.word(Inclusion, words.in(in).types.diff.inclusionText(Inclusion), inclusion),
         };
     }
 };
@@ -81,11 +78,7 @@ pub const Layout = enum {
     /// The layout as a choice of the diff settings.
     pub fn text(layout: Layout, language: Language) []const u8 {
         return switch (language) {
-            .english => switch (layout) {
-                .unified => "Unified",
-                .split => "Split",
-                .words => "Words",
-            },
+            inline else => |in| words.word(Layout, words.in(in).types.diff.layoutText(Layout), layout),
         };
     }
 };
@@ -459,13 +452,9 @@ pub const ImageCompare = enum {
 
     /// Its name, as a tab over the images has it.
     pub fn text(compare: ImageCompare, language: Language) []const u8 {
+        const Compare = ImageCompare;
         return switch (language) {
-            .english => switch (compare) {
-                .twoUp => "2-up",
-                .swipe => "Swipe",
-                .onionSkin => "Onion Skin",
-                .difference => "Difference",
-            },
+            inline else => |in| words.word(Compare, words.in(in).types.diff.imageCompareText(Compare), compare),
         };
     }
 };
@@ -547,19 +536,9 @@ pub const DiffArea = union(enum) {
     /// What the diff area says in place of the rows: nothing for `lines`,
     /// which shows the rows.
     pub fn text(area: std.meta.Tag(DiffArea), language: Language) []const u8 {
+        const Area = std.meta.Tag(DiffArea);
         return switch (language) {
-            .english => switch (area) {
-                .noChanges => "No local changes",
-                .noCommitSelected => "No commit selected",
-                .loading => "Loading the changes\u{2026}",
-                .nothingSelected => "Select a file to see its changes",
-                .lines, .image => "",
-                .lfs => "This file is stored with Git LFS",
-                .binary => "This is a binary file",
-                .tooLong => "This diff is too long to show",
-                .noLinesChanged => "No lines changed",
-                .onlyWhitespace => "Only whitespace changes found",
-            },
+            inline else => |in| words.word(Area, words.in(in).types.diff.diffAreaText(Area), area),
         };
     }
 };

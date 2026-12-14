@@ -1354,8 +1354,8 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expect(try j.can(.@"about.notices.open"));
     j.send(.@"dialog.cancel", {});
     // The tabs, and the controls of the changes view and the menus that open a dialog.
-    try expectEqualStrings("Changes", M.texts.en.changes);
-    try expectEqualStrings("History", M.texts.en.history);
+    try expectEqualStrings("Changes", t.Area.text(.changes, .english));
+    try expectEqualStrings("History", t.Area.text(.history, .english));
     try expectEqualStrings("Undo", M.texts.en.undo);
     try expectEqualStrings("New Branch\u{2026}", M.texts.en.new_branch_ellipsis);
     try expectEqualStrings("Discard All Changes\u{2026}", M.texts.en.discard_all_changes_ellipsis);

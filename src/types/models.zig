@@ -1699,9 +1699,8 @@ pub const LogKind = enum {
     /// The kind as the window Log names it, as the log exported does: "action", "git", its name
     /// in every language.
     pub fn text(kind: LogKind, language: Language) []const u8 {
-        return switch (language) {
-            .english => @tagName(kind),
-        };
+        _ = language;
+        return @tagName(kind);
     }
 };
 

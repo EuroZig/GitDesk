@@ -721,7 +721,8 @@ Why: [ADR 0045](adr/index.md#0045).
   the one picked, which the sheet shows in secondary text; the error of the branch picked, as
   `gd_<Form>_error` reads it, is in red under the list, as a form's field has its error under it),
   and the label of each field is declared by the form's fields type
-  (`src/types/forms.zig`), which the header has as `gd_<Form>_label(field)`
+  (`src/types/forms.zig`) from a table of each language (`src/words/en/types/forms.zig`), which
+  the header has as `gd_<Form>_label(language, field)`
   ([ADR 0076](adr/index.md#0076)). `ConflictsModel` words the title, the count of the files, the
   items that take one side and the buttons, by the operation and the branch, and says what a
   row of a file resolved is, "Resolved", whose undo is `undo`

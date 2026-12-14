@@ -10,6 +10,7 @@ const Language = settings.Language;
 const Document = @import("documents.zig").Document;
 const WorkflowColumn = @import("issues.zig").WorkflowColumn;
 const MirrorRow = @import("issues.zig").MirrorRow;
+const words = @import("../words.zig");
 
 // The fields of the forms. A form opens with the `initial` of its type, or with every field
 // null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
@@ -29,11 +30,9 @@ pub const IdentityFields = struct {
     pub const initial: IdentityFields = .{ .name = "", .email = "" };
 
     pub fn label(field: std.meta.FieldEnum(IdentityFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(IdentityFields);
         return switch (language) {
-            .english => switch (field) {
-                .name => "Name",
-                .email => "Email",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.identityLabel(Field), field),
         };
     }
 };
@@ -44,10 +43,9 @@ pub const NameFields = struct {
     pub const initial: NameFields = .{ .name = "" };
 
     pub fn label(field: std.meta.FieldEnum(NameFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(NameFields);
         return switch (language) {
-            .english => switch (field) {
-                .name => "Name",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.nameLabel(Field), field),
         };
     }
 };
@@ -58,10 +56,9 @@ pub const PathFields = struct {
     pub const initial: PathFields = .{ .path = "" };
 
     pub fn label(field: std.meta.FieldEnum(PathFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(PathFields);
         return switch (language) {
-            .english => switch (field) {
-                .path => "Local Path",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.pathLabel(Field), field),
         };
     }
 };
@@ -73,11 +70,9 @@ pub const CloneFields = struct {
     pub const initial: CloneFields = .{ .source = "", .path = "" };
 
     pub fn label(field: std.meta.FieldEnum(CloneFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(CloneFields);
         return switch (language) {
-            .english => switch (field) {
-                .source => "URL",
-                .path => "Local Path",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.cloneLabel(Field), field),
         };
     }
 };
@@ -120,19 +115,9 @@ pub const RemoteFields = struct {
     };
 
     pub fn label(field: std.meta.FieldEnum(RemoteFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(RemoteFields);
         return switch (language) {
-            .english => switch (field) {
-                .remoteUrl => "Primary Remote Repository (origin)",
-                .ignored => "Ignored Files",
-                .gitConfig => "Git Config",
-                .name => "Name",
-                .email => "Email",
-                .signCommits => settings.sign_commits,
-                .signTags => settings.sign_tags,
-                .signingKey => settings.signing_key,
-                .allowedSigners => settings.allowed_signers,
-                .sshKey => "SSH Key",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.remoteLabel(Field), field),
         };
     }
 };
@@ -145,11 +130,9 @@ pub const NewRemoteFields = struct {
     pub const initial: NewRemoteFields = .{ .name = "", .url = "" };
 
     pub fn label(field: std.meta.FieldEnum(NewRemoteFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(NewRemoteFields);
         return switch (language) {
-            .english => switch (field) {
-                .name => "Name",
-                .url => "URL",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.newRemoteLabel(Field), field),
         };
     }
 };
@@ -177,16 +160,9 @@ pub const GitFlowFields = struct {
     };
 
     pub fn label(field: std.meta.FieldEnum(GitFlowFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(GitFlowFields);
         return switch (language) {
-            .english => switch (field) {
-                .production => "Production Branch",
-                .development => "Development Branch",
-                .feature => "Feature Prefix",
-                .bugfix => "Bugfix Prefix",
-                .release => "Release Prefix",
-                .hotfix => "Hotfix Prefix",
-                .versionTag => "Version Tag Prefix",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.gitFlowLabel(Field), field),
         };
     }
 };
@@ -202,12 +178,9 @@ pub const GitFlowFinishFields = struct {
     pub const initial: GitFlowFinishFields = .{ .deleteBranch = true };
 
     pub fn label(field: std.meta.FieldEnum(GitFlowFinishFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(GitFlowFinishFields);
         return switch (language) {
-            .english => switch (field) {
-                .tagName => "Tag Name",
-                .tagMessage => "Tag Message",
-                .deleteBranch => "Delete the branch",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.gitFlowFinishLabel(Field), field),
         };
     }
 };
@@ -221,11 +194,9 @@ pub const SubmoduleFields = struct {
     pub const initial: SubmoduleFields = .{ .url = "", .path = "" };
 
     pub fn label(field: std.meta.FieldEnum(SubmoduleFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(SubmoduleFields);
         return switch (language) {
-            .english => switch (field) {
-                .url => "URL",
-                .path => "Path",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.submoduleLabel(Field), field),
         };
     }
 };
@@ -237,10 +208,9 @@ pub const UrlFields = struct {
     pub const initial: UrlFields = .{ .url = "" };
 
     pub fn label(field: std.meta.FieldEnum(UrlFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(UrlFields);
         return switch (language) {
-            .english => switch (field) {
-                .url => "URL",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.urlLabel(Field), field),
         };
     }
 };
@@ -252,11 +222,9 @@ pub const GitConfigScope = enum {
 
     /// The choice as the repository settings offer it.
     pub fn text(scope: GitConfigScope, language: Language) []const u8 {
+        const Scope = GitConfigScope;
         return switch (language) {
-            .english => switch (scope) {
-                .global => "Use my global Git config",
-                .local => "Use a local Git config",
-            },
+            inline else => |in| words.word(Scope, words.in(in).types.forms.gitConfigScopeText(Scope), scope),
         };
     }
 };
@@ -267,10 +235,9 @@ pub const AliasFields = struct {
     pub const initial: AliasFields = .{ .alias = "" };
 
     pub fn label(field: std.meta.FieldEnum(AliasFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(AliasFields);
         return switch (language) {
-            .english => switch (field) {
-                .alias => "Alias",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.aliasLabel(Field), field),
         };
     }
 };
@@ -307,33 +274,20 @@ pub const NewIssueFields = struct {
     };
 
     pub fn label(field: std.meta.FieldEnum(NewIssueFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(NewIssueFields);
         return switch (language) {
-            .english => switch (field) {
-                .title => "Title",
-                .description => "Description",
-                .labels => "Labels",
-                .newLabels => "New Labels",
-                .milestone => "Milestone",
-                .parent, .parentSearch => "Parent",
-                .blockedBy, .blockedBySearch => "Blocked by",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.newIssueLabel(Field), field),
         };
     }
 
     /// What a field shows while it is empty: "Search by title or ID" in the search fields.
     pub fn placeholder(field: std.meta.FieldEnum(NewIssueFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(NewIssueFields);
         return switch (language) {
-            .english => switch (field) {
-                .parentSearch, .blockedBySearch => search_issue_placeholder,
-                else => "",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.newIssuePlaceholder(Field), field),
         };
     }
 };
-
-/// The placeholder of a search field that finds an issue by some characters of its title or of its
-/// short id.
-const search_issue_placeholder = "Search by title or ID";
 
 /// The fields of the detail of the issue selected, in the area Issues: its title and its
 /// description while each is edited, null while it is not (`issue.text.edit`), and the comment
@@ -356,26 +310,18 @@ pub const IssueFields = struct {
     blockedBySearch: ?[]const u8 = null,
 
     pub fn label(field: std.meta.FieldEnum(IssueFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(IssueFields);
         return switch (language) {
-            .english => switch (field) {
-                .title => "Title",
-                .description => "Description",
-                .comment => "Comment",
-                .parentSearch => "Parent",
-                .blockedBySearch => "Blocked by",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.issueLabel(Field), field),
         };
     }
 
     /// What a field shows while it is empty: "Add a comment", and "Search by title or ID" in the
     /// search fields.
     pub fn placeholder(field: std.meta.FieldEnum(IssueFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(IssueFields);
         return switch (language) {
-            .english => switch (field) {
-                .comment => "Add a comment",
-                .parentSearch, .blockedBySearch => search_issue_placeholder,
-                .title, .description => "",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.issuePlaceholder(Field), field),
         };
     }
 };
@@ -390,10 +336,9 @@ pub const EditColumnsFields = struct {
     columns: ?[]const WorkflowColumn = null,
 
     pub fn label(field: std.meta.FieldEnum(EditColumnsFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(EditColumnsFields);
         return switch (language) {
-            .english => switch (field) {
-                .columns => "Columns",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.editColumnsLabel(Field), field),
         };
     }
 };
@@ -410,10 +355,9 @@ pub const EditMirrorsFields = struct {
     mirrors: ?[]const MirrorRow = null,
 
     pub fn label(field: std.meta.FieldEnum(EditMirrorsFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(EditMirrorsFields);
         return switch (language) {
-            .english => switch (field) {
-                .mirrors => "Mirrors",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.editMirrorsLabel(Field), field),
         };
     }
 };
@@ -426,11 +370,9 @@ pub const SignInFields = struct {
     password: ?uim.Secret = null,
 
     pub fn label(field: std.meta.FieldEnum(SignInFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(SignInFields);
         return switch (language) {
-            .english => switch (field) {
-                .username => "Username",
-                .password => "Password",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.signInLabel(Field), field),
         };
     }
 };
@@ -440,10 +382,9 @@ pub const PassphraseFields = struct {
     passphrase: ?uim.Secret = null,
 
     pub fn label(field: std.meta.FieldEnum(PassphraseFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(PassphraseFields);
         return switch (language) {
-            .english => switch (field) {
-                .passphrase => "Passphrase",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.passphraseLabel(Field), field),
         };
     }
 };
@@ -454,10 +395,9 @@ pub const AnswerFields = struct {
     answer: ?uim.Secret = null,
 
     pub fn label(field: std.meta.FieldEnum(AnswerFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(AnswerFields);
         return switch (language) {
-            .english => switch (field) {
-                .answer => "Answer",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.answerLabel(Field), field),
         };
     }
 };
@@ -470,12 +410,9 @@ pub const WorktreeFields = struct {
     pub const initial: WorktreeFields = .{ .name = "", .path = "", .branch = "" };
 
     pub fn label(field: std.meta.FieldEnum(WorktreeFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(WorktreeFields);
         return switch (language) {
-            .english => switch (field) {
-                .name => "Worktree Name",
-                .path => "Local Path",
-                .branch => "Branch Name",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.worktreeLabel(Field), field),
         };
     }
 };
@@ -496,11 +433,9 @@ pub const SquashFields = struct {
     pub const initial: SquashFields = .{ .summary = "", .description = "" };
 
     pub fn label(field: std.meta.FieldEnum(SquashFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(SquashFields);
         return switch (language) {
-            .english => switch (field) {
-                .summary => "Summary",
-                .description => "Description",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.squashLabel(Field), field),
         };
     }
 };
@@ -513,11 +448,9 @@ pub const EditMessageFields = struct {
     pub const initial: EditMessageFields = .{ .summary = "", .description = "" };
 
     pub fn label(field: std.meta.FieldEnum(EditMessageFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(EditMessageFields);
         return switch (language) {
-            .english => switch (field) {
-                .summary => "Summary",
-                .description => "Description",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.editMessageLabel(Field), field),
         };
     }
 };
@@ -547,16 +480,9 @@ pub const CreateRepositoryFields = struct {
     };
 
     pub fn label(field: std.meta.FieldEnum(CreateRepositoryFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(CreateRepositoryFields);
         return switch (language) {
-            .english => switch (field) {
-                .name => "Name",
-                .path => "Local Path",
-                .description => "Description",
-                .readme => "Initialize this repository with a README",
-                .gitIgnore => "Git Ignore",
-                .license => "License",
-                .year => "Year of the License",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.createRepositoryLabel(Field), field),
         };
     }
 };
@@ -574,14 +500,7 @@ pub const GitIgnore = enum {
     /// The template as the popup offers it.
     pub fn text(template: GitIgnore, language: Language) []const u8 {
         return switch (language) {
-            .english => switch (template) {
-                .none => "None",
-                .macOS => "macOS",
-                .node => "Node",
-                .python => "Python",
-                .rust => "Rust",
-                .zig => "Zig",
-            },
+            inline else => |in| words.word(GitIgnore, words.in(in).types.forms.gitIgnoreText(GitIgnore), template),
         };
     }
 };
@@ -601,15 +520,7 @@ pub const License = enum {
     /// The license as the popup offers it.
     pub fn text(license: License, language: Language) []const u8 {
         return switch (language) {
-            .english => switch (license) {
-                .none => "None",
-                .mit => "MIT License",
-                .isc => "ISC License",
-                .bsd2Clause => "BSD 2-Clause License",
-                .apache2 => "Apache License 2.0",
-                .gpl3 => "GNU General Public License v3.0",
-                .mpl2 => "Mozilla Public License 2.0",
-            },
+            inline else => |in| words.word(License, words.in(in).types.forms.licenseText(License), license),
         };
     }
 
@@ -627,10 +538,9 @@ pub const RebaseFields = struct {
     branch: ?[]const u8 = null,
 
     pub fn label(field: std.meta.FieldEnum(RebaseFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(RebaseFields);
         return switch (language) {
-            .english => switch (field) {
-                .branch => "Base branch",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.rebaseLabel(Field), field),
         };
     }
 };
@@ -640,10 +550,9 @@ pub const CherryPickFields = struct {
     branch: ?[]const u8 = null,
 
     pub fn label(field: std.meta.FieldEnum(CherryPickFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(CherryPickFields);
         return switch (language) {
-            .english => switch (field) {
-                .branch => "Target branch",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.cherryPickLabel(Field), field),
         };
     }
 };
@@ -655,11 +564,9 @@ pub const MergeOrSquash = enum {
 
     /// The choice of the split button, and the primary button while it is chosen.
     pub fn text(choice: MergeOrSquash, language: Language) []const u8 {
+        const Choice = MergeOrSquash;
         return switch (language) {
-            .english => switch (choice) {
-                .merge => "Create a merge commit",
-                .squash => "Squash and merge",
-            },
+            inline else => |in| words.word(Choice, words.in(in).types.forms.mergeOrSquashText(Choice), choice),
         };
     }
 };
@@ -672,11 +579,9 @@ pub const MergeFields = struct {
 
     /// A strategy's text is its case's (`MergeOrSquash.text`).
     pub fn label(field: std.meta.FieldEnum(MergeFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(MergeFields);
         return switch (language) {
-            .english => switch (field) {
-                .branch => "Branch to merge",
-                .mergeOrSquash => "Merge strategy",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.forms.mergeLabel(Field), field),
         };
     }
 };

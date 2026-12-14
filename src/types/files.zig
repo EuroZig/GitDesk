@@ -6,6 +6,7 @@ const status = @import("status.zig");
 const diff = @import("diff.zig");
 const models = @import("models.zig");
 const Language = @import("settings.zig").Language;
+const words = @import("../words.zig");
 const Author = status.Author;
 const SyntaxSpan = diff.SyntaxSpan;
 
@@ -210,16 +211,9 @@ pub const FileArea = union(enum) {
 
     /// What the detail says in place of the lines: nothing for `lines`.
     pub fn text(area: @import("std").meta.Tag(FileArea), language: Language) []const u8 {
+        const Area = @import("std").meta.Tag(FileArea);
         return switch (language) {
-            .english => switch (area) {
-                .nothingSelected => "Select a file to see its lines",
-                .loading => "Loading the file\u{2026}",
-                .lines => "",
-                .binary => "This is a binary file",
-                .tooLarge => "This file is too large to show",
-                .empty => "This file is empty",
-                .missing => "This file has no content in the repository",
-            },
+            inline else => |in| words.word(Area, words.in(in).types.files.fileAreaText(Area), area),
         };
     }
 };

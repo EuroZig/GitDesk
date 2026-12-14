@@ -1,0 +1,37 @@
+//! The words in English of the cases of `types/issues.zig`, each table taking the enum it words. A
+//! word a shell reads as a text of the machine too is the machine's.
+
+const Cases = @import("../../cases.zig").Cases;
+const machine = @import("../machine.zig").en;
+
+/// A state of an issue: the list's choice of what it shows, and the detail's state.
+pub fn issueStateText(comptime State: type) Cases(State) {
+    return .{
+        .open = "Open",
+        .closed = "Closed",
+    };
+}
+
+/// The help of a state's choice over the list of issues.
+pub fn issueStateHelp(comptime State: type) Cases(State) {
+    return .{
+        .open = "Show the open issues",
+        .closed = "Show the closed issues",
+    };
+}
+
+/// A layout of the issues, as the toolbar's control names it.
+pub fn issuesLayoutText(comptime Layout: type) Cases(Layout) {
+    return .{
+        .list = machine.issues_list,
+        .board = "Board",
+    };
+}
+
+/// The title of a layout's item of View.
+pub fn issuesLayoutItem(comptime Layout: type) Cases(Layout) {
+    return .{
+        .list = "Show as List",
+        .board = "Show as Board",
+    };
+}

@@ -3,7 +3,7 @@
 //! params of a diff's actions are the diff's (diff.zig).
 
 const std = @import("std");
-const texts = @import("../words.zig").Machine;
+const words = @import("../words.zig");
 const Language = @import("settings.zig").Language;
 const forms = @import("forms.zig");
 const issues = @import("issues.zig");
@@ -169,14 +169,9 @@ pub const FilterOption = enum {
 
     /// The option as the popover offers it, before its count.
     pub fn text(option: FilterOption, language: Language) []const u8 {
+        const Option = FilterOption;
         return switch (language) {
-            .english => switch (option) {
-                .included => "Included in commit",
-                .excluded => "Excluded from commit",
-                .new => "New files",
-                .modified => "Modified files",
-                .deleted => "Deleted files",
-            },
+            inline else => |in| words.word(Option, words.in(in).types.params.filterOptionText(Option), option),
         };
     }
 };
@@ -244,31 +239,15 @@ pub const Area = enum {
 
     /// The title of its row and of its item of the View menu.
     pub fn text(area: Area, language: Language) []const u8 {
-        const words = texts.of(language);
-        return switch (area) {
-            .changes => words.changes,
-            .history => words.history,
-            .stash => words.stashed_changes,
-            .issues => words.issues,
-            .reflog => words.reflog,
-            .files => words.files,
-            .authors => words.authors,
-            .refs => words.refs,
+        return switch (language) {
+            inline else => |in| words.word(Area, words.in(in).types.params.areaText(Area), area),
         };
     }
 
     /// The help of its row.
     pub fn help(area: Area, language: Language) []const u8 {
-        const words = texts.of(language);
-        return switch (area) {
-            .changes => words.changes_help,
-            .history => words.history_help,
-            .stash => words.stash_help,
-            .issues => words.issues_help,
-            .reflog => words.reflog_help,
-            .files => words.files_help,
-            .authors => words.authors_help,
-            .refs => words.refs_help,
+        return switch (language) {
+            inline else => |in| words.word(Area, words.in(in).types.params.areaHelp(Area), area),
         };
     }
 };
@@ -632,12 +611,9 @@ pub const MergeStrategy = enum {
     /// The strategy as the menu under the comparison's button offers it, and the button while it
     /// is picked.
     pub fn text(strategy: MergeStrategy, language: Language) []const u8 {
+        const Strategy = MergeStrategy;
         return switch (language) {
-            .english => switch (strategy) {
-                .merge => "Create a merge commit",
-                .squash => "Squash and merge",
-                .rebase => "Rebase",
-            },
+            inline else => |in| words.word(Strategy, words.in(in).types.params.mergeStrategyText(Strategy), strategy),
         };
     }
 };
@@ -705,11 +681,9 @@ pub const LeaveOrBring = enum {
 
     /// The choice without the branches it names, which the dialog's model words.
     pub fn text(choice: LeaveOrBring, language: Language) []const u8 {
+        const Choice = LeaveOrBring;
         return switch (language) {
-            .english => switch (choice) {
-                .leave => "Leave my changes",
-                .bring => "Bring my changes",
-            },
+            inline else => |in| words.word(Choice, words.in(in).types.params.leaveOrBringText(Choice), choice),
         };
     }
 };

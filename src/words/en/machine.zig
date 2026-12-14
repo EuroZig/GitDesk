@@ -1,8 +1,9 @@
 //! The machine's words in English: the machine's `texts`, a field per text, which the header
 //! exports as the id `GD_TEXT_<name>` a shell reads with `gd_text(language, id)`, and `en`, their
 //! English (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md). Words with values in
-//! them are formatted by the app core (src/app/texts.zig), the label of a field of a form is
-//! declared by its fields type (src/types.zig), and the words of a platform stay in its shell.
+//! them are formatted by the app core (src/app/texts.zig), the words of a case and the label of a
+//! field of a form are tables of their own (`types/`), and the words of a platform stay in its
+//! shell.
 
 // The onboarding.
 welcome_title: []const u8,
@@ -77,48 +78,29 @@ filter_options_on: []const u8,
 filter_options_off: []const u8,
 clear_filter: []const u8,
 
-// The areas of the repository open, which `area.select` goes to: the titles of the rows of the
-// sidebar and of the View menu's items, and the help of the rows (`Area.text`, `Area.help`)
-// (docs/adr/index.md#0213). The stash's
-// title is `stashed_changes`.
-changes: []const u8,
-history: []const u8,
-changes_help: []const u8,
-history_help: []const u8,
-stash_help: []const u8,
 // Back and Forward, which go along the trail of the places the window showed
 // (`window.back`, `window.forward`); their help names the place each goes to (`Chrome.back`,
 // `Chrome.forward`), and is the word alone where it goes nowhere.
 back: []const u8,
 forward: []const u8,
-// The area Reflog: the title and the help of its row, the title of its list, what its list says
-// with no entry, what its detail says while none is selected, and the items of an entry's menu
-// (`reflog.createBranch`, `reflog.reset`), worded as Tower's are (docs/decisions.md).
+// The area Reflog: the title of its list, which is the title of its row too (`Area.text`), what its
+// list says with no entry, what its detail says while none is selected, and the items of an entry's
+// menu (`reflog.createBranch`, `reflog.reset`), worded as Tower's are (docs/decisions.md).
 reflog: []const u8,
-reflog_help: []const u8,
 no_reflog_entries: []const u8,
 no_reflog_entry_selected: []const u8,
 create_branch_from_entry_ellipsis: []const u8,
 reset_to_entry_ellipsis: []const u8,
-// The area Files: the title and the help of its row, which is the title of its list too, and
-// what its list says with no file (docs/decisions.md).
-files: []const u8,
-files_help: []const u8,
+// The area Files: what its list says with no file (docs/decisions.md).
 no_files: []const u8,
-// The area Authors: the title and the help of its row, which is the title of its list too, the
-// placeholder of its search field (`authors.search`), what its list says with no author, and what
-// its detail says while none is selected (docs/decisions.md).
-authors: []const u8,
-authors_help: []const u8,
+// The area Authors: the placeholder of its search field (`authors.search`), what its list says with
+// no author, and what its detail says while none is selected (docs/decisions.md).
 search_authors: []const u8,
 no_authors: []const u8,
 no_author_selected: []const u8,
-// The area Refs: the title and the help of its row, which is the title of its list too, the
-// placeholder of its search field (`refs.search`), what its list says with no ref, and the item of
-// a ref's menu that copies its full name (`ref.copyName`); Copy SHA copies what it points at
-// (docs/decisions.md).
-refs: []const u8,
-refs_help: []const u8,
+// The area Refs: the placeholder of its search field (`refs.search`), what its list says with no
+// ref, and the item of a ref's menu that copies its full name (`ref.copyName`); Copy SHA copies
+// what it points at (docs/decisions.md).
 search_refs: []const u8,
 no_refs: []const u8,
 copy_ref_name: []const u8,
@@ -127,15 +109,14 @@ copy_ref_name: []const u8,
 loading_blame: []const u8,
 hide_blame: []const u8,
 show_blame: []const u8,
-// The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of
-// its row, the title of the sidebar's group of milestones (`Sidebar.milestones`), the placeholder
-// of the list's search field (`issues.search`), the menu of its labels and its item of every label
-// (`issues.label`), the menu of their authors and its item of everyone (`issues.author`), Open and
-// Closed (`IssueState.text`) and their help (`IssueState.help`), the mark of a row an open issue
-// blocks (`IssueRow.blocked`), the titles of the detail's fields, and what the detail says while
-// no issue is selected (`IssuesModel.placeholder`).
+// The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title of its list,
+// which is the title of its row too (`Area.text`), the title of the sidebar's group of milestones
+// (`Sidebar.milestones`), the placeholder of the list's search field (`issues.search`), the menu of
+// its labels and its item of every label (`issues.label`), the menu of their authors and its item
+// of everyone (`issues.author`), the mark of a row an open issue blocks (`IssueRow.blocked`), the
+// titles of the detail's fields, and what the detail says while no issue is selected
+// (`IssuesModel.placeholder`).
 issues: []const u8,
-issues_help: []const u8,
 milestones: []const u8,
 search_issues: []const u8,
 // The item of Edit › Find that takes the focus to the search field of the issues.
@@ -144,19 +125,12 @@ label: []const u8,
 all_labels: []const u8,
 author: []const u8,
 all_authors: []const u8,
-issue_open: []const u8,
-issue_closed: []const u8,
-issue_open_help: []const u8,
-issue_closed_help: []const u8,
 blocked: []const u8,
-// How the area lays out the issues (`IssuesLayout.text`, `IssuesLayout.item`): the toolbar's
-// choice and the items of View; and the board's column of done work (`IssueColumnItem`), what it
-// says while the filter shows the open issues, what a workflow state's says while it shows the
-// closed ones, and what a column says while the filter shows none of its issues.
+// The word of the layout List of the issues (`IssuesLayout.text`), which a shell reads as a text
+// too; and the board's column of done work (`IssueColumnItem`), what it says
+// while the filter shows the open issues, what a workflow state's says while it shows the closed
+// ones, and what a column says while the filter shows none of its issues.
 issues_list: []const u8,
-issues_board: []const u8,
-show_as_list: []const u8,
-show_as_board: []const u8,
 done_work: []const u8,
 done_work_hidden: []const u8,
 open_work_hidden: []const u8,
@@ -746,29 +720,17 @@ pub const en: Machine = .{
     .filter_options_off = "off",
     .clear_filter = "Clear Filter",
 
-    .changes = "Changes",
-    .history = "History",
-    .changes_help = "Show the changes of the working tree",
-    .history_help = "Show the history of the current branch",
-    .stash_help = "Show the stashes of the repository",
     .back = "Back",
     .forward = "Forward",
     .reflog = "Reflog",
-    .reflog_help = "Show where HEAD was, to restore a lost commit or a deleted branch",
     .no_reflog_entries = "No entries",
     .no_reflog_entry_selected = "No entry selected",
     .create_branch_from_entry_ellipsis = "Create Branch from Entry\u{2026}",
     .reset_to_entry_ellipsis = "Reset to Entry\u{2026}",
-    .files = "Files",
-    .files_help = "Show the files of the last commit, each line beside the commit that last changed it",
     .no_files = "No files",
-    .authors = "Authors",
-    .authors_help = "Show who wrote the commits and worked on the issues, and how often over time",
     .search_authors = "Search",
     .no_authors = "No authors",
     .no_author_selected = "No author selected",
-    .refs = "Refs",
-    .refs_help = "Show every ref of the repository and what it points at, those that hold no files too",
     .search_refs = "Search",
     .no_refs = "No refs",
     .copy_ref_name = "Copy Ref Name",
@@ -776,7 +738,6 @@ pub const en: Machine = .{
     .hide_blame = "Hide Blame",
     .show_blame = "Show Blame",
     .issues = "Issues",
-    .issues_help = "Show the issues the repository keeps",
     .milestones = "Milestones",
     .search_issues = "Search",
     .search_issues_item = "Search Issues",
@@ -784,15 +745,8 @@ pub const en: Machine = .{
     .all_labels = "All Labels",
     .author = "Author",
     .all_authors = "All Authors",
-    .issue_open = "Open",
-    .issue_closed = "Closed",
-    .issue_open_help = "Show the open issues",
-    .issue_closed_help = "Show the closed issues",
     .blocked = "Blocked",
     .issues_list = "List",
-    .issues_board = "Board",
-    .show_as_list = "Show as List",
-    .show_as_board = "Show as Board",
     .done_work = "Done",
     .done_work_hidden = "Done work is hidden",
     .open_work_hidden = "Open work is hidden",

@@ -114,6 +114,17 @@ pub fn build(b: *std.Build) void {
     fast_step.dependOn(&b.addRunArtifact(machine_tests).step);
 
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
+    // The words of each language, read for every case of the machine's types and held to English's
+    // tables: `src/words.zig` as the root of its own test, as the machine's files are no test root.
+    const words_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/words.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "uim", .module = uim }},
+        }),
+    });
+    fast_step.dependOn(&b.addRunArtifact(words_tests).step);
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = modules.markdown })).step);
 
     // The journeys through the app core, with no host and no executor.

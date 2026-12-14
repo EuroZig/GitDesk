@@ -4,6 +4,7 @@
 
 const models = @import("models.zig");
 const Language = @import("settings.zig").Language;
+const words = @import("../words.zig");
 
 /// The area Authors: every author, the most commits first, narrowed by the search, and the page of
 /// the author selected. A row of the list `authors` sends `author.select` with its id.
@@ -72,12 +73,9 @@ pub const WeekChartArea = union(enum) {
 
     /// What the page says in place of the chart: nothing for `weeks`.
     pub fn text(area: @import("std").meta.Tag(WeekChartArea), language: Language) []const u8 {
+        const Area = @import("std").meta.Tag(WeekChartArea);
         return switch (language) {
-            .english => switch (area) {
-                .loading => "Loading the commits\u{2026}",
-                .unread => "The commits couldn't be read",
-                .weeks => "",
-            },
+            inline else => |in| words.word(Area, words.in(in).types.authors.weekChartAreaText(Area), area),
         };
     }
 };

@@ -4,7 +4,8 @@
 //!
 //! The machine's words are its `texts`, which the header exports, `Machine`. The app core's are
 //! `Words`, the areas of its texts together, a field per text, which is the text's id: a text with
-//! values is a format of the language with named places, which `say` formats.
+//! values is a format of the language with named places, which `say` formats. The words of the
+//! cases of the machine's types are a table per enum in each language's `types/`, picked by `in`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -14,6 +15,24 @@ pub const Language = @import("words/language.zig").Language;
 
 /// The machine's words: its `texts`, which the header exports.
 pub const Machine = @import("words/en/machine.zig");
+
+pub const Cases = @import("words/cases.zig").Cases;
+
+/// The words of `language`, put together by `words/<lang>.zig`: `in(language).types` has the
+/// tables of the cases of the machine's types.
+pub fn in(comptime language: Language) type {
+    return switch (language) {
+        .english => @import("words/en.zig"),
+    };
+}
+
+/// The word of `value` in `cases`, a language's table of the cases of `E`. An enum words its cases
+/// with it, passing itself to the table, `word(E, in(language).types.<file>.<table>(E), value)`, so
+/// that the table is compiled against the enum and `words/` imports nothing of `types/`.
+pub fn word(comptime E: type, comptime cases: Cases(E), value: E) []const u8 {
+    const table = comptime std.enums.EnumArray(E, []const u8).init(cases);
+    return table.get(value);
+}
 
 /// The areas of the app core's texts, each the type of its words with their English, `en`.
 const areas = [_]type{
@@ -79,12 +98,12 @@ pub fn count(value: anytype) Count {
 /// values a form may leave out. A text with no values is returned as it is, with nothing allocated.
 pub fn say(a: Allocator, language: Language, comptime id: Id, values: anytype) []const u8 {
     switch (language) {
-        inline else => |in| {
-            const text = comptime textOf(in, id);
-            if (@TypeOf(text) == Plural) return switch (category(in, values.count.value)) {
-                inline else => |form| format(a, in, @field(text, @tagName(form)), values),
+        inline else => |lang| {
+            const text = comptime textOf(lang, id);
+            if (@TypeOf(text) == Plural) return switch (category(lang, values.count.value)) {
+                inline else => |form| format(a, lang, @field(text, @tagName(form)), values),
             };
-            return format(a, in, text, values);
+            return format(a, lang, text, values);
         },
     }
 }
@@ -109,9 +128,9 @@ pub const PlainId = plain_ids: {
 /// compile time.
 pub fn plain(language: Language, id: PlainId) []const u8 {
     switch (language) {
-        inline else => |in| switch (id) {
+        inline else => |lang| switch (id) {
             inline else => |known| return comptime std.fmt.comptimePrint(
-                textOf(in, @field(Id, @tagName(known))),
+                textOf(lang, @field(Id, @tagName(known))),
                 .{},
             ),
         },
@@ -174,4 +193,68 @@ fn Grouped(comptime separator: []const u8) type {
             }
         }
     };
+}
+
+/// The public declarations of a container, none of any other type.
+fn declNames(comptime T: type) []const [:0]const u8 {
+    return switch (@typeInfo(T)) {
+        inline .@"struct", .@"enum", .@"union" => |info| info.decl_names,
+        else => &.{},
+    };
+}
+
+test "every word of every case of the machine's types is read in each language, at run time and at compile time" {
+    const types = @import("types.zig");
+    @setEvalBranchQuota(1_000_000);
+    var words: usize = 0;
+    inline for (comptime declNames(types)) |name| {
+        const T = @field(types, name);
+        if (@TypeOf(T) != type) continue;
+        // A word is a public function of a type of the machine that takes a case and the language,
+        // as uim reads it for the header.
+        inline for (comptime declNames(T)) |decl| {
+            const info = @typeInfo(@TypeOf(@field(T, decl)));
+            if (info != .@"fn") continue;
+            const params = info.@"fn".param_types;
+            if (params.len != 2 or params[1] != Language or info.@"fn".return_type != []const u8) continue;
+            const Case = params[0] orelse continue;
+            if (@typeInfo(Case) != .@"enum") continue;
+            const f = @field(T, decl);
+            inline for (comptime std.enums.values(Case)) |case| {
+                inline for (comptime std.enums.values(Language)) |language| {
+                    const known = comptime f(case, language);
+                    var running = language;
+                    _ = &running;
+                    try std.testing.expectEqualStrings(known, f(case, running));
+                    try std.testing.expect(std.unicode.utf8ValidateSlice(known));
+                    words += 1;
+                }
+            }
+        }
+    }
+    try std.testing.expect(words > 0);
+}
+
+test "each language has English's tables of the cases, and no other" {
+    inline for (comptime std.enums.values(Language)) |language| {
+        const english = in(.english).types;
+        const other = in(language).types;
+        try std.testing.expect(comptime sameNames(declNames(english), declNames(other)));
+        inline for (comptime declNames(english)) |file| {
+            const tables = comptime sameNames(declNames(@field(english, file)), declNames(@field(other, file)));
+            try std.testing.expect(tables);
+        }
+    }
+}
+
+/// Whether two lists of names, each without a name twice, name the same.
+fn sameNames(comptime a: []const [:0]const u8, comptime b: []const [:0]const u8) bool {
+    @setEvalBranchQuota(100 * a.len * b.len + 1000);
+    if (a.len != b.len) return false;
+    for (a) |name| {
+        for (b) |other| {
+            if (std.mem.eql(u8, name, other)) break;
+        } else return false;
+    }
+    return true;
 }

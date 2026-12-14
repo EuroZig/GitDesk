@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const Always = @import("uim").Always;
+const words = @import("../words.zig");
 
 /// What a shell creates the core with; not the app's settings, which are
 /// `StateSettings` and the core's own. The core reads nothing of the process it runs in: what it uses
@@ -123,16 +124,7 @@ pub const Prompt = enum {
     /// The checkbox of the prompt in the settings, under "Show a confirmation dialog before".
     pub fn text(prompt: Prompt, language: Language) []const u8 {
         return switch (language) {
-            .english => switch (prompt) {
-                .removingRepositories => "Removing repositories",
-                .discardingChanges => "Discarding changes",
-                .discardingStash => "Discarding the stash",
-                .checkingOutCommit => "Checking out a commit",
-                .forcePushing => "Force pushing",
-                .undoCommit => "Undoing a commit",
-                .removingWorktrees => "Removing worktrees",
-                .committingHiddenChanges => "Committing changes the filter hides",
-            },
+            inline else => |in| words.word(Prompt, words.in(in).types.settings.promptText(Prompt), prompt),
         };
     }
 };
@@ -145,12 +137,13 @@ pub const BranchSwitchBehavior = enum {
 
     /// The choice as the settings offer it.
     pub fn text(behavior: BranchSwitchBehavior, language: Language) []const u8 {
+        const Behavior = BranchSwitchBehavior;
         return switch (language) {
-            .english => switch (behavior) {
-                .ask => "Ask me where I want the changes to go",
-                .bring => "Always bring my changes to my new branch",
-                .stash => "Always stash and leave my changes on the current branch",
-            },
+            inline else => |in| words.word(
+                Behavior,
+                words.in(in).types.settings.branchSwitchBehaviorText(Behavior),
+                behavior,
+            ),
         };
     }
 };
@@ -212,34 +205,12 @@ pub const AppSettingsFields = struct {
     /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
     /// (`BranchSwitchBehavior.text`).
     pub fn label(field: std.meta.FieldEnum(AppSettingsFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(AppSettingsFields);
         return switch (language) {
-            .english => switch (field) {
-                .editor => "External editor",
-                .terminal => "Terminal",
-                .diffTool => "Diff tool",
-                .mergeTool => "Merge tool",
-                .name => "Name",
-                .email => "Email",
-                .defaultBranch => "Default branch name for new repositories",
-                .signCommits => sign_commits,
-                .signTags => sign_tags,
-                .signingKey => signing_key,
-                .allowedSigners => allowed_signers,
-                .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
-                .templateName => "Name",
-                .templateText => "Message",
-                .groupName => "Name",
-                inline else => |prompt| @field(Prompt, @tagName(prompt)).text(language),
-            },
+            inline else => |in| words.word(Field, words.in(in).types.settings.appSettingsLabel(Field, Prompt), field),
         };
     }
 };
-
-/// The labels of the fields of signing, the same in the settings and the repository settings.
-pub const sign_commits = "Sign commits";
-pub const sign_tags = "Sign tags";
-pub const signing_key = "Signing key";
-pub const allowed_signers = "Allowed signers file";
 
 /// Which confirmations are shown, a field per `Prompt`: each is, until it is turned off.
 pub const StatePrompts = struct {
@@ -319,13 +290,9 @@ pub const SidebarSection = enum {
 
     /// The title of its item of View, the same whether it is checked or not.
     pub fn text(section: SidebarSection, language: Language) []const u8 {
+        const Section = SidebarSection;
         return switch (language) {
-            .english => switch (section) {
-                .issues => "Show Issues in Sidebar",
-                .milestones => "Show Milestones in Sidebar",
-                .reflog => "Show Reflog in Sidebar",
-                .refs => "Show Refs in Sidebar",
-            },
+            inline else => |in| words.word(Section, words.in(in).types.settings.sidebarSectionText(Section), section),
         };
     }
 };
@@ -359,13 +326,9 @@ pub const CustomToolFields = struct {
     pub const initial: CustomToolFields = .{ .name = "", .diff = "", .merge = "", .trustsExitCode = false };
 
     pub fn label(field: std.meta.FieldEnum(CustomToolFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(CustomToolFields);
         return switch (language) {
-            .english => switch (field) {
-                .name => "Name",
-                .diff => "Diff command",
-                .merge => "Merge command",
-                .trustsExitCode => "The exit code says whether the merge succeeded",
-            },
+            inline else => |in| words.word(Field, words.in(in).types.settings.customToolLabel(Field), field),
         };
     }
 };
@@ -578,13 +541,11 @@ pub const SettingsPane = enum {
 
     pub fn text(pane: SettingsPane, language: Language) []const u8 {
         return switch (language) {
-            .english => switch (pane) {
-                .integrations => "Integrations",
-                .git => "Git",
-                .prompts => "Prompts",
-                .templates => "Templates",
-                .repositories => "Repositories",
-            },
+            inline else => |in| words.word(
+                SettingsPane,
+                words.in(in).types.settings.settingsPaneText(SettingsPane),
+                pane,
+            ),
         };
     }
 
@@ -663,11 +624,9 @@ pub const SigningFormat = enum {
 
     /// The kind as the settings and the history name it.
     pub fn text(format: SigningFormat, language: Language) []const u8 {
+        const Format = SigningFormat;
         return switch (language) {
-            .english => switch (format) {
-                .openpgp => "GPG",
-                .ssh => "SSH",
-            },
+            inline else => |in| words.word(Format, words.in(in).types.settings.signingFormatText(Format), format),
         };
     }
 };

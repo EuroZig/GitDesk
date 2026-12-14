@@ -436,6 +436,9 @@ private final class MirrorCell: NSTableCellView {
     private let forge = NSPopUpButton(frame: .zero, pullsDown: false)
     private let forgeLine: NSStackView
     private let refusal = errorLabel(identifier: "")
+    private let warning = symbol("exclamationmark.triangle.fill", size: 11, color: .systemRed)
+    /// The refusal after its warning symbol, so that red is not its only sign.
+    private let refusalLine: NSStackView
     /// The row's default as the model says it, which a click on the radio button doesn't change.
     private var isDefault = false
     /// A click on the radio button.
@@ -451,6 +454,8 @@ private final class MirrorCell: NSTableCellView {
         forge.setAccessibilityLabel(text(GD_TEXT_mirror_forge))
         forgeLine = row([forgeLabel, forge, NSView()], spacing: 6)
         forgeLine.alignment = .firstBaseline
+        refusalLine = row([warning, refusal], spacing: 4)
+        refusalLine.alignment = .centerY
         super.init(frame: .zero)
         forge.target = self
         forge.action = #selector(forgeChosen)
@@ -483,8 +488,8 @@ private final class MirrorCell: NSTableCellView {
         refusal.cell?.wraps = false
         refusal.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         forgeLine.height(MirrorsSheet.forgeHeight)
-        refusal.height(MirrorsSheet.refusalHeight)
-        let parts = part == .address ? [line, forgeLine, refusal] : [line]
+        refusalLine.height(MirrorsSheet.refusalHeight)
+        let parts = part == .address ? [line, forgeLine, refusalLine] : [line]
         let stack = column(parts, spacing: 0)
         stack.alignment = .leading
         for view in parts { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
@@ -500,6 +505,18 @@ private final class MirrorCell: NSTableCellView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
+    }
+
+    /// The refusal and the label of the forge, which have colours of their own, turn white on the
+    /// background of a selection that has the focus, as the table's own text does.
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet {
+            let emphasized = backgroundStyle == .emphasized
+            let selected = NSColor.alternateSelectedControlTextColor
+            refusal.textColor = emphasized ? selected : .systemRed
+            warning.contentTintColor = emphasized ? selected : .systemRed
+            forgeLabel.textColor = emphasized ? selected : .secondaryLabelColor
+        }
     }
 
     /// Whether `edited`, the field being edited, is this cell's.
@@ -540,6 +557,7 @@ private final class MirrorCell: NSTableCellView {
             refusal.stringValue = entry.refused ?? ""
             refusal.toolTip = entry.refused
             refusal.isHidden = entry.refused == nil
+            refusalLine.isHidden = entry.refused == nil
             refusal.setAccessibilityIdentifier("mirrors.refused:\(place)")
         case .default:
             isDefault = entry.isDefault

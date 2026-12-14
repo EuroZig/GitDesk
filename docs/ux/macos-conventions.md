@@ -279,6 +279,15 @@ sidebar and no panes.
   double action read, and which says the row a contextual menu is for; where that row is one of
   those selected, the menu acts on all of them
   ([NSTableView.clickedRow](https://developer.apple.com/documentation/appkit/nstableview/clickedrow)).
+- AppKit: a row selected while its table has the focus is drawn in the accent color, and the
+  table sets the `backgroundStyle` of its cells to `.emphasized`; text and symbols of a color of
+  their own, such as an error in red, are then drawn in `alternateSelectedControlTextColor`, as the
+  table's own labels turn white
+  ([NSTableCellView.backgroundStyle](https://developer.apple.com/documentation/appkit/nstablecellview/backgroundstyle),
+  [alternateSelectedControlTextColor](https://developer.apple.com/documentation/appkit/nscolor/alternateselectedcontroltextcolor)).
+  As color is then lost, color is never the only sign of a state
+  ([Color](https://developer.apple.com/design/human-interface-guidelines/color)): an error has a
+  symbol beside it.
 - The pages don't say how tall a row is, how several rows are selected, which containers are
   open to begin with, what a list shows when it is empty, or what the keyboard does in an
   outline.
@@ -424,7 +433,10 @@ middle, its whole as its help, and Default, a radio button a row, centred, while
 rows or more, as the only mirror is the default; its rows alternate their color. A row whose
 address is on a host no forge is known for has, under the address, the pop-up of its forge,
 labelled Forge, small, with none picked to begin with; a row refused has its refusal under the
-address in red, one line, as a form's field has its error under it, the row growing to hold each.
+address in red after a red warning symbol, one line, as a form's field has its error under it, the
+row growing to hold each. On a row selected in the focused table the refusal, its symbol and the
+label Forge are white, as the row's other text
+([Outline views, lists and tables](#outline-views-lists-and-tables)).
 + and − are joined under the table, − dimmed while no row is selected; under them, in secondary
 text after a yellow warning symbol, the core's note on the mirrors removed whose forges issues have
 ids on, as Edit Columns warns; Cancel and Save, the default one, at the trailing end. A cell is

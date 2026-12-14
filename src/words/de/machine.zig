@@ -21,7 +21,7 @@ pub fn de(comptime Machine: type) Machine {
         .no_repository = "Kein Repository",
 
         .no_repositories_title = "Keine Repositorys",
-        .no_repositories_explanation = "Füge ein Repository von deinem Volume hinzu, um seine Änderungen zu " ++
+        .no_repositories_explanation = "Füge ein Repository von deinem Mac hinzu, um seine Änderungen zu " ++
             "sehen und sie zu committen.",
         .add_local_repository_ellipsis = "Lokales Repository hinzufügen\u{a0}…",
 
@@ -368,7 +368,7 @@ pub fn de(comptime Machine: type) Machine {
         .search_history = "Nach Nachricht oder SHA suchen",
         .show_file_history = "Verlauf der Datei einblenden",
         .show_all_commits = "Alle Commits einblenden",
-        .show_everyones_commits = "Die Commits aller einblenden",
+        .show_everyones_commits = "Commits aller Personen einblenden",
         .view_repository_at_commit = "Repository beim Commit ansehen",
         .show_current_files = "Aktuelle Dateien einblenden",
         .ignore_file = "Datei ignorieren (zu .gitignore hinzufügen)",

@@ -663,9 +663,10 @@ final class UIScript {
     /// windows, behind it, are left out.
     /// A window is captured from the screen, as the window server draws it, with its glass. Where
     /// `screencapture` gives no picture, as in a session that is not on the display, the window
-    /// server's picture of the window is taken instead, its glass with nothing behind it, which
-    /// shows a menu's items: they are drawn out of the app's process. Where neither gives one, its
-    /// views draw themselves, which leaves the glass, and a menu's items, blank.
+    /// server's picture of the window is taken instead, then and for the rest of the script, its
+    /// glass with nothing behind it, which shows a menu's items: they are drawn out of the app's
+    /// process. Where neither gives one, its views draw themselves, which leaves the glass, and a
+    /// menu's items, blank.
     private func snapshot(_ name: String) {
         for (file, png) in pictures(name) { try? png.write(to: URL(fileURLWithPath: file)) }
     }
@@ -714,8 +715,11 @@ final class UIScript {
     }
 
     /// Captures `window` from the screen with `screencapture`, without its shadow, as a PNG. Nil
-    /// where that writes no file: the process may not record the screen, or the display is asleep.
+    /// where that writes no file: the process may not record the screen, or the display is asleep;
+    /// from then on the script takes no picture with it.
+    /// `screencapture` is waited for `captureLimit` seconds, and then ended, which fails the snapshot.
     private func capture(_ window: NSWindow) -> Data? {
+        if screenGivesNone { return nil }
         window.displayIfNeeded()
         CATransaction.flush()
         let file = NSTemporaryDirectory() + "gitdesk-ui-script-\(ProcessInfo.processInfo.processIdentifier).png"
@@ -725,10 +729,33 @@ final class UIScript {
         run.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         run.arguments = ["-x", "-o", "-l", String(window.windowNumber), file]
         run.standardError = FileHandle.nullDevice
+        let ended = DispatchSemaphore(value: 0)
+        run.terminationHandler = { _ in ended.signal() }
         guard (try? run.run()) != nil else { return nil }
-        run.waitUntilExit()
-        return run.terminationStatus == 0 ? FileManager.default.contents(atPath: file) : nil
+        if ended.wait(timeout: .now() + Self.captureLimit) == .timedOut {
+            run.terminate()
+            ended.wait()
+            captureStalled = "screencapture of the window \(window.windowNumber) wrote nothing "
+                + "in \(Int(Self.captureLimit)) s"
+        }
+        let png = run.terminationStatus == 0 ? FileManager.default.contents(atPath: file) : nil
+        if png == nil { screenGivesNone = true }
+        return png
     }
+
+    /// Whether `screencapture` wrote no picture once. Where it writes none, the window server
+    /// gives the picture `windowImage` asks for next some 2 seconds late, and each try of a
+    /// snapshot would cost both.
+    private var screenGivesNone = false
+
+    /// How long `capture` waits for `screencapture`, in seconds.
+    private static let captureLimit = 10.0
+
+    /// What a snapshot waited for in vain, which fails it: `screencapture` ended at its limit.
+    private var captureStalled: String?
+
+    /// How long the tries of a snapshot may take, in seconds, before it fails.
+    private static let snapshotLimit = 30.0
 
     /// A picture of `window` as the window server holds it, without its shadow, as a PNG, which
     /// `CGWindowListCreateImage` takes of a window of the app's own without the right to record the
@@ -2065,9 +2092,15 @@ final class UIScript {
             if status != 0 { fail("the command failed") }
         case "snapshot":
             // Two pictures in a row the same: what moves, such as a sidebar that hides, is done.
-            let pictures = pictures(argument)
-            let pixels = Self.pixels(pictures)
             let since = lastPictures?.since ?? Self.now
+            let pictures = pictures(argument)
+            if let stalled = captureStalled { fail(stalled) }
+            let took = Self.now - since
+            if took > Self.snapshotLimit {
+                let files = pictures.keys.sorted().joined(separator: ", ")
+                fail("the pictures of the windows (\(files)) took \(Int(took)) s, more than \(Int(Self.snapshotLimit))")
+            }
+            let pixels = Self.pixels(pictures)
             if lastPictures?.pixels != pixels, Self.now - since < 2 {
                 lastPictures = (pixels, since)
                 after(0.02) { self.step() }

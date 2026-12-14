@@ -193,7 +193,9 @@ The levels are the library's. GitDesk's tests at each level:
     glass and sidebar as the window server draws them. Where it gives no picture, as to a process
     that may not record the screen, such as the app in the second user's session, the window is
     taken from the window server with `CGWindowListCreateImage`, which a process may do for its
-    own windows without that right: glass and sidebar with nothing behind them, and a menu's
+    own windows without that right, for that snapshot and each after it, since where
+    `screencapture` gives none the window server gives its next picture some 2 seconds late:
+    glass and sidebar with nothing behind them, and a menu's
     items, which are drawn out of the app's process into the menu's window. The SDK keeps that
     function from Swift, and the UI script finds it by its name. Where the system gives neither,
     the views draw themselves: the glass is blank, and a menu is its shape with nothing in it.
@@ -260,7 +262,8 @@ The levels are the library's. GitDesk's tests at each level:
     and runs none of the calls it began but those that ask the person or wait for the shell. The
     settling waits 2 seconds at most and goes on, the next check finding what came. `idle` is a
     check: it waits for those calls alone to end, tries again for 15 seconds and then fails. A
-    snapshot is taken once two pictures in a row are the same, or after 2 seconds. A shell
+    snapshot is taken once two pictures in a row are the same, or after 2 seconds; it fails
+    where `screencapture` writes nothing in 10 seconds, or its tries take more than 30. A shell
     command of `run` or `holds` runs beside the main thread, which looks whether it ended every
     20 ms and for as long as it takes, so the window answers while a slow one runs. A UI script
     that fails says whether the app was active and which window was key, as a click on a

@@ -113,7 +113,7 @@ pub const Shared = struct {
     /// The repositories the start's `.openEach` opens windows of: those a quit saved.
     opens: Held([]const []const u8) = .{},
     /// How the Issues of those windows were laid out at the quit, and of the windows closed since,
-    /// of those not laid out as the list, by repository, until the next window of each opens and
+    /// of those laid out as the board or with the detail hidden, by repository, until the next window of each opens and
     /// takes its own (`App.onOpenWindow`).
     issues_layouts: Held([]const t.WindowIssuesLayout) = .{},
     /// The working tree a call read for a window to open, with its status, which the next window

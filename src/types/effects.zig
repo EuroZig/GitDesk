@@ -171,8 +171,8 @@ pub const SavedState = struct {
     /// start opens again
     /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     windows: []const []const u8 = &.{},
-    /// How the Issues of each of those windows were laid out at the last quit, of those not laid
-    /// out as the list: a window without one shows the list.
+    /// How the Issues of each of those windows were laid out at the last quit, of those laid out
+    /// as the board or with the detail hidden: a window without one shows the list.
     issuesLayouts: []const WindowIssuesLayout = &.{},
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
@@ -280,15 +280,23 @@ pub const ForgetRepository = struct {
 /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
 pub const OpenWindows = struct {
     windows: []const []const u8,
-    /// How the Issues of those windows are laid out, of those not laid out as the list.
+    /// How the Issues of those windows are laid out, of those laid out as the board or with the
+    /// detail hidden.
     issuesLayouts: []const WindowIssuesLayout = &.{},
 };
 
-/// How the Issues of the window of the repository `repository` are laid out, which the window
-/// shows again when a start opens it.
+/// How the Issues of the window of the repository `repository` are laid out, and whether the
+/// detail beside the board is hidden, which the window shows again when a start opens it. A file
+/// without `detailHidden` shows the detail.
 pub const WindowIssuesLayout = struct {
     repository: []const u8,
     layout: issues.IssuesLayout,
+    detailHidden: bool = false,
+
+    /// Whether it is what a window shows of none: the list, and the detail shown.
+    pub fn isDefault(kept: WindowIssuesLayout) bool {
+        return kept.layout == .list and !kept.detailHidden;
+    }
 };
 
 pub const RepositoryAlias = struct {

@@ -590,12 +590,17 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             // A row, or an issue the detail names or its text refers to.
             .{ .name = .@"issue.select", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
+            // A card of the board double-clicked: selected, and the detail beside the board shown
+            // again where it was hidden.
+            .{ .name = .@"issue.open", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
             .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
             .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
             .{ .name = .@"issues.author", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueAuthorChoice },
             // The toolbar's List | Board, and View's Show as List and Show as Board.
             .{ .name = .@"issues.layout", .do = .to(.@"Op.FilterIssues"), .payload = t.IssuesLayoutChoice },
+            // View's Hide Issue Details and Show Issue Details, and the button over the board.
+            .{ .name = .@"issues.detail.toggle", .do = .to(.@"Op.FilterIssues") },
             // The toolbar's New Issue, and the button of "No issues yet".
             .{ .name = .@"issue.new.open", .do = .to(.NewIssueDialog) },
             // The board's Edit Columns…, and View's: the workflow states the settings name.

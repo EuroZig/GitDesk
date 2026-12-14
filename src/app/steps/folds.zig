@@ -64,7 +64,8 @@ pub fn fold(
                     must(restored.append(app.gpa, path));
             }
             shared.opens.set(app.gpa, restored.items);
-            // Each lays out its Issues as at the quit; one the file says nothing of, as the list.
+            // Each lays out its Issues as at the quit, with the detail beside the board hidden or
+            // not; one the file says nothing of, as the list with the detail shown.
             var layouts: std.ArrayList(t.WindowIssuesLayout) = .empty;
             defer layouts.deinit(app.gpa);
             for (saved.issuesLayouts) |kept_layout| {
@@ -344,7 +345,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.ShowHistory", .@"Op.CompareToBranch" => app.showHistory(),
         // `prepare` refused an issue, a label or an author the issues read don't have, in the same message
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
-        .@"Op.SelectIssue" => app.selectIssue(call.action.@"issue.select".issue),
+        .@"Op.SelectIssue" => app.pickIssue(call.action),
         .@"Op.FilterIssues" => app.filterIssues(call.action),
         .@"Op.FilterAuthors" => app.filterAuthors(call.action),
         .@"Op.EditColumns" => app.editColumns(call.action),

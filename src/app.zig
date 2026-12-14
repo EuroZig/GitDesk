@@ -568,6 +568,7 @@ pub const Window = struct {
     pub const issueSelectable = area_issues.selectable;
     pub const issuesFilterable = area_issues.filterable;
     pub const selectIssue = area_issues.selectIssue;
+    pub const pickIssue = area_issues.pickIssue;
     pub const takeIssues = area_issues.takeIssues;
     pub const newIssue = area_issues.newIssue;
     pub const newIssueModel = area_issues.newIssueModel;

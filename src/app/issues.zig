@@ -59,8 +59,11 @@ pub const IssuesArea = struct {
     /// How the issues are laid out: a choice of the window, which another working tree opened
     /// keeps, and which a quit saves with the window, as the start opens it again.
     layout: t.IssuesLayout = .list,
+    /// Whether the detail of the issue selected is hidden beside the board: a choice of the
+    /// window kept and saved as the layout is. The list shows its detail whatever it is.
+    detail_hidden: bool = false,
 
-    /// Everything but the layout starts again.
+    /// Everything but the layout and the detail hidden starts again.
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
         area.state = .open;
@@ -72,6 +75,17 @@ pub const IssuesArea = struct {
         area.description_changed = false;
         area.description_read.clear();
         area.commits.clear();
+    }
+
+    /// Whether the detail of the issue selected shows: on the list always, on the board while it
+    /// is not hidden.
+    pub fn detailShows(area: *const IssuesArea) bool {
+        return area.layout == .list or !area.detail_hidden;
+    }
+
+    /// How the window of `repository` lays out its issues, as a quit and a close keep it.
+    pub fn keptAs(area: *const IssuesArea, repository: []const u8) t.WindowIssuesLayout {
+        return .{ .repository = repository, .layout = area.layout, .detailHidden = area.detail_hidden };
     }
 };
 
@@ -131,18 +145,32 @@ pub fn showable(
 
 // ---- the commits related to the issue selected ----
 
-/// The request of `Op.ReadIssueCommits`, which follows a selection of an issue and a showing of the
-/// area: what finds the commits of HEAD's whole history that may be related to the issue selected,
-/// or to the one the link of a commit selects; none where no issue is, or HEAD has no commit.
+/// The request of `Op.ReadIssueCommits`, which follows a selection of an issue, a showing of the
+/// area and a change of the filter: what finds the commits of HEAD's whole history that may be
+/// related to the issue selected, or to the one the link of a commit selects; none where no issue
+/// is, HEAD has no commit, or the detail is hidden beside the board. A change of the filter reads
+/// them only where it shows the detail again, of an issue whose commits were not read: the detail
+/// shown again on the board, or the list of a board whose detail was hidden.
 pub fn commitsRequest(
     a: Allocator,
     app: *const Window,
     call: Rt.Call(.@"Op.ReadIssueCommits"),
 ) Rt.Prepared(.@"Op.ReadIssueCommits") {
     const op = .@"Op.ReadIssueCommits";
+    const area = &app.issues_area;
+    if (!area.detailShows()) return invalid(op, "the detail is hidden");
     const issue = switch (call.action) {
-        .@"issue.select" => |choice| issueOf(app, choice.issue),
+        .@"issue.select", .@"issue.open" => |choice| issueOf(app, choice.issue),
         .@"commit.link.issue" => |choice| linkedIssue(a, app, choice),
+        .@"issues.search", .@"issues.state", .@"issues.label", .@"issues.author" => {
+            return invalid(op, "the filter shows no detail again");
+        },
+        .@"issues.detail.toggle", .@"issues.layout" => shown: {
+            const selected = selectedIssue(app) orelse return invalid(op, "no issue is selected");
+            if (area.commits.get()) |held| if (eql(held.issue, selected.id))
+                return invalid(op, "the commits of the issue were read");
+            break :shown selected;
+        },
         else => selectedIssue(app),
     } orelse return invalid(op, "no issue is selected");
     const commits = app.st().commits;
@@ -289,9 +317,23 @@ pub fn showCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void
 
 /// `prepare` of `Op.SelectIssue`: the issue is one the issues read hold.
 pub fn selectable(app: *const Window, call: Rt.Call(.@"Op.SelectIssue")) Rt.Prepared(.@"Op.SelectIssue") {
-    if (issueOf(app, call.action.@"issue.select".issue) == null)
-        return invalid(.@"Op.SelectIssue", "the repository has no such issue");
+    const choice = switch (call.action) {
+        .@"issue.select", .@"issue.open" => |choice| choice,
+    };
+    if (issueOf(app, choice.issue) == null) return invalid(.@"Op.SelectIssue", "the repository has no such issue");
     return .{ .request = {} };
+}
+
+/// The issue of a row or a card is selected, and a card opened shows the detail beside the board
+/// again.
+pub fn pickIssue(app: *Window, action: M.CallAction(.@"Op.SelectIssue")) void {
+    switch (action) {
+        .@"issue.select" => |choice| selectIssue(app, choice.issue),
+        .@"issue.open" => |choice| {
+            selectIssue(app, choice.issue);
+            app.issues_area.detail_hidden = false;
+        },
+    }
 }
 
 /// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have, and an
@@ -309,7 +351,7 @@ pub fn filterable(
         .@"issues.author" => |choice| if (choice.issueAuthor) |place| {
             if (place >= authorsOf(a, read).len) return invalid(.@"Op.FilterIssues", "no issue has such an author");
         },
-        .@"issues.search", .@"issues.state", .@"issues.layout" => {},
+        .@"issues.search", .@"issues.state", .@"issues.layout", .@"issues.detail.toggle" => {},
     }
     return .{ .request = {} };
 }
@@ -765,8 +807,8 @@ fn lessThan(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.lessThan(u8, x, y);
 }
 
-/// The search text, which issues the list shows, the label, the author, or the layout, as `action`
-/// sets it.
+/// The search text, which issues the list shows, the label, the author, the layout, or whether the
+/// detail beside the board is hidden, as `action` sets it.
 pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) void {
     const area = &app.issues_area;
     switch (action) {
@@ -776,6 +818,7 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
         },
         .@"issues.state" => |choice| area.state = choice.state,
         .@"issues.layout" => |choice| area.layout = choice.issuesLayout,
+        .@"issues.detail.toggle" => area.detail_hidden = !area.detail_hidden,
         .@"issues.label" => |choice| if (choice.label) |place| {
             // `prepare` refused a place the labels read don't have, in the same message.
             area.label.set(app.gpa, app.issues.get().?.labels[place]);
@@ -1227,6 +1270,8 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .search = area.search.get() orelse "",
         .state = area.state,
         .layout = area.layout,
+        .detailHidden = area.detail_hidden,
+        .detailToggle = if (area.detail_hidden) M.texts.show_issue_details else M.texts.hide_issue_details,
         .rowsLabel = "",
         .completionHelp = Window.completionHelp(.IssueForm),
     };

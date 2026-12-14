@@ -38,8 +38,9 @@ pub const Saved = struct {
     /// The repositories open in windows at the last quit, the one in front last; null in a file
     /// that has none, which a quit has not written yet.
     windows: ?[]const []const u8 = null,
-    /// How the Issues of those windows were laid out, of those not laid out as the list; a file
-    /// without them lays out every window's as the list.
+    /// How the Issues of those windows were laid out, of those laid out as the board or with the
+    /// detail hidden; a file without them lays out every window's as the list, and an entry
+    /// without `detailHidden` shows the detail.
     issuesLayouts: []const t.WindowIssuesLayout = &.{},
     /// The repository that is current in a file of the GitDesk of one window, which names no
     /// windows: its window opens. GitDesk reads it and never writes it (`Store.write`).
@@ -508,15 +509,38 @@ test "a quit saves how the Issues of its windows are laid out, and a file withou
     });
     // Written and read back under `issuesLayouts`, the layout by its name.
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
-    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\"}]";
+    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\",\"detailHidden\":false}]";
     try expect(std.mem.find(u8, written, kept) != null);
     const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
     try expectEqual(1, back.issuesLayouts.len);
     try expectEqualStrings("/r/one", back.issuesLayouts[0].repository);
     try expectEqual(t.IssuesLayout.board, back.issuesLayouts[0].layout);
+    try expect(!back.issuesLayouts[0].detailHidden);
     // The next quit says how the windows open then are laid out.
     try saveWindows(&saved, arena, .{ .windows = &.{"/r/one"} });
     try expectEqual(0, saved.issuesLayouts.len);
+}
+
+test "a quit saves the detail beside the board hidden, and a file without it shows the detail" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var saved: Saved = .{};
+    try saveWindows(&saved, arena, .{
+        .windows = &.{"/r/one"},
+        .issuesLayouts = &.{.{ .repository = "/r/one", .layout = .board, .detailHidden = true }},
+    });
+    const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
+    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\",\"detailHidden\":true}]";
+    try expect(std.mem.find(u8, written, kept) != null);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
+    try expect(back.issuesLayouts[0].detailHidden);
+    // A file of a GitDesk that saved no such field: the entry reads, and shows the detail.
+    const older = "{\"windows\":[\"/r/one\"],\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\"}]}";
+    const read = try std.json.parseFromSliceLeaky(Saved, arena, older, read_options);
+    try expectEqual(1, read.issuesLayouts.len);
+    try expectEqual(t.IssuesLayout.board, read.issuesLayouts[0].layout);
+    try expect(!read.issuesLayouts[0].detailHidden);
 }
 
 test "a file without settings has the defaults, and one with some has the rest by default" {

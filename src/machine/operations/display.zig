@@ -87,8 +87,9 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.Files"},
     },
-    // Select an issue, of the list or one the detail names; one the issues read hold none of
-    // selects nothing, and says nothing.
+    // Select an issue, of the list or one the detail names, or open a card of the board, which
+    // shows the detail beside it again; one the issues read hold none of selects nothing, and
+    // says nothing.
     .{
         .name = .@"Op.SelectIssue",
         .then = .to(.@"Op.ReadIssueCommits"),
@@ -96,8 +97,9 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
     },
     // Read the commits of HEAD's history related to the issue selected, as it is selected and as
-    // the area is shown: one search of the whole history, whose commits the detail lists. With no
-    // issue selected, or no commit to search from, it reads nothing, and says nothing
+    // the area is shown, and as the detail shows again what it hid: one search of the whole
+    // history, whose commits the detail lists. With no issue selected, no commit to search from,
+    // or the detail hidden beside the board, it reads nothing, and says nothing
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.ReadIssueCommits",
@@ -126,11 +128,13 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },
     },
     // Set the search text of the issues, which of them the list shows, Open or Closed, the label
-    // they have or the person who wrote them, or lay them out as a list or as a board; a label or
-    // an author the issues read have none of filters nothing, and says nothing.
+    // they have or the person who wrote them, lay them out as a list or as a board, or hide the
+    // detail beside the board and show it again, which reads the commits of the issue selected
+    // where the detail shows it again; a label or an author the issues read have none of filters
+    // nothing, and says nothing.
     .{
         .name = .@"Op.FilterIssues",
-        .then = .stay,
+        .then = .to(.@"Op.ReadIssueCommits"),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
     },

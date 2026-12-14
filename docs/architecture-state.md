@@ -222,9 +222,11 @@ The library's rule, applied to GitDesk:
     whose start still opens its repository (`Window.opening`) is saved by the one it opens, which
     that start records once it opens. The start opens them again (`.openEach`), those of the
     repositories the list holds; a file of the GitDesk of one window names its current repository,
-    whose window opens. With them the quit saves how the Issues of each are laid out, of those not
-    laid out as the list, as `issuesLayouts`, pairs of repository and layout
-    (`t.WindowIssuesLayout`), which saved state without the key reads as none: the start keeps
+    whose window opens. With them the quit saves how the Issues of each are laid out, of those
+    laid out as the board or with the detail beside the board hidden, as `issuesLayouts`, each
+    the repository, its layout and whether the detail is hidden (`t.WindowIssuesLayout`), which
+    saved state without the key reads as none, and an entry without `detailHidden` as the detail
+    shown: the start keeps
     those of the windows it opens in `Shared.issues_layouts`, and the window of each takes its
     own as it opens (`App.onOpenWindow`), once; a window the file names none of shows the list.
     A window that closes puts its layout there for its repository (`App.onCloseWindow`), so the
@@ -416,11 +418,16 @@ The library's rule, applied to GitDesk:
     parent's where the list shows the parent; which parents are open, as folders, the shell
     keeps, as it keeps the sidebar's folders. The area lays the issues out as that list or as a
     board (`IssuesArea.layout`, `issues.layout`), a choice of the window kept while it is open,
-    whatever working tree it opens, and not saved. The board, as git-native-issuez's terminal UI has it, has a column
-    per workflow state, in their order, then done work (`IssuesModel.columns`), the same filter
-    picking its cards, each column's in the person's order (`Issue.rank`); done work says it is
-    hidden while the filter shows the open issues, and the workflow states that open work is
-    while it shows the closed ones. `issue.move` names the card's issue, its column by its place
+    whatever working tree it opens, and saved with the window at a quit. Beside the board, the
+    detail of the issue selected is hidden and shown again (`IssuesArea.detail_hidden`,
+    `issues.detail.toggle`), a choice of the window kept and saved as the layout is; a card
+    double-clicked (`issue.open`) is selected and shows the detail again, and while it is hidden a
+    card selected reads no related commits, which are read as the detail shows again. The board,
+    as git-native-issuez's terminal UI has it, has a column per workflow state, in their order,
+    then done work (`IssuesModel.columns`), the same filter picking its cards, each column's in
+    the person's order (`Issue.rank`); done work says it is hidden while the filter shows the
+    open issues, and the workflow states that open work is while it shows the closed ones.
+    `issue.move` names the card's issue, its column by its place
     and the card it lands before, and `Op.EditIssue` writes it as `IssueChange.move`, checked
     against the board read: a workflow state only an issue names (past `Issues.configuredStates`)
     takes no card of another column, done work none with an open sub-issue and the workflow

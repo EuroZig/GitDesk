@@ -1984,6 +1984,7 @@ fn perform(
             for (request.issuesLayouts) |kept| try world.issues_layouts.append(world.w(), .{
                 .repository = try world.keep(kept.repository),
                 .layout = kept.layout,
+                .detailHidden = kept.detailHidden,
             });
         },
         // Without an alias, the state holds none of the repository.

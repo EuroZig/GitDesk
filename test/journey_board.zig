@@ -221,6 +221,63 @@ test "the layout is the window's: it stays as another area is shown, and the lis
     try expectEqual(0, j.unresolved());
 }
 
+/// The issue whose related commits the newest call of `Op.ReadIssueCommits` reads.
+fn commitsOf(j: *Journey) ![]const u8 {
+    return (try j.step(.@"Op.ReadIssueCommits", .@"Git.IssueCommits")).issue;
+}
+
+test "the detail beside the board hides and shows again, by its toggle and by a card opened" {
+    const j = try boardOf(example);
+    defer j.destroy();
+    var model = try issues(j);
+    try expect(!model.detailHidden);
+    try expectEqualStrings(gitdesk_texts.hide_issue_details, model.detailToggle);
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+
+    // Hidden, a card selected is the issue selected, whose commits nothing reads.
+    j.send(.@"issues.detail.toggle", {});
+    model = try issues(j);
+    try expect(model.detailHidden);
+    try expectEqualStrings(gitdesk_texts.show_issue_details, model.detailToggle);
+    j.send(.@"issue.select", .{ .issue = blocker_id });
+    try expect(!j.holds(.@"Op.ReadIssueCommits"));
+    try expect((try issues(j)).columns[0].cards[0].selected);
+
+    // Shown again by the toggle, the detail reads the commits of the card selected.
+    j.send(.@"issues.detail.toggle", {});
+    model = try issues(j);
+    try expect(!model.detailHidden);
+    try expectEqualStrings(gitdesk_texts.hide_issue_details, model.detailToggle);
+    try expectEqualStrings(blocker_id, try commitsOf(j));
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    // Hidden and shown again on the same card, whose commits were read, it reads nothing.
+    j.send(.@"issues.detail.toggle", {});
+    j.send(.@"issues.detail.toggle", {});
+    try expect(!j.holds(.@"Op.ReadIssueCommits"));
+
+    // A card opened while it is hidden is selected, and the detail shows it with its commits.
+    j.send(.@"issues.detail.toggle", {});
+    j.send(.@"issue.open", .{ .issue = parent_id });
+    model = try issues(j);
+    try expect(!model.detailHidden);
+    try expectEqualStrings(parent_id, model.issue.?.id);
+    try expectEqualStrings(parent_id, try commitsOf(j));
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+
+    // The list shows its detail, of the card selected while it was hidden, with its commits; the
+    // board hides it again.
+    j.send(.@"issues.detail.toggle", {});
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try expect(!j.holds(.@"Op.ReadIssueCommits"));
+    j.send(.@"issues.layout", .{ .issuesLayout = .list });
+    try expectEqualStrings(sub_id, try commitsOf(j));
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    j.send(.@"issues.layout", .{ .issuesLayout = .board });
+    try expect((try issues(j)).detailHidden);
+    try expectEqual(0, j.unresolved());
+}
+
 test "a card moved within its column shows at its place at once, and the write puts it there" {
     const j = try boardOf(example);
     defer j.destroy();

@@ -147,6 +147,10 @@ pub const done_work = "Done";
 pub const done_work_hidden = "Done work is hidden";
 pub const open_work_hidden = "Open work is hidden";
 pub const no_cards = "No issues";
+// View's item that hides the detail of the issue selected beside the board and shows it again,
+// and the help of the board's button that does (`IssuesModel.detailToggle`).
+pub const hide_issue_details = "Hide Issue Details";
+pub const show_issue_details = "Show Issue Details";
 // View › Edit Columns… and the board's button that opens the dialog Edit Columns, its title, and
 // the button that writes the workflow states it holds (`EditColumnsModel`), and what + and − under
 // its list do, their help.

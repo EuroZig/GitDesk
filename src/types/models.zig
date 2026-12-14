@@ -933,6 +933,13 @@ pub const IssuesModel = struct {
     /// repository it opens, and saved with it at a quit, as the start opens it again; the item of
     /// View that names it is checked.
     layout: IssuesLayout = .list,
+    /// Whether the detail of the issue selected is hidden beside the board, which then takes the
+    /// whole width: a choice of the window that `issues.detail.toggle` changes and `issue.open`
+    /// of a card ends, kept and saved as the layout is. The list shows its detail whatever it is.
+    detailHidden: bool = false,
+    /// The title of View's item that sends `issues.detail.toggle`, and the help of the board's
+    /// button that does: "Hide Issue Details", "Show Issue Details" while it is hidden.
+    detailToggle: []const u8,
     /// The items of the menu Label (`texts.label`), the labels the issues have, by their names;
     /// a row names its labels by their places here. Its first item, `texts.all_labels`, sends
     /// `issues.label` with none, and is checked while no label is.

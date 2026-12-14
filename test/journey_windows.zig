@@ -411,6 +411,46 @@ test "a window quit on the board of its issues opens on the board, and one a fil
     try expectEqual(0, (try older.step(.@"Op.SaveWindows", .@"State.Windows")).issuesLayouts.len);
 }
 
+test "a window quit with the detail beside its board hidden opens with it hidden" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
+    j.send(.@"issues.layout", .{ .issuesLayout = .board });
+    j.send(.@"issues.detail.toggle", {});
+    j.send(.@"app.quit", {});
+    const quit = try j.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(1, quit.issuesLayouts.len);
+    try expectEqual(.board, quit.issuesLayouts[0].layout);
+    try expect(quit.issuesLayouts[0].detailHidden);
+
+    // The next start reads it, and the window of the repository opens on the board, its detail
+    // hidden.
+    const k = try Journey.begin();
+    defer k.destroy();
+    try k.gitFound(journey.new_git);
+    var saved = k.saved(.{});
+    saved.issuesLayouts = quit.issuesLayouts;
+    try k.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try k.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try k.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = k.status(.{}) });
+    try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    k.send(.@"area.select", .{ .area = .issues });
+    try k.readHeadFiles(&.{});
+    const model = try k.modelOf(.IssuesView);
+    try expectEqual(.board, model.layout);
+    try expect(model.detailHidden);
+
+    // On the list, which shows its detail, the detail hidden beside the board is saved all the
+    // same.
+    k.send(.@"issues.layout", .{ .issuesLayout = .list });
+    k.send(.@"app.quit", {});
+    const on_list = try k.step(.@"Op.SaveWindows", .@"State.Windows");
+    try expectEqual(1, on_list.issuesLayouts.len);
+    try expectEqual(.list, on_list.issuesLayouts[0].layout);
+    try expect(on_list.issuesLayouts[0].detailHidden);
+}
+
 test "a window closed on the board of its issues opens again on the board, and the quit names it not" {
     const j = try Journey.start(.{});
     defer j.destroy();

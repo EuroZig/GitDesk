@@ -135,7 +135,7 @@ pub const App = struct {
     /// The repositories open in windows, the window acted in last last: what a quit saves. A
     /// window that shows none names the one it opens, which its start records once it opens, and
     /// the one it can't find while GitDesk knows it. With them, how the Issues of each are laid
-    /// out, of those not laid out as the list.
+    /// out, of those laid out as the board or with the detail hidden.
     pub fn openWindows(app: *const App, a: Allocator) t.OpenWindows {
         const open = must(a.dupe(*Window, app.windows.values()));
         std.mem.sort(*Window, open, {}, struct {
@@ -152,8 +152,8 @@ pub const App = struct {
                 break :opening of_window;
             }));
             must(out.append(a, repository));
-            const layout = w.issues_area.layout;
-            if (layout != .list) must(layouts.append(a, .{ .repository = repository, .layout = layout }));
+            const kept = w.issues_area.keptAs(repository);
+            if (!kept.isDefault()) must(layouts.append(a, kept));
         }
         return .{ .windows = out.items, .issuesLayouts = layouts.items };
     }
@@ -328,6 +328,7 @@ pub const App = struct {
                 // repository whose window closed as that one did, once.
                 for (app.shared.issues_layouts.get() orelse &.{}) |kept| if (eql(kept.repository, repository)) {
                     w.issues_area.layout = kept.layout;
+                    w.issues_area.detail_hidden = kept.detailHidden;
                     app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, null);
                     break;
                 };
@@ -352,12 +353,9 @@ pub const App = struct {
     pub fn onCloseWindow(app: *App, window: M.WindowRef) void {
         const w = (app.windows.fetchOrderedRemove(window.id) orelse return).value;
         if (w.current.get() orelse w.opened_for.get()) |repository| {
-            const layout = w.issues_area.layout;
-            const kept: ?t.WindowIssuesLayout = if (layout != .list)
-                .{ .repository = repository, .layout = layout }
-            else
-                null;
-            app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, kept);
+            const kept = w.issues_area.keptAs(repository);
+            const held: ?t.WindowIssuesLayout = if (kept.isDefault()) null else kept;
+            app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, held);
         }
         w.destroy();
     }

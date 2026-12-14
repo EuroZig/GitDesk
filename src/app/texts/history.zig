@@ -1,6 +1,6 @@
 //! The words of the history: its header, its search, the comparison with another branch
 //! and its strategies, a commit's menu, and the move of commits by the
-//! keyboard.
+//! keyboard. Their words in each language are in `src/words/en/history.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -9,90 +9,96 @@ const core = @import("../../app.zig");
 const M = core.M;
 const t = core.t;
 const must = uim.must;
-const words = @import("words.zig");
-const plural = words.plural;
-const listed = words.listed;
-
-/// What the history's header counts while the first page of a branch loads.
-pub const loading = "Loading\u{2026}";
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const count = words.count;
+const Language = t.Language;
+const listed = @import("words.zig").listed;
 
 /// The help of Back or Forward, `word`, with the place it goes to: "Back to History", "Forward to
 /// feature/login"; the word alone where it goes nowhere (`Chrome.back`, `Chrome.forward`).
-pub fn goesTo(a: Allocator, word: []const u8, place: ?[]const u8) []const u8 {
-    return must(a.print("{s} to {s}", .{ word, place orelse return word }));
+pub fn goesTo(a: Allocator, language: Language, word: []const u8, place: ?[]const u8) []const u8 {
+    return say(a, language, .goes_to, .{ .word = word, .place = place orelse return word });
 }
 
 /// A commit's signature as its details show it, in the words of what git says of it, with its
 /// signer and its key, and how it stands, as Tower's mark of a signature shows it: green, yellow or
 /// red (docs/decisions.md).
-pub fn signatureLine(a: Allocator, signature: t.Signature) t.SignatureLine {
-    const standing: t.SignatureStanding, const text: []const u8 = switch (signature.check) {
-        .good => .{ .good, "Good signature" },
-        .untrusted => .{ .doubtful, "Signed with a key that is not trusted" },
-        .expired => .{ .doubtful, "Good signature that has expired" },
-        .expiredKey => .{ .doubtful, "Signed with a key that has expired" },
-        .revokedKey => .{ .bad, "Signed with a key that was revoked" },
-        .missingKey => .{ .doubtful, "Signed, and can't be checked: the key is missing" },
-        .bad => .{ .bad, "Bad signature" },
+pub fn signatureLine(a: Allocator, language: Language, signature: t.Signature) t.SignatureLine {
+    const standing: t.SignatureStanding, const text: words.PlainId = switch (signature.check) {
+        .good => .{ .good, .good_signature },
+        .untrusted => .{ .doubtful, .untrusted_signature },
+        .expired => .{ .doubtful, .expired_signature },
+        .expiredKey => .{ .doubtful, .expired_key_signature },
+        .revokedKey => .{ .bad, .revoked_key_signature },
+        .missingKey => .{ .doubtful, .missing_key_signature },
+        .bad => .{ .bad, .bad_signature },
         .unchecked => .{ .doubtful, switch (signature.format) {
-            .ssh => "Signed, and can't be checked: git has no allowed signers file",
-            .openpgp => "Signed, and can't be checked",
+            .ssh => .unchecked_ssh_signature,
+            .openpgp => .unchecked_signature,
         } },
     };
-    const kind = signature.format.text(.english);
-    const key = if (signature.key) |id| must(a.print("{s} key {s}", .{ kind, id })) else "";
+    const kind = signature.format.text(language);
+    const key = if (signature.key) |id| say(a, language, .signature_key, .{ .kind = kind, .id = id }) else "";
     const detail = if (signature.signer) |signer|
         (if (key.len != 0) must(a.print("{s} · {s}", .{ signer, key })) else signer)
     else
         key;
-    return .{ .standing = standing, .text = text, .detail = detail };
+    return .{ .standing = standing, .text = plain(language, text), .detail = detail };
 }
 
 /// How many commits a history has: "1 commit", "70 commits".
-pub fn commitCount(a: Allocator, count: usize) []const u8 {
-    return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
+pub fn commitCount(a: Allocator, language: Language, commits: usize) []const u8 {
+    return say(a, language, .commit_count, .{ .count = count(commits) });
 }
 
 /// The bar over the history of a branch behind its parent: "feature/ui is 2 commits behind its
 /// parent feature/api." (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
-pub fn behindParent(a: Allocator, branch: []const u8, count: usize, parent: []const u8) []const u8 {
-    return must(a.print("{s} is {s} behind its parent {s}.", .{ branch, commitCount(a, count), parent }));
+pub fn behindParent(
+    a: Allocator,
+    language: Language,
+    branch: []const u8,
+    commits: usize,
+    parent: []const u8,
+) []const u8 {
+    return say(a, language, .behind_parent, .{ .branch = branch, .count = count(commits), .parent = parent });
 }
 
 /// What the history lists while it lists the commits that changed a file: "History of
 /// src/app.zig".
-pub fn fileHistory(a: Allocator, path: []const u8) []const u8 {
-    return must(a.print("History of {s}", .{path}));
+pub fn fileHistory(a: Allocator, language: Language, path: []const u8) []const u8 {
+    return say(a, language, .file_history, .{ .path = path });
 }
 
 /// Who the history lists the commits of: "Commits by Ada Lovelace".
-pub fn authorFilter(a: Allocator, who: []const u8) []const u8 {
-    return must(a.print("Commits by {s}", .{who}));
+pub fn authorFilter(a: Allocator, language: Language, who: []const u8) []const u8 {
+    return say(a, language, .commits_by_filter, .{ .who = who });
 }
 
 /// The item of a commit's menu that lists its author's commits: "Show Commits by Ada Lovelace".
-pub fn showCommitsBy(a: Allocator, who: []const u8) []const u8 {
-    return must(a.print("Show Commits by {s}", .{who}));
+pub fn showCommitsBy(a: Allocator, language: Language, who: []const u8) []const u8 {
+    return say(a, language, .show_commits_by, .{ .who = who });
 }
 
 /// How many commits of one person the history lists: "No commits by Ada Lovelace", "1 commit by
 /// Ada Lovelace", "12 commits by Ada Lovelace".
-pub fn commitsBy(a: Allocator, count: usize, who: []const u8) []const u8 {
-    if (count == 0) return must(a.print("No commits by {s}", .{who}));
-    return must(a.print("{d} {s} by {s}", .{ count, plural(count, "commit", "commits"), who }));
+pub fn commitsBy(a: Allocator, language: Language, commits: usize, who: []const u8) []const u8 {
+    if (commits == 0) return say(a, language, .no_commits_by, .{ .who = who });
+    return say(a, language, .commits_by, .{ .count = count(commits), .who = who });
 }
 
 /// How many commits a search of the history found: "No commits found", "1 commit found",
 /// "12 commits found".
-pub fn commitsFound(a: Allocator, count: usize) []const u8 {
-    if (count == 0) return "No commits found";
-    return must(a.print("{d} {s} found", .{ count, plural(count, "commit", "commits") }));
+pub fn commitsFound(a: Allocator, language: Language, commits: usize) []const u8 {
+    if (commits == 0) return plain(language, .no_commits_found);
+    return say(a, language, .commits_found, .{ .count = count(commits) });
 }
 
 /// How many entries the reflog lists: "No entries", "1 entry", "12 entries".
-pub fn reflogCount(a: Allocator, count: usize) []const u8 {
-    if (count == 0) return M.texts.en.no_reflog_entries;
-    return must(a.print("{d} {s}", .{ count, plural(count, "entry", "entries") }));
+pub fn reflogCount(a: Allocator, language: Language, entries: usize) []const u8 {
+    if (entries == 0) return M.texts.of(language).no_reflog_entries;
+    return say(a, language, .reflog_count, .{ .count = count(entries) });
 }
 
 /// The line under what moved HEAD in a row of the reflog: the commit's short sha and its summary,
@@ -112,23 +118,26 @@ pub fn reflogMoved(a: Allocator, subject: []const u8, moved: []const u8) []const
 /// The help and what VoiceOver says of the button of a commit's description, by whether the
 /// description is expanded: GitHub Desktop's tooltips, and its labels with the description named,
 /// which the button alone shows whole (`expandable-commit-summary.tsx`).
-pub fn descriptionToggle(expanded: bool) t.DescriptionToggle {
+pub fn descriptionToggle(language: Language, expanded: bool) t.DescriptionToggle {
     return if (expanded)
-        .{ .expanded = true, .help = "Collapse", .label = "Collapse commit description" }
+        .{ .expanded = true, .help = plain(language, .collapse), .label = plain(language, .collapse_description) }
     else
-        .{ .expanded = false, .help = "Expand", .label = "Expand commit description" };
+        .{ .expanded = false, .help = plain(language, .expand), .label = plain(language, .expand_description) };
 }
 
 /// The title of the button that opens the list of the branches to compare with: "Compare" while
 /// none is compared, "Compare: topic" while `compared`, "topic", is.
-pub fn compareTitle(a: Allocator, compared: ?[]const u8) []const u8 {
-    const branch = compared orelse return "Compare";
-    return must(a.print("Compare: {s}", .{branch}));
+pub fn compareTitle(a: Allocator, language: Language, compared: ?[]const u8) []const u8 {
+    const branch = compared orelse return plain(language, .compare);
+    return say(a, language, .compare_branch, .{ .branch = branch });
 }
 
 /// A tab of a comparison with the number of its commits: "Ahead (1)", "Behind (2)".
-pub fn compareTab(a: Allocator, tab: t.CompareTab, count: usize) []const u8 {
-    return must(a.print("{s} ({d})", .{ if (tab == .ahead) "Ahead" else "Behind", count }));
+pub fn compareTab(a: Allocator, language: Language, tab: t.CompareTab, commits: usize) []const u8 {
+    return switch (tab) {
+        .ahead => say(a, language, .compare_ahead, .{ .count = count(commits) }),
+        .behind => say(a, language, .compare_behind, .{ .count = count(commits) }),
+    };
 }
 
 /// The counts of a branch to compare with, behind first, as GitHub Desktop's
@@ -138,10 +147,10 @@ pub fn compareBadge(a: Allocator, counts: t.AheadBehind) []const u8 {
 }
 
 /// What the tab `tab` of the comparison with `branch` says while it lists no commit.
-pub fn compareEmpty(a: Allocator, tab: t.CompareTab, branch: []const u8) []const u8 {
+pub fn compareEmpty(a: Allocator, language: Language, tab: t.CompareTab, branch: []const u8) []const u8 {
     return switch (tab) {
-        .behind => must(a.print("Your branch is up to date with the compared branch ({s})", .{branch})),
-        .ahead => must(a.print("The compared branch ({s}) is up to date with your branch", .{branch})),
+        .behind => say(a, language, .compare_behind_empty, .{ .branch = branch }),
+        .ahead => say(a, language, .compare_ahead_empty, .{ .branch = branch }),
     };
 }
 
@@ -149,29 +158,26 @@ pub fn compareEmpty(a: Allocator, tab: t.CompareTab, branch: []const u8) []const
 /// `current`, which has `ahead` commits `branch` hasn't.
 pub fn compareMerge(
     a: Allocator,
+    language: Language,
     strategy: t.MergeStrategy,
     behind: usize,
     ahead: usize,
     branch: []const u8,
     current: []const u8,
 ) []const u8 {
-    const commits = plural(behind, "commit", "commits");
     return switch (strategy) {
-        .merge => must(a.print("This will merge {d} {s} from {s} into {s}", .{ behind, commits, branch, current })),
-        .squash => must(a.print("This will squash {d} {s} from {s} into one commit on {s}", .{
-            behind, commits, branch, current,
-        })),
+        .merge => say(a, language, .compare_merges, .{ .count = count(behind), .branch = branch, .current = current }),
+        .squash => say(a, language, .compare_squashes, .{
+            .count = count(behind),
+            .branch = branch,
+            .current = current,
+        }),
         .rebase => if (ahead == 0)
-            must(a.print("This will move {s} up to {s}", .{ current, branch }))
+            say(a, language, .compare_moves_up, .{ .current = current, .branch = branch })
         else
-            must(a.print("This will update {s} by applying its {d} {s} on top of {s}", .{
-                current, ahead, plural(ahead, "commit", "commits"), branch,
-            })),
+            say(a, language, .compare_applies, .{ .current = current, .count = count(ahead), .branch = branch }),
     };
 }
-
-/// git refuses to merge two branches with no commit in common, as GitHub Desktop says it.
-pub const unrelated_histories = "Unable to merge unrelated histories in this repository";
 
 /// What git foresees of bringing `branch` into `current` by `strategy`, where it says more than the
 /// commits brought, in GitHub Desktop's words of its merge dialog and its comparison: that it
@@ -181,58 +187,54 @@ pub const unrelated_histories = "Unable to merge unrelated histories in this rep
 /// doesn't foresee (docs/decisions.md, "A merge says beforehand whether it conflicts").
 pub fn foreseen(
     a: Allocator,
+    language: Language,
     strategy: t.MergeStrategy,
     preview: t.MergePreview,
     files: u32,
     branch: []const u8,
     current: []const u8,
 ) ?[]const u8 {
-    const what = plural(files, "file", "files");
+    const values = .{ .count = count(files), .branch = branch, .current = current };
     return switch (preview) {
         .loading => switch (strategy) {
-            .merge, .squash => "Checking for ability to merge automatically\u{2026}",
-            .rebase => "Checking for ability to rebase automatically\u{2026}",
+            .merge, .squash => plain(language, .checking_merge),
+            .rebase => plain(language, .checking_rebase),
         },
         .conflicts => switch (strategy) {
-            .merge, .squash => must(a.print("There will be {d} conflicted {s} when merging {s} into {s}", .{
-                files, what, branch, current,
-            })),
-            .rebase => must(a.print("There will likely be {d} conflicted {s} when rebasing {s} onto {s}", .{
-                files, what, current, branch,
-            })),
+            .merge, .squash => say(a, language, .conflicts_merging, values),
+            .rebase => say(a, language, .conflicts_rebasing, values),
         },
-        .unrelated => unrelated_histories,
+        .unrelated => plain(language, .unrelated_histories),
         .clean => null,
     };
 }
-
-/// The compared branch where no comparison names one.
-pub const the_compared_branch = "the compared branch";
 
 /// What `strategy` does with the compared `branch` and the current branch `current`, as the menu
 /// of the strategies describes it, whatever the commits are.
 pub fn strategyDescription(
     a: Allocator,
+    language: Language,
     strategy: t.MergeStrategy,
     branch: []const u8,
     current: []const u8,
 ) []const u8 {
+    const values = .{ .branch = branch, .current = current };
     return switch (strategy) {
-        .merge => must(a.print("The commits of {s} are added to {s} with a merge commit", .{ branch, current })),
-        .squash => must(a.print("The commits of {s} are combined into one commit on {s}", .{ branch, current })),
-        .rebase => must(a.print("The commits of {s} are applied again on top of {s}", .{ current, branch })),
+        .merge => say(a, language, .strategy_merge, values),
+        .squash => say(a, language, .strategy_squash, values),
+        .rebase => say(a, language, .strategy_rebase, values),
     };
 }
 
 /// The item of a commit's menu that deletes its `tags`: "Delete Tag v1", "Delete Tags v1 and v2".
-pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
+pub fn deleteTags(a: Allocator, language: Language, tags: []const []const u8) ?[]const u8 {
     if (tags.len == 0) return null;
-    return must(a.print("Delete {s} {s}", .{ plural(tags.len, "Tag", "Tags"), listed(a, .english, tags) }));
+    return say(a, language, .delete_tags_item, .{ .count = count(tags.len), .tags = listed(a, language, tags) });
 }
 
 /// The item of a commit's menu that exports the files of its tag `tag`: "Export v1.0 as ZIP…".
-pub fn exportTag(a: Allocator, tag: []const u8) []const u8 {
-    return must(a.print("Export {s} as ZIP\u{2026}", .{tag}));
+pub fn exportTag(a: Allocator, language: Language, tag: []const u8) []const u8 {
+    return say(a, language, .export_tag, .{ .tag = tag });
 }
 
 /// The name of the file Export as ZIP… and Save as Patch… propose: the repository's folder `name`
@@ -244,51 +246,54 @@ pub fn savedName(a: Allocator, name: []const u8, what: []const u8, kind: t.Saved
     return must(a.print("{s}-{s}.{s}", .{ name, ref, @tagName(kind) }));
 }
 
-/// The item of a commit's menu that moves `count` commits by the keyboard: "Reorder Commit",
+/// The item of a commit's menu that moves `commits` commits by the keyboard: "Reorder Commit",
 /// "Reorder 3 Commits…"
 /// (docs/adr/index.md#0184).
-pub fn reorderCommits(a: Allocator, count: usize) []const u8 {
-    if (count == 1) return M.texts.en.reorder_commit;
-    return must(a.print("Reorder {d} Commits\u{2026}", .{count}));
+pub fn reorderCommits(a: Allocator, language: Language, commits: usize) []const u8 {
+    if (commits == 1) return M.texts.of(language).reorder_commit;
+    return say(a, language, .reorder_commits, .{ .count = count(commits) });
 }
 
-/// The item of a commit's menu, and of the menu Commit, that squashes `count` commits selected,
+/// The item of a commit's menu, and of the menu Commit, that squashes `commits` commits selected,
 /// in GitHub Desktop's words: "Squash 3 Commits…"; "Squash Commits…" for fewer than two.
-pub fn squashCommitsItem(a: Allocator, count: usize) []const u8 {
-    if (count < 2) return M.texts.en.squash_commits_ellipsis;
-    return must(a.print("Squash {d} Commits\u{2026}", .{count}));
+pub fn squashCommitsItem(a: Allocator, language: Language, commits: usize) []const u8 {
+    if (commits < 2) return M.texts.of(language).squash_commits_ellipsis;
+    return say(a, language, .squash_commits_item, .{ .count = count(commits) });
 }
 
 /// What a move by the keyboard moves, as its hint says it: "Moving: Fix it" of one commit by its
 /// `summary`, "Moving 3 commits". It names no key.
-pub fn moving(a: Allocator, count: usize, summary: ?[]const u8) []const u8 {
-    if (count == 1) if (summary) |one| return must(a.print("Moving: {s}", .{one}));
-    return must(a.print("Moving {d} {s}", .{ count, plural(count, "commit", "commits") }));
+pub fn moving(a: Allocator, language: Language, commits: usize, summary: ?[]const u8) []const u8 {
+    if (commits == 1) if (summary) |one| return say(a, language, .moving_one, .{ .summary = one });
+    return say(a, language, .moving_commits, .{ .count = count(commits) });
 }
 
 test "a commit's menu names its tags, and the history counts its commits" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("Delete Tags v1 and v2", deleteTags(a, &.{ "v1", "v2" }).?);
-    try std.testing.expectEqualStrings("1 commit", commitCount(a, 1));
+    try std.testing.expectEqualStrings("Delete Tags v1 and v2", deleteTags(a, .english, &.{ "v1", "v2" }).?);
+    try std.testing.expectEqualStrings("Delete Tag v1", deleteTags(a, .english, &.{"v1"}).?);
+    try std.testing.expectEqualStrings("1 commit", commitCount(a, .english, 1));
+    try std.testing.expectEqualStrings("1,234 commits", commitCount(a, .english, 1234));
 }
 
 test "a move by the keyboard words its item by the commits it moves, and its hint names no key" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("Reorder Commit", reorderCommits(a, 1));
-    try std.testing.expectEqualStrings("Reorder 3 Commits\u{2026}", reorderCommits(a, 3));
-    try std.testing.expectEqualStrings("Moving: Fix it", moving(a, 1, "Fix it"));
-    try std.testing.expectEqualStrings("Moving 1 commit", moving(a, 1, null));
-    try std.testing.expectEqualStrings("Moving 2 commits", moving(a, 2, null));
+    const en: Language = .english;
+    try std.testing.expectEqualStrings("Reorder Commit", reorderCommits(a, en, 1));
+    try std.testing.expectEqualStrings("Reorder 3 Commits\u{2026}", reorderCommits(a, en, 3));
+    try std.testing.expectEqualStrings("Moving: Fix it", moving(a, en, 1, "Fix it"));
+    try std.testing.expectEqualStrings("Moving 1 commit", moving(a, en, 1, null));
+    try std.testing.expectEqualStrings("Moving 2 commits", moving(a, en, 2, null));
 }
 
 test "the item that squashes the commits selected counts them where they are two or more" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("Squash Commits\u{2026}", squashCommitsItem(a, 1));
-    try std.testing.expectEqualStrings("Squash 2 Commits\u{2026}", squashCommitsItem(a, 2));
+    try std.testing.expectEqualStrings("Squash Commits\u{2026}", squashCommitsItem(a, .english, 1));
+    try std.testing.expectEqualStrings("Squash 2 Commits\u{2026}", squashCommitsItem(a, .english, 2));
 }

@@ -24,6 +24,7 @@ const M = core.M;
 const must = uim.must;
 const fuzzy = @import("fuzzy.zig");
 const texts = @import("texts.zig");
+const words = @import("gitdesk_machine").words;
 const links = @import("links.zig");
 const Window = core.Window;
 
@@ -61,16 +62,18 @@ const closing = [_][]const u8{ "Resolves", "Closes", "Fixes" };
 
 /// What the fields of `form` say of the prefixes they complete: the triggers they take, in their
 /// order.
-pub fn help(comptime form: M.Form) t.CompletionHelp {
-    return comptime said: {
+pub fn help(a: Allocator, language: t.Language, comptime form: M.Form) t.CompletionHelp {
+    const prefixes, const kinds = comptime taken: {
         var prefixes: []const []const u8 = &.{};
         var kinds: []const t.CompletionKind = &.{};
         for (triggers) |trigger| if (takes(form, trigger[1])) {
             prefixes = prefixes ++ .{trigger[0]};
             kinds = kinds ++ .{trigger[1]};
         };
-        break :said texts.completionHelp(prefixes, kinds, takes(form, .keyword), if (anyFile(form)) .any else .changed);
+        break :taken .{ prefixes, kinds };
     };
+    const completed: texts.CompletedFiles = if (comptime anyFile(form)) .any else .changed;
+    return texts.completionHelp(a, language, prefixes, kinds, comptime takes(form, .keyword), completed);
 }
 
 /// Whether a field of `form` completes any file of the repository after `\`, as an issue's text
@@ -122,6 +125,7 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
     const items = switch (word.kind) {
         .issue => if (takes(form, .keyword)) closingFirst(
             a,
+            app.shared.language,
             at.beforeCaret[0 .. at.beforeCaret.len - word.whole.len],
             word.typed,
             issues(a, app, word.typed),
@@ -217,6 +221,7 @@ fn issues(a: Allocator, app: *const Window, typed: []const u8) []const t.Complet
 /// no word.
 fn closingFirst(
     a: Allocator,
+    language: t.Language,
     preceding: []const u8,
     typed: []const u8,
     found: []const t.CompletionItem,
@@ -226,7 +231,7 @@ fn closingFirst(
     for (closing) |word| if (std.ascii.startsWithIgnoreCase(word, typed)) must(out.append(a, .{
         .kind = .keyword,
         .insert = must(a.print("{s} #", .{word})),
-        .detail = texts.closing_detail,
+        .detail = words.plain(language, .closing_detail),
         .spaced = false,
     }));
     if (out.items.len == 0) return found;
@@ -481,7 +486,10 @@ fn letters(a: Allocator, text: []const u8) []const u8 {
 
 test "the commit form names every prefix but a person's and a changed file, an issue's text every one and a file" {
     const expectEqualStrings = std.testing.expectEqualStrings;
-    const commit = help(.CommitMessageForm);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const commit = help(a, .english, .CommitMessageForm);
     try std.testing.expectEqual(3, commit.legend.len);
     try expectEqualStrings("\\", commit.legend[2].prefix);
     try expectEqualStrings("file", commit.legend[2].word);
@@ -489,7 +497,7 @@ test "the commit form names every prefix but a person's and a changed file, an i
         "Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \\ a changed file",
         commit.sentence,
     );
-    for ([_]t.CompletionHelp{ help(.IssueForm), help(.NewIssueDialog) }) |issue| {
+    for ([_]t.CompletionHelp{ help(a, .english, .IssueForm), help(a, .english, .NewIssueDialog) }) |issue| {
         try std.testing.expectEqual(4, issue.legend.len);
         try expectEqualStrings("#", issue.legend[0].prefix);
         try expectEqualStrings("c:", issue.legend[1].prefix);

@@ -108,7 +108,13 @@ pub const Found = struct {
 /// What the window of the repository `asked` found is to show, of what `Git.Locate` found, and
 /// the repository of the list whose window shows it; null for the window of none. `known` is the
 /// list; the words of a problem are allocated in `a`.
-pub fn located(a: Allocator, known: []const []const u8, asked: t.Outside, locate: ?t.Located) Found {
+pub fn located(
+    a: Allocator,
+    language: t.Language,
+    known: []const []const u8,
+    asked: t.Outside,
+    locate: ?t.Located,
+) Found {
     const where = locate orelse return .{ .shows = .clone, .value = asked.at };
     // A folder in no working tree, or in one that is none of the list, is added.
     const top = where.top orelse return .{ .shows = .addLocal, .value = asked.at };
@@ -122,19 +128,19 @@ pub fn located(a: Allocator, known: []const []const u8, asked: t.Outside, locate
             shown.shows = .history;
             if (asked.ref) |branch| {
                 shown.branch = branch;
-                if (!where.branch) shown.problem = texts.noBranch(a, branch, name);
+                if (!where.branch) shown.problem = texts.noBranch(a, language, branch, name);
             }
         },
         .commit => {
             shown.shows = .history;
             const sha = where.sha orelse {
-                shown.problem = texts.noCommit(a, asked.ref.?, name);
+                shown.problem = texts.noCommit(a, language, asked.ref.?, name);
                 return shown;
             };
             shown.sha = sha;
             shown.in_head = where.inHead;
             shown.holders = where.holders;
-            if (!where.inHead and where.holders.len == 0) shown.problem = texts.noBranchHolds(a, sha);
+            if (!where.inHead and where.holders.len == 0) shown.problem = texts.noBranchHolds(a, language, sha);
         },
         .blame => {
             shown.shows = .files;
@@ -205,12 +211,12 @@ test "a folder in no repository of the list is added, and one of a worktree open
     defer arena.deinit();
     const a = arena.allocator();
     const known: []const []const u8 = &.{ "/r/app", "/r/lib" };
-    const nowhere = located(a, known, .{ .at = "/tmp/x" }, .{});
+    const nowhere = located(a, .english, known, .{ .at = "/tmp/x" }, .{});
     try std.testing.expectEqual(t.Arrival.addLocal, nowhere.shows);
     try std.testing.expectEqualStrings("/tmp/x", nowhere.value.?);
-    const unknown = located(a, known, .{ .at = "/r/new/src" }, .{ .top = "/r/new" });
+    const unknown = located(a, .english, known, .{ .at = "/r/new/src" }, .{ .top = "/r/new" });
     try std.testing.expectEqualStrings("/r/new", unknown.value.?);
-    const worktree = located(a, known, .{ .at = "/r/app-fix" }, .{ .top = "/r/app-fix", .main = "/r/app" });
+    const worktree = located(a, .english, known, .{ .at = "/r/app-fix" }, .{ .top = "/r/app-fix", .main = "/r/app" });
     try std.testing.expectEqualStrings("/r/app", worktree.repository.?);
     try std.testing.expectEqual(t.Arrival.none, worktree.shows);
     // Its window switches to the worktree first, and then shows what was asked; the window of
@@ -218,21 +224,22 @@ test "a folder in no repository of the list is added, and one of a worktree open
     try std.testing.expectEqual(t.Arrival.worktree, shownIn(worktree, "/r/app", "/r/app"));
     try std.testing.expectEqual(t.Arrival.none, shownIn(worktree, "/r/app", "/r/app-fix"));
     try std.testing.expectEqualStrings("/r/app-fix", worktreeOf(worktree).worktree.?);
-    const own = located(a, known, .{ .at = "/r/app" }, .{ .top = "/r/app" });
+    const own = located(a, .english, known, .{ .at = "/r/app" }, .{ .top = "/r/app" });
     try std.testing.expectEqual(t.Arrival.worktree, shownIn(own, "/r/app", "/r/app-fix"));
     try std.testing.expectEqual(null, worktreeOf(own).worktree);
-    const branch = located(a, known, .{ .shows = .history, .at = "/r/lib", .ref = "x" }, .{ .top = "/r/lib" });
+    const lib: t.Located = .{ .top = "/r/lib" };
+    const branch = located(a, .english, known, .{ .shows = .history, .at = "/r/lib", .ref = "x" }, lib);
     try std.testing.expectEqualStrings("There is no branch \"x\" in lib.", branch.problem.?);
-    const orphan = located(a, known, .{ .shows = .commit, .at = "/r/lib", .ref = "v1" }, .{
+    const orphan = located(a, .english, known, .{ .shows = .commit, .at = "/r/lib", .ref = "v1" }, .{
         .top = "/r/lib",
         .sha = "1a2b3c4d5e6f",
     });
     try std.testing.expectEqualStrings("No branch holds the commit 1a2b3c4.", orphan.problem.?);
     try std.testing.expectEqual(t.Arrival.history, shownIn(orphan, "/r/lib", "/r/lib"));
     try std.testing.expectEqual(t.Arrival.none, shownIn(orphan, null, null));
-    const cloned = located(a, known, .{ .shows = .clone, .at = "https://h/a.git" }, null);
+    const cloned = located(a, .english, known, .{ .shows = .clone, .at = "https://h/a.git" }, null);
     try std.testing.expectEqual(t.Arrival.clone, shownIn(cloned, null, null));
-    const blamed = located(a, known, .{ .shows = .blame, .at = "/r/lib/src/a.txt" }, .{
+    const blamed = located(a, .english, known, .{ .shows = .blame, .at = "/r/lib/src/a.txt" }, .{
         .top = "/r/lib",
         .file = "src/a.txt",
     });

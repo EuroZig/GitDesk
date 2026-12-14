@@ -22,7 +22,7 @@ const Always = uim.Always;
 /// looks for nothing, is what the window of none is to show.
 pub fn starts(app: *Window, call: Rt.StepCall(.@"Op.OpenFromOutside")) void {
     if (call.request.shows == .clone) {
-        app.shared.arrival.set(app.gpa, outside.located(call.keep, &.{}, call.request, null));
+        app.shared.arrival.set(app.gpa, outside.located(call.keep, app.shared.language, &.{}, call.request, null));
     } else app.shared.arrival.clear();
 }
 
@@ -30,7 +30,7 @@ pub fn starts(app: *Window, call: Rt.StepCall(.@"Op.OpenFromOutside")) void {
 /// of the repository it found is to show what the request asks, and the call opens that window or
 /// brings it to the front (`App.reopens`).
 pub fn found(app: *Window, call: Rt.StepCall(.@"Op.OpenFromOutside"), where: t.Located) void {
-    const shown = outside.located(call.keep, app.repositoryList(), call.request, where);
+    const shown = outside.located(call.keep, app.shared.language, app.repositoryList(), call.request, where);
     app.shared.arrival.set(app.gpa, shown);
     if (shown.repository) |repository| call.kept.opens = must(call.keep.dupe(u8, repository));
 }
@@ -125,7 +125,7 @@ fn selected(app: *Window, call: Rt.StepCall(.@"Op.Arrive")) M.Next(.@"Op.Arrive"
     const total = if (app.showsOther()) app.history.branch_total else app.history.total;
     if (loaded.len == 0 or loaded.len >= total) return .{ .fail = .{
         .name = .@"Git.Failed",
-        .cause = texts.notInHistory(call.keep, sha),
+        .cause = texts.notInHistory(call.keep, app.shared.language, sha),
     } };
     const page: t.HistoryPage = .{
         .from = must(call.keep.dupe(u8, loaded[0].sha)),

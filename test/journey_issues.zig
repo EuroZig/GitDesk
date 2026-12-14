@@ -15,6 +15,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
 const gitdesk_texts = @import("gitdesk_app").texts;
+const plain = @import("gitdesk_machine").words.plain;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
 const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794843000, .offset = -300 };
@@ -1195,13 +1196,13 @@ test "a description another edited since it was read is not written over, and th
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
     const said = try j.modelOf(.ErrorDialog);
     try expectEqualStrings("Couldn't Change the Issue", said.title);
-    try expectEqualStrings(gitdesk_texts.description_changed, said.message);
+    try expectEqualStrings(plain(.english, .description_changed), said.message);
     j.send(.@"dialog.cancel", {});
     // The detail shows their text, says why, and the field keeps mine.
     const detail = (try issues(j)).issue.?;
     try expect(detail.editingDescription);
     try expectEqualStrings("Theirs.", detail.description);
-    try expectEqualStrings(gitdesk_texts.description_changed, detail.descriptionChanged.?);
+    try expectEqualStrings(plain(.english, .description_changed), detail.descriptionChanged.?);
     try expectEqualStrings("Mine.", (try j.form(.IssueForm)).fields.description.?.blocks[0].runs[0].text);
     // Saved again, it writes mine over theirs, which the person has seen.
     j.send(.@"issue.text.save", .{ .issueText = .description });
@@ -1337,7 +1338,7 @@ test "a description begun and not edited takes the text another wrote since" {
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
     j.send(.@"dialog.cancel", {});
     // Nothing was typed: the field takes theirs, which a save writes as it is.
-    try expectEqualStrings(gitdesk_texts.description_changed, (try issues(j)).issue.?.descriptionChanged.?);
+    try expectEqualStrings(plain(.english, .description_changed), (try issues(j)).issue.?.descriptionChanged.?);
     const now = (try j.form(.IssueForm)).fields.description.?.blocks;
     try expectEqualStrings("Theirs.", now[0].runs[0].text);
     j.send(.@"issue.text.save", .{ .issueText = .description });

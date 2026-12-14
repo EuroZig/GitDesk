@@ -226,7 +226,7 @@ fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.Is
             .shortSha = texts.shortSha(commit.sha),
             .summary = commit.summary,
             .author = if (commit.author) |author| author.name else "",
-            .date = if (commit.author) |author| texts.when(a, author, app.shared.now) else "",
+            .date = if (commit.author) |author| texts.when(a, app.shared.language, author, app.shared.now) else "",
             .fixes = fixes,
         }));
     }
@@ -764,10 +764,10 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         .milestones = milestones.items,
         .parent = if (parent) |id| if (forms.issueIndex(read, id)) |at| linkOf(read.issues[at]) else null else null,
         .blockedBy = blocked_links.items,
-        .parentPicker = picker(a, parents.items, v.parentSearch, .one),
-        .blockerPicker = picker(a, blockers, v.blockedBySearch, .several),
+        .parentPicker = picker(a, app.shared.language, parents.items, v.parentSearch, .one),
+        .blockerPicker = picker(a, app.shared.language, blockers, v.blockedBySearch, .several),
         .completion = Window.completion(a, app, .NewIssueDialog),
-        .completionHelp = Window.completionHelp(.NewIssueDialog),
+        .completionHelp = Window.completionHelp(a, app.shared.language, .NewIssueDialog),
     };
 }
 
@@ -786,7 +786,13 @@ fn holdsId(ids: []const []const u8, id: []const u8) bool {
 /// The field that finds an issue, of `candidates`, in the list's order, by what is `typed` in its
 /// search field: those that match it, the closest first, as `t.IssuePicker.matches` says; a field
 /// of `one` issue at most starts its list with None while nothing is typed.
-fn picker(a: Allocator, candidates: []const Candidate, typed: ?[]const u8, holds: Holds) t.IssuePicker {
+fn picker(
+    a: Allocator,
+    language: t.Language,
+    candidates: []const Candidate,
+    typed: ?[]const u8,
+    holds: Holds,
+) t.IssuePicker {
     const text = forms.trimmed(typed);
     const Ranked = struct {
         score: fuzzy.Score,
@@ -813,7 +819,7 @@ fn picker(a: Allocator, candidates: []const Candidate, typed: ?[]const u8, holds
     return .{
         .matches = listed,
         .none = none,
-        .empty = if (listed.len == 0 and !none) texts.nonePickable(text.len != 0) else null,
+        .empty = if (listed.len == 0 and !none) texts.nonePickable(language, text.len != 0) else null,
     };
 }
 
@@ -1299,13 +1305,13 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .detailHidden = area.detail_hidden,
         .detailToggle = if (area.detail_hidden) app.words().show_issue_details else app.words().hide_issue_details,
         .rowsLabel = "",
-        .completionHelp = Window.completionHelp(.IssueForm),
+        .completionHelp = Window.completionHelp(a, app.shared.language, .IssueForm),
     };
     const read = app.issues.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowIssues") != null or r.call(.@"Op.ReadIssues") != null or
             r.call(.@"Op.ReadArrivedIssues") != null)
         {
-            out.rowsLabel = texts.loading;
+            out.rowsLabel = plain(app.shared.language, .loading);
         };
         return out;
     };
@@ -1329,12 +1335,13 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     const rows = issueRows(a, app, read, &index, sub_issues);
     out.rows = rows;
     if (area.layout == .board) out.columns = boardColumns(a, app, read, &index, sub_issues, running);
-    out.rowsLabel = texts.issueCount(a, area.state, rows.len);
+    const in = app.shared.language;
+    out.rowsLabel = texts.issueCount(a, in, area.state, rows.len);
     if (rows.len == 0 and read.issues.len != 0) {
-        out.empty = texts.noneShown(area.state, area.search.get() != null or label != null or author != null);
+        out.empty = texts.noneShown(in, area.state, area.search.get() != null or label != null or author != null);
     }
-    if (read.notPushed != 0 and app.st().remote) out.notPushed = texts.notPushed(a, read.notPushed);
-    if (read.unmerged != 0) out.unmerged = texts.unmerged(a, read.unmerged);
+    if (read.notPushed != 0 and app.st().remote) out.notPushed = texts.notPushed(a, in, read.notPushed);
+    if (read.unmerged != 0) out.unmerged = texts.unmerged(a, in, read.unmerged);
     const selected = if (area.selected.get()) |id| index.get(id) else null;
     if (selected) |place| {
         out.issue = details(a, app, read, &index, running, place);
@@ -1467,7 +1474,7 @@ fn details(
     const comments = must(a.alloc(t.IssueCommentItem, issue.comments.len));
     for (comments, issue.comments) |*item, comment| item.* = .{
         .author = comment.author.name,
-        .date = texts.when(a, comment.author, app.shared.now),
+        .date = texts.when(a, app.shared.language, comment.author, app.shared.now),
         .text = comment.text,
         .document = references.named(a, must(markdown.read(a, comment.text)), known),
     };
@@ -1483,7 +1490,7 @@ fn details(
         .workflow = if (issue.workflow) |state| read.workflowStates[state] else null,
         .workflowStates = workflowOptions(a, app.words(), read, index, running, place),
         .author = issue.author.name,
-        .date = texts.when(a, issue.author, app.shared.now),
+        .date = texts.when(a, app.shared.language, issue.author, app.shared.now),
         .labels = issue.labels,
         .milestone = milestone,
         .parent = if (issue.parent) |id| if (index.get(id)) |at| linkOf(read.issues[at]) else null else null,
@@ -1495,10 +1502,13 @@ fn details(
         .commits = relatedCommits(a, app, issue),
         .editingTitle = app.issues_area.editing.contains(.title),
         .editingDescription = app.issues_area.editing.contains(.description),
-        .descriptionChanged = if (app.issues_area.description_changed) texts.description_changed else null,
+        .descriptionChanged = if (app.issues_area.description_changed)
+            plain(app.shared.language, .description_changed)
+        else
+            null,
         .milestones = milestones.items,
-        .parentPicker = picker(a, parents.items, searched.parentSearch, .one),
-        .blockerPicker = picker(a, blockers.items, searched.blockedBySearch, .several),
+        .parentPicker = picker(a, app.shared.language, parents.items, searched.parentSearch, .one),
+        .blockerPicker = picker(a, app.shared.language, blockers.items, searched.blockedBySearch, .several),
     };
 }
 

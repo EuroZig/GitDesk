@@ -209,7 +209,7 @@ pub fn mergeStatus(
         .squash => say(a, language, .will_squash, .{ .picked = picked, .current = current }),
     };
     if (counted.behind == 0) return upToDate(a, language, current, picked);
-    return compareMerge(a, switch (how) {
+    return compareMerge(a, language, switch (how) {
         .merge => .merge,
         .squash => .squash,
     }, counted.behind, counted.ahead, picked, current);

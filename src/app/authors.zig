@@ -13,6 +13,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const texts = @import("texts.zig");
+const words = @import("gitdesk_machine").words;
 const Held = @import("held.zig").Held;
 const M = core.M;
 const t = core.t;
@@ -340,7 +341,7 @@ pub fn authorRows(a: Allocator, app: *const Window, offset: usize, end: usize) [
             .id = place,
             .name = nameOf(person),
             .email = person.email,
-            .commits = texts.authorCommits(a, person.commits),
+            .commits = texts.authorCommits(a, app.shared.language, person.commits),
             .initials = texts.initials(a, person.name),
         };
     }
@@ -364,15 +365,15 @@ pub fn authorsModel(a: Allocator, app: *const Window, chrome: t.Chrome, running:
     };
     const people = area.people.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowAuthors") != null) {
-            out.count = texts.loading;
+            out.count = words.plain(app.shared.language, .loading);
         };
         return out;
     };
     const shown = area.shown.get() orelse &.{};
     const search = area.search.get();
-    out.count = texts.authorCount(a, shown.len, people.len, search != null);
+    out.count = texts.authorCount(a, app.shared.language, shown.len, people.len, search != null);
     if (search) |text| if (shown.len == 0 and people.len != 0) {
-        out.noMatch = texts.noAuthorMatches(a, text);
+        out.noMatch = texts.noAuthorMatches(a, app.shared.language, text);
     };
     out.rows = @intCast(shown.len);
     out.rowsKey = area.rows_key;
@@ -386,17 +387,18 @@ pub fn authorsModel(a: Allocator, app: *const Window, chrome: t.Chrome, running:
 /// commits by week once they were read.
 fn page(a: Allocator, app: *const Window, place: u32, running: []const core.Running) t.AuthorPage {
     const area = &app.authors;
+    const in = app.shared.language;
     const person = area.people.get().?[place];
     var out: t.AuthorPage = .{
         .id = place,
         .name = nameOf(person),
         .email = person.email,
         .initials = texts.initials(a, person.name),
-        .commits = texts.authorCommits(a, person.commits),
+        .commits = texts.authorCommits(a, in, person.commits),
     };
     if (person.commits == 0) {
-        out.issues = texts.issuesWorkedOn(a, issuesWorkedOn(app, person.email, &.{}));
-        out.chart = .{ .weeks = chartOf(a, &.{}) };
+        out.issues = texts.issuesWorkedOn(a, in, issuesWorkedOn(app, person.email, &.{}));
+        out.chart = .{ .weeks = chartOf(a, in, &.{}) };
         return out;
     }
     const of = area.weeks_of.get() orelse "";
@@ -408,8 +410,8 @@ fn page(a: Allocator, app: *const Window, place: u32, running: []const core.Runn
         return out;
     }
     const read = area.weeks.get().?;
-    out.issues = texts.issuesWorkedOn(a, issuesWorkedOn(app, person.email, read.fixedBy));
-    out.chart = .{ .weeks = chartOf(a, read.weeks) };
+    out.issues = texts.issuesWorkedOn(a, in, issuesWorkedOn(app, person.email, read.fixedBy));
+    out.chart = .{ .weeks = chartOf(a, in, read.weeks) };
     return out;
 }
 
@@ -421,8 +423,8 @@ const months_weeks = 104;
 /// from the first to the last, those without a commit among them; the axis of time names each
 /// month, or each year past two years, at its first week, and the first week where the next name
 /// is far enough from it.
-pub fn chartOf(a: Allocator, weeks: []const t.WeekCount) t.WeekChart {
-    if (weeks.len == 0) return .{ .summary = texts.authorCommits(a, 0) };
+pub fn chartOf(a: Allocator, language: t.Language, weeks: []const t.WeekCount) t.WeekChart {
+    if (weeks.len == 0) return .{ .summary = texts.authorCommits(a, language, 0) };
     const first = weeks[0].monday;
     const last = weeks[weeks.len - 1].monday;
     const span: usize = @intCast(@divExact(last - first, 7) + 1);
@@ -435,7 +437,7 @@ pub fn chartOf(a: Allocator, weeks: []const t.WeekCount) t.WeekChart {
         total += week.commits;
         most = @max(most, week.commits);
     }
-    for (bars) |*bar| bar.help = texts.weekHelp(a, bar.monday, bar.commits);
+    for (bars) |*bar| bar.help = texts.weekHelp(a, language, bar.monday, bar.commits);
     const years = span > months_weeks;
     var ticks: std.ArrayList(t.WeekTick) = .empty;
     for (bars, 0..) |bar, i| {
@@ -450,9 +452,9 @@ pub fn chartOf(a: Allocator, weeks: []const t.WeekCount) t.WeekChart {
     return .{
         .weeks = bars,
         .most = most,
-        .top = texts.authorCommits(a, most),
+        .top = texts.authorCommits(a, language, most),
         .ticks = ticks.items,
-        .summary = texts.chartSummary(a, total, weeks.len, first, last),
+        .summary = texts.chartSummary(a, language, total, weeks.len, first, last),
     };
 }
 
@@ -465,7 +467,11 @@ test "a chart of more than two years names the years on its axis, and the first 
     defer arena.deinit();
     const a = arena.allocator();
     // Monday, 2023-11-13, and Monday, 2026-01-05: 112 weeks later.
-    const chart = chartOf(a, &.{ .{ .monday = 19674, .commits = 1 }, .{ .monday = 19674 + 7 * 112, .commits = 4 } });
+    const spread: []const t.WeekCount = &.{
+        .{ .monday = 19674, .commits = 1 },
+        .{ .monday = 19674 + 7 * 112, .commits = 4 },
+    };
+    const chart = chartOf(a, .english, spread);
     try std.testing.expectEqual(113, chart.weeks.len);
     try std.testing.expectEqual(4, chart.most);
     // 2024 starts at the eighth week, too near the first to name it; 2025 and 2026 follow.
@@ -478,7 +484,11 @@ test "a chart of more than two years names the years on its axis, and the first 
 
     // Within a few months, each month is named at its first week: December at the fourth, too
     // near the first to name November; January at the eighth.
-    const months = chartOf(a, &.{ .{ .monday = 19674, .commits = 1 }, .{ .monday = 19674 + 7 * 10, .commits = 1 } });
+    const near: []const t.WeekCount = &.{
+        .{ .monday = 19674, .commits = 1 },
+        .{ .monday = 19674 + 7 * 10, .commits = 1 },
+    };
+    const months = chartOf(a, .english, near);
     try std.testing.expectEqual(2, months.ticks.len);
     try std.testing.expectEqualStrings("2023-12", months.ticks[0].text);
     try std.testing.expectEqual(3, months.ticks[0].week);

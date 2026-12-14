@@ -44,6 +44,7 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const check = @import("check.zig");
 const texts = @import("texts.zig");
+const plain = @import("gitdesk_machine").words.plain;
 const dialogs = @import("dialogs.zig");
 const commands = @import("steps/commands.zig");
 const folds = @import("steps/folds.zig");
@@ -471,8 +472,11 @@ fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) 
     const r = call.request;
     return switch (op) {
         // docs/adr/index.md#0107; a commit adds a file resolved by hand, as a continue does.
-        .@"Op.Commit", .@"Op.CommitFixup" => if (app.st().unresolved() != 0) texts.commit_conflicted else null,
-        .@"Op.AmendCommit" => if (app.st().conflicts.len != 0) texts.commit_conflicted else null,
+        .@"Op.Commit", .@"Op.CommitFixup" => if (app.st().unresolved() != 0)
+            plain(app.shared.language, .commit_conflicted)
+        else
+            null,
+        .@"Op.AmendCommit" => if (app.st().conflicts.len != 0) plain(app.shared.language, .commit_conflicted) else null,
         // docs/adr/index.md#0108
         // Those that stash first are checked before the stash and before the rewrite; the pop after
         // the rewrite is not one (docs/adr/index.md#0210).
@@ -482,14 +486,14 @@ fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) 
             if (stashes and call.kept.taken > 1) return null;
             const named: ?[]const u8 = if (reorder) r.before else r.onto;
             if (!writesMergeAgain(app, r.shas, named)) return null;
-            return texts.rewrites_merge;
+            return plain(app.shared.language, .rewrites_merge);
         },
         // An edit of an older commit's message is a rebase from it, as a reorder of it is; HEAD's
         // is an amend, which writes no other commit.
         .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => {
             if (op == .@"Op.StashAndEditMessage" and call.kept.taken > 1) return null;
             if (!writesMergeAgain(app, &.{r.sha}, null)) return null;
-            return texts.rewrites_merge;
+            return plain(app.shared.language, .rewrites_merge);
         },
         else => null,
     };
@@ -584,8 +588,8 @@ fn eqlShas(x: []const []const u8, y: []const []const u8) bool {
 fn first(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     if (comptime @typeInfo(M.EffectOf(op)).@"enum".field_names.len == 0) return .done;
     if (comptime actsOnCurrent(op)) {
-        const subject = call.subject orelse return noRepository(op);
-        if (subject.repository == null) return noRepository(op);
+        const subject = call.subject orelse return noRepository(op, app.shared.language);
+        if (subject.repository == null) return noRepository(op, app.shared.language);
     }
     // Clearing a comparison reads nothing.
     if (op == .@"Op.LoadCompare") {
@@ -599,8 +603,8 @@ fn keep(comptime op: M.Operation, call: Rt.StepCall(op), text: []const u8) []con
     return must(call.keep.dupe(u8, text));
 }
 
-fn noRepository(comptime op: M.Operation) M.Next(op) {
-    return .{ .fail = .{ .name = .@"Git.Failed", .cause = texts.no_repository } };
+fn noRepository(comptime op: M.Operation, language: t.Language) M.Next(op) {
+    return .{ .fail = .{ .name = .@"Git.Failed", .cause = plain(language, .no_repository_cause) } };
 }
 
 /// A step ended with `result`: the model takes it, and the call goes on.
@@ -632,8 +636,9 @@ fn succeeded(
     // can't ask gives git up, and fails as git does where nothing answers (ADR 0252).
     if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
         if (comptime M.asks(op)) if (canAsk(op, call)) return .{ .ask = questionOf(op, call, prompt) };
-        const said = texts.askedOf(call.keep, prompt, app.shared.home.get());
-        const cause = texts.lastingFailure(call.keep, .@"Remote.Failed", lastingOf(app, op, call), said);
+        const in = app.shared.language;
+        const said = texts.askedOf(call.keep, in, prompt, app.shared.home.get());
+        const cause = texts.lastingFailure(call.keep, in, .@"Remote.Failed", lastingOf(app, op, call), said);
         // The sync of the issues behind a fetch, a pull or a push that can't ask, the
         // background's: it is given up and fails as a sync does, and the call goes on past it.
         if (ofSync(op, call, effect)) {
@@ -680,7 +685,9 @@ fn succeeded(
     // window takes it, and no window opens it, the one of the call closing or the app quitting.
     if (comptime effect == .@"State.Open") if (call.stopping) folds.listed(app, call.step.?.@"State.Open", true);
     // A git older than the oldest GitDesk runs with ends the start (ADR 0162).
-    if (comptime effect == .@"Git.Version") if (tooOld(op, call, result)) |err| return .{ .fail = err };
+    if (comptime effect == .@"Git.Version") {
+        if (tooOld(op, app.shared.language, call, result)) |err| return .{ .fail = err };
+    }
     if (effect == .@"Git.Status") {
         // The status read is of the first of the working trees left that may open.
         if (comptime looksAmongCandidates(op)) {
@@ -862,11 +869,11 @@ pub fn restoresStash(comptime op: M.Operation) bool {
 /// The error a call of `op` fails with once git's version is `found`: `Git.TooOld`, with the git
 /// found, where it is older than the oldest GitDesk runs with; null where it is not
 /// (docs/adr/index.md#0162).
-fn tooOld(comptime op: M.Operation, call: Rt.StepCall(op), found: t.GitVersion) ?OpError {
+fn tooOld(comptime op: M.Operation, language: t.Language, call: Rt.StepCall(op), found: t.GitVersion) ?OpError {
     if (found.version.order(core.oldest_git) != .lt) return null;
     const kept = uim.typed.clone(call.keep, found);
     const failure: M.Failure = .{ .@"Git.TooOld" = kept };
-    return .of(failure, texts.gitTooOld(call.keep, kept, core.oldest_git));
+    return .of(failure, texts.gitTooOld(call.keep, language, kept, core.oldest_git));
 }
 
 /// The working tree a call of `op` opens once `read`, the status of it, was read: the repository
@@ -1249,10 +1256,23 @@ fn stepFailed(
     const asked = M.requestOf(op, call.step.?);
     const err: OpError = if (texts.byPlatform(failed.name)) .{
         .name = failed.name,
-        .cause = texts.shellFailure(call.keep, failed.name, asked, programName(app, asked), failed.cause),
+        .cause = texts.shellFailure(
+            call.keep,
+            app.shared.language,
+            failed.name,
+            asked,
+            programName(app, asked),
+            failed.cause,
+        ),
     } else if (texts.lasts(failed.name)) .{
         .name = failed.name,
-        .cause = texts.lastingFailure(call.keep, failed.name, lastingOf(app, op, call), failed.cause),
+        .cause = texts.lastingFailure(
+            call.keep,
+            app.shared.language,
+            failed.name,
+            lastingOf(app, op, call),
+            failed.cause,
+        ),
     } else failed;
     // A fetch or a push of the branch went through, and the sync of the issues after it failed, or
     // the answer to its question: the fetch or the push counts as done, and a notice says the
@@ -1309,7 +1329,7 @@ fn stepFailed(
             if (eql(call.step.?.@"Git.Status".worktree, shown)) kept.status_unread = keep(op, call, err.cause);
             return .{ .fail = kept.failure orelse .{
                 .name = if (texts.lasts(err.name)) err.name else .@"Git.Failed",
-                .cause = texts.statusUnread(call.keep, err.cause),
+                .cause = texts.statusUnread(call.keep, app.shared.language, err.cause),
             } };
         }
         return .{ .fail = kept.failure orelse err };
@@ -1338,7 +1358,7 @@ fn stepFailed(
         if (effect != .@"Git.Issues") {
             // A description edited since it was read is worded for the person, who sees it next.
             const changed = err.name == .@"Issue.Changed";
-            const cause = if (changed) texts.description_changed else keep(op, call, err.cause);
+            const cause = if (changed) plain(app.shared.language, .description_changed) else keep(op, call, err.cause);
             kept.failure = .{ .name = err.name, .cause = cause };
             return .@"Git.Issues";
         }

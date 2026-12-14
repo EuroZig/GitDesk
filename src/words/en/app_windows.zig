@@ -1,0 +1,44 @@
+//! The words of the app's own windows in English: About's version, the marks of the settings'
+//! choices of a program and of a key that signs, and the names the settings give a new template,
+//! group and tool (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+
+/// The version About shows, as `build.zig.zon` states it (`AboutModel`).
+about_version: []const u8,
+
+/// The first choice of the editor and of the terminal in the settings, and the mark of a program
+/// the settings name that the shell didn't find (`FormDialogModel.editors`, `.terminals`,
+/// docs/adr/index.md#0207).
+default_program: []const u8,
+program_not_found: []const u8,
+/// The first choice of the diff tool and of the merge tool, which opens no file in one
+/// (`FormDialogModel.diffTools`, `.mergeTools`, docs/decisions.md).
+no_tool: []const u8,
+
+/// The mark of a key that can sign, in the choices of the settings (`FormDialogModel.signingKeys`):
+/// its kind and what tells it from the others, or, for one the agent alone holds, the agent.
+key_mark: []const u8,
+key_in_agent: []const u8,
+/// The name of an SSH key the config holds itself, which none found is, by its kind.
+key_of_kind: []const u8,
+
+/// The name the settings give a new template, group and tool, before a number where another has
+/// it; saved in the language of the session that made it.
+new_template: []const u8,
+new_group: []const u8,
+new_tool: []const u8,
+
+pub const en: @This() = .{
+    .about_version = "Version {[version]s}",
+
+    .default_program = "Default",
+    .program_not_found = "Not found",
+    .no_tool = "None",
+
+    .key_mark = "{[kind]s} \u{b7} {[detail]s}",
+    .key_in_agent = "Agent",
+    .key_of_kind = "{[kind]s} key",
+
+    .new_template = "New Template",
+    .new_group = "New Group",
+    .new_tool = "New Tool",
+};

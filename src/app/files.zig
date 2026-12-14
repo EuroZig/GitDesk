@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const texts = @import("texts.zig");
+const words = @import("gitdesk_machine").words;
 const outside = @import("outside.zig");
 const references = @import("references.zig");
 const Held = @import("held.zig").Held;
@@ -151,7 +152,8 @@ pub fn showStarts(app: *Window, request: t.FilesShown) void {
             var arena: std.heap.ArenaAllocator = .init(app.gpa);
             defer arena.deinit();
             area.at.set(app.gpa, request.rev);
-            area.at_title.set(app.gpa, texts.filesAt(arena.allocator(), request.rev, summaryOf(app, request.rev)));
+            const summary = summaryOf(app, request.rev);
+            area.at_title.set(app.gpa, texts.filesAt(arena.allocator(), app.shared.language, request.rev, summary));
         }
         area.tree.clear();
         area.rows.clear();
@@ -329,11 +331,11 @@ pub fn filesModel(
     };
     const reading = runs(running, .@"Op.ShowFiles");
     const read = area.tree.get() orelse {
-        if (reading) out.count = texts.loading;
+        if (reading) out.count = words.plain(app.shared.language, .loading);
         return out;
     };
     const rows = area.rows.get() orelse &.{};
-    out.count = texts.fileCount(a, read.entries.len);
+    out.count = texts.fileCount(a, app.shared.language, read.entries.len);
     out.rows = @intCast(rows.len);
     out.rowsKey = area.rows_key;
     out.selectedRow = area.selected_row;
@@ -422,7 +424,10 @@ fn blameCell(a: Allocator, app: *const Window, blame: t.Blame, i: usize) t.Blame
         .sha = commit.sha,
         .starts = starts,
         .text = if (starts)
-            if (commit.author) |author| texts.byline(a, author, app.shared.now) else texts.blameCommit(a, commit)
+            if (commit.author) |author|
+                texts.byline(a, app.shared.language, author, app.shared.now)
+            else
+                texts.blameCommit(a, commit)
         else if (second and commit.author != null)
             texts.blameCommit(a, commit)
         else

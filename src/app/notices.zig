@@ -124,7 +124,7 @@ fn failedAgain(app: *Window, last: *core.Held(FetchedRemote), task: ?M.Task, err
 /// fetch ends done.
 pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
     if (failedAgain(app, &app.sync_failed, task, err)) return;
-    const text = texts.issuesNotSynced(app.gpa, err.cause);
+    const text = texts.issuesNotSynced(app.gpa, app.shared.language, err.cause);
     defer app.gpa.free(text);
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text, .issues = true });
     app.shared.logged(.notice, text);
@@ -138,7 +138,7 @@ pub fn issueNotClosed(app: *Window, op: M.Operation, call: u64, task: ?M.Task, i
     const short_id = for (read) |each| {
         if (eql(each.id, issue)) break each.shortId;
     } else issue;
-    const text = texts.issueNotClosed(app.gpa, short_id, err.cause);
+    const text = texts.issueNotClosed(app.gpa, app.shared.language, short_id, err.cause);
     defer app.gpa.free(text);
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
     app.shared.logged(.notice, text);
@@ -152,7 +152,7 @@ pub fn issuesSynced(app: *Window) void {
 }
 
 fn setNotice(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
-    const text = texts.notice(app.gpa, op, err.cause);
+    const text = texts.notice(app.gpa, app.shared.language, op, err.cause);
     defer app.gpa.free(text);
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
     app.shared.logged(.notice, text);

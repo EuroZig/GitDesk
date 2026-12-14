@@ -73,7 +73,7 @@ pub fn editColumns(app: *Window, action: M.CallAction(.@"Op.EditColumns")) void 
     var list: std.ArrayList(t.WorkflowColumn) = .empty;
     must(list.appendSlice(a, rows));
     switch (action) {
-        .@"issues.columns.add" => must(list.append(a, .{ .name = unusedName(a, rows) })),
+        .@"issues.columns.add" => must(list.append(a, .{ .name = unusedName(a, app.shared.language, rows) })),
         .@"issues.columns.remove" => |choice| _ = list.orderedRemove(choice.column),
         .@"issues.columns.move" => |move| {
             const row = list.orderedRemove(move.column);
@@ -85,10 +85,10 @@ pub fn editColumns(app: *Window, action: M.CallAction(.@"Op.EditColumns")) void 
 }
 
 /// The first name of a state added that no row of `rows` has (`texts.newState`).
-fn unusedName(a: Allocator, rows: []const t.WorkflowColumn) []const u8 {
+fn unusedName(a: Allocator, language: t.Language, rows: []const t.WorkflowColumn) []const u8 {
     var n: usize = 1;
     while (true) : (n += 1) {
-        const name = texts.newState(a, n);
+        const name = texts.newState(a, language, n);
         for (rows) |row| {
             if (eql(forms.trimmed(row.name), name)) break;
         } else return name;
@@ -140,14 +140,14 @@ pub fn editColumnsModel(a: Allocator, app: *const Window) t.EditColumnsModel {
         .primary = app.words().save_columns,
         .columns = items,
         .removes = rows.len > 1,
-        .note = removedNote(a, app.issues.get() orelse .{}, rows),
+        .note = removedNote(a, app.shared.language, app.issues.get() orelse .{}, rows),
     };
 }
 
 /// What the dialog says of the states the settings name that no row was or is named, where open
 /// issues are in them: they show in a column only issues name once the list is saved. Null where
 /// none are.
-fn removedNote(a: Allocator, read: t.Issues, rows: []const t.WorkflowColumn) ?[]const u8 {
+fn removedNote(a: Allocator, language: t.Language, read: t.Issues, rows: []const t.WorkflowColumn) ?[]const u8 {
     var removed: std.ArrayList([]const u8) = .empty;
     var count: u32 = 0;
     for (configured(read), 0..) |state, place| {
@@ -165,5 +165,5 @@ fn removedNote(a: Allocator, read: t.Issues, rows: []const t.WorkflowColumn) ?[]
         must(removed.append(a, state));
     }
     if (count == 0) return null;
-    return texts.removedStates(a, count, removed.items);
+    return texts.removedStates(a, language, count, removed.items);
 }

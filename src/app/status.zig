@@ -31,7 +31,7 @@ pub fn statusNotRead(app: *Window, call: u64, cause: []const u8, said: ?[]const 
     Always.at(.status_unread_of_a_working_tree, app.workTree() != null);
     app.status_unread = true;
     const err: OpError = .{ .name = .@"Git.Failed", .cause = cause };
-    const text = texts.notice(app.gpa, .@"Op.RefreshStatus", cause);
+    const text = texts.notice(app.gpa, app.shared.language, .@"Op.RefreshStatus", cause);
     defer app.gpa.free(text);
     // A copy of `said`, which points into the call.
     app.notice.set(app.gpa, .{

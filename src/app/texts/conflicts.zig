@@ -245,15 +245,15 @@ test "the conflicts dialog's buttons and its own titles are in title case, and s
                 .totalCommits = 0,
             });
             // GitHub Desktop's title of an operation that waits stays as it has it (docs/decisions.md).
-            if (!std.mem.startsWith(u8, model.title, "Resolve conflicts")) try expectTitleCase(model.title);
-            if (model.abortButton) |button| try expectTitleCase(button);
-            if (model.continueButton) |button| try expectTitleCase(button);
-            if (model.skipButton) |button| try expectTitleCase(button);
+            if (!std.mem.startsWith(u8, model.title, "Resolve conflicts")) try expectTitleCase(.english, model.title);
+            if (model.abortButton) |button| try expectTitleCase(.english, button);
+            if (model.continueButton) |button| try expectTitleCase(.english, button);
+            if (model.skipButton) |button| try expectTitleCase(.english, button);
         }
     }
-    try expectTitleCase(plain(.english, .start_rebase));
-    try expectTitleCase(plain(.english, .cherry_pick_title));
-    try expectTitleCase(plain(.english, .cherry_pick_button));
+    try expectTitleCase(.english, plain(.english, .start_rebase));
+    try expectTitleCase(.english, plain(.english, .cherry_pick_title));
+    try expectTitleCase(.english, plain(.english, .cherry_pick_button));
 }
 
 test "a banner names what waits and counts the conflicted files" {

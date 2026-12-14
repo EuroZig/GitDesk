@@ -19,6 +19,7 @@ const Window = core.Window;
 const M = core.M;
 const t = core.t;
 const shipped = @import("gitdesk_machine").shipped;
+const words = @import("gitdesk_machine").words;
 const must = uim.must;
 
 /// The view model of `view`: its own content, and the window's notice where the view draws it;
@@ -41,22 +42,22 @@ pub fn of(
     // The cause the error dialog shows, which a notice that says the same is left out beside.
     const shown: ?[]const u8 = if (comptime view == .ErrorDialog) held.cause else null;
     var model: Model = switch (view) {
-        .ErrorDialog => .{ .title = texts.errorTitle(held.op), .message = held.cause },
+        .ErrorDialog => .{ .title = texts.errorTitle(app.shared.language, held.op), .message = held.cause },
         // What Install Command Line Tool… did (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
         .CommandLineToolInstalledDialog => installed: {
             const did = app.tool_installed.get() orelse t.ToolInstalled{ .installed = false };
             const link = if (app.shared.command_line_tool.get()) |tool| tool.link else "";
             break :installed .{
-                .title = texts.toolTitle(did.installed),
-                .message = texts.toolMessage(a, link, did.installed, did.linksTo),
+                .title = texts.toolTitle(app.shared.language, did.installed),
+                .message = texts.toolMessage(a, app.shared.language, link, did.installed, did.linksTo),
             };
         },
         // The repository the window was opened for, by its name and its path.
         .MissingRepositoryView => missing: {
             const path = app.opened_for.get() orelse "";
             break :missing .{
-                .title = texts.missingTitle(a, app.repositoryName(path)),
-                .details = texts.lastSeenAt(a, path),
+                .title = texts.missingTitle(a, app.shared.language, app.repositoryName(path)),
+                .details = texts.lastSeenAt(a, app.shared.language, path),
             };
         },
         .ChangedFileContextMenu => menu: {
@@ -75,18 +76,22 @@ pub fn of(
             .parents = parentItems(a, app, params.branch),
             .gitFlowFinish = gitFlowFinishItem(a, app, params.branch),
         },
-        .RemoteContextMenu => .{ .fetch = texts.fetchRemote(a, params.remote) },
+        .RemoteContextMenu => .{ .fetch = texts.fetchRemote(a, app.shared.language, params.remote) },
         // A menu of several commits selected holds no item of the one commit's tags or author
         // (docs/decisions.md).
         .CommitContextMenu => menu: {
             const several = app.menuOfSeveral(params.sha);
             const tags: []const []const u8 = if (several) &.{} else app.tagsOf(params.sha);
             break :menu .{
-                .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
-                .squash = texts.squashCommitsItem(a, if (app.squashedSelected(params.sha).shas) |shas| shas.len else 0),
-                .deleteTag = texts.deleteTags(a, tags),
-                .deleteTags = tagItems(a, tags),
-                .exportTags = exportItems(a, tags),
+                .reorder = texts.reorderCommits(a, app.shared.language, app.reorderedWith(a, params.sha).len),
+                .squash = texts.squashCommitsItem(
+                    a,
+                    app.shared.language,
+                    if (app.squashedSelected(params.sha).shas) |shas| shas.len else 0,
+                ),
+                .deleteTag = texts.deleteTags(a, app.shared.language, tags),
+                .deleteTags = tagItems(a, app.shared.language, tags),
+                .exportTags = exportItems(a, app.shared.language, tags),
                 .authorCommits = if (several) null else authorItem(a, app, params.sha),
             };
         },
@@ -130,7 +135,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.CompareListModel => compareList(a, app),
         t.ConflictsModel => conflicts(a, app),
         t.BranchesReviewModel => dialogs.branchesReview(a, app),
-        t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
+        t.AboutModel => .{ .name = texts.about_name, .version = texts.aboutVersion(a, app.shared.language) },
         t.KeyboardShortcutsModel => .{ .title = app.words().keyboard_shortcuts },
         // The app's log, the oldest first (app/log.zig).
         t.LogModel => .{
@@ -152,7 +157,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.CommitOptionsModel => .{ .items = commitOptionItems(a, app) },
         t.CommitTemplatesModel => .{ .items = commitTemplateItems(a, app) },
         t.RemoteMenuModel => menu: {
-            const fetch, const force_push = texts.remoteMenu(a, remoteName(app));
+            const fetch, const force_push = texts.remoteMenu(a, app.shared.language, remoteName(app));
             break :menu .{ .fetch = fetch, .forcePush = force_push };
         },
         else => .{},
@@ -181,8 +186,8 @@ fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core
         .sidebar = sidebar(a, app, shown),
         .repository = repositoryButton(app),
         .remote = remoteButton(a, app, running),
-        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+        .updateFromDefault = texts.updateFrom(a, app.shared.language, app.st().defaultBranch),
+        .checkoutSelected = texts.checkOut(a, app.shared.language, shownName(a, app)),
         .parentBranches = if (app.st().tip == .branch) parentItems(a, app, app.st().branch) else &.{},
         .gitFlowFinish = if (app.st().tip == .branch) gitFlowFinishItem(a, app, app.st().branch) else null,
         .remotes = remoteNames(a, app),
@@ -232,14 +237,16 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
     const s = app.st();
     const action = app.remoteAction();
     const busy = app.remoteCall(running);
+    const in = app.shared.language;
+    const fetched = texts.lastFetched(a, in, s.lastFetched, app.shared.now, app.shared.utc_offset);
     return .{
         .action = action,
         .busy = busy != null,
-        .title = texts.remoteButton(a, action, busy, fetchedRemote(running) orelse remoteName(app)),
-        .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now, app.shared.utc_offset) else null,
+        .title = texts.remoteButton(a, in, action, busy, fetchedRemote(running) orelse remoteName(app)),
+        .fetched = if (s.remote) fetched else null,
         // With no remote there is nothing to push to: Add remote counts nothing.
         .badge = if (s.remote) texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind) else null,
-        .help = texts.remoteHelp(a, action, busy != null, .{
+        .help = texts.remoteHelp(a, in, action, busy != null, .{
             .commits = s.ahead,
             .tags = s.unpushedTags,
         }, s.behind, remoteName(app)),
@@ -384,7 +391,7 @@ fn localRow(
         .merged = if (tip) |known| known.merged else false,
         .stale = if (tip) |known| app.isStale(known) else false,
         .behindParent = if (tip) |known| known.behindParent != 0 else false,
-        .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
+        .worktree = if (worktree) |folder| texts.inWorktree(a, app.shared.language, folder.name()) else null,
         .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
     };
 }
@@ -433,7 +440,7 @@ fn remoteTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
                 .branch = branch.branch,
                 .remote = remote,
                 .isDefault = branch.head,
-                .trackedBy = if (branch.trackedBy) |local| texts.trackedBy(a, local) else null,
+                .trackedBy = if (branch.trackedBy) |local| texts.trackedBy(a, app.shared.language, local) else null,
                 .selected = shown,
             }));
         }
@@ -533,7 +540,10 @@ pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const 
         // Nor is a commit of a branch not checked out (ADR 0215), nor one a search found, whose
         // list is not the history a drop moves commits in.
         commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() and !app.searching() else false;
-        commit.byline = if (commit.author) |author| texts.byline(a, author, app.shared.now) else null;
+        commit.byline = if (commit.author) |author|
+            texts.byline(a, app.shared.language, author, app.shared.now)
+        else
+            null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
         commit.graph = if (graph) app.listedList().rowAt(place) else null;
     }
@@ -793,7 +803,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
                 texts.banner(a, in, operation, s.unresolved(), s.editing),
         } else null,
         .completion = Window.completion(a, app, .CommitMessageForm),
-        .completionHelp = Window.completionHelp(.CommitMessageForm),
+        .completionHelp = Window.completionHelp(a, app.shared.language, .CommitMessageForm),
         .summaryPlaceholders = summary_placeholders,
         .descriptionPlaceholders = description_placeholders,
         .selectPlaceholder = app.placeholderToSelect(summary_placeholders, description_placeholders),
@@ -812,9 +822,12 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
     const loading = app.listedList().get() == null and (app.showsOther() or app.searching());
     return .{
         .chrome = chrome(a, app, .history, running),
-        .reorder = texts.reorderCommits(a, @max(1, picked.len)),
-        .deleteTag = if (app.selectedCommit()) |sha| texts.deleteTags(a, app.tagsOf(sha)) else null,
-        .squash = texts.squashCommitsItem(a, picked.len),
+        .reorder = texts.reorderCommits(a, app.shared.language, @max(1, picked.len)),
+        .deleteTag = if (app.selectedCommit()) |sha|
+            texts.deleteTags(a, app.shared.language, app.tagsOf(sha))
+        else
+            null,
+        .squash = texts.squashCommitsItem(a, app.shared.language, picked.len),
         .title = historyTitle(a, app),
         .commits = if (loading) null else .{
             .loaded = @intCast(shown.len),
@@ -825,16 +838,16 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
         .showsGraph = app.shared.history_options.graph,
         .order = app.shared.history_options.order,
         .commitsLabel = if (loading)
-            texts.loading
+            words.plain(app.shared.language, .loading)
         else if (app.authorShown()) |who|
-            texts.commitsBy(a, total, who)
+            texts.commitsBy(a, app.shared.language, total, who)
         else if (app.searchText() != null)
-            texts.commitsFound(a, total)
+            texts.commitsFound(a, app.shared.language, total)
         else
-            texts.commitCount(a, total),
+            texts.commitCount(a, app.shared.language, total),
         .search = app.searchText() orelse "",
-        .fileHistory = if (app.fileHistory()) |path| texts.fileHistory(a, path) else null,
-        .authorFilter = if (app.authorShown()) |who| texts.authorFilter(a, who) else null,
+        .fileHistory = if (app.fileHistory()) |path| texts.fileHistory(a, app.shared.language, path) else null,
+        .authorFilter = if (app.authorShown()) |who| texts.authorFilter(a, app.shared.language, who) else null,
         .compare = comparison(a, app),
         .commit = if (shows_picked and picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,
@@ -857,7 +870,8 @@ fn behindParent(a: Allocator, app: *const Window) ?t.BehindParentBar {
     if (s.tip != .branch or app.showsOther()) return null;
     const tip = app.branchTip(s.branch) orelse return null;
     if (tip.behindParent == 0) return null;
-    return .{ .text = texts.behindParent(a, s.branch, tip.behindParent, tip.parent orelse return null) };
+    const parent = tip.parent orelse return null;
+    return .{ .text = texts.behindParent(a, app.shared.language, s.branch, tip.behindParent, parent) };
 }
 
 /// The name of the branch the history shows, a remote's as `origin/feature/login`; null for History.
@@ -871,7 +885,7 @@ fn historyTitle(a: Allocator, app: *const Window) []const u8 {
     if (shownName(a, app)) |shown| return shown;
     const s = app.st();
     if (s.tip != .detached) return s.branch;
-    return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
+    return texts.checkedOut(a, app.shared.language, null, if (s.commits.len != 0) s.commits[0].sha else null);
 }
 
 /// The commits moved by the keyboard, where they would go and the hint that says what is moved,
@@ -883,7 +897,7 @@ fn moving(a: Allocator, app: *const Window) ?t.Moving {
     return .{
         .shas = moved,
         .place = .{ .sha = app.placeBefore() },
-        .hint = texts.moving(a, moved.len, if (one) |commit| commit.summary else null),
+        .hint = texts.moving(a, app.shared.language, moved.len, if (one) |commit| commit.summary else null),
     };
 }
 
@@ -909,14 +923,17 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
         .compareBranch = h.compare_branch.get(),
         .tab = h.tab,
         .branches = others,
-        .title = texts.compareTitle(a, compared),
-        .aheadLabel = if (compared != null) texts.compareTab(a, .ahead, ahead.len) else null,
-        .behindLabel = if (compared != null) texts.compareTab(a, .behind, behind.len) else null,
-        .empty = if (compared) |branch| (if (empty) texts.compareEmpty(a, h.tab, branch) else null) else null,
+        .title = texts.compareTitle(a, app.shared.language, compared),
+        .aheadLabel = if (compared != null) texts.compareTab(a, app.shared.language, .ahead, ahead.len) else null,
+        .behindLabel = if (compared != null) texts.compareTab(a, app.shared.language, .behind, behind.len) else null,
+        .empty = if (compared) |branch|
+            (if (empty) texts.compareEmpty(a, app.shared.language, h.tab, branch) else null)
+        else
+            null,
         .mergeButton = app.merge_strategy.text(app.shared.language),
         .mergeStatus = if (compared) |branch| (if (behind.len != 0)
-            dialogs.foreseenText(a, foreseen, app.merge_strategy, branch, s.branch) orelse
-                texts.compareMerge(a, app.merge_strategy, behind.len, ahead.len, branch, s.branch)
+            dialogs.foreseenText(a, app.shared.language, foreseen, app.merge_strategy, branch, s.branch) orelse
+                texts.compareMerge(a, app.shared.language, app.merge_strategy, behind.len, ahead.len, branch, s.branch)
         else
             null) else null,
         .mergePreview = if (foreseen) |said| said.preview else null,
@@ -960,7 +977,7 @@ fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
     const commit = app.commitOf(sha) orelse return null;
     var out = commitDetails(a, app, commit);
     if (app.describedCommit() != null and app.selection.description.toggles()) {
-        out.toggle = texts.descriptionToggle(app.selection.description.expanded);
+        out.toggle = texts.descriptionToggle(app.shared.language, app.selection.description.expanded);
     }
     return out;
 }
@@ -980,7 +997,10 @@ pub fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.C
         .initials = if (commit.author) |author| texts.initials(a, author.name) else null,
         .date = if (commit.author) |author| texts.date(a, author, true) else null,
         .tags = commit.tags,
-        .signature = if (app.signatureOf(commit.sha)) |signature| texts.signatureLine(a, signature) else null,
+        .signature = if (app.signatureOf(commit.sha)) |signature|
+            texts.signatureLine(a, app.shared.language, signature)
+        else
+            null,
     };
 }
 
@@ -999,7 +1019,7 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
             .sha = entry.sha,
             .message = entry.message orelse app.words().stashed_changes,
             .branch = entry.branch orelse app.words().detached_head,
-            .date = texts.when(a, .{
+            .date = texts.when(a, app.shared.language, .{
                 .name = "",
                 .email = "",
                 .time = entry.date,
@@ -1034,7 +1054,7 @@ fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.Ref
     };
     const read = app.reflog.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowReflog") != null) {
-            out.count = texts.loading;
+            out.count = words.plain(app.shared.language, .loading);
         };
         return out;
     };
@@ -1057,7 +1077,7 @@ fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.Ref
     }
     out.rows = rows;
     out.rowsKey = h.final();
-    out.count = texts.reflogCount(a, rows.len);
+    out.count = texts.reflogCount(a, app.shared.language, rows.len);
     if (selected) |place| {
         const entry = read.entries[place];
         out.commit = commitDetails(a, app, entry.commit);
@@ -1075,7 +1095,8 @@ fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.Ref
 /// When HEAD moved to `entry`, as of the model's time: "3 hours ago", from seven days on the date in
 /// the time zone of whoever moved it.
 fn movedAt(a: Allocator, app: *const Window, entry: t.ReflogEntry) []const u8 {
-    return texts.when(a, .{ .name = "", .email = "", .time = entry.time, .offset = entry.offset }, app.shared.now);
+    const moved: t.Author = .{ .name = "", .email = "", .time = entry.time, .offset = entry.offset };
+    return texts.when(a, app.shared.language, moved, app.shared.now);
 }
 
 /// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is
@@ -1103,17 +1124,17 @@ fn folderItems(a: Allocator, path: []const u8) []const t.FolderItem {
     return out;
 }
 
-fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
+fn tagItems(a: Allocator, language: t.Language, tags: []const []const u8) []const t.TagItem {
     if (tags.len < 2) return &.{};
     const out = must(a.alloc(t.TagItem, tags.len));
-    for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.deleteTags(a, &.{tag}).? };
+    for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.deleteTags(a, language, &.{tag}).? };
     return out;
 }
 
 /// An item per tag of `tags` that exports the files of that one.
-fn exportItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
+fn exportItems(a: Allocator, language: t.Language, tags: []const []const u8) []const t.TagItem {
     const out = must(a.alloc(t.TagItem, tags.len));
-    for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.exportTag(a, tag) };
+    for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.exportTag(a, language, tag) };
     return out;
 }
 
@@ -1125,7 +1146,7 @@ fn authorItem(a: Allocator, app: *const Window, sha: []const u8) ?t.AuthorItem {
     if (author.email.len == 0) return null;
     if (app.authorHistory()) |shown| if (std.ascii.eqlIgnoreCase(shown, author.email)) return null;
     const who = if (author.name.len != 0) author.name else author.email;
-    return .{ .author = author.email, .title = texts.showCommitsBy(a, who) };
+    return .{ .author = author.email, .title = texts.showCommitsBy(a, app.shared.language, who) };
 }
 
 /// What the toolbar's repository button names: the repository that is open, by the name the list
@@ -1188,7 +1209,11 @@ fn filtered(a: Allocator, app: *const Window, paths: []const []const u8, text: [
     for (paths) |path| {
         const name = app.repositoryName(path);
         const score = closerOf(fuzzy.score(name, text), fuzzy.score(forms.lastPart(path), text)) orelse continue;
-        const item: t.RepositoryItem = .{ .path = path, .name = name, .inNewWindow = texts.inNewWindow(a, name) };
+        const item: t.RepositoryItem = .{
+            .path = path,
+            .name = name,
+            .inNewWindow = texts.inNewWindow(a, app.shared.language, name),
+        };
         must(ranked.append(a, .{ .score = score, .item = item }));
     }
     // Stable: those as close as each other stay in the order they are kept.
@@ -1242,7 +1267,7 @@ fn worktrees(a: Allocator, app: *const Window) ?[]const t.WorktreeItem {
         item.* = .{
             .path = worktree.path,
             .name = folder.name(),
-            .checkedOut = texts.checkedOut(a, worktree.branch, worktree.head),
+            .checkedOut = texts.checkedOut(a, app.shared.language, worktree.branch, worktree.head),
             .current = core.eql(worktree.path, open),
             .locked = worktree.locked,
             .prunable = worktree.prunable,
@@ -1272,12 +1297,12 @@ fn mergeStrategies(a: Allocator, app: *const Window) t.MergeStrategyModel {
     const strategies = std.enums.values(t.MergeStrategy);
     const out = must(a.alloc(t.MergeStrategyItem, strategies.len));
     const compared = (if (app.history.comparing) app.history.compare_branch.get() else null) orelse
-        texts.the_compared_branch;
+        words.plain(app.shared.language, .the_compared_branch);
     for (out, strategies) |*item, strategy| {
         item.* = .{
             .strategy = strategy,
             .selected = strategy == app.merge_strategy,
-            .description = texts.strategyDescription(a, strategy, compared, app.st().branch),
+            .description = texts.strategyDescription(a, app.shared.language, strategy, compared, app.st().branch),
         };
     }
     return .{ .strategies = out };

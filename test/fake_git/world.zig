@@ -1762,7 +1762,7 @@ pub const World = struct {
                 if (same and eql(is.commitsLabel, was.commitsLabel)) return;
                 for (world.answersSince(key)) |answer| {
                     if (listedKey(is_list.items) == answer.head and
-                        eql(is.commitsLabel, texts.commitCount(a, answer.total))) return;
+                        eql(is.commitsLabel, texts.commitCount(a, .english, answer.total))) return;
                 }
                 try problems.add(
                     "the history of {s} lists {s}, and listed {s} before; git gave no such first page of it since",
@@ -1777,8 +1777,8 @@ pub const World = struct {
                 if (labels and (same or is_sides.tab != was_sides.tab)) return;
                 for (world.answersSince(key)) |answer| {
                     const side = if (is_sides.tab == .ahead) answer.ahead else answer.behind;
-                    if (optionalEql(is_sides.aheadLabel, texts.compareTab(a, .ahead, answer.ahead.len)) and
-                        optionalEql(is_sides.behindLabel, texts.compareTab(a, .behind, answer.behind.len)) and
+                    if (optionalEql(is_sides.aheadLabel, texts.compareTab(a, .english, .ahead, answer.ahead.len)) and
+                        optionalEql(is_sides.behindLabel, texts.compareTab(a, .english, .behind, answer.behind.len)) and
                         listedKey(is_list.items) == side.head) return;
                 }
                 try problems.add("the comparison with {?s} shows {?s} and {?s}, and showed {?s} and {?s} before; " ++
@@ -2786,7 +2786,7 @@ fn checkHistoryView(
         repo.branch
     else
         // HEAD names a commit: the wording is the app's, the commit the repository's.
-        gitdesk_app.texts.checkedOut(a, null, tipOf(repo));
+        gitdesk_app.texts.checkedOut(a, .english, null, tipOf(repo));
     if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
     const heads = !app.history.comparing and !app.showsOther() and !app.searching();
     if (model.commit) |details| try checkDetails(world, details, seen, heads, problems);

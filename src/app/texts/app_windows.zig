@@ -1,39 +1,37 @@
 //! The words the models of the app's own windows carry: About's name and version, and the marks
-//! of the settings' choices of a program and of a key that signs.
+//! of the settings' choices of a program and of a key that signs. Their words in each language are
+//! in `src/words/en/app_windows.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const must = @import("uim").must;
 const shipped = @import("gitdesk_machine").shipped;
 const t = @import("../../app.zig").t;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const Language = t.Language;
 const SigningKey = t.SigningKey;
 const SigningKeyId = t.SigningKeyId;
 
-/// The app's name and its version, as `build.zig.zon` states it, which About shows
-/// (`AboutModel`).
+/// The app's name, which About shows (`AboutModel`): a name, the same in every language.
 pub const about_name = "GitDesk";
-pub const about_version = "Version " ++ shipped.version;
 
-/// The first choice of the editor and of the terminal in the settings, and the mark of a program
-/// the settings name that the shell didn't find (`FormDialogModel.editors`, `.terminals`,
-/// docs/adr/index.md#0207).
-pub const default_program = "Default";
-/// The first choice of the diff tool and of the merge tool, which opens no file in one
-/// (`FormDialogModel.diffTools`, `.mergeTools`, docs/decisions.md).
-pub const no_tool = "None";
-pub const program_not_found = "Not found";
+/// The app's version, as `build.zig.zon` states it, which About shows (`AboutModel`).
+pub fn aboutVersion(a: Allocator, language: Language) []const u8 {
+    return say(a, language, .about_version, .{ .version = shipped.version });
+}
 
 /// The mark of a key that can sign, in the choices of the settings (`FormDialogModel.signingKeys`):
 /// its kind and what tells it from the others, "GPG · 4AEE18F83AFDEB23", "SSH · ~/.ssh/id.pub",
 /// and "SSH · Agent" for one the agent alone holds.
-pub fn keyMark(a: Allocator, key: SigningKey) []const u8 {
-    const detail = if (key.detail.len != 0) key.detail else "Agent";
-    return must(a.print("{s} · {s}", .{ key.key.format.text(.english), detail }));
+pub fn keyMark(a: Allocator, language: Language, key: SigningKey) []const u8 {
+    const detail = if (key.detail.len != 0) key.detail else plain(language, .key_in_agent);
+    return say(a, language, .key_mark, .{ .kind = key.key.format.text(language), .detail = detail });
 }
 
 /// The name of a key the config names that none found is: an SSH key the config holds itself, by
 /// its kind; any other by its id, as `user.signingKey` has it.
-pub fn keyName(a: Allocator, key: SigningKeyId) []const u8 {
-    if (std.mem.startsWith(u8, key.id, "key::")) return must(a.print("{s} key", .{key.format.text(.english)}));
-    return key.id;
+pub fn keyName(a: Allocator, language: Language, key: SigningKeyId) []const u8 {
+    if (!std.mem.startsWith(u8, key.id, "key::")) return key.id;
+    return say(a, language, .key_of_kind, .{ .kind = key.format.text(language) });
 }

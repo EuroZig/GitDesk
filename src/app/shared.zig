@@ -7,6 +7,7 @@ const must = @import("uim").must;
 const Allocator = std.mem.Allocator;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
+const plain = @import("gitdesk_machine").words.plain;
 const Held = @import("held.zig").Held;
 const outside = @import("outside.zig");
 const Log = @import("log.zig").Log;
@@ -310,7 +311,7 @@ pub const Shared = struct {
         var arena: std.heap.ArenaAllocator = .init(shared.gpa);
         defer arena.deinit();
         const a = arena.allocator();
-        const name = forms.newName(a, "New Template", applied);
+        const name = forms.newName(a, plain(shared.language, .new_template), applied);
         const list = must(std.mem.concat(a, t.CommitTemplate, &.{ applied, &.{.{ .name = name, .text = "" }} }));
         shared.applyTemplates(list);
         shared.template = @intCast(list.len - 1);
@@ -382,7 +383,7 @@ pub const Shared = struct {
         var arena: std.heap.ArenaAllocator = .init(shared.gpa);
         defer arena.deinit();
         const a = arena.allocator();
-        const name = forms.newName(a, "New Group", applied);
+        const name = forms.newName(a, plain(shared.language, .new_group), applied);
         const list = must(std.mem.concat(a, t.RepositoryGroup, &.{ applied, &.{.{ .name = name }} }));
         shared.applyGroups(list);
         shared.group = @intCast(list.len - 1);
@@ -506,7 +507,7 @@ pub const Shared = struct {
         }
         const tool: t.CustomTool = .{
             .id = forms.newToolId(a, applied, named.items),
-            .name = forms.newName(a, "New Tool", applied),
+            .name = forms.newName(a, plain(shared.language, .new_tool), applied),
         };
         const list = must(std.mem.concat(a, t.CustomTool, &.{ applied, &.{tool} }));
         shared.applyCustomTools(list);

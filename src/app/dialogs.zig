@@ -212,7 +212,13 @@ pub fn branchesReview(a: Allocator, app: *const Window) t.BranchesReviewModel {
             .branch = tip.branch,
             .merged = tip.merged,
             .stale = app.isStale(tip),
-            .lastCommit = texts.tipCommitted(a, tip.committed, app.shared.now, app.shared.utc_offset),
+            .lastCommit = texts.tipCommitted(
+                a,
+                app.shared.language,
+                tip.committed,
+                app.shared.now,
+                app.shared.utc_offset,
+            ),
             .picked = ticked,
         };
         picked += @intFromBool(ticked);
@@ -575,7 +581,7 @@ pub fn branchPick(
                 .title = texts.mergeInto(a, in, s.branch),
                 .primary = how.text(in),
                 .branches = others.items,
-                .status = foreseenText(a, foreseen, strategy, branch, s.branch) orelse
+                .status = foreseenText(a, app.shared.language, foreseen, strategy, branch, s.branch) orelse
                     texts.mergeStatus(a, in, how, branch, s.branch, counts),
                 .preview = if (foreseen) |f| f.preview else null,
             };
@@ -592,7 +598,7 @@ pub fn branchPick(
                 .title = texts.rebaseTitle(a, in, s.branch),
                 .primary = plain(in, .start_rebase),
                 .branches = others.items,
-                .status = foreseenText(a, foreseen, .rebase, base, s.branch) orelse
+                .status = foreseenText(a, app.shared.language, foreseen, .rebase, base, s.branch) orelse
                     texts.rebaseStatus(a, in, s.branch, base, counts),
                 .preview = if (foreseen) |f| f.preview else null,
             };
@@ -645,13 +651,14 @@ pub fn previewOf(merge: t.Mergeability, strategy: t.MergeStrategy) ?Foreseen {
 /// the commits brought.
 pub fn foreseenText(
     a: Allocator,
+    language: t.Language,
     foreseen: ?Foreseen,
     strategy: t.MergeStrategy,
     branch: []const u8,
     current: []const u8,
 ) ?[]const u8 {
     const said = foreseen orelse return null;
-    return texts.foreseen(a, strategy, said.preview, said.files, branch, current);
+    return texts.foreseen(a, language, strategy, said.preview, said.files, branch, current);
 }
 
 /// Whether the repository settings of `params` publish the current branch once a URL is saved: they
@@ -680,8 +687,8 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
     var items: std.ArrayList(t.ProgramItem) = .empty;
     const default_held = if (held) |choice| choice == .default else false;
     const first = switch (kind) {
-        .editor, .terminal => texts.default_program,
-        .diffTool, .mergeTool => texts.no_tool,
+        .editor, .terminal => plain(app.shared.language, .default_program),
+        .diffTool, .mergeTool => plain(app.shared.language, .no_tool),
     };
     must(items.append(a, .{ .choice = .default, .name = first, .chosen = default_held }));
     for (found) |program| must(items.append(a, .{
@@ -703,7 +710,7 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
         must(items.append(a, .{
             .choice = .{ .program = kept.id },
             .name = kept.name,
-            .mark = if (read) texts.program_not_found else null,
+            .mark = if (read) plain(app.shared.language, .program_not_found) else null,
             .chosen = chosen(held, kept.id),
         }));
     }
@@ -724,19 +731,19 @@ fn keyItems(a: Allocator, app: *const Window, held: ?t.ProgramChoice, named: ?t.
     const found = if (read) |keys| keys.keys else &.{};
     var items: std.ArrayList(t.ProgramItem) = .empty;
     const none_held = if (held) |choice| choice == .default else false;
-    must(items.append(a, .{ .choice = .default, .name = texts.no_tool, .chosen = none_held }));
+    must(items.append(a, .{ .choice = .default, .name = plain(app.shared.language, .no_tool), .chosen = none_held }));
     for (found) |key| must(items.append(a, .{
         .choice = .{ .program = key.key.id },
         .name = key.name,
-        .mark = texts.keyMark(a, key),
+        .mark = texts.keyMark(a, app.shared.language, key),
         .chosen = chosen(held, key.key.id),
     }));
     const kept = named orelse return items.items;
     for (found) |key| if (core.eql(key.key.id, kept.id)) return items.items;
     must(items.append(a, .{
         .choice = .{ .program = kept.id },
-        .name = texts.keyName(a, kept),
-        .mark = if (read != null) texts.program_not_found else null,
+        .name = texts.keyName(a, app.shared.language, kept),
+        .mark = if (read != null) plain(app.shared.language, .program_not_found) else null,
         .chosen = chosen(held, kept.id),
     }));
     return items.items;
@@ -807,7 +814,7 @@ fn sshKeyItems(
     must(items.append(a, .{
         .choice = .{ .key = kept },
         .name = texts.underHome(a, app.shared.home.get(), kept),
-        .mark = texts.program_not_found,
+        .mark = plain(app.shared.language, .program_not_found),
         .chosen = if (picked) |file| core.eql(file, kept) else false,
     }));
     return items.items;

@@ -2,7 +2,8 @@
 //! error, the time of an entry, the log as the file it is exported to, and that file's name. An
 //! action is named with the values of its payload and an effect with those of its request, a URL
 //! among them without its credentials, and a secret, what the person typed in a secret field or
-//! the askpass helper was answered with, is never named.
+//! the askpass helper was answered with, is never named. Their words in each language are in
+//! `src/words/en/log.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -11,6 +12,10 @@ const core = @import("../../app.zig");
 const M = core.M;
 const t = core.t;
 const must = uim.must;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const count = words.count;
+const Language = t.Language;
 const date = @import("times.zig").date;
 
 /// The longest a value of a request is named with, in bytes; a longer one is cut, and ends with an
@@ -21,30 +26,32 @@ const most_listed = 4;
 
 /// An action the runtime took, named with its payload, a secret in it left out: "Sent
 /// area.select area=history", "Sent commit.submit".
-pub fn sent(a: Allocator, comptime action: M.Action, payload: M.PayloadOf(action)) []const u8 {
+pub fn sent(a: Allocator, language: Language, comptime action: M.Action, payload: M.PayloadOf(action)) []const u8 {
     var out: std.ArrayList(u8) = .empty;
-    must(out.print(a, "Sent {t}", .{action}));
-    named(a, &out, null, payload);
+    must(out.appendSlice(a, say(a, language, .log_sent, .{ .action = @tagName(action) })));
+    named(a, language, &out, null, payload);
     return out.items;
 }
 
 /// A call that started: "Op.Commit started", and of a task "Op.Fetch started by AutoFetch".
-pub fn started(a: Allocator, op: M.Operation, task: ?M.Task) []const u8 {
-    if (task) |of_task| return must(a.print("{t} started by {t}", .{ op, of_task }));
-    return must(a.print("{t} started", .{op}));
+pub fn started(a: Allocator, language: Language, op: M.Operation, task: ?M.Task) []const u8 {
+    const of_task = task orelse return say(a, language, .log_started, .{ .op = @tagName(op) });
+    return say(a, language, .log_started_by, .{ .op = @tagName(op), .task = @tagName(of_task) });
 }
 
 /// A call that ended well: "Op.Commit done".
-pub fn done(a: Allocator, op: M.Operation) []const u8 {
-    return must(a.print("{t} done", .{op}));
+pub fn done(a: Allocator, language: Language, op: M.Operation) []const u8 {
+    return say(a, language, .log_done, .{ .op = @tagName(op) });
 }
 
 /// A call that ended with `err`: "Op.Push failed: Remote.Failed: could not read from remote", and
 /// "Op.ExportLog cancelled".
-pub fn failed(a: Allocator, op: M.Operation, err: M.OpError) []const u8 {
-    if (err.name == .Cancelled) return must(a.print("{t} cancelled", .{op}));
-    if (err.cause.len == 0) return must(a.print("{t} failed: {t}", .{ op, err.name }));
-    return must(a.print("{t} failed: {t}: {s}", .{ op, err.name, oneLine(a, err.cause) }));
+pub fn failed(a: Allocator, language: Language, op: M.Operation, err: M.OpError) []const u8 {
+    const name = @tagName(op);
+    if (err.name == .Cancelled) return say(a, language, .log_cancelled, .{ .op = name });
+    if (err.cause.len == 0) return say(a, language, .log_failed, .{ .op = name, .name = @tagName(err.name) });
+    const cause = oneLine(a, err.cause);
+    return say(a, language, .log_failed_with, .{ .op = name, .name = @tagName(err.name), .cause = cause });
 }
 
 /// A step of a call of `op` that ended, its effect named with its request `request`, and how it
@@ -54,6 +61,7 @@ pub fn failed(a: Allocator, op: M.Operation, err: M.OpError) []const u8 {
 /// holds what the person typed, and `Log.Write` by its path alone.
 pub fn stepEnded(
     a: Allocator,
+    language: Language,
     op: M.Operation,
     comptime effect: M.Effect,
     request: M.RequestOf(effect),
@@ -65,17 +73,19 @@ pub fn stepEnded(
     switch (effect) {
         .@"Git.Answer" => {},
         // The log is named by the file it went to, not by what it holds.
-        .@"Log.Write" => named(a, &out, "path", request.path),
-        else => named(a, &out, null, request),
+        .@"Log.Write" => named(a, language, &out, "path", request.path),
+        else => named(a, language, &out, null, request),
     }
-    if (err) |e| {
-        if (e.cause.len == 0) {
-            must(out.print(a, ": failed: {t}", .{e.name}));
-        } else {
-            must(out.print(a, ": failed: {t}: {s}", .{ e.name, oneLine(a, e.cause) }));
-        }
-    } else must(out.appendSlice(a, ": done"));
+    must(out.appendSlice(a, ended(a, language, err)));
     return out.items;
+}
+
+/// How a step ended, after its effect and its request: ": done", ": failed: Git.Failed: nothing to
+/// commit".
+fn ended(a: Allocator, language: Language, err: ?M.OpError) []const u8 {
+    const e = err orelse return words.plain(language, .log_step_done);
+    if (e.cause.len == 0) return say(a, language, .log_step_failed, .{ .name = @tagName(e.name) });
+    return say(a, language, .log_step_failed_with, .{ .name = @tagName(e.name), .cause = oneLine(a, e.cause) });
 }
 
 /// Is `effect` a command of git?
@@ -98,48 +108,53 @@ pub fn line(a: Allocator, entry: t.LogEntry) []const u8 {
 
 /// The name of the file Export Log… proposes, by the day of `now`, where the person is:
 /// "GitDesk Log 2026-11-17.txt".
-pub fn exportedName(a: Allocator, now: i64, utc_offset: i32) []const u8 {
+pub fn exportedName(a: Allocator, language: Language, now: i64, utc_offset: i32) []const u8 {
     const day = time(a, now, utc_offset);
     const end = std.mem.indexOfScalar(u8, day, ' ') orelse day.len;
-    return must(a.print("GitDesk Log {s}.txt", .{day[0..end]}));
+    return say(a, language, .log_file_name, .{ .day = day[0..end] });
 }
 
 /// `value`, a value of a request named `name`, null for the request itself, appended to `out`: a
 /// text as " name=text", a flag that is on as " name", a number or a case of an enum as
 /// " name=value", a list of texts as " name=a,b" and any other list by its count. A secret is left
 /// out, a URL's credentials too, and a text is cut to one line of `longest_value` bytes at most.
-fn named(a: Allocator, out: *std.ArrayList(u8), name: ?[]const u8, value: anytype) void {
+fn named(a: Allocator, language: Language, out: *std.ArrayList(u8), name: ?[]const u8, value: anytype) void {
     const T = @TypeOf(value);
     if (T == uim.Secret) return;
+    // A value of no field is named as the machine's requests name their values, in no language.
+    const key = name orelse "value";
     switch (@typeInfo(T)) {
         .void, .null => {},
         .bool => if (value) {
             if (name) |n| must(out.print(a, " {s}", .{n}));
         },
-        .int, .float => must(out.print(a, " {s}={d}", .{ name orelse "value", value })),
-        .@"enum" => must(out.print(a, " {s}={t}", .{ name orelse "value", value })),
-        .optional => if (value) |some| named(a, out, name, some),
+        .int, .float => must(out.print(a, " {s}={d}", .{ key, value })),
+        .@"enum" => must(out.print(a, " {s}={t}", .{ key, value })),
+        .optional => if (value) |some| named(a, language, out, name, some),
         .pointer => |p| switch (p.size) {
             .slice => if (value.len == 0) {} else if (p.child == u8) {
-                must(out.print(a, " {s}={s}", .{ name orelse "value", shown(a, value) }));
+                must(out.print(a, " {s}={s}", .{ key, shown(a, value) }));
             } else if (p.child == []const u8) {
                 must(out.print(a, " {s}=", .{name orelse "values"}));
                 for (value[0..@min(value.len, most_listed)], 0..) |each, i| {
                     if (i != 0) must(out.append(a, ','));
                     must(out.appendSlice(a, shown(a, each)));
                 }
-                if (value.len > most_listed) must(out.print(a, " and {d} more", .{value.len - most_listed}));
+                if (value.len > most_listed) {
+                    must(out.appendSlice(a, say(a, language, .log_more, .{ .count = count(value.len - most_listed) })));
+                }
             } else {
-                must(out.print(a, " {s}={d} items", .{ name orelse "values", value.len }));
+                const items = say(a, language, .log_items, .{ .count = count(value.len) });
+                must(out.print(a, " {s}={s}", .{ name orelse "values", items }));
             },
-            .one => named(a, out, name, value.*),
+            .one => named(a, language, out, name, value.*),
             else => {},
         },
-        .@"struct" => |s| inline for (s.field_names) |field| named(a, out, field, @field(value, field)),
+        .@"struct" => |s| inline for (s.field_names) |field| named(a, language, out, field, @field(value, field)),
         .@"union" => |u| if (u.tag_type != null) switch (value) {
             inline else => |payload, tag| if (@TypeOf(payload) == void) {
-                must(out.print(a, " {s}={t}", .{ name orelse "value", tag }));
-            } else named(a, out, @tagName(tag), payload),
+                must(out.print(a, " {s}={t}", .{ key, tag }));
+            } else named(a, language, out, @tagName(tag), payload),
         },
         else => {},
     }
@@ -195,11 +210,11 @@ test "an action names its payload's values, and never a secret" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const selected = sent(a, .@"area.select", .{ .area = .history });
+    const selected = sent(a, .english, .@"area.select", .{ .area = .history });
     try std.testing.expectEqualStrings("Sent area.select area=history", selected);
-    try std.testing.expectEqualStrings("Sent app.log.open", sent(a, .@"app.log.open", {}));
+    try std.testing.expectEqualStrings("Sent app.log.open", sent(a, .english, .@"app.log.open", {}));
     var out: std.ArrayList(u8) = .empty;
-    named(a, &out, null, struct { username: []const u8, password: ?uim.Secret }{
+    named(a, .english, &out, null, struct { username: []const u8, password: ?uim.Secret }{
         .username = "ada",
         .password = .{ .text = "hunter2" },
     });
@@ -210,7 +225,7 @@ test "a step names its request's values, and never a secret" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const commit = stepEnded(a, .@"Op.Commit", .@"Git.Commit", .{
+    const commit = stepEnded(a, .english, .@"Op.Commit", .@"Git.Commit", .{
         .summary = "Fix",
         .description = "the\nbug",
         .amend = true,
@@ -218,7 +233,7 @@ test "a step names its request's values, and never a secret" {
         .options = &.{},
     }, null);
     try std.testing.expectEqualStrings("Git.Commit summary=Fix description=the bug amend: done", commit);
-    const answered = stepEnded(a, .@"Op.Push", .@"Git.Answer", .{ .secret = .{ .text = "hunter2" } }, .{
+    const answered = stepEnded(a, .english, .@"Op.Push", .@"Git.Answer", .{ .secret = .{ .text = "hunter2" } }, .{
         .name = .@"Remote.Failed",
         .cause = "denied",
     });

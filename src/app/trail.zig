@@ -351,7 +351,7 @@ pub fn trailHelp(a: Allocator, app: *const Window, way: Way) []const u8 {
         .back => app.words().back,
         .forward => app.words().forward,
     };
-    const at = goesTo(app, way) orelse return texts.goesTo(a, word, null);
+    const at = goesTo(app, way) orelse return texts.goesTo(a, app.shared.language, word, null);
     const place = app.trail.places.items[at];
     const name = switch (place.kind) {
         .changes => t.Area.changes.text(language),
@@ -363,7 +363,7 @@ pub fn trailHelp(a: Allocator, app: *const Window, way: Way) []const u8 {
         .authors => t.Area.authors.text(language),
         .branch => place.branch.?.name(a),
     };
-    return texts.goesTo(a, word, name);
+    return texts.goesTo(a, app.shared.language, word, name);
 }
 
 test "the trail holds its most places, the oldest dropped, and a move to the place it stands at adds none" {

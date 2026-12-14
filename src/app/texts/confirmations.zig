@@ -445,9 +445,10 @@ test "a confirmation's title and button are in title case, but a title that is a
         .stash, .checkout => {},
         else => try asked.append(a, .{ .stashBeforeRebase = .{ .branch = "main", .stashFor = stash_for } }),
     };
+    const en: Language = .english;
     for (asked.items) |one| {
-        const said = confirmation(a, .english, one);
-        if (!std.mem.endsWith(u8, said.title, "?")) try expectTitleCase(said.title);
-        try expectTitleCase(said.primary);
+        const said = confirmation(a, en, one);
+        if (!std.mem.endsWith(u8, said.title, "?")) try expectTitleCase(en, said.title);
+        try expectTitleCase(en, said.primary);
     }
 }

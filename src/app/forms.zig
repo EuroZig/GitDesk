@@ -607,7 +607,7 @@ fn check(
             if (bringsNothing(facts, v.branch))
                 texts.upToDate(a, in, facts.branch, v.branch.?)
             else if (form == .MergeDialog and unrelated(facts, v.branch))
-                texts.unrelated_histories
+                words.plain(in, .unrelated_histories)
             else
                 null,
         // Onto any branch but the one the history shows, any at all of a remote's (ADR 0215).

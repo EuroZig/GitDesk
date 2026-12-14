@@ -384,7 +384,7 @@ pub const App = struct {
     ) void {
         var arena: ArenaAllocator = .init(app.gpa);
         defer arena.deinit();
-        app.shared.logged(.action, texts.log.sent(arena.allocator(), action, payload));
+        app.shared.logged(.action, texts.log.sent(arena.allocator(), app.shared.language, action, payload));
     }
 
     // ---- hooks: forms and views ----
@@ -440,8 +440,8 @@ pub const App = struct {
 
     /// The alert of the app's error, which no window shows: titled by what failed, the cause its
     /// informative text.
-    pub fn appErrorModel(_: *const App, _: Allocator, err: M.AppError) t.AppErrorModel {
-        return .{ .title = texts.appErrorTitle(err.op), .text = err.cause };
+    pub fn appErrorModel(app: *const App, _: Allocator, err: M.AppError) t.AppErrorModel {
+        return .{ .title = texts.appErrorTitle(app.shared.language, err.op), .text = err.cause };
     }
 
     pub fn slice(
@@ -492,7 +492,7 @@ pub const App = struct {
         app.logStep(a, op, call, last);
         const before = app.settingsShown(a);
         const asked = w.step(a, op, call, last);
-        if (asked == .done) app.shared.logged(.operation, texts.log.done(a, op));
+        if (asked == .done) app.shared.logged(.operation, texts.log.done(a, app.shared.language, op));
         // A call `step` fails ends with no `applyError`, which hears of the others alone.
         if (asked == .fail) app.logFailed(a, op, asked.fail);
         app.shareSettings(before);
@@ -506,7 +506,7 @@ pub const App = struct {
     /// action that started it (`onAction`); any other, the effect that ended, with how it ended.
     fn logStep(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) void {
         const ended = last orelse {
-            app.shared.logged(.operation, texts.log.started(a, op, call.task));
+            app.shared.logged(.operation, texts.log.started(a, app.shared.language, op, call.task));
             return;
         };
         // A step after a question is handed no effect.
@@ -521,7 +521,7 @@ pub const App = struct {
             inline else => |request, tag| {
                 const effect = comptime @field(M.Effect, @tagName(tag));
                 const kind: t.LogKind = if (comptime texts.log.isGit(effect)) .git else .operation;
-                app.shared.logged(kind, texts.log.stepEnded(a, op, effect, request, err));
+                app.shared.logged(kind, texts.log.stepEnded(a, app.shared.language, op, effect, request, err));
             },
         }
     }
@@ -529,7 +529,7 @@ pub const App = struct {
     /// The log takes the error a call of `op` failed with; a cancel is no error, and is the call's.
     fn logFailed(app: *App, a: Allocator, op: M.Operation, err: OpError) void {
         const kind: t.LogKind = if (err.name == .Cancelled) .operation else .@"error";
-        app.shared.logged(kind, texts.log.failed(a, op, err));
+        app.shared.logged(kind, texts.log.failed(a, app.shared.language, op, err));
     }
 
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {

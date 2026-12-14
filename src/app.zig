@@ -1360,10 +1360,10 @@ pub const Window = struct {
 
     /// What a call in flight is doing, in the app's words: the `doing` of
     /// its entry in the event's `running`. `call.effect` is the effect it waits for.
-    pub fn doing(app: *const Window, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
+    pub fn doing(app: *const Window, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
         // A call that asks the person waits for no effect (ADR 0252).
         if (call.asking != null) return gitdesk.words.plain(app.shared.language, .waiting_for_answer);
-        return texts.doing(op, call.effect, app.st().operation);
+        return texts.doing(a, app.shared.language, op, call.effect, app.st().operation);
     }
 
     /// Why `action` is withheld for `reason` of `condition`, in the app's words: the `why` of its

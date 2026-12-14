@@ -14,15 +14,13 @@ const plain = words.plain;
 const count = words.count;
 const Language = t.Language;
 const operationWords = @import("words.zig").operationWords;
-const remote = @import("remote.zig");
-const unrelated_histories = @import("history.zig").unrelated_histories;
 
 /// Why the remote's button is not offered: while a call of the remote runs it says what its help
 /// says then, and on a detached HEAD GitHub Desktop's words of its disabled button.
 pub fn remoteActionWithheld(language: Language, reason: t.RemoteActionWithheld) []const u8 {
     return switch (reason) {
         .noRepository => plain(language, .no_repository_open),
-        .busy => remote.hang_on,
+        .busy => plain(language, .hang_on),
         .rebasing => plain(language, .rebase_in_progress),
         .detached => plain(language, .cannot_publish_detached),
     };
@@ -305,7 +303,7 @@ pub fn mergeComparedWithheld(
         .notComparing => plain(language, .choose_compared),
         .waiting => continueOrAbortFirst(a, language, operation),
         .nothingBehind => plain(language, .nothing_behind),
-        .unrelated => unrelated_histories,
+        .unrelated => plain(language, .unrelated_histories),
     };
 }
 

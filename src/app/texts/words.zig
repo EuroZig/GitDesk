@@ -1,5 +1,6 @@
-//! The words the areas of the texts share: a count's noun, names in a
-//! sentence, an operation that waits, and a commit as a dialog names it.
+//! The words the areas of the texts share: names in a sentence, an operation that waits, a commit
+//! as a dialog names it, and English's title case. Their words in each language are in
+//! `src/words/en/words.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -8,12 +9,6 @@ const t = @import("../../app.zig").t;
 const words = @import("gitdesk_machine").words;
 const say = words.say;
 const plain = words.plain;
-
-/// `one` for a count of one, else `more`: of the areas whose texts are not yet formats of the
-/// language (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md, step 3).
-pub fn plural(count: usize, one: []const u8, more: []const u8) []const u8 {
-    return if (count == 1) one else more;
-}
 
 /// Several names in a sentence, joined by the language's "and": "v1", "v1 and v2", "v1, v2 and v3".
 pub fn listed(a: Allocator, language: t.Language, names: []const []const u8) []const u8 {
@@ -70,8 +65,11 @@ pub fn titleCased(text: []const u8) bool {
     return true;
 }
 
-/// A test fails with `text` where it is not in title case.
-pub fn expectTitleCase(text: []const u8) !void {
+/// A test fails with `text`, a text of `language`, where it is English and not in title case: title
+/// case is English's, and a text of another language is not asked of
+/// (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+pub fn expectTitleCase(language: t.Language, text: []const u8) !void {
+    if (language != .english) return;
     if (!titleCased(text)) try std.testing.expectEqualStrings("a text in title case", text);
 }
 

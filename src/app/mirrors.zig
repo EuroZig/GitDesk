@@ -243,7 +243,7 @@ pub fn editMirrorsModel(a: Allocator, app: *const Window) t.EditMirrorsModel {
         .mirrors = items,
         .forges = forges,
         .picksDefault = rows.len > 1,
-        .note = removedNote(a, read, rows),
+        .note = removedNote(a, app.shared.language, read, rows),
     };
 }
 
@@ -262,7 +262,7 @@ fn idsOn(issues: []const t.Issue, name: []const u8) u32 {
 /// What the dialog says of the mirrors of the file no row names, where issues have ids on their
 /// forges: how many, and that the list shows those ids no more once it is saved. Null where none
 /// have.
-fn removedNote(a: Allocator, read: t.Issues, rows: []const t.MirrorRow) ?[]const u8 {
+fn removedNote(a: Allocator, language: t.Language, read: t.Issues, rows: []const t.MirrorRow) ?[]const u8 {
     var removed: std.ArrayList([]const u8) = .empty;
     var count: u32 = 0;
     for (read.issues) |issue| {
@@ -275,7 +275,7 @@ fn removedNote(a: Allocator, read: t.Issues, rows: []const t.MirrorRow) ?[]const
     for (read.mirrors) |mirror| {
         if (!isRow(rows, mirror.name) and idsOn(read.issues, mirror.name) != 0) must(removed.append(a, mirror.name));
     }
-    return texts.removedMirrors(a, count, removed.items);
+    return texts.removedMirrors(a, language, count, removed.items);
 }
 
 /// A row of `rows` is named `name`.

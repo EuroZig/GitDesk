@@ -733,7 +733,7 @@ Why: [ADR 0045](adr/index.md#0045).
   about dialog shows is the version `build.zig.zon` states, which the build hands the machine,
   and the header's generator, in the module of options `gitdesk_options`
   ([ADR 0183](adr/index.md#0183)), and which its `AboutModel` carries with the name, as the app
-  core words them (`about_version`, `about_name`). Its buttons
+  core words them (`aboutVersion`, `about_name`). Its buttons
   open the release notes and the third-party notices, each a `ShippedTextModel` the shell draws
   in a sheet (`ShippedTextSheet`): the files at the repository's root, which the build hands
   the machine as modules it embeds (`src/shipped.zig`), as it hands it the version. It has no

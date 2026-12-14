@@ -39,7 +39,7 @@ pub const weekHelp = authors.weekHelp;
 pub const chartSummary = authors.chartSummary;
 
 pub const completionHelp = completion.completionHelp;
-pub const closing_detail = completion.closing_detail;
+pub const CompletedFiles = completion.Files;
 
 pub const fileCount = files.fileCount;
 pub const blameCommit = files.blameCommit;
@@ -146,7 +146,6 @@ pub const trackedBy = repositories.trackedBy;
 pub const checkedOut = repositories.checkedOut;
 pub const areaBadge = repositories.areaBadge;
 
-pub const loading = history.loading;
 pub const goesTo = history.goesTo;
 pub const issueCount = issues.issueCount;
 pub const noneShown = issues.noneShown;
@@ -156,7 +155,6 @@ pub const unmerged = issues.unmerged;
 pub const progress = issues.progress;
 pub const forgeIds = issues.forgeIds;
 pub const assignee = issues.assignee;
-pub const description_changed = issues.description_changed;
 pub const newState = issues.newState;
 pub const removedStates = issues.removedStates;
 pub const removedMirrors = issues.removedMirrors;
@@ -178,8 +176,6 @@ pub const compareBadge = history.compareBadge;
 pub const compareEmpty = history.compareEmpty;
 pub const compareMerge = history.compareMerge;
 pub const foreseen = history.foreseen;
-pub const unrelated_histories = history.unrelated_histories;
-pub const the_compared_branch = history.the_compared_branch;
 pub const strategyDescription = history.strategyDescription;
 pub const deleteTags = history.deleteTags;
 pub const exportTag = history.exportTag;
@@ -202,9 +198,6 @@ pub const remoteBadge = remote.remoteBadge;
 pub const remoteMenu = remote.remoteMenu;
 pub const fetchRemote = remote.fetchRemote;
 
-pub const no_repository = calls.no_repository;
-pub const commit_conflicted = calls.commit_conflicted;
-pub const rewrites_merge = calls.rewrites_merge;
 pub const statusUnread = calls.statusUnread;
 pub const gitTooOld = calls.gitTooOld;
 pub const notice = calls.notice;
@@ -220,10 +213,6 @@ pub const lastingFailure = calls.lastingFailure;
 pub const askedOf = calls.askedOf;
 pub const doing = calls.doing;
 
-pub const request_unread = outside.request_unread;
-pub const folder_not_absolute = outside.folder_not_absolute;
-pub const no_command_line_tool = outside.no_command_line_tool;
-pub const nothing_arrives = outside.nothing_arrives;
 pub const noBranch = outside.noBranch;
 pub const noCommit = outside.noCommit;
 pub const noBranchHolds = outside.noBranchHolds;
@@ -232,10 +221,7 @@ pub const toolTitle = outside.toolTitle;
 pub const toolMessage = outside.toolMessage;
 
 pub const about_name = app_windows.about_name;
-pub const about_version = app_windows.about_version;
-pub const default_program = app_windows.default_program;
-pub const no_tool = app_windows.no_tool;
-pub const program_not_found = app_windows.program_not_found;
+pub const aboutVersion = app_windows.aboutVersion;
 pub const keyMark = app_windows.keyMark;
 pub const keyName = app_windows.keyName;
 

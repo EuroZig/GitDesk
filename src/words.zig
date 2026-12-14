@@ -25,6 +25,18 @@ const areas = [_]type{
     @import("words/en/form_dialogs.zig"),
     @import("words/en/withheld.zig"),
     @import("words/en/forms.zig"),
+    @import("words/en/calls.zig"),
+    @import("words/en/history.zig"),
+    @import("words/en/times.zig"),
+    @import("words/en/authors.zig"),
+    @import("words/en/issues.zig"),
+    @import("words/en/log.zig"),
+    @import("words/en/remote.zig"),
+    @import("words/en/files.zig"),
+    @import("words/en/completion.zig"),
+    @import("words/en/outside.zig"),
+    @import("words/en/repositories.zig"),
+    @import("words/en/app_windows.zig"),
 };
 
 /// The app core's texts of every area, a field per text: a text of no number, `[]const u8`, or one

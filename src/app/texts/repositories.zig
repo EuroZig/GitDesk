@@ -1,57 +1,62 @@
 //! The words of the repositories, their worktrees and their branches as the
 //! lists, the sidebar and the Branch menu name them, and of a repository that
-//! can't be found.
+//! can't be found. Their words in each language are in `src/words/en/repositories.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const must = @import("uim").must;
+const t = @import("../../app.zig").t;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const Language = t.Language;
 const shortSha = @import("words.zig").shortSha;
 
 /// The title of the view of a window whose repository, `name`, can't be found, as GitHub Desktop
 /// words it.
-pub fn missingTitle(a: Allocator, name: []const u8) []const u8 {
-    return must(a.print("Can't find \u{201c}{s}\u{201d}", .{name}));
+pub fn missingTitle(a: Allocator, language: Language, name: []const u8) []const u8 {
+    return say(a, language, .missing_title, .{ .name = name });
 }
 
 /// Where the repository that can't be found was, `path`.
-pub fn lastSeenAt(a: Allocator, path: []const u8) []const u8 {
-    return must(a.print("It was last seen at {s}.", .{path}));
+pub fn lastSeenAt(a: Allocator, language: Language, path: []const u8) []const u8 {
+    return say(a, language, .last_seen_at, .{ .path = path });
 }
 
 /// The item of the Branch menu that merges the default branch `branch` into the current one.
-pub fn updateFrom(a: Allocator, branch: []const u8) []const u8 {
-    return must(a.print("Update from {s}", .{branch}));
+pub fn updateFrom(a: Allocator, language: Language, branch: []const u8) []const u8 {
+    return say(a, language, .update_from, .{ .branch = branch });
 }
 
 /// Branch › Check Out, which names the branch the history shows: "Check Out feature/login", or
 /// "Check Out Branch" for none
 /// (docs/adr/index.md#0215).
-pub fn checkOut(a: Allocator, branch: ?[]const u8) []const u8 {
-    return must(a.print("Check Out {s}", .{branch orelse "Branch"}));
+pub fn checkOut(a: Allocator, language: Language, branch: ?[]const u8) []const u8 {
+    return say(a, language, .check_out_named, .{ .branch = branch orelse return plain(language, .check_out_branch) });
 }
 
 /// The alternate of a repository's row of the list, which opens it in a window of its own, by the
 /// repository's name.
-pub fn inNewWindow(a: Allocator, repository: []const u8) []const u8 {
-    return must(a.print("{s} in New Window", .{repository}));
+pub fn inNewWindow(a: Allocator, language: Language, repository: []const u8) []const u8 {
+    return say(a, language, .in_new_window, .{ .repository = repository });
 }
 
 /// The mark of a row of a branch another worktree has checked out, by the worktree's name.
-pub fn inWorktree(a: Allocator, worktree: []const u8) []const u8 {
-    return must(a.print("In {s}", .{worktree}));
+pub fn inWorktree(a: Allocator, language: Language, worktree: []const u8) []const u8 {
+    return say(a, language, .in_worktree, .{ .worktree = worktree });
 }
 
 /// The mark of a row of a remote's branch that a local branch tracks, by the local branch's name.
-pub fn trackedBy(a: Allocator, branch: []const u8) []const u8 {
-    return must(a.print("Tracked by {s}", .{branch}));
+pub fn trackedBy(a: Allocator, language: Language, branch: []const u8) []const u8 {
+    return say(a, language, .tracked_by, .{ .branch = branch });
 }
 
 /// What a worktree has checked out: its branch, or the commit `head` without one, by the first
 /// characters of its sha: "Detached at 4e99f16".
-pub fn checkedOut(a: Allocator, branch: ?[]const u8, head: ?[]const u8) []const u8 {
+pub fn checkedOut(a: Allocator, language: Language, branch: ?[]const u8, head: ?[]const u8) []const u8 {
     if (branch) |name| return name;
-    const sha = head orelse return "Detached";
-    return must(a.print("Detached at {s}", .{shortSha(sha)}));
+    const sha = head orelse return plain(language, .detached);
+    return say(a, language, .detached_at, .{ .sha = shortSha(sha) });
 }
 
 /// The count beside the title of a row of the sidebar: "12"; null for 0.

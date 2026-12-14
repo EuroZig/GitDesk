@@ -18,6 +18,7 @@ const folds = @import("steps/folds.zig");
 const templates = @import("templates.zig");
 const texts = @import("texts.zig");
 const plain = @import("gitdesk_machine").words.plain;
+const PlainId = @import("gitdesk_machine").words.PlainId;
 const arrival = @import("arrival.zig");
 const outside = @import("outside.zig");
 const lfs = @import("lfs.zig");
@@ -109,7 +110,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // (docs/adr/index.md#0223).
         .@"Op.RemoveRepository" => remove: {
             const repository = p.repository orelse app.current.get() orelse
-                return invalid(op, texts.no_repository);
+                return invalid(op, said(app, .no_repository_cause));
             break :remove .{
                 .repository = dupe(a, repository),
                 .moveToTrash = switch (call.action) {
@@ -120,11 +121,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The repository open (ADR 0172).
         .@"Op.SetRepositoryAlias" => .{
-            .repository = dupe(a, app.current.get() orelse return invalid(op, texts.no_repository)),
+            .repository = dupe(a, app.current.get() orelse return invalid(op, said(app, .no_repository_cause))),
             .alias = text(a, formValues(.CreateAliasDialog, app).alias),
         },
         .@"Op.RemoveAlias" => .{
-            .repository = dupe(a, app.current.get() orelse return invalid(op, texts.no_repository)),
+            .repository = dupe(a, app.current.get() orelse return invalid(op, said(app, .no_repository_cause))),
         },
         // A repository opens with the worktree it had open
         // (docs/adr/index.md#0115).
@@ -134,16 +135,16 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The worktree opens in place of the current repository's folder; its own folder is no other.
         .@"Op.SwitchWorktree" => worktree: {
-            const repository = app.current.get() orelse return invalid(op, texts.no_repository);
+            const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
             const own = std.mem.eql(u8, p.worktree, repository);
             break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
         },
         // The working tree a request from outside GitDesk came from, in the window of its
         // repository (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
         .@"Op.ArriveInWorktree" => worktree: {
-            const found = app.shared.arrival.get() orelse return invalid(op, texts.nothing_arrives);
+            const found = app.shared.arrival.get() orelse return invalid(op, said(app, .nothing_arrives));
             if (outside.shownIn(found, app.current.get(), app.workTree()) != .worktree) {
-                return invalid(op, texts.nothing_arrives);
+                return invalid(op, said(app, .nothing_arrives));
             }
             break :worktree uim.typed.clone(a, outside.worktreeOf(found));
         },
@@ -181,20 +182,20 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // error (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
         .@"Op.OpenFromOutside" => switch (call.action) {
             .@"app.openRequest" => |asked| outside.read(a, asked.url) orelse
-                return invalid(op, texts.request_unread),
+                return invalid(op, said(app, .request_unread)),
             .@"app.openFolder" => |handed| outside.folder(a, handed.path) orelse
-                return invalid(op, texts.folder_not_absolute),
+                return invalid(op, said(app, .folder_not_absolute)),
         },
         .@"Op.InstallCommandLineTool" => uim.typed.clone(
             a,
-            app.shared.command_line_tool.get() orelse return invalid(op, texts.no_command_line_tool),
+            app.shared.command_line_tool.get() orelse return invalid(op, said(app, .no_command_line_tool)),
         ),
         // What the request asks the window to show; a branch or a commit the repository doesn't
         // have is the window's error.
         .@"Op.Arrive" => arriving: {
-            const found = app.shared.arrival.get() orelse return invalid(op, texts.nothing_arrives);
+            const found = app.shared.arrival.get() orelse return invalid(op, said(app, .nothing_arrives));
             if (outside.shownIn(found, app.current.get(), app.workTree()) != .history) {
-                return invalid(op, texts.nothing_arrives);
+                return invalid(op, said(app, .nothing_arrives));
             }
             break :arriving switch (arrival.arriveRequest(a, app, found)) {
                 .request => |request| request,
@@ -208,7 +209,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ExportLog" => .{
             .text = app.shared.log.text(a, app.shared.utc_offset),
             .save = .{
-                .name = texts.log.exportedName(a, app.shared.now, app.shared.utc_offset),
+                .name = texts.log.exportedName(a, app.shared.language, app.shared.now, app.shared.utc_offset),
                 .kind = .text,
                 .title = app.words().export_log,
                 .prompt = app.words().export_button,
@@ -766,6 +767,11 @@ fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
+/// The text `id`, with no values, in the language of `app`.
+fn said(app: *const Window, id: PlainId) []const u8 {
+    return plain(app.shared.language, id);
+}
+
 /// The dialog under the call holds no branch: its form is not valid, as its field says.
 fn noBranch(a: Allocator, app: *const Window, comptime op: M.Operation) Rt.Prepared(op) {
     const cause = must(a.print("branch: {s}", .{plain(app.shared.language, .choose_branch)}));
@@ -1055,7 +1061,7 @@ fn external(
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             // The worktree the params name, else the working tree that is open.
             const repository = p.worktree orelse app.workTree() orelse
-                return invalid(op, texts.no_repository);
+                return invalid(op, said(app, .no_repository_cause));
             const path = if (opened.file)
                 must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
             else
@@ -1144,7 +1150,7 @@ fn archiveExport(a: Allocator, app: *const Window, p: t.ExportParams) Rt.Prepare
         .{ dupe(a, sha), texts.shortSha(sha) }
     else
         return invalid(op, "nothing to export is named");
-    const repository = app.current.get() orelse return invalid(op, texts.no_repository);
+    const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
     return .{ .request = .{ .rev = rev, .save = .{
         .name = texts.savedName(a, forms.lastPart(repository), what, .zip),
         .kind = .zip,
@@ -1158,7 +1164,7 @@ fn archiveExport(a: Allocator, app: *const Window, p: t.ExportParams) Rt.Prepare
 /// proposed is named by the short SHA of the one, or of the oldest and the newest.
 fn patchExport(a: Allocator, app: *const Window, sha: []const u8) Rt.Prepared(.@"Op.SavePatch") {
     const op = .@"Op.SavePatch";
-    const repository = app.current.get() orelse return invalid(op, texts.no_repository);
+    const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
     const picked = app.selection.commits.get() orelse &.{};
     var shas: std.ArrayList([]const u8) = .empty;
     if (forms.contains(picked, sha)) {
@@ -1460,7 +1466,7 @@ fn included(a: Allocator, app: *const Window, whole: bool) struct {
 /// is named by the repository's folder: "gitdesk-changes.patch".
 fn changesPatch(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CreatePatch") {
     const op = .@"Op.CreatePatch";
-    const repository = app.current.get() orelse return invalid(op, texts.no_repository);
+    const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
     const taken = included(a, app, false);
     if (taken.paths.len + taken.lines.len == 0) return invalid(op, "no change is included");
     return .{ .request = .{ .paths = taken.paths, .lines = taken.lines, .save = .{

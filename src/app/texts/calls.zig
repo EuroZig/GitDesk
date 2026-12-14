@@ -1,6 +1,6 @@
 //! The words of a call: what it is doing, and why it failed, from a notice
 //! and the title of the error dialog to a failure of the platform and one
-//! whose cause lasts.
+//! whose cause lasts. Their words in each language are in `src/words/en/calls.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -9,209 +9,208 @@ const core = @import("../../app.zig");
 const M = core.M;
 const t = core.t;
 const must = uim.must;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const Language = t.Language;
 const questions = @import("questions.zig");
 const operationWords = @import("words.zig").operationWords;
 
-/// Why a call fails that acts on the repository open, or names none, while none is.
-pub const no_repository = "no repository is open";
-
-/// Why a commit or an amend is refused while a file is conflicted (docs/adr/index.md#0107).
-pub const commit_conflicted = "a file is conflicted: resolve it before committing";
-
-/// Why a reorder or a squash is refused that would write a merge again (docs/adr/index.md#0108).
-pub const rewrites_merge = "a merge is among the commits this would write again, and a rebase leaves merges out";
-
 /// Why a call fails whose commands happened, but whose status couldn't be read after them, twice
 /// (docs/adr/index.md#0137).
-pub fn statusUnread(a: Allocator, cause: []const u8) []const u8 {
-    return must(a.print("It was done, but the changes couldn't be read after it: {s}", .{cause}));
+pub fn statusUnread(a: Allocator, language: Language, cause: []const u8) []const u8 {
+    return say(a, language, .status_unread, .{ .cause = cause });
 }
 
 /// Why the start ended with `Git.TooOld`: which git was found, where, and which version GitDesk
 /// needs (docs/adr/index.md#0162). The
 /// text is allocated in `a`.
-pub fn gitTooOld(a: Allocator, found: t.GitVersion, needed: t.Version) []const u8 {
-    return must(a.print(
-        "The git at {s} is version {f}, and GitDesk needs git {f} or newer. Update git, then try again.",
-        .{ found.program, found.version, needed },
-    ));
+pub fn gitTooOld(a: Allocator, language: Language, found: t.GitVersion, needed: t.Version) []const u8 {
+    return say(a, language, .git_too_old, .{ .program = found.program, .found = found.version, .needed = needed });
 }
 
-/// What a notice says: that a request of `op` failed, and why if `cause`
-/// says it. The text is allocated in `a`.
-pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
-    const what = switch (op) {
-        .@"Op.LoadDiff" => "Couldn't load the diff",
-        .@"Op.RefreshStatus" => "Couldn't read the changes",
-        .@"Op.LoadHistory" => "Couldn't load the history",
-        .@"Op.ShowBranch" => "Couldn't show the branch",
-        .@"Op.SearchHistory" => "Couldn't search the history",
-        .@"Op.ShowFileHistory" => "Couldn't show the file's history",
-        .@"Op.ShowAuthorHistory" => "Couldn't show the person's commits",
-        .@"Op.LoadCompare" => "Couldn't compare the branches",
-        .@"Op.ShowIssues" => "Couldn't read the issues",
-        .@"Op.ShowReflog" => "Couldn't read the reflog",
-        .@"Op.ShowStash", .@"Op.SelectStash" => "Couldn't read the stash",
-        .@"Op.ReadIssueCommits" => "Couldn't read the commits of the issue",
-        .@"Op.ShowCommit" => "Couldn't show the commit",
-        .@"Op.ShowFiles" => "Couldn't read the files",
-        .@"Op.ShowFile" => "Couldn't read the file",
-        .@"Op.ShowBlame" => "Couldn't read the blame",
-        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => "Couldn't fetch",
-        // A change of the settings, which applies at once (ADR 0260).
-        .@"Op.SaveSettings" => "Couldn't save the settings",
-        // A command that failed, whose restore of the stash left conflicts (ADR 0248).
-        .@"Op.StashAndCheckout" => "Couldn't switch branch",
-        .@"Op.StashAndRebase" => "Couldn't rebase",
-        .@"Op.StashAndReorder" => "Couldn't reorder the commits",
-        .@"Op.StashAndSquash" => "Couldn't squash the commits",
-        .@"Op.StashAndEditMessage" => "Couldn't edit the commit message",
-        .@"Op.StashAndAutosquash" => "Couldn't autosquash",
-        .@"Op.StashAndRestack" => "Couldn't restack",
-        .@"Op.StashAndPull" => "Couldn't pull",
-        .@"Op.StashAndRevert" => "Couldn't revert the commit",
-        .@"Op.StashAndCherryPick" => "Couldn't cherry-pick",
-        else => "Something went wrong",
-    };
+/// `what` failed, and why if `cause` says it: "Couldn't fetch: unreachable". The text is allocated
+/// in `a`.
+fn because(a: Allocator, what: []const u8, cause: []const u8) []const u8 {
     if (cause.len == 0) return must(a.dupe(u8, what));
     return must(a.print("{s}: {s}", .{ what, cause }));
 }
 
+/// What a notice says: that a request of `op` failed, and why if `cause`
+/// says it. The text is allocated in `a`.
+pub fn notice(a: Allocator, language: Language, op: M.Operation, cause: []const u8) []const u8 {
+    const what: words.PlainId = switch (op) {
+        .@"Op.LoadDiff" => .notice_load_diff,
+        .@"Op.RefreshStatus" => .notice_read_changes,
+        .@"Op.LoadHistory" => .notice_load_history,
+        .@"Op.ShowBranch" => .notice_show_branch,
+        .@"Op.SearchHistory" => .notice_search_history,
+        .@"Op.ShowFileHistory" => .notice_show_file_history,
+        .@"Op.ShowAuthorHistory" => .notice_show_persons_commits,
+        .@"Op.LoadCompare" => .notice_compare_branches,
+        .@"Op.ShowIssues" => .notice_read_issues,
+        .@"Op.ShowReflog" => .notice_read_reflog,
+        .@"Op.ShowStash", .@"Op.SelectStash" => .notice_read_stash,
+        .@"Op.ReadIssueCommits" => .notice_read_issue_commits,
+        .@"Op.ShowCommit" => .notice_show_commit,
+        .@"Op.ShowFiles" => .notice_read_files,
+        .@"Op.ShowFile" => .notice_read_file,
+        .@"Op.ShowBlame" => .notice_read_blame,
+        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => .notice_fetch,
+        // A change of the settings, which applies at once (ADR 0260).
+        .@"Op.SaveSettings" => .notice_save_settings,
+        // A command that failed, whose restore of the stash left conflicts (ADR 0248).
+        .@"Op.StashAndCheckout" => .notice_switch_branch,
+        .@"Op.StashAndRebase" => .notice_rebase,
+        .@"Op.StashAndReorder" => .notice_reorder_commits,
+        .@"Op.StashAndSquash" => .notice_squash_commits,
+        .@"Op.StashAndEditMessage" => .notice_edit_commit_message,
+        .@"Op.StashAndAutosquash" => .notice_autosquash,
+        .@"Op.StashAndRestack" => .notice_restack,
+        .@"Op.StashAndPull" => .notice_pull,
+        .@"Op.StashAndRevert" => .notice_revert_commit,
+        .@"Op.StashAndCherryPick" => .notice_cherry_pick,
+        else => .notice_something_went_wrong,
+    };
+    return because(a, plain(language, what), cause);
+}
+
 /// What the notice says where a fetch or a push went through and the sync of the issues after it
 /// failed for `cause`. The text is allocated in `a`.
-pub fn issuesNotSynced(a: Allocator, cause: []const u8) []const u8 {
-    if (cause.len == 0) return must(a.dupe(u8, "The issues were not synced"));
-    return must(a.print("The issues were not synced: {s}", .{cause}));
+pub fn issuesNotSynced(a: Allocator, language: Language, cause: []const u8) []const u8 {
+    return because(a, plain(language, .issues_not_synced), cause);
 }
 
 /// What the notice says where a commit went through and the close of the issue `short_id` its
 /// message closes failed for `cause`. The text is allocated in `a`.
-pub fn issueNotClosed(a: Allocator, short_id: []const u8, cause: []const u8) []const u8 {
-    if (cause.len == 0) return must(a.print("Couldn't close the issue #{s}", .{short_id}));
-    return must(a.print("Couldn't close the issue #{s}: {s}", .{ short_id, cause }));
+pub fn issueNotClosed(a: Allocator, language: Language, short_id: []const u8, cause: []const u8) []const u8 {
+    const what = say(a, language, .issue_not_closed, .{ .id = short_id });
+    if (cause.len == 0) return what;
+    defer a.free(what);
+    return because(a, what, cause);
 }
 
 /// The title of the alert of the app's error, which no window shows: what failed, the call of
 /// `op`, one of the operations whose error can stay the app's, as `errorTitle` titles the error
 /// dialog.
-pub fn appErrorTitle(op: M.FailedInTheApp) []const u8 {
-    return switch (op) {
-        .@"Op.OpenHelp" => "Couldn't Open the Page",
-        .@"Op.OpenFromOutside" => "Couldn't Open in GitDesk",
-    };
+pub fn appErrorTitle(language: Language, op: M.FailedInTheApp) []const u8 {
+    return plain(language, switch (op) {
+        .@"Op.OpenHelp" => .error_open_page,
+        .@"Op.OpenFromOutside" => .error_open_in_gitdesk,
+    });
 }
 
 /// The title of the error dialog: what failed, the call of `op`, one of the operations whose
 /// errors open it, as GitHub Desktop titles its errors by what failed ("Failed to push") and
 /// Apple's guidelines ask, never "Error".
-pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
-    return switch (op) {
-        .@"Op.AbortOperation" => "Couldn't Abort",
-        .@"Op.AddLocalRepository" => "Couldn't Add the Repository",
-        .@"Op.AddWorktree" => "Couldn't Add the Worktree",
-        .@"Op.Arrive" => "Couldn't Show the History",
-        .@"Op.InstallCommandLineTool" => "Couldn't Install the Command Line Tool",
-        .@"Op.AmendCommit" => "Couldn't Amend the Commit",
-        .@"Op.BeginAmend" => "Couldn't Begin the Amend",
+pub fn errorTitle(language: Language, op: M.FailedInto(.ErrorDialog)) []const u8 {
+    return plain(language, switch (op) {
+        .@"Op.AbortOperation" => .error_abort,
+        .@"Op.AddLocalRepository" => .error_add_repository,
+        .@"Op.AddWorktree" => .error_add_worktree,
+        .@"Op.Arrive" => .error_show_history,
+        .@"Op.InstallCommandLineTool" => .error_install_tool,
+        .@"Op.AmendCommit" => .error_amend_commit,
+        .@"Op.BeginAmend" => .error_begin_amend,
         .@"Op.BeginReorder",
         .@"Op.MoveReorderPlace",
         .@"Op.ReorderCommits",
         .@"Op.StopReorder",
         .@"Op.StashAndReorder",
-        => "Couldn't Reorder the Commits",
-        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => "Couldn't Switch Branch",
-        .@"Op.CheckoutCommit" => "Couldn't Check Out the Commit",
-        .@"Op.CherryPick", .@"Op.CreateBranchAndCherryPick", .@"Op.StashAndCherryPick" => "Couldn't Cherry-Pick",
-        .@"Op.CloneRepository" => "Couldn't Clone the Repository",
-        .@"Op.Commit" => "Couldn't Commit",
-        .@"Op.CompleteWelcome" => "Couldn't Save Your Name and Email",
-        .@"Op.ContinueOperation" => "Couldn't Continue",
-        .@"Op.CopyToClipboard" => "Couldn't Copy",
-        .@"Op.ExportArchive" => "Couldn't Export the Files",
-        .@"Op.SavePatch" => "Couldn't Save the Patch",
-        .@"Op.ExportLog" => "Couldn't Export the Log",
-        .@"Op.CreatePatch" => "Couldn't Create the Patch",
-        .@"Op.ApplyPatch" => "Couldn't Apply the Patch",
-        .@"Op.CreateBranch" => "Couldn't Create the Branch",
-        .@"Op.CreateIssue" => "Couldn't Create the Issue",
-        .@"Op.EditIssue", .@"Op.EditIssueText" => "Couldn't Change the Issue",
-        .@"Op.EditColumns", .@"Op.EditWorkflowStates" => "Couldn't Save the Columns",
-        .@"Op.EditMirrorRows", .@"Op.EditMirrors" => "Couldn't Save the Mirrors",
-        .@"Op.CommentOnIssue" => "Couldn't Comment",
-        .@"Op.CloseIssue" => "Couldn't Close the Issue",
-        .@"Op.ReopenIssue" => "Couldn't Reopen the Issue",
-        .@"Op.SyncIssues" => "Couldn't Sync the Issues",
-        .@"Op.CreateRepository" => "Couldn't Create the Repository",
-        .@"Op.CreateTag" => "Couldn't Create the Tag",
-        .@"Op.DeleteBranch" => "Couldn't Delete the Branch",
-        .@"Op.DeleteBranches" => "Couldn't Delete the Branches",
-        .@"Op.ToggleReviewPick" => "Couldn't Pick the Branch",
-        .@"Op.DeleteTag" => "Couldn't Delete the Tag",
-        .@"Op.DiscardChanges" => "Couldn't Discard the Changes",
-        .@"Op.DiscardStash" => "Couldn't Discard the Stash",
-        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => "Couldn't Fetch",
-        .@"Op.FilterChanges", .@"Op.RefreshStatus" => "Couldn't Read the Changes",
-        .@"Op.FilterRepositories" => "Couldn't Filter the Repositories",
-        .@"Op.FilterCompareBranches" => "Couldn't Filter the Branches",
-        .@"Op.Complete" => "Couldn't Complete the Word",
-        .@"Op.ForcePush" => "Couldn't Force Push",
-        .@"Op.IgnorePath" => "Couldn't Ignore the File",
-        .@"Op.TrackWithLfs" => "Couldn't Change What Git LFS Tracks",
-        .@"Op.ListPrograms" => "Couldn't List the Editors and Terminals",
-        .@"Op.OpenInDiffTool" => "Couldn't Open the Diff Tool",
-        .@"Op.OpenInMergeTool" => "Couldn't Open the Merge Tool",
-        .@"Op.LoadCompare", .@"Op.ShowCompareTab" => "Couldn't Compare the Branches",
-        .@"Op.ShowDescription" => "Couldn't Show the Description",
-        .@"Op.LoadDiff" => "Couldn't Load the Diff",
-        .@"Op.LoadHistory", .@"Op.ShowHistory", .@"Op.CompareToBranch" => "Couldn't Load the History",
-        .@"Op.ShowChanges" => "Couldn't Show the Changes",
-        .@"Op.LoadRepositorySettings" => "Couldn't Load the Repository Settings",
+        => .error_reorder_commits,
+        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => .error_switch_branch,
+        .@"Op.CheckoutCommit" => .error_check_out_commit,
+        .@"Op.CherryPick", .@"Op.CreateBranchAndCherryPick", .@"Op.StashAndCherryPick" => .error_cherry_pick,
+        .@"Op.CloneRepository" => .error_clone_repository,
+        .@"Op.Commit" => .error_commit,
+        .@"Op.CompleteWelcome" => .error_save_name_and_email,
+        .@"Op.ContinueOperation" => .error_continue,
+        .@"Op.CopyToClipboard" => .error_copy,
+        .@"Op.ExportArchive" => .error_export_files,
+        .@"Op.SavePatch" => .error_save_patch,
+        .@"Op.ExportLog" => .error_export_log,
+        .@"Op.CreatePatch" => .error_create_patch,
+        .@"Op.ApplyPatch" => .error_apply_patch,
+        .@"Op.CreateBranch" => .error_create_branch,
+        .@"Op.CreateIssue" => .error_create_issue,
+        .@"Op.EditIssue", .@"Op.EditIssueText" => .error_change_issue,
+        .@"Op.EditColumns", .@"Op.EditWorkflowStates" => .error_save_columns,
+        .@"Op.EditMirrorRows", .@"Op.EditMirrors" => .error_save_mirrors,
+        .@"Op.CommentOnIssue" => .error_comment,
+        .@"Op.CloseIssue" => .error_close_issue,
+        .@"Op.ReopenIssue" => .error_reopen_issue,
+        .@"Op.SyncIssues" => .error_sync_issues,
+        .@"Op.CreateRepository" => .error_create_repository,
+        .@"Op.CreateTag" => .error_create_tag,
+        .@"Op.DeleteBranch" => .error_delete_branch,
+        .@"Op.DeleteBranches" => .error_delete_branches,
+        .@"Op.ToggleReviewPick" => .error_pick_branch,
+        .@"Op.DeleteTag" => .error_delete_tag,
+        .@"Op.DiscardChanges" => .error_discard_changes,
+        .@"Op.DiscardStash" => .error_discard_stash,
+        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => .error_fetch,
+        .@"Op.FilterChanges", .@"Op.RefreshStatus" => .error_read_changes,
+        .@"Op.FilterRepositories" => .error_filter_repositories,
+        .@"Op.FilterCompareBranches" => .error_filter_branches,
+        .@"Op.Complete" => .error_complete_word,
+        .@"Op.ForcePush" => .error_force_push,
+        .@"Op.IgnorePath" => .error_ignore_file,
+        .@"Op.TrackWithLfs" => .error_change_lfs,
+        .@"Op.ListPrograms" => .error_list_programs,
+        .@"Op.OpenInDiffTool" => .error_open_diff_tool,
+        .@"Op.OpenInMergeTool" => .error_open_merge_tool,
+        .@"Op.LoadCompare", .@"Op.ShowCompareTab" => .error_compare_branches,
+        .@"Op.ShowDescription" => .error_show_description,
+        .@"Op.LoadDiff" => .error_load_diff,
+        .@"Op.LoadHistory", .@"Op.ShowHistory", .@"Op.CompareToBranch" => .error_load_history,
+        .@"Op.ShowChanges" => .error_show_changes,
+        .@"Op.LoadRepositorySettings" => .error_load_repository_settings,
         .@"Op.ReadIssues",
         .@"Op.ReadArrivedIssues",
         .@"Op.ShowIssues",
         .@"Op.SelectIssue",
         .@"Op.FilterIssues",
-        => "Couldn't Read the Issues",
-        .@"Op.ReadIssueCommits" => "Couldn't Read the Commits of the Issue",
-        .@"Op.ShowCommit" => "Couldn't Show the Commit",
-        .@"Op.ShowFiles" => "Couldn't Read the Files",
-        .@"Op.ShowFile" => "Couldn't Read the File",
-        .@"Op.ShowBlame" => "Couldn't Read the Blame",
-        .@"Op.ShowAuthors", .@"Op.FilterAuthors" => "Couldn't Read the Authors",
-        .@"Op.SelectAuthor" => "Couldn't Read the Author's Commits",
-        .@"Op.Merge" => "Couldn't Merge",
-        .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
-        .@"Op.OpenLink" => "Couldn't Open the Link",
-        .@"Op.SwitchRepository" => "Couldn't Open the Repository",
-        .@"Op.PublishBranch" => "Couldn't Publish the Branch",
-        .@"Op.Pull", .@"Op.StashAndPull" => "Couldn't Pull",
-        .@"Op.Push" => "Couldn't Push",
-        .@"Op.Rebase", .@"Op.StashAndRebase" => "Couldn't Rebase",
-        .@"Op.RemoveAlias", .@"Op.SetRepositoryAlias" => "Couldn't Change the Alias",
-        .@"Op.RemoveRepository" => "Couldn't Remove the Repository",
-        .@"Op.RemoveWorktree" => "Couldn't Remove the Worktree",
-        .@"Op.UpdateSubmodule" => "Couldn't Update the Submodule",
-        .@"Op.AddSubmodule" => "Couldn't Add the Submodule",
-        .@"Op.RemoveSubmodule" => "Couldn't Remove the Submodule",
-        .@"Op.RenameBranch" => "Couldn't Rename the Branch",
-        .@"Op.PinBranch" => "Couldn't Pin the Branch",
-        .@"Op.UnpinBranch" => "Couldn't Unpin the Branch",
-        .@"Op.SetParentBranch" => "Couldn't Change the Parent Branch",
-        .@"Op.SetUpGitFlow" => "Couldn't Set Up Git-Flow",
-        .@"Op.StartGitFlowBranch" => "Couldn't Start the Branch",
-        .@"Op.FinishGitFlowBranch" => "Couldn't Finish the Branch",
-        .@"Op.AddRemote" => "Couldn't Add the Remote",
-        .@"Op.RenameRemote" => "Couldn't Rename the Remote",
-        .@"Op.EditRemoteUrl" => "Couldn't Save the URL",
-        .@"Op.RemoveRemote" => "Couldn't Remove the Remote",
-        .@"Op.ResetToCommit" => "Couldn't Reset to the Commit",
-        .@"Op.ResetToEntry" => "Couldn't Reset to the Entry",
-        .@"Op.ShowReflog" => "Couldn't Read the Reflog",
-        .@"Op.ShowStash", .@"Op.SelectStash" => "Couldn't Read the Stash",
-        .@"Op.ResolveConflictedFile" => "Couldn't Resolve the File",
-        .@"Op.RestoreStash" => "Couldn't Restore the Stash",
-        .@"Op.RestoreStashFile" => "Couldn't Restore the File",
-        .@"Op.RevertCommit", .@"Op.StashAndRevert" => "Couldn't Revert the Commit",
+        => .error_read_issues,
+        .@"Op.ReadIssueCommits" => .error_read_issue_commits,
+        .@"Op.ShowCommit" => .error_show_commit,
+        .@"Op.ShowFiles" => .error_read_files,
+        .@"Op.ShowFile" => .error_read_file,
+        .@"Op.ShowBlame" => .error_read_blame,
+        .@"Op.ShowAuthors", .@"Op.FilterAuthors" => .error_read_authors,
+        .@"Op.SelectAuthor" => .error_read_authors_commits,
+        .@"Op.Merge" => .error_merge,
+        .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => .error_open_it,
+        .@"Op.OpenLink" => .error_open_link,
+        .@"Op.SwitchRepository" => .error_open_repository,
+        .@"Op.PublishBranch" => .error_publish_branch,
+        .@"Op.Pull", .@"Op.StashAndPull" => .error_pull,
+        .@"Op.Push" => .error_push,
+        .@"Op.Rebase", .@"Op.StashAndRebase" => .error_rebase,
+        .@"Op.RemoveAlias", .@"Op.SetRepositoryAlias" => .error_change_alias,
+        .@"Op.RemoveRepository" => .error_remove_repository,
+        .@"Op.RemoveWorktree" => .error_remove_worktree,
+        .@"Op.UpdateSubmodule" => .error_update_submodule,
+        .@"Op.AddSubmodule" => .error_add_submodule,
+        .@"Op.RemoveSubmodule" => .error_remove_submodule,
+        .@"Op.RenameBranch" => .error_rename_branch,
+        .@"Op.PinBranch" => .error_pin_branch,
+        .@"Op.UnpinBranch" => .error_unpin_branch,
+        .@"Op.SetParentBranch" => .error_change_parent_branch,
+        .@"Op.SetUpGitFlow" => .error_set_up_git_flow,
+        .@"Op.StartGitFlowBranch" => .error_start_branch,
+        .@"Op.FinishGitFlowBranch" => .error_finish_branch,
+        .@"Op.AddRemote" => .error_add_remote,
+        .@"Op.RenameRemote" => .error_rename_remote,
+        .@"Op.EditRemoteUrl" => .error_save_url,
+        .@"Op.RemoveRemote" => .error_remove_remote,
+        .@"Op.ResetToCommit" => .error_reset_to_commit,
+        .@"Op.ResetToEntry" => .error_reset_to_entry,
+        .@"Op.ShowReflog" => .error_read_reflog,
+        .@"Op.ShowStash", .@"Op.SelectStash" => .error_read_stash,
+        .@"Op.ResolveConflictedFile" => .error_resolve_file,
+        .@"Op.RestoreStash" => .error_restore_stash,
+        .@"Op.RestoreStashFile" => .error_restore_file,
+        .@"Op.RevertCommit", .@"Op.StashAndRevert" => .error_revert_commit,
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
         .@"Op.ToggleSidebarSection",
@@ -230,25 +229,25 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.ToggleDontShowAgain",
         .@"Op.BeginRewrite",
         .@"Op.ConfirmAmend",
-        => "Couldn't Save the Settings",
-        .@"Op.SaveRepositorySettings" => "Couldn't Save the Repository Settings",
-        .@"Op.ShowBranch" => "Couldn't Show the Branch",
-        .@"Op.SearchHistory" => "Couldn't Search the History",
-        .@"Op.ShowFileHistory" => "Couldn't Show the File's History",
-        .@"Op.ShowAuthorHistory" => "Couldn't Show the Person's Commits",
-        .@"Op.SkipPatch" => "Couldn't Skip the Patch",
-        .@"Op.SquashCommits", .@"Op.StashAndSquash" => "Couldn't Squash the Commits",
-        .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => "Couldn't Edit the Commit Message",
-        .@"Op.CommitFixup" => "Couldn't Commit",
-        .@"Op.Autosquash", .@"Op.StashAndAutosquash" => "Couldn't Autosquash",
-        .@"Op.Restack", .@"Op.StashAndRestack" => "Couldn't Restack",
-        .@"Op.StashAll" => "Couldn't Stash the Changes",
-        .@"Op.StopAmend" => "Couldn't Stop the Amend",
-        .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => "Couldn't Switch Worktree",
-        .@"Op.UndoCommit" => "Couldn't Undo the Commit",
-        .@"Op.UpdatePartialSelection" => "Couldn't Select the Lines",
-        .@"Op.SelectDiffText" => "Couldn't Select the Text",
-    };
+        => .error_save_settings,
+        .@"Op.SaveRepositorySettings" => .error_save_repository_settings,
+        .@"Op.ShowBranch" => .error_show_branch,
+        .@"Op.SearchHistory" => .error_search_history,
+        .@"Op.ShowFileHistory" => .error_show_file_history,
+        .@"Op.ShowAuthorHistory" => .error_show_persons_commits,
+        .@"Op.SkipPatch" => .error_skip_patch,
+        .@"Op.SquashCommits", .@"Op.StashAndSquash" => .error_squash_commits,
+        .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => .error_edit_commit_message,
+        .@"Op.CommitFixup" => .error_commit,
+        .@"Op.Autosquash", .@"Op.StashAndAutosquash" => .error_autosquash,
+        .@"Op.Restack", .@"Op.StashAndRestack" => .error_restack,
+        .@"Op.StashAll" => .error_stash_changes,
+        .@"Op.StopAmend" => .error_stop_amend,
+        .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => .error_switch_worktree,
+        .@"Op.UndoCommit" => .error_undo_commit,
+        .@"Op.UpdatePartialSelection" => .error_select_lines,
+        .@"Op.SelectDiffText" => .error_select_text,
+    });
 }
 
 /// Whether a shell fails an effect with `err` because of the platform, which
@@ -264,61 +263,66 @@ pub fn byPlatform(err: M.Error) bool {
 /// `byPlatform` names: what couldn't be done and why, then what the
 /// platform said, if `said` is not empty. `program` is the name of the editor or the terminal the
 /// request names, where the model knows it. The text is allocated in `a`.
-pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]const u8, said: []const u8) []const u8 {
+pub fn shellFailure(
+    a: Allocator,
+    language: Language,
+    err: M.Error,
+    request: M.Request,
+    program: ?[]const u8,
+    said: []const u8,
+) []const u8 {
     const why = switch (err) {
         // The shell named the case and fails it, or the effect needs no case and this shell
         // doesn't run it yet (docs/adr/index.md#0175).
-        .@"Shell.Unsupported" => "this version of GitDesk can't do it.",
-        .@"Path.Missing" => "it is not there any more.",
-        .@"Shell.Refused" => "the system didn't do it.",
+        .@"Shell.Unsupported" => plain(language, .shell_unsupported),
+        .@"Path.Missing" => plain(language, .shell_path_missing),
+        .@"Shell.Refused" => plain(language, .shell_refused),
         // The program the settings name is gone, and nothing opens in its place
         // (docs/adr/index.md#0207).
-        .@"Program.Missing" => programMissing(a, request, program),
+        .@"Program.Missing" => programMissing(a, language, request, program),
         else => unreachable,
     };
     const what = switch (request) {
         .@"External.Open" => |open| switch (open) {
             .editor => |in| if (program) |name|
-                must(a.print("open {s} in {s}", .{ in.path, name }))
+                say(a, language, .couldnt_open_in, .{ .path = in.path, .program = name })
             else
-                must(a.print("open {s} in an editor", .{in.path})),
+                say(a, language, .couldnt_open_in_editor, .{ .path = in.path }),
             .terminal => |in| if (program) |name|
-                must(a.print("open {s} in {s}", .{ in.path, name }))
+                say(a, language, .couldnt_open_in, .{ .path = in.path, .program = name })
             else
-                must(a.print("open {s} in a terminal", .{in.path})),
-            .fileManager => |path| must(a.print("show {s}", .{path})),
-            .defaultProgram => |path| must(a.print("open {s}", .{path})),
-            .chooser => |path| must(a.print("open {s} with another program", .{path})),
-            .web => |address| must(a.print("open {s}", .{address})),
+                say(a, language, .couldnt_open_in_terminal, .{ .path = in.path }),
+            .fileManager => |path| say(a, language, .couldnt_show, .{ .path = path }),
+            .defaultProgram => |path| say(a, language, .couldnt_open, .{ .path = path }),
+            .chooser => |path| say(a, language, .couldnt_open_with_another, .{ .path = path }),
+            .web => |address| say(a, language, .couldnt_open, .{ .path = address }),
             .gitConfig => if (program) |name|
-                must(a.print("open git's config file in {s}", .{name}))
+                say(a, language, .couldnt_open_git_config_in, .{ .program = name })
             else
-                "open git's config file",
+                plain(language, .couldnt_open_git_config),
         },
-        .@"Clipboard.Copy" => "copy to the clipboard",
-        // The trash is the platform's word (docs/adr/index.md#0122).
-        .@"Folder.Trash" => |folder| must(a.print("remove the folder {s}", .{folder.path})),
-        .@"External.SaveAs" => |save| must(a.print("ask where to save {s}", .{save.name})),
-        .@"External.PickFile" => "ask which file to open",
-        else => "do this",
+        .@"Clipboard.Copy" => plain(language, .couldnt_copy),
+        .@"Folder.Trash" => |folder| say(a, language, .couldnt_remove_folder, .{ .path = folder.path }),
+        .@"External.SaveAs" => |save| say(a, language, .couldnt_ask_where_to_save, .{ .name = save.name }),
+        .@"External.PickFile" => plain(language, .couldnt_ask_which_file),
+        else => plain(language, .couldnt_do_this),
     };
-    if (said.len == 0) return must(a.print("Couldn't {s}: {s}", .{ what, why }));
-    return must(a.print("Couldn't {s}: {s} {s}", .{ what, why, said }));
+    if (said.len == 0) return must(a.print("{s}: {s}", .{ what, why }));
+    return must(a.print("{s}: {s} {s}", .{ what, why, said }));
 }
 
 /// Why a request failed with `Program.Missing`: the program is not there, by its name where the
 /// model knows it, and another of its kind is chosen in the settings.
-fn programMissing(a: Allocator, request: M.Request, program: ?[]const u8) []const u8 {
-    const kind = switch (request) {
+fn programMissing(a: Allocator, language: Language, request: M.Request, program: ?[]const u8) []const u8 {
+    const name = program orelse plain(language, .the_program_it_opens_with);
+    return switch (request) {
         .@"External.Open" => |open| switch (open) {
-            .editor, .gitConfig => "editor",
-            .terminal => "terminal",
-            else => "program",
+            .editor, .gitConfig => say(a, language, .editor_missing, .{ .name = name }),
+            .terminal => say(a, language, .terminal_missing, .{ .name = name }),
+            else => say(a, language, .program_missing, .{ .name = name }),
         },
-        else => "program",
+        else => say(a, language, .program_missing, .{ .name = name }),
     };
-    const name = program orelse "the program it opens with";
-    return must(a.print("{s} is not there any more. Choose another {s} in the settings.", .{ name, kind }));
 }
 
 /// Whether `err` is a failure whose cause lasts, which `lastingFailure` words
@@ -351,33 +355,22 @@ pub const Lasting = struct {
 /// the same happens until then; then what git said, if `said` is not empty. `Remote.Failed` says
 /// which command failed, with the remote and the branch it was of, and git's words as its cause:
 /// why it failed is git's to say. The text is allocated in `a`.
-pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const u8) []const u8 {
-    if (err == .@"Remote.Failed") return remoteFailure(a, about, said);
-    const at = if (about.repository) |path| must(a.print(" at {s}", .{path})) else "";
+pub fn lastingFailure(a: Allocator, language: Language, err: M.Error, about: Lasting, said: []const u8) []const u8 {
+    if (err == .@"Remote.Failed") return remoteFailure(a, language, about, said);
     const why = switch (err) {
-        .@"Git.Missing" => "Git can't be started: GitDesk finds no git it can run. Install git, then try " ++
-            "again. Until git is there, everything that needs it fails this way.",
-        .@"Repository.Locked" => must(a.print(
-            "Another git program is changing the repository{s}: its git folder holds the file " ++
-                "index.lock. Wait until it is done, then try again; if no git is running, delete " ++
-                "index.lock. Until then, this fails each time.",
-            .{at},
-        )),
-        // A Git LFS installed with Homebrew is on no search path an app opened from the Finder
-        // has: the words name where GitDesk looks.
-        .@"Lfs.Missing" => must(a.print(
-            "Git LFS can't be started: the repository{s} needs it for the files it stores with " ++
-                "Git LFS, and GitDesk finds no git-lfs on the search path it runs git with (PATH). " ++
-                "Install Git LFS from git-lfs.com, or open GitDesk from a terminal whose PATH holds " ++
-                "it, then try again. " ++
-                "Until Git LFS is there, everything that needs it fails this way.",
-            .{at},
-        )),
-        .@"Repository.Missing" => must(a.print(
-            "The repository{s} is not there any more, or its folder holds no repository. Bring it " ++
-                "back, or remove it from GitDesk. Until then, everything in it fails this way.",
-            .{at},
-        )),
+        .@"Git.Missing" => plain(language, .git_missing),
+        .@"Repository.Locked" => if (about.repository) |path|
+            say(a, language, .repository_locked_at, .{ .path = path })
+        else
+            plain(language, .repository_locked),
+        .@"Lfs.Missing" => if (about.repository) |path|
+            say(a, language, .lfs_missing_at, .{ .path = path })
+        else
+            plain(language, .lfs_missing),
+        .@"Repository.Missing" => if (about.repository) |path|
+            say(a, language, .repository_gone_at, .{ .path = path })
+        else
+            plain(language, .repository_gone),
         else => unreachable,
     };
     if (said.len == 0) return must(a.dupe(u8, why));
@@ -388,24 +381,21 @@ pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const 
 /// `Remote.Failed` says it after "Git said:" (ADR 0252), with the key and the question as their
 /// dialogs show them, a key from `~` where it is in the person's folder `home`. The text is
 /// allocated in `a`.
-pub fn askedOf(a: Allocator, prompt: t.GitPrompt, home: ?[]const u8) []const u8 {
+pub fn askedOf(a: Allocator, language: Language, prompt: t.GitPrompt, home: ?[]const u8) []const u8 {
     return switch (prompt) {
         .credentials => |asked| if (asked.username) |name|
-            must(a.print("it asked for the password of {s} on {s}, and nothing answered.", .{ name, asked.host }))
+            say(a, language, .asked_password, .{ .user = name, .host = asked.host })
         else
-            must(a.print("it asked for a username and a password for {s}, and nothing answered.", .{asked.host})),
-        .passphrase => |asked| must(a.print(
-            "it asked for the passphrase of the key {s}, and nothing answered.",
-            .{questions.keyPath(a, asked.key, home)},
-        )),
-        .host => |asked| must(a.print(
-            "it asked whether to trust the host {s}, whose {s} key has the fingerprint {s}, and nothing answered.",
-            .{ asked.host, asked.keyType, asked.fingerprint },
-        )),
-        .other => |asked| must(a.print(
-            "it asked \"{s}\", and nothing answered.",
-            .{questions.gitQuestion(a, asked.text)},
-        )),
+            say(a, language, .asked_credentials, .{ .host = asked.host }),
+        .passphrase => |asked| say(a, language, .asked_passphrase, .{
+            .key = questions.keyPath(a, asked.key, home),
+        }),
+        .host => |asked| say(a, language, .asked_trust, .{
+            .host = asked.host,
+            .kind = asked.keyType,
+            .fingerprint = asked.fingerprint,
+        }),
+        .other => |asked| say(a, language, .asked_other, .{ .question = questions.gitQuestion(a, asked.text) }),
     };
 }
 
@@ -416,46 +406,46 @@ test "what nothing answered names the key and the question as their dialogs do" 
     const expectEqualStrings = std.testing.expectEqualStrings;
     try expectEqualStrings(
         "it asked for the passphrase of the key ~/.ssh/id_ed25519, and nothing answered.",
-        askedOf(a, .{ .passphrase = .{ .key = "/Users/ada/.ssh/id_ed25519" } }, "/Users/ada"),
+        askedOf(a, .english, .{ .passphrase = .{ .key = "/Users/ada/.ssh/id_ed25519" } }, "/Users/ada"),
     );
     try expectEqualStrings(
         "it asked for the passphrase of the key /opt/keys/id_rsa, and nothing answered.",
-        askedOf(a, .{ .passphrase = .{ .key = "/opt/keys/id_rsa" } }, "/Users/ada"),
+        askedOf(a, .english, .{ .passphrase = .{ .key = "/opt/keys/id_rsa" } }, "/Users/ada"),
     );
     const folder = "/Users/ada/keys/";
     const name: []const u8 = &@as([questions.ssh_key_path_max - folder.len]u8, @splat('k'));
     try expectEqualStrings(
         "it asked for the passphrase of the key ~/keys/" ++ name ++ "\u{2026}, and nothing answered.",
-        askedOf(a, .{ .passphrase = .{ .key = folder ++ name } }, "/Users/ada"),
+        askedOf(a, .english, .{ .passphrase = .{ .key = folder ++ name } }, "/Users/ada"),
     );
     try expectEqualStrings(
         "it asked \"Verification code\nfor ada:\", and nothing answered.",
-        askedOf(a, .{ .other = .{ .text = " Verification code\r\nfor ada: \r\n" } }, null),
+        askedOf(a, .english, .{ .other = .{ .text = " Verification code\r\nfor ada: \r\n" } }, null),
     );
 }
 
 /// Why a command that talks to a remote failed: the command, and the remote it talked to as far as
 /// `about` knows it, then "Git said:" and `said`, or that git said nothing of why.
-fn remoteFailure(a: Allocator, about: Lasting, said: []const u8) []const u8 {
-    const remote = remoteName(a, about.remote);
-    const branch = about.branch orelse "the branch";
+fn remoteFailure(a: Allocator, language: Language, about: Lasting, said: []const u8) []const u8 {
+    const remote = remoteName(a, language, about.remote);
+    const branch = about.branch orelse plain(language, .the_branch);
     const what = if (about.command) |command| switch (command) {
-        .fetch => must(a.print("Fetching from {s}", .{remote})),
-        .push => must(a.print("Pushing {s} to {s}", .{ branch, remote })),
-        .clone => must(a.print("Cloning {s}", .{remote})),
-        .deletion => must(a.print("Deleting {s} on its remote", .{branch})),
-        .syncIssues => must(a.print("Syncing the issues with {s}", .{remote})),
-    } else must(a.print("Talking to {s}", .{remote}));
-    if (said.len == 0) return must(a.print("{s} failed, and git said nothing of why.", .{what}));
-    return must(a.print("{s} failed. Git said: {s}", .{ what, said }));
+        .fetch => say(a, language, .fetching_from, .{ .remote = remote }),
+        .push => say(a, language, .pushing_branch_to, .{ .branch = branch, .remote = remote }),
+        .clone => say(a, language, .cloning_remote, .{ .remote = remote }),
+        .deletion => say(a, language, .deleting_on_remote, .{ .branch = branch }),
+        .syncIssues => say(a, language, .syncing_issues_with, .{ .remote = remote }),
+    } else say(a, language, .talking_to, .{ .remote = remote });
+    if (said.len == 0) return say(a, language, .remote_failed_silently, .{ .what = what });
+    return say(a, language, .remote_failed, .{ .what = what, .said = said });
 }
 
 /// The remote a failure names, within a sentence.
-fn remoteName(a: Allocator, remote: ?Lasting.Remote) []const u8 {
-    const known = remote orelse return "the remote";
+fn remoteName(a: Allocator, language: Language, remote: ?Lasting.Remote) []const u8 {
+    const known = remote orelse return plain(language, .the_remote);
     return switch (known) {
-        .name => |name| must(a.print("the remote {s}", .{name})),
-        .url => |url| must(a.print("the remote at {s}", .{url})),
+        .name => |name| say(a, language, .the_remote_named, .{ .name = name }),
+        .url => |url| say(a, language, .the_remote_at, .{ .url = url }),
     };
 }
 
@@ -464,8 +454,25 @@ fn remoteName(a: Allocator, remote: ?Lasting.Remote) []const u8 {
 /// `running`, which a shell shows while the machine waits for it. `waiting` is the operation that
 /// waits, whose patch a skip leaves out: a rebase's is a commit
 /// (docs/adr/index.md#0181).
-pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const u8 {
-    const waits_for = effect orelse return "Waiting for another operation\u{2026}";
+pub fn doing(
+    a: Allocator,
+    language: Language,
+    op: M.Operation,
+    effect: ?M.Effect,
+    waiting: ?t.Operation,
+) []const u8 {
+    const waits_for = effect orelse return plain(language, .doing_waiting);
+    switch (op) {
+        .@"Op.ContinueOperation" => return named(a, language, .doing_continuing, .doing_continuing_operation, waiting),
+        .@"Op.AbortOperation" => return named(a, language, .doing_aborting, .doing_aborting_operation, waiting),
+        else => {},
+    }
+    return plain(language, doingId(op, waits_for, waiting));
+}
+
+/// What a call of `op` is doing while it waits for `waits_for`, as `doing` says, where it names no
+/// operation that waits.
+fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.PlainId {
     // The status read after the commands of an operation that changes the repository.
     if (waits_for == .@"Git.Status") switch (op) {
         .@"Op.LoadAppState",
@@ -480,223 +487,175 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.LoadHistory",
         .@"Op.LoadCompare",
         => {},
-        else => return "Reading the changes\u{2026}",
+        else => return .doing_reading_changes,
     };
     // A fetch and a push sync the issues after them, and read them again last.
     switch (op) {
         .@"Op.Fetch", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => switch (waits_for) {
-            .@"Git.SyncIssues" => return "Syncing the issues\u{2026}",
-            .@"Git.Issues" => return "Reading the issues\u{2026}",
+            .@"Git.SyncIssues" => return .doing_syncing_issues,
+            .@"Git.Issues" => return .doing_reading_issues,
             else => {},
         },
         else => {},
     }
+    // Each write of the issues reads them again after it.
+    const reads_issues = waits_for == .@"Git.Issues";
+    // A command that stashes the changes first, and restores them after it (docs/adr/index.md#0210).
+    const stashed: ?words.PlainId = switch (waits_for) {
+        .@"Git.StashPush" => .doing_stashing,
+        .@"Git.StashPop" => .doing_restoring_stashed,
+        else => null,
+    };
     return switch (op) {
-        .@"Op.Commit" => "Committing\u{2026}",
-        .@"Op.AmendCommit" => "Amending the last commit\u{2026}",
-        .@"Op.UndoCommit" => "Undoing the last commit\u{2026}",
-        .@"Op.CompleteWelcome" => "Saving your name and email\u{2026}",
-        .@"Op.LoadAppState" => "Starting\u{2026}",
-        .@"Op.AddLocalRepository" => "Adding the repository\u{2026}",
-        .@"Op.CreateRepository" => "Creating the repository\u{2026}",
-        .@"Op.CloneRepository" => "Cloning\u{2026}",
-        .@"Op.SwitchRepository", .@"Op.OpenWindow" => "Opening the repository\u{2026}",
-        .@"Op.SaveWindows" => "Quitting\u{2026}",
-        .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => "Opening the worktree\u{2026}",
-        .@"Op.AddWorktree" => "Adding the worktree\u{2026}",
-        .@"Op.RemoveWorktree" => "Removing the worktree\u{2026}",
-        .@"Op.UpdateSubmodule" => "Updating the submodule\u{2026}",
-        .@"Op.AddSubmodule" => "Adding the submodule\u{2026}",
-        .@"Op.RemoveSubmodule" => "Removing the submodule\u{2026}",
+        .@"Op.Commit" => .doing_committing,
+        .@"Op.AmendCommit" => .doing_amending,
+        .@"Op.UndoCommit" => .doing_undoing,
+        .@"Op.CompleteWelcome" => .doing_saving_name,
+        .@"Op.LoadAppState" => .doing_starting,
+        .@"Op.AddLocalRepository" => .doing_adding_repository,
+        .@"Op.CreateRepository" => .doing_creating_repository,
+        .@"Op.CloneRepository" => .doing_cloning,
+        .@"Op.SwitchRepository", .@"Op.OpenWindow" => .doing_opening_repository,
+        .@"Op.SaveWindows" => .doing_quitting,
+        .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => .doing_opening_worktree,
+        .@"Op.AddWorktree" => .doing_adding_worktree,
+        .@"Op.RemoveWorktree" => .doing_removing_worktree,
+        .@"Op.UpdateSubmodule" => .doing_updating_submodule,
+        .@"Op.AddSubmodule" => .doing_adding_submodule,
+        .@"Op.RemoveSubmodule" => .doing_removing_submodule,
         .@"Op.RefreshStatus" => switch (waits_for) {
-            .@"Git.Issues" => "Reading the issues\u{2026}",
-            .@"Git.Reflog" => "Reading the reflog\u{2026}",
-            .@"Git.Authors", .@"Git.AuthorWeeks" => "Reading the authors\u{2026}",
-            else => "Reading the changes\u{2026}",
+            .@"Git.Issues" => .doing_reading_issues,
+            .@"Git.Reflog" => .doing_reading_reflog,
+            .@"Git.Authors", .@"Git.AuthorWeeks" => .doing_reading_authors,
+            else => .doing_reading_changes,
         },
-        .@"Op.ShowReflog" => "Reading the reflog\u{2026}",
-        .@"Op.ShowStash", .@"Op.SelectStash" => "Reading the stash\u{2026}",
-        .@"Op.ResetToEntry" => if (waits_for == .@"Git.Reflog")
-            "Reading the reflog\u{2026}"
-        else
-            "Resetting to the entry\u{2026}",
-        .@"Op.LoadDiff" => "Loading the diff\u{2026}",
-        .@"Op.ShowBranch" => "Loading the history\u{2026}",
-        .@"Op.SearchHistory" => "Searching the history\u{2026}",
-        .@"Op.ShowFileHistory" => "Loading the file's history\u{2026}",
-        .@"Op.ShowAuthorHistory" => "Loading the person's commits\u{2026}",
-        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => "Fetching\u{2026}",
-        .@"Op.Pull" => "Pulling\u{2026}",
-        .@"Op.Push", .@"Op.ForcePush" => "Pushing\u{2026}",
-        .@"Op.PublishBranch" => "Publishing the branch\u{2026}",
-        .@"Op.CheckoutBranch" => "Switching branches\u{2026}",
+        .@"Op.ShowReflog" => .doing_reading_reflog,
+        .@"Op.ShowStash", .@"Op.SelectStash" => .doing_reading_stash,
+        .@"Op.ResetToEntry" => if (waits_for == .@"Git.Reflog") .doing_reading_reflog else .doing_resetting_to_entry,
+        .@"Op.LoadDiff" => .doing_loading_diff,
+        .@"Op.ShowBranch" => .doing_loading_history,
+        .@"Op.SearchHistory" => .doing_searching_history,
+        .@"Op.ShowFileHistory" => .doing_loading_file_history,
+        .@"Op.ShowAuthorHistory" => .doing_loading_persons_commits,
+        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => .doing_fetching,
+        .@"Op.Pull" => .doing_pulling,
+        .@"Op.Push", .@"Op.ForcePush" => .doing_pushing,
+        .@"Op.PublishBranch" => .doing_publishing_branch,
+        .@"Op.CheckoutBranch" => .doing_switching_branches,
         // A switch that failed restores the changes it stashed (ADR 0218).
         .@"Op.StashAndCheckout" => if (waits_for == .@"Git.StashPop")
-            "Restoring the stashed changes\u{2026}"
+            .doing_restoring_stashed
         else
-            "Switching branches\u{2026}",
-        .@"Op.Merge" => "Merging\u{2026}",
-        .@"Op.Rebase" => "Rebasing\u{2026}",
-        // docs/adr/index.md#0210
-        .@"Op.StashAndRebase",
-        .@"Op.StashAndReorder",
-        .@"Op.StashAndSquash",
-        .@"Op.StashAndEditMessage",
-        .@"Op.StashAndAutosquash",
-        .@"Op.StashAndRestack",
-        => switch (waits_for) {
-            .@"Git.StashPush" => "Stashing the changes\u{2026}",
-            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
-            else => switch (op) {
-                .@"Op.StashAndReorder" => "Reordering the commits\u{2026}",
-                .@"Op.StashAndSquash" => "Squashing the commits\u{2026}",
-                .@"Op.StashAndEditMessage" => "Editing the commit message\u{2026}",
-                .@"Op.StashAndAutosquash" => "Folding in the fixup commits\u{2026}",
-                .@"Op.StashAndRestack" => "Restacking\u{2026}",
-                else => "Rebasing\u{2026}",
-            },
-        },
-        .@"Op.StashAndPull" => switch (waits_for) {
-            .@"Git.StashPush" => "Stashing the changes\u{2026}",
-            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
-            else => "Pulling\u{2026}",
-        },
-        .@"Op.StashAndRevert" => switch (waits_for) {
-            .@"Git.StashPush" => "Stashing the changes\u{2026}",
-            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
-            else => "Reverting the commit\u{2026}",
-        },
-        .@"Op.StashAndCherryPick" => switch (waits_for) {
-            .@"Git.StashPush" => "Stashing the changes\u{2026}",
-            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
-            else => "Cherry-picking\u{2026}",
-        },
-        .@"Op.CherryPick" => "Cherry-picking\u{2026}",
+            .doing_switching_branches,
+        .@"Op.Merge" => .doing_merging,
+        .@"Op.Rebase" => .doing_rebasing,
+        .@"Op.StashAndRebase" => stashed orelse .doing_rebasing,
+        .@"Op.StashAndReorder" => stashed orelse .doing_reordering,
+        .@"Op.StashAndSquash" => stashed orelse .doing_squashing,
+        .@"Op.StashAndEditMessage" => stashed orelse .doing_editing_message,
+        .@"Op.StashAndAutosquash" => stashed orelse .doing_folding_fixups,
+        .@"Op.StashAndRestack" => stashed orelse .doing_restacking,
+        .@"Op.StashAndPull" => stashed orelse .doing_pulling,
+        .@"Op.StashAndRevert" => stashed orelse .doing_reverting,
+        .@"Op.StashAndCherryPick" => stashed orelse .doing_cherry_picking,
+        .@"Op.CherryPick" => .doing_cherry_picking,
         .@"Op.CreateBranchAndCherryPick" => if (waits_for == .@"Git.Branch")
-            "Creating the branch\u{2026}"
+            .doing_creating_branch
         else
-            "Cherry-picking\u{2026}",
-        .@"Op.SkipPatch" => if (waiting == .rebase) "Skipping the commit\u{2026}" else "Skipping the patch\u{2026}",
-        .@"Op.StashAll" => "Stashing the changes\u{2026}",
-        .@"Op.DiscardChanges" => "Discarding the changes\u{2026}",
-        .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
-        .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
-        .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => "Reading the issues\u{2026}",
-        .@"Op.ReadIssueCommits" => "Reading the commits of the issue\u{2026}",
-        .@"Op.ReadHeadFiles" => "Reading the files\u{2026}",
+            .doing_cherry_picking,
+        .@"Op.SkipPatch" => if (waiting == .rebase) .doing_skipping_commit else .doing_skipping_patch,
+        .@"Op.StashAll" => .doing_stashing,
+        .@"Op.DiscardChanges" => .doing_discarding_changes,
+        .@"Op.RemoveRepository" => .doing_removing_repository,
+        .@"Op.LoadRepositorySettings" => .doing_reading_repository_settings,
+        .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => .doing_reading_issues,
+        .@"Op.ReadIssueCommits" => .doing_reading_issue_commits,
+        .@"Op.ReadHeadFiles" => .doing_reading_files,
         .@"Op.ShowFiles" => switch (waits_for) {
-            .@"Git.FileContent" => "Reading the file\u{2026}",
-            .@"Git.Blame" => "Reading the blame\u{2026}",
-            else => "Reading the files\u{2026}",
+            .@"Git.FileContent" => .doing_reading_file,
+            .@"Git.Blame" => .doing_reading_blame,
+            else => .doing_reading_files,
         },
-        .@"Op.ShowFile" => if (waits_for == .@"Git.Blame") "Reading the blame\u{2026}" else "Reading the file\u{2026}",
-        .@"Op.ShowBlame" => "Reading the blame\u{2026}",
+        .@"Op.ShowFile" => if (waits_for == .@"Git.Blame") .doing_reading_blame else .doing_reading_file,
+        .@"Op.ShowBlame" => .doing_reading_blame,
         .@"Op.ShowAuthors" => if (waits_for == .@"Git.AuthorWeeks")
-            "Reading the author's commits\u{2026}"
+            .doing_reading_authors_commits
         else
-            "Reading the authors\u{2026}",
-        .@"Op.SelectAuthor" => "Reading the author's commits\u{2026}",
-        .@"Op.ShowCommit" => if (waits_for == .@"Git.Log")
-            "Searching the history\u{2026}"
-        else
-            "Loading the diff\u{2026}",
-        // Each write reads the issues again after it.
-        .@"Op.CreateIssue" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Creating the issue\u{2026}",
-        .@"Op.EditIssue" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Changing the issue\u{2026}",
-        .@"Op.EditWorkflowStates" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Saving the columns\u{2026}",
-        .@"Op.EditMirrors" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Saving the mirrors\u{2026}",
-        .@"Op.CommentOnIssue" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Commenting\u{2026}",
-        .@"Op.CloseIssue" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Closing the issue\u{2026}",
-        .@"Op.ReopenIssue" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Reopening the issue\u{2026}",
-        .@"Op.SyncIssues" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
-        else
-            "Syncing the issues\u{2026}",
+            .doing_reading_authors,
+        .@"Op.SelectAuthor" => .doing_reading_authors_commits,
+        .@"Op.ShowCommit" => if (waits_for == .@"Git.Log") .doing_searching_history else .doing_loading_diff,
+        .@"Op.CreateIssue" => if (reads_issues) .doing_reading_issues else .doing_creating_issue,
+        .@"Op.EditIssue" => if (reads_issues) .doing_reading_issues else .doing_changing_issue,
+        .@"Op.EditWorkflowStates" => if (reads_issues) .doing_reading_issues else .doing_saving_columns,
+        .@"Op.EditMirrors" => if (reads_issues) .doing_reading_issues else .doing_saving_mirrors,
+        .@"Op.CommentOnIssue" => if (reads_issues) .doing_reading_issues else .doing_commenting,
+        .@"Op.CloseIssue" => if (reads_issues) .doing_reading_issues else .doing_closing_issue,
+        .@"Op.ReopenIssue" => if (reads_issues) .doing_reading_issues else .doing_reopening_issue,
+        .@"Op.SyncIssues" => if (reads_issues) .doing_reading_issues else .doing_syncing_issues,
         .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
-            "Publishing the branch\u{2026}"
+            .doing_publishing_branch
         else
-            "Saving the repository settings\u{2026}",
-        .@"Op.SaveSettings", .@"Op.BeginRewrite", .@"Op.ConfirmAmend" => "Saving the settings\u{2026}",
-        .@"Op.ListPrograms" => "Opening the settings\u{2026}",
-        .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => "Opening\u{2026}",
-        .@"Op.OpenInDiffTool" => "Opening the diff tool\u{2026}",
+            .doing_saving_repository_settings,
+        .@"Op.SaveSettings", .@"Op.BeginRewrite", .@"Op.ConfirmAmend" => .doing_saving_settings,
+        .@"Op.ListPrograms" => .doing_opening_settings,
+        .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => .doing_opening,
+        .@"Op.OpenInDiffTool" => .doing_opening_diff_tool,
         // The window waits while the tool is open, until it closes or the wait is cancelled.
         .@"Op.OpenInMergeTool" => if (waits_for == .@"Git.MergeTool")
-            "Waiting for the merge tool to close\u{2026}"
+            .doing_waiting_for_merge_tool
         else
-            "Reading the changes\u{2026}",
-        .@"Op.OpenHelp" => "Opening the help\u{2026}",
-        .@"Op.OpenLink" => "Opening the link\u{2026}",
-        .@"Op.CopyToClipboard" => "Copying\u{2026}",
-        .@"Op.CreateBranch" => "Creating the branch\u{2026}",
-        .@"Op.RenameBranch" => "Renaming the branch\u{2026}",
-        .@"Op.DeleteBranch" => "Deleting the branch\u{2026}",
-        .@"Op.DeleteBranches" => "Deleting the branches\u{2026}",
-        .@"Op.PinBranch" => "Pinning the branch\u{2026}",
-        .@"Op.UnpinBranch" => "Unpinning the branch\u{2026}",
-        .@"Op.SetParentBranch" => "Changing the parent branch\u{2026}",
-        .@"Op.SetUpGitFlow" => "Setting up git-flow\u{2026}",
-        .@"Op.StartGitFlowBranch" => "Starting the branch\u{2026}",
-        .@"Op.FinishGitFlowBranch" => "Finishing the branch\u{2026}",
-        .@"Op.AddRemote" => "Adding the remote\u{2026}",
-        .@"Op.RenameRemote" => "Renaming the remote\u{2026}",
-        .@"Op.EditRemoteUrl" => "Saving the URL\u{2026}",
-        .@"Op.RemoveRemote" => "Removing the remote\u{2026}",
-        .@"Op.IgnorePath" => "Adding to .gitignore\u{2026}",
-        .@"Op.TrackWithLfs" => "Changing .gitattributes\u{2026}",
-        .@"Op.RestoreStash" => "Restoring the stashed changes\u{2026}",
-        .@"Op.RestoreStashFile" => "Restoring the file\u{2026}",
-        .@"Op.DiscardStash" => "Discarding the stashed changes\u{2026}",
-        .@"Op.ResolveConflictedFile" => "Resolving the file\u{2026}",
-        .@"Op.ContinueOperation" => continuing(waiting),
-        .@"Op.AbortOperation" => aborting(waiting),
-        .@"Op.LoadCompare" => "Loading the comparison\u{2026}",
-        .@"Op.PreviewMerge" => "Checking for conflicts\u{2026}",
-        .@"Op.SaveDiffSettings", .@"Op.CompareImages" => "Saving the diff settings\u{2026}",
-        .@"Op.SaveHistoryOptions" => "Saving the history's options\u{2026}",
-        .@"Op.ResetToCommit" => "Resetting to the commit\u{2026}",
-        .@"Op.CheckoutCommit" => "Checking out the commit\u{2026}",
-        .@"Op.RevertCommit" => "Reverting the commit\u{2026}",
-        .@"Op.ReorderCommits" => "Reordering the commits\u{2026}",
-        .@"Op.SquashCommits" => "Squashing the commits\u{2026}",
-        .@"Op.EditCommitMessage" => "Editing the commit message\u{2026}",
-        .@"Op.CommitFixup" => "Committing\u{2026}",
-        .@"Op.Autosquash" => "Folding in the fixup commits\u{2026}",
-        .@"Op.Restack" => "Restacking\u{2026}",
-        .@"Op.CreateTag" => "Creating the tag\u{2026}",
-        .@"Op.DeleteTag" => "Deleting the tag\u{2026}",
-        .@"Op.ExportArchive" => "Exporting the files\u{2026}",
-        .@"Op.SavePatch" => "Saving the patch\u{2026}",
-        .@"Op.ExportLog" => "Exporting the log\u{2026}",
-        .@"Op.CreatePatch" => "Creating the patch\u{2026}",
-        .@"Op.ApplyPatch" => "Applying the patch\u{2026}",
-        .@"Op.LoadHistory" => "Loading the history\u{2026}",
-        .@"Op.OpenFromOutside" => "Opening\u{2026}",
-        .@"Op.Arrive" => "Loading the history\u{2026}",
-        .@"Op.InstallCommandLineTool" => "Installing the command line tool\u{2026}",
-        .@"Op.SetRepositoryAlias" => "Saving the alias\u{2026}",
-        .@"Op.RemoveAlias" => "Removing the alias\u{2026}",
+            .doing_reading_changes,
+        .@"Op.OpenHelp" => .doing_opening_help,
+        .@"Op.OpenLink" => .doing_opening_link,
+        .@"Op.CopyToClipboard" => .doing_copying,
+        .@"Op.CreateBranch" => .doing_creating_branch,
+        .@"Op.RenameBranch" => .doing_renaming_branch,
+        .@"Op.DeleteBranch" => .doing_deleting_branch,
+        .@"Op.DeleteBranches" => .doing_deleting_branches,
+        .@"Op.PinBranch" => .doing_pinning_branch,
+        .@"Op.UnpinBranch" => .doing_unpinning_branch,
+        .@"Op.SetParentBranch" => .doing_changing_parent_branch,
+        .@"Op.SetUpGitFlow" => .doing_setting_up_git_flow,
+        .@"Op.StartGitFlowBranch" => .doing_starting_branch,
+        .@"Op.FinishGitFlowBranch" => .doing_finishing_branch,
+        .@"Op.AddRemote" => .doing_adding_remote,
+        .@"Op.RenameRemote" => .doing_renaming_remote,
+        .@"Op.EditRemoteUrl" => .doing_saving_url,
+        .@"Op.RemoveRemote" => .doing_removing_remote,
+        .@"Op.IgnorePath" => .doing_adding_to_gitignore,
+        .@"Op.TrackWithLfs" => .doing_changing_gitattributes,
+        .@"Op.RestoreStash" => .doing_restoring_stashed,
+        .@"Op.RestoreStashFile" => .doing_restoring_file,
+        .@"Op.DiscardStash" => .doing_discarding_stashed,
+        .@"Op.ResolveConflictedFile" => .doing_resolving_file,
+        .@"Op.LoadCompare" => .doing_loading_comparison,
+        .@"Op.PreviewMerge" => .doing_checking_conflicts,
+        .@"Op.SaveDiffSettings", .@"Op.CompareImages" => .doing_saving_diff_settings,
+        .@"Op.SaveHistoryOptions" => .doing_saving_history_options,
+        .@"Op.ResetToCommit" => .doing_resetting_to_commit,
+        .@"Op.CheckoutCommit" => .doing_checking_out_commit,
+        .@"Op.RevertCommit" => .doing_reverting,
+        .@"Op.ReorderCommits" => .doing_reordering,
+        .@"Op.SquashCommits" => .doing_squashing,
+        .@"Op.EditCommitMessage" => .doing_editing_message,
+        .@"Op.CommitFixup" => .doing_committing,
+        .@"Op.Autosquash" => .doing_folding_fixups,
+        .@"Op.Restack" => .doing_restacking,
+        .@"Op.CreateTag" => .doing_creating_tag,
+        .@"Op.DeleteTag" => .doing_deleting_tag,
+        .@"Op.ExportArchive" => .doing_exporting_files,
+        .@"Op.SavePatch" => .doing_saving_patch,
+        .@"Op.ExportLog" => .doing_exporting_log,
+        .@"Op.CreatePatch" => .doing_creating_patch,
+        .@"Op.ApplyPatch" => .doing_applying_patch,
+        .@"Op.LoadHistory" => .doing_loading_history,
+        .@"Op.OpenFromOutside" => .doing_opening,
+        .@"Op.Arrive" => .doing_loading_history,
+        .@"Op.InstallCommandLineTool" => .doing_installing_tool,
+        .@"Op.SetRepositoryAlias" => .doing_saving_alias,
+        .@"Op.RemoveAlias" => .doing_removing_alias,
+        // `doing` words them by the operation that waits.
+        .@"Op.ContinueOperation", .@"Op.AbortOperation" => unreachable,
         // An operation without effects ends in the message that starts it: it never waits for one.
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
@@ -737,33 +696,28 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
     };
 }
 
-/// What continuing `waiting`, the operation that waits, is doing.
-fn continuing(waiting: ?t.Operation) []const u8 {
-    return switch (waiting orelse return "Continuing\u{2026}") {
-        inline else => |op| if (comptime operationWords(.english, op)) |words|
-            "Continuing " ++ words.object ++ "\u{2026}"
-        else
-            "Continuing\u{2026}",
-    };
-}
-
-/// What aborting `waiting`, the operation that waits, is doing.
-fn aborting(waiting: ?t.Operation) []const u8 {
-    return switch (waiting orelse return "Aborting\u{2026}") {
-        inline else => |op| if (comptime operationWords(.english, op)) |words|
-            "Aborting " ++ words.object ++ "\u{2026}"
-        else
-            "Aborting\u{2026}",
-    };
+/// What continuing or aborting `waiting`, the operation that waits, is doing: `with` its words in a
+/// sentence, or `without` them where none waits or it has none.
+fn named(
+    a: Allocator,
+    language: Language,
+    without: words.PlainId,
+    comptime with: words.Id,
+    waiting: ?t.Operation,
+) []const u8 {
+    const said = operationWords(language, waiting orelse return plain(language, without)) orelse
+        return plain(language, without);
+    return say(a, language, with, .{ .operation = said.object });
 }
 
 test "a notice says what failed in the app's words, and why if it is known" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("Couldn't load the diff: unreadable", notice(a, .@"Op.LoadDiff", "unreadable"));
-    try std.testing.expectEqualStrings("Couldn't fetch", notice(a, .@"Op.Fetch", ""));
-    try std.testing.expectEqualStrings("Something went wrong: no", notice(a, .@"Op.SetCommitOption", "no"));
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("Couldn't load the diff: unreadable", notice(a, .english, .@"Op.LoadDiff", "unreadable"));
+    try expectEqualStrings("Couldn't fetch", notice(a, .english, .@"Op.Fetch", ""));
+    try expectEqualStrings("Something went wrong: no", notice(a, .english, .@"Op.SetCommitOption", "no"));
 }
 
 test "a failure of the platform says what couldn't be done, why, and what the platform said" {
@@ -771,30 +725,32 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
+    const en: Language = .english;
     const shown: M.Request = .{ .@"External.Open" = .{ .fileManager = "/r/demo/notes.txt" } };
     try expectEqualStrings(
         "Couldn't show /r/demo/notes.txt: it is not there any more.",
-        shellFailure(a, .@"Path.Missing", shown, null, ""),
+        shellFailure(a, en, .@"Path.Missing", shown, null, ""),
     );
     const copy: M.Request = .{ .@"Clipboard.Copy" = .{ .text = "main" } };
     try expectEqualStrings(
         "Couldn't copy to the clipboard: the system didn't do it. The pasteboard is locked.",
-        shellFailure(a, .@"Shell.Refused", copy, null, "The pasteboard is locked."),
+        shellFailure(a, en, .@"Shell.Refused", copy, null, "The pasteboard is locked."),
     );
     const help: M.Request = .{ .@"External.Open" = .{ .web = "https://github.com/EuroZig/GitDesk" } };
     try expectEqualStrings(
         "Couldn't open https://github.com/EuroZig/GitDesk: this version of GitDesk can't do it.",
-        shellFailure(a, .@"Shell.Unsupported", help, null, ""),
+        shellFailure(a, en, .@"Shell.Unsupported", help, null, ""),
     );
     // The editor or the terminal the settings name, by its name (ADR 0207).
     const zed: M.Request = .{ .@"External.Open" = .{ .editor = .{ .path = "/r/demo", .program = "dev.zed.Zed" } } };
     try expectEqualStrings(
         "Couldn't open /r/demo in Zed: Zed is not there any more. Choose another editor in the settings.",
-        shellFailure(a, .@"Program.Missing", zed, "Zed", ""),
+        shellFailure(a, en, .@"Program.Missing", zed, "Zed", ""),
     );
     const config: M.Request = .{ .@"External.Open" = .{ .gitConfig = .{} } };
     try expectEqualStrings("Couldn't open git's config file: it is not there any more.", shellFailure(
         a,
+        en,
         .@"Path.Missing",
         config,
         null,
@@ -809,18 +765,27 @@ test "a git too old is named by its path and version, beside the version GitDesk
     try std.testing.expectEqualStrings(
         "The git at /usr/bin/git is version 2.34.1, and GitDesk needs git 2.38.0 or newer. " ++
             "Update git, then try again.",
-        gitTooOld(arena.allocator(), found, core.oldest_git),
+        gitTooOld(arena.allocator(), .english, found, core.oldest_git),
     );
 }
 
 test "what a call is doing is its operation's, its status read's, or the wait for its subject" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    try expectEqualStrings("Committing\u{2026}", doing(.@"Op.Commit", .@"Git.Add", null));
-    try expectEqualStrings("Reading the changes\u{2026}", doing(.@"Op.Commit", .@"Git.Status", null));
-    try expectEqualStrings("Starting\u{2026}", doing(.@"Op.LoadAppState", .@"Git.Status", null));
-    try expectEqualStrings("Waiting for another operation\u{2026}", doing(.@"Op.Fetch", null, null));
-    try expectEqualStrings("Skipping the patch\u{2026}", doing(.@"Op.SkipPatch", .@"Git.Skip", .am));
-    try expectEqualStrings("Skipping the commit\u{2026}", doing(.@"Op.SkipPatch", .@"Git.Skip", .rebase));
+    const en: Language = .english;
+    try expectEqualStrings("Committing\u{2026}", doing(a, en, .@"Op.Commit", .@"Git.Add", null));
+    try expectEqualStrings("Reading the changes\u{2026}", doing(a, en, .@"Op.Commit", .@"Git.Status", null));
+    try expectEqualStrings("Starting\u{2026}", doing(a, en, .@"Op.LoadAppState", .@"Git.Status", null));
+    try expectEqualStrings("Waiting for another operation\u{2026}", doing(a, en, .@"Op.Fetch", null, null));
+    try expectEqualStrings("Skipping the patch\u{2026}", doing(a, en, .@"Op.SkipPatch", .@"Git.Skip", .am));
+    try expectEqualStrings("Skipping the commit\u{2026}", doing(a, en, .@"Op.SkipPatch", .@"Git.Skip", .rebase));
+    try expectEqualStrings(
+        "Continuing the merge\u{2026}",
+        doing(a, en, .@"Op.ContinueOperation", .@"Git.Continue", .merge),
+    );
+    try expectEqualStrings("Aborting\u{2026}", doing(a, en, .@"Op.AbortOperation", .@"Git.Abort", null));
 }
 
 // `doing` switches over every operation, so each has words; this runs each one with effects at
@@ -828,11 +793,13 @@ test "what a call is doing is its operation's, its status read's, or the wait fo
 // without effects, and each says it as something going on.
 test "every operation with effects says what it does at each of them, as something going on" {
     @setEvalBranchQuota(100_000);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
     const waiting = [_]?t.Operation{null} ++ comptime std.enums.values(t.Operation)[0..].*;
     inline for (comptime std.enums.values(M.Operation)) |op| {
         inline for (@typeInfo(M.EffectOf(op)).@"enum".field_names) |name| {
             for (waiting) |w| {
-                const said = doing(op, @field(M.Effect, name), w);
+                const said = doing(arena.allocator(), .english, op, @field(M.Effect, name), w);
                 try std.testing.expect(std.mem.endsWith(u8, said, "\u{2026}"));
             }
         }
@@ -844,33 +811,39 @@ test "a command that talks to a remote and fails says which, and gives git's wor
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
+    const en: Language = .english;
     const failed: M.Error = .@"Remote.Failed";
     const origin: Lasting.Remote = .{ .name = "origin" };
     try expectEqualStrings(
         "Fetching from the remote origin failed. Git said: fatal: Could not resolve host",
-        lastingFailure(a, failed, .{ .remote = origin, .command = .fetch }, "fatal: Could not resolve host"),
+        lastingFailure(a, en, failed, .{ .remote = origin, .command = .fetch }, "fatal: Could not resolve host"),
     );
     try expectEqualStrings(
         "Pushing feature to the remote origin failed. Git said: denied",
-        lastingFailure(a, failed, .{ .remote = origin, .command = .push, .branch = "feature" }, "denied"),
+        lastingFailure(a, en, failed, .{ .remote = origin, .command = .push, .branch = "feature" }, "denied"),
     );
     try expectEqualStrings(
         "Pushing feature to the remote failed. Git said: denied",
-        lastingFailure(a, failed, .{ .command = .push, .branch = "feature" }, "denied"),
+        lastingFailure(a, en, failed, .{ .command = .push, .branch = "feature" }, "denied"),
     );
     const url: Lasting.Remote = .{ .url = "https://example.com/ada/engine.git" };
     try expectEqualStrings(
         "Cloning the remote at https://example.com/ada/engine.git failed. Git said: fatal: repository " ++
             "'nota' does not exist",
-        lastingFailure(a, failed, .{ .remote = url, .command = .clone }, "fatal: repository 'nota' does not exist"),
+        lastingFailure(a, en, failed, .{ .remote = url, .command = .clone }, "fatal: repository 'nota' does not exist"),
     );
     try expectEqualStrings(
         "Deleting feature on its remote failed. Git said: ! [remote rejected] feature (deletion prohibited)",
-        lastingFailure(a, failed, .{ .command = .deletion, .branch = "feature" }, "! [remote rejected] feature " ++
+        lastingFailure(a, en, failed, .{ .command = .deletion, .branch = "feature" }, "! [remote rejected] feature " ++
             "(deletion prohibited)"),
     );
     try expectEqualStrings(
         "Fetching from the remote failed, and git said nothing of why.",
-        lastingFailure(a, failed, .{ .command = .fetch }, ""),
+        lastingFailure(a, en, failed, .{ .command = .fetch }, ""),
+    );
+    try expectEqualStrings(
+        "The repository at /r/demo is not there any more, or its folder holds no repository. Bring it back, " ++
+            "or remove it from GitDesk. Until then, everything in it fails this way.",
+        lastingFailure(a, en, .@"Repository.Missing", .{ .repository = "/r/demo" }, ""),
     );
 }

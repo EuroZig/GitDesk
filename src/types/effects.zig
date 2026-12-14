@@ -669,6 +669,38 @@ pub const ReflogEntry = struct {
     offset: i16 = 0,
 };
 
+/// Every ref of a repository, as `tig refs --all` lists them: HEAD first, then each ref under
+/// `refs/` in git's order, those that name no commit with files among them, such as `refs/issues/`,
+/// `refs/notes/` and `refs/stash`.
+pub const Refs = struct {
+    refs: []const Ref = &.{},
+};
+
+/// The kinds of object git keeps, as it names them.
+pub const ObjectKind = enum { commit, tag, tree, blob };
+
+/// A ref, and what it points at.
+pub const Ref = struct {
+    /// Its full name: `HEAD`, `refs/heads/main`, `refs/issues/<id>`.
+    name: []const u8,
+    /// The object it points at; empty where it points at none, as HEAD on a branch without a
+    /// commit.
+    object: []const u8 = "",
+    /// The kind of that object; null where it points at none.
+    kind: ?ObjectKind = null,
+    /// The ref it names where it is a symbolic one, as HEAD names `refs/heads/main`; empty for
+    /// another.
+    symref: []const u8 = "",
+    /// Of an annotated tag, the object it points at; empty for another ref.
+    peeled: []const u8 = "",
+    /// The subject of the commit it points at, an annotated tag's through the tag; empty where it
+    /// leads to no commit.
+    subject: []const u8 = "",
+    /// When that commit was committed, in seconds since 1970-01-01 00:00 UTC; 0 where it leads to
+    /// no commit.
+    committed: i64 = 0,
+};
+
 /// The authors of the commits of every branch of a repository, its own and those of its remotes:
 /// a person is an e-mail address, as git's mailmap joins the addresses and names of a person,
 /// whatever the case of its letters. The most commits first, and of as many those by address.

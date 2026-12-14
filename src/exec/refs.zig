@@ -1,7 +1,8 @@
 //! The refs of a repository as the status reads them: its branches with their tips, the times of
 //! those and their upstreams, the branches of its remotes, the tags asked about, all from one
 //! `git for-each-ref`, the counts of each branch against HEAD, and the branches merged into the
-//! default one (docs/architecture-executors.md).
+//! default one; and every ref under `refs/`, HEAD first, with what it points at
+//! (docs/architecture-executors.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -310,6 +311,102 @@ fn trackerOf(upstreams: []const Tracking, full: []const u8, current: ?[]const u8
     return first;
 }
 
+// ---- every ref ----
+
+const every_ref_args = [_][]const u8{
+    "for-each-ref",
+    "--format=%(refname)%00%(objecttype)%00%(objectname)%00%(symref)%00%(*objectname)%00" ++
+        "%(committerdate:unix)%00%(subject)%00%(*committerdate:unix)%00%(*subject)",
+};
+
+const head_ref_args = [_][]const u8{ "symbolic-ref", "--quiet", "HEAD" };
+
+const head_commit_args = [_][]const u8{
+    "log", "-1", "--format=%H%x00%ct%x00%s", "--no-color", "--no-show-signature", "--end-of-options", "HEAD", "--",
+};
+
+/// Every ref of the repository `r` runs in, HEAD first, each with what it points at: one
+/// `git for-each-ref` with no pattern, beside the ref HEAD names (`git symbolic-ref`). git 2.36 has
+/// no `--include-root-refs`, so HEAD is read apart: as the row of the ref it names, or, detached,
+/// as its commit (`git log -1`).
+pub fn all(r: *Run) git.Error!t.Refs {
+    const io = r.io;
+    // Both are awaited before a failure returns: each uses the arena of the work.
+    var listed_read = io.async(git.besideOf(Run.out), .{ r.*, .{&every_ref_args} });
+    const named = r.exec(&head_ref_args);
+    const listed_out = listed_read.await(io);
+    const head_ref = try named;
+    const symref = switch (head_ref.code) {
+        0 => std.mem.trimEnd(u8, head_ref.stdout, "\r\n"),
+        // HEAD names a commit, not a ref.
+        1 => "",
+        else => return r.failed(&head_ref_args, head_ref),
+    };
+    const rows = try parseAll(r.arena, try listed_out.take(r));
+    const logged = if (symref.len == 0) try r.out(&head_commit_args) else "";
+    const head = headOf(rows, symref, logged);
+    return .{ .refs = try std.mem.concat(r.arena, t.Ref, &.{ &.{head}, rows }) };
+}
+
+/// Reads the output of `git for-each-ref` with the format of `every_ref_args`: a ref a line, its
+/// subject and date those of the commit it points at, an annotated tag's through the tag.
+pub fn parseAll(a: Allocator, text: []const u8) Allocator.Error![]const t.Ref {
+    var rows: std.ArrayList(t.Ref) = .empty;
+    var lines = std.mem.tokenizeScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        var fields = std.mem.splitScalar(u8, std.mem.trimEnd(u8, line, "\r"), 0);
+        const name = fields.next() orelse continue;
+        const kind = std.meta.stringToEnum(t.ObjectKind, fields.next() orelse "");
+        const object = fields.next() orelse "";
+        const symref = fields.next() orelse "";
+        const peeled = fields.next() orelse "";
+        const own_date = fields.next() orelse "";
+        const own_subject = fields.next() orelse "";
+        const peeled_date = fields.next() orelse "";
+        const peeled_subject = fields.next() orelse "";
+        // Only a commit has a committer: a tag's date is that of the commit it leads to, if any.
+        const own = own_date.len != 0;
+        const date = if (own) own_date else peeled_date;
+        const subject = if (own) own_subject else peeled_subject;
+        try rows.append(a, .{
+            .name = name,
+            .object = object,
+            .kind = kind,
+            .symref = symref,
+            .peeled = peeled,
+            .subject = if (date.len != 0) subject else "",
+            .committed = std.fmt.parseInt(i64, date, 10) catch 0,
+        });
+    }
+    return rows.items;
+}
+
+/// HEAD as a ref: where it names `symref`, a full ref, it points at what that ref's row of `rows`
+/// points at, at nothing where none is of it, a branch without a commit; where `symref` is empty,
+/// detached, at the commit of `logged`, the output of `head_commit_args`.
+pub fn headOf(rows: []const t.Ref, symref: []const u8, logged: []const u8) t.Ref {
+    if (symref.len != 0) {
+        for (rows) |row| if (std.mem.eql(u8, row.name, symref)) {
+            var head = row;
+            head.name = "HEAD";
+            head.symref = symref;
+            return head;
+        };
+        return .{ .name = "HEAD", .symref = symref };
+    }
+    var fields = std.mem.splitScalar(u8, std.mem.trimEnd(u8, logged, "\r\n"), 0);
+    const object = fields.next() orelse "";
+    if (object.len == 0) return .{ .name = "HEAD" };
+    const date = fields.next() orelse "";
+    return .{
+        .name = "HEAD",
+        .object = object,
+        .kind = .commit,
+        .committed = std.fmt.parseInt(i64, date, 10) catch 0,
+        .subject = fields.next() orelse "",
+    };
+}
+
 /// What follows `prefix` in `text`, such as the name of a branch after `refs/heads/`, or a field
 /// of a record after its name; null where `text` doesn't start with it or holds nothing more.
 pub fn cut(text: []const u8, prefix: []const u8) ?[]const u8 {
@@ -440,4 +537,56 @@ test "the remotes' branches are cut by the longest remote, marked by its HEAD, a
     const one_less = try remoteBranchesOf(a, refs, "origin\nteam\n", null);
     try expectEqualStrings("one/main", one_less[3].branch);
     try expectEqual(0, (try remoteBranchesOf(a, refs, "", null)).len);
+}
+
+test "every ref is read with what it points at, a tag's commit through the tag, and HEAD as the ref it names" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "refs/heads/main\x00commit\x00c1\x00\x00\x00100\x00Add it\x00\x00\n" ++
+        "refs/issues/5753800\x00commit\x00i1\x00\x00\x00200\x00Create issue\x00\x00\n" ++
+        "refs/notes/commits\x00commit\x00n1\x00\x00\x00300\x00Notes added by 'git notes add'\x00\x00\n" ++
+        "refs/remotes/origin/HEAD\x00commit\x00c1\x00refs/remotes/origin/main\x00\x00100\x00Add it\x00\x00\n" ++
+        "refs/tags/light\x00commit\x00c1\x00\x00\x00100\x00Add it\x00\x00\n" ++
+        "refs/tags/v1\x00tag\x00t1\x00\x00c1\x00\x00Release one\x00100\x00Add it\r\n" ++
+        "refs/tags/tree\x00tree\x00e1\x00\x00\x00\x00\x00\x00\n";
+    const rows = try parseAll(a, text);
+    try expectEqual(7, rows.len);
+    const Want = struct { []const u8, []const u8, ?t.ObjectKind, []const u8, []const u8, []const u8, i64 };
+    const wanted = [_]Want{
+        .{ "refs/heads/main", "c1", .commit, "", "", "Add it", 100 },
+        .{ "refs/issues/5753800", "i1", .commit, "", "", "Create issue", 200 },
+        .{ "refs/notes/commits", "n1", .commit, "", "", "Notes added by 'git notes add'", 300 },
+        .{ "refs/remotes/origin/HEAD", "c1", .commit, "refs/remotes/origin/main", "", "Add it", 100 },
+        .{ "refs/tags/light", "c1", .commit, "", "", "Add it", 100 },
+        // The subject is the commit's, not the tag's.
+        .{ "refs/tags/v1", "t1", .tag, "", "c1", "Add it", 100 },
+        .{ "refs/tags/tree", "e1", .tree, "", "", "", 0 },
+    };
+    for (wanted, rows) |want, got| {
+        try expectEqualStrings(want[0], got.name);
+        try expectEqualStrings(want[1], got.object);
+        try expectEqual(want[2], got.kind);
+        try expectEqualStrings(want[3], got.symref);
+        try expectEqualStrings(want[4], got.peeled);
+        try expectEqualStrings(want[5], got.subject);
+        try expectEqual(want[6], got.committed);
+    }
+
+    const on_main = headOf(rows, "refs/heads/main", "");
+    try expectEqualStrings("HEAD", on_main.name);
+    try expectEqualStrings("refs/heads/main", on_main.symref);
+    try expectEqualStrings("c1", on_main.object);
+    try expectEqualStrings("Add it", on_main.subject);
+    // A branch without a commit is no ref yet.
+    const unborn = headOf(rows, "refs/heads/new", "");
+    try expectEqualStrings("refs/heads/new", unborn.symref);
+    try expectEqualStrings("", unborn.object);
+    try expectEqual(null, unborn.kind);
+    const detached = headOf(rows, "", "d1\x00400\x00Detached here\n");
+    try expectEqualStrings("", detached.symref);
+    try expectEqualStrings("d1", detached.object);
+    try expectEqual(t.ObjectKind.commit, detached.kind.?);
+    try expectEqualStrings("Detached here", detached.subject);
+    try expectEqual(400, detached.committed);
 }

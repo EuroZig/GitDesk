@@ -406,6 +406,17 @@ Why: [ADR 0042](adr/index.md#0042).
   `git log --no-walk=unsorted --ignore-missing --use-mailmap --format=%H%x09%aE <shas>`, a text
   that is no sha or names no commit left out, a text kept where its commit's address as the
   mailmap gives it is the author's, whatever the case of its letters.
+- **Every ref** of a repository is read by `all` of `src/exec/refs.zig` into `Refs`, as
+  `tig refs --all` lists them, which no effect of the machine runs: uim refuses an effect no
+  operation lists, and the view of them waits for a decision. One `git for-each-ref` with no
+  pattern lists every ref under `refs/` in git's order, `refs/issues/`, `refs/notes/` and
+  `refs/stash` among them, each with its full name,
+  the object it points at and that object's kind, the ref a symbolic one names (`%(symref)`), the
+  object an annotated tag points at (`%(*objectname)`), and the subject and the committer's date
+  of the commit it leads to, an annotated tag's through the tag. HEAD is the first row: git 2.36
+  has no `--include-root-refs`, so `git symbolic-ref --quiet HEAD`, run beside the listing, names
+  the ref HEAD is on, whose row says what HEAD points at, nothing where the branch has no commit;
+  a detached HEAD is its commit, `git log -1`.
 - **git's config** is the person's, but for the keys that change what a command the executors
   read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
   `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over

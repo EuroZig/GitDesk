@@ -4828,6 +4828,77 @@ test "the reflog lists where HEAD was, newest first, a commit no branch holds am
     try expectEqualStrings("commit (initial): First", read.entries[2].subject);
 }
 
+/// The subject of the commit `git notes add` writes.
+const notes_added = "Notes added by 'git notes add'";
+
+/// The ref of `read` named `name`, but HEAD.
+fn refNamed(read: t.Refs, name: []const u8) !t.Ref {
+    for (read.refs[1..]) |ref| if (std.mem.eql(u8, ref.name, name)) return ref;
+    std.debug.print("no ref {s}\n", .{name});
+    return error.TestExpectedRef;
+}
+
+test "every ref under refs/ is read with what it points at, HEAD first as the ref it names" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // `refs/remotes/origin/HEAD` names `origin/main`, as a clone sets it.
+    const repo = try cloneOfOrigin(s, &.{"topic"});
+    const main = try s.revParse("work", "HEAD");
+    _ = try s.git("work", &.{ "branch", "feature" });
+    _ = try s.git("work", &.{ "tag", "light" });
+    _ = try s.git("work", &.{ "tag", "--annotate", "--message", "Release one", "v1" });
+    _ = try s.git("work", &.{ "notes", "add", "--message", "A note" });
+    try s.write("work/a.txt", "changed\n");
+    _ = try s.git("work", &.{ "stash", "push", "--quiet", "--message", "Draft" });
+    const issue = try s.call(.@"Git.CreateIssue", repo, .{ .title = "Read every ref" });
+    const issue_ref = try s.arena().print("refs/issues/{s}", .{issue.id});
+
+    var run = try s.runIn("work");
+    const read = try exec.refs.all(&run);
+    const head = read.refs[0];
+    try expectEqualStrings("HEAD", head.name);
+    try expectEqualStrings("refs/heads/main", head.symref);
+    try expectEqualStrings(main, head.object);
+    try expectEqual(t.ObjectKind.commit, head.kind.?);
+    try expectEqualStrings("Add a", head.subject);
+    try expect(head.committed > 0);
+    const Want = struct { []const u8, []const u8, t.ObjectKind, []const u8 };
+    const wanted = [_]Want{
+        .{ "refs/heads/feature", main, .commit, "Add a" },
+        .{ "refs/heads/main", main, .commit, "Add a" },
+        .{ "refs/remotes/origin/HEAD", main, .commit, "Add a" },
+        .{ "refs/remotes/origin/topic", try s.revParse("work", "origin/topic"), .commit, "topic" },
+        .{ "refs/tags/light", main, .commit, "Add a" },
+        // The subject and the date of an annotated tag are of its commit.
+        .{ "refs/tags/v1", try s.revParse("work", "refs/tags/v1"), .tag, "Add a" },
+        .{ "refs/notes/commits", try s.revParse("work", "refs/notes/commits"), .commit, notes_added },
+        .{ "refs/stash", try s.revParse("work", "refs/stash"), .commit, "On main: Draft" },
+        .{ issue_ref, try s.revParse("work", issue_ref), .commit, "" },
+    };
+    for (wanted) |want| {
+        const ref = try refNamed(read, want[0]);
+        try expectEqualStrings(want[1], ref.object);
+        try expectEqual(want[2], ref.kind.?);
+        if (want[3].len != 0) try expectEqualStrings(want[3], ref.subject);
+        try expect(ref.committed > 0);
+    }
+    for (read.refs[1..]) |ref| try expect(std.mem.startsWith(u8, ref.name, "refs/"));
+    try expectEqualStrings(main, (try refNamed(read, "refs/tags/v1")).peeled);
+    try expectEqualStrings("refs/remotes/origin/main", (try refNamed(read, "refs/remotes/origin/HEAD")).symref);
+
+    // Detached, HEAD is its commit; on a branch without a commit, the branch's ref, at nothing.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach", "origin/topic" });
+    const detached = (try exec.refs.all(&run)).refs[0];
+    try expectEqualStrings("", detached.symref);
+    try expectEqualStrings(try s.revParse("work", "origin/topic"), detached.object);
+    try expectEqualStrings("topic", detached.subject);
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "new" });
+    const unborn = (try exec.refs.all(&run)).refs[0];
+    try expectEqualStrings("refs/heads/new", unborn.symref);
+    try expectEqualStrings("", unborn.object);
+    try expectEqual(null, unborn.kind);
+}
+
 test "a reset to an entry keeps the changes, and nothing is reset where one is in the way" {
     const s = try Sandbox.create();
     defer s.destroy();

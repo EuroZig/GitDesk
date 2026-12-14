@@ -2,7 +2,8 @@
 name: milestone
 description: >-
   How a milestone of GitDesk starts and ends - its decisions, the pass over the open gaps,
-  the full suite on the rented server, the push of main, the run of CI and the release's tag.
+  the full suite on the rented server, the push of main, the run of CI, the release's tag and
+  the app installed from it.
   Load when a milestone's first step starts, when its last step is merged, before any git
   push, before the full suite is run, and before a run of CI is watched, read or rerun.
 ---
@@ -11,7 +12,8 @@ description: >-
 
 A todo is in a milestone, and CLAUDE.md names the order of the open ones. A milestone is done
 when the full runs for its commit of `main` are green: the full suite on the rented server
-and the smoke test of CI. That commit is then tagged with the next release.
+and the smoke test of CI. That commit is then tagged with the next release, and the app
+installed from it.
 
 ## Its start
 
@@ -65,6 +67,23 @@ server after it.
    ```
 
    The push of a tag starts no run of CI: the jobs run on pushes to `main`.
+6. **The app.** Then the app is built from the tagged commit and installed as
+   `~/Applications/GitDesk.app`, in place of the one there, with `zig build install-app`, run
+   in the background. It runs in this checkout where `main` is clean and on that commit, and
+   else in a worktree of the tag made for it in the scratch space and removed after:
+
+   ```bash
+   git worktree add --detach <scratch>/release v0.<N>.0
+   ```
+
+   The user is told the tag, that the app installed is its release, and that a GitDesk that
+   runs is the older one until it is quit and opened again. Where the step fails, the app
+   there stays as it was, unless the copy failed, which leaves none, and the user is told
+   which, with the lines of the error. A cause in GitDesk's build is a todo with `fix` in the
+   next open milestone; one of this Mac, a full disk or a folder it can't write, is the
+   user's to mend, and the step is run again after. Neither undoes the tag, and the milestone
+   is complete.
+7. **Complete.** `git issue milestone complete "<name>"`, after the tag and the app.
 
 ## The full suite
 

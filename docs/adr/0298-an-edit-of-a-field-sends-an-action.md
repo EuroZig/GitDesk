@@ -109,7 +109,7 @@ it with.
 - The library: `uim.def.Action.on_edit`, its checks (section 9 of uim's format), the runtime's
   edit, the header, the simulator, which never offers such an action and holds that no event
   offers or withholds it, `uim.Wait`, `uim.host.wait`, `Job.sleep` and `check.waitEffect`.
-  [The spike and the tests](https://github.com/brodo/uim/blob/main/test/on_edit_test.zig) try
+  [The spike and the tests](https://github.com/EuroZig/uim/blob/main/test/on_edit_test.zig) try
   the check of the payload against the field's type on the compiled machine's types, and an edit
   typed while the read before waits replacing it, through the runtime and through a host.
 - GitDesk: `dialog.branch.select` of `MergeDialog` and `RebaseDialog` takes `.on_edit = .branch`

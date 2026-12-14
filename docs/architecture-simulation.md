@@ -596,7 +596,7 @@ from the calls the simulator hands it.
   round and every session through the host, in the function that changes the model, before any
   invariant is: an assertion that fails ends the test's process at its line. So is what the
   library's runtime and host assert of their calls, windows, runs and mailbox
-  ([uim's docs/architecture.md](https://github.com/brodo/uim/blob/main/docs/architecture.md),
+  ([uim's docs/architecture.md](https://github.com/EuroZig/uim/blob/main/docs/architecture.md),
   section 1). The test's output then
   holds Zig's panic line, which names the assertion, and its stack trace, and after them the
   session it ended in, which the simulator writes as the process aborts

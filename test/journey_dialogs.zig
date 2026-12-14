@@ -810,30 +810,30 @@ test "Help › GitDesk Help and Report Issue open the repository and its issues 
     // The help is the app's: its call is made in no window.
     try expectEqual(null, request.call.window);
     // The request carries the address: the shell holds no table of topics.
-    try expectEqualStrings("https://github.com/brodo/GitDesk", request.request.@"Op.OpenHelp".web);
+    try expectEqualStrings("https://github.com/EuroZig/GitDesk", request.request.@"Op.OpenHelp".web);
     try j.finishEmpty(.@"Op.OpenHelp");
     try j.expectStack(&.{.ChangesView});
 
     j.send(.@"help.open", .{ .topic = .reportIssue });
-    try expectEqualStrings("https://github.com/brodo/GitDesk/issues", try helpOpened(j));
+    try expectEqualStrings("https://github.com/EuroZig/GitDesk/issues", try helpOpened(j));
     try j.expectStack(&.{.ChangesView});
 
     // Under a dialog, in the settings and with no window open too.
     j.send(.@"branch.new.open", {});
     try j.expectStack(&.{ .ChangesView, .CreateBranchDialog });
     j.send(.@"help.open", .{ .topic = .userGuides });
-    try expectEqualStrings("https://github.com/brodo/GitDesk", try helpOpened(j));
+    try expectEqualStrings("https://github.com/EuroZig/GitDesk", try helpOpened(j));
     try j.expectStack(&.{ .ChangesView, .CreateBranchDialog });
     j.send(.@"dialog.cancel", {});
     try j.openSettings(.{});
     j.send(.@"help.open", .{ .topic = .reportIssue });
-    try expectEqualStrings("https://github.com/brodo/GitDesk/issues", try helpOpened(j));
+    try expectEqualStrings("https://github.com/EuroZig/GitDesk/issues", try helpOpened(j));
     try j.expectStack(&.{.AppSettingsDialog});
     j.send(.@"window.close", {});
     j.send(.@"window.close", {});
     try expectEqual(0, j.windows().len);
     j.send(.@"help.open", .{ .topic = .userGuides });
-    try expectEqualStrings("https://github.com/brodo/GitDesk", try helpOpened(j));
+    try expectEqualStrings("https://github.com/EuroZig/GitDesk", try helpOpened(j));
 }
 
 /// The address the last call of `help.open` asked to open, which it opens.
@@ -855,7 +855,7 @@ test "a page of the help that doesn't open is the app's error, worded by the cor
     const failed = j.last.?.@"error".?;
     try expectEqual(.@"Shell.Refused", failed.name);
     try expectEqualStrings(
-        "Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set.",
+        "Couldn't open https://github.com/EuroZig/GitDesk/issues: the system didn't do it. No browser is set.",
         failed.cause,
     );
     // The alert is titled by what failed, the cause its informative text.

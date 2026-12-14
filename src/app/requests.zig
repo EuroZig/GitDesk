@@ -926,7 +926,7 @@ fn cherryPick(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CherryPick")
 }
 
 /// The repository of GitDesk on the web, which is its help.
-const repository_page = "https://github.com/brodo/GitDesk";
+const repository_page = "https://github.com/EuroZig/GitDesk";
 
 /// The page of the web `topic` opens: the repository, and its issues to report one.
 fn helpPage(topic: t.HelpTopic) []const u8 {

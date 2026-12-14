@@ -102,7 +102,7 @@ in dark mode. What was done once says so.
   Toolbar disabled, and the Help menu's search
   (the smoke test's snapshots show a copy of each menu popped up in the window, which has no
   Help search)
-- [ ] Help › GitDesk Help and Report Issue… open `https://github.com/brodo/GitDesk` and its
+- [ ] Help › GitDesk Help and Report Issue… open `https://github.com/EuroZig/GitDesk` and its
   issues in the default browser (under the smoke test's UI script no browser opens: the script
   answers the address)
 - [ ] A page of the help that doesn't open, such as Report Issue… with no browser able to open

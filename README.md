@@ -32,14 +32,14 @@ which run the `git` command line
 the clipboard or a folder picker are handed to the shell.
 
 The runtime, the machine format, its checks, the simulator, the core thread and the C ABI form a
-reusable library, [uim](https://github.com/brodo/uim), a repository of its own, which GitDesk's
+reusable library, [uim](https://github.com/EuroZig/uim), a repository of its own, which GitDesk's
 `build.zig.zon` fetches by URL and hash. It has no git-specific names; GitDesk is its first user.
 
 - [docs/architecture.md](docs/architecture.md): How GitDesk uses the library, with a file for
   each area
-- [uim's docs/architecture.md](https://github.com/brodo/uim/blob/main/docs/architecture.md): The
+- [uim's docs/architecture.md](https://github.com/EuroZig/uim/blob/main/docs/architecture.md): The
   library's architecture
-- [uim's docs/ui-machine-format.md](https://github.com/brodo/uim/blob/main/docs/ui-machine-format.md):
+- [uim's docs/ui-machine-format.md](https://github.com/EuroZig/uim/blob/main/docs/ui-machine-format.md):
   The machine format
 - [docs/ux/ui-catalog.md](docs/ux/ui-catalog.md): GitHub Desktop's UI, the names GitDesk
   gives the parts it has, and the parts it leaves out

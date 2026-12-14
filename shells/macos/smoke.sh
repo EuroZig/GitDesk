@@ -8818,7 +8818,7 @@ open_repo
 # refused by the system, which the core words in an alert of the app, a sheet of the window in
 # front, else a window of its own, titled by what failed with the cause under it. The help is the
 # app's: offered with the settings in front and with no window open.
-failed="Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it. No browser is set."
+failed="Couldn't open https://github.com/EuroZig/GitDesk/issues: the system didn't do it. No browser is set."
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 menubartitle menubar.help.open.userGuides GitDesk Help
@@ -8830,10 +8830,10 @@ item menubar.help.open.reportIssue Report Issue…
 snapshot $out/38b-help-menu
 closemenu
 menubar menubar.help.open.userGuides
-browser https://github.com/brodo/GitDesk
+browser https://github.com/EuroZig/GitDesk
 rows changes.files 1
 menubar menubar.help.open.reportIssue
-browserrefuses https://github.com/brodo/GitDesk/issues No browser is set.
+browserrefuses https://github.com/EuroZig/GitDesk/issues No browser is set.
 expect apperror.title Couldn't Open the Page
 expect apperror.message $failed
 snapshot $out/38c-help-failed
@@ -8848,7 +8848,7 @@ item menubar.help.open.userGuides GitDesk Help
 snapshot $out/38d-help-menu-settings
 closemenu
 menubar menubar.help.open.reportIssue
-browser https://github.com/brodo/GitDesk/issues
+browser https://github.com/EuroZig/GitDesk/issues
 keytitle Integrations
 key cmd+w
 keytitle repo
@@ -8859,14 +8859,14 @@ item menubar.help.open.reportIssue Report Issue…
 snapshot $out/38e-help-menu-no-window
 closemenu
 menubar menubar.help.open.reportIssue
-browserrefuses https://github.com/brodo/GitDesk/issues No browser is set.
+browserrefuses https://github.com/EuroZig/GitDesk/issues No browser is set.
 expect apperror.title Couldn't Open the Page
 expect apperror.message $failed
 snapshot $out/38f-help-failed-no-window
 key return
 gone apperror.message
 menubar menubar.help.open.userGuides
-browser https://github.com/brodo/GitDesk
+browser https://github.com/EuroZig/GitDesk
 quit
 SCRIPT
 session

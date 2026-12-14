@@ -770,9 +770,9 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
         "Couldn't copy to the clipboard: the system didn't do it. The pasteboard is locked.",
         shellFailure(a, .@"Shell.Refused", copy, null, "The pasteboard is locked."),
     );
-    const help: M.Request = .{ .@"External.Open" = .{ .web = "https://github.com/brodo/GitDesk" } };
+    const help: M.Request = .{ .@"External.Open" = .{ .web = "https://github.com/EuroZig/GitDesk" } };
     try expectEqualStrings(
-        "Couldn't open https://github.com/brodo/GitDesk: this version of GitDesk can't do it.",
+        "Couldn't open https://github.com/EuroZig/GitDesk: this version of GitDesk can't do it.",
         shellFailure(a, .@"Shell.Unsupported", help, null, ""),
     );
     // The editor or the terminal the settings name, by its name (ADR 0207).

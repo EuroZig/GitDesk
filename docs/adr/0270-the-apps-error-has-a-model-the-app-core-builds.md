@@ -14,7 +14,7 @@ and the shell shows it where it shows what belongs to no window, in macOS an ale
 for it, so nothing in the app core builds what it shows. The macOS shell shows the cause as the
 alert's title, a whole sentence in bold:
 
-> Couldn't open https://github.com/brodo/GitDesk/issues: the system didn't do it.
+> Couldn't open https://github.com/EuroZig/GitDesk/issues: the system didn't do it.
 
 Apple's guidelines ask an alert for a short title that says what happened, and an informative
 text where it adds something ([the conventions](../ux/macos-conventions.md#sheets-popovers-and-alerts));

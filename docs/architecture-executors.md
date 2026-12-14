@@ -93,7 +93,7 @@ Why: [ADR 0042](adr/index.md#0042).
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, an address on the web or the global
     git config ([ADR 0040](adr/index.md#0040)). The address is a page of the help, which the core
-    names for the topic of `help.open`: `https://github.com/brodo/GitDesk` for GitDesk Help and
+    names for the topic of `help.open`: `https://github.com/EuroZig/GitDesk` for GitDesk Help and
     its `/issues` for Report Issue…; the shell opens it in the default browser and holds no table
     of topics. An editor, a
     terminal and git's config name the program the settings name, by the id the shell gave it, or

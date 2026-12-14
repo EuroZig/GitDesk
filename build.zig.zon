@@ -4,10 +4,10 @@
     .fingerprint = 0xd4fe4ef27986112d, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        // The UI machine library, https://github.com/brodo/uim: a commit of its `main`. A change to
+        // The UI machine library, https://github.com/EuroZig/uim: a commit of its `main`. A change to
         // it is tried here with `zig build <step> --fork=<its checkout>` before it is pushed.
         .uim = .{
-            .url = "https://github.com/brodo/uim/archive/e0f279a3771d7ccca6618d1113b2539253cb0f0b.tar.gz",
+            .url = "https://github.com/EuroZig/uim/archive/e0f279a3771d7ccca6618d1113b2539253cb0f0b.tar.gz",
             .hash = "uim-0.0.0-wFQ-VnsWQgAMk1a1E8XrdqcqLH3UeH98-o2TkH0IDnOt",
         },
         .nightwatch = .{ .path = "third_party/nightwatch" },

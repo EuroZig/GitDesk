@@ -10,7 +10,7 @@ description: >-
 
 ## The library
 
-The UI machine library, uim, is a repository of its own, https://github.com/brodo/uim, checked
+The UI machine library, uim, is a repository of its own, https://github.com/EuroZig/uim, checked
 out at `~/repos/uim`, with its own docs and tests. GitDesk depends on one of its commits by URL
 and hash in `build.zig.zon`, as the dependency `uim`.
 
@@ -37,7 +37,7 @@ and hash in `build.zig.zon`, as the dependency `uim`.
 - **What an ADR relies on is spiked** on a small test machine in uim's `test/` where it is
   unproven (a compile-time technique, a library's behaviour): stop and report if it fails.
 - **Its map** is drawn by `zam`, and a cycle within a file is one
-  [uim's docs/architecture.md](https://github.com/brodo/uim/blob/main/docs/architecture.md),
+  [uim's docs/architecture.md](https://github.com/EuroZig/uim/blob/main/docs/architecture.md),
   section 1, names:
 
 ```bash

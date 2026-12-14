@@ -2,11 +2,11 @@
 
 GitDesk has three layers: a Zig core with all logic, IO that is injected into it, and two thin
 shells (AppKit on macOS, dvui on Windows and Linux). The part that drives the UI is a **reusable library**, the
-UI machine library [uim](https://github.com/brodo/uim), a repository of its own, which
+UI machine library [uim](https://github.com/EuroZig/uim), a repository of its own, which
 `build.zig.zon` fetches by URL and hash; GitDesk is its first user.
 
 The library's architecture is described in
-[uim's docs/architecture.md](https://github.com/brodo/uim/blob/main/docs/architecture.md): the
+[uim's docs/architecture.md](https://github.com/EuroZig/uim/blob/main/docs/architecture.md): the
 layers, the message cycle, executors, threads, the host, the C ABI, operation modes, cancelling
 and long lists. This document says how GitDesk uses it. Its sections have the same numbers as the
 library's, and each one assumes the library's section.
@@ -32,7 +32,7 @@ Section 1 is below. Each other section is a file of its own, to be read for work
 
 Beside these documents:
 
-- [uim's docs/ui-machine-format.md](https://github.com/brodo/uim/blob/main/docs/ui-machine-format.md):
+- [uim's docs/ui-machine-format.md](https://github.com/EuroZig/uim/blob/main/docs/ui-machine-format.md):
   The machine format
 - [src/machine.zig](../src/machine.zig): GitDesk's machine, with each condition and the values
   of the live state, the view or the params it reads, the relations among them, conditions that

@@ -7,15 +7,12 @@ links. A person edits it as rich text, and what is saved is Markdown in which ev
 was not touched is as it was, byte for byte. Nothing of this changes.
 
 GitHub Desktop and Tower edit no Markdown as a document, so neither answers where its code
-lives. What is recommended is that all of it, from the tree markdownz reads to the Markdown
-written again, becomes a part of markdownz, and that GitDesk keeps only what is about issues.
-A second app on uim and GitDesk's shell for the terminal then get the document and its editing
-from the library, and GitDesk's own tests of it become the library's.
+lives. All of it, from the tree markdownz reads to the Markdown written again, is a part of
+markdownz, and GitDesk keeps only what is about issues. A second app on uim and GitDesk's shell
+for the terminal get the document and its editing from the library, and the tests of it are the
+library's.
 
-To undo it, the four files come back to `src/markdown/` from the history and `build.zig.zon`
-names the commit before. Nothing is stored otherwise: a text is Markdown before and after.
-
-## What is there
+## What it starts from
 
 - markdownz reads a text into a tree of nodes (its module `markdown`), and renders the tree as
   HTML (`markdown-html`) and for a terminal (`markdown-term`). It writes no Markdown.
@@ -31,12 +28,11 @@ names the commit before. Nothing is stored otherwise: a text is Markdown before 
   person, a path or a commit, which `src/app/references.zig` sets and no reading does.
 - The writer can't be taken from the reader: it reads what it wrote, with the same reading and
   the same rules of what is opaque, to know that a block reads back as it is.
-- [ADR 0311](../0311-markdownz-reads-an-issues-text.md) says GitDesk keeps the document and its
-  writer, and fetches the branch `gitdesk` of the fork brodo/markdownz, ten commits on
-  markdownz's `main`. markdownz's home is EuroZig/markdownz, which git-native-issuez fetches its
-  `main` from. That repository has no branch `gitdesk`.
+- markdownz's reading of a text is GitDesk's ([ADR 0311](0311-markdownz-reads-an-issues-text.md)),
+  on the branch `gitdesk`, ten commits on markdownz's `main`. markdownz's home is
+  EuroZig/markdownz, which git-native-issuez fetches its `main` from.
 
-## Recommended
+## Decision
 
 - **markdownz gets a fourth module, `markdown-document`,** beside `markdown-html` and
   `markdown-term`, which imports `markdown` alone. It holds a document of its own, with blocks
@@ -54,10 +50,8 @@ names the commit before. Nothing is stored otherwise: a text is Markdown before 
   does.
 - **GitDesk fetches markdownz from EuroZig/markdownz.** The branch `gitdesk` is pushed there
   with the new module, `main` is not touched, and `build.zig.zon` names a commit of the branch
-  until the user merges its pull request, and a commit of `main` after. Accepting this proposal
-  allows that push of the branch; the pull request is the user's to open and merge.
-- **ADR 0311 is brought in line,** in the commit that accepts this: its line on the document and
-  its writer, and the repository GitDesk fetches.
+  until the user merges its pull request, and a commit of `main` after. The pull request is the
+  user's to open and merge.
 
 ## Consequences
 
@@ -86,6 +80,6 @@ names the commit before. Nothing is stored otherwise: a text is Markdown before 
 - **The rules of what GitHub may read otherwise stay in GitDesk,** given to the library as a
   function. The writer reads again with them, so every call would carry them, and another app
   that writes for GitHub would write them a second time.
-- **ADR 0311 as it stands:** nothing moves. A second app on uim copies `src/markdown/`.
+- **GitDesk keeps the document and its writer:** nothing moves. A second app on uim copies `src/markdown/`.
 - **The fork brodo/markdownz stays what GitDesk fetches.** GitDesk and git-native-issuez would
   build against two repositories of one library.

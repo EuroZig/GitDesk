@@ -13,27 +13,27 @@ decided.
 ## Decision
 
 - **The library markdownz reads the text.** GitDesk depends on it as it depends on uim: by the
-  URL of the fork brodo/markdownz and the hash of a commit of its branch `gitdesk`, in
-  `build.zig.zon`.
+  URL of EuroZig/markdownz and the hash of a commit of its branch `gitdesk`, in `build.zig.zon`
+  ([ADR 0313](0313-markdownz-holds-the-document-and-its-writer.md)).
 - **GitDesk's reading of blocks and inlines is moved into markdownz,** on that branch: what
   `src/markdown/blocks.zig`, `inlines.zig`, `tables.zig` and `chars.zig` read becomes what
   markdownz's parser reads, with the tests that say so, and markdownz's renderers are brought in
   line with the nodes that change. markdownz read a text one line at a time before it (the
   comment of issue 633731b lists what it read otherwise).
-- **The branch is one branch and one pull request** to StaffinityAI/markdownz, which the user
-  opens. Nothing is pushed to markdownz's origin.
-- **GitDesk keeps the document and its writer.** `src/markdown/markdown.zig` builds the
-  document of ADR 0303 from markdownz's nodes, each with the byte range of its source, and
-  `write.zig` writes an edited document back. GitDesk's own parser is deleted once
-  `read_test.zig` and `write_test.zig` pass on markdownz's reading.
+- **The branch is one branch and one pull request** to EuroZig/markdownz, which the user opens
+  and merges. Nothing is pushed to its `main`.
+- **The document and its writer are markdownz's too**
+  ([ADR 0313](0313-markdownz-holds-the-document-and-its-writer.md)): the document of ADR 0303 is
+  built from markdownz's nodes, each block with the byte range of its source, and an edited
+  document is written back. GitDesk has no parser of its own.
 
 ## Consequences
 
 - To undo: `src/markdown/` gets its parser back from the history, `markdown.zig` reads it
   again, and `build.zig.zon` loses the dependency. Nothing is stored otherwise: the text is
   Markdown before and after.
-- GitDesk builds against a fork until markdownz takes the pull request, and the fork is kept in
-  line with its origin until then.
+- GitDesk builds against the branch until markdownz takes the pull request, and the branch is
+  kept in line with `main` until then.
 - A change to how a text is read is a change to markdownz, with a new hash in `build.zig.zon`.
 
 ## Considered options

@@ -93,7 +93,8 @@ Why: [ADR 0045](adr/index.md#0045).
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
     `DiffGutter.swift`
   - the dialogs and menus: `Sheets.swift` (the dialogs), `ColumnsSheet.swift` (the sheet Edit
-    Columns of the board), `Forms.swift` (the fields of a form),
+    Columns of the board), `MirrorsSheet.swift` (the sheet Edit Mirrors), `Forms.swift` (the
+    fields of a form),
     `Menus.swift` (the menus and the menu bar), `Controls.swift` (small controls the views
     share) and `Placeholders.swift` (a placeholder of a text drawn as a pill)
 
@@ -285,7 +286,14 @@ Why: [ADR 0045](adr/index.md#0045).
   `issues.columns.add` and `issues.columns.remove`, a drag of a row within the table, its context
   menu and ⌥⌘↑, ⌥⌘↓ `issues.columns.move` with the row it lands before. The row selected is the
   shell's: after a change it sent, the sheet selects the row it waited for once the event has it,
-  and edits the name of a row added.
+  and edits the name of a row added. Issue › Edit Mirrors… sends `issues.mirrors.open`, and the
+  sheet Edit Mirrors (`MirrorsSheet.swift`) draws `EditMirrorsModel.mirrors` in a table of four
+  columns, a cell view per column: the name, the address with the pop-up of its forge under it
+  where the row asks for one and its refusal under that, the alias, and the radio button of the
+  default, a column hidden while `picksDefault` is false; a row is as tall as what it shows
+  (`heightOfRow`). It reloads the table where the model's rows differ, keeping the row selected,
+  which is the shell's; + and − are enabled by the event, − with a row selected, and Cancel sends
+  `dialog.cancel`.
   The detail draws `IssuesModel.issue`, laid out again only where
   it differs, so a selection of its text stays, its links sending `issue.select`, and the
   description and each comment drawn from their `document` (`RichTextReader.swift`): a text view

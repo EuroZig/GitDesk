@@ -378,8 +378,14 @@ are not a whole history.
   selected and is dimmed while none is.
 - **The details of the row selected are beside the list,** where they are few, rather than in a
   sheet each row opens; the list is short enough to see whole.
+- **Where each row is a few short fields, the list is a table of a column each,** under headings
+  that are nouns in title case, its rows alternating their color, a cell edited where it stands
+  ([Outline views, lists and tables](#outline-views-lists-and-tables)); one of the rows picked of
+  them all is a radio button, as two to about five exclusive choices are
+  ([Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)).
 - The pages don't say what is selected after a row is removed, nor whether a new row starts
-  with a name of its own.
+  with a name of its own, nor where a table of fields puts a field only some rows have, or the
+  error of a row.
 
 GitDesk: the settings' pane Templates (`Settings.swift`, `NameList`) is a list of the
 templates by name, + and − under it, beside the Name and the Message of the one selected, which
@@ -407,6 +413,21 @@ the same list (`NameList`, of the kind `customTools`), of the diff and merge too
 added, which starts empty: + adds "New Tool", with no command, and selects it, the hints under
 the commands name the variables git sets for them, and the first tool is selected as the sheet
 opens ([Settings](#settings)).
+
+The sheet Edit Mirrors (`MirrorsSheet.swift`), from Issue › Edit Mirrors…, holds the forges the
+issues are mirrored to, the mirrors of `.gitissuez`, as a table of fields edited in place, as Edit
+Columns edits its names ([A list renamed in place and reordered](#a-list-renamed-in-place-and-reordered)),
+rather than a list whose rows each open a sheet of their own: a mirror is three short fields and a
+choice. The sheet is 640 points wide; the table, bordered, five rows of one line high, has the
+headings Name, Address and Alias, the address taking the width the others leave and cut in the
+middle, its whole as its help, and Default, a radio button a row, centred, while there are two
+rows or more, as the only mirror is the default; its rows alternate their color. A row whose
+address is on a host no forge is known for has, under the address, the pop-up of its forge,
+labelled Forge, small, with none picked to begin with; a row refused has its refusal under the
+address in red, one line, as a form's field has its error under it, the row growing to hold each.
++ and − are joined under the table, − dimmed while no row is selected; under them, in secondary
+text after a yellow warning symbol, the core's note on the mirrors removed whose forges issues have
+ids on, as Edit Columns warns; Cancel and Save, the default one, at the trailing end.
 
 ## A list renamed in place and reordered
 
@@ -2093,7 +2114,8 @@ Commit Message…,
 Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag; Create Branch from Entry…, Reset to Entry…), Issue (Move
 to, with the board's columns, Move Up ⌥⌘↑ and Move Down ⌥⌘↓, for the card the board has
-selected; see [A board of cards](#a-board-of-cards)), Window
+selected; see [A board of cards](#a-board-of-cards); Edit Mirrors…, see
+[A list that people add to](#a-list-that-people-add-to)), Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help (GitDesk Help; Show
 Keyboard Shortcuts, Report Issue…), which AppKit gives its search. AppKit adds AutoFill, Start
 Dictation… and Emoji & Symbols to Edit, and Show Tab

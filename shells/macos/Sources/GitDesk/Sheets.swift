@@ -25,6 +25,7 @@ enum Dialogs {
         case GD_VIEW_BranchesReviewDialog: return BranchesReviewSheet(core: core)
         case GD_VIEW_CommandLineToolInstalledDialog: return ToolInstalledSheet(core: core)
         case GD_VIEW_EditColumnsDialog: return ColumnsSheet(core: core)
+        case GD_VIEW_EditMirrorsDialog: return MirrorsSheet(core: core)
         default: break
         }
         if gd_model_as_ConfirmModel(top) != nil || gd_model_as_SwitchBranchModel(top) != nil

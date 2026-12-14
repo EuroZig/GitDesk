@@ -183,6 +183,9 @@
 #                        .gitissuez and `git
 #                        issue ls`, Cancel writing nothing, and the command dimmed with its reason
 #                        where git's config sets the states; light and dark
+#   issue-mirrors       the sheet Edit Mirrors from Issue › Edit Mirrors…: the two mirrors of
+#                        .gitissuez, their names, addresses and alias, the default's radio button,
+#                        light and dark, and Cancel writing nothing
 #   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, picked from the
 #                        list of the toolbar's button shown with the History alone, at the
@@ -463,7 +466,7 @@ commit-links history-references
 issue-commits reflog files blame files-at-commit authors branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
-issue-columns
+issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -4771,6 +4774,58 @@ quit
 SCRIPT
 session
 test "$($states)" = qa,backlog,in-progress,in-review
+}
+
+# ---- the mirrors of the issues ----
+part_issue_mirrors() {
+begin issue-mirrors
+numbers_repo
+issue="$(git issue create "Mirror the issues" | sed -n 's/^Created issue //p')"
+# Two mirrors: github, with the alias gh, the default, and codeberg, by its host.
+printf '[mirror "github"]\n    url = github:ada/engine\n    alias = gh\n' > .gitissuez
+printf '[mirror "codeberg"]\n    url = forgejo:codeberg.org/ada/engine\n' >> .gitissuez
+printf '[mirrors]\n    default = github\n' >> .gitissuez
+git add .gitissuez
+git commit -q -m "Mirror the issues"
+cp .gitissuez "$tmp/gitissuez"
+open_repo
+# Issue › Edit Mirrors… opens the sheet on the mirrors of .gitissuez, a row each, the default's
+# radio button on and a click on the other's leaving it so; − is dimmed with no row selected, and
+# Save while the list is as it opened. Cancel writes nothing.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+wait issue:$issue
+menubartitle menubar.issues.mirrors.open Edit Mirrors…
+menubar menubar.issues.mirrors.open
+expect dialog.title Edit Mirrors
+is dialog.submit Save
+disabled dialog.submit
+rows mirrors.list 2
+is mirrors.name:0 github
+is mirrors.address:0 github:ada/engine
+is mirrors.alias:0 gh
+state mirrors.default:0 on
+is mirrors.name:1 codeberg
+is mirrors.address:1 forgejo:codeberg.org/ada/engine
+state mirrors.default:1 off
+gone mirrors.forge:0
+gone mirrors.refused:0
+gone mirrors.note
+label mirrors.add Add Mirror
+help mirrors.remove Remove Mirror
+disabled mirrors.remove
+$(light_and_dark $out/issue-mirrors-1-sheet $out/issue-mirrors-1-sheet-dark)
+click mirrors.default:1
+state mirrors.default:1 off
+state mirrors.default:0 on
+click dialog.cancel
+gone dialog.title
+holds cmp -s $tmp/repo/.gitissuez $tmp/gitissuez
+quit
+SCRIPT
+session
+cmp -s .gitissuez "$tmp/gitissuez"
 }
 
 # ---- the sidebar's size ----

@@ -1577,6 +1577,10 @@ enum MainMenu {
                                            allows: { selectedCard($0).flatMap(way) != nil }),
                               id: "issue.move.\(name)", key: key, modifiers: [.command, .option]))
         }
+        // The forges the issues are mirrored to, a setting of the repository's issues rather than of
+        // the issue selected, after a separator.
+        issue.addItem(.separator())
+        issue.addItem(item(GD_TEXT_edit_mirrors_item, GD_ACTION_issues_mirrors_open, gd_send_issues_mirrors_open))
 
         // The platform's Window menu with its standard items, to which AppKit adds the windows.
         let window = NSMenu(title: "Window")

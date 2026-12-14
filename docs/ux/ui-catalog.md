@@ -1672,6 +1672,18 @@ Column") removes the row selected, and a drag, a row's menu (Move Up, Move Down,
 and ⌥⌘↑, ⌥⌘↓ move a row (`issues.columns.move`). *Save* writes `.gitissuez` and moves the issues
 of a state renamed; *Cancel* writes nothing.
 
+`EditMirrorsDialog` is the sheet Edit Mirrors, from Issue › Edit Mirrors…: its `EditMirrorsModel`
+words the title, "Edit Mirrors", and *Save*, and has a row per mirror of its form's list
+(`EditMirrorsFields.mirrors`, the mirrors of `.gitissuez` in the file's order, then those added),
+each with its name, address and alias, whether it was added, whether it is the default, the host
+it asks the forge of where none is known for it, with the forge picked of `forges` ("Forgejo
+(Codeberg's)", "Gitea", "GitHub Enterprise"), how many issues show an id of its forge, and its
+refusal in the executor's words; whether a row is picked as the default (`picksDefault`, while
+there are two rows at least), and the note on the mirrors it removes whose forges issues have ids
+on (`note`). The table's headings are "Name", "Address", "Alias" and "Default"; + is "Add Mirror"
+(`issues.mirrors.add`), − "Remove Mirror" (`issues.mirrors.remove`), and the radio button of a row
+picks the default (`issues.mirrors.default`). *Cancel* writes nothing.
+
 `StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, or the git it
 finds is older than 2.38, it shows the error with *Try Again* (`start.retry`) and *Quit*
 (`app.quit`)
@@ -1787,7 +1799,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Issue (`GD_TEXT_issue_menu`), GitDesk's own, for the card the board has selected: Move to
   (`GD_TEXT_move_to`, a submenu of the columns, each `issue.move` last there, dimmed with no
   submenu while no card is selected), Move Up ⌥⌘↑ and Move Down ⌥⌘↓ (`GD_TEXT_move_up`,
-  `GD_TEXT_move_down`, `issue.move` within its column, dimmed at its column's ends)
+  `GD_TEXT_move_down`, `issue.move` within its column, dimmed at its column's ends); after a
+  separator Edit Mirrors… (`GD_TEXT_edit_mirrors_item`, `issues.mirrors.open`, dimmed while the
+  issues are not read)
 - Window: Standard macOS items
 - Help: GitDesk Help (topic `userGuides`), then after a separator Show Keyboard Shortcuts
   (`app.keyboardShortcuts.open`, an action of the app that opens the window Keyboard Shortcuts,

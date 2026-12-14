@@ -76,6 +76,9 @@ in dark mode. What was done once says so.
   edit with the sheet open, Tab and Shift-Tab leave it, and a secondary click opens Move Up, Move
   Down and Remove Column. The smoke test calls the table's data source for the drop, and sets the
   names through the fields' delegate
+- [ ] The sheet Edit Mirrors with VoiceOver: the table is read as Mirrors, its columns by their
+  headings, a row's radio button as Default and whether it is on, and + and − as Add Mirror and
+  Remove Mirror
 - [ ] Hide Whitespace turned on over a file whose indentation alone changed, in the changes and
   in the history: the diff is read again and says "Only whitespace changes found", a file
   included in part is left out, and turned off the lines come back and can be picked

@@ -878,6 +878,9 @@ enum MainMenu {
     /// View › Hide Blame or Show Blame, whose title the model of the area Files gives.
     private static var blameToggle: NSMenuItem?
 
+    /// View › Hide Issue Details or Show Issue Details, whose title the model of the issues gives.
+    private static var detailToggle: NSMenuItem?
+
     /// Words the items a model names: that of the main view at the bottom of every stack, from its
     /// entry, under a view over it too. With no such main view, as with no window, the items have
     /// the core's words alone: "Update from Default Branch" and "Check Out".
@@ -902,6 +905,8 @@ enum MainMenu {
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
         blameToggle?.title = main.flatMap { gd_model_FilesView($0) }.map { text($0.pointee.blameItem) }
             ?? GD_TEXT_hide_blame
+        detailToggle?.title = main.flatMap { gd_model_IssuesView($0) }.map { text($0.pointee.detailToggle) }
+            ?? GD_TEXT_hide_issue_details
         renderParents(model?.parentBranches ?? [])
         renderRemotes(model?.remotes ?? [])
         renderMoves(shown.map(moveTargets) ?? [])
@@ -1326,6 +1331,17 @@ enum MainMenu {
                              modifiers: .command))
         }
         view.addItem(item(GD_TEXT_edit_columns_item, GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
+        // The detail beside the board, hidden and shown again, its title the issues' model's,
+        // enabled while the board is shown; ⌥⌘0, Xcode's key of its inspectors, as a pane that can
+        // be hidden has a key.
+        let detailItem = add(GD_TEXT_hide_issue_details,
+                             Entry(action: GD_ACTION_issues_detail_toggle,
+                                   send: { $0.send(gd_send_issues_detail_toggle) },
+                                   allows: { gd_model_IssuesView($0.main)?.pointee.layout == GD_IssuesLayout_board }),
+                             id: text(gd_action_name(GD_ACTION_issues_detail_toggle)), key: "0",
+                             modifiers: [.option, .command])
+        detailToggle = detailItem
+        view.addItem(detailItem)
         view.addItem(.separator())
         // The blame of the area Files, hidden and shown again, its title the files' model's, and no
         // key, as View's other options of a view have none.

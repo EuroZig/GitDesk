@@ -4,7 +4,8 @@
 // and under a header that names what it lists and counts it, the issues as an outline, a sub-issue under its parent;
 // beside it the issue selected (`IssueDetailView`). The board (`IssueBoard`): the same filter and
 // header over a column per workflow state and done work, beside the sidebar, the issue of the card
-// selected in a pane at its trailing side. Everything shown is of the last event; a click or a
+// selected in a pane at its trailing side, which the button at the end of the filter's row hides and
+// shows again (`issues.detail.toggle`). Everything shown is of the last event; a click or a
 // keystroke sends an action and changes nothing here, but which parents are open, which the shell
 // keeps as the sidebar keeps its folders.
 
@@ -147,9 +148,10 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         outline.isEnabled = shown.can(GD_ACTION_issue_select)
         board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labelNames) }, of: shown)
         detail.render(model, of: shown)
-        // On the board, the detail shows beside it while an issue is selected.
+        // On the board, the detail shows beside it while an issue is selected and the model shows
+        // it; the board fills the width otherwise.
         if layout == GD_IssuesLayout_board {
-            boardPane.show(model.has_issue != 0 ? detail.view : nil)
+            boardPane.show(model.has_issue != 0 && model.detailHidden == 0 ? detail.view : nil)
         }
     }
 
@@ -321,6 +323,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     private let unmergedLine: NSStackView
     /// The board's button that opens the dialog Edit Columns; none over the list.
     private let editColumns: ActionButton?
+    /// The board's button that hides the detail beside it and shows it again; none over the list.
+    private let detailToggle: ActionButton?
     /// The bars over the issues, the header under them, and the status under the issues.
     let bars: [NSView]
     let header: NSView
@@ -362,12 +366,23 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             edit.help = GD_TEXT_edit_columns_item
             edit.setAccessibilityLabel(GD_TEXT_edit_columns)
             editColumns = edit
-            let bar = row([search, state, labelMenu, authorMenu, NSView(), edit], spacing: 8)
+            // Last, the button that hides the detail beside the board and shows it again, the
+            // symbol of an inspector's button, its help the core's Hide or Show Issue Details.
+            let toggle = ActionButton("", identifier: "issues.detail.toggle", stands: GD_ACTION_issues_detail_toggle) {
+                core.send(gd_send_issues_detail_toggle)
+            }
+            toggle.isBordered = false
+            toggle.bezelStyle = .accessoryBarAction
+            toggle.image = NSImage(systemSymbolName: "sidebar.trailing", accessibilityDescription: nil)
+            toggle.imagePosition = .imageOnly
+            detailToggle = toggle
+            let bar = row([search, state, labelMenu, authorMenu, NSView(), edit, toggle], spacing: 8)
             bar.setCustomSpacing(12, after: search)
             bar.edgeInsets = insets
             bars = [bar]
         } else {
             editColumns = nil
+            detailToggle = nil
             search.setContentHuggingPriority(.init(1), for: .horizontal)
             let searchBar = row([search], spacing: 6)
             searchBar.edgeInsets = insets
@@ -437,6 +452,12 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
                     picked: authors.firstIndex { $0.selected != 0 })
         authorMenu.enable(GD_ACTION_issues_author, in: shown)
         editColumns?.enable(shown)
+        if let detailToggle {
+            let said = text(model.detailToggle)
+            detailToggle.help = said
+            detailToggle.setAccessibilityLabel(said)
+            detailToggle.enable(shown)
+        }
         let notPushedSaid = optional(model.has_notPushed, model.notPushed)
         let unmergedSaid = optional(model.has_unmerged, model.unmerged)
         notPushed.stringValue = notPushedSaid ?? ""

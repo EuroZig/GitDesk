@@ -164,7 +164,9 @@
 #   issue-board          the issues as a board, from the toolbar's List | Board and from View: its
 #                        columns and their counts against `git issue ls`, a column only an issue
 #                        names, the cards' marks, a card selected beside its detail, the arrow keys,
-#                        the search, a label and Closed picking the cards; many cards, a column
+#                        the search, a label and Closed picking the cards; the detail hidden from
+#                        View and from the button over the board, the board across the width
+#                        light and dark, and shown again by a double click on a card; many cards, a column
 #                        that scrolls and more columns than fit, a narrow window, light and dark;
 #                        a card dragged within its column, to another, to done work and back,
 #                        against `git issue ls --sort rank`, drops refused without a line, the
@@ -4431,12 +4433,36 @@ menubar menubar.issues.layout.list
 segment issues.layout List
 wait issues.list
 gone issues.board
-# The issue selected on the board is selected in the list, its parent opened.
+# The issue selected on the board is selected in the list, its parent opened; the list hides no
+# detail.
 rows issues.list 4
 rowselected issue:$board
+menubardisabled menubar.issues.detail.toggle
 menubar menubar.issues.layout.board
 segment issues.layout Board
 wait card:$board
+# View › Hide Issue Details hides the detail beside the board, which takes the whole width; the
+# button at the end of the filter's row, Show Issue Details then, shows it again. The button hides
+# it, and a double click on a card selects it and shows it again.
+expect issue.title Draw the board
+menubartitle menubar.issues.detail.toggle Hide Issue Details
+help issues.detail.toggle Hide Issue Details
+menubar menubar.issues.detail.toggle
+gone issue.title
+axselected card:$board
+menubartitle menubar.issues.detail.toggle Show Issue Details
+help issues.detail.toggle Show Issue Details
+$(light_and_dark $out/issue-board-12-detail-hidden $out/issue-board-12-detail-hidden-dark)
+click issues.detail.toggle
+expect issue.title Draw the board
+help issues.detail.toggle Hide Issue Details
+click issues.detail.toggle
+gone issue.title
+doubleclick card:$cards
+axselected card:$cards
+expect issue.title Draw the cards
+menubartitle menubar.issues.detail.toggle Hide Issue Details
+help issues.detail.toggle Hide Issue Details
 # A narrow window: the sidebar gives way, the board keeps a column beside the detail.
 width 800
 wait card:$board

@@ -253,7 +253,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   when GitDesk quits and starts again and the repository's next window takes after a close, a column per workflow
   state and done work, each with its count and its cards in the person's order, the same filter
   picking them, a card selected by a click or the arrow keys showing its issue beside the board,
-  and dragged to a place in its column or another, a line showing where it lands, done work
+  a detail View › Hide Issue Details ⌥⌘0 and a button over the board hide for the board to take the
+  width, and a double click on a card shows again, and dragged to a place in its column or
+  another, a line showing where it lands, done work
   closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑ and Move Down ⌥⌘↓ of
   its menu and the menu Issue, in the list as on the board, and from the menu of the workflow
   state in the issue's detail; the board's columns are edited in the sheet Edit Columns, from a

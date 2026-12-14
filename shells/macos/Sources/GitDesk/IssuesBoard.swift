@@ -2,8 +2,8 @@
 // cards"): a column per workflow state and done work last, side by side, each under its name and
 // count, its cards in the person's order. The board scrolls sideways where the columns don't fit,
 // and each column scrolls its cards by itself. A click on a card or an arrow key sends
-// `issue.select`; the card selected is drawn as a selected row is. Beside the board, the detail of
-// the issue selected (`IssueBoardPane`).
+// `issue.select`, and a double click `issue.open`; the card selected is drawn as a selected row is.
+// Beside the board, the detail of the issue selected while the model shows it (`IssueBoardPane`).
 
 import AppKit
 import CGitDesk
@@ -458,6 +458,7 @@ final class IssueBoard {
                 let card = cardViews[entry.id] ?? BoardCardView()
                 cardViews[entry.id] = card
                 card.clicked = { [unowned self] in pick(entry.id) }
+                card.opened = { [unowned self] in open(entry.id) }
                 card.menuOf = { [unowned self] in menu(of: entry.id) }
                 card.show(entry, emphasized: emphasized)
                 return card
@@ -487,6 +488,13 @@ final class IssueBoard {
         guard let shown, shown.can(GD_ACTION_issue_select),
               !columns.contains(where: { $0.cards.contains { $0.id == id && $0.selected } }) else { return }
         core.send(id, gd_send_issue_select)
+    }
+
+    /// A double click on the card of the issue `id`: selected, and its detail shown again where it
+    /// was hidden.
+    private func open(_ id: String) {
+        guard let shown, shown.can(GD_ACTION_issue_open) else { return }
+        core.send(id, gd_send_issue_open)
     }
 
     /// An arrow key: up and down within the column of the card selected, left and right to the
@@ -771,6 +779,8 @@ final class BoardCardView: NSView {
     private static let inset: CGFloat = 10
 
     var clicked: () -> Void = {}
+    /// A double click, after the click that selected the card.
+    var opened: () -> Void = {}
     /// Its context menu, made as it opens.
     var menuOf: () -> NSMenu? = { nil }
     /// Where the button was pressed, until a drag starts or it is let go.
@@ -826,10 +836,11 @@ final class BoardCardView: NSView {
     }
 
     /// A press selects the card, and a drag starts once the pointer moved three points from it, as
-    /// the guidelines' drag starts: selecting and dragging are one motion.
+    /// the guidelines' drag starts: selecting and dragging are one motion. A second press opens it.
     override func mouseDown(with event: NSEvent) {
         pressed = event.locationInWindow
         clicked()
+        if event.clickCount == 2 { opened() }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -966,7 +977,7 @@ final class DropLine: NSView {
 }
 
 /// The board under its filter and header, and beside it the detail of the issue selected, a thin
-/// divider between them; while none is selected the board fills the pane.
+/// divider between them; while none is selected or the detail is hidden the board fills the pane.
 @MainActor
 final class IssueBoardPane: NSObject, NSSplitViewDelegate {
     /// The least width of the pane: the board's and the detail's, as the list's and the detail's

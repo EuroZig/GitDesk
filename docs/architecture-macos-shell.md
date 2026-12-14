@@ -254,10 +254,14 @@ Why: [ADR 0045](adr/index.md#0045).
   (`IssuesBoard.swift`) the screen's content is `ScreenContent.wide`, one pane beside the sidebar
   that `WindowContent` puts in place of the list and the detail, the window putting a main view's
   content again whenever its views change; the pane (`IssueBoardPane`) is a split view of the
-  board and, while `IssuesModel.issue` is there, the same `IssueDetailView`, moved into it. The
+  board and, while `IssuesModel.issue` is there and `IssuesModel.detailHidden` is not, the same
+  `IssueDetailView`, moved into it. The board's `IssuesFilter` ends with the button that sends
+  `issues.detail.toggle`, its help `IssuesModel.detailToggle`, which words View's item of the same
+  action too (`MainMenu.render`), enabled while the board is shown. The
   columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
   view (`BoardCardView`) by its issue's id; a click on a card or an arrow key of the board's view
-  (`BoardDocument`), which takes the focus, sends `issue.select`. A card's labels, ids and count
+  (`BoardDocument`), which takes the focus, sends `issue.select`, and a double click on a card
+  `issue.open`. A card's labels, ids and count
   are the row's pieces (`IssueMarks`). A card is the source of a drag (`NSDraggingSource`, within
   the app alone, a move) once the pointer moved three points from its press, carrying its image
   drawn as a card not selected and its issue's id in `IssueBoard.cardType`; each column is a

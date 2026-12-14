@@ -533,7 +533,16 @@ is selected; a card selected shows the issue in the detail, as the list's row do
 the trailing side of the board, 360 points wide at least, a thin divider between them, the board
 keeping the rest. Over the board stand the list's search field, as wide as a column, Open and
 Closed and the labels' pop-up button in one row, then the header with what is listed and its
-count; under it the status lines, as under the list. The filter picks the cards as it picks the
+count; under it the status lines, as under the list. The detail is a pane that can be hidden, and
+has more than one way back, as the split views' rule has it: View › Hide Issue Details, Show Issue
+Details while it is hidden, as an item that shows or hides something says which it does now, with
+⌥⌘0, Xcode's key of Show Inspectors, which neither Apple's table nor GitDesk takes; and the same as
+a square button of a symbol at the trailing end of the filter's row, after Edit Columns…, the
+system's `sidebar.trailing`, as Xcode's and Finder's buttons of their inspectors have it, without a
+border, its tooltip and its VoiceOver label the item's title. While it is hidden the board takes
+the whole width, and a card selected shows nothing beside it; a double click on a card selects it
+and shows the detail again. The item is enabled while the board is shown, as the list always shows
+its detail; the choice is the window's, kept with its layout. The filter picks the cards as it picks the
 rows. Each column is 260 points wide, 12 apart, under a header of its name and its count in
 secondary text with digits of one width; it scrolls its cards by itself, and the board scrolls
 sideways where the columns don't fit: two scroll views across each other, never two of one
@@ -2074,7 +2083,9 @@ Show Reflog in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
 Graph, Sort Commits by Date, Sort Commits by Topology, Show Everyone's Commits; Show as List, Show
 as Board, checked as
-the issues are laid out; Hide Blame or Show Blame, as the area Files shows it, enabled while the
+the issues are laid out; Hide Issue Details or Show Issue Details ⌥⌘0, as the board shows the
+detail, enabled while the board is shown ([A board of cards](#a-board-of-cards)); Hide Blame or
+Show Blame, as the area Files shows it, enabled while the
 area is shown ([A file beside the commits of its lines](#a-file-beside-the-commits-of-its-lines));
 View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Squash Commits…, Edit
@@ -2741,7 +2752,7 @@ says that the click was taken.
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘6,
 ⌘7, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
-⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S, ⌘K, ⌘[ and ⌘].
+⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘0, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S, ⌘K, ⌘[ and ⌘].
 The table has no key with K or R, and none with [ or ] but ⌘{ and ⌘}, which align a selection
 left and right.
 

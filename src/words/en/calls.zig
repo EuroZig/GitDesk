@@ -14,6 +14,13 @@ status_unread: []const u8,
 /// Why the start ended with `Git.TooOld`: which git was found, where, and which version GitDesk
 /// needs (docs/adr/index.md#0162).
 git_too_old: []const u8,
+/// Why an undo fails before any step on a branch of no commit, and a stash and cherry-pick on no
+/// branch.
+no_commit_to_undo: []const u8,
+head_on_no_branch: []const u8,
+/// Why a diff or merge tool the settings name can't open: the person's own tool of that name is
+/// no longer among those added.
+tool_not_added: []const u8,
 
 /// What a notice says failed, by the operation, before why where it is known.
 notice_load_diff: []const u8,
@@ -357,6 +364,9 @@ pub const en: @This() = .{
     .status_unread = "It was done, but the changes couldn't be read after it: {[cause]s}",
     .git_too_old = "The git at {[program]s} is version {[found]f}, and GitDesk needs git {[needed]f} or newer. " ++
         "Update git, then try again.",
+    .no_commit_to_undo = "there is no commit to undo",
+    .head_on_no_branch = "HEAD is not on a branch",
+    .tool_not_added = "{[name]s} was not found: it is not among the custom tools",
 
     .notice_load_diff = "Couldn't load the diff",
     .notice_read_changes = "Couldn't read the changes",

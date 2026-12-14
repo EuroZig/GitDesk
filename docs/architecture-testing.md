@@ -35,6 +35,15 @@ The levels are the library's. GitDesk's tests at each level:
     [ADR 0128](adr/index.md#0128),
     [ADR 0129](adr/index.md#0129),
     [ADR 0197](adr/index.md#0197))
+- A text of no language
+  - What: The core's source holds no words outside the tables of each language, `src/words/`
+    ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md))
+  - Uses: `test/layers_test.zig` tokenizes each file of `src/` but those of `src/words/`,
+    `src/exec/`, `src/syntax/` and `src/markdown/`, and fails, naming the file and the line, on a
+    string literal that holds two words of letters, outside a test and an argument of a call of
+    `no_language_calls`, that the list `no_language` of `tools/layers.zig` doesn't name for its
+    file; each entry of the list says why its literals are no text of a language, and a literal
+    it names that holds no words, or a call that keeps none, fails the test too
 - The macOS shell's layer
   - What: The shell only draws views and reports what the user does
     ([ADR 0229](adr/0229-what-is-the-cores-and-what-is-a-shells.md)). Three rules, on the tokens

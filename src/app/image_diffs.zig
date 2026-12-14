@@ -4,57 +4,72 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const uim = @import("uim");
 const t = @import("../app.zig").t;
-const must = uim.must;
+const words = @import("gitdesk_machine").words;
+const Language = words.Language;
+const say = words.say;
+const plain = words.plain;
 
 /// The diff of the image of `file` that `loaded` holds, its two versions compared as `compare`
 /// says: side by side, each has its size under it, and the change of the size is under both. One
 /// version alone has its size under it, and is compared with nothing.
-pub fn view(a: Allocator, file: t.Path, loaded: t.LoadedDiff, compare: t.ImageCompare) t.ImageDiffView {
+pub fn view(
+    a: Allocator,
+    language: Language,
+    file: t.Path,
+    loaded: t.LoadedDiff,
+    compare: t.ImageCompare,
+) t.ImageDiffView {
     const both = loaded.oldImage != null and loaded.newImage != null;
     const captions = !both or compare == .twoUp;
     var shown: t.ImageDiffView = .{
         .path = file.path,
         .folder = file.folder(),
         .name = file.name(),
-        .previous = if (loaded.oldImage) |image| side(a, image, "Deleted", captions) else null,
-        .current = if (loaded.newImage) |image| side(a, image, "Added", captions) else null,
+        .previous = if (loaded.oldImage) |image|
+            side(a, language, image, plain(language, .image_deleted), captions)
+        else
+            null,
+        .current = if (loaded.newImage) |image|
+            side(a, language, image, plain(language, .image_added), captions)
+        else
+            null,
         .compare = if (both) compare else null,
     };
     if (both and compare == .twoUp) {
         const old = loaded.oldImage.?.bytes;
         const new = loaded.newImage.?.bytes;
         shown.sizeChanged = if (new > old) .grew else if (new < old) .shrank else .same;
-        shown.sizeChange = sizeChange(a, old, new);
+        shown.sizeChange = sizeChange(a, language, old, new);
     }
     return shown;
 }
 
-fn side(a: Allocator, image: t.Image, title: []const u8, caption: bool) t.ImageSide {
-    return .{ .image = image, .title = title, .caption = if (caption) captionOf(a, image) else null };
+fn side(a: Allocator, language: Language, image: t.Image, title: []const u8, caption: bool) t.ImageSide {
+    return .{ .image = image, .title = title, .caption = if (caption) captionOf(a, language, image) else null };
 }
 
 /// "W: 120px | H: 80px | Size: 4.2 KiB", as GitHub Desktop's 2-up words it, or the size alone
 /// where the image's header gives no width and height.
-fn captionOf(a: Allocator, image: t.Image) []const u8 {
-    var size: [32]u8 = undefined;
-    const bytes = formatBytes(&size, @intCast(image.bytes));
-    const pixels = image.pixels orelse return must(a.print("Size: {s}", .{bytes}));
-    return must(a.print("W: {d}px | H: {d}px | Size: {s}", .{ pixels.width, pixels.height, bytes }));
+fn captionOf(a: Allocator, language: Language, image: t.Image) []const u8 {
+    var buffer: [32]u8 = undefined;
+    const size = formatBytes(&buffer, @intCast(image.bytes));
+    const pixels = image.pixels orelse return say(a, language, .image_size, .{ .size = size });
+    return say(a, language, .image_measures, .{ .width = pixels.width, .height = pixels.height, .size = size });
 }
 
 /// "Diff: +1.5 KiB (150%)", the new size against the old as a share of it, or "Diff: No size
 /// difference", as GitHub Desktop's 2-up words it. A share of an old image of no bytes is left out.
-fn sizeChange(a: Allocator, old: u64, new: u64) []const u8 {
-    if (old == new) return "Diff: No size difference";
-    const change = @as(i64, @intCast(new)) - @as(i64, @intCast(old));
-    var size: [32]u8 = undefined;
-    const bytes = formatBytes(&size, change);
-    const sign = if (change > 0) "+" else "";
-    if (old == 0) return must(a.print("Diff: {s}{s}", .{ sign, bytes }));
+fn sizeChange(a: Allocator, language: Language, old: u64, new: u64) []const u8 {
+    if (old == new) return plain(language, .image_same_size);
+    const difference = @as(i64, @intCast(new)) - @as(i64, @intCast(old));
+    var buffer: [32]u8 = undefined;
+    var signed: [33]u8 = undefined;
+    const size = formatBytes(&buffer, difference);
+    const change = if (difference > 0) std.fmt.bufPrint(&signed, "+{s}", .{size}) catch unreachable else size;
+    if (old == 0) return say(a, language, .image_size_change, .{ .change = change });
     const share = (new * 100 + old / 2) / old;
-    return must(a.print("Diff: {s}{s} ({d}%)", .{ sign, bytes, share }));
+    return say(a, language, .image_size_share, .{ .change = change, .share = share });
 }
 
 /// `bytes` with the unit of 1024s it is at least one of, to two places without the zeros that end
@@ -106,7 +121,7 @@ test "two versions side by side have their sizes, and the change of the size und
         .oldImage = imageOf(1024, .{ .width = 120, .height = 80 }),
         .newImage = imageOf(1536, null),
     };
-    const two_up = view(a, .{ .path = "art/logo.png" }, loaded, .twoUp);
+    const two_up = view(a, .english, .{ .path = "art/logo.png" }, loaded, .twoUp);
     try expectEqualStrings("logo.png", two_up.name);
     try expectEqualStrings("Deleted", two_up.previous.?.title);
     try expectEqualStrings("W: 120px | H: 80px | Size: 1 KiB", two_up.previous.?.caption.?);
@@ -117,18 +132,19 @@ test "two versions side by side have their sizes, and the change of the size und
     try expectEqual(.grew, two_up.sizeChanged);
 
     // A swipe shows no sizes.
-    const swipe = view(a, .{ .path = "art/logo.png" }, loaded, .swipe);
+    const swipe = view(a, .english, .{ .path = "art/logo.png" }, loaded, .swipe);
     try expectEqual(null, swipe.previous.?.caption);
     try expectEqual(null, swipe.sizeChange);
 
+    const other: t.Path = .{ .path = "a.png" };
     var smaller = loaded;
     smaller.newImage = imageOf(512, null);
-    try expectEqualStrings("Diff: -512 B (50%)", view(a, .{ .path = "a.png" }, smaller, .twoUp).sizeChange.?);
+    try expectEqualStrings("Diff: -512 B (50%)", view(a, .english, other, smaller, .twoUp).sizeChange.?);
     smaller.newImage = imageOf(1024, null);
-    try expectEqualStrings("Diff: No size difference", view(a, .{ .path = "a.png" }, smaller, .twoUp).sizeChange.?);
+    try expectEqualStrings("Diff: No size difference", view(a, .english, other, smaller, .twoUp).sizeChange.?);
 
     // An image added is compared with nothing, and has its size.
-    const added = view(a, .{ .path = "a.png" }, .{ .content = .image, .newImage = imageOf(10, null) }, .swipe);
+    const added = view(a, .english, other, .{ .content = .image, .newImage = imageOf(10, null) }, .swipe);
     try expectEqual(null, added.previous);
     try expectEqual(null, added.compare);
     try expectEqualStrings("Size: 10 B", added.current.?.caption.?);

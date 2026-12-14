@@ -1,6 +1,6 @@
 //! The words of the changes view and of the commit in English: the commit button, the labels over
-//! the files, the counts and the filter, the options of the next commit, and the gutter's menu
-//! (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+//! the files, the counts and the filter, the diff of an image, the options of the next commit, and
+//! the gutter's menu (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
 
 const Plural = @import("../plural.zig").Plural;
 
@@ -44,6 +44,18 @@ shown_files: Plural,
 filter_hides_all: Plural,
 /// An option of the filter with how many changed files it holds for: "New files (3)".
 filter_option: []const u8,
+
+/// The diff of an image, in GitHub Desktop's words of its 2-up: the titles of its old and its new
+/// version, the size under each, with the width and the height where the image's header gives
+/// them, and the change of the size under both, with its share of the old size where the old has
+/// bytes.
+image_deleted: []const u8,
+image_added: []const u8,
+image_size: []const u8,
+image_measures: []const u8,
+image_same_size: []const u8,
+image_size_change: []const u8,
+image_size_share: []const u8,
 
 /// The options of the next commit as their menu offers them, and how many are on.
 bypass_hooks: []const u8,
@@ -90,6 +102,14 @@ pub const en: @This() = .{
         .other = "None of the {[count]d} changed files matches the filter",
     },
     .filter_option = "{[option]s} ({[count]d})",
+
+    .image_deleted = "Deleted",
+    .image_added = "Added",
+    .image_size = "Size: {[size]s}",
+    .image_measures = "W: {[width]d}px | H: {[height]d}px | Size: {[size]s}",
+    .image_same_size = "Diff: No size difference",
+    .image_size_change = "Diff: {[change]s}",
+    .image_size_share = "Diff: {[change]s} ({[share]d}%)",
 
     .bypass_hooks = "Bypass Commit Hooks",
     .signed_off_by = "Add Signed-off-by",

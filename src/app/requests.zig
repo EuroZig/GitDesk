@@ -19,6 +19,7 @@ const templates = @import("templates.zig");
 const texts = @import("texts.zig");
 const plain = @import("gitdesk_machine").words.plain;
 const PlainId = @import("gitdesk_machine").words.PlainId;
+const say = @import("gitdesk_machine").words.say;
 const arrival = @import("arrival.zig");
 const outside = @import("outside.zig");
 const lfs = @import("lfs.zig");
@@ -343,7 +344,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const program = app.shared.settings.mergeTool orelse return invalid(op, "the settings name no merge tool");
             const conflict = app.conflictOf(p.path) orelse return invalid(op, "the file is not conflicted");
             if (!conflict.mergeable()) return invalid(op, "a side deleted the file");
-            const tool = compareTool(a, app, .mergeTool, program) orelse return invalid(op, notAdded(a, program));
+            const tool = compareTool(a, app, .mergeTool, program) orelse return invalid(op, notAdded(a, app, program));
             break :merge .{ .tool = tool, .path = dupe(a, p.path) };
         },
 
@@ -543,7 +544,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // to none; its message goes into the form.
         .@"Op.UndoCommit" => undo: {
             const s = app.st();
-            if (s.totalCommits == 0 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
+            if (s.totalCommits == 0 or s.commits.len == 0) return cannot(op, said(app, .no_commit_to_undo));
             const head = s.commits[0];
             break :undo .{
                 .message = dupe(a, head.summary),
@@ -559,7 +560,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // came along, so they are stashed and restored there.
         .@"Op.StashAndCherryPick" => picked: {
             const s = app.st();
-            if (s.tip != .branch or s.branch.len == 0) return cannot(op, "HEAD is not on a branch");
+            if (s.tip != .branch or s.branch.len == 0) return cannot(op, said(app, .head_on_no_branch));
             const one: [1][]const u8 = .{p.sha orelse ""};
             const shas: []const []const u8 = p.shas orelse &one;
             if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
@@ -991,7 +992,7 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
 fn diffTool(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.OpenInDiffTool")) Rt.Prepared(.@"Op.OpenInDiffTool") {
     const op = .@"Op.OpenInDiffTool";
     const program = app.shared.settings.diffTool orelse return invalid(op, "the settings name no diff tool");
-    const tool = compareTool(a, app, .diffTool, program) orelse return invalid(op, notAdded(a, program));
+    const tool = compareTool(a, app, .diffTool, program) orelse return invalid(op, notAdded(a, app, program));
     const path = call.params.path orelse return invalid(op, "no file is named");
     const view = call.view orelse return invalid(op, "no view names the file");
     const of_commit = switch (view) {
@@ -1034,8 +1035,8 @@ fn compareTool(a: Allocator, app: *const Window, kind: forms.ProgramKind, progra
 }
 
 /// Why a tool the person added can't open: it is no longer one, as a tool uninstalled is not found.
-fn notAdded(a: Allocator, program: t.Program) []const u8 {
-    return must(a.print("{s} was not found: it is not among the custom tools", .{program.name}));
+fn notAdded(a: Allocator, app: *const Window, program: t.Program) []const u8 {
+    return say(a, app.shared.language, .tool_not_added, .{ .name = program.name });
 }
 
 /// The request that opens `opened`. It names what is opened and carries

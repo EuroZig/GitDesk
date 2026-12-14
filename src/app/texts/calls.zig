@@ -136,7 +136,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.CreateIssue" => "Couldn't Create the Issue",
         .@"Op.EditIssue", .@"Op.EditIssueText" => "Couldn't Change the Issue",
         .@"Op.EditColumns", .@"Op.EditWorkflowStates" => "Couldn't Save the Columns",
-        .@"Op.EditMirrorRows" => "Couldn't Save the Mirrors",
+        .@"Op.EditMirrorRows", .@"Op.EditMirrors" => "Couldn't Save the Mirrors",
         .@"Op.CommentOnIssue" => "Couldn't Comment",
         .@"Op.CloseIssue" => "Couldn't Close the Issue",
         .@"Op.ReopenIssue" => "Couldn't Reopen the Issue",
@@ -613,6 +613,10 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Reading the issues\u{2026}"
         else
             "Saving the columns\u{2026}",
+        .@"Op.EditMirrors" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Saving the mirrors\u{2026}",
         .@"Op.CommentOnIssue" => if (waits_for == .@"Git.Issues")
             "Reading the issues\u{2026}"
         else

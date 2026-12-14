@@ -1,8 +1,8 @@
 //! Journeys: the dialog Edit Mirrors, which edits the mirrors of `.gitissuez`, the forges the issues
 //! are mirrored to: a row each, added with a name proposed from the host of its address, edited,
 //! removed and one picked as the default, each refused on its row in the executor's words, as
-//! git-native-issuez's terminal UI sets them up (docs/decisions.md). Not offered before the issues
-//! are read.
+//! git-native-issuez's terminal UI sets them up (docs/decisions.md); Save writes them, and the
+//! status and the issues are read again. Not offered before the issues are read.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -251,6 +251,164 @@ test "a name or an alias another row has is refused on its row in the executor's
     form = try j.form(.EditMirrorsDialog);
     try expect(form.valid());
     try expectEqual(null, form.errors.mirrors);
+}
+
+/// The request Save made.
+fn written(j: *Journey) !t.MirrorsEdit {
+    return (try j.request(.@"Op.EditMirrors")).request.@"Op.EditMirrors";
+}
+
+const third = "d3000000-0000-4000-8000-000000000003";
+
+test "Save writes a mirror added, and the status and the issues read again show its alias" {
+    const j = try openedAs(example, .list);
+    defer j.destroy();
+    try expect(!try j.can(.@"dialog.submit"));
+    j.send(.@"issues.mirrors.add", {});
+    var row = try withAddress(j, 2, " https://codeberg.org/acme/web ");
+    row.alias = " web ";
+    try editRow(j, 2, row);
+    try expectNames(j, &.{ "codeberg", "github", "codeberg-2" });
+
+    j.send(.@"dialog.submit", {});
+    // The rows as the list holds them, each without the white space around it.
+    const request = try written(j);
+    try expectEqual(3, request.mirrors.len);
+    try expectEqualDeep(t.MirrorRow{
+        .name = "codeberg",
+        .address = "forgejo:acme/app",
+        .alias = "cb",
+        .isDefault = true,
+    }, request.mirrors[0]);
+    try expectEqualDeep(t.MirrorRow{ .name = "github", .address = "github:acme/app" }, request.mirrors[1]);
+    try expectEqualDeep(t.MirrorRow{
+        .name = "codeberg-2",
+        .address = "https://codeberg.org/acme/web",
+        .alias = "web",
+    }, request.mirrors[2]);
+    try expectEqualStrings("Saving the mirrors\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.EditMirrors" = {} });
+    // `.gitissuez` is a file of the working tree: the status that lists it is read, and the window
+    // takes it.
+    const after = j.status(.{ .changes = &.{.{ .path = ".gitissuez", .kind = .modified }} });
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.Status" = after });
+    try expectEqual(after.version, j.app.status.get().?.version);
+    // The issues are read again, whose ids on the forges follow the file, and the dialog closes.
+    try expectEqualStrings("Reading the issues\u{2026}", (try j.busy()).?);
+    var read = example;
+    read.mirrors = &.{
+        example.mirrors[0],
+        example.mirrors[1],
+        .{ .name = "codeberg-2", .address = "https://codeberg.org/acme/web", .alias = "web", .trusted = true },
+    };
+    read.issues = &.{
+        example.issues[0],
+        example.issues[1],
+        issue(third, &.{.{ .mirror = "codeberg-2", .label = "web", .number = 9 }}),
+    };
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = read });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.IssuesView});
+    const rows = (try j.modelOf(.IssuesView)).rows.?;
+    const shown = for (rows) |shown_row| {
+        if (std.mem.eql(u8, shown_row.id, third)) break shown_row;
+    } else return error.TestIssueNotListed;
+    try expectEqualStrings("web#9", shown.forgeIds.?);
+    // It opens again with the mirrors as the file has them now.
+    j.send(.@"issues.mirrors.open", {});
+    try expectNames(j, &.{ "codeberg", "github", "codeberg-2" });
+    try expect(!(try dialog(j)).mirrors[2].added);
+    try expect(!(try j.form(.EditMirrorsDialog)).valid());
+}
+
+test "Save writes a mirror removed, and the issues read again show its ids no more" {
+    const j = try opened(example);
+    defer j.destroy();
+    j.send(.@"issues.mirrors.remove", .{ .mirror = 0 });
+    j.send(.@"dialog.submit", {});
+    const request = try written(j);
+    try expectEqual(1, request.mirrors.len);
+    try expectEqualStrings("github", request.mirrors[0].name);
+    // The write's report comes again once the call reads the status, and is refused as stale.
+    try j.answerTwice(.@"Op.EditMirrors", .{ .@"Git.EditMirrors" = {} });
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.Status" = j.status(.{}) });
+    var read = example;
+    read.mirrors = &.{.{ .name = "github", .address = "github:acme/app", .isDefault = true, .trusted = true }};
+    read.issues = &.{
+        issue("d1000000-0000-4000-8000-000000000001", &.{}),
+        issue("d2000000-0000-4000-8000-000000000002", &.{.{ .mirror = "github", .label = "github", .number = 7 }}),
+        issue(third, &.{}),
+    };
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = read });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.IssuesView});
+    j.send(.@"issues.mirrors.open", {});
+    try expectNames(j, &.{"github"});
+    try expectEqual(1, (try dialog(j)).mirrors[0].issues);
+}
+
+test "a row the executor refuses keeps the dialog open with its words on the row, until the list changes" {
+    const j = try opened(example);
+    defer j.destroy();
+    j.send(.@"issues.mirrors.add", {});
+    // A host a forge is known for, and no repository on it: the executor reads the address.
+    try editRow(j, 2, try withAddress(j, 2, "https://codeberg.org/acme"));
+    try expect((try j.form(.EditMirrorsDialog)).valid());
+    j.send(.@"dialog.submit", {});
+    const no_repository = try words(j, .{ .reason = .invalidAddress, .name = "https://codeberg.org/acme" });
+    try j.failWith(.@"Op.EditMirrors", .{ .name = .@"Issue.MirrorInvalid", .cause = no_repository }, j.status(.{}));
+    // The issues are read again, the write written or not.
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    // The dialog stays, with what it holds, and no error shows but its row's.
+    try j.expectStack(&.{ .IssuesView, .EditMirrorsDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    var model = try dialog(j);
+    try expectEqualStrings(no_repository, model.mirrors[2].refused.?);
+    try expectEqual(null, model.mirrors[0].refused);
+    try expectEqual(null, model.mirrors[1].refused);
+    var form = try j.form(.EditMirrorsDialog);
+    try expect(!form.valid());
+    try expectEqualStrings(no_repository, form.errors.mirrors.?);
+
+    // Its address edited, Save is offered again: the executor reads it again.
+    try editRow(j, 2, try withAddress(j, 2, "https://codeberg.org/acme/app"));
+    model = try dialog(j);
+    try expectEqual(null, model.mirrors[2].refused);
+    try expect((try j.form(.EditMirrorsDialog)).valid());
+    // The repository of a mirror of the file: refused on the second, the row added.
+    j.send(.@"dialog.submit", {});
+    const same = try words(j, .{ .reason = .sameRepository, .name = "codeberg-2" });
+    try j.failWith(.@"Op.EditMirrors", .{ .name = .@"Issue.MirrorRepeated", .cause = same }, j.status(.{}));
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = example });
+    try j.expectStack(&.{ .IssuesView, .EditMirrorsDialog });
+    model = try dialog(j);
+    try expectEqualStrings(same, model.mirrors[2].refused.?);
+    try expectEqual(null, model.mirrors[0].refused);
+    form = try j.form(.EditMirrorsDialog);
+    try expectEqualStrings(same, form.errors.mirrors.?);
+
+    // Closed and opened again, the dialog holds the mirrors of the file, and no refusal.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"issues.mirrors.open", {});
+    try expectNames(j, &.{ "codeberg", "github" });
+    try expectEqual(null, (try j.form(.EditMirrorsDialog)).errors.mirrors);
+}
+
+test "a write that fails otherwise says why over the dialog" {
+    const j = try opened(example);
+    defer j.destroy();
+    j.send(.@"issues.mirrors.remove", .{ .mirror = 1 });
+    j.send(.@"dialog.submit", {});
+    const refusal = try words(j, .{ .reason = .noWorkTree });
+    try j.failWith(.@"Op.EditMirrors", .{ .name = .@"Issue.NoWorkTree", .cause = refusal }, j.status(.{}));
+    try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    // The dialog stays under the error, with what it holds, as Edit Columns does.
+    try j.expectStack(&.{ .IssuesView, .EditMirrorsDialog, .ErrorDialog });
+    const shown = try j.modelOf(.ErrorDialog);
+    try expectEqualStrings("Couldn't Save the Mirrors", shown.title);
+    try expectEqualStrings(refusal, shown.message);
 }
 
 test "Cancel writes nothing, and the dialog opens again with the mirrors as they are" {

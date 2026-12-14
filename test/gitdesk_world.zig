@@ -625,8 +625,6 @@ pub const Maker = struct {
     /// commit …"). Open in Diff Tool is a global action whose condition holds only where a file of
     /// the working tree or of a commit is selected, so it is never sent under the menu of a file of a
     /// stash or of a tree, which has nothing to be compared with (test/journey_menu_bar.zig, "compare").
-    /// `Git.EditMirrors` is listed by `Op.EditIssue` alone, which sends it never, until the dialog
-    /// Edit Mirrors has an operation of its own that does.
     pub const never = [_]S.Point{
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
@@ -655,16 +653,13 @@ pub const Maker = struct {
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.FinishGitFlowBranch", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.EditWorkflowStates", .@"error" = .@"Form.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.EditMirrors", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CreateIssue", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CommentOnIssue", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CloseIssue", .@"error" = .@"Input.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.ReopenIssue", .@"error" = .@"Input.Invalid" } },
         .{ .stale = .@"Git.Identity" },
         .{ .stale = .@"Git.Locate" },
-        .{ .asked = .@"Git.EditMirrors" },
-        .{ .result = .@"Git.EditMirrors" },
-        .{ .failed = .@"Git.EditMirrors" },
-        .{ .stale = .@"Git.EditMirrors" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
     };

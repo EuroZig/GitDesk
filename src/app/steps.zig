@@ -1107,7 +1107,7 @@ fn readsIssuesAgain(comptime op: M.Operation) bool {
 
 /// Whether `op` writes the issues the repository keeps, and reads them after its write: a write
 /// of one, and Sync Issues. A commit that closes some reads them after its status, and so does a
-/// write of the workflow states, to `.gitissuez` of the working tree.
+/// write of the workflow states or of the mirrors, to `.gitissuez` of the working tree.
 fn writesIssues(comptime op: M.Operation) bool {
     if (closesIssues(op)) return false;
     return @hasField(M.Next(op), "Git.CreateIssue") or @hasField(M.Next(op), "Git.EditIssue") or

@@ -286,6 +286,9 @@ pub const Window = struct {
     menu_remote_branch: Held(t.RemoteBranch) = .{},
     /// The remote the open RenameRemoteDialog or EditRemoteUrlDialog is of: a new name is another.
     edited_remote: Held([]const u8) = .{},
+    /// The Save of the open EditMirrorsDialog the executor refused, which the dialog says on the
+    /// row it refused while its list is the one refused.
+    mirrors_refused: Held(edit_mirrors.Refused) = .{},
     /// The kind of git-flow's branch the open GitFlowStartDialog starts, whose prefix comes before
     /// its name (docs/adr/0300-branches-follow-a-workflow.md).
     git_flow_start: ?t.GitFlowKind = null,
@@ -453,6 +456,7 @@ pub const Window = struct {
         app.menu_branch.clear();
         app.menu_remote_branch.clear();
         app.edited_remote.clear();
+        app.mirrors_refused.clear();
         app.notice.clear();
         app.fetch_failed.clear();
         app.sync_failed.clear();
@@ -626,6 +630,9 @@ pub const Window = struct {
     pub const mirrorsEdited = edit_mirrors.mirrorsEdited;
     pub const mirrorsUnchanged = edit_mirrors.mirrorsUnchanged;
     pub const editMirrorsModel = edit_mirrors.editMirrorsModel;
+    pub const mirrorsEdit = edit_mirrors.mirrorsEdit;
+    pub const mirrorsRefused = edit_mirrors.mirrorsRefused;
+    pub const mirrorsRefusal = edit_mirrors.mirrorsRefusal;
 
     // ---- the links and references of a commit's message (app/message.zig) ----
 
@@ -1196,6 +1203,9 @@ pub const Window = struct {
         } else if (asked == .fail) {
             app.failed(op, call.read(), asked.fail);
             if (op == .@"Op.SaveSettings") app.settingsNotSaved();
+            if (comptime op == .@"Op.EditMirrors") if (!app.dropped(op, call.subject)) {
+                app.mirrorsRefused(call.request, asked.fail);
+            };
         }
         // What the step changed may have hidden the file selected: a status, an inclusion, the
         // filter, or a file selected that it hides (ADR 0153).

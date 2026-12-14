@@ -442,8 +442,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // A row of the dialog Edit Columns is one of its list, and the states it holds are written.
         .@"Op.EditColumns" => return app.columnsEditable(call),
         .@"Op.EditWorkflowStates" => Window.workflowStatesEdit(a, app),
-        // A row of the dialog Edit Mirrors is one of its list.
+        // A row of the dialog Edit Mirrors is one of its list, and the mirrors it holds are written.
         .@"Op.EditMirrorRows" => return app.mirrorRowsEditable(call),
+        .@"Op.EditMirrors" => Window.mirrorsEdit(a, app),
         .@"Op.IgnorePath" => ignore: {
             const file: t.Path = .{ .path = p.path };
             break :ignore .{

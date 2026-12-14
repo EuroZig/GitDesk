@@ -99,10 +99,13 @@ pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.Wi
         checked.errors.columns = null;
         checked.quiet.columns = true;
     };
-    // So does a list of the mirrors as it opened.
+    // So does a list of the mirrors as it opened; a list the executor refused says why until it
+    // changes.
     if (comptime form == .EditMirrorsDialog) if (app.mirrorsUnchanged()) {
         checked.errors.mirrors = null;
         checked.quiet.mirrors = true;
+    } else if (Window.mirrorsRefusal(a, app)) |refused| {
+        checked.errors.mirrors = checked.errors.mirrors orelse refused.cause;
     };
     return checked;
 }
@@ -327,6 +330,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         .BranchContextMenu => app.menu_branch.clear(),
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
         .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),
+        .EditMirrorsDialog => app.mirrors_refused.clear(),
         .GitFlowStartDialog => app.git_flow_start = null,
         .GitFlowFinishDialog => app.git_flow_finish = null,
         // What it foresaw of the branch picked; one it reads still is dropped as it arrives.

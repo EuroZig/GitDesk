@@ -144,6 +144,58 @@ fn hostName(host: []const u8) []const u8 {
     return it.next() orelse first;
 }
 
+/// The request of `Op.EditMirrors`: the rows of the list as Save takes them
+/// (`forms.trimmedMirrors`). All in `a`.
+pub fn mirrorsEdit(a: Allocator, app: *const Window) t.MirrorsEdit {
+    return uim.typed.clone(a, t.MirrorsEdit{ .mirrors = forms.trimmedMirrors(a, rowsOf(app)) });
+}
+
+/// A Save the executor refused, which the dialog says while its list is the one refused: the rows
+/// as Save took them, the row the executor's words name, and those words.
+pub const Refused = struct {
+    rows: []const t.MirrorRow,
+    /// Null where the words name no row: two rows the default.
+    at: ?u32,
+    cause: []const u8,
+};
+
+/// A call of `Op.EditMirrors` of `request` failed with `err`: where the executor refused the list,
+/// the dialog holds why, on the row it refused.
+pub fn mirrorsRefused(app: *Window, request: t.MirrorsEdit, err: core.OpError) void {
+    if (err.name != .@"Issue.MirrorInvalid" and err.name != .@"Issue.MirrorRepeated") return;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    app.mirrors_refused.set(app.gpa, .{
+        .rows = request.mirrors,
+        .at = refusedRow(arena.allocator(), request.mirrors, err.cause),
+        .cause = err.cause,
+    });
+}
+
+/// The first row of `rows` the executor's words `cause` refuse, as `t.MirrorRefusal` words each:
+/// for its name or its alias, its address, the host of its address, or its repository, which a
+/// row before it has. Null where they name none.
+fn refusedRow(a: Allocator, rows: []const t.MirrorRow, cause: []const u8) ?u32 {
+    for (rows, 0..) |row, i| {
+        const said = [_]?t.MirrorRefusal{
+            t.mirrorRefusal(rows, i),
+            .{ .reason = .invalidAddress, .name = row.address },
+            if (forms.urlHost(row.address)) |host| .{ .reason = .unknownForge, .name = host } else null,
+            .{ .reason = .sameRepository, .name = row.name },
+        };
+        for (said) |refusal| if (refusal) |r| if (eql(must(r.text(a)), cause)) return @intCast(i);
+    }
+    return null;
+}
+
+/// The refusal of the last Save, while the list is the one it refused, as Save takes it; null
+/// once it changed, which Save checks again.
+pub fn mirrorsRefusal(a: Allocator, app: *const Window) ?Refused {
+    const refused = app.mirrors_refused.get() orelse return null;
+    const rows = forms.trimmedMirrors(a, rowsOf(app));
+    return if (uim.typed.eql(rows, refused.rows)) refused else null;
+}
+
 /// The list holds the mirrors of the file, each as it is: Save would change nothing.
 pub fn mirrorsUnchanged(app: *const Window) bool {
     const rows = rowsOf(app);
@@ -162,6 +214,7 @@ pub fn mirrorsUnchanged(app: *const Window) bool {
 pub fn editMirrorsModel(a: Allocator, app: *const Window) t.EditMirrorsModel {
     const read = app.issues.get() orelse t.Issues{};
     const rows = rowsOf(app);
+    const refused = mirrorsRefusal(a, app);
     const items = must(a.alloc(t.MirrorItem, rows.len));
     for (items, rows, 0..) |*item, row, i| {
         const added = isAdded(read.mirrors, row.name);
@@ -174,7 +227,8 @@ pub fn editMirrorsModel(a: Allocator, app: *const Window) t.EditMirrorsModel {
             .asksForge = forms.unknownHost(row.address),
             .forge = row.forge,
             .issues = if (added) 0 else idsOn(read.issues, row.name),
-            .refused = forms.mirrorRowRefusal(a, rows, i),
+            .refused = forms.mirrorRowRefusal(a, rows, i) orelse
+                if (refused) |r| (if (r.at != null and r.at.? == i) r.cause else null) else null,
         };
     }
     return .{

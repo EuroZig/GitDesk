@@ -78,14 +78,15 @@ pub const views: []const uim.def.View = &.{
     },
     // Edit Mirrors: the mirrors of the work tree's `.gitissuez`, the forges the issues are mirrored
     // to, a row each with its name, address, alias and the forge of its host where none is known,
-    // added, removed and one picked as the default, as git-native-issuez's terminal UI sets them up
-    // (docs/decisions.md).
+    // added, removed and one picked as the default, as git-native-issuez's terminal UI sets them up;
+    // Save writes them to the file (docs/decisions.md).
     .{
         .name = .EditMirrorsDialog,
         .kind = .dialog,
         .form = .EditMirrorsDialog,
         .view_model = t.EditMirrorsModel,
         .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.EditMirrors"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
             // + under the list: a mirror, last, its name proposed from the host of its address.
             .{ .name = .@"issues.mirrors.add", .do = .to(.@"Op.EditMirrorRows") },

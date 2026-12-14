@@ -144,10 +144,11 @@ pub const machine: uim.Machine = .{
     // not one, or the list names none; `Issue.WorkflowStateRepeated`, two are the same;
     // `Issue.NoWorkTree`, the repository has no working tree, whose `.gitissuez` holds them;
     // `Issue.WorkflowStatesOverridden`, git's config sets them, which overrides the file. An edit of
-    // the mirrors of `.gitissuez` is refused, and writes nothing: `Issue.MirrorInvalid`, a name, an
-    // alias or an address is not one, a host has no forge known and none picked, or two mirrors are
-    // the default; `Issue.MirrorRepeated`, a name or an alias names two mirrors, or two are of one
-    // repository; `Issue.NoWorkTree`, as for the workflow states.
+    // the mirrors of `.gitissuez` is refused, and writes nothing, with `Issue.NoWorkTree` as the
+    // workflow states are, and with the errors `Op.EditMirrors` routes to the row of its dialog:
+    // `Issue.MirrorInvalid`, a name, an alias or an address is not one, a host has no forge known
+    // and none picked, or two mirrors are the default; `Issue.MirrorRepeated`, a name or an alias
+    // names two mirrors, or two are of one repository.
     .other_errors = &.{
         .@"Git.Failed",
         .@"Git.Missing",
@@ -164,8 +165,6 @@ pub const machine: uim.Machine = .{
         .@"Issue.WorkflowStateRepeated",
         .@"Issue.NoWorkTree",
         .@"Issue.WorkflowStatesOverridden",
-        .@"Issue.MirrorInvalid",
-        .@"Issue.MirrorRepeated",
     },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a

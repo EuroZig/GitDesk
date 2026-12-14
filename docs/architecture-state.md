@@ -458,7 +458,14 @@ The library's rule, applied to GitDesk:
     shell edits a row with an edit of the list, in which the name of a row added follows its
     address while it is the one proposed for it (the form's `edit` hook). A row is refused in the
     words the executor refuses the edit in (`t.MirrorRefusal`), and the list as it opened is
-    quiet. The issue selected is held by its id, the filter showing it or not, so a link of
+    quiet. Save writes it (`Op.EditMirrors`, `Git.EditMirrors`) as Edit Columns writes its list,
+    the status and the issues read after it, whose ids on the forges follow the file, and the
+    dialog closes. A list the executor refuses keeps the dialog open: what the executor refuses
+    only it reads, an address that names no repository and two rows of one repository, so the
+    window holds the refusal (`Window.mirrors_refused`, until the dialog closes), its words on the
+    row they name and the form not valid while the list is the one refused; its errors,
+    `Issue.MirrorInvalid` and `Issue.MirrorRepeated`, are routed quietly, and any other shows over
+    the dialog. The issue selected is held by its id, the filter showing it or not, so a link of
     the detail selects an issue the list hides, and so does the issue the sheet New Issue made,
     before the issues are read again. The sheet's form names a label the issues have by its
     place in their labels: a read while it is open moves each to the place of its name, and one

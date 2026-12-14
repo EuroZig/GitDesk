@@ -21,12 +21,12 @@ and hash in `build.zig.zon`, as the dependency `uim`.
 - **A change to it** is made in `~/repos/uim`, committed there, and tried against GitDesk
   before it is pushed: `zig build <step> --fork=/Users/brodo/repos/uim` in GitDesk builds with
   the checkout in place of the fetched commit, as `zig build test-fast --fork=…` does. Then it
-  is pushed, at a milestone's end or when the user asks, and GitDesk's `build.zig.zon` takes
-  the new commit: its URL, and the hash `zig fetch <url>` prints.
+  is pushed, unasked, by the session that made it, once the library's suite and GitDesk's
+  checks pass; the step of GitDesk that needs it takes the new commit in `build.zig.zon`: its
+  URL, and the hash `zig fetch <url>` prints.
 - **A commit there** has a subject of 72 characters at most, an empty line, then its body,
   and no trailer `Issue:`. uim's hook `.githooks/commit-msg` refuses another message; a
-  commit it let through with a fault is reworded by the main session before the push, unasked,
-  while it is not pushed.
+  commit it let through with a fault is reworded before the push.
 - **A step that changes it** runs the library's suite and GitDesk's checks with
   `--fork=/Users/brodo/repos/uim`.
 - **The fingerprint** in uim's `build.zig.zon` stays as it is: it names the package.

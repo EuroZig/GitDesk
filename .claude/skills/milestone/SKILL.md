@@ -45,9 +45,10 @@ server after it.
 2. **The full suite,** `zig build test`, which the main session runs from this Mac on a
    server rented at Hetzner, with every step of the milestone merged and the checkout clean
    (below). It takes some 80 minutes.
-3. **The push.** The main session pushes `main` unasked, after uim's `main` where the
-   milestone changed uim (skill `uim-change`). The push starts GitDesk's "Smoke test" (every
-   part, some 40 minutes), and uim's "Suite" (some 10). It need not wait for the full suite:
+3. **The push.** The main session pushes `main` unasked; uim's commits are pushed as they are
+   made (skill `uim-change`), each starting uim's "Suite" (some 10 minutes), whose last run
+   for the commit `build.zig.zon` names is read here. The push starts GitDesk's "Smoke test"
+   (every part, some 40 minutes). It need not wait for the full suite:
    the two run side by side.
 4. What the runs find is fixed before the milestone is marked complete. After a fix, the run
    that builds what it touched is repeated, not both: the smoke test of CI for a commit that

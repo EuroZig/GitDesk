@@ -39,10 +39,10 @@ hold for you; what follows is what a brief would otherwise repeat.
   `CGSSessionScreenIsLocked` are true under a screen saver too, which the slot ends. Only the
   slot's exit code 69 means the screen is locked, which is the user's to unlock: say so and stop.
 - The library, uim, is the checkout `/Users/brodo/repos/uim`. Where the step changes it, load
-  the skill `uim-change` first, commit there, never push, run its suite in a slot, in the
-  background:
+  the skill `uim-change` first, commit there, run its suite in a slot, in the background:
   in `/Users/brodo/repos/uim`, `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`,
-  and run GitDesk's checks against it with `--fork=/Users/brodo/repos/uim`.
+  and run GitDesk's checks against it with `--fork=/Users/brodo/repos/uim`; once both pass,
+  push uim's `main`, and report the commit and the hash `zig fetch <url>` prints.
 - Never wait for a command in a shell loop, in Bash or in Monitor: the hooks refuse both. A
   command you run in the background notifies you when it ends. Go on with what doesn't need
   its result, or end your message and wait for the notification.

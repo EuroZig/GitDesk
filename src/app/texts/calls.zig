@@ -740,7 +740,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
 /// What continuing `waiting`, the operation that waits, is doing.
 fn continuing(waiting: ?t.Operation) []const u8 {
     return switch (waiting orelse return "Continuing\u{2026}") {
-        inline else => |op| if (comptime operationWords(op)) |words|
+        inline else => |op| if (comptime operationWords(.english, op)) |words|
             "Continuing " ++ words.object ++ "\u{2026}"
         else
             "Continuing\u{2026}",
@@ -750,7 +750,7 @@ fn continuing(waiting: ?t.Operation) []const u8 {
 /// What aborting `waiting`, the operation that waits, is doing.
 fn aborting(waiting: ?t.Operation) []const u8 {
     return switch (waiting orelse return "Aborting\u{2026}") {
-        inline else => |op| if (comptime operationWords(op)) |words|
+        inline else => |op| if (comptime operationWords(.english, op)) |words|
             "Aborting " ++ words.object ++ "\u{2026}"
         else
             "Aborting\u{2026}",

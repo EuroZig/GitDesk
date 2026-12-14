@@ -1,6 +1,8 @@
 //! The app's words with values in them, which the app core formats and a view
 //! model carries: a shell shows them as they are and substitutes nothing.
-//! The words that never change are the machine's `texts` (src/texts.zig).
+//! The words that never change are the machine's `texts` (src/words/en/machine.zig), and the
+//! words of each language are tables of `src/words/`, which `say` formats
+//! (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
 //!
 //! The words are written by area, a file each in `texts/`; this file names
 //! those the rest of the app core reads, by their area.
@@ -94,33 +96,20 @@ pub const conflictsDialog = conflicts.conflictsDialog;
 
 pub const Asked = confirmations.Asked;
 pub const confirmation = confirmations.confirmation;
-pub const stash_overwritten = confirmations.stash_overwritten;
-pub const delete_remote_branch = confirmations.delete_remote_branch;
 pub const leaveOrBring = confirmations.leaveOrBring;
-pub const dont_show_again = confirmations.dont_show_again;
-pub const move_to_trash = confirmations.move_to_trash;
-pub const trashName = confirmations.trashName;
+pub const moveToTrash = confirmations.moveToTrash;
+pub const moveToTrashHere = confirmations.moveToTrashHere;
 pub const inTheWay = confirmations.inTheWay;
 pub const Refused = confirmations.Refused;
 
 pub const signIn = questions.signIn;
-pub const sign_in = questions.sign_in;
-pub const sign_in_token = questions.sign_in_token;
-pub const passphrase_title = questions.passphrase_title;
 pub const passphraseMessage = questions.passphraseMessage;
-pub const unlock = questions.unlock;
-pub const git_asks = questions.git_asks;
-pub const answer_ok = questions.answer_ok;
 pub const gitQuestion = questions.gitQuestion;
-pub const waiting_for_answer = questions.waiting_for_answer;
 
 pub const formDialog = form_dialogs.formDialog;
 pub const squashCommits = form_dialogs.squashCommits;
 pub const renameBranch = form_dialogs.renameBranch;
 pub const newBranchBase = form_dialogs.newBranchBase;
-pub const edit_git_flow = form_dialogs.edit_git_flow;
-pub const save_git_flow = form_dialogs.save_git_flow;
-pub const git_flow_kept = form_dialogs.git_flow_kept;
 pub const startGitFlow = form_dialogs.startGitFlow;
 pub const gitFlowStarts = form_dialogs.gitFlowStarts;
 pub const finishGitFlow = form_dialogs.finishGitFlow;
@@ -132,28 +121,16 @@ pub const renameRemote = form_dialogs.renameRemote;
 pub const remoteUrlOf = form_dialogs.remoteUrlOf;
 pub const tagAt = form_dialogs.tagAt;
 pub const editMessageOf = form_dialogs.editMessageOf;
-pub const no_remote = form_dialogs.no_remote;
 pub const noRemoteToPublish = form_dialogs.noRemoteToPublish;
-pub const save_and_publish = form_dialogs.save_and_publish;
-pub const ssh_own_way = form_dialogs.ssh_own_way;
 pub const ssh_command_mark = form_dialogs.ssh_command_mark;
-pub const connects_with_agent = form_dialogs.connects_with_agent;
-pub const connects_with_files = form_dialogs.connects_with_files;
-pub const connects_with_none = form_dialogs.connects_with_none;
 pub const underHome = form_dialogs.underHome;
 pub const clonesInto = form_dialogs.clonesInto;
-pub const edit_alias = form_dialogs.edit_alias;
-pub const save_alias = form_dialogs.save_alias;
 pub const mergeInto = form_dialogs.mergeInto;
 pub const rebaseTitle = form_dialogs.rebaseTitle;
-pub const start_rebase = form_dialogs.start_rebase;
-pub const cherry_pick_title = form_dialogs.cherry_pick_title;
-pub const cherry_pick_button = form_dialogs.cherry_pick_button;
 pub const mergeStatus = form_dialogs.mergeStatus;
 pub const rebaseStatus = form_dialogs.rebaseStatus;
 pub const upToDate = form_dialogs.upToDate;
 pub const cherryPickStatus = form_dialogs.cherryPickStatus;
-pub const review_branches = form_dialogs.review_branches;
 pub const reviewMessage = form_dialogs.reviewMessage;
 pub const reviewEmpty = form_dialogs.reviewEmpty;
 pub const deleteBranches = form_dialogs.deleteBranches;

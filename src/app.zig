@@ -1362,7 +1362,7 @@ pub const Window = struct {
     /// its entry in the event's `running`. `call.effect` is the effect it waits for.
     pub fn doing(app: *const Window, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
         // A call that asks the person waits for no effect (ADR 0252).
-        if (call.asking != null) return texts.waiting_for_answer;
+        if (call.asking != null) return gitdesk.words.plain(app.shared.language, .waiting_for_answer);
         return texts.doing(op, call.effect, app.st().operation);
     }
 
@@ -1380,34 +1380,37 @@ pub const Window = struct {
         const conflicted: u32 = @intCast(app.st().conflicts.len);
         // A file resolved by hand is left to resolve for no continue and no commit.
         const unresolved = app.st().unresolved();
+        const in = app.shared.language;
+        const waiting = app.st().operation;
         return switch (condition) {
-            .canContinue => texts.continueWithheld(a, reason, app.st().operation, unresolved),
-            .canUseRemote => texts.remoteActionWithheld(reason),
-            .canFetch => texts.fetchWithheld(reason),
-            .canPull => texts.pullWithheld(reason),
-            .canPush => texts.pushWithheld(reason),
-            .changesOnBranch => texts.stashWithheld(a, reason, app.st().operation, conflicted),
-            .changesPatchable => texts.patchFilesWithheld(a, reason, app.st().operation, conflicted),
+            .canContinue => texts.continueWithheld(a, in, reason, waiting, unresolved),
+            .canUseRemote => texts.remoteActionWithheld(in, reason),
+            .canFetch => texts.fetchWithheld(in, reason),
+            .canPull => texts.pullWithheld(in, reason),
+            .canPush => texts.pushWithheld(in, reason),
+            .changesOnBranch => texts.stashWithheld(a, in, reason, waiting, conflicted),
+            .changesPatchable => texts.patchFilesWithheld(a, in, reason, waiting, conflicted),
             .patchApplicable => texts.patchFilesWithheld(
                 a,
+                in,
                 std.meta.stringToEnum(t.ChangesPatchWithheld, @tagName(reason)).?,
-                app.st().operation,
+                waiting,
                 conflicted,
             ),
-            .checkedStashable => texts.stashCheckedWithheld(a, reason, app.st().operation, conflicted),
-            .canCreateBranch => texts.createBranchWithheld(reason),
-            .canCloseIssue => texts.closeIssueWithheld(reason),
-            .canReopenIssue => texts.reopenIssueWithheld(reason),
-            .canSyncIssues => texts.syncIssuesWithheld(reason),
-            .canEditColumns => texts.editColumnsWithheld(reason),
-            .canEditMirrors => texts.editMirrorsWithheld(reason),
-            .canRenameBranch => texts.renameBranchWithheld(reason),
-            .canDeleteBranch => texts.deleteBranchWithheld(reason),
-            .canRestack => texts.restackWithheld(a, reason, app.st().operation),
-            .onBranchWithCommit, .canRebaseBranch => texts.mergeWithheld(a, reason, action, app.st().operation),
-            .canCommit => texts.commitWithheld(a, reason, unresolved),
-            .canMergeCompared => texts.mergeComparedWithheld(a, reason, app.st().operation),
-            .canCompareBranch => texts.compareWithheld(reason),
+            .checkedStashable => texts.stashCheckedWithheld(a, in, reason, waiting, conflicted),
+            .canCreateBranch => texts.createBranchWithheld(in, reason),
+            .canCloseIssue => texts.closeIssueWithheld(in, reason),
+            .canReopenIssue => texts.reopenIssueWithheld(in, reason),
+            .canSyncIssues => texts.syncIssuesWithheld(in, reason),
+            .canEditColumns => texts.editColumnsWithheld(in, reason),
+            .canEditMirrors => texts.editMirrorsWithheld(in, reason),
+            .canRenameBranch => texts.renameBranchWithheld(in, reason),
+            .canDeleteBranch => texts.deleteBranchWithheld(in, reason),
+            .canRestack => texts.restackWithheld(a, in, reason, waiting),
+            .onBranchWithCommit, .canRebaseBranch => texts.mergeWithheld(a, in, reason, action, waiting),
+            .canCommit => texts.commitWithheld(a, in, reason, unresolved),
+            .canMergeCompared => texts.mergeComparedWithheld(a, in, reason, waiting),
+            .canCompareBranch => texts.compareWithheld(in, reason),
             .oneCommitSelected,
             .oneCommitOfCurrentSelected,
             .canCherryPick,
@@ -1421,10 +1424,10 @@ pub const Window = struct {
             .canEditMessage,
             .canCommitFixup,
             .canAutosquash,
-            => texts.selectedCommitsWithheld(a, M.ReasonOf(condition), reason, app.st().operation),
+            => texts.selectedCommitsWithheld(a, in, M.ReasonOf(condition), reason, waiting),
             .entrySelected,
             .canResetToEntry,
-            => texts.entryWithheld(a, M.ReasonOf(condition), reason, app.st().operation),
+            => texts.entryWithheld(a, in, M.ReasonOf(condition), reason, waiting),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,
         };

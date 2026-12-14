@@ -653,7 +653,7 @@ fn succeeded(
         if (asks) app.in_the_way.set(app.gpa, result.inTheWay);
         kept.failure = .{
             .name = if (asks) .@"Pull.ChangesInTheWay" else .@"Git.Failed",
-            .cause = texts.inTheWay(call.keep, .merge, result.inTheWay),
+            .cause = texts.inTheWay(call.keep, app.shared.language, .merge, result.inTheWay),
         };
         return status(app, op, call) orelse end(op, call);
     };
@@ -669,10 +669,10 @@ fn succeeded(
         };
         const asks = asking != null and !dropped;
         if (asks) app.in_the_way.set(app.gpa, result.inTheWay);
-        const refused: texts.Refused = if (effect == .@"Git.Revert") .revert else .@"cherry-pick";
+        const refused: texts.Refused = if (effect == .@"Git.Revert") .revert else .cherryPick;
         kept.failure = .{
             .name = if (asks) asking.? else .@"Git.Failed",
-            .cause = texts.inTheWay(call.keep, refused, result.inTheWay),
+            .cause = texts.inTheWay(call.keep, app.shared.language, refused, result.inTheWay),
         };
         return status(app, op, call) orelse end(op, call);
     };

@@ -227,7 +227,7 @@ pub fn strategyDescription(
 /// The item of a commit's menu that deletes its `tags`: "Delete Tag v1", "Delete Tags v1 and v2".
 pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
     if (tags.len == 0) return null;
-    return must(a.print("Delete {s} {s}", .{ plural(tags.len, "Tag", "Tags"), listed(a, tags) }));
+    return must(a.print("Delete {s} {s}", .{ plural(tags.len, "Tag", "Tags"), listed(a, .english, tags) }));
 }
 
 /// The item of a commit's menu that exports the files of its tag `tag`: "Export v1.0 as ZIP…".

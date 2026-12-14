@@ -1,5 +1,6 @@
 //! The words of what waits: the banner of an operation that stopped, and the
-//! conflicts dialog with its rows.
+//! conflicts dialog with its rows. Their words in each language are in
+//! `src/words/en/conflicts.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -7,50 +8,49 @@ const uim = @import("uim");
 const core = @import("../../app.zig");
 const t = core.t;
 const must = uim.must;
-const plural = @import("words.zig").plural;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const count = words.count;
+const Language = t.Language;
 const operationWords = @import("words.zig").operationWords;
 
 /// What the banner of `operation` says: what is left to do, with the
 /// number of `conflicts`, and what waits for it. A rebase stopped at an
 /// `edit` step, `editing`, waits for the commit to be changed.
-pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: bool) []const u8 {
-    const files = if (conflicts == 1) "file" else "files";
-    if (editing and conflicts == 0) return edit_stop;
-    const waits = (operationWords(operation) orelse {
-        if (conflicts == 0) return "No conflicted files are left";
-        return must(a.print("{d} conflicted {s} left", .{ conflicts, files }));
+pub fn banner(a: Allocator, language: Language, operation: t.Operation, conflicts: u32, editing: bool) []const u8 {
+    if (editing and conflicts == 0) return plain(language, .edit_stop);
+    const waits = (operationWords(language, operation) orelse {
+        if (conflicts == 0) return plain(language, .no_conflicted_left);
+        return say(a, language, .conflicted_left, .{ .count = count(conflicts) });
     }).object;
-    if (conflicts == 0) return must(a.print("All conflicts are resolved: continue {s}", .{waits}));
-    return must(a.print("Resolve {d} conflicted {s} to continue {s}", .{ conflicts, files, waits }));
+    if (conflicts == 0) return say(a, language, .all_resolved_continue, .{ .operation = waits });
+    return say(a, language, .resolve_to_continue, .{ .count = count(conflicts), .operation = waits });
 }
-
-/// The banner of a rebase stopped at an `edit` step
-/// (docs/adr/index.md#0168,
-/// docs/adr/index.md#0185).
-const edit_stop = "The rebase stopped so that you can change a commit. " ++
-    "Commit or discard your changes to tracked files, then continue.";
 
 /// The banner of a `git am` or a rebase that applies patches, `operation`, stopped at a patch that
 /// is not applied, named by its `subject` where it is known: for a rebase, the commit picked
 /// (docs/adr/index.md#0177,
 /// docs/adr/index.md#0181).
-pub fn patchNotApplied(a: Allocator, operation: ?t.Operation, subject: ?[]const u8) []const u8 {
-    const rebase = operation == .rebase;
-    const what = if (rebase) "commit" else "patch";
-    const or_abort = if (rebase) "abort the rebase" else "abort applying patches";
-    const said = subject orelse return must(a.print("The current {s} is not applied: skip it, or {s}", .{
-        what, or_abort,
-    }));
-    return must(a.print("The {s} \u{201c}{s}\u{201d} is not applied: skip it, or {s}", .{ what, said, or_abort }));
+pub fn patchNotApplied(a: Allocator, language: Language, operation: ?t.Operation, subject: ?[]const u8) []const u8 {
+    if (operation == .rebase) {
+        const said = subject orelse return plain(language, .current_commit_not_applied);
+        return say(a, language, .commit_not_applied, .{ .subject = said });
+    }
+    const said = subject orelse return plain(language, .current_patch_not_applied);
+    return say(a, language, .patch_not_applied, .{ .subject = said });
 }
 
-/// What the conflicts dialog says under its rows while a file is conflicted.
-const resolve_elsewhere = "Resolve the files with your tool of choice, or close this dialog to resolve them later.";
-
 /// How the conflicts dialog names a side of an operation: by `name` in the choices of a row,
-/// "Use the modified file from main", and with `where` before the name in what the conflict is,
+/// "Use the modified file from main", and with where it is, `at`, in what the conflict is,
 /// "deleted on main".
-const SideName = struct { where: []const u8, name: []const u8 };
+const SideName = struct { at: []const u8, name: []const u8 };
+
+/// The side named `name` that is on a branch, in a commit, or done by a revert, as `at` says.
+fn side(a: Allocator, language: Language, comptime at: enum { on, in, by }, name: []const u8) SideName {
+    const id: words.Id = comptime @field(words.Id, @tagName(at) ++ "_side");
+    return .{ .at = say(a, language, id, .{ .side = name }), .name = name };
+}
 
 /// The model of the conflicts dialog of the status `s`: the operation that waits on its branch,
 /// the files still conflicted and those resolved, and its words. At a patch a `git am` or a
@@ -58,45 +58,48 @@ const SideName = struct { where: []const u8, name: []const u8 };
 /// in place of continuing; a rebase's patch is a commit, applied to the base
 /// (docs/adr/index.md#0177,
 /// docs/adr/index.md#0181).
-pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
+pub fn conflictsDialog(a: Allocator, language: Language, s: t.Status) t.ConflictsModel {
     // HEAD on no branch is named by what it is, as no branch.
-    const branch = if (s.tip == .detached) "the detached HEAD" else s.branch;
+    const branch = if (s.tip == .detached) plain(language, .the_detached_head) else s.branch;
     if (s.patchNotApplied) return if (s.operation == .rebase) .{
         .conflicts = &.{},
-        .title = "Commit Not Applied",
-        .summary = notAppliedSummary(a, s.patch, "commit", "the base"),
-        .abortButton = abortOf(.rebase),
-        .skipButton = "Skip Commit",
+        .title = plain(language, .commit_not_applied_title),
+        .summary = notAppliedSummary(
+            a,
+            language,
+            s.patch,
+            plain(language, .the_current_commit),
+            plain(language, .the_base),
+        ),
+        .abortButton = abortOf(a, language, .rebase),
+        .skipButton = plain(language, .skip_commit),
     } else .{
         .conflicts = &.{},
-        .title = "Patch Not Applied",
-        .summary = notAppliedSummary(a, s.patch, "patch", branch),
-        .abortButton = abortOf(.am),
-        .skipButton = "Skip Patch",
+        .title = plain(language, .patch_not_applied_title),
+        .summary = notAppliedSummary(a, language, s.patch, plain(language, .the_current_patch), branch),
+        .abortButton = abortOf(a, language, .am),
+        .skipButton = plain(language, .skip_patch),
     };
     const operation = s.operation;
     const resolved = s.resolved;
     const left = s.unresolved();
     const by_hand = s.conflicts.len - left;
-    const current: SideName = .{ .where = "on", .name = branch };
+    const current = side(a, language, .on, branch);
     // A side is named by a branch where GitHub Desktop names one, and by GitDesk's words where
     // git keeps none
     // (docs/adr/0246-the-sides-of-a-conflict-are-named-as-github-desktop-names-them.md).
-    const merged: SideName = if (s.mergedBranch) |name|
-        .{ .where = "on", .name = name }
+    const merged = side(a, language, .on, s.mergedBranch orelse plain(language, .the_merged_branch));
+    const rebased = if (s.rebasedBranch) |name|
+        side(a, language, .on, name)
     else
-        .{ .where = "on", .name = "the merged branch" };
-    const rebased: SideName = if (s.rebasedBranch) |name|
-        .{ .where = "on", .name = name }
-    else
-        .{ .where = "in", .name = "the commit applied" };
+        side(a, language, .in, plain(language, .the_commit_applied));
     // Nothing is said of resolving where no file was conflicted: at an `edit` step, and at a pick
     // that brings nothing
     // (docs/adr/index.md#0188).
     const summary: ?[]const u8 = if (left > 0)
-        must(a.print("{d} conflicted {s}", .{ left, plural(left, "file", "files") }))
+        say(a, language, .conflicted_files, .{ .count = count(left) })
     else if (by_hand + resolved.len > 0)
-        "All conflicted files have been resolved"
+        plain(language, .all_conflicted_resolved)
     else
         null;
     const waiting = operation orelse .conflictsLeft;
@@ -104,24 +107,23 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         .merge => .{ current, merged },
         // A rebase replays the commits of the branch on the base: HEAD is the base, and the
         // commit applied is of the branch rebased.
-        .rebase => .{ .{ .where = "on", .name = "the base" }, rebased },
-        .cherryPick => .{ current, .{ .where = "in", .name = "the picked commit" } },
-        .revert => .{ current, .{ .where = "by", .name = "the revert" } },
+        .rebase => .{ side(a, language, .on, plain(language, .the_base)), rebased },
+        .cherryPick => .{ current, side(a, language, .in, plain(language, .the_picked_commit)) },
+        .revert => .{ current, side(a, language, .by, plain(language, .the_revert)) },
         // A patch is applied to the current branch, as a picked commit is.
-        .am => .{ current, .{ .where = "in", .name = "the patch" } },
-        .conflictsLeft => .{ current, .{ .where = "in", .name = "the incoming changes" } },
+        .am => .{ current, side(a, language, .in, plain(language, .the_patch)) },
+        .conflictsLeft => .{ current, side(a, language, .in, plain(language, .the_incoming_changes)) },
     };
     // GitHub Desktop's title, "Resolve conflicts before Merge" (docs/decisions.md), and the buttons
     // in title case; nothing waits to be continued or aborted where the conflicts are a command's
     // that is over: they are resolved, or left as they are
     // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
-    const title: []const u8, const abort: ?[]const u8, const go_on: ?[]const u8 = switch (waiting) {
-        inline else => |op| if (comptime operationWords(op)) |named| .{
-            "Resolve conflicts before " ++ named.title,
-            abortOf(op),
-            "Continue " ++ named.title,
-        } else .{ "Resolve conflicts", null, null },
-    };
+    const title: []const u8, const abort: ?[]const u8, const go_on: ?[]const u8 =
+        if (operationWords(language, waiting)) |named| .{
+            say(a, language, .resolve_conflicts_before, .{ .operation = named.title }),
+            say(a, language, .abort_operation, .{ .operation = named.title }),
+            say(a, language, .continue_operation, .{ .operation = named.title }),
+        } else .{ plain(language, .resolve_conflicts), null, null };
     const rows = must(a.alloc(t.ConflictedFile, left));
     // The files resolved, under the conflicted ones: first those resolved by hand, which git
     // holds conflicted still and the continue adds, with no undo, as GitHub Desktop draws them;
@@ -137,7 +139,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
                 .path = c.path,
                 .folder = file.folder(),
                 .name = file.name(),
-                .resolution = no_conflicts_remaining,
+                .resolution = plain(language, .no_conflicts_remaining),
                 .undo = false,
             };
             at_done += 1;
@@ -148,83 +150,72 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
             .path = c.path,
             .folder = file.folder(),
             .name = file.name(),
-            .conflict = conflictOf(a, c, head, incoming),
-            .marked = if (c.marked) |n| markedOf(a, n) else null,
-            .useHead = if (both_deleted) "Delete the file" else useSide(a, c.head, head),
-            .useIncoming = if (both_deleted) null else useSide(a, c.incoming, incoming),
+            .conflict = conflictOf(a, language, c, head, incoming),
+            .marked = if (c.marked) |n| say(a, language, .marked_conflicts, .{ .count = count(n) }) else null,
+            .useHead = if (both_deleted) plain(language, .delete_the_file) else useSide(a, language, c.head, head),
+            .useIncoming = if (both_deleted) null else useSide(a, language, c.incoming, incoming),
         };
         at_row += 1;
     }
     for (done[at_done..], resolved) |*row, path| {
         const file: t.Path = .{ .path = path };
-        row.* = .{ .path = path, .folder = file.folder(), .name = file.name(), .resolution = "Resolved" };
+        row.* = .{
+            .path = path,
+            .folder = file.folder(),
+            .name = file.name(),
+            .resolution = plain(language, .resolved),
+        };
     }
     return .{
         .conflicts = rows,
         .resolved = done,
         .title = title,
         .summary = summary,
-        .elsewhere = if (left > 0) resolve_elsewhere else null,
+        .elsewhere = if (left > 0) plain(language, .resolve_elsewhere) else null,
         .abortButton = abort,
         .continueButton = go_on,
     };
 }
 
 /// The button that aborts `operation`, which waits: the title of the confirmation it opens too.
-fn abortOf(comptime operation: t.Operation) []const u8 {
-    return "Abort " ++ comptime operationWords(operation).?.title;
+fn abortOf(a: Allocator, language: Language, operation: t.Operation) []const u8 {
+    return say(a, language, .abort_operation, .{ .operation = operationWords(language, operation).?.title });
 }
 
-/// What the conflicts dialog says of a patch that is not applied, `what` it is, named by its
-/// `subject` where it is known, on `branch`.
-fn notAppliedSummary(a: Allocator, subject: ?[]const u8, what: []const u8, branch: []const u8) []const u8 {
-    const patch = if (subject) |said|
-        must(a.print("\u{201c}{s}\u{201d}", .{said}))
-    else
-        must(a.print("the current {s}", .{what}));
-    return must(a.print(
-        "None of the changes of {s} are in {s}: they don't apply to its files, " ++
-            "or each conflict was resolved to {s}'s side.",
-        .{ patch, branch, branch },
-    ));
+/// What the conflicts dialog says of a patch that is not applied, named by its `subject` where it
+/// is known, else as `current`, on `branch`.
+fn notAppliedSummary(
+    a: Allocator,
+    language: Language,
+    subject: ?[]const u8,
+    current: []const u8,
+    branch: []const u8,
+) []const u8 {
+    const patch = if (subject) |said| say(a, language, .quoted, .{ .text = said }) else current;
+    return say(a, language, .not_applied_summary, .{ .patch = patch, .branch = branch });
 }
 
 /// What each side did to the conflicted file `c`, the sides named `head` and `incoming`:
 /// "Modified on main, deleted on the merged branch", "Added on main and on the merged branch".
-fn conflictOf(a: Allocator, c: t.Conflict, head: SideName, incoming: SideName) []const u8 {
-    const did: []const u8 = switch (c.head) {
-        .modified => "Modified",
-        .added => "Added",
-        .deleted => "Deleted",
+fn conflictOf(a: Allocator, language: Language, c: t.Conflict, head: SideName, incoming: SideName) []const u8 {
+    return switch (c.head) {
+        inline else => |did| switch (c.incoming) {
+            inline else => |it_did| say(
+                a,
+                language,
+                comptime @field(words.Id, "conflict_" ++ @tagName(did) ++ "_" ++ @tagName(it_did)),
+                .{ .head = head.at, .incoming = incoming.at },
+            ),
+        },
     };
-    if (c.head == c.incoming) return must(a.print("{s} {s} {s} and {s} {s}", .{
-        did, head.where, head.name, incoming.where, incoming.name,
-    }));
-    const it_did: []const u8 = switch (c.incoming) {
-        .modified => "modified",
-        .added => "added",
-        .deleted => "deleted",
-    };
-    return must(a.print("{s} {s} {s}, {s} {s} {s}", .{
-        did, head.where, head.name, it_did, incoming.where, incoming.name,
-    }));
 }
-
-/// How many conflicts, `n`, the markers of a conflicted file mark, in GitHub Desktop's words
-/// (docs/decisions.md).
-fn markedOf(a: Allocator, n: u32) []const u8 {
-    return must(a.print("{d} {s}", .{ n, plural(n, "conflict", "conflicts") }));
-}
-
-/// What a file resolved by hand is, its markers all gone, in GitHub Desktop's words.
-const no_conflicts_remaining = "No conflicts remaining";
 
 /// The choice that takes the side named `side`, which did `change` to the file.
-fn useSide(a: Allocator, change: t.SideChange, side: SideName) []const u8 {
+fn useSide(a: Allocator, language: Language, change: t.SideChange, by: SideName) []const u8 {
     return switch (change) {
-        .modified => must(a.print("Use the modified file from {s}", .{side.name})),
-        .added => must(a.print("Use the added file from {s}", .{side.name})),
-        .deleted => must(a.print("Delete the file, as {s} did", .{side.name})),
+        .modified => say(a, language, .use_modified_from, .{ .side = by.name }),
+        .added => say(a, language, .use_added_from, .{ .side = by.name }),
+        .deleted => say(a, language, .delete_as_side_did, .{ .side = by.name }),
     };
 }
 
@@ -235,7 +226,7 @@ test "the conflicts dialog's buttons and its own titles are in title case, and s
     const expectTitleCase = @import("words.zig").expectTitleCase;
     for (std.enums.values(t.Operation)) |operation| {
         for ([_]bool{ false, true }) |not_applied| {
-            const model = conflictsDialog(a, .{
+            const model = conflictsDialog(a, .english, .{
                 .version = 1,
                 .branch = "main",
                 .defaultBranch = "main",
@@ -260,10 +251,9 @@ test "the conflicts dialog's buttons and its own titles are in title case, and s
             if (model.skipButton) |button| try expectTitleCase(button);
         }
     }
-    const form_dialogs = @import("form_dialogs.zig");
-    try expectTitleCase(form_dialogs.start_rebase);
-    try expectTitleCase(form_dialogs.cherry_pick_title);
-    try expectTitleCase(form_dialogs.cherry_pick_button);
+    try expectTitleCase(plain(.english, .start_rebase));
+    try expectTitleCase(plain(.english, .cherry_pick_title));
+    try expectTitleCase(plain(.english, .cherry_pick_button));
 }
 
 test "a banner names what waits and counts the conflicted files" {
@@ -271,32 +261,37 @@ test "a banner names what waits and counts the conflicted files" {
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    try expectEqualStrings("Resolve 2 conflicted files to continue the merge", banner(a, .merge, 2, false));
-    try expectEqualStrings("Resolve 1 conflicted file to continue the cherry-pick", banner(a, .cherryPick, 1, false));
-    try expectEqualStrings("All conflicts are resolved: continue the rebase", banner(a, .rebase, 0, false));
-    try expectEqualStrings("1 conflicted file left", banner(a, .conflictsLeft, 1, false));
-    try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner(a, .am, 1, false));
-    try expectEqualStrings("All conflicts are resolved: continue applying patches", banner(a, .am, 0, false));
+    const en: Language = .english;
+    try expectEqualStrings("Resolve 2 conflicted files to continue the merge", banner(a, en, .merge, 2, false));
+    try expectEqualStrings(
+        "Resolve 1 conflicted file to continue the cherry-pick",
+        banner(a, en, .cherryPick, 1, false),
+    );
+    try expectEqualStrings("All conflicts are resolved: continue the rebase", banner(a, en, .rebase, 0, false));
+    try expectEqualStrings("1 conflicted file left", banner(a, en, .conflictsLeft, 1, false));
+    try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner(a, en, .am, 1, false));
+    try expectEqualStrings("All conflicts are resolved: continue applying patches", banner(a, en, .am, 0, false));
+    try expectEqualStrings("1,234 conflicted files left", banner(a, en, .conflictsLeft, 1234, false));
     try expectEqualStrings(
         "The rebase stopped so that you can change a commit. " ++
             "Commit or discard your changes to tracked files, then continue.",
-        banner(a, .rebase, 0, true),
+        banner(a, .english, .rebase, 0, true),
     );
     try expectEqualStrings(
         "The patch \u{201c}Change a on topic\u{201d} is not applied: skip it, or abort applying patches",
-        patchNotApplied(a, .am, "Change a on topic"),
+        patchNotApplied(a, .english, .am, "Change a on topic"),
     );
     try expectEqualStrings(
         "The current patch is not applied: skip it, or abort applying patches",
-        patchNotApplied(a, .am, null),
+        patchNotApplied(a, .english, .am, null),
     );
     try expectEqualStrings(
         "The commit \u{201c}Make a executable\u{201d} is not applied: skip it, or abort the rebase",
-        patchNotApplied(a, .rebase, "Make a executable"),
+        patchNotApplied(a, .english, .rebase, "Make a executable"),
     );
     try expectEqualStrings(
         "The current commit is not applied: skip it, or abort the rebase",
-        patchNotApplied(a, .rebase, null),
+        patchNotApplied(a, .english, .rebase, null),
     );
 }
 
@@ -324,7 +319,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
         .commits = &.{},
         .totalCommits = 0,
     };
-    const model = conflictsDialog(a, s);
+    const model = conflictsDialog(a, .english, s);
     try expectEqualStrings("Patch Not Applied", model.title);
     try expectEqualStrings(
         "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
@@ -340,18 +335,18 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     try expectEqualStrings(
         "None of the changes of the current patch are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
-        conflictsDialog(a, s).summary.?,
+        conflictsDialog(a, .english, s).summary.?,
     );
     // A `git am` with a conflict continues, and skips nothing.
     s.patchNotApplied = false;
     s.conflicts = &.{.{ .path = "a.txt", .head = .modified, .incoming = .modified }};
-    const conflicted = conflictsDialog(a, s);
+    const conflicted = conflictsDialog(a, .english, s);
     try expectEqualStrings("Continue Applying Patches", conflicted.continueButton.?);
     try std.testing.expectEqual(null, conflicted.skipButton);
     // On no branch, HEAD's side is named as no branch.
     s.tip = .detached;
     s.branch = "";
-    const detached = conflictsDialog(a, s).conflicts[0];
+    const detached = conflictsDialog(a, .english, s).conflicts[0];
     try expectEqualStrings("Use the modified file from the detached HEAD", detached.useHead);
 }
 
@@ -384,7 +379,7 @@ test "a conflicted row counts the conflicts its markers mark, and one with none 
         .commits = &.{},
         .totalCommits = 0,
     };
-    var model = conflictsDialog(a, s);
+    var model = conflictsDialog(a, .english, s);
     try expectEqual(4, model.conflicts.len);
     try expectEqualStrings("1 conflict", model.conflicts[0].marked.?);
     try expectEqualStrings("3 conflicts", model.conflicts[1].marked.?);
@@ -404,14 +399,14 @@ test "a conflicted row counts the conflicts its markers mark, and one with none 
     try expectEqual(4, s.unresolved());
     // Each resolved by hand or by git: the dialog says all are, and continues.
     s.conflicts = &.{.{ .path = "done.txt", .head = .modified, .incoming = .modified, .marked = 0 }};
-    model = conflictsDialog(a, s);
+    model = conflictsDialog(a, .english, s);
     try expectEqual(0, model.conflicts.len);
     try expectEqualStrings("All conflicted files have been resolved", model.summary.?);
     try expectEqual(null, model.elsewhere);
     try expectEqualStrings("Continue Merge", model.continueButton.?);
     try expectEqual(0, s.unresolved());
     s.resolved = &.{};
-    try expectEqualStrings("All conflicted files have been resolved", conflictsDialog(a, s).summary.?);
+    try expectEqualStrings("All conflicted files have been resolved", conflictsDialog(a, .english, s).summary.?);
 }
 
 test "the conflicts dialog speaks of resolving only where a file was conflicted" {
@@ -439,24 +434,24 @@ test "the conflicts dialog speaks of resolving only where a file was conflicted"
         .totalCommits = 0,
     };
     // A file conflicted: the count, and the line on resolving elsewhere.
-    var model = conflictsDialog(a, s);
+    var model = conflictsDialog(a, .english, s);
     try expectEqualStrings("1 conflicted file", model.summary.?);
-    try expectEqualStrings(resolve_elsewhere, model.elsewhere.?);
+    try expectEqualStrings(plain(.english, .resolve_elsewhere), model.elsewhere.?);
     // Every file resolved: the summary says so, and the line goes.
     s.conflicts = &.{};
-    model = conflictsDialog(a, s);
+    model = conflictsDialog(a, .english, s);
     try expectEqualStrings("All conflicted files have been resolved", model.summary.?);
     try expectEqual(null, model.elsewhere);
     // A pick that brings nothing, where no file was conflicted: neither, and the title stays.
     s.resolved = &.{};
-    model = conflictsDialog(a, s);
+    model = conflictsDialog(a, .english, s);
     try expectEqual(null, model.summary);
     try expectEqual(null, model.elsewhere);
     try expectEqualStrings("Resolve conflicts before Cherry-pick", model.title);
     // An `edit` step of a rebase: the same.
     s.operation = .rebase;
     s.editing = true;
-    model = conflictsDialog(a, s);
+    model = conflictsDialog(a, .english, s);
     try expectEqual(null, model.summary);
     try expectEqual(null, model.elsewhere);
     try expectEqualStrings("Resolve conflicts before Rebase", model.title);
@@ -486,7 +481,7 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
         .commits = &.{},
         .totalCommits = 0,
     };
-    const model = conflictsDialog(a, s);
+    const model = conflictsDialog(a, .english, s);
     try expectEqualStrings("Commit Not Applied", model.title);
     try expectEqualStrings(
         "None of the changes of \u{201c}Make a executable\u{201d} are in the base: they don't apply to its " ++
@@ -501,6 +496,6 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
     try expectEqualStrings(
         "None of the changes of the current commit are in the base: they don't apply to its files, " ++
             "or each conflict was resolved to the base's side.",
-        conflictsDialog(a, s).summary.?,
+        conflictsDialog(a, .english, s).summary.?,
     );
 }

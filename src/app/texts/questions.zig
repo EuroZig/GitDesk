@@ -1,26 +1,19 @@
 //! The words of git's questions, the dialogs that ask the person for git
-//! (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+//! (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). Their words in each language are in
+//! `src/words/en/questions.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const must = @import("uim").must;
+const t = @import("../../app.zig").t;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const Language = t.Language;
 
 /// The title of the dialog that signs in to `host` for git.
-pub fn signIn(a: Allocator, host: []const u8) []const u8 {
-    return must(a.print("Sign in to {s}", .{host}));
+pub fn signIn(a: Allocator, language: Language, host: []const u8) []const u8 {
+    return say(a, language, .sign_in_to, .{ .host = host });
 }
-
-/// The button that signs in.
-pub const sign_in = "Sign In";
-
-/// What the dialog that signs in says over its fields: GitHub Desktop's words of it
-/// (`generic-git-auth.tsx`).
-pub const sign_in_token = "Depending on your repository's hosting service, you might need to use a " ++
-    "Personal Access Token (PAT) as your password.";
-
-/// The title of the dialog that asks for the passphrase of a key: GitHub Desktop's
-/// (`ssh-key-passphrase.tsx`).
-pub const passphrase_title = "SSH Key Passphrase";
 
 /// How many bytes of a key's path ssh names in its question at most: `'%.100s'` of
 /// `load_identity_file` in OpenSSH's `sshconnect2.c`. A path of that length was cut, or is exactly
@@ -29,9 +22,10 @@ pub const ssh_key_path_max = 100;
 
 /// What the dialog that asks for the passphrase of the key at `key`, as ssh names it, says over its
 /// field: the key as `keyPath` shows it, and a full stop after a path that is whole.
-pub fn passphraseMessage(a: Allocator, key: []const u8, home: ?[]const u8) []const u8 {
-    const end = if (keyCut(key)) "" else ".";
-    return must(a.print("Enter the passphrase for the key {s}{s}", .{ keyPath(a, key, home), end }));
+pub fn passphraseMessage(a: Allocator, language: Language, key: []const u8, home: ?[]const u8) []const u8 {
+    const shown = keyPath(a, key, home);
+    if (keyCut(key)) return say(a, language, .passphrase_cut_message, .{ .key = shown });
+    return say(a, language, .passphrase_message, .{ .key = shown });
 }
 
 /// The path of the key `key`, as ssh names it, as GitDesk's words show it: from `~` where it is in
@@ -68,45 +62,38 @@ test "the passphrase's dialog names the key from ~, and ends a path ssh cut with
     const expectEqualStrings = std.testing.expectEqualStrings;
     try expectEqualStrings(
         "Enter the passphrase for the key ~/.ssh/id_ed25519.",
-        passphraseMessage(arena_, "/Users/ada/.ssh/id_ed25519", "/Users/ada"),
+        passphraseMessage(arena_, .english, "/Users/ada/.ssh/id_ed25519", "/Users/ada"),
     );
     try expectEqualStrings(
         "Enter the passphrase for the key /opt/keys/id_rsa.",
-        passphraseMessage(arena_, "/opt/keys/id_rsa", "/Users/ada"),
+        passphraseMessage(arena_, .english, "/opt/keys/id_rsa", "/Users/ada"),
     );
     // 99 bytes are all of the path; 100 are as many as ssh names, so the path may go on.
     const folder = "/Users/ada/keys/";
     const name: []const u8 = &@as([ssh_key_path_max - folder.len]u8, @splat('k'));
     try expectEqualStrings(
         "Enter the passphrase for the key ~/keys/" ++ name[1..] ++ ".",
-        passphraseMessage(arena_, folder ++ name[1..], "/Users/ada"),
+        passphraseMessage(arena_, .english, folder ++ name[1..], "/Users/ada"),
     );
     try expectEqualStrings(
         "Enter the passphrase for the key ~/keys/" ++ name ++ "\u{2026}",
-        passphraseMessage(arena_, folder ++ name, "/Users/ada"),
+        passphraseMessage(arena_, .english, folder ++ name, "/Users/ada"),
     );
     // ssh names no more than 100: a longer path is no cut of ssh's, and whole.
     try expectEqualStrings(
         "Enter the passphrase for the key ~/keys/" ++ name ++ "k.",
-        passphraseMessage(arena_, folder ++ name ++ "k", "/Users/ada"),
+        passphraseMessage(arena_, .english, folder ++ name ++ "k", "/Users/ada"),
     );
     // ssh counts bytes, and may cut a character in two: the half of it goes.
     try expectEqualStrings(
         "Enter the passphrase for the key ~/keys/" ++ name[1..] ++ "\u{2026}",
-        passphraseMessage(arena_, folder ++ name[1..] ++ "\xc3", "/Users/ada"),
+        passphraseMessage(arena_, .english, folder ++ name[1..] ++ "\xc3", "/Users/ada"),
     );
     try expectEqualStrings(
         "Enter the passphrase for the key ~/keys/" ++ name[2..] ++ "\u{e9}\u{2026}",
-        passphraseMessage(arena_, folder ++ name[2..] ++ "\u{e9}", "/Users/ada"),
+        passphraseMessage(arena_, .english, folder ++ name[2..] ++ "\u{e9}", "/Users/ada"),
     );
 }
-
-/// The button that hands a passphrase on.
-pub const unlock = "Unlock";
-
-/// The title and the button of the dialog that shows any other question of git or ssh.
-pub const git_asks = "Git Asks";
-pub const answer_ok = "OK";
 
 /// The question `text` of git or ssh, as the dialog shows it: without the white space around it,
 /// each line ended by a newline alone, as ssh ends its lines with a carriage return too.
@@ -123,6 +110,3 @@ fn homePath(a: Allocator, path: []const u8, home: ?[]const u8) []const u8 {
     if (rest.len != 0 and rest[0] != '/') return path;
     return must(a.print("~{s}", .{rest}));
 }
-
-/// What a call is doing while it asks the person: waiting for the answer.
-pub const waiting_for_answer = "Waiting for your answer\u{2026}";

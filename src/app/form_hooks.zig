@@ -24,6 +24,7 @@ const Window = core.Window;
 fn facts(app: *const Window) forms.Facts {
     const s = app.st();
     return .{
+        .language = app.shared.language,
         .branch = s.branch,
         .branches = s.branches,
         .shown = if (app.showsOther()) app.shownLocal() else null,
@@ -91,7 +92,7 @@ pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.Wi
     const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
     const known = facts(app);
     var checked = forms.validate(a, form, known, values);
-    forms.quietUntouched(form, &checked, app.touched.get(form));
+    forms.quietUntouched(app.shared.language, form, &checked, app.touched.get(form));
     forms.quietBringsNothing(form, known, &checked);
     // A list of the workflow states as it opened saves nothing: Save is not offered, and nothing
     // shows.

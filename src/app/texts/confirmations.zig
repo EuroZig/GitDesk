@@ -1,5 +1,5 @@
 //! What a dialog that asks before it acts says, and the boxes and choices
-//! beside its words.
+//! beside its words. Their words in each language are in `src/words/en/confirmations.zig`.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -8,11 +8,15 @@ const uim = @import("uim");
 const core = @import("../../app.zig");
 const t = core.t;
 const must = uim.must;
-const words = @import("words.zig");
-const plural = words.plural;
-const listed = words.listed;
-const operationWords = words.operationWords;
-const expectTitleCase = words.expectTitleCase;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const count = words.count;
+const Language = t.Language;
+const helpers = @import("words.zig");
+const listed = helpers.listed;
+const operationWords = helpers.operationWords;
+const expectTitleCase = helpers.expectTitleCase;
 
 /// What a dialog asks before it acts, with the values its words name.
 pub const Asked = union(enum) {
@@ -80,374 +84,265 @@ pub const Asked = union(enum) {
     trustHost: t.HostPrompt,
 };
 
-/// What the dialog that switches branches says under the choice that leaves the changes where the
-/// branch has a stash: GitHub Desktop's words, in `stash-and-switch-branch-dialog.tsx` (ADR 0247).
-pub const stash_overwritten = "Your current stash will be overwritten by creating a new stash";
-
-/// The box of the dialog that deletes a branch, which deletes it on the remote too.
-pub const delete_remote_branch = "Yes, delete this branch on the remote";
-
 /// A choice of the dialog that switches from the branch `current` to
 /// `target` with changes.
-pub fn leaveOrBring(a: Allocator, choice: t.LeaveOrBring, current: []const u8, target: []const u8) []const u8 {
+pub fn leaveOrBring(
+    a: Allocator,
+    language: Language,
+    choice: t.LeaveOrBring,
+    current: []const u8,
+    target: []const u8,
+) []const u8 {
     return switch (choice) {
-        .leave => must(a.print("Leave my changes on {s}", .{current})),
-        .bring => must(a.print("Bring my changes to {s}", .{target})),
+        .leave => say(a, language, .leave_changes_on, .{ .branch = current }),
+        .bring => say(a, language, .bring_changes_to, .{ .branch = target }),
     };
 }
 
-/// The box of a confirmation that a setting can turn off.
-pub const dont_show_again = "Do not show this message again";
-
 /// The box of the dialog that removes a repository, which also moves its folder to the trash of
-/// the platform the core is built for, as GitHub Desktop words it in
-/// `confirm-remove-repository.tsx` (ADR 0256).
-pub const move_to_trash = "Also move this repository to the " ++ trashName(builtin.target.os.tag);
+/// the operating system `os`: the Recycle Bin on Windows, the Trash on any other, as GitHub
+/// Desktop's `TrashNameLabel` (ADR 0256).
+pub fn moveToTrash(language: Language, os: std.Target.Os.Tag) []const u8 {
+    return if (os == .windows) plain(language, .move_to_recycle_bin) else plain(language, .move_to_trash);
+}
 
-/// The name of the trash on the operating system `os`: "Recycle Bin" on Windows, "Trash" on any
-/// other, as GitHub Desktop's `TrashNameLabel` (ADR 0256).
-pub fn trashName(os: std.Target.Os.Tag) []const u8 {
-    return if (os == .windows) "Recycle Bin" else "Trash";
+/// That box on the platform the core is built for.
+pub fn moveToTrashHere(language: Language) []const u8 {
+    return moveToTrash(language, builtin.target.os.tag);
+}
+
+/// A confirmation whose title is its primary button.
+fn titled(title: []const u8, message: []const u8, destructive: bool) t.Confirmation {
+    return .{ .title = title, .message = message, .primary = title, .destructive = destructive };
 }
 
 /// What a dialog that asks before it acts says, and how its primary button looks.
-pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
+pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmation {
+    const in = language;
     return switch (asked) {
-        .discardFile => |path| .{
-            .title = "Discard Changes",
-            .message = if (path) |file|
-                must(a.print("Are you sure you want to discard all changes to {s}?", .{file}))
-            else
-                "Are you sure you want to discard these changes?",
-            .primary = "Discard Changes",
-            .destructive = true,
-        },
-        .discardLines => |lines| .{
-            .title = "Discard Changes",
-            .message = must(a.print("Are you sure you want to discard {d} changed {s} of {s}?", .{
-                lines.lines, plural(lines.lines, "line", "lines"), lines.path,
-            })),
-            .primary = "Discard Changes",
-            .destructive = true,
-        },
-        .discardHunk => |lines| .{
-            .title = "Discard Changes",
-            .message = must(a.print("Are you sure you want to discard the changes of the hunk at line {d} of {s}?", .{
-                lines.line, lines.path,
-            })),
-            .primary = "Discard Changes",
-            .destructive = true,
-        },
-        .discardAll => |all| .{
-            .title = "Discard All Changes",
-            .message = must(a.print("Are you sure you want to discard all changes to {d} {s} in {s}?", .{
-                all.files, plural(all.files, "file", "files"), all.name,
-            })),
-            .primary = "Discard All Changes",
-            .destructive = true,
-        },
+        .discardFile => |path| titled(plain(in, .discard_changes), if (path) |file|
+            say(a, in, .discard_file_message, .{ .path = file })
+        else
+            plain(in, .discard_these_message), true),
+        .discardLines => |lines| titled(
+            plain(in, .discard_changes),
+            say(a, in, .discard_lines_message, .{ .count = count(lines.lines), .path = lines.path }),
+            true,
+        ),
+        .discardHunk => |lines| titled(
+            plain(in, .discard_changes),
+            say(a, in, .discard_hunk_message, .{ .line = lines.line, .path = lines.path }),
+            true,
+        ),
+        .discardAll => |all| titled(
+            plain(in, .discard_all_changes),
+            say(a, in, .discard_all_message, .{ .count = count(all.files), .name = all.name }),
+            true,
+        ),
         .discardStash => |stash| .{
-            .title = "Discard Stash",
+            .title = plain(in, .discard_stash),
             .message = switch (stash) {
-                .branch => |branch| must(a.print(
-                    "Are you sure you want to discard the stash of {s}? Its changes are lost.",
-                    .{branch},
-                )),
-                .message => |message| must(a.print(
-                    "Are you sure you want to discard the stash \u{201C}{s}\u{201D}? Its changes are lost.",
-                    .{message},
-                )),
+                .branch => |branch| say(a, in, .discard_branch_stash_message, .{ .branch = branch }),
+                .message => |message| say(a, in, .discard_named_stash_message, .{ .message = message }),
             },
-            .primary = "Discard",
+            .primary = plain(in, .discard),
             .destructive = true,
         },
         // As GitHub Desktop's `overwrite-stashed-changes-dialog.tsx`, with the branch named (ADR 0247).
         .overwriteStash => |branch| .{
-            .title = "Overwrite Stash?",
-            .message = must(a.print(
-                "Are you sure you want to proceed? This will overwrite the stash of {s} with your current changes.",
-                .{branch},
-            )),
-            .primary = "Overwrite",
+            .title = plain(in, .overwrite_stash),
+            .message = say(a, in, .overwrite_stash_message, .{ .branch = branch }),
+            .primary = plain(in, .overwrite),
             .destructive = true,
         },
-        .checkoutCommit => |commit| .{
-            .title = "Check Out Commit",
-            .message = must(a.print(
-                "Checking out {s} leaves you on no branch. Commits you make there belong to no branch " ++
-                    "until you create one.",
-                .{commit},
-            )),
-            .primary = "Check Out Commit",
-            .destructive = false,
-        },
+        .checkoutCommit => |commit| titled(
+            plain(in, .check_out_commit),
+            say(a, in, .check_out_commit_message, .{ .commit = commit }),
+            false,
+        ),
         // GitHub Desktop's title, a whole question (`confirm-force-push.tsx`); the button says what
         // it does.
         .forcePush => |branch| .{
-            .title = "Are you sure you want to force push?",
-            .message = must(a.print(
-                "A force push rewrites the history of {s} on the remote. Anyone who has its commits will " ++
-                    "need to reset their branch to match it.",
-                .{branch},
-            )),
-            .primary = "Force Push",
+            .title = plain(in, .force_push_question),
+            .message = say(a, in, .force_push_message, .{ .branch = branch }),
+            .primary = plain(in, .force_push),
             .destructive = true,
         },
         .undoCommit => |summary| .{
-            .title = "Undo Commit",
-            .message = if (summary) |said| must(a.print(
-                "Undo the commit \u{201c}{s}\u{201d}? Its changes stay in your files, and its summary goes back " ++
-                    "into the commit message.",
-                .{said},
-            )) else "Undo the last commit? Its changes stay in your files.",
-            .primary = "Undo",
+            .title = plain(in, .undo_commit),
+            .message = if (summary) |said|
+                say(a, in, .undo_commit_message, .{ .summary = said })
+            else
+                plain(in, .undo_last_commit_message),
+            .primary = plain(in, .undo),
             .destructive = false,
         },
         .removeWorktree => |path| .{
-            .title = "Remove Worktree",
-            .message = must(a.print(
-                "Are you sure you want to remove the worktree at {s}? Its folder is deleted, with any changes in it.",
-                .{path},
-            )),
-            .primary = "Remove",
+            .title = plain(in, .remove_worktree),
+            .message = say(a, in, .remove_worktree_message, .{ .path = path }),
+            .primary = plain(in, .remove),
             .destructive = true,
         },
         // git takes it out of the working tree, the index and .gitmodules; its repository stays in
         // .git/modules.
         .removeSubmodule => |path| .{
-            .title = "Remove Submodule",
-            .message = must(a.print(
-                "Are you sure you want to remove the submodule {s}? Its folder is deleted, with any changes in it, " ++
-                    "and the removal is left to commit.",
-                .{path},
-            )),
-            .primary = "Remove",
+            .title = plain(in, .remove_submodule),
+            .message = say(a, in, .remove_submodule_message, .{ .path = path }),
+            .primary = plain(in, .remove),
             .destructive = true,
         },
         // git deletes what it knows of the remote's branches, and the upstreams on it.
         .removeRemote => |remote| .{
-            .title = "Remove Remote",
-            .message = if (remote.trackedBy.len == 0) must(a.print(
-                "Are you sure you want to remove the remote {s}? Its branches are removed from this repository, " ++
-                    "and nothing on the remote is deleted.",
-                .{remote.remote},
-            )) else must(a.print(
-                "Are you sure you want to remove the remote {s}? Its branches are removed from this repository, " ++
-                    "and nothing on the remote is deleted. The {s} {s}, which {s} it, {s} left with no upstream.",
-                .{
-                    remote.remote,
-                    plural(remote.trackedBy.len, "branch", "branches"),
-                    listed(a, remote.trackedBy),
-                    plural(remote.trackedBy.len, "tracks", "track"),
-                    plural(remote.trackedBy.len, "is", "are"),
-                },
-            )),
-            .primary = "Remove",
+            .title = plain(in, .remove_remote),
+            .message = if (remote.trackedBy.len == 0)
+                say(a, in, .remove_remote_message, .{ .remote = remote.remote })
+            else
+                say(a, in, .remove_tracked_remote_message, .{
+                    .count = count(remote.trackedBy.len),
+                    .remote = remote.remote,
+                    .branches = listed(a, in, remote.trackedBy),
+                }),
+            .primary = plain(in, .remove),
             .destructive = true,
         },
         .commitHidden => |commit| .{
-            .title = "Commit Hidden Changes",
-            .message = must(a.print(
-                "Some of the {d} {s} this commit includes are hidden by the filter. Commit them all to {s}?",
-                .{ commit.files, plural(commit.files, "file", "files"), commit.branch },
-            )),
-            .primary = "Commit",
+            .title = plain(in, .commit_hidden_changes),
+            .message = say(a, in, .commit_hidden_message, .{ .count = count(commit.files), .branch = commit.branch }),
+            .primary = plain(in, .commit_hidden_button),
             .destructive = false,
         },
         .resetToCommit => |reset| .{
-            .title = "Reset to Commit",
-            .message = must(a.print(
-                "Reset {s} to {s}? The commits after it are undone, and their changes stay in your files.",
-                .{ reset.branch, reset.commit },
-            )),
-            .primary = "Reset",
+            .title = plain(in, .reset_to_commit),
+            .message = say(a, in, .reset_to_commit_message, .{ .branch = reset.branch, .commit = reset.commit }),
+            .primary = plain(in, .reset),
             .destructive = true,
         },
         // Tower's Reset of an entry keeps the changes of the working tree; the commits the branch
         // leaves stay in the reflog (docs/decisions.md).
         .resetToEntry => |reset| .{
-            .title = "Reset to Entry",
-            .message = must(a.print(
-                "Reset {s} to {s}? Your changes stay in your files, and the commits it leaves stay in the " ++
-                    "reflog. Where a change is in the way, nothing is reset.",
-                .{ reset.branch orelse "HEAD", reset.commit },
-            )),
-            .primary = "Reset",
+            .title = plain(in, .reset_to_entry),
+            .message = say(a, in, .reset_to_entry_message, .{
+                .branch = reset.branch orelse "HEAD",
+                .commit = reset.commit,
+            }),
+            .primary = plain(in, .reset),
             .destructive = true,
         },
         .deleteTag => |tags| .{
-            .title = if (tags.len > 1) "Delete Tags" else "Delete Tag",
+            // A commit whose tags are not named is titled as one tag is.
+            .title = say(a, in, .delete_tags_title, .{ .count = count(@max(tags.len, 1)) }),
             .message = if (tags.len == 0)
-                "Are you sure you want to delete the tags of this commit?"
+                plain(in, .delete_these_tags_message)
             else
-                must(a.print("Are you sure you want to delete the {s} {s}?", .{
-                    plural(tags.len, "tag", "tags"), listed(a, tags),
-                })),
-            .primary = "Delete",
+                say(a, in, .delete_tags_message, .{ .count = count(tags.len), .tags = listed(a, in, tags) }),
+            .primary = plain(in, .delete),
             .destructive = true,
         },
         // GitHub Desktop's title and button on macOS, by the operation (`warn-force-push-dialog.tsx`).
         .rebaseForcePush => |rebase| switch (rebase.rewrite) {
             .rebase, .rebaseOntoCompared => .{
-                .title = "Rebase Will Require Force Push",
-                .message = if (rebase.base) |base| must(a.print(
-                    "{s} is on the remote. Rebasing it onto {s} rewrites its commits, so you will need to " ++
-                        "force push it afterwards.",
-                    .{ rebase.branch, base },
-                )) else must(a.print(
-                    "{s} is on the remote. Rebasing it rewrites its commits, so you will need to force push " ++
-                        "it afterwards.",
-                    .{rebase.branch},
-                )),
-                .primary = "Begin Rebase",
+                .title = plain(in, .rebase_force_push),
+                .message = if (rebase.base) |base|
+                    say(a, in, .rebase_onto_force_push_message, .{ .branch = rebase.branch, .base = base })
+                else
+                    say(a, in, .rebase_force_push_message, .{ .branch = rebase.branch }),
+                .primary = plain(in, .begin_rebase),
                 .destructive = false,
             },
-            .reorder => .{
-                .title = "Reorder Will Require Force Push",
-                .message = must(a.print(
-                    "{s} is on the remote. Reordering its commits rewrites them, so you will need to force " ++
-                        "push it afterwards.",
-                    .{rebase.branch},
-                )),
-                .primary = "Begin Reorder",
-                .destructive = false,
-            },
-            .squash => .{
-                .title = "Squash Will Require Force Push",
-                .message = must(a.print(
-                    "{s} is on the remote. Squashing its commits rewrites them, so you will need to force " ++
-                        "push it afterwards.",
-                    .{rebase.branch},
-                )),
-                .primary = "Begin Squash",
-                .destructive = false,
-            },
-            .editMessage => .{
-                .title = "Edit Will Require Force Push",
-                .message = must(a.print(
-                    "{s} is on the remote. Editing the message of one of its commits rewrites it, so you will " ++
-                        "need to force push it afterwards.",
-                    .{rebase.branch},
-                )),
-                .primary = "Begin Edit",
-                .destructive = false,
-            },
-            .autosquash => .{
-                .title = "Autosquash Will Require Force Push",
-                .message = must(a.print(
-                    "{s} is on the remote. Folding its fixup and squash commits in rewrites its commits, so " ++
-                        "you will need to force push it afterwards.",
-                    .{rebase.branch},
-                )),
-                .primary = "Begin Autosquash",
-                .destructive = false,
-            },
+            .reorder => forcePush(a, in, "reorder", rebase.branch),
+            .squash => forcePush(a, in, "squash", rebase.branch),
+            .editMessage => forcePush(a, in, "edit", rebase.branch),
+            .autosquash => forcePush(a, in, "autosquash", rebase.branch),
             // As a rebase's, of the line of branches it rewrites (ADR 0299).
-            .restack => .{
-                .title = "Restack Will Require Force Push",
-                .message = must(a.print(
-                    "{s} or a branch under it is on the remote. Restacking rewrites their commits, so you will " ++
-                        "need to force push them afterwards.",
-                    .{rebase.branch},
-                )),
-                .primary = "Begin Restack",
-                .destructive = false,
-            },
+            .restack => forcePush(a, in, "restack", rebase.branch),
             // The warning is of a rewrite of the branch alone.
             .pull, .pullMerge, .revert, .cherryPick, .stash, .checkout => unreachable,
         },
-        .amendForcePush => |branch| .{
-            .title = "Amend Will Require Force Push",
-            .message = must(a.print(
-                "The last commit of {s} is on the remote already. If you amend it, you will need to force push " ++
-                    "the branch, which rewrites its history there.",
-                .{branch},
-            )),
-            .primary = "Begin Amend",
-            .destructive = false,
-        },
+        .amendForcePush => |branch| forcePush(a, in, "amend", branch),
         // A rejected publish: the remote kept a branch of the name, which a fetch brings as the
         // remote's branch, not as the upstream of this one
         // (docs/adr/index.md#0109).
         .pushRejected => |rejected| .{
-            .title = "Newer Commits on Remote",
-            .message = if (rejected.published) must(a.print(
-                "The remote has commits that {s} doesn't have. Fetch them, then push again.",
-                .{rejected.branch},
-            )) else must(a.print(
-                "The remote already has a branch {s}, with commits this one doesn't have. Fetch them, or " ++
-                    "rename this branch and publish it under another name.",
-                .{rejected.branch},
-            )),
-            .primary = "Fetch",
+            .title = plain(in, .newer_commits_on_remote),
+            .message = if (rejected.published)
+                say(a, in, .push_rejected_message, .{ .branch = rejected.branch })
+            else
+                say(a, in, .publish_rejected_message, .{ .branch = rejected.branch }),
+            .primary = plain(in, .fetch),
             .destructive = false,
         },
-        .abort => |operation| abort(operation),
+        .abort => |operation| abort(a, in, operation),
         .removeRepository => |repository| .{
-            .title = "Remove Repository",
-            .message = must(a.print("Are you sure you want to remove {s} ({s}) from GitDesk?", .{
-                repository.name, repository.path,
-            })),
-            .primary = "Remove",
+            .title = plain(in, .remove_repository),
+            .message = say(a, in, .remove_repository_message, .{ .name = repository.name, .path = repository.path }),
+            .primary = plain(in, .remove),
             .destructive = true,
         },
         // Nothing on the disk goes: the folder is not there, or holds no repository.
         .removeMissingRepository => |repository| .{
-            .title = "Repository Not Found",
-            .message = must(a.print(
-                "{s} can't be opened: its folder {s} is not there any more, or holds no repository. " ++
-                    "Do you want to remove it from GitDesk?",
-                .{ repository.name, repository.path },
-            )),
-            .primary = "Remove",
+            .title = plain(in, .repository_not_found),
+            .message = say(a, in, .remove_missing_message, .{ .name = repository.name, .path = repository.path }),
+            .primary = plain(in, .remove),
             .destructive = false,
         },
         .deleteBranch => |branch| .{
-            .title = "Delete Branch",
-            .message = must(a.print("Delete the branch {s}? This action cannot be undone.", .{branch})),
-            .primary = "Delete",
+            .title = plain(in, .delete_branch),
+            .message = say(a, in, .delete_branch_message, .{ .branch = branch }),
+            .primary = plain(in, .delete),
             .destructive = true,
         },
-        .switchBranch => |branch| .{
-            .title = "Switch Branch",
-            .message = must(a.print("You have changes on {s}. What would you like to do with them?", .{branch})),
-            .primary = "Switch Branch",
-            .destructive = false,
-        },
+        .switchBranch => |branch| titled(
+            plain(in, .switch_branch),
+            say(a, in, .switch_branch_message, .{ .branch = branch }),
+            false,
+        ),
         // Worded by what was asked (docs/adr/index.md#0210).
-        .stashBeforeRebase => |rewrite| stashBeforeRebase(a, rewrite.branch, rewrite.stashFor, rewrite.inTheWay),
+        .stashBeforeRebase => |rewrite| stashBeforeRebase(a, in, rewrite.branch, rewrite.stashFor, rewrite.inTheWay),
         // ssh's question, in GitHub Desktop's words of it (`add-ssh-host.tsx`), with the key's type
         // and fingerprint as ssh prints them (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
         .trustHost => |host| .{
-            .title = must(a.print("Trust {s}?", .{host.host})),
-            .message = must(a.print(
-                "The authenticity of host '{s}' can't be established. {s} key fingerprint is {s}. " ++
-                    "Are you sure you want to continue connecting?",
-                .{ host.host, host.keyType, host.fingerprint },
-            )),
-            .primary = "Trust",
+            .title = say(a, in, .trust_host, .{ .host = host.host }),
+            .message = say(a, in, .trust_host_message, .{
+                .host = host.host,
+                .key_type = host.keyType,
+                .fingerprint = host.fingerprint,
+            }),
+            .primary = plain(in, .trust),
             .destructive = false,
         },
+    };
+}
+
+/// The warning that a rewrite of the published `branch`, `rewrite`, will require a force push: its
+/// texts `<rewrite>_force_push`, `<rewrite>_force_push_message` and `begin_<rewrite>`.
+fn forcePush(a: Allocator, language: Language, comptime rewrite: []const u8, branch: []const u8) t.Confirmation {
+    return .{
+        .title = plain(language, @field(words.PlainId, rewrite ++ "_force_push")),
+        .message = say(a, language, @field(words.Id, rewrite ++ "_force_push_message"), .{ .branch = branch }),
+        .primary = plain(language, @field(words.PlainId, "begin_" ++ rewrite)),
+        .destructive = false,
     };
 }
 
 /// The confirmation that stashes the changes of `branch` before what `stash_for` names rewrites it.
 fn stashBeforeRebase(
     a: Allocator,
+    language: Language,
     branch: []const u8,
     stash_for: t.StashFor,
     in_the_way: []const []const u8,
 ) t.Confirmation {
+    const in = language;
     const title, const what = switch (stash_for) {
-        .rebase, .rebaseOntoCompared => .{ "Stash Changes and Rebase", "rebase" },
-        .reorder => .{ "Stash Changes and Reorder", "reorder" },
-        .squash => .{ "Stash Changes and Squash", "squash" },
-        .editMessage => .{ "Stash Changes and Edit Message", "edit" },
-        .autosquash => .{ "Stash Changes and Autosquash", "autosquash" },
-        .restack => .{ "Stash Changes and Restack", "restack" },
-        .pull, .pullMerge => .{ "Stash Changes and Pull", "pull" },
-        .revert => .{ "Stash Changes and Revert", "revert" },
-        .cherryPick => .{ "Stash Changes and Cherry-Pick", "cherry-pick" },
+        .rebase, .rebaseOntoCompared => .{ plain(in, .stash_and_rebase), plain(in, .what_rebase) },
+        .reorder => .{ plain(in, .stash_and_reorder), plain(in, .what_reorder) },
+        .squash => .{ plain(in, .stash_and_squash), plain(in, .what_squash) },
+        .editMessage => .{ plain(in, .stash_and_edit_message), plain(in, .what_edit) },
+        .autosquash => .{ plain(in, .stash_and_autosquash), plain(in, .what_autosquash) },
+        .restack => .{ plain(in, .stash_and_restack), plain(in, .what_restack) },
+        .pull, .pullMerge => .{ plain(in, .stash_and_pull), plain(in, .what_pull) },
+        .revert => .{ plain(in, .stash_and_revert), plain(in, .what_revert) },
+        .cherryPick => .{ plain(in, .stash_and_cherry_pick), plain(in, .what_cherry_pick) },
         // The dialog asks before a rewrite, a pull, a revert or a cherry-pick alone; a stash of its own or before
         // a switch asks nothing there (ADR 0247).
         .stash, .checkout => unreachable,
@@ -455,68 +350,55 @@ fn stashBeforeRebase(
     // A pull that fetched says why it merged nothing, and a revert or a cherry-pick git refused why it did
     // nothing, as GitHub Desktop names the files that would be overwritten (`local-changes-overwritten-dialog.tsx`).
     const refused = stash_for == .pullMerge or stash_for == .revert or stash_for == .cherryPick;
-    const why = if (refused and in_the_way.len != 0)
-        must(a.print("The {s} would overwrite your changes to {s}. ", .{ what, filesNamed(a, in_the_way) }))
-    else
-        "";
-    return .{
-        .title = title,
-        .message = must(a.print(
-            "{s}Your changes are stashed on {s} before the {s}, and restored after it. If the {s} stops at a " ++
-                "conflict, they stay stashed: restore them from the stashed changes once it is done.",
-            .{ why, branch, what, what },
-        )),
-        .primary = title,
-        .destructive = false,
-    };
+    return titled(title, if (refused and in_the_way.len != 0) say(a, in, .stash_before_refused_message, .{
+        .what = what,
+        .files = filesNamed(a, in, in_the_way),
+        .branch = branch,
+    }) else say(a, in, .stash_before_message, .{ .branch = branch, .what = what }), false);
 }
 
 /// The files `paths` in a sentence: each, up to three, else the first two and how many more.
-fn filesNamed(a: Allocator, paths: []const []const u8) []const u8 {
-    if (paths.len <= 3) return listed(a, paths);
-    const others = paths.len - 2;
-    return must(a.print("{s}, {s} and {d} other files", .{ paths[0], paths[1], others }));
+fn filesNamed(a: Allocator, language: Language, paths: []const []const u8) []const u8 {
+    if (paths.len <= 3) return listed(a, language, paths);
+    return say(a, language, .files_and_others, .{
+        .first = paths[0],
+        .second = paths[1],
+        .count = count(paths.len - 2),
+    });
 }
 
 /// What git refused over changes of the working tree in its way: the merge of a pull, a revert or
 /// a cherry-pick.
-pub const Refused = enum { merge, revert, @"cherry-pick" };
+pub const Refused = enum { merge, revert, cherryPick };
 
 /// Why a pull merged nothing, or a revert or a cherry-pick did nothing, as the cause of its failure:
 /// the changes in the way of what git refused, `paths`, in a sentence the error dialog shows as its
 /// message.
-pub fn inTheWay(a: Allocator, refused: Refused, paths: []const []const u8) []const u8 {
-    return must(a.print("The {s} would overwrite your changes to {s}. Commit or stash them first.", .{
-        @tagName(refused),
-        filesNamed(a, paths),
-    }));
+pub fn inTheWay(a: Allocator, language: Language, refused: Refused, paths: []const []const u8) []const u8 {
+    const what = switch (refused) {
+        .merge => plain(language, .what_merge),
+        .revert => plain(language, .what_revert),
+        .cherryPick => plain(language, .what_cherry_pick),
+    };
+    return say(a, language, .in_the_way, .{ .what = what, .files = filesNamed(a, language, paths) });
 }
 
 /// The dialog that confirms aborting `operation`. The conflicts a command left that is over have
 /// nothing to abort, as where nothing waits: the dialog says so where an outside change left them
 /// while it is open
 /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
-fn abort(operation: ?t.Operation) t.Confirmation {
-    const nothing: t.Confirmation = .{
-        .title = "Abort",
-        .message = "Nothing waits to be aborted.",
-        .primary = "Abort",
-        .destructive = true,
-    };
-    return switch (operation orelse return nothing) {
-        inline else => |op| if (comptime operationWords(op)) |named| .{
-            .title = "Abort " ++ named.title,
-            // Patches are applied one by one: the sentence names when.
-            .message = if (op == .am)
-                "Aborting puts the branch and its files back as they were before the patches were applied. " ++
-                    "What you resolved is lost."
-            else
-                "Aborting " ++ named.object ++ " puts the branch and its files back as they were before it. " ++
-                    "What you resolved is lost.",
-            .primary = "Abort " ++ named.title,
-            .destructive = true,
-        } else nothing,
-    };
+fn abort(a: Allocator, language: Language, operation: ?t.Operation) t.Confirmation {
+    const nothing = titled(plain(language, .abort), plain(language, .nothing_to_abort), true);
+    const named = operationWords(language, operation orelse return nothing) orelse return nothing;
+    // Patches are applied one by one: the sentence names when.
+    return titled(
+        say(a, language, .abort_operation, .{ .operation = named.title }),
+        if (operation == .am)
+            plain(language, .abort_patches_message)
+        else
+            say(a, language, .abort_message, .{ .operation = named.object }),
+        true,
+    );
 }
 
 test "a confirmation's title and button are in title case, but a title that is a whole question" {
@@ -564,7 +446,7 @@ test "a confirmation's title and button are in title case, but a title that is a
         else => try asked.append(a, .{ .stashBeforeRebase = .{ .branch = "main", .stashFor = stash_for } }),
     };
     for (asked.items) |one| {
-        const said = confirmation(a, one);
+        const said = confirmation(a, .english, one);
         if (!std.mem.endsWith(u8, said.title, "?")) try expectTitleCase(said.title);
         try expectTitleCase(said.primary);
     }

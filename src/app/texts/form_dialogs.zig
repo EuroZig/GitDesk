@@ -1,5 +1,6 @@
 //! The words of the dialogs with a form and of the dialogs that pick a branch: their titles and
-//! buttons, and what they say a submit does.
+//! buttons, and what they say a submit does. Their words in each language are in
+//! `src/words/en/form_dialogs.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -8,178 +9,155 @@ const core = @import("../../app.zig");
 const M = core.M;
 const t = core.t;
 const must = uim.must;
-const plural = @import("words.zig").plural;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const count = words.count;
+const Language = t.Language;
 const listed = @import("words.zig").listed;
 const compareMerge = @import("history.zig").compareMerge;
 
 /// The title and the primary button of a dialog with a form, where they
 /// have no values in them.
-pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
-    return switch (view) {
-        .CreateRepositoryDialog => .{ "Create a New Repository", "Create Repository" },
-        .AddLocalRepositoryDialog => .{ "Add Local Repository", "Add Repository" },
-        .CloneRepositoryDialog => .{ "Clone a Repository", "Clone" },
-        .RepositorySettingsDialog => .{ "Repository Settings", "Save" },
-        .CreateAliasDialog => .{ "Create Alias", "Create Alias" },
-        .AddWorktreeDialog => .{ "Add Worktree", "Create Worktree" },
-        .CreateBranchDialog => .{ "Create a Branch", "Create Branch" },
-        .RenameBranchDialog => .{ "Rename Branch", "Rename" },
-        .AddRemoteDialog => .{ "Add Remote", "Add Remote" },
-        .AddSubmoduleDialog => .{ "Add Submodule", "Add Submodule" },
-        .RenameRemoteDialog => .{ "Rename Remote", "Rename" },
-        .EditRemoteUrlDialog => .{ "Edit Remote URL", "Save" },
-        .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
-        .SquashDialog => .{ "Squash Commits", "Squash Commits" },
-        .EditCommitMessageDialog => .{ "Edit Commit Message", "Save Message" },
-        .GitFlowSetupDialog => .{ "Set Up Git-Flow", "Set Up" },
-        .GitFlowStartDialog => .{ "Start", "Start" },
-        .GitFlowFinishDialog => .{ "Finish", "Finish" },
+pub fn formDialog(language: Language, comptime view: M.View) struct { []const u8, []const u8 } {
+    const title: words.PlainId, const button: words.PlainId = switch (view) {
+        .CreateRepositoryDialog => .{ .create_new_repository, .create_repository },
+        .AddLocalRepositoryDialog => .{ .add_local_repository, .add_repository },
+        .CloneRepositoryDialog => .{ .clone_a_repository, .clone },
+        .RepositorySettingsDialog => .{ .repository_settings, .save },
+        .CreateAliasDialog => .{ .create_alias, .create_alias },
+        .AddWorktreeDialog => .{ .add_worktree, .create_worktree },
+        .CreateBranchDialog => .{ .create_a_branch, .create_branch },
+        .RenameBranchDialog => .{ .rename_branch, .rename },
+        .AddRemoteDialog => .{ .add_remote, .add_remote },
+        .AddSubmoduleDialog => .{ .add_submodule, .add_submodule },
+        .RenameRemoteDialog => .{ .rename_remote, .rename },
+        .EditRemoteUrlDialog => .{ .edit_remote_url, .save },
+        .CreateTagDialog => .{ .create_a_tag, .create_tag },
+        .SquashDialog => .{ .squash_commits, .squash_commits },
+        .EditCommitMessageDialog => .{ .edit_commit_message, .save_message },
+        .GitFlowSetupDialog => .{ .set_up_git_flow, .set_up },
+        .GitFlowStartDialog => .{ .start, .start },
+        .GitFlowFinishDialog => .{ .finish, .finish },
         // Each change applies at once: no button saves.
-        .CustomToolsDialog => .{ M.texts.en.custom_tools, "" },
+        .CustomToolsDialog => return .{ M.texts.of(language).custom_tools, "" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
     };
+    return .{ plain(language, title), plain(language, button) };
 }
 
 /// Which commit's message the dialog edits, by its name, and what saving it writes again: the
 /// last commit alone, or that commit and those after it.
-pub fn editMessageOf(a: Allocator, commit: []const u8, head: bool) []const u8 {
-    if (head) return must(a.print("The message of {s}, the last commit, is amended.", .{commit}));
-    return must(a.print("{s} and the commits after it are written again with the new message.", .{commit}));
+pub fn editMessageOf(a: Allocator, language: Language, commit: []const u8, head: bool) []const u8 {
+    if (head) return say(a, language, .edit_last_message, .{ .commit = commit });
+    return say(a, language, .edit_earlier_message, .{ .commit = commit });
 }
 
-/// The title and the primary button of the dialog that squashes `count` commits, the one they are
+/// The title and the primary button of the dialog that squashes `commits` commits, the one they are
 /// squashed into among them, as GitHub Desktop words its: "Squash 3 Commits".
-pub fn squashCommits(a: Allocator, count: usize) []const u8 {
-    return must(a.print("Squash {d} Commits", .{count}));
+pub fn squashCommits(a: Allocator, language: Language, commits: usize) []const u8 {
+    return say(a, language, .squash_count_commits, .{ .count = count(commits) });
 }
 
 /// The primary button of the dialog that renames `branch`.
-pub fn renameBranch(a: Allocator, branch: []const u8) []const u8 {
-    return must(a.print("Rename {s}", .{branch}));
+pub fn renameBranch(a: Allocator, language: Language, branch: []const u8) []const u8 {
+    return say(a, language, .rename_named_branch, .{ .branch = branch });
 }
 
 /// Where a new branch starts: at `commit`, by its name, or at the current branch, which it is
 /// stacked on (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
-pub fn newBranchBase(a: Allocator, branch: []const u8, commit: ?[]const u8) []const u8 {
-    if (commit) |name| return must(a.print("Your new branch will be based on the commit {s}.", .{name}));
-    return must(a.print(
-        "Your new branch will be based on your currently checked out branch ({s}), and stacked on it.",
-        .{branch},
-    ));
+pub fn newBranchBase(a: Allocator, language: Language, branch: []const u8, commit: ?[]const u8) []const u8 {
+    if (commit) |name| return say(a, language, .new_branch_at_commit, .{ .commit = name });
+    return say(a, language, .new_branch_on_current, .{ .branch = branch });
 }
 
 // ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
 
-/// The title and the primary button of the setup of a repository set up for git-flow.
-pub const edit_git_flow = "Edit Git-Flow";
-pub const save_git_flow = "Save";
-
-/// Where the setup is kept, and what Set Up makes.
-pub const git_flow_kept = "Kept in the repository's Git config, where git flow and other apps that know " ++
-    "git-flow read it. Set Up makes the development branch from the production branch where it is missing.";
-
 /// A kind of git-flow's branches, in title case: "Feature".
-pub fn gitFlowKind(kind: t.GitFlowKind) []const u8 {
+pub fn gitFlowKind(language: Language, kind: t.GitFlowKind) []const u8 {
     return switch (kind) {
-        .feature => "Feature",
-        .bugfix => "Bugfix",
-        .release => "Release",
-        .hotfix => "Hotfix",
+        .feature => plain(language, .git_flow_feature),
+        .bugfix => plain(language, .git_flow_bugfix),
+        .release => plain(language, .git_flow_release),
+        .hotfix => plain(language, .git_flow_hotfix),
     };
 }
 
 /// The title and the primary button of a Start of `kind`: "Start Feature".
-pub fn startGitFlow(a: Allocator, kind: t.GitFlowKind) []const u8 {
-    return must(a.print("Start {s}", .{gitFlowKind(kind)}));
+pub fn startGitFlow(a: Allocator, language: Language, kind: t.GitFlowKind) []const u8 {
+    return say(a, language, .start_git_flow, .{ .kind = gitFlowKind(language, kind) });
 }
 
 /// Where a branch git-flow starts is made, `branch` while the sheet names it, and what follows.
-pub fn gitFlowStarts(a: Allocator, branch: ?[]const u8, base: []const u8) []const u8 {
-    const named = branch orelse "The branch";
-    return must(a.print("{s} will be made from {s}, stacked on it, and checked out.", .{ named, base }));
+pub fn gitFlowStarts(a: Allocator, language: Language, branch: ?[]const u8, base: []const u8) []const u8 {
+    const named = branch orelse return say(a, language, .git_flow_branch_starts, .{ .base = base });
+    return say(a, language, .git_flow_starts, .{ .branch = named, .base = base });
 }
 
 /// The primary button of a Finish of `kind`: "Finish Feature".
-pub fn finishGitFlow(a: Allocator, kind: t.GitFlowKind) []const u8 {
-    return must(a.print("Finish {s}", .{gitFlowKind(kind)}));
+pub fn finishGitFlow(a: Allocator, language: Language, kind: t.GitFlowKind) []const u8 {
+    return say(a, language, .finish_git_flow, .{ .kind = gitFlowKind(language, kind) });
 }
 
 /// The title of a Finish of the branch of `kind` named `name` after its prefix: "Finish Feature
 /// “login”", as Tower names it.
-pub fn finishGitFlowBranch(a: Allocator, kind: t.GitFlowKind, name: []const u8) []const u8 {
-    return must(a.print("Finish {s} \u{201c}{s}\u{201d}", .{ gitFlowKind(kind), name }));
+pub fn finishGitFlowBranch(a: Allocator, language: Language, kind: t.GitFlowKind, name: []const u8) []const u8 {
+    return say(a, language, .finish_git_flow_branch, .{ .kind = gitFlowKind(language, kind), .name = name });
 }
 
 /// The item of a menu that opens that Finish: "Finish Feature “login”…".
-pub fn finishGitFlowItem(a: Allocator, kind: t.GitFlowKind, name: []const u8) []const u8 {
-    return must(a.print("{s}\u{2026}", .{finishGitFlowBranch(a, kind, name)}));
+pub fn finishGitFlowItem(a: Allocator, language: Language, kind: t.GitFlowKind, name: []const u8) []const u8 {
+    return say(a, language, .finish_git_flow_item, .{ .kind = gitFlowKind(language, kind), .name = name });
 }
 
 /// What a Finish does: `branch` merged into `base`; for a release and a hotfix, `base` tagged and
 /// the tag merged into `tagInto`; and the branch deleted where `deletes` says so.
 pub fn gitFlowFinishes(
     a: Allocator,
+    language: Language,
     branch: []const u8,
     base: []const u8,
     tagInto: ?[]const u8,
     deletes: bool,
 ) []const u8 {
     const into = tagInto orelse {
-        if (deletes) return must(a.print("Merges {s} into {s} and deletes it.", .{ branch, base }));
-        return must(a.print("Merges {s} into {s}.", .{ branch, base }));
+        if (deletes) return say(a, language, .git_flow_merges_and_deletes, .{ .branch = branch, .base = base });
+        return say(a, language, .git_flow_merges, .{ .branch = branch, .base = base });
     };
-    const then = if (deletes) ", and deletes the branch" else "";
-    return must(a.print("Merges {s} into {s} and tags it, merges the tag into {s}{s}.", .{ branch, base, into, then }));
+    const values = .{ .branch = branch, .base = base, .into = into };
+    if (deletes) return say(a, language, .git_flow_merges_tags_and_deletes, values);
+    return say(a, language, .git_flow_merges_and_tags, values);
 }
 
 /// That renaming the published `branch` leaves the branch of the remote as it is.
-pub fn renameKeepsRemote(a: Allocator, branch: []const u8) []const u8 {
-    return must(a.print("{s} is on the remote. Renaming it here doesn't rename the branch on the remote.", .{branch}));
+pub fn renameKeepsRemote(a: Allocator, language: Language, branch: []const u8) []const u8 {
+    return say(a, language, .rename_keeps_remote, .{ .branch = branch });
 }
 
 /// What renaming the remote `remote` renames with it.
-pub fn renameRemote(a: Allocator, remote: []const u8) []const u8 {
-    return must(a.print(
-        "The branches of {s}, and the local branches that track them, follow it to its new name.",
-        .{remote},
-    ));
+pub fn renameRemote(a: Allocator, language: Language, remote: []const u8) []const u8 {
+    return say(a, language, .rename_remote_follows, .{ .remote = remote });
 }
 
 /// Which remote's URL the dialog edits, and what uses it.
-pub fn remoteUrlOf(a: Allocator, remote: []const u8) []const u8 {
-    return must(a.print("The URL {s} is fetched from and pushed to.", .{remote}));
+pub fn remoteUrlOf(a: Allocator, language: Language, remote: []const u8) []const u8 {
+    return say(a, language, .remote_url_of, .{ .remote = remote });
 }
 
 /// Which commit a new tag is added to, by its name.
-pub fn tagAt(a: Allocator, commit: []const u8) []const u8 {
-    return must(a.print("The tag will be added to {s}.", .{commit}));
+pub fn tagAt(a: Allocator, language: Language, commit: []const u8) []const u8 {
+    return say(a, language, .tag_at, .{ .commit = commit });
 }
-
-/// Why the repository settings matter while the repository has no remote.
-pub const no_remote = "This repository has no remote. Enter the URL of one to push and pull.";
 
 /// Why the repository settings opened from the remote's button or Push, where the repository has
 /// no remote: `branch` is published once its URL is saved.
-pub fn noRemoteToPublish(a: Allocator, branch: []const u8) []const u8 {
-    return must(a.print(
-        "This repository has no remote. Enter the URL of one, and {s} is published to it once you save.",
-        .{branch},
-    ));
+pub fn noRemoteToPublish(a: Allocator, language: Language, branch: []const u8) []const u8 {
+    return say(a, language, .no_remote_to_publish, .{ .branch = branch });
 }
 
-/// The primary button of the repository settings that publish the branch once they are saved.
-pub const save_and_publish = "Save and Publish Branch";
-
-/// The choice of the repository settings that connects over SSH as ssh does on its own, with the
-/// agent's keys and those of ssh's config (`FormDialogModel.sshKeys`, docs/decisions.md).
-pub const ssh_own_way = "SSH Agent and Config";
-/// The mark of the choice that keeps a `core.sshCommand` GitDesk didn't write.
+/// The mark of the choice that keeps a `core.sshCommand` GitDesk didn't write: the key of git's
+/// config, which no language translates.
 pub const ssh_command_mark = "core.sshCommand";
-/// The key a repository connects with where none is fixed: ssh offers the agent's keys, then its
-/// own files; its own files alone; or nothing (`ConnectionModel.key`).
-pub const connects_with_agent = "The SSH agent's and ssh's own";
-pub const connects_with_files = "ssh's own";
-pub const connects_with_none = "No key";
 
 /// `path` as the settings show it: with `~` for the home `home` it is in.
 pub fn underHome(a: Allocator, home: ?[]const u8, path: []const u8) []const u8 {
@@ -202,47 +180,35 @@ test underHome {
 }
 
 /// What the clone dialog says under its Local Path: the folder the clone makes, `folder`.
-pub fn clonesInto(a: Allocator, folder: []const u8) []const u8 {
-    return must(a.print("Clones into {s}", .{folder}));
+pub fn clonesInto(a: Allocator, language: Language, folder: []const u8) []const u8 {
+    return say(a, language, .clones_into, .{ .folder = folder });
 }
-
-/// The title and the primary button of the alias dialog, for a repository that has an alias
-/// (docs/adr/index.md#0172).
-pub const edit_alias = "Edit Alias";
-pub const save_alias = "Save";
 
 /// The title of a dialog that picks a branch for `current`.
-pub fn mergeInto(a: Allocator, current: []const u8) []const u8 {
-    return must(a.print("Merge into {s}", .{current}));
+pub fn mergeInto(a: Allocator, language: Language, current: []const u8) []const u8 {
+    return say(a, language, .merge_into, .{ .branch = current });
 }
 
-pub fn rebaseTitle(a: Allocator, current: []const u8) []const u8 {
-    return must(a.print("Rebase {s}", .{current}));
+pub fn rebaseTitle(a: Allocator, language: Language, current: []const u8) []const u8 {
+    return say(a, language, .rebase_branch, .{ .branch = current });
 }
-
-pub const start_rebase = "Start Rebase";
-
-/// The title of the dialog that picks the commit of its menu onto a branch, and its button, in
-/// title case as a dialog's title is in macOS, with GitHub Desktop's "Cherry-pick" of its macOS
-/// menus.
-pub const cherry_pick_title = "Cherry-pick 1 Commit to a Branch";
-pub const cherry_pick_button = "Cherry-pick 1 Commit";
 
 /// What a merge of `picked` into `current` does, as `how` says, with the commits `counts` says
 /// `picked` brings, as GitHub Desktop's `MergeChooseBranchDialog` counts them; without counts, what
 /// it does alone.
 pub fn mergeStatus(
     a: Allocator,
+    language: Language,
     how: t.MergeOrSquash,
     picked: []const u8,
     current: []const u8,
     counts: ?t.AheadBehind,
 ) []const u8 {
     const counted = counts orelse return switch (how) {
-        .merge => must(a.print("This will merge {s} into {s}", .{ picked, current })),
-        .squash => must(a.print("This will squash the commits of {s} into one commit on {s}", .{ picked, current })),
+        .merge => say(a, language, .will_merge, .{ .picked = picked, .current = current }),
+        .squash => say(a, language, .will_squash, .{ .picked = picked, .current = current }),
     };
-    if (counted.behind == 0) return upToDate(a, current, picked);
+    if (counted.behind == 0) return upToDate(a, language, current, picked);
     return compareMerge(a, switch (how) {
         .merge => .merge,
         .squash => .squash,
@@ -251,66 +217,60 @@ pub fn mergeStatus(
 
 /// What a rebase of `current` onto `base` does, with the commits `counts` says each has, as GitHub
 /// Desktop's `RebaseChooseBranchDialog` words it; without counts, what it does alone.
-pub fn rebaseStatus(a: Allocator, current: []const u8, base: []const u8, counts: ?t.AheadBehind) []const u8 {
-    const counted = counts orelse
-        return must(a.print("This will update {s} by applying its commits on top of {s}", .{ current, base }));
-    if (counted.behind == 0) return upToDate(a, current, base);
-    if (counted.ahead == 0) return must(a.print("This will fast-forward {s} by {d} {s} to match {s}", .{
-        current, counted.behind, plural(counted.behind, "commit", "commits"), base,
-    }));
-    return must(a.print("This will update {s} by applying its {d} {s} on top of {s}", .{
-        current, counted.ahead, plural(counted.ahead, "commit", "commits"), base,
-    }));
+pub fn rebaseStatus(
+    a: Allocator,
+    language: Language,
+    current: []const u8,
+    base: []const u8,
+    counts: ?t.AheadBehind,
+) []const u8 {
+    const counted = counts orelse return say(a, language, .will_rebase, .{ .current = current, .base = base });
+    if (counted.behind == 0) return upToDate(a, language, current, base);
+    if (counted.ahead == 0) return say(a, language, .will_fast_forward, .{
+        .current = current,
+        .count = count(counted.behind),
+        .base = base,
+    });
+    return say(a, language, .will_rebase_commits, .{ .current = current, .count = count(counted.ahead), .base = base });
 }
 
 /// `current` has every commit of `other`: "main is already up to date with feature".
-pub fn upToDate(a: Allocator, current: []const u8, other: []const u8) []const u8 {
-    return must(a.print("{s} is already up to date with {s}", .{ current, other }));
+pub fn upToDate(a: Allocator, language: Language, current: []const u8, other: []const u8) []const u8 {
+    return say(a, language, .up_to_date_with, .{ .current = current, .other = other });
 }
 
 /// What picking `commit`, by its name, onto `branch` does.
-pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []const u8 {
-    return must(a.print("This will apply {s} to {s}", .{ commit, branch }));
+pub fn cherryPickStatus(a: Allocator, language: Language, commit: []const u8, branch: []const u8) []const u8 {
+    return say(a, language, .will_apply, .{ .commit = commit, .branch = branch });
 }
 
 // ---- the review of the branches ----
 
-/// The title of the dialog that reviews the branches, as Tower names its Branches Review, in the
-/// words of the menu's item (docs/decisions.md).
-pub const review_branches = "Review Branches";
-
 /// What the review lists, and what deleting does: the branches fully merged into `default`, and
 /// those without a commit for six months; a branch is deleted here, and its branch on a remote
 /// stays.
-pub fn reviewMessage(a: Allocator, default: []const u8) []const u8 {
-    return must(a.print(
-        "These branches are fully merged into {s}, or have had no commit for six months. " ++
-            "The branches picked are deleted here; a branch of a remote stays.",
-        .{default},
-    ));
+pub fn reviewMessage(a: Allocator, language: Language, default: []const u8) []const u8 {
+    return say(a, language, .review_message, .{ .default = default });
 }
 
 /// What the review says where it lists no branch.
-pub fn reviewEmpty(a: Allocator, default: []const u8) []const u8 {
-    return must(a.print("No branch is fully merged into {s}, and none is stale.", .{default}));
+pub fn reviewEmpty(a: Allocator, language: Language, default: []const u8) []const u8 {
+    return say(a, language, .review_empty, .{ .default = default });
 }
 
-/// The primary button of the review, with `count` branches picked: "Delete 2 Branches".
-pub fn deleteBranches(a: Allocator, count: usize) []const u8 {
-    if (count == 0) return "Delete Branches";
-    return must(a.print("Delete {d} {s}", .{ count, plural(count, "Branch", "Branches") }));
+/// The primary button of the review, with `picked` branches picked: "Delete 2 Branches".
+pub fn deleteBranches(a: Allocator, language: Language, picked: usize) []const u8 {
+    if (picked == 0) return plain(language, .delete_no_branches);
+    return say(a, language, .delete_branches, .{ .count = count(picked) });
 }
 
 /// The warning under the review's list while branches not fully merged into `default`,
 /// `unmerged`, are picked: deleting them loses what `default` lacks of them, as GitDesk's
 /// confirmation of a branch's deletion says it can't be undone.
-pub fn reviewUnmerged(a: Allocator, unmerged: []const []const u8, default: []const u8) []const u8 {
-    return must(a.print("{s} {s} not fully merged into {s}: deleting {s} loses the commits {s} " ++
-        "doesn't have. This action cannot be undone.", .{
-        listed(a, unmerged),
-        plural(unmerged.len, "is", "are"),
-        default,
-        plural(unmerged.len, "it", "them"),
-        default,
-    }));
+pub fn reviewUnmerged(a: Allocator, language: Language, unmerged: []const []const u8, default: []const u8) []const u8 {
+    return say(a, language, .review_unmerged, .{
+        .count = count(unmerged.len),
+        .branches = listed(a, language, unmerged),
+        .default = default,
+    });
 }

@@ -4614,7 +4614,7 @@ test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not
         try expectEqual(operation, stopped.operation.?);
         try expectEqual(0, stopped.conflicts.len);
         try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, stopped.changes);
-        const banner = app_texts.banner(s.arena(), operation, 0, stopped.editing);
+        const banner = app_texts.banner(s.arena(), .english, operation, 0, stopped.editing);
         const waits = if (series == .cherry_pick) "the cherry-pick" else "the revert";
         try expectEqualStrings(try s.arena().print("All conflicts are resolved: continue {s}", .{waits}), banner);
         const place = try placeIn(s, series);

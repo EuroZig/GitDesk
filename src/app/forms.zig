@@ -19,9 +19,15 @@ const Rt = uim.Runtime(M);
 const Touched = @import("../app.zig").Touched;
 const texts = @import("texts.zig");
 const must = uim.must;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
+const Language = t.Language;
 
 /// What the validators read of the model.
 pub const Facts = struct {
+    /// The language the errors and the hints are worded in.
+    language: Language,
     /// The current branch.
     branch: []const u8,
     branches: []const []const u8,
@@ -238,9 +244,11 @@ pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: M.Fie
 /// Each field of `checked` that is empty and not `touched` says nothing of its error yet: it is
 /// quiet, which keeps the form from being valid and shows nothing. A field that holds something
 /// shows its error, set by the user or by the core
-/// (docs/adr/index.md#0101), but the error `unchanged`, which says only that it still holds what
-/// the dialog opened with: a rename that opens with the name it renames says so once it is edited.
-pub fn quietUntouched(comptime form: M.Form, checked: *Rt.Checked(form), touched: Touched) void {
+/// (docs/adr/index.md#0101), but the error that the name is unchanged, which says only that it
+/// still holds what the dialog opened with: a rename that opens with the name it renames says so
+/// once it is edited. The errors are in `language`.
+pub fn quietUntouched(language: Language, comptime form: M.Form, checked: *Rt.Checked(form), touched: Touched) void {
+    const unchanged = plain(language, .enter_new_name);
     inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
         const said = @field(checked.errors, name);
         const quiet = holdsNothing(@field(checked.fields, name)) or
@@ -248,10 +256,6 @@ pub fn quietUntouched(comptime form: M.Form, checked: *Rt.Checked(form), touched
         if (!touched.isSet(i) and quiet) checked.quieten(@field(M.FieldOf(form), name));
     }
 }
-
-/// The error of a rename's name that is the one it renames, which is no fault of the name but
-/// says it is not changed yet. `quietUntouched` knows it as this text.
-const unchanged = "Enter a new name";
 
 /// A field holds nothing: it is null, a text of white space only, or an empty secret.
 fn holdsNothing(value: anytype) bool {
@@ -308,9 +312,6 @@ pub fn cloneName(source: []const u8) ?[]const u8 {
     return name;
 }
 
-/// What the source of a clone says where it names no folder the clone could make.
-pub const names_no_folder = "Names no folder to clone into";
-
 /// The folder a clone makes, as the clone dialog's fields `values` hold them: the name its source
 /// gives it, in the Local Path, read from the person's home `home` where it is written from `~`.
 /// Null while either field holds nothing, and where the source names no folder.
@@ -319,11 +320,6 @@ pub fn cloneFolder(a: Allocator, home: ?[]const u8, values: t.CloneFields) ?[]co
     const name = cloneName(values.source orelse return null) orelse return null;
     return inFolder(a, home, values.path, name);
 }
-
-/// What the field of the allowed signers says under it, in the settings and the repository
-/// settings: GitDesk writes none of the file's lines (docs/decisions.md).
-pub const allowed_signers_hint = "Lists the SSH keys git checks a signature with, a line per signer. " ++
-    "Without it, git checks no SSH signature.";
 
 /// The folder `path` is in, as `lastPart` names what is in it: "/" for a path at the top, "" for a
 /// path of one part.
@@ -410,90 +406,92 @@ fn check(
     errors: anytype,
     hints: anytype,
 ) void {
+    const in = facts.language;
     switch (form) {
         .WelcomeConfigureGit, .AppSettingsDialog => {
-            errors.name = required(v.name);
-            errors.email = emailError(v.email);
+            errors.name = required(in, v.name);
+            errors.email = emailError(in, v.email);
             // The branch a new repository starts on is saved as a name git takes, as GitHub
             // Desktop's `RefNameTextBox` of its Git preferences says.
             if (form == .AppSettingsDialog) if (v.defaultBranch) |raw| {
                 const clean = sanitizeRef(a, raw);
                 if (clean.len == 0) {
-                    errors.defaultBranch = "Required";
+                    errors.defaultBranch = plain(in, .required);
                 } else if (!std.mem.eql(u8, clean, raw)) {
-                    hints.defaultBranch = must(a.print("Will be saved as {s}", .{clean}));
+                    hints.defaultBranch = say(a, in, .will_be_saved_as, .{ .name = clean });
                 }
             };
             // A commit template is named, as the menu of the commit form lists it by its name
             // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-            if (form == .AppSettingsDialog and v.templateName != null) errors.templateName = required(v.templateName);
+            if (form == .AppSettingsDialog and v.templateName != null) {
+                errors.templateName = required(in, v.templateName);
+            }
             // A group is named, and by a name no other group has, whatever the case, as the list
             // of repositories heads its section with it (ADR 0296).
             if (form == .AppSettingsDialog) if (v.groupName) |raw| {
-                errors.groupName = required(raw) orelse taken: {
+                errors.groupName = required(in, raw) orelse taken: {
                     const name = trimmed(raw);
                     for (facts.groups, 0..) |group, place| {
                         if (facts.group) |selected| if (selected == place) continue;
                         if (!std.ascii.eqlIgnoreCase(trimmed(group.name), name)) continue;
-                        break :taken must(a.print("A group named {s} already exists", .{trimmed(group.name)}));
+                        break :taken say(a, in, .group_exists, .{ .name = trimmed(group.name) });
                     }
                     break :taken null;
                 };
             };
             // The file of the allowed signers says what it is for: GitDesk writes none of its lines.
-            if (form == .AppSettingsDialog) hints.allowedSigners = allowed_signers_hint;
+            if (form == .AppSettingsDialog) hints.allowedSigners = plain(in, .allowed_signers_hint);
             // The message says how a pick reads it: its first line is the summary, a comment is
             // taken out, and a placeholder is the person's to fill (ADR 0307).
-            if (form == .AppSettingsDialog) hints.templateText = "The first line is the summary. Lines that start " ++
-                "with # are left out. Type <#name#> for what is yours to replace.";
+            if (form == .AppSettingsDialog) hints.templateText = plain(in, .template_text_hint);
             // A program is one that was found, or the one the settings name (ADR 0207).
             if (form == .AppSettingsDialog) inline for (ProgramKind.all) |kind| {
                 if (@field(v, @tagName(kind))) |choice| switch (choice) {
                     .default => {},
                     .program => |id| if (programOf(facts.found, facts.settings, kind, id) == null) {
-                        @field(errors, @tagName(kind)) = "GitDesk didn't find this program";
+                        @field(errors, @tagName(kind)) = plain(in, .program_not_found_error);
                     },
                 };
             };
         },
         .CreateRepositoryDialog => {
-            errors.name = required(v.name);
-            errors.path = folderError(facts.home, v.path);
+            errors.name = required(in, v.name);
+            errors.path = folderError(in, facts.home, v.path);
             // A license with a line of copyright names its year, which the form opens with as
             // this year and the person may type over (ADR 0120, ADR 0272).
             const license: t.License = v.license orelse .none;
             if (license.namesHolder()) {
                 if (blank(v.year)) {
-                    errors.license = "Enter the year the license names";
-                } else if (!isYear(trimmed(v.year))) errors.year = "Not a year";
+                    errors.license = plain(in, .enter_license_year);
+                } else if (!isYear(trimmed(v.year))) errors.year = plain(in, .not_a_year);
             }
             if (blank(v.name) or errors.path != null) return;
             const at = inFolder(a, facts.home, v.path, trimmed(v.name));
             errors.name = taken(a, facts, at);
-            hints.path = must(a.print("The repository will be created at {s}", .{at}));
+            hints.path = say(a, in, .created_at, .{ .path = at });
         },
         .AddLocalRepositoryDialog => {
-            errors.path = required(v.path);
-            if (addsKnown(facts.home, facts.repositories, v.path)) hints.path = "GitDesk has this repository already";
+            errors.path = required(in, v.path);
+            if (addsKnown(facts.home, facts.repositories, v.path)) hints.path = plain(in, .repository_known);
         },
         .CloneRepositoryDialog => {
-            errors.source = required(v.source);
-            errors.path = folderError(facts.home, v.path);
-            if (errors.source == null and cloneName(v.source.?) == null) errors.source = names_no_folder;
+            errors.source = required(in, v.source);
+            errors.path = folderError(in, facts.home, v.path);
+            if (errors.source == null and cloneName(v.source.?) == null) errors.source = plain(in, .names_no_folder);
             if (errors.source != null or errors.path != null) return;
             const at = inFolder(a, facts.home, v.path, cloneName(v.source.?).?);
             errors.path = taken(a, facts, at);
         },
         .RepositorySettingsDialog => {
             // A URL that was there and is emptied removes the remote (ADR 0121).
-            if (facts.remoteUrl != null and blank(v.remoteUrl)) hints.remoteUrl = "Saving removes the remote origin";
-            hints.allowedSigners = allowed_signers_hint;
+            if (facts.remoteUrl != null and blank(v.remoteUrl)) hints.remoteUrl = plain(in, .saving_removes_remote);
+            hints.allowedSigners = plain(in, .allowed_signers_hint);
             if (v.gitConfig != .local) return;
-            errors.name = required(v.name);
-            errors.email = emailError(v.email);
+            errors.name = required(in, v.name);
+            errors.email = emailError(in, v.email);
         },
-        .CreateAliasDialog => errors.alias = required(v.alias),
-        .NewIssueDialog => newIssue(a, facts.issues, v, errors),
+        .CreateAliasDialog => errors.alias = required(in, v.alias),
+        .NewIssueDialog => newIssue(a, in, facts.issues, v, errors),
         // The executor's refusal of the first row it refuses, in its words.
         .EditColumnsDialog => {
             const rows = v.columns orelse &.{};
@@ -515,47 +513,56 @@ fn check(
         // A title is checked while it is edited, which its field holds.
         // A comment is needed of Comment, which the field is for alone.
         .IssueForm => {
-            if (v.title != null) errors.title = titleError(v.title);
-            errors.comment = requiredDocument(v.comment);
+            if (v.title != null) errors.title = titleError(in, v.title);
+            errors.comment = requiredDocument(in, v.comment);
         },
         .AddWorktreeDialog => {
-            errors.name = required(v.name);
-            errors.path = folderError(facts.home, v.path);
-            errors.branch = required(v.branch);
+            errors.name = required(in, v.name);
+            errors.path = folderError(in, facts.home, v.path);
+            errors.branch = required(in, v.branch);
             // git checks a branch out in one worktree at a time.
             if (errors.branch == null) if (checkedOutIn(facts.worktrees, facts.branch, trimmed(v.branch))) |at| {
                 errors.branch = if (at.len == 0)
-                    "Checked out here"
+                    plain(in, .checked_out_here)
                 else
-                    must(a.print("Checked out in {s}", .{at}));
+                    say(a, in, .checked_out_in, .{ .path = at });
             };
             // Where every branch is checked out, the list of the branches to choose from is empty.
             const none_free = facts.branches.len != 0 and for (facts.branches) |branch| {
                 if (checkedOutIn(facts.worktrees, facts.branch, branch) == null) break false;
             } else true;
-            if (none_free) hints.branch = "Every branch is checked out in a worktree. Create a branch first.";
+            if (none_free) hints.branch = plain(in, .every_branch_checked_out);
         },
-        .CreateBranchDialog => refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "created" }),
-        .RenameBranchDialog => {
-            refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "renamed", .rename = true });
-        },
-        .CreateTagDialog => refName(a, facts, v, errors, hints, .{ .kind = "tag", .verb = "created" }),
+        .CreateBranchDialog => refName(a, facts, v, errors, hints, .{
+            .exists = .branch_exists,
+            .hint = .will_be_created_as,
+        }),
+        .RenameBranchDialog => refName(a, facts, v, errors, hints, .{
+            .exists = .branch_exists,
+            .hint = .will_be_renamed_as,
+            .rename = true,
+        }),
+        .CreateTagDialog => refName(a, facts, v, errors, hints, .{
+            .exists = .tag_exists,
+            .hint = .will_be_created_as,
+            .tag = true,
+        }),
         // The production branch is a local branch, and the development branch another, which Set
         // Up makes where it is missing; each kind has a prefix, and the tags may have none, as
         // `git flow init` asks (docs/adr/0300-branches-follow-a-workflow.md).
         .GitFlowSetupDialog => {
-            errors.production = required(v.production);
+            errors.production = required(in, v.production);
             if (errors.production == null and !contains(facts.branches, trimmed(v.production))) {
-                errors.production = must(a.print("No local branch is named {s}", .{trimmed(v.production)}));
+                errors.production = say(a, in, .no_local_branch_named, .{ .name = trimmed(v.production) });
             }
-            errors.development = required(v.development);
+            errors.development = required(in, v.development);
             if (errors.development == null and std.mem.eql(u8, trimmed(v.development), trimmed(v.production))) {
-                errors.development = "Must be another branch than the production branch";
+                errors.development = plain(in, .other_than_production);
             }
-            errors.feature = required(v.feature);
-            errors.bugfix = required(v.bugfix);
-            errors.release = required(v.release);
-            errors.hotfix = required(v.hotfix);
+            errors.feature = required(in, v.feature);
+            errors.bugfix = required(in, v.bugfix);
+            errors.release = required(in, v.release);
+            errors.hotfix = required(in, v.hotfix);
         },
         // The branch is the kind's prefix and the name, which no branch has.
         .GitFlowStartDialog => {
@@ -563,43 +570,42 @@ fn check(
             const clean = sanitizeRef(a, raw);
             const branch = must(std.mem.concat(a, u8, &.{ facts.startPrefix orelse "", clean }));
             if (clean.len == 0) {
-                errors.name = "Required";
+                errors.name = plain(in, .required);
             } else if (contains(facts.branches, branch)) {
-                errors.name = must(a.print("A branch named {s} already exists", .{branch}));
+                errors.name = say(a, in, .branch_exists, .{ .name = branch });
             } else if (!std.mem.eql(u8, clean, raw)) {
-                hints.name = must(a.print("Will be started as {s}", .{branch}));
+                hints.name = say(a, in, .will_be_started_as, .{ .name = branch });
             }
         },
         .AddRemoteDialog => {
-            remoteName(a, facts, v.name, &errors.name, &hints.name, "added");
-            errors.url = required(v.url);
+            remoteName(a, facts, v.name, &errors.name, &hints.name, .will_be_added_as);
+            errors.url = required(in, v.url);
         },
         // git adds a submodule at a path within the working tree, where none is yet.
         .AddSubmoduleDialog => {
-            errors.url = required(v.url);
-            errors.path = required(v.path);
+            errors.url = required(in, v.url);
+            errors.path = required(in, v.path);
             const path = trimmed(v.path);
             if (errors.path == null) {
                 if (path[0] == '/' or path[0] == '~') {
-                    errors.path = "Must be a path within the repository";
+                    errors.path = plain(in, .path_within_repository);
                 } else for (facts.submodules) |submodule| if (std.mem.eql(u8, submodule.path, path)) {
-                    errors.path = "A submodule is there already";
+                    errors.path = plain(in, .submodule_there);
                 };
             }
         },
-        .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, "renamed"),
-        .EditRemoteUrlDialog => errors.url = required(v.url),
+        .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, .will_be_renamed_as),
+        .EditRemoteUrlDialog => errors.url = required(in, v.url),
         // A tool is named, as the pop-ups list it by its name; its commands say what git hands them
         // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
         .CustomToolsDialog => {
-            errors.name = required(v.name);
-            hints.diff = "A line of sh, in which $LOCAL and $REMOTE are the files compared.";
-            hints.merge = "A line of sh, in which $LOCAL and $REMOTE are the two sides, $BASE their " ++
-                "base, and $MERGED the file to save.";
+            errors.name = required(in, v.name);
+            hints.diff = plain(in, .diff_tool_hint);
+            hints.merge = plain(in, .merge_tool_hint);
         },
         .MergeDialog, .RebaseDialog => errors.branch = branchPick(a, facts, v.branch, facts.branch) orelse
             if (bringsNothing(facts, v.branch))
-                texts.upToDate(a, facts.branch, v.branch.?)
+                texts.upToDate(a, in, facts.branch, v.branch.?)
             else if (form == .MergeDialog and unrelated(facts, v.branch))
                 texts.unrelated_histories
             else
@@ -614,10 +620,10 @@ fn check(
         // Sign In and Unlock answer git only with what it asks for; any other question may be
         // answered with nothing (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
         .SignInDialog => {
-            errors.username = required(v.username);
-            errors.password = requiredSecret(v.password);
+            errors.username = required(in, v.username);
+            errors.password = requiredSecret(in, v.password);
         },
-        .PassphraseDialog => errors.passphrase = requiredSecret(v.passphrase),
+        .PassphraseDialog => errors.passphrase = requiredSecret(in, v.passphrase),
         // A box, which either way is a Finish.
         .GitQuestionDialog => {},
         // A release and a hotfix are tagged: the tag's name is required, and a tag of that name is
@@ -627,22 +633,22 @@ fn check(
             const raw = trimmed(v.tagName);
             const clean = sanitizeRef(a, raw);
             if (clean.len == 0) {
-                errors.tagName = "Required";
+                errors.tagName = plain(in, .required);
             } else if (hasTag(facts, clean)) {
-                hints.tagName = must(a.print("A tag named {s} already exists and is kept", .{clean}));
+                hints.tagName = say(a, in, .tag_exists_kept, .{ .name = clean });
             } else if (!std.mem.eql(u8, clean, raw)) {
-                hints.tagName = must(a.print("Will be created as {s}", .{clean}));
+                hints.tagName = say(a, in, .will_be_created_as, .{ .name = clean });
             }
         },
         // A squash's message and a message edited are a commit's. One with a placeholder left is
         // not committed: the field that holds the first says why (ADR 0307).
         .CommitMessageForm, .SquashDialog, .EditCommitMessageDialog => {
-            const summary_left = placeholderLeft(a, v.summary);
-            errors.summary = required(v.summary) orelse summary_left;
-            if (summary_left == null) errors.description = placeholderLeft(a, v.description);
+            const summary_left = placeholderLeft(a, in, v.summary);
+            errors.summary = required(in, v.summary) orelse summary_left;
+            if (summary_left == null) errors.description = placeholderLeft(a, in, v.description);
             const summary = v.summary orelse "";
             const length = std.unicode.utf8CountCodepoints(summary) catch summary.len;
-            if (length > 50) hints.summary = "Summary is longer than 50 characters";
+            if (length > 50) hints.summary = plain(in, .summary_too_long);
         },
     }
 }
@@ -742,9 +748,9 @@ fn placeholderFrom(text: []const u8, from: usize) ?t.Placeholder {
 
 /// Why a commit's message that holds a placeholder is not committed: it names the first one
 /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
-fn placeholderLeft(a: Allocator, text: ?[]const u8) ?[]const u8 {
+fn placeholderLeft(a: Allocator, language: Language, text: ?[]const u8) ?[]const u8 {
     const left = firstPlaceholder(text orelse return null) orelse return null;
-    return must(a.print("Fill in or remove {s}", .{left.name}));
+    return say(a, language, .fill_in_placeholder, .{ .name = left.name });
 }
 
 /// The name of what the settings add to `list`, a commit template, a group of repositories or a
@@ -795,7 +801,9 @@ fn withoutCoauthors(a: Allocator, description: []const u8, coauthors: *std.Array
     return trimmed(kept.items);
 }
 
-const RefRule = struct { kind: []const u8, verb: []const u8, rename: bool = false };
+/// How the name of a branch or a tag is checked: the error of a name another has, `exists`, the
+/// hint of a name cleaned, `hint`, whether it is a tag's, and whether it renames the current branch.
+const RefRule = struct { exists: words.Id, hint: words.Id, tag: bool = false, rename: bool = false };
 
 /// The errors or the hints of a form whose fields are `t.NameFields`.
 const NameNotes = uim.compile.Notes(t.NameFields);
@@ -806,42 +814,44 @@ fn refName(
     v: t.NameFields,
     errors: *NameNotes,
     hints: *NameNotes,
-    rule: RefRule,
+    comptime rule: RefRule,
 ) void {
+    const in = facts.language;
     const raw = v.name orelse "";
     const clean = sanitizeRef(a, raw);
-    const is_tag = std.mem.eql(u8, rule.kind, "tag");
     if (clean.len == 0) {
-        errors.name = "Required";
+        errors.name = plain(in, .required);
     } else if (rule.rename and std.mem.eql(u8, clean, facts.branch)) {
-        errors.name = unchanged;
-    } else if (if (is_tag) hasTag(facts, clean) else contains(facts.branches, clean)) {
-        errors.name = must(a.print("A {s} named {s} already exists", .{ rule.kind, clean }));
+        errors.name = plain(in, .enter_new_name);
+    } else if (if (rule.tag) hasTag(facts, clean) else contains(facts.branches, clean)) {
+        errors.name = say(a, in, rule.exists, .{ .name = clean });
     } else if (!std.mem.eql(u8, clean, raw)) {
-        hints.name = must(a.print("Will be {s} as {s}", .{ rule.verb, clean }));
+        hints.name = say(a, in, rule.hint, .{ .name = clean });
     }
 }
 
-/// The error and the hint of the name of a remote that is added or renamed, `verb`: it is required,
-/// it is taken as git takes a branch's name, and it names no other remote; renamed, it is new.
+/// The error and the hint of the name of a remote that is added or renamed, as `hint` says: it is
+/// required, it is taken as git takes a branch's name, and it names no other remote; renamed, it is
+/// new.
 fn remoteName(
     a: Allocator,
     facts: Facts,
     raw: ?[]const u8,
     error_: *?[]const u8,
     hint: *?[]const u8,
-    verb: []const u8,
+    comptime cleaned: words.Id,
 ) void {
+    const in = facts.language;
     const typed = trimmed(raw);
     const clean = sanitizeRef(a, typed);
     if (clean.len == 0) {
-        error_.* = "Required";
+        error_.* = plain(in, .required);
     } else if (if (facts.editedRemote) |was| std.mem.eql(u8, clean, was) else false) {
-        error_.* = unchanged;
+        error_.* = plain(in, .enter_new_name);
     } else if (remoteOf(facts.remotes, clean) != null) {
-        error_.* = must(a.print("A remote named {s} already exists", .{clean}));
+        error_.* = say(a, in, .remote_exists, .{ .name = clean });
     } else if (!std.mem.eql(u8, clean, typed)) {
-        hint.* = must(a.print("Will be {s} as {s}", .{ verb, clean }));
+        hint.* = say(a, in, cleaned, .{ .name = clean });
     }
 }
 
@@ -851,17 +861,14 @@ pub fn remoteOf(remotes: []const t.RemoteInfo, name: []const u8) ?t.RemoteInfo {
     return null;
 }
 
-/// The error of a dialog's field `branch` that holds none.
-pub const choose_branch = "Choose a branch";
-
 /// The error of the branch `picked` of a dialog that lists every branch but `on`, the one whose
 /// commits it brings elsewhere or onto which it brings others; every branch where `on` is null.
 fn branchPick(a: Allocator, facts: Facts, picked: ?[]const u8, on: ?[]const u8) ?[]const u8 {
-    const branch = picked orelse return choose_branch;
-    if (branch.len == 0) return choose_branch;
-    if (!contains(facts.branches, branch))
-        return must(a.print("Branch {s} no longer exists", .{branch}));
-    if (on) |onto| if (std.mem.eql(u8, branch, onto)) return must(a.print("Already on {s}", .{branch}));
+    const in = facts.language;
+    const branch = picked orelse return plain(in, .choose_branch);
+    if (branch.len == 0) return plain(in, .choose_branch);
+    if (!contains(facts.branches, branch)) return say(a, in, .branch_gone, .{ .branch = branch });
+    if (on) |onto| if (std.mem.eql(u8, branch, onto)) return say(a, in, .already_on, .{ .branch = branch });
     return null;
 }
 
@@ -877,7 +884,7 @@ pub fn checkedOutIn(worktrees: []const t.WorktreeInfo, current: []const u8, bran
 
 fn taken(a: Allocator, facts: Facts, path: []const u8) ?[]const u8 {
     if (!contains(facts.repositories, path)) return null;
-    return must(a.print("{s} already holds a repository", .{path}));
+    return say(a, facts.language, .holds_repository, .{ .path = path });
 }
 
 fn hasTag(facts: Facts, tag: []const u8) bool {
@@ -901,31 +908,26 @@ fn blank(text: ?[]const u8) bool {
     return trimmed(text).len == 0;
 }
 
-fn required(text: ?[]const u8) ?[]const u8 {
-    return if (blank(text)) "Required" else null;
+fn required(language: Language, text: ?[]const u8) ?[]const u8 {
+    return if (blank(text)) plain(language, .required) else null;
 }
-
-/// What the folder of a clone, a new repository or a new worktree says where it names another
-/// person's home, as `~ada` does.
-const other_home = "Enter the whole path: GitDesk reads ~ as your home folder alone";
-/// What it says where it is written from `~` and the shell names no home.
-const no_home = "Enter the whole path: GitDesk doesn't know your home folder";
 
 /// The error of the folder a clone, a new repository or a new worktree is made in: it is required,
 /// and where it starts with `~` it is one `Typed` reads from the person's home, `home`: git expands
-/// none, and would make a folder of that name.
-fn folderError(home: ?[]const u8, text: ?[]const u8) ?[]const u8 {
-    if (required(text)) |why| return why;
+/// none, and would make a folder of that name. One that names another person's home, as `~ada`
+/// does, and one written from `~` where the shell names no home, say so.
+fn folderError(language: Language, home: ?[]const u8, text: ?[]const u8) ?[]const u8 {
+    if (required(language, text)) |why| return why;
     const path = trimmed(text);
     if (path[0] != '~') return null;
-    if (!fromHome(path)) return other_home;
-    return if (home == null) no_home else null;
+    if (!fromHome(path)) return plain(language, .other_home);
+    return if (home == null) plain(language, .no_home) else null;
 }
 
 /// The error of a field that holds an email address: it is required, and has an `@`.
-fn emailError(text: ?[]const u8) ?[]const u8 {
-    if (required(text)) |why| return why;
-    return if (std.mem.findScalar(u8, text.?, '@') == null) "Not an email address" else null;
+fn emailError(language: Language, text: ?[]const u8) ?[]const u8 {
+    if (required(language, text)) |why| return why;
+    return if (std.mem.findScalar(u8, text.?, '@') == null) plain(language, .not_an_email) else null;
 }
 
 /// A secret is required: one of white space is one, as a password may be. A replay hands the
@@ -941,13 +943,13 @@ pub fn blankDocument(document: ?t.Document) bool {
     return true;
 }
 
-fn requiredDocument(document: ?t.Document) ?[]const u8 {
-    return if (blankDocument(document)) "Required" else null;
+fn requiredDocument(language: Language, document: ?t.Document) ?[]const u8 {
+    return if (blankDocument(document)) plain(language, .required) else null;
 }
 
-fn requiredSecret(secret: ?uim.Secret) ?[]const u8 {
-    const typed = secret orelse return "Required";
-    return if (typed.text.len == 0) "Required" else null;
+fn requiredSecret(language: Language, secret: ?uim.Secret) ?[]const u8 {
+    const typed = secret orelse return plain(language, .required);
+    return if (typed.text.len == 0) plain(language, .required) else null;
 }
 
 /// Why the row at `at` of the list of the dialog Edit Columns is refused, by the names of the rows
@@ -1057,40 +1059,36 @@ pub fn contains(list: []const []const u8, item: []const u8) bool {
 // itself, or one that blocks it.
 
 /// What the fields of the sheet New Issue say of `v`, of the issues `read`.
-fn newIssue(a: Allocator, read: t.Issues, v: t.NewIssueFields, errors: anytype) void {
-    errors.title = titleError(v.title);
+fn newIssue(a: Allocator, language: Language, read: t.Issues, v: t.NewIssueFields, errors: anytype) void {
+    errors.title = titleError(language, v.title);
     for (v.labels orelse &.{}) |place| if (place >= read.labels.len) {
-        errors.labels = no_such_label;
+        errors.labels = plain(language, .no_such_label);
         break;
     };
-    for (v.newLabels orelse &.{}) |name| if (labelError(name)) |why| {
+    for (v.newLabels orelse &.{}) |name| if (labelError(language, name)) |why| {
         errors.newLabels = why;
         break;
     };
     if (idOf(v.milestone)) |id| if (openMilestone(read, id) == null) {
-        errors.milestone = not_open_milestone;
+        errors.milestone = plain(language, .not_open_milestone);
     };
-    if (idOf(v.parent)) |id| errors.parent = parentError(read, null, id);
-    for (v.blockedBy orelse &.{}) |id| if (blockerError(a, read, null, id)) |why| {
+    if (idOf(v.parent)) |id| errors.parent = parentError(language, read, null, id);
+    for (v.blockedBy orelse &.{}) |id| if (blockerError(a, language, read, null, id)) |why| {
         errors.blockedBy = why;
         break;
     };
 }
 
-pub const no_such_label = "No such label";
-pub const not_open_milestone = "Not an open milestone";
-pub const no_such_issue = "No such issue";
-
 /// The error of the title of an issue: it is required, and one line.
-pub fn titleError(text: ?[]const u8) ?[]const u8 {
-    if (required(text)) |why| return why;
-    return if (std.mem.findAny(u8, trimmed(text), "\r\n") != null) "Write the title on one line" else null;
+pub fn titleError(language: Language, text: ?[]const u8) ?[]const u8 {
+    if (required(language, text)) |why| return why;
+    return if (std.mem.findAny(u8, trimmed(text), "\r\n") != null) plain(language, .title_one_line) else null;
 }
 
 /// The error of the name of a new label, which the library refuses with a comma or a line break in
 /// it. One of white space alone is none, and left out.
-pub fn labelError(name: []const u8) ?[]const u8 {
-    return if (std.mem.findAny(u8, name, ",\r\n") != null) "A label has no comma or line break" else null;
+pub fn labelError(language: Language, name: []const u8) ?[]const u8 {
+    return if (std.mem.findAny(u8, name, ",\r\n") != null) plain(language, .label_no_comma) else null;
 }
 
 /// The id a field of a milestone or of a parent holds, without the white space around it; null for
@@ -1115,8 +1113,8 @@ pub fn issueIndex(read: t.Issues, id: []const u8) ?usize {
 /// Why the issue `id` of `read` can't be the parent of the issue `of`, a new one for null, which is
 /// open: it is not there, it is `of` or under it, or `of` is open and it is done or under an issue
 /// that is.
-pub fn parentError(read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 {
-    const place = issueIndex(read, id) orelse return no_such_issue;
+pub fn parentError(language: Language, read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 {
+    const place = issueIndex(read, id) orelse return plain(language, .no_such_issue);
     const open = if (of) |own| if (issueIndex(read, own)) |i| read.issues[i].state == .open else true else true;
     // Up from it: not `of`, and none done where `of` is open. A loop someone else made ends.
     var up: ?usize = place;
@@ -1124,8 +1122,8 @@ pub fn parentError(read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 
     while (up) |i| : (steps += 1) {
         if (steps > read.issues.len) break;
         const issue = read.issues[i];
-        if (of) |own| if (std.mem.eql(u8, issue.id, own)) return "Can't be under itself";
-        if (open and issue.state == .closed) return "An open issue can't be under a closed one";
+        if (of) |own| if (std.mem.eql(u8, issue.id, own)) return plain(language, .under_itself);
+        if (open and issue.state == .closed) return plain(language, .open_under_closed);
         up = if (issue.parent) |p| issueIndex(read, p) else null;
     }
     return null;
@@ -1133,10 +1131,10 @@ pub fn parentError(read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 
 
 /// Why the issue `id` of `read` can't block the issue `of`, a new one for null: it is not there, it
 /// is `of`, or `of` blocks it, itself or through others.
-pub fn blockerError(a: Allocator, read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 {
-    const place = issueIndex(read, id) orelse return no_such_issue;
+pub fn blockerError(a: Allocator, language: Language, read: t.Issues, of: ?[]const u8, id: []const u8) ?[]const u8 {
+    const place = issueIndex(read, id) orelse return plain(language, .no_such_issue);
     const own = of orelse return null;
-    if (std.mem.eql(u8, id, own)) return "Can't block itself";
+    if (std.mem.eql(u8, id, own)) return plain(language, .blocks_itself);
     // What blocks it, and what blocks those, each once.
     const seen = must(a.alloc(bool, read.issues.len));
     @memset(seen, false);
@@ -1146,7 +1144,7 @@ pub fn blockerError(a: Allocator, read: t.Issues, of: ?[]const u8, id: []const u
         if (seen[i]) continue;
         seen[i] = true;
         for (read.issues[i].blockedBy) |b| {
-            if (std.mem.eql(u8, b, own)) return "It waits for this issue";
+            if (std.mem.eql(u8, b, own)) return plain(language, .waits_for_this);
             if (issueIndex(read, b)) |next| if (!seen[next]) must(stack.append(a, next));
         }
     }
@@ -1154,6 +1152,7 @@ pub fn blockerError(a: Allocator, read: t.Issues, of: ?[]const u8, id: []const u
 }
 
 const no_facts: Facts = .{
+    .language = .english,
     .branch = "main",
     .branches = &.{ "main", "feature-x" },
     .repositories = &.{"/r/demo"},
@@ -1196,8 +1195,8 @@ test "a squash's message is GitHub Desktop's: the summary of the commit squashed
     // A commit without a description is its summary; one into which commits without any are
     // squashed starts with theirs.
     const bare = commitWith("Base", null);
-    const plain: []const t.CommitInfo = &.{ commitWith("One", null), commitWith("Two", "Why") };
-    try std.testing.expectEqualStrings("One\n\nTwo\n\nWhy", squashMessage(a, bare, plain).description.?);
+    const undescribed: []const t.CommitInfo = &.{ commitWith("One", null), commitWith("Two", "Why") };
+    try std.testing.expectEqualStrings("One\n\nTwo\n\nWhy", squashMessage(a, bare, undescribed).description.?);
     try std.testing.expectEqualStrings("", squashMessage(a, bare, &.{}).description.?);
 
     // Each co-author once, at the end, whatever the case of the line that names them.
@@ -1290,11 +1289,11 @@ test "a commit's message with a placeholder left says to fill in or remove the f
     const empty = validate(a, .SquashDialog, no_facts, .{ .summary = "", .description = "<#body#>" });
     try std.testing.expectEqualStrings("Required", empty.errors.summary.?);
     try std.testing.expectEqualStrings("Fill in or remove body", empty.errors.description.?);
-    const plain = validate(a, .EditCommitMessageDialog, no_facts, .{
+    const unmarked = validate(a, .EditCommitMessageDialog, no_facts, .{
         .summary = "fix(<scope>): it",
         .description = "Co-authored-by: Ada <ada@example.org>",
     });
-    try std.testing.expect(plain.valid());
+    try std.testing.expect(unmarked.valid());
 }
 
 test "a template the settings add is named New Template, numbered after the names taken" {
@@ -1400,14 +1399,14 @@ test "an empty field that is not touched is quiet: it says nothing, and keeps th
     var fresh = validate(a, .AddWorktreeDialog, no_facts, .{ .name = "", .path = "", .branch = "main" });
     var touched: Touched = .empty;
     touched.set(1); // the path
-    quietUntouched(.AddWorktreeDialog, &fresh, touched);
+    quietUntouched(.english, .AddWorktreeDialog, &fresh, touched);
     try std.testing.expectEqual(null, fresh.errors.name);
     try std.testing.expectEqual(.quiet, fresh.state(.name));
     try std.testing.expectEqualStrings("Required", fresh.errors.path.?);
     try std.testing.expect(!fresh.valid());
     // A field that holds something shows its error, touched or not, but that it is unchanged.
     var preset = validate(a, .AppSettingsDialog, no_facts, .{ .name = "Ada", .email = "ada" });
-    quietUntouched(.AppSettingsDialog, &preset, .empty);
+    quietUntouched(.english, .AppSettingsDialog, &preset, .empty);
     try std.testing.expectEqualStrings("Not an email address", preset.errors.email.?);
     try std.testing.expectEqual(.valid, preset.state(.name));
 }
@@ -1420,6 +1419,7 @@ test "no form says a name is not changed before it is edited, and every one says
     var facts = no_facts;
     facts.editedRemote = facts.branch;
     var said: std.EnumSet(M.Form) = .empty;
+    const unchanged = plain(.english, .enter_new_name);
     inline for (@typeInfo(M.Form).@"enum".field_names) |name| {
         const form = @field(M.Form, name);
         var values = uim.typed.blank(M.FieldsOf(form));
@@ -1427,7 +1427,7 @@ test "no form says a name is not changed before it is edited, and every one says
             if (@TypeOf(@field(values, field)) == ?[]const u8) @field(values, field) = facts.branch;
         }
         var opened = validate(a, form, facts, values);
-        quietUntouched(form, &opened, .empty);
+        quietUntouched(.english, form, &opened, .empty);
         const edited = validate(a, form, facts, values);
         inline for (@typeInfo(M.FieldOf(form)).@"enum".field_names) |field| {
             if (@field(opened.errors, field)) |text| try std.testing.expect(!std.mem.eql(u8, text, unchanged));
@@ -1579,7 +1579,7 @@ test "a clone needs its source and its folder, each saying so, before the folder
     // A source that leaves no name of a folder of its own is refused: git would be handed the
     // folder the person picked, or the one above it.
     const above = validate(a, .CloneRepositoryDialog, no_facts, .{ .source = "https://example.com/..", .path = "/r" });
-    try std.testing.expectEqualStrings(names_no_folder, above.errors.source.?);
+    try std.testing.expectEqualStrings(plain(.english, .names_no_folder), above.errors.source.?);
 }
 
 test "the folder a clone makes is its source's name in the Local Path, and none while a field is empty" {

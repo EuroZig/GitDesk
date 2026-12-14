@@ -17,6 +17,7 @@ const lines = @import("lines.zig");
 const folds = @import("steps/folds.zig");
 const templates = @import("templates.zig");
 const texts = @import("texts.zig");
+const plain = @import("gitdesk_machine").words.plain;
 const arrival = @import("arrival.zig");
 const outside = @import("outside.zig");
 const lfs = @import("lfs.zig");
@@ -81,8 +82,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const v = formValues(.CloneRepositoryDialog, app);
             const source = text(a, v.source);
             const home = app.shared.home.get();
-            const name = forms.cloneName(source) orelse
-                return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "source: " ++ forms.names_no_folder } };
+            const name = forms.cloneName(source) orelse return .{ .fail = .{
+                .name = .@"Form.Invalid",
+                .cause = must(a.print("source: {s}", .{plain(app.shared.language, .names_no_folder)})),
+            } };
             break :clone .{ .source = source, .path = forms.inFolder(a, home, v.path, name) };
         },
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
@@ -764,8 +767,9 @@ fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
 }
 
 /// The dialog under the call holds no branch: its form is not valid, as its field says.
-fn noBranch(comptime op: M.Operation) Rt.Prepared(op) {
-    return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: " ++ forms.choose_branch } };
+fn noBranch(a: Allocator, app: *const Window, comptime op: M.Operation) Rt.Prepared(op) {
+    const cause = must(a.print("branch: {s}", .{plain(app.shared.language, .choose_branch)}));
+    return .{ .fail = .{ .name = .@"Form.Invalid", .cause = cause } };
 }
 
 /// The call asks for what git can't do here: it fails before any step.
@@ -920,7 +924,7 @@ fn cherryPick(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CherryPick")
     const op = .@"Op.CherryPick";
     const p = call.params;
     const branch = switch (call.action) {
-        .@"dialog.submit" => formValues(.CherryPickDialog, app).branch orelse return noBranch(op),
+        .@"dialog.submit" => formValues(.CherryPickDialog, app).branch orelse return noBranch(a, app, op),
         .@"commit.drag" => |drag| switch (drag.dropTarget) {
             .branch => |target| target.branch,
             .commitList, .commit => return invalid(op, "the commits were not dropped on a branch"),
@@ -1249,7 +1253,7 @@ fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: 
 /// dialog, or the compared branch.
 fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_for: t.StashFor) Rt.Prepared(op) {
     return .{ .request = .{ .branch = switch (stash_for) {
-        .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
+        .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(a, app, op)),
         .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
             return invalid(op, "no branch is compared")),
         .reorder,
@@ -1286,7 +1290,7 @@ fn merge(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.Merge")) Rt.Prepa
         .@"dialog.submit" => {},
     }
     const values = formValues(.MergeDialog, app);
-    const branch = values.branch orelse return noBranch(.@"Op.Merge");
+    const branch = values.branch orelse return noBranch(a, app, .@"Op.Merge");
     return .{ .request = .{
         .branch = dupe(a, branch),
         .strategy = if (values.mergeOrSquash == .squash) .squash else .merge,

@@ -3044,7 +3044,7 @@ fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems:
     const not = if (not_applied) "not " else "";
     const a = problems.arena;
     for (shown.stack) |*open| if (open.modelOf(.ChangesView)) |changes| if (changes.banner) |banner| {
-        const says = eql(banner.text, gitdesk_app.texts.patchNotApplied(a, status.operation, status.patch));
+        const says = eql(banner.text, gitdesk_app.texts.patchNotApplied(a, .english, status.operation, status.patch));
         if (says != not_applied)
             try problems.add("the patch is {s}applied, and the banner says {s}", .{ not, banner.text });
     };
@@ -3064,7 +3064,7 @@ fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems:
     const for_patch = if (held) |entry| uim.typed.eql(entry.reason, patch_reason) else false;
     if (for_patch != not_applied)
         try problems.add("the patch is {s}applied, and continuing is withheld for it: {}", .{ not, for_patch });
-    const words = gitdesk_app.texts.continueWithheld(a, .patchNotApplied, status.operation, 0);
+    const words = gitdesk_app.texts.continueWithheld(a, .english, .patchNotApplied, status.operation, 0);
     if (for_patch and !eql(held.?.why, words))
         try problems.add("continuing is withheld for the patch not applied, and says {s}", .{held.?.why});
 }
@@ -3094,7 +3094,7 @@ fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: 
         M.reason_names[M.reasonId(held.reason)],
         if (at_edit) "stopped to edit with a tracked file changed" else "has no tracked file changed at an edit stop",
     });
-    const words = gitdesk_app.texts.continueWithheld(problems.arena, .changesAtEditStop, status.operation, 0);
+    const words = gitdesk_app.texts.continueWithheld(problems.arena, .english, .changesAtEditStop, status.operation, 0);
     if (for_changes and !eql(held.why, words))
         try problems.add("continuing is withheld for the changes at an edit stop, and says {s}", .{held.why});
 }

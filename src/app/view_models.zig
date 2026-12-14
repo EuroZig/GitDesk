@@ -62,7 +62,10 @@ pub fn of(
         .ChangedFileContextMenu => menu: {
             const items = lfsItems(a, app, params.path);
             break :menu .{
-                .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
+                .ignoreExtension = if (params.extension()) |extension|
+                    texts.ignoreExtension(a, app.shared.language, extension)
+                else
+                    null,
                 .lfs = items.file,
                 .lfsExtension = items.extension,
                 .ignoreFolders = folderItems(a, params.path),
@@ -98,7 +101,11 @@ pub fn of(
         // (docs/adr/index.md#0141), and the run of changed lines they stand in, as GitHub
         // Desktop's gutter offers it (docs/decisions.md); over a commit's diff, none.
         .DiffGutterContextMenu => if (params.sha == null) .{
-            .discardLines = texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to, .rows)),
+            .discardLines = texts.discardLines(
+                a,
+                app.shared.language,
+                dialogs.changedLines(a, app, params.from, params.to, .rows),
+            ),
             .discardRun = dialogs.discardRunItem(a, app, params.from, params.to),
         } else .{},
         else => switch (Model) {
@@ -155,7 +162,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
 /// The conflicts dialog, a conflicted file that both sides have with the button that opens it in
 /// the merge tool the settings name, where they name one (docs/decisions.md).
 fn conflicts(a: Allocator, app: *const Window) t.ConflictsModel {
-    var model = texts.conflictsDialog(a, app.st());
+    var model = texts.conflictsDialog(a, app.shared.language, app.st());
     if (app.shared.settings.mergeTool == null) return model;
     const rows = must(a.dupe(t.ConflictedFile, model.conflicts));
     for (rows) |*row| {
@@ -198,7 +205,7 @@ fn remoteNames(a: Allocator, app: *const Window) []const []const u8 {
 fn gitFlowFinishItem(a: Allocator, app: *const Window, branch: []const u8) ?[]const u8 {
     const flow = app.st().gitFlow orelse return null;
     const kind = flow.kindOf(branch) orelse return null;
-    return texts.finishGitFlowItem(a, kind, branch[flow.prefixes.of(kind).len..]);
+    return texts.finishGitFlowItem(a, app.shared.language, kind, branch[flow.prefixes.of(kind).len..]);
 }
 
 /// The items of the submenu Parent Branch of `branch`: None, then each other local branch it can
@@ -657,7 +664,7 @@ fn changesFilter(a: Allocator, app: *const Window) t.ChangesFilterModel {
         for (app.st().changes) |change| count += @intFromBool(app.optionHolds(option, change));
         choice.* = .{
             .option = option,
-            .title = texts.filterOption(a, option, count),
+            .title = texts.filterOption(a, app.shared.language, option, count),
             .on = app.filter.options.contains(option),
         };
     }
@@ -671,7 +678,7 @@ fn commitOptionItems(a: Allocator, app: *const Window) []const t.CommitOptionIte
     const items = must(a.alloc(t.CommitOptionItem, options.len));
     for (items, options) |*item, option| item.* = .{
         .option = option,
-        .label = texts.commitOption(option),
+        .label = texts.commitOption(app.shared.language, option),
         .on = app.commit_options.contains(option),
     };
     return items;
@@ -700,7 +707,7 @@ fn commitOptionsOn(a: Allocator, app: *const Window) t.CommitOptionsOn {
     }
     return .{
         .options = on.items,
-        .label = if (on.items.len != 0) texts.commitOptionsOn(a, on.items.len) else null,
+        .label = if (on.items.len != 0) texts.commitOptionsOn(a, app.shared.language, on.items.len) else null,
     };
 }
 
@@ -715,6 +722,7 @@ fn diffSettings(a: Allocator, app: *const Window) t.DiffSettingsModel {
 /// next commit includes those (docs/adr/index.md#0153).
 fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.ChangesModel {
     const s = app.st();
+    const in = app.shared.language;
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
     const shown = app.shownChanges(a);
@@ -745,7 +753,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     return .{
         .chrome = chrome(a, app, .changes, running),
         .ignoreExtension = if (app.selectedChangedFile()) |path|
-            if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, extension) else null
+            if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, in, extension) else null
         else
             null,
         .lfs = if (selected_lfs) |items| items.file else null,
@@ -754,33 +762,35 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
         // A rebase that waits names the branch it rebases, which git keeps (`Status.rebasedBranch`).
         .branchLabel = texts.branchLabel(
             a,
+            in,
             on_branch,
             if (s.operation == .rebase) s.rebasedBranch else null,
             if (s.commits.len != 0) s.commits[0].sha else null,
         ),
         .files = files,
-        .filesLabel = texts.shownFiles(a, shown.len, s.changes.len),
+        .filesLabel = texts.shownFiles(a, in, shown.len, s.changes.len),
         .filter = app.filterText(),
         .filterOptionOn = app.filter.options.count() != 0,
-        .filterHidesAll = if (hides_all) texts.filterHidesAll(a, s.changes.len) else null,
+        .filterHidesAll = if (hides_all) texts.filterHidesAll(a, in, s.changes.len) else null,
         .includeAll = if (shown_included == 0) .off else if (shown_whole == shown.len) .on else .mixed,
         .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
-        .commitButton = texts.commitButton(a, app.amending(), included, on_branch),
+        .commitButton = texts.commitButton(a, in, app.amending(), included, on_branch),
         .commitOptions = commitOptionsOn(a, app),
         // The commit amended by its summary, where the status held names it HEAD.
         .amending = if (app.amends.get()) |sha| texts.amendingCommit(
             a,
+            in,
             if (s.commits.len != 0 and std.mem.eql(u8, s.commits[0].sha, sha)) s.commits[0].summary else null,
         ) else null,
         .lastCommit = if (app.canUndoCommit())
-            texts.lastCommit(a, s.commits[0].summary)
+            texts.lastCommit(a, in, s.commits[0].summary)
         else
             null,
         .banner = if (s.operation) |operation| .{
             .text = if (s.patchNotApplied)
-                texts.patchNotApplied(a, operation, s.patch)
+                texts.patchNotApplied(a, in, operation, s.patch)
             else
-                texts.banner(a, operation, s.unresolved(), s.editing),
+                texts.banner(a, in, operation, s.unresolved(), s.editing),
         } else null,
         .completion = Window.completion(a, app, .CommitMessageForm),
         .completionHelp = Window.completionHelp(.CommitMessageForm),
@@ -828,7 +838,7 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
         .compare = comparison(a, app),
         .commit = if (shows_picked and picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,
-        .filesLabel = if (files) |changed| texts.changedFiles(a, changed.len) else null,
+        .filesLabel = if (files) |changed| texts.changedFiles(a, app.shared.language, changed.len) else null,
         .diff = if (shows_picked)
             diffArea(a, app, .commit, .nothingSelected, running)
         else if (picked.len == 0)
@@ -1008,7 +1018,7 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
         .rowsKey = h.final(),
         .selected = shown,
         .files = if (files) |changed| committedFiles(a, app, .stash, changed) else null,
-        .filesLabel = if (files) |changed| texts.changedFiles(a, changed.len) else null,
+        .filesLabel = if (files) |changed| texts.changedFiles(a, app.shared.language, changed.len) else null,
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };
 }
@@ -1055,7 +1065,7 @@ fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.Ref
         // Its commit's files and the diff of the one selected, as the history shows a commit's.
         if (app.entryCommitFiles()) |changed| {
             out.files = committedFiles(a, app, .commit, changed);
-            out.filesLabel = texts.changedFiles(a, changed.len);
+            out.filesLabel = texts.changedFiles(a, app.shared.language, changed.len);
         }
         if (app.entryShowsSelectedCommit()) out.diff = diffArea(a, app, .commit, .nothingSelected, running);
     }
@@ -1076,9 +1086,9 @@ fn lfsItems(a: Allocator, app: *const Window, path: []const u8) struct { file: [
     const patterns = app.st().lfsPatterns;
     const extension = (t.Path{ .path = path }).extension();
     return .{
-        .file = texts.lfsFile(lfs.tracked(patterns, lfs.pattern(a, path))),
+        .file = texts.lfsFile(app.shared.language, lfs.tracked(patterns, lfs.pattern(a, path))),
         .extension = if (extension) |dot|
-            texts.lfsExtension(a, dot, lfs.tracked(patterns, lfs.extensionPattern(a, dot)))
+            texts.lfsExtension(a, app.shared.language, dot, lfs.tracked(patterns, lfs.extensionPattern(a, dot)))
         else
             null,
     };

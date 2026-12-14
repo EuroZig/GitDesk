@@ -9,6 +9,7 @@ const Allocator = std.mem.Allocator;
 const core = @import("../app.zig");
 const uim = @import("uim");
 const texts = @import("texts.zig");
+const plain = @import("gitdesk_machine").words.plain;
 const forms = @import("forms.zig");
 const lines = @import("lines.zig");
 const diffs = @import("diffs.zig");
@@ -35,7 +36,7 @@ pub fn discardRunItem(a: Allocator, app: *const Window, from: u32, to: u32) ?[]c
     const count = changedLines(a, app, from, to, .run);
     if (count == changedLines(a, app, from, to, .rows)) return null;
     const kind = lines.pickedKind(lines.flat(a, app.shownHunks()), run).?;
-    return texts.discardRun(a, kind, count);
+    return texts.discardRun(a, app.shared.language, kind, count);
 }
 
 /// The changed lines of the rows `from` to `to` of the diff shown, as far as `reach` takes them.
@@ -150,7 +151,7 @@ pub fn confirmation(
         .TrustHostDialog => .{ .trustHost = params },
         else => @compileError(@tagName(view) ++ " asks nothing before it acts"),
     };
-    return texts.confirmation(a, asked);
+    return texts.confirmation(a, app.shared.language, asked);
 }
 
 /// The model of the confirmation `view`: what it asks, the box of the dialog that removes a
@@ -160,9 +161,9 @@ pub fn confirmation(
 pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const Window) t.ConfirmModel {
     return .{
         .confirmation = confirmation(a, view, params, app),
-        .moveToTrash = if (view == .RemoveRepositoryDialog) texts.move_to_trash else null,
+        .moveToTrash = if (view == .RemoveRepositoryDialog) texts.moveToTrashHere(app.shared.language) else null,
         .dontShowAgain = if (comptime promptOf(view) != null) .{
-            .text = texts.dont_show_again,
+            .text = plain(app.shared.language, .dont_show_again),
             .checked = app.dont_show_again,
         } else null,
     };
@@ -191,7 +192,7 @@ pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const Window) t.D
     return .{
         .confirmation = confirmation(a, .DeleteBranchDialog, params, app),
         .remoteBranchExists = s.remote and forms.contains(s.published, branch),
-        .deleteRemote = texts.delete_remote_branch,
+        .deleteRemote = plain(app.shared.language, .delete_remote_branch),
     };
 }
 
@@ -217,13 +218,14 @@ pub fn branchesReview(a: Allocator, app: *const Window) t.BranchesReviewModel {
         picked += @intFromBool(ticked);
         if (ticked and !tip.merged) must(unmerged.append(a, tip.branch));
     }
+    const in = app.shared.language;
     return .{
-        .title = texts.review_branches,
-        .message = texts.reviewMessage(a, s.defaultBranch),
+        .title = plain(in, .review_branches),
+        .message = texts.reviewMessage(a, in, s.defaultBranch),
         .rows = rows,
-        .empty = if (rows.len == 0) texts.reviewEmpty(a, s.defaultBranch) else null,
-        .warning = if (unmerged.items.len != 0) texts.reviewUnmerged(a, unmerged.items, s.defaultBranch) else null,
-        .primary = texts.deleteBranches(a, picked),
+        .empty = if (rows.len == 0) texts.reviewEmpty(a, in, s.defaultBranch) else null,
+        .warning = if (unmerged.items.len != 0) texts.reviewUnmerged(a, in, unmerged.items, s.defaultBranch) else null,
+        .primary = texts.deleteBranches(a, in, picked),
         .destructive = unmerged.items.len != 0,
     };
 }
@@ -238,9 +240,12 @@ pub fn switchBranch(a: Allocator, params: t.CheckoutParams, app: *const Window) 
     const changes = must(a.alloc(t.LeaveOrBringChoice, choices.len));
     for (changes, choices) |*option, choice| option.* = .{
         .changes = choice,
-        .text = texts.leaveOrBring(a, choice, current, target),
+        .text = texts.leaveOrBring(a, app.shared.language, choice, current, target),
         // Leaving them overwrites the branch's stash, as GitHub Desktop warns (ADR 0247).
-        .warning = if (choice == .leave and app.st().branchHasStash()) texts.stash_overwritten else null,
+        .warning = if (choice == .leave and app.st().branchHasStash())
+            plain(app.shared.language, .stash_overwritten)
+        else
+            null,
     };
     return .{ .confirmation = confirmation(a, .SwitchBranchDialog, params, app), .changes = changes };
 }
@@ -256,10 +261,12 @@ pub fn formDialog(
     if (comptime view == .AppSettingsDialog) return settings(a, app);
     if (comptime view == .CustomToolsDialog) return customTools(a, app);
     const s = app.st();
-    const title, const primary = texts.formDialog(view);
+    const in = app.shared.language;
+    const title, const primary = texts.formDialog(in, view);
     return switch (view) {
         .CreateBranchDialog => .{ .title = title, .primary = primary, .explanation = texts.newBranchBase(
             a,
+            in,
             s.branch,
             if (params.startPoint) |sha| commitName(a, app, sha) else null,
         ) },
@@ -267,40 +274,44 @@ pub fn formDialog(
             const branch = params.branch orelse s.branch;
             break :renamed .{
                 .title = title,
-                .primary = texts.renameBranch(a, branch),
-                .explanation = if (forms.contains(s.published, branch)) texts.renameKeepsRemote(a, branch) else null,
+                .primary = texts.renameBranch(a, in, branch),
+                .explanation = if (forms.contains(s.published, branch))
+                    texts.renameKeepsRemote(a, in, branch)
+                else
+                    null,
             };
         },
         .RenameRemoteDialog => .{
             .title = title,
             .primary = primary,
-            .explanation = texts.renameRemote(a, params.remote),
+            .explanation = texts.renameRemote(a, in, params.remote),
         },
         .EditRemoteUrlDialog => .{
             .title = title,
             .primary = primary,
-            .explanation = texts.remoteUrlOf(a, params.remote),
+            .explanation = texts.remoteUrlOf(a, in, params.remote),
         },
         .CreateTagDialog => .{
             .title = title,
             .primary = primary,
-            .explanation = texts.tagAt(a, commitName(a, app, params.sha)),
+            .explanation = texts.tagAt(a, in, commitName(a, app, params.sha)),
         },
         // Which commit's message it edits, and what is written again with it.
         .EditCommitMessageDialog => .{
             .title = title,
             .primary = primary,
-            .explanation = texts.editMessageOf(a, commitName(a, app, params.sha), app.commitIsHead(params.sha)),
+            .explanation = texts.editMessageOf(a, in, commitName(a, app, params.sha), app.commitIsHead(params.sha)),
         },
         // Set Up, or Edit where the repository is set up already
         // (docs/adr/0300-branches-follow-a-workflow.md).
-        .GitFlowSetupDialog => if (s.gitFlow != null)
-            .{ .title = texts.edit_git_flow, .primary = texts.save_git_flow, .explanation = texts.git_flow_kept }
-        else
-            .{ .title = title, .primary = primary, .explanation = texts.git_flow_kept },
+        .GitFlowSetupDialog => if (s.gitFlow != null) .{
+            .title = plain(in, .edit_git_flow),
+            .primary = plain(in, .save),
+            .explanation = plain(in, .git_flow_kept),
+        } else .{ .title = title, .primary = primary, .explanation = plain(in, .git_flow_kept) },
         // The kind's prefix before the name, and the branch it makes from its base.
         .GitFlowStartDialog => start: {
-            const worded = texts.startGitFlow(a, params.kind);
+            const worded = texts.startGitFlow(a, in, params.kind);
             const flow = s.gitFlow orelse break :start .{ .title = worded, .primary = worded };
             const prefix = flow.prefixes.of(params.kind);
             const values = app.forms.get(.GitFlowStartDialog) orelse t.NameFields{};
@@ -311,6 +322,7 @@ pub fn formDialog(
                 .namePrefix = prefix,
                 .explanation = texts.gitFlowStarts(
                     a,
+                    in,
                     if (typed.len == 0) null else must(std.mem.concat(a, u8, &.{ prefix, typed })),
                     flow.baseOf(params.kind),
                 ),
@@ -325,10 +337,11 @@ pub fn formDialog(
             const kind = flow.kindOf(branch) orelse break :finish .{ .title = title, .primary = primary };
             const values = app.forms.get(.GitFlowFinishDialog) orelse t.GitFlowFinishFields.initial;
             break :finish .{
-                .title = texts.finishGitFlowBranch(a, kind, branch[flow.prefixes.of(kind).len..]),
-                .primary = texts.finishGitFlow(a, kind),
+                .title = texts.finishGitFlowBranch(a, in, kind, branch[flow.prefixes.of(kind).len..]),
+                .primary = texts.finishGitFlow(a, in, kind),
                 .message = texts.gitFlowFinishes(
                     a,
+                    in,
                     branch,
                     flow.finishesInto(branch),
                     if (kind.released()) flow.development else null,
@@ -349,7 +362,7 @@ pub fn formDialog(
                 if (forms.contains(shas[0..i], sha)) continue;
                 count += 1;
             }
-            const worded = texts.squashCommits(a, count);
+            const worded = texts.squashCommits(a, in, count);
             break :squash .{ .title = worded, .primary = worded };
         },
         // Why it opened: to give the repository a remote, which the branch is published to once
@@ -360,9 +373,9 @@ pub fn formDialog(
                 .{ .title = title, .primary = primary }
             else if (publishes(params, app)) .{
                 .title = title,
-                .primary = texts.save_and_publish,
-                .explanation = texts.noRemoteToPublish(a, s.branch),
-            } else .{ .title = title, .primary = primary, .explanation = texts.no_remote };
+                .primary = plain(in, .save_and_publish),
+                .explanation = texts.noRemoteToPublish(a, in, s.branch),
+            } else .{ .title = title, .primary = primary, .explanation = plain(in, .no_remote_to_push) };
             const form = comptime M.formOf(view).?;
             const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
             model.identityEditable = values.gitConfig == .local;
@@ -395,7 +408,7 @@ pub fn formDialog(
             const values = app.forms.get(.CloneRepositoryDialog) orelse t.CloneFields.initial;
             const folder = forms.cloneFolder(a, app.shared.home.get(), values) orelse
                 return .{ .title = title, .primary = primary };
-            return .{ .title = title, .primary = primary, .clonesInto = texts.clonesInto(a, folder) };
+            return .{ .title = title, .primary = primary, .clonesInto = texts.clonesInto(a, in, folder) };
         },
         // git checks a branch out in one worktree at a time.
         .AddWorktreeDialog => free: {
@@ -411,7 +424,7 @@ pub fn formDialog(
             const creates: t.FormDialogModel = .{ .title = title, .primary = primary };
             const repository = app.current.get() orelse break :worded creates;
             if (app.aliasOf(repository) == null) break :worded creates;
-            break :worded .{ .title = texts.edit_alias, .primary = texts.save_alias };
+            break :worded .{ .title = plain(in, .edit_alias), .primary = plain(in, .save) };
         },
         else => .{ .title = title, .primary = primary },
     };
@@ -464,7 +477,7 @@ fn customTools(a: Allocator, app: *const Window) t.FormDialogModel {
     const tools = app.shared.customTools();
     const names = must(a.alloc([]const u8, tools.len));
     for (names, tools) |*name, tool| name.* = tool.name;
-    const title, const primary = texts.formDialog(.CustomToolsDialog);
+    const title, const primary = texts.formDialog(app.shared.language, .CustomToolsDialog);
     return .{
         .title = title,
         .primary = primary,
@@ -486,25 +499,26 @@ fn asksForGit(view: M.View) bool {
 /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md, docs/ux/macos-conventions.md). Each
 /// opens with the focus in its first empty field.
 fn question(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const Window) t.FormDialogModel {
+    const in = app.shared.language;
     return switch (view) {
         // A username the URL names is git's already: the field is left out, as GitHub Desktop does.
         .SignInDialog => .{
-            .title = texts.signIn(a, params.host),
-            .primary = texts.sign_in,
-            .message = texts.sign_in_token,
+            .title = texts.signIn(a, in, params.host),
+            .primary = plain(in, .sign_in),
+            .message = plain(in, .sign_in_token),
             .asksUsername = params.username == null,
             .focusesFirstEmpty = true,
         },
         // The title names no path, as GitHub Desktop's; the message names the key from `~`.
         .PassphraseDialog => .{
-            .title = texts.passphrase_title,
-            .primary = texts.unlock,
-            .message = texts.passphraseMessage(a, params.key, app.shared.home.get()),
+            .title = plain(in, .passphrase_title),
+            .primary = plain(in, .unlock),
+            .message = texts.passphraseMessage(a, in, params.key, app.shared.home.get()),
             .focusesFirstEmpty = true,
         },
         .GitQuestionDialog => .{
-            .title = texts.git_asks,
-            .primary = texts.answer_ok,
+            .title = plain(in, .git_asks),
+            .primary = plain(in, .answer_ok),
             .message = texts.gitQuestion(a, params.text),
             .focusesFirstEmpty = true,
         },
@@ -523,6 +537,7 @@ pub fn branchPick(
     app: *const Window,
 ) t.BranchPickModel {
     const s = app.st();
+    const in = app.shared.language;
     var others: std.ArrayList([]const u8) = .empty;
     // A cherry-pick lists every branch but the one the history shows: of a branch not checked out,
     // the current one first, if HEAD is on one; of a remote's, every local branch
@@ -550,43 +565,46 @@ pub fn branchPick(
                 .squash => .squash,
             };
             const branch = picked orelse break :merge .{
-                .title = texts.mergeInto(a, s.branch),
-                .primary = how.text(app.shared.language),
+                .title = texts.mergeInto(a, in, s.branch),
+                .primary = how.text(in),
                 .branches = others.items,
             };
             const counts = forms.countsOf(s.branchCounts, branch);
             const foreseen = foreseenOf(app, strategy, branch, counts);
             break :merge .{
-                .title = texts.mergeInto(a, s.branch),
-                .primary = how.text(app.shared.language),
+                .title = texts.mergeInto(a, in, s.branch),
+                .primary = how.text(in),
                 .branches = others.items,
                 .status = foreseenText(a, foreseen, strategy, branch, s.branch) orelse
-                    texts.mergeStatus(a, how, branch, s.branch, counts),
+                    texts.mergeStatus(a, in, how, branch, s.branch, counts),
                 .preview = if (foreseen) |f| f.preview else null,
             };
         },
         .RebaseDialog => rebase: {
             const base = picked orelse break :rebase .{
-                .title = texts.rebaseTitle(a, s.branch),
-                .primary = texts.start_rebase,
+                .title = texts.rebaseTitle(a, in, s.branch),
+                .primary = plain(in, .start_rebase),
                 .branches = others.items,
             };
             const counts = forms.countsOf(s.branchCounts, base);
             const foreseen = foreseenOf(app, .rebase, base, counts);
             break :rebase .{
-                .title = texts.rebaseTitle(a, s.branch),
-                .primary = texts.start_rebase,
+                .title = texts.rebaseTitle(a, in, s.branch),
+                .primary = plain(in, .start_rebase),
                 .branches = others.items,
                 .status = foreseenText(a, foreseen, .rebase, base, s.branch) orelse
-                    texts.rebaseStatus(a, s.branch, base, counts),
+                    texts.rebaseStatus(a, in, s.branch, base, counts),
                 .preview = if (foreseen) |f| f.preview else null,
             };
         },
         .CherryPickDialog => .{
-            .title = texts.cherry_pick_title,
-            .primary = texts.cherry_pick_button,
+            .title = plain(in, .cherry_pick_title),
+            .primary = plain(in, .cherry_pick_button),
             .branches = others.items,
-            .status = if (picked) |branch| texts.cherryPickStatus(a, commitName(a, app, params.sha), branch) else null,
+            .status = if (picked) |branch|
+                texts.cherryPickStatus(a, in, commitName(a, app, params.sha), branch)
+            else
+                null,
         },
         else => @compileError(@tagName(view) ++ " picks no branch"),
     };
@@ -743,8 +761,11 @@ fn connectionOf(a: Allocator, app: *const Window, read: t.RepositorySettings, c:
     const key = if (c.identitiesOnly and files.len == 1)
         files[0]
     else if (c.agent)
-        texts.connects_with_agent
-    else if (files.len != 0) texts.connects_with_files else texts.connects_with_none;
+        plain(app.shared.language, .connects_with_agent)
+    else if (files.len != 0)
+        plain(app.shared.language, .connects_with_files)
+    else
+        plain(app.shared.language, .connects_with_none);
     return .{ .host = c.host, .key = key, .files = files };
 }
 
@@ -766,7 +787,11 @@ fn sshKeyItems(
         .chosen = held == .command,
     }));
     const global = if (read.sshCommand) |command| !command.local else false;
-    if (!global) must(items.append(a, .{ .choice = .ssh, .name = texts.ssh_own_way, .chosen = held == .ssh }));
+    if (!global) must(items.append(a, .{
+        .choice = .ssh,
+        .name = plain(app.shared.language, .ssh_own_way),
+        .chosen = held == .ssh,
+    }));
     const picked: ?[]const u8 = switch (held) {
         .key => |file| file,
         .ssh, .command => null,
@@ -790,14 +815,16 @@ fn sshKeyItems(
 
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.
 fn commitName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
-    return texts.commitName(a, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
+    const in = app.shared.language;
+    return texts.commitName(a, in, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
 }
 
 /// The commit `sha` of an entry of the reflog, by its name: its summary as the reflog read it.
 fn entryName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
-    const read = app.reflog.get() orelse return texts.commitName(a, sha, null);
+    const in = app.shared.language;
+    const read = app.reflog.get() orelse return texts.commitName(a, in, sha, null);
     for (read.entries) |entry| {
-        if (core.eql(entry.commit.sha, sha)) return texts.commitName(a, sha, entry.commit.summary);
+        if (core.eql(entry.commit.sha, sha)) return texts.commitName(a, in, sha, entry.commit.summary);
     }
-    return texts.commitName(a, sha, null);
+    return texts.commitName(a, in, sha, null);
 }

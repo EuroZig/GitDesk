@@ -2208,9 +2208,12 @@ test "the box that moves a removed repository to the trash names the trash of th
     const trash = if (builtin.target.os.tag == .windows) "Recycle Bin" else "Trash";
     try expectEqualStrings("Also move this repository to the " ++ trash, box);
     // GitHub Desktop's `TrashNameLabel` (ADR 0256).
-    try expectEqualStrings("Trash", app_texts.trashName(.macos));
-    try expectEqualStrings("Trash", app_texts.trashName(.linux));
-    try expectEqualStrings("Recycle Bin", app_texts.trashName(.windows));
+    try expectEqualStrings("Also move this repository to the Trash", app_texts.moveToTrash(.english, .macos));
+    try expectEqualStrings("Also move this repository to the Trash", app_texts.moveToTrash(.english, .linux));
+    try expectEqualStrings(
+        "Also move this repository to the Recycle Bin",
+        app_texts.moveToTrash(.english, .windows),
+    );
 }
 
 test "returning to the app with the conflicts dialog on top reads the status, and the dialog shows it" {

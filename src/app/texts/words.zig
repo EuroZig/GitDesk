@@ -5,18 +5,22 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const must = @import("uim").must;
 const t = @import("../../app.zig").t;
+const words = @import("gitdesk_machine").words;
+const say = words.say;
+const plain = words.plain;
 
-/// `one` for a count of one, else `more`.
+/// `one` for a count of one, else `more`: of the areas whose texts are not yet formats of the
+/// language (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md, step 3).
 pub fn plural(count: usize, one: []const u8, more: []const u8) []const u8 {
     return if (count == 1) one else more;
 }
 
-/// Several names in a sentence: "v1", "v1 and v2", "v1, v2 and v3".
-pub fn listed(a: Allocator, names: []const []const u8) []const u8 {
+/// Several names in a sentence, joined by the language's "and": "v1", "v1 and v2", "v1, v2 and v3".
+pub fn listed(a: Allocator, language: t.Language, names: []const []const u8) []const u8 {
     if (names.len == 0) return "";
     if (names.len == 1) return names[0];
     const head = must(std.mem.join(a, ", ", names[0 .. names.len - 1]));
-    return must(a.print("{s} and {s}", .{ head, names[names.len - 1] }));
+    return say(a, language, .listed, .{ .head = head, .last = names[names.len - 1] });
 }
 
 /// How the texts name an operation that waits to be continued or aborted.
@@ -27,17 +31,19 @@ pub const OperationWords = struct {
     title: []const u8,
 };
 
-/// The words of `operation`, the one table the banner, the conflicts dialog, the confirmation of
-/// an abort and what a call does read; null for conflicted files a command left that is over,
-/// which nothing continues or aborts.
-pub fn operationWords(operation: t.Operation) ?OperationWords {
+/// The words of `operation` in `language`, which the banner, the conflicts dialog, the
+/// confirmation of an abort and what a call does read; null for conflicted files a command left
+/// that is over, which nothing continues or aborts.
+pub fn operationWords(language: t.Language, operation: t.Operation) ?OperationWords {
     return switch (operation) {
-        .merge => .{ .object = "the merge", .title = "Merge" },
-        .rebase => .{ .object = "the rebase", .title = "Rebase" },
-        // GitHub Desktop's macOS menus write it "Cherry-pick" in title case.
-        .cherryPick => .{ .object = "the cherry-pick", .title = "Cherry-pick" },
-        .revert => .{ .object = "the revert", .title = "Revert" },
-        .am => .{ .object = "applying patches", .title = "Applying Patches" },
+        .merge => .{ .object = plain(language, .the_merge), .title = plain(language, .merge_title) },
+        .rebase => .{ .object = plain(language, .the_rebase), .title = plain(language, .rebase_title) },
+        .cherryPick => .{
+            .object = plain(language, .the_cherry_pick),
+            .title = plain(language, .cherry_pick_operation_title),
+        },
+        .revert => .{ .object = plain(language, .the_revert_operation), .title = plain(language, .revert_title) },
+        .am => .{ .object = plain(language, .applying_patches), .title = plain(language, .applying_patches_title) },
         .conflictsLeft => null,
     };
 }
@@ -84,9 +90,48 @@ pub fn shortSha(sha: []const u8) []const u8 {
 }
 
 /// A commit as a dialog names it: the first characters of its sha, and its
-/// summary where it is known.
-pub fn commitName(a: Allocator, sha: []const u8, summary: ?[]const u8) []const u8 {
+/// summary where it is known, in the language's quotation marks.
+pub fn commitName(a: Allocator, language: t.Language, sha: []const u8, summary: ?[]const u8) []const u8 {
     const short = shortSha(sha);
     const said = summary orelse return short;
-    return must(a.print("{s} \u{201c}{s}\u{201d}", .{ short, said }));
+    return say(a, language, .commit_named, .{ .sha = short, .summary = said });
+}
+
+test "a text with values is the language's format, with its counts grouped and its plural's form" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const count = words.count;
+    try expectEqualStrings("1 changed file", say(a, .english, .changed_files, .{ .count = count(1) }));
+    try expectEqualStrings("999 changed files", say(a, .english, .changed_files, .{ .count = count(999) }));
+    try expectEqualStrings("1,234 changed files", say(a, .english, .changed_files, .{ .count = count(1234) }));
+    try expectEqualStrings(
+        "12,345,678 changed files",
+        say(a, .english, .changed_files, .{ .count = count(12345678) }),
+    );
+    // A plural's form may leave the count out.
+    try expectEqualStrings("Discard Line\u{2026}", say(a, .english, .discard_lines, .{ .count = count(1) }));
+    try expectEqualStrings("Discard 2 Lines\u{2026}", say(a, .english, .discard_lines, .{ .count = count(2) }));
+    // A number that is no count is not grouped.
+    try expectEqualStrings(
+        "Are you sure you want to discard the changes of the hunk at line 1234 of a.txt?",
+        say(a, .english, .discard_hunk_message, .{ .line = 1234, .path = "a.txt" }),
+    );
+    try std.testing.expectEqual(.one, words.category(.english, 1));
+    try std.testing.expectEqual(.other, words.category(.english, 0));
+    try std.testing.expectEqual(.other, words.category(.english, 21));
+}
+
+test "names are listed with the language's and, and a commit's summary is in its quotation marks" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("", listed(a, .english, &.{}));
+    try expectEqualStrings("v1", listed(a, .english, &.{"v1"}));
+    try expectEqualStrings("v1 and v2", listed(a, .english, &.{ "v1", "v2" }));
+    try expectEqualStrings("v1, v2 and v3", listed(a, .english, &.{ "v1", "v2", "v3" }));
+    try expectEqualStrings("4e99f16 \u{201c}Fix it\u{201d}", commitName(a, .english, "4e99f16c0a1b", "Fix it"));
+    try expectEqualStrings("4e99f16", commitName(a, .english, "4e99f16c0a1b", null));
 }

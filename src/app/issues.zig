@@ -9,6 +9,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const texts = @import("texts.zig");
+const plain = @import("gitdesk_machine").words.plain;
 const forms = @import("forms.zig");
 const fuzzy = @import("fuzzy.zig");
 const links = @import("links.zig");
@@ -503,7 +504,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
             if (!app.issues_area.editing.contains(choice.issueText)) return invalid(op, "the text is not edited");
             break :text switch (choice.issueText) {
                 .title => title: {
-                    if (forms.titleError(values.title)) |why| return .{ .fail = .{
+                    if (forms.titleError(app.shared.language, values.title)) |why| return .{ .fail = .{
                         .name = .@"Form.Invalid",
                         .cause = must(a.print("title: {s}", .{why})),
                     } };
@@ -518,11 +519,11 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
         .@"issue.labels" => |picked| labels: {
             var wanted: Names = .empty;
             for (picked.labels) |place| {
-                if (place >= read.labels.len) return invalid(op, forms.no_such_label);
+                if (place >= read.labels.len) return invalid(op, plain(app.shared.language, .no_such_label));
                 must(wanted.put(a, read.labels[place], {}));
             }
             for (picked.newLabels) |name| {
-                if (forms.labelError(name)) |why| return invalid(op, why);
+                if (forms.labelError(app.shared.language, name)) |why| return invalid(op, why);
                 const label = forms.trimmed(name);
                 if (label.len != 0) must(wanted.put(a, label, {}));
             }
@@ -531,18 +532,21 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
             break :labels .{ .labels = additions(a, had.keys(), wanted.keys()) };
         },
         .@"issue.milestone" => |picked| .{ .milestone = .{ .id = if (forms.idOf(picked.milestone)) |id| id: {
-            if (forms.openMilestone(read, id) == null) return invalid(op, forms.not_open_milestone);
+            if (forms.openMilestone(read, id) == null) {
+                return invalid(op, plain(app.shared.language, .not_open_milestone));
+            }
             break :id id;
         } else null } },
         .@"issue.parent" => |picked| .{ .parent = .{ .id = if (forms.idOf(picked.parent)) |id| id: {
-            if (forms.parentError(read, issue.id, id)) |why| return invalid(op, why);
+            if (forms.parentError(app.shared.language, read, issue.id, id)) |why| return invalid(op, why);
             break :id id;
         } else null } },
         .@"issue.blockedBy" => |picked| blockers: {
             var wanted: Names = .empty;
             for (picked.blockedBy) |id| {
                 // One that blocks it already stays, whatever else changed.
-                if (!forms.contains(issue.blockedBy, id)) if (forms.blockerError(a, read, issue.id, id)) |why|
+                const kept = forms.contains(issue.blockedBy, id);
+                if (!kept) if (forms.blockerError(a, app.shared.language, read, issue.id, id)) |why|
                     return invalid(op, why);
                 must(wanted.put(a, id, {}));
             }
@@ -746,7 +750,7 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     var parents: std.ArrayList(Candidate) = .empty;
     const blockers = must(a.alloc(Candidate, read.issues.len));
     for (read.issues, blockers) |issue, *blocker| {
-        if (forms.parentError(read, null, issue.id) == null)
+        if (forms.parentError(app.shared.language, read, null, issue.id) == null)
             must(parents.append(a, .{ .issue = issue, .picked = core.optionalEql(parent, issue.id) }));
         blocker.* = .{ .issue = issue, .picked = holdsId(blocked_by, issue.id) };
     }
@@ -1443,12 +1447,12 @@ fn details(
     var parents: std.ArrayList(Candidate) = .empty;
     var blockers: std.ArrayList(Candidate) = .empty;
     for (read.issues) |other| {
-        if (forms.parentError(read, issue.id, other.id) == null) must(parents.append(a, .{
+        if (forms.parentError(app.shared.language, read, issue.id, other.id) == null) must(parents.append(a, .{
             .issue = other,
             .picked = core.optionalEql(issue.parent, other.id),
         }));
         const blocks_it = forms.contains(issue.blockedBy, other.id);
-        if (blocks_it or forms.blockerError(a, read, issue.id, other.id) == null)
+        if (blocks_it or forms.blockerError(a, app.shared.language, read, issue.id, other.id) == null)
             must(blockers.append(a, .{ .issue = other, .picked = blocks_it }));
     }
     const searched = app.forms.get(.IssueForm) orelse t.IssueFields{};

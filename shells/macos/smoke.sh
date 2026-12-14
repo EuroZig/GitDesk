@@ -10455,22 +10455,34 @@ until [ "$(git log -1 --format=%s trunk-2)" = "Add a long line" ]; do
     [ "$tries" -lt 100 ] || { echo "smoke: drive: the drag picked no commit onto trunk-2" >&2; return 1; }
     sleep 0.1
 done
+# The part of a picture around a point, <width> by <height> points, as $tmp/<name>.png: crop <x> <y>
+# <width> <height> <picture> <name>.
+crop() { sips -c "$4" "$3" --cropOffset $(($2 - $4 / 2)) $(($1 - $3 / 2)) "$5" --out "$tmp/$6.png" > /dev/null; }
 # The wheel scrolls the commit's diff sideways, to the long line's end and back: the picture after
-# each, once the scrollers faded, is another, and then the first again.
+# each, once the scrollers faded, is another, and then the first again. The pictures are compared
+# in the diff alone, 400 points wide and 600 high around its middle, which the window of a driven
+# session holds within the diff: the history beside it shows the commits' ages, which a minute
+# passing between the pictures changes.
 give click $(point "commit:$long")
 give click $(point commitFile:long.txt)
 set -- $(point diff.lines)
 give scroll "$1" "$2" 0 0
 sleep 2
-before="$(give shot)"
+crop "$1" "$2" 400 600 "$(give shot)" before
 give scroll "$1" "$2" 0 400
 sleep 2
-right="$(give shot)"
+crop "$1" "$2" 400 600 "$(give shot)" right
 give scroll "$1" "$2" 0 -400
 sleep 2
-back="$(give shot)"
-if cmp -s "$before" "$right"; then echo "smoke: drive: the scroll to the right moved nothing" >&2; return 1; fi
-cmp -s "$before" "$back" || { echo "smoke: drive: the scroll to the left did not come back" >&2; return 1; }
+crop "$1" "$2" 400 600 "$(give shot)" back
+if cmp -s "$tmp/before.png" "$tmp/right.png"; then
+    echo "smoke: drive: the scroll to the right moved nothing" >&2
+    return 1
+fi
+cmp -s "$tmp/before.png" "$tmp/back.png" || {
+    echo "smoke: drive: the scroll to the left did not come back" >&2
+    return 1
+}
 # The wheel scrolls the lines of a file in the area Files down and back up: HEAD, trunk-2, has the
 # picked commit's many.txt. The pictures are compared in their lines' text, 90 points wide around
 # the middle of the part in sight, as the gutter's numbers drawn again may differ in a pixel's shade.
@@ -10486,10 +10498,9 @@ down="$(give shot)"
 give scroll "$1" "$2" -400
 sleep 2
 back="$(give shot)"
-text() { sips -c 600 90 --cropOffset $(($2 - 300)) $(($1 - 45)) "$3" --out "$tmp/$4.png" > /dev/null; }
-text "$1" "$2" "$before" before
-text "$1" "$2" "$down" down
-text "$1" "$2" "$back" back
+crop "$1" "$2" 90 600 "$before" before
+crop "$1" "$2" 90 600 "$down" down
+crop "$1" "$2" 90 600 "$back" back
 if cmp -s "$tmp/before.png" "$tmp/down.png"; then
     echo "smoke: drive: the scroll over a file's lines moved nothing" >&2
     return 1

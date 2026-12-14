@@ -57,7 +57,8 @@ fn facts(app: *const Window) forms.Facts {
 /// Field edits from the shell: each field an edit sends is touched. The steps of a call edit
 /// the forms too, through the store, which touches nothing.
 pub fn edit(app: *Window, comptime form: M.Form, _: M.WindowRef, fields: M.FieldsOf(form)) void {
-    app.forms.edit(form, fields);
+    // The name of a mirror added follows its address while it is the one proposed.
+    if (comptime form == .EditMirrorsDialog) app.mirrorsEdited(fields) else app.forms.edit(form, fields);
     const touched = app.touched.getPtr(form);
     inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
         if (@field(fields, name) != null) touched.set(i);
@@ -97,6 +98,11 @@ pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.Wi
     if (comptime form == .EditColumnsDialog) if (app.columnsUnchanged()) {
         checked.errors.columns = null;
         checked.quiet.columns = true;
+    };
+    // So does a list of the mirrors as it opened.
+    if (comptime form == .EditMirrorsDialog) if (app.mirrorsUnchanged()) {
+        checked.errors.mirrors = null;
+        checked.quiet.mirrors = true;
     };
     return checked;
 }
@@ -227,6 +233,8 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         },
         // The workflow states the settings name, each as it is.
         .EditColumnsDialog => app.presetColumns(),
+        // The mirrors of `.gitissuez`, each as it is.
+        .EditMirrorsDialog => app.presetMirrors(),
         // The detail's form opens with no text edited (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .IssuesView => app.issues_area.editing = .empty,
         .ReflogView => app.reflog_open = true,

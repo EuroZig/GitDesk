@@ -672,6 +672,12 @@ pub const machine: uim.Machine = .{
             .reads = &.{.window(.@"issues.workflowSource")},
             .why = t.EditColumnsWithheld,
         },
+        // Edit Mirrors edits the mirrors of `.gitissuez` as the issues read hold them.
+        .{
+            .name = .canEditMirrors,
+            .reads = &.{.window(.@"issues.workflowSource")},
+            .why = t.EditMirrorsWithheld,
+        },
         // How values of a window's state go together, named in `relations`.
         .{ .name = .stashOnBranch, .reads = &.{ .window(.@"repo.branchHasStash"), .window(.@"repo.tip") } },
         .{ .name = .changedFileIsChange, .reads = &.{ .projection(.pathIsChanged), .window(.@"repo.hasChanges") } },
@@ -912,6 +918,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .NewIssueDialog, .type = t.NewIssueFields },
         .{ .name = .IssueForm, .type = t.IssueFields },
         .{ .name = .EditColumnsDialog, .type = t.EditColumnsFields },
+        .{ .name = .EditMirrorsDialog, .type = t.EditMirrorsFields },
         .{ .name = .AddWorktreeDialog, .type = t.WorktreeFields },
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },

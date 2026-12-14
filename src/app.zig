@@ -68,6 +68,7 @@ const Handoff = shared_state.Handoff;
 const commit_history = @import("app/history.zig");
 const area_issues = @import("app/issues.zig");
 const edit_columns = @import("app/columns.zig");
+const edit_mirrors = @import("app/mirrors.zig");
 const message_links = @import("app/links.zig");
 const commit_message = @import("app/message.zig");
 const area_reflog = @import("app/reflog.zig");
@@ -614,6 +615,12 @@ pub const Window = struct {
     pub const workflowStatesEdit = edit_columns.workflowStatesEdit;
     pub const columnsUnchanged = edit_columns.columnsUnchanged;
     pub const editColumnsModel = edit_columns.editColumnsModel;
+    pub const presetMirrors = edit_mirrors.presetMirrors;
+    pub const mirrorRowsEditable = edit_mirrors.mirrorRowsEditable;
+    pub const editMirrorRows = edit_mirrors.editMirrorRows;
+    pub const mirrorsEdited = edit_mirrors.mirrorsEdited;
+    pub const mirrorsUnchanged = edit_mirrors.mirrorsUnchanged;
+    pub const editMirrorsModel = edit_mirrors.editMirrorsModel;
 
     // ---- the links and references of a commit's message (app/message.zig) ----
 
@@ -1373,6 +1380,7 @@ pub const Window = struct {
             .canReopenIssue => texts.reopenIssueWithheld(reason),
             .canSyncIssues => texts.syncIssuesWithheld(reason),
             .canEditColumns => texts.editColumnsWithheld(reason),
+            .canEditMirrors => texts.editMirrorsWithheld(reason),
             .canRenameBranch => texts.renameBranchWithheld(reason),
             .canDeleteBranch => texts.deleteBranchWithheld(reason),
             .canRestack => texts.restackWithheld(a, reason, app.st().operation),

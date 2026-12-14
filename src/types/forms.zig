@@ -8,6 +8,7 @@ const ProgramChoice = settings.ProgramChoice;
 const SshKeyChoice = settings.SshKeyChoice;
 const Document = @import("documents.zig").Document;
 const WorkflowColumn = @import("issues.zig").WorkflowColumn;
+const MirrorRow = @import("issues.zig").MirrorRow;
 
 // The fields of the forms. A form opens with the `initial` of its type, or with every field
 // null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
@@ -358,6 +359,24 @@ pub const EditColumnsFields = struct {
     pub fn label(field: std.meta.FieldEnum(EditColumnsFields)) []const u8 {
         return switch (field) {
             .columns => "Columns",
+        };
+    }
+};
+
+/// The fields of the dialog Edit Mirrors: the mirrors of the work tree's `.gitissuez`, in the
+/// file's order, then those added. A row whose name a mirror of the file has is that mirror; a
+/// shell edits a row's address, alias and forge, and the name of a row added, with an edit of the
+/// whole list, each row as it holds it but that one, and the name of a row added follows its
+/// address while it is the one proposed for it. `issues.mirrors.add`, `issues.mirrors.remove` and
+/// `issues.mirrors.default` add a row, remove one and pick the default. The field's error is the
+/// first row's that is refused, and `EditMirrorsModel.mirrors` says each row's; it is quiet while
+/// the list is as it opened.
+pub const EditMirrorsFields = struct {
+    mirrors: ?[]const MirrorRow = null,
+
+    pub fn label(field: std.meta.FieldEnum(EditMirrorsFields)) []const u8 {
+        return switch (field) {
+            .mirrors => "Mirrors",
         };
     }
 };

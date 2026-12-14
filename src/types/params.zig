@@ -377,6 +377,12 @@ pub const ColumnMove = struct {
     beforeColumn: ?u32 = null,
 };
 
+/// A row of the dialog Edit Mirrors, by its place in `EditMirrorsFields.mirrors`, which
+/// `issues.mirrors.remove` removes and `issues.mirrors.default` makes the default.
+pub const MirrorChoice = struct {
+    mirror: u32,
+};
+
 /// The label the list of issues is filtered by (`issues.label`): its place in the repository's
 /// labels, as `IssuesModel.labels` lists them; null for every label.
 pub const LabelChoice = struct {

@@ -9,6 +9,7 @@ const state = @import("state.zig");
 const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
 const IssuesLayout = issues.IssuesLayout;
+const MirrorForge = issues.MirrorForge;
 const Document = @import("documents.zig").Document;
 const ReferenceKind = @import("documents.zig").ReferenceKind;
 const CommitInfo = status.CommitInfo;
@@ -1297,6 +1298,56 @@ pub const EditColumnsModel = struct {
 pub const ColumnRow = struct {
     name: []const u8,
     refused: ?[]const u8 = null,
+};
+
+/// The dialog Edit Mirrors, which `EditMirrorsFields` fills: the mirrors of the work tree's
+/// `.gitissuez`, the forges the issues are mirrored to, as `git issue mirror add` and `remove`
+/// write them (`Git.EditMirrors`).
+pub const EditMirrorsModel = struct {
+    notice: ?Notice = null,
+    /// "Edit Mirrors".
+    title: []const u8,
+    /// The button that writes them: "Save".
+    primary: []const u8,
+    /// A row per mirror of the field `mirrors`, in its order.
+    mirrors: []const MirrorItem = &.{},
+    /// The forges a row whose host no forge is known for is asked for, in the order
+    /// git-native-issuez's terminal UI offers them.
+    forges: []const ForgeOption = &.{},
+    /// A row is picked as the default (`issues.mirrors.default`): while the list has two rows at
+    /// least, as the only one is the default.
+    picksDefault: bool = false,
+    /// Under the list: where mirrors of the file no row names show ids of issues, how many, and that
+    /// the issues show those ids no more once the list is saved; null while none do.
+    note: ?[]const u8 = null,
+};
+
+/// A row of the dialog Edit Mirrors.
+pub const MirrorItem = struct {
+    name: []const u8,
+    /// A row added, whose name is edited: a mirror of the file keeps its name for good, which names
+    /// its state, its trust and the people's logins on it.
+    added: bool,
+    address: []const u8,
+    alias: []const u8,
+    /// The issues go there where one forge has to be picked: the row picked, or the only one.
+    isDefault: bool,
+    /// The host of its URL where no forge is known for it, which the row asks which forge runs
+    /// (`forge`); null where the address says.
+    asksForge: ?[]const u8 = null,
+    /// The forge picked for the host, one of `EditMirrorsModel.forges`; null for none.
+    forge: ?MirrorForge = null,
+    /// How many issues the list shows an id of its forge on (`gh#40`); none for a row added.
+    issues: u32 = 0,
+    /// Why it is refused, in the words of the executor's refusal (`MirrorRefusal.text`); null while
+    /// it is not.
+    refused: ?[]const u8 = null,
+};
+
+/// A forge a row of the dialog Edit Mirrors is asked for, and its title: "Forgejo (Codeberg's)".
+pub const ForgeOption = struct {
+    forge: MirrorForge,
+    title: []const u8,
 };
 
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias

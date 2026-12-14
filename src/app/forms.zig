@@ -504,6 +504,14 @@ fn check(
                 break;
             };
         },
+        // The executor's refusal of the first row it refuses, in its words; a list of none is one.
+        .EditMirrorsDialog => {
+            const rows = v.mirrors orelse &.{};
+            for (0..rows.len) |i| if (mirrorRowRefusal(a, rows, i)) |why| {
+                errors.mirrors = why;
+                break;
+            };
+        },
         // A title is checked while it is edited, which its field holds.
         // A comment is needed of Comment, which the field is for alone.
         .IssueForm => {
@@ -950,6 +958,91 @@ pub fn columnRefusal(a: Allocator, rows: []const t.WorkflowColumn, at: usize) ?[
     for (names, rows[0 .. at + 1]) |*name, row| name.* = trimmed(row.name);
     const refusal = t.stateRefusal(names, at) orelse return null;
     return must(refusal.text(a));
+}
+
+/// The rows of the dialog Edit Mirrors as Save takes them: each name, address and alias without the
+/// white space around it. All in `a`.
+pub fn trimmedMirrors(a: Allocator, rows: []const t.MirrorRow) []const t.MirrorRow {
+    const out = must(a.dupe(t.MirrorRow, rows));
+    for (out) |*row| {
+        row.name = trimmed(row.name);
+        row.address = trimmed(row.address);
+        row.alias = trimmed(row.alias);
+    }
+    return out;
+}
+
+/// Why the row at `at` of the list of the dialog Edit Mirrors is refused, by the rows up to it as
+/// Save takes them, in the words the executor refuses the edit in: a name or an alias as
+/// `t.mirrorRefusal` refuses it, no address, or a URL on a host no forge is known for and none
+/// picked. Null where it is not; an address that names no repository the executor reads.
+pub fn mirrorRowRefusal(a: Allocator, rows: []const t.MirrorRow, at: usize) ?[]const u8 {
+    const up_to = trimmedMirrors(a, rows[0 .. at + 1]);
+    const row = up_to[at];
+    const refusal: t.MirrorRefusal = t.mirrorRefusal(up_to, at) orelse address: {
+        if (row.address.len == 0) break :address .{ .reason = .invalidAddress };
+        const host = unknownHost(row.address) orelse return null;
+        if (row.forge != null) return null;
+        break :address .{ .reason = .unknownForge, .name = host };
+    };
+    return must(refusal.text(a));
+}
+
+/// The host of a web or git URL, `https://codeberg.org/acme/app` or `git@github.com:acme/app.git`,
+/// without who signs in and the port; null for `forge:owner/repo` and what is no URL.
+pub fn urlHost(address: []const u8) ?[]const u8 {
+    const text = trimmed(address);
+    var host = if (std.mem.find(u8, text, "://")) |p| rest: {
+        const rest = text[p + 3 ..];
+        break :rest rest[0 .. std.mem.findScalar(u8, rest, '/') orelse rest.len];
+    } else scp: {
+        // `git@host:owner/repo`, scp's form, as git takes it.
+        const at = std.mem.findScalar(u8, text, '@') orelse return null;
+        if (std.mem.findScalar(u8, text[0..at], '/') != null) return null;
+        const colon = std.mem.findScalarPos(u8, text, at, ':') orelse return null;
+        break :scp text[at + 1 .. colon];
+    };
+    if (std.mem.findScalarLast(u8, host, '@')) |at| host = host[at + 1 ..];
+    if (std.mem.findScalar(u8, host, ':')) |colon| host = host[0..colon];
+    return if (host.len == 0) null else host;
+}
+
+/// The host of a URL no forge is known for, which the row is asked the forge of, as
+/// git-native-issuez's `parseAddress` asks; null for one on GitHub, Gitea's or Codeberg, and for
+/// `forge:owner/repo`.
+pub fn unknownHost(address: []const u8) ?[]const u8 {
+    const host = urlHost(address) orelse return null;
+    return if (knownForge(host) == null) host else null;
+}
+
+/// The forge `host` is, as git-native-issuez knows it (`Forge.ofHost`); null for another.
+fn knownForge(host: []const u8) ?t.MirrorForge {
+    const hosts = [_]struct { []const u8, t.MirrorForge }{
+        .{ "github.com", .github },
+        .{ "gitea.com", .gitea },
+        .{ "codeberg.org", .forgejo },
+    };
+    for (hosts) |known| if (std.ascii.eqlIgnoreCase(host, known[0])) return known[1];
+    return null;
+}
+
+/// The host a mirror's address names: its URL's, else of `forge:host/owner/repo`, else the forge's
+/// own of `forge:owner/repo`; empty for none.
+pub fn mirrorHost(address: []const u8) []const u8 {
+    if (urlHost(address)) |host| return host;
+    const text = trimmed(address);
+    const colon = std.mem.findScalar(u8, text, ':') orelse return "";
+    const path = text[colon + 1 ..];
+    const forges = [_]struct { []const u8, []const u8 }{
+        .{ "github", "github.com" },
+        .{ "gitea", "gitea.com" },
+        .{ "forgejo", "codeberg.org" },
+    };
+    for (forges) |forge| if (std.mem.eql(u8, text[0..colon], forge[0])) {
+        if (std.mem.count(u8, path, "/") < 2) return forge[1];
+        return path[0..std.mem.findScalar(u8, path, '/').?];
+    };
+    return "";
 }
 
 pub fn contains(list: []const []const u8, item: []const u8) bool {

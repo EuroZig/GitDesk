@@ -350,6 +350,12 @@ pub const EditColumnsWithheld = enum {
     overridden,
 };
 
+/// Why Edit Mirrors is not offered: the condition `canEditMirrors`.
+pub const EditMirrorsWithheld = enum {
+    /// The issues are not read yet, nor the mirrors of `.gitissuez`.
+    unread,
+};
+
 /// Why Close Issue is not offered: the condition `canCloseIssue`.
 pub const CloseIssueWithheld = enum { noIssue, closed, openSubIssues };
 

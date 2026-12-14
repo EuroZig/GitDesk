@@ -624,6 +624,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.new.open", .do = .to(.NewIssueDialog) },
             // The board's Edit Columns…, and View's: the workflow states the settings name.
             .{ .name = .@"issues.columns.open", .do = .to(.EditColumnsDialog), .when = .canEditColumns },
+            // Issue › Edit Mirrors… and the area's: the forges the issues are mirrored to.
+            .{ .name = .@"issues.mirrors.open", .do = .to(.EditMirrorsDialog), .when = .canEditMirrors },
             // The toolbar's Sync Issues: merges the remote's issues and pushes them.
             .{ .name = .@"issues.sync", .do = .to(.@"Op.SyncIssues"), .when = .canSyncIssues },
             // The detail's title and description, edited in place in the form: begun, written,

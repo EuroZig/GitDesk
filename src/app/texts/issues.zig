@@ -84,14 +84,7 @@ pub fn newState(a: Allocator, count: usize) []const u8 {
 /// how many, in which, and where they show then. "2 issues are in ready, which Save removes: they
 /// show in a column of their own then, which takes no card."
 pub fn removedStates(a: Allocator, count: u32, states: []const []const u8) []const u8 {
-    const names = switch (states.len) {
-        0, 1 => if (states.len == 1) states[0] else "",
-        else => must(std.mem.concat(a, u8, &.{
-            must(std.mem.join(a, ", ", states[0 .. states.len - 1])),
-            " and ",
-            states[states.len - 1],
-        })),
-    };
+    const names = listed(a, states);
     const one = count == 1;
     return must(a.print("{d} {s} {s} in {s}, which Save removes: {s} in a column of {s} own then, " ++
         "which takes no card.", .{
@@ -102,6 +95,50 @@ pub fn removedStates(a: Allocator, count: u32, states: []const []const u8) []con
         if (one) "it shows" else "they show",
         if (one) "its" else "their",
     }));
+}
+
+/// What the dialog Edit Mirrors says under its list where mirrors it removes have ids of issues:
+/// how many issues, on which, and that the issues stay. "2 issues have ids on codeberg, which Save
+/// removes: the list shows them no more, and the issues stay, here and there."
+pub fn removedMirrors(a: Allocator, count: u32, mirrors: []const []const u8) []const u8 {
+    const one = count == 1;
+    return must(a.print("{d} {s} {s} on {s}, which Save removes: the list shows {s} no more, and {s}, " ++
+        "here and there.", .{
+        count,
+        plural(count, "issue", "issues"),
+        if (one) "has an id" else "have ids",
+        listed(a, mirrors),
+        if (one) "it" else "them",
+        if (one) "the issue stays" else "the issues stay",
+    }));
+}
+
+/// `names` as a sentence lists them: "ready", "ready and qa", "ready, review and qa".
+fn listed(a: Allocator, names: []const []const u8) []const u8 {
+    return switch (names.len) {
+        0, 1 => if (names.len == 1) names[0] else "",
+        else => must(std.mem.concat(a, u8, &.{
+            must(std.mem.join(a, ", ", names[0 .. names.len - 1])),
+            " and ",
+            names[names.len - 1],
+        })),
+    };
+}
+
+test "the dialog Edit Mirrors says how many issues have ids on the mirrors it removes" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings(
+        "1 issue has an id on codeberg, which Save removes: the list shows it no more, and the issue stays, " ++
+            "here and there.",
+        removedMirrors(a, 1, &.{"codeberg"}),
+    );
+    try std.testing.expectEqualStrings(
+        "3 issues have ids on codeberg and github, which Save removes: the list shows them no more, and the " ++
+            "issues stay, here and there.",
+        removedMirrors(a, 3, &.{ "codeberg", "github" }),
+    );
 }
 
 test "the dialog Edit Columns says how many issues are in the states it removes" {

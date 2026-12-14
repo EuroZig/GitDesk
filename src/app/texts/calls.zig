@@ -136,6 +136,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.CreateIssue" => "Couldn't Create the Issue",
         .@"Op.EditIssue", .@"Op.EditIssueText" => "Couldn't Change the Issue",
         .@"Op.EditColumns", .@"Op.EditWorkflowStates" => "Couldn't Save the Columns",
+        .@"Op.EditMirrorRows" => "Couldn't Save the Mirrors",
         .@"Op.CommentOnIssue" => "Couldn't Comment",
         .@"Op.CloseIssue" => "Couldn't Close the Issue",
         .@"Op.ReopenIssue" => "Couldn't Reopen the Issue",
@@ -726,6 +727,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.FilterIssues",
         .@"Op.FilterAuthors",
         .@"Op.EditColumns",
+        .@"Op.EditMirrorRows",
         .@"Op.EditIssueText",
         => unreachable,
     };

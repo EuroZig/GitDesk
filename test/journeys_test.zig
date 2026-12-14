@@ -31,6 +31,7 @@ test {
     _ = @import("journey_issues.zig");
     _ = @import("journey_board.zig");
     _ = @import("journey_columns.zig");
+    _ = @import("journey_mirrors.zig");
     _ = @import("journey_files.zig");
     _ = @import("journey_authors.zig");
     _ = @import("journey_dialogs.zig");

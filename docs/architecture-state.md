@@ -450,7 +450,15 @@ The library's rule, applied to GitDesk:
     (`Op.EditWorkflowStates`, `Git.EditWorkflowStates`) to `.gitissuez`, a file of the working
     tree, so the status is read after it, as after any command, and the issues after the status,
     whether the write failed or not; it is withheld where git's config sets the states (`canEditColumns`, of
-    `IssuesLive.workflowSource`). The issue selected is held by its id, the filter showing it or not, so a link of
+    `IssuesLive.workflowSource`). The mirrors of `.gitissuez` are set up in the dialog
+    `EditMirrorsDialog` (`issues.mirrors.open`, `src/app/mirrors.zig`), offered once the issues
+    are read (`canEditMirrors`): its form `EditMirrorsFields` holds the list, a row whose name a
+    mirror of the file has being that mirror and any other one added; `issues.mirrors.add`,
+    `issues.mirrors.remove` and `issues.mirrors.default` change it (`Op.EditMirrorRows`), and a
+    shell edits a row with an edit of the list, in which the name of a row added follows its
+    address while it is the one proposed for it (the form's `edit` hook). A row is refused in the
+    words the executor refuses the edit in (`t.MirrorRefusal`), and the list as it opened is
+    quiet. The issue selected is held by its id, the filter showing it or not, so a link of
     the detail selects an issue the list hides, and so does the issue the sheet New Issue made,
     before the issues are read again. The sheet's form names a label the issues have by its
     place in their labels: a read while it is open moves each to the place of its name, and one

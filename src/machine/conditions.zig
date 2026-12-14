@@ -983,6 +983,12 @@ pub fn Of(comptime M: type) type {
             return if (source == .gitConfig) .{ .no = .overridden } else .yes;
         }
 
+        /// The issues were read, with the mirrors of `.gitissuez`, which a window has a working tree
+        /// open to hold.
+        pub fn canEditMirrors(workflowSource: ?t.WorkflowSource) uim.Holds(t.EditMirrorsWithheld) {
+            return if (workflowSource == null) .{ .no = .unread } else .yes;
+        }
+
         /// The issue selected is closed, and no issue above it is.
         pub fn canReopenIssue(selected: ?t.IssueState, closedAbove: bool) uim.Holds(t.ReopenIssueWithheld) {
             const state = selected orelse return .{ .no = .noIssue };

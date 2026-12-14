@@ -135,6 +135,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.AuthorsModel => Window.authorsModel(a, app, chrome(a, app, .authors, running), running),
         t.NewIssueModel => Window.newIssueModel(a, app),
         t.EditColumnsModel => Window.editColumnsModel(a, app),
+        t.EditMirrorsModel => Window.editMirrorsModel(a, app),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),
         t.MergeStrategyModel => mergeStrategies(a, app),

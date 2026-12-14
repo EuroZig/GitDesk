@@ -164,6 +164,23 @@ pub const edit_columns = "Edit Columns";
 pub const save_columns = "Save";
 pub const add_column = "Add Column";
 pub const remove_column = "Remove Column";
+// Issue › Edit Mirrors… and the area's button that opens the dialog Edit Mirrors, its title, the
+// button that writes the mirrors it holds (`EditMirrorsModel`), what + and − under its list do,
+// their help, the headings of its columns, and the forges a row is asked for, as git-native-issuez's
+// terminal UI names them.
+pub const edit_mirrors_item = "Edit Mirrors…";
+pub const edit_mirrors = "Edit Mirrors";
+pub const save_mirrors = "Save";
+pub const add_mirror = "Add Mirror";
+pub const remove_mirror = "Remove Mirror";
+pub const mirror_name = "Name";
+pub const mirror_address = "Address";
+pub const mirror_alias = "Alias";
+pub const mirror_forge = "Forge";
+pub const mirror_default = "Default";
+pub const forge_forgejo = "Forgejo (Codeberg's)";
+pub const forge_gitea = "Gitea";
+pub const forge_github = "GitHub Enterprise";
 pub const labels = "Labels";
 pub const milestone = "Milestone";
 pub const parent_issue = "Parent";

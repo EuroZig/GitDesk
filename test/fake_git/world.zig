@@ -1239,6 +1239,19 @@ pub const World = struct {
             if (eql(field, "name")) return .{ .bytes = &.{ "ready", "review", "doing", "Bad Name", "" } };
             if (eql(field, "was")) return .{ .bytes = &.{ "backlog", "ready", "in-progress", "review", "gone" } };
         }
+        // A row of the list of Edit Mirrors: a name or an alias of a mirror, one the library refuses
+        // and none; an address on a forge known, on a host none is known for, of `forge:owner/repo`,
+        // and none.
+        if (place == .form and place.form == .EditMirrorsDialog) {
+            if (eql(field, "name")) return .{ .bytes = &.{ "codeberg", "github", "web", "2web", "" } };
+            if (eql(field, "alias")) return .{ .bytes = &.{ "cb", "gh", "web", "" } };
+            if (eql(field, "address")) return .{ .bytes = &.{
+                "https://codeberg.org/acme/web",
+                "https://git.example.com/acme/app",
+                "github:acme/app",
+                "",
+            } };
+        }
         // Who the user is, in the forms that ask, and the name of a branch or a tag the user makes:
         // each now and then of one character.
         if (place == .form and eql(field, "name")) switch (place.form) {
@@ -1315,6 +1328,16 @@ pub const World = struct {
             };
             var places: std.ArrayList(i64) = .empty;
             for (0..rows + 2) |row| try places.append(a, @intCast(row));
+            return .{ .int = places.items };
+        }
+        // A row of Edit Mirrors removed or picked: one of its rows, or one past them.
+        if (eql(field, "mirror")) {
+            var rows: usize = 0;
+            if (reading) |picked| if (picked.forms.get(.EditMirrorsDialog)) |v| {
+                if (v.mirrors) |mirrors| rows = mirrors.len;
+            };
+            var places: std.ArrayList(i64) = .empty;
+            for (0..rows + 1) |row| try places.append(a, @intCast(row));
             return .{ .int = places.items };
         }
         const names_issue = eql(field, "issue") or eql(field, "parent") or eql(field, "blockedBy") or

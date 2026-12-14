@@ -349,6 +349,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.FilterIssues" => app.filterIssues(call.action),
         .@"Op.FilterAuthors" => app.filterAuthors(call.action),
         .@"Op.EditColumns" => app.editColumns(call.action),
+        .@"Op.EditMirrorRows" => app.editMirrorRows(call.action),
         .@"Op.EditIssueText" => app.editIssueText(call.action),
         .@"Op.EditIssue" => app.issueEdited(call.action),
         .@"Op.CommentOnIssue" => app.commented(),

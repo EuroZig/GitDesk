@@ -199,6 +199,14 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"Git.EditWorkflowStates", .@"Git.Status", .@"Git.Diff", .@"Git.Issues" },
     },
+    // Add a row to the list of the dialog Edit Mirrors, remove one or pick the default; a row the
+    // list has not, or the default picked again, does nothing, and says nothing.
+    .{
+        .name = .@"Op.EditMirrorRows",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .mode = .concurrent,
+    },
     // Write the comment "Add a comment" holds on the issue selected, and read the issues again;
     // done, the field is empty again.
     .{

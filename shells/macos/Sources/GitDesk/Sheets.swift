@@ -96,7 +96,7 @@ class DialogFrame: NSObject, Sheet {
     let primary: ActionButton
 
     init(core: Core, body: [NSView], buttons: [NSView] = [], width: CGFloat = DialogFrame.width,
-         cancelTitle: String = "Cancel") {
+         cancelTitle: String = localized("Cancel")) {
         self.core = core
         window = SheetWindow(width: width)
         cancel = ActionButton(cancelTitle, identifier: "dialog.cancel", stands: GD_ACTION_dialog_cancel) {
@@ -716,11 +716,11 @@ final class ConflictsSheet: DialogFrame {
             core.send(path, gd_send_conflict_openInEditor)
         }
         // The platform's words for the default program and Finder (ADR 0098).
-        let program = ActionButton("Open with Default Program…", identifier: "conflict.openDefault:\(path)",
-                                   stands: GD_ACTION_conflict_openDefault) {
+        let program = ActionButton(localized("Open with Default Program…"),
+                                   identifier: "conflict.openDefault:\(path)", stands: GD_ACTION_conflict_openDefault) {
             core.send(path, gd_send_conflict_openDefault)
         }
-        let reveal = ActionButton("Reveal in Finder…", identifier: "conflict.reveal:\(path)",
+        let reveal = ActionButton(localized("Reveal in Finder…"), identifier: "conflict.reveal:\(path)",
                                   stands: GD_ACTION_conflict_reveal) {
             core.send(path, gd_send_conflict_reveal)
         }
@@ -940,7 +940,7 @@ final class ToolInstalledSheet: DialogFrame {
     override func render(_ shown: Shown) {
         let model = gd_model_CommandLineToolInstalledDialog(shown.top)?.pointee
         show(shown, title: model.map { text($0.title) } ?? "", message: model.map { text($0.message) },
-             notice: nil, primary: "OK", canSubmit: shown.can(GD_ACTION_dialog_submit))
+             notice: nil, primary: localized("OK"), canSubmit: shown.can(GD_ACTION_dialog_submit))
     }
 }
 

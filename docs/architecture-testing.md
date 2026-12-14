@@ -46,7 +46,7 @@ The levels are the library's. GitDesk's tests at each level:
     it names that holds no words, or a call that keeps none, fails the test too
 - The macOS shell's layer
   - What: The shell only draws views and reports what the user does
-    ([ADR 0229](adr/0229-what-is-the-cores-and-what-is-a-shells.md)). Three rules, on the tokens
+    ([ADR 0229](adr/0229-what-is-the-cores-and-what-is-a-shells.md)). Four rules, on the tokens
     of each `.swift` file of `shells/macos/Sources/GitDesk/`:
     - *Wording.* A string literal a person reads is one of the platform's words, which the check
       lists by name (the standard menus and their items, Finder and the default program, the
@@ -63,6 +63,14 @@ The levels are the library's. GitDesk's tests at each level:
       `changes.files`, `GITDESK_UI_SCRIPT`, `GitDesk`, is none.
       What an element of accessibility says of itself, a value of `accessibilityLabel`,
       `accessibilityValue` and the like or what an override of one returns, is read too
+    - *The platform's words in the app's language.* A platform's word that is wording is the
+      argument of `localized`, which reads it from the bundle's catalog in the language macOS
+      gives the app, but the app's name; else it is reported as `unlocalized`. A test of the same
+      file holds the bundle's localizations, `CFBundleLocalizations` of `shells/macos/Info.plist`,
+      to the cases of the core's `Language`, each a case of the shell's switch in `Bridge.swift`,
+      and the catalog of each but English, `shells/macos/Localizations/<code>.lproj`, to the
+      platform's words the check lists, every one but the app's name and no other
+      ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md))
     - *No text is built.* An interpolation that is no bare identifier is reported, but in a log
       line and in a literal where a name goes, such as the accessibility identifier of a row,
       `"sidebar.worktree:\(entry.path)"`. So is a literal that holds a letter beside a `+` that
@@ -74,7 +82,8 @@ The levels are the library's. GitDesk's tests at each level:
       keeps between its runs (`UserDefaults`, the keychain), the clipboard
       (`NSPasteboard.general`; the pasteboard of a drag is the drag's own) and the open and save
       panels, only in the files the check names: `Bridge.swift`, which
-      makes the core's settings from the environment and writes the session's log,
+      makes the core's settings from the environment, reads the language and the platform's words
+      from the bundle and writes the session's log,
       `LoginShell.swift`, which asks the login shell for the environment git runs with,
       `Effects.swift`, which runs the shell's effects, and `UIScript.swift`, which reads its
       script, saves snapshots and runs commands. `UIScript.swift` draws nothing a person reads,

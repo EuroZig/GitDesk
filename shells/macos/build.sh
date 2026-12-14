@@ -33,6 +33,9 @@ cp Assets.car "$app/Contents/Resources/Assets.car"
 cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
 # The icons of the sidebar's rows, which the shell draws as template images.
 cp Icons/sidebar-*.svg "$app/Contents/Resources/"
+# The shell's own words in each language but English, whose words are the keys
+# (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+cp -R Localizations/*.lproj "$app/Contents/Resources/"
 # The notices that the licenses of the software the core links ask for.
 cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"

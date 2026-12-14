@@ -222,7 +222,7 @@ final class WindowContent: NSSplitViewController {
     /// Show Sidebar or Hide Sidebar, as the sidebar is; disabled while no repository is open.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         guard item.action == #selector(toggleSidebar(_:)) else { return super.validateUserInterfaceItem(item) }
-        (item as? NSMenuItem)?.title = sidebarItem.isCollapsed || !sided ? "Show Sidebar" : "Hide Sidebar"
+        (item as? NSMenuItem)?.title = localized(sidebarItem.isCollapsed || !sided ? "Show Sidebar" : "Hide Sidebar")
         return sided
     }
 

@@ -147,7 +147,8 @@ final class NoRepositoriesScreen: Screen {
                             stands: GD_ACTION_repositoryList_open) {
             core.send(gd_send_repositoryList_open)
         }
-        let settings = ActionButton("Settings…", identifier: "blank.settings", stands: GD_ACTION_app_settings_open) {
+        let settings = ActionButton(localized("Settings…"), identifier: "blank.settings",
+                                    stands: GD_ACTION_app_settings_open) {
             core.send(gd_send_app_settings_open)
         }
         let about = ActionButton(text(GD_TEXT_about_title), identifier: "blank.about",

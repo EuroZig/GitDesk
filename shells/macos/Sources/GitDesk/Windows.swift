@@ -234,7 +234,7 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
         // The settings are titled by their pane once it shows, and before by what the platform calls
         // them, a word of the platform's (ADR 0229), as under the error of a start that failed.
         switch kind {
-        case GD_WINDOW_Settings: window.title = "Settings"
+        case GD_WINDOW_Settings: window.title = localized("Settings")
         case GD_WINDOW_KeyboardShortcuts: window.title = text(GD_TEXT_keyboard_shortcuts)
         case GD_WINDOW_Log: window.title = text(GD_TEXT_log_title)
         default: window.title = text(GD_TEXT_about_title)

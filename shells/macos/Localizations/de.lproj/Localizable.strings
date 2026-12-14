@@ -1,0 +1,69 @@
+/* The shell's own words, the platform's, in German, as macOS 26 words them: each English word of
+   `platform_words` (test/swift_layer_test.zig) but the app's name, which `localized` reads. An
+   ellipsis follows a no-break space, U+00A0. */
+
+/* The app menu. */
+"Settings…" = "Einstellungen\U00A0…";
+"Services" = "Dienste";
+"Hide GitDesk" = "GitDesk ausblenden";
+"Hide Others" = "Andere ausblenden";
+"Show All" = "Alle einblenden";
+"Quit GitDesk" = "GitDesk beenden";
+
+/* The File menu. */
+"File" = "Ablage";
+"New Window" = "Neues Fenster";
+"Close" = "Schließen";
+
+/* The Edit menu, with its Find submenu. */
+"Edit" = "Bearbeiten";
+"Undo" = "Widerrufen";
+"Redo" = "Wiederholen";
+"Cut" = "Ausschneiden";
+"Copy" = "Kopieren";
+"Paste" = "Einsetzen";
+"Delete" = "Löschen";
+"Select All" = "Alles auswählen";
+"Find" = "Suchen";
+"Find…" = "Suchen\U00A0…";
+"Find Next" = "Weitersuchen (vorwärts)";
+"Find Previous" = "Weitersuchen (rückwärts)";
+"Use Selection for Find" = "Auswahl suchen";
+"Jump to Selection" = "Auswahl anzeigen";
+
+/* The Format menu, with its Font submenu. */
+"Format" = "Format";
+"Font" = "Schrift";
+
+/* The View menu. */
+"View" = "Darstellung";
+"Hide Toolbar" = "Symbolleiste ausblenden";
+"Show Sidebar" = "Seitenleiste einblenden";
+"Hide Sidebar" = "Seitenleiste ausblenden";
+
+/* The Window and Help menus. */
+"Window" = "Fenster";
+"Minimize" = "Im Dock ablegen";
+"Zoom" = "Zoomen";
+"Bring All to Front" = "Alle nach vorne bringen";
+"Help" = "Hilfe";
+
+/* The file manager and the default program. */
+"Show in Finder" = "Im Finder anzeigen";
+"Reveal in Finder" = "Im Finder zeigen";
+"Open with Default Program" = "Mit Standardprogramm öffnen";
+"Reveal in Finder…" = "Im Finder zeigen\U00A0…";
+"Open with Default Program…" = "Mit Standardprogramm öffnen\U00A0…";
+"Reveal File in Finder" = "Datei im Finder zeigen";
+"Open File with Default Program" = "Datei mit Standardprogramm öffnen";
+
+/* The standard buttons, and the title of the settings' window. */
+"OK" = "OK";
+"Cancel" = "Abbrechen";
+"Choose…" = "Auswählen\U00A0…";
+"Choose" = "Auswählen";
+"Settings" = "Einstellungen";
+
+/* The open panel that chooses the program a folder opens with. */
+"Choose Application" = "Programm auswählen";
+"Open" = "Öffnen";

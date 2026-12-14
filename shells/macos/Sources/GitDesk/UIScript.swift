@@ -214,6 +214,10 @@
 //                        click on it does, once the toolbar has it
 //   toolbarselected <id>  until the key window's toolbar marks its item with this identifier
 //   activate             as if the app became active again
+//   speaks <code>        macOS gave the app its bundle's localization of this code, such as de, and
+//                        until no window on screen, open menu or menu of the menu bar shows a text of
+//                        the machine's or a word of the shell's in English that the language words
+//                        otherwise (`shownInEnglish`)
 //   handed <url>         as if the system handed the app this URL, or the folder at this absolute
 //                        path, as `open -a` and the command line tool hand it
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
@@ -801,6 +805,63 @@ final class UIScript {
             }
         }
         return "no window of \(other) is on screen"
+    }
+
+    /// A text shown in English that the localization `code` words otherwise, and where: a text of the
+    /// machine's, `gd_text` in English, or a word of the shell's catalog, a key of its
+    /// `Localizable.strings`, that is none of the language's texts and words. It reads every window on
+    /// screen, its title, its toolbar's labels and its views' texts, titles, placeholders, labels,
+    /// help and what they say to VoiceOver, the open menu and the menus of the menu bar, but the
+    /// Services AppKit fills; a text whole, so a text the core makes with values in it is not read.
+    private func shownInEnglish(_ code: String) -> (at: String, text: String)? {
+        var english = Set<String>(), other = Set<String>()
+        var id: UInt32 = 0
+        while let words = gd_text(GD_Language_english, gd_text_id(rawValue: id)) {
+            english.insert(String(cString: words))
+            other.insert(text(gd_text(language, gd_text_id(rawValue: id))))
+            id += 1
+        }
+        let catalog = Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil,
+                                       forLocalization: code)
+        for (key, value) in (catalog.flatMap { NSDictionary(contentsOfFile: $0) } as? [String: String]) ?? [:] {
+            english.insert(key)
+            other.insert(value)
+        }
+        english.subtract(other)
+        func check(_ text: String?, _ at: @autoclosure () -> String) -> (at: String, text: String)? {
+            guard let text, english.contains(text) else { return nil }
+            return (at(), text)
+        }
+        func inView(_ view: NSView) -> (at: String, text: String)? {
+            if view.isHiddenOrHasHiddenAncestor { return nil }
+            let at = view.accessibilityIdentifier().isEmpty ? "a \(type(of: view))" : view.accessibilityIdentifier()
+            var texts = [view.toolTip, view.accessibilityLabel()]
+            if let field = view as? NSTextField { texts += [field.stringValue, field.placeholderString] }
+            if let button = view as? NSButton { texts.append(button.title) }
+            if let popup = view as? NSPopUpButton { texts += popup.itemTitles.map(Optional.some) }
+            if let control = view as? NSSegmentedControl { texts += segmentLabels(control).map(Optional.some) }
+            for text in texts { if let found = check(text, at) { return found } }
+            return view.subviews.lazy.compactMap(inView).first
+        }
+        func inMenu(_ menu: NSMenu) -> (at: String, text: String)? {
+            if menu === NSApp.servicesMenu { return nil }
+            if let found = check(menu.title, "the menu \(menu.title)") { return found }
+            for item in menu.items where !item.isHidden {
+                let at = "the item \(item.identifier?.rawValue ?? item.title)"
+                if let found = check(item.title, at) ?? check(item.toolTip, at) { return found }
+                if let found = item.view.flatMap(inView) ?? item.submenu.flatMap(inMenu) { return found }
+            }
+            return nil
+        }
+        for window in NSApp.windows where window.isVisible {
+            if let found = check(window.title, "the title of a window") { return found }
+            for item in window.toolbar?.items ?? [] {
+                if let found = check(item.label, "the toolbar's \(item.itemIdentifier.rawValue)")
+                    ?? check(item.toolTip, "the toolbar's \(item.itemIdentifier.rawValue)") { return found }
+            }
+            if let found = frameView(of: window).flatMap(inView) { return found }
+        }
+        return menu().flatMap(inMenu) ?? NSApp.mainMenu.flatMap(inMenu)
     }
 
     private func find(_ id: String) -> NSView? {
@@ -2059,6 +2120,10 @@ final class UIScript {
             NSPasteboard.general.setString(words, forType: .string)
         case "activate":
             shell?.activated()
+        case "speaks":
+            let given = Bundle.main.preferredLocalizations.first ?? ""
+            if given != argument { fail("macOS gave the app the localization \(given), not \(argument)") }
+            if let english = shownInEnglish(argument) { return retry("\(english.at) shows \"\(english.text)\"") }
         case "handed":
             guard let url = argument.hasPrefix("/") ? URL(fileURLWithPath: argument) : URL(string: argument) else {
                 fail("\(argument) is no URL")

@@ -36,7 +36,7 @@ enum AppError {
         let alert = NSAlert()
         alert.messageText = words.title
         alert.informativeText = words.text
-        let button = alert.addButton(withTitle: "OK")
+        let button = alert.addButton(withTitle: localized("OK"))
         alert.layout()
         field(in: alert.window.contentView, words.title)?.setAccessibilityIdentifier("apperror.title")
         field(in: alert.window.contentView, words.text)?.setAccessibilityIdentifier("apperror.message")

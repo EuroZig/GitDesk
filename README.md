@@ -149,8 +149,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   layer: what it imports and how much IO it does
   ([ADR 0059](docs/adr/index.md#0059)). Another reads the Swift files of the macOS shell with a
   tokenizer of Swift written in Zig, and checks that the shell words nothing of its own but the
-  platform's words, builds no text, and does IO only in the files it names
-  ([ADR 0229](docs/adr/0229-what-is-the-cores-and-what-is-a-shells.md)).
+  platform's words, each read from its catalog in the language, builds no text, and does IO only
+  in the files it names, and that its bundle's localizations are the core's languages
+  ([ADR 0229](docs/adr/0229-what-is-the-cores-and-what-is-a-shells.md),
+  [ADR 0312](docs/adr/0312-each-language-is-a-table-of-the-cores-words.md)).
 
 - **The app core** in Zig is written (`src/app.zig`, a file per area in `src/app/`): the model
   of repositories, a request builder and the steps of every operation (`src/app/steps.zig` orders them, from the command
@@ -544,7 +546,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
 
 - **The macOS shell** (`shells/macos`) is a Swift package with AppKit views, drawn with Liquid
   Glass on macOS 26 and later
-  ([ADR 0087](docs/adr/index.md#0087)):
+  ([ADR 0087](docs/adr/index.md#0087)),
+  in German where macOS gives the app German and in English otherwise, its own words, the
+  platform's menus and buttons, in macOS's German too
+  ([ADR 0312](docs/adr/0312-each-language-is-a-table-of-the-cores-words.md)):
   the onboarding, the blank slate, shown while no repository is open, with a button that opens the
   list of the repositories kept, the changes view with the filter and its options and the file
   list, whose Space includes or leaves out the file selected, as GitHub Desktop's does, every

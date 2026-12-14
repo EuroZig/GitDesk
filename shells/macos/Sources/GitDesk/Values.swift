@@ -240,11 +240,7 @@ final class ListRange {
 
 // ---- the language ----
 
-/// The language the core words its views in: the shell passes it in the settings it creates the
-/// core with, and reads every text and word of the header in it.
-let language = GD_Language_english
-
-/// The text `id` of the machine, in `language`.
+/// The text `id` of the machine, in `language` (`Bridge.swift`).
 func text(_ id: gd_text_id) -> String {
     text(gd_text(language, id))
 }

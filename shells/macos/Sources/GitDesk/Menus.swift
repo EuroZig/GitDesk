@@ -307,10 +307,10 @@ enum Menus {
             // platform's words; showing the whole file, or hiding again what that showed.
             let side = gd_view_params_DiffTextContextMenu(top)
                 .flatMap { optional($0.pointee.has_side, $0.pointee.side) }
-            open.add("Copy", id: "menu.copy", action: GD_ACTION_diff_copy, in: shown, dims: true) {
+            open.add(localized("Copy"), id: "menu.copy", action: GD_ACTION_diff_copy, in: shown, dims: true) {
                 core.send(gd_send_diff_copy)
             }
-            open.add("Select All", id: "menu.selectAll", action: GD_ACTION_diff_text_selectAll, in: shown) {
+            open.add(localized("Select All"), id: "menu.selectAll", action: GD_ACTION_diff_text_selectAll, in: shown) {
                 core.send(gd_DiffTextSide(side: side), gd_send_diff_text_selectAll)
             }
             open.separate()
@@ -436,7 +436,8 @@ enum Menus {
             open.separate()
             open.add(text(GD_TEXT_remove_ellipsis), id: "menu.removeWorktree", action: GD_ACTION_worktree_remove,
                      in: shown) { core.send(gd_send_worktree_remove) }
-            open.add("Show in Finder", id: "menu.showInFinder", action: GD_ACTION_worktree_showInFinder, in: shown) {
+            open.add(localized("Show in Finder"), id: "menu.showInFinder", action: GD_ACTION_worktree_showInFinder,
+                     in: shown) {
                 core.send(gd_send_worktree_showInFinder)
             }
         } else if shown.view == GD_VIEW_SubmoduleContextMenu {
@@ -613,14 +614,14 @@ enum Menus {
     private static func fileItems(_ open: Open, shown: Shown, core: Core) {
         open.add(SharedItems.filePath, in: shown, core: core)
         open.separate()
-        open.add("Reveal in Finder", id: "menu.reveal", action: GD_ACTION_file_reveal, in: shown) {
+        open.add(localized("Reveal in Finder"), id: "menu.reveal", action: GD_ACTION_file_reveal, in: shown) {
             core.send(gd_send_file_reveal)
         }
         open.add(text(GD_TEXT_open_in_editor), id: "menu.openInEditor", action: GD_ACTION_file_openInEditor,
                  in: shown) {
             core.send(gd_send_file_openInEditor)
         }
-        open.add("Open with Default Program", id: "menu.openDefault", action: GD_ACTION_file_openDefault,
+        open.add(localized("Open with Default Program"), id: "menu.openDefault", action: GD_ACTION_file_openDefault,
                  in: shown) { core.send(gd_send_file_openDefault) }
         // Left out while the settings name no diff tool.
         open.add(text(GD_TEXT_open_in_diff_tool), id: "menu.openInDiffTool", action: GD_ACTION_file_openInDiffTool,
@@ -1127,40 +1128,41 @@ enum MainMenu {
         let app = NSMenu(title: "GitDesk")
         app.addItem(item(text(GD_TEXT_about_title), GD_ACTION_app_about_open, gd_send_app_about_open))
         app.addItem(.separator())
-        app.addItem(item("Settings…", GD_ACTION_app_settings_open, gd_send_app_settings_open, key: ","))
+        app.addItem(item(localized("Settings…"), GD_ACTION_app_settings_open, gd_send_app_settings_open, key: ","))
         // The link to the command line tool, after Settings…, as GitHub Desktop places it
         // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
         app.addItem(item(text(GD_TEXT_install_command_line_tool_ellipsis), GD_ACTION_commandLineTool_install,
                          gd_send_commandLineTool_install))
         app.addItem(.separator())
         // The platform's Services, which the system fills, and its items that hide and show apps.
-        let services = NSMenu(title: "Services")
-        let servicesItem = app.addItem(withTitle: "Services", action: nil, keyEquivalent: "")
+        let services = NSMenu(title: localized("Services"))
+        let servicesItem = app.addItem(withTitle: localized("Services"), action: nil, keyEquivalent: "")
         servicesItem.submenu = services
         servicesItem.identifier = NSUserInterfaceItemIdentifier("menubar.app.services")
         NSApp.servicesMenu = services
         app.addItem(.separator())
-        let hide = app.addItem(withTitle: "Hide GitDesk", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hide = app.addItem(withTitle: localized("Hide GitDesk"), action: #selector(NSApplication.hide(_:)),
+                               keyEquivalent: "h")
         hide.identifier = NSUserInterfaceItemIdentifier("menubar.app.hide")
-        let hideOthers = app.addItem(withTitle: "Hide Others",
+        let hideOthers = app.addItem(withTitle: localized("Hide Others"),
                                      action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         hideOthers.identifier = NSUserInterfaceItemIdentifier("menubar.app.hideOthers")
-        let showAll = app.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)),
-                                  keyEquivalent: "")
+        let showAll = app.addItem(withTitle: localized("Show All"),
+                                  action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         showAll.identifier = NSUserInterfaceItemIdentifier("menubar.app.showAll")
         app.addItem(.separator())
         // Quit asks the core, which takes it whatever runs and ends the session once the calls that
         // run have ended; not AppKit's `terminate:`, which does nothing while a window has a sheet.
         // The item's word is the platform's.
-        let quitItem = app.addItem(withTitle: "Quit GitDesk", action: quit, keyEquivalent: "q")
+        let quitItem = app.addItem(withTitle: localized("Quit GitDesk"), action: quit, keyEquivalent: "q")
         quitItem.target = target
         quitItem.identifier = NSUserInterfaceItemIdentifier("menubar.app.quit")
 
-        let file = NSMenu(title: "File")
+        let file = NSMenu(title: localized("File"))
         // A window of no repository, the welcome or the blank slate: ⌥⌘N, since ⌘N is New
         // Repository…, as in GitHub Desktop.
-        file.addItem(item("New Window", GD_ACTION_window_new, gd_send_window_new, key: "n",
+        file.addItem(item(localized("New Window"), GD_ACTION_window_new, gd_send_window_new, key: "n",
                           modifiers: [.command, .option]))
         file.addItem(item(text(GD_TEXT_new_repository_ellipsis), GD_ACTION_repository_create_open,
                           gd_send_repository_create_open, key: "n"))
@@ -1170,41 +1172,44 @@ enum MainMenu {
                           gd_send_repository_clone_open, key: "o", modifiers: shifted))
         file.addItem(.separator())
         // The platform's Close, which asks the core to close the key window (`windowShouldClose`).
-        let close = file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let close = file.addItem(withTitle: localized("Close"), action: #selector(NSWindow.performClose(_:)),
+                                 keyEquivalent: "w")
         close.identifier = NSUserInterfaceItemIdentifier("menubar.window.close")
         // The items of the menu of a file, for the changed file or the file of a commit selected,
         // after Close, as Finder has its items of the item selected; each names the file, apart
         // from Repository's that open the repository's folder (ADR 0259).
         file.addItem(.separator())
         file.addItem(item(text(GD_TEXT_open_file_in_editor), GD_ACTION_file_openInEditor, gd_send_file_openInEditor))
-        file.addItem(item("Open File with Default Program", GD_ACTION_file_openDefault, gd_send_file_openDefault))
+        file.addItem(item(localized("Open File with Default Program"), GD_ACTION_file_openDefault,
+                          gd_send_file_openDefault))
         file.addItem(item(text(GD_TEXT_open_file_in_diff_tool), GD_ACTION_file_openInDiffTool,
                           gd_send_file_openInDiffTool))
-        file.addItem(item("Reveal File in Finder", GD_ACTION_file_reveal, gd_send_file_reveal))
+        file.addItem(item(localized("Reveal File in Finder"), GD_ACTION_file_reveal, gd_send_file_reveal))
         file.addItem(item(text(GD_TEXT_show_file_history), GD_ACTION_file_history, gd_send_file_history))
         file.addItem(.separator())
         addShared(SharedItems.filePath, to: file)
 
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: localized("Edit"))
+        edit.addItem(withTitle: localized("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: localized("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        let copy = edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: localized("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        let copy = edit.addItem(withTitle: localized("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         copy.identifier = NSUserInterfaceItemIdentifier("menubar.edit.copy")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        let delete = edit.addItem(withTitle: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
+        edit.addItem(withTitle: localized("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let delete = edit.addItem(withTitle: localized("Delete"), action: #selector(NSText.delete(_:)),
+                                  keyEquivalent: "")
         delete.identifier = NSUserInterfaceItemIdentifier("menubar.edit.delete")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: localized("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
         // The platform's Find, which acts on the text finder of the responder that has one, the
         // find bar of the side of a diff that has the focus, and is disabled where none has.
-        let find = NSMenu(title: "Find")
+        let find = NSMenu(title: localized("Find"))
         let finds: [(String, NSTextFinder.Action, String, NSEvent.ModifierFlags, String)] = [
-            ("Find…", .showFindInterface, "f", .command, "find"),
-            ("Find Next", .nextMatch, "g", .command, "findNext"),
-            ("Find Previous", .previousMatch, "g", shifted, "findPrevious"),
-            ("Use Selection for Find", .setSearchString, "e", .command, "useSelectionForFind"),
+            (localized("Find…"), .showFindInterface, "f", .command, "find"),
+            (localized("Find Next"), .nextMatch, "g", .command, "findNext"),
+            (localized("Find Previous"), .previousMatch, "g", shifted, "findPrevious"),
+            (localized("Use Selection for Find"), .setSearchString, "e", .command, "useSelectionForFind"),
         ]
         for (title, action, key, modifiers, id) in finds {
             let item = find.addItem(withTitle: title, action: #selector(NSTextView.performTextFinderAction(_:)),
@@ -1213,7 +1218,7 @@ enum MainMenu {
             item.tag = action.rawValue
             item.identifier = NSUserInterfaceItemIdentifier("menubar.edit.\(id)")
         }
-        let jump = find.addItem(withTitle: "Jump to Selection",
+        let jump = find.addItem(withTitle: localized("Jump to Selection"),
                                 action: #selector(NSTextView.centerSelectionInVisibleArea(_:)), keyEquivalent: "j")
         jump.identifier = NSUserInterfaceItemIdentifier("menubar.edit.jumpToSelection")
         // The platform's key of the search field, as Mail's Mailbox Search has it: the focus goes to
@@ -1222,14 +1227,14 @@ enum MainMenu {
         find.addItem(add(text(GD_TEXT_search_issues_item),
                          Entry(action: GD_ACTION_issues_search, send: { _ in }, focus: { $0.focusSearch() }),
                          id: "issues.search", key: "f", modifiers: [.command, .option]))
-        let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
+        let findItem = edit.addItem(withTitle: localized("Find"), action: nil, keyEquivalent: "")
         findItem.submenu = find
         findItem.identifier = NSUserInterfaceItemIdentifier("menubar.edit.findMenu")
 
         // Format, as Notes has it: the kinds of a paragraph, then Font's styles, then Add Link…, each
         // sent to the rich text editor with the focus, which checks the one in effect and disables
         // them elsewhere (docs/ux/macos-conventions.md, "A text edited in place").
-        let format = NSMenu(title: "Format")
+        let format = NSMenu(title: localized("Format"))
         func formatItem(_ title: String, _ action: Selector, tag: Int, id: String, key: String = "") -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
             item.tag = tag
@@ -1249,7 +1254,7 @@ enum MainMenu {
             format.addItem(formatItem(title, #selector(RichTextView.formatKind(_:)), tag: kind.rawValue, id: id))
         }
         format.addItem(.separator())
-        let font = NSMenu(title: "Font")
+        let font = NSMenu(title: localized("Font"))
         let styles: [(String, RichTextView.Style, String, String)] = [
             (text(GD_TEXT_bold), .bold, "bold", "b"), (text(GD_TEXT_italic), .italic, "italic", "i"),
             (text(GD_TEXT_strikethrough), .strike, "strikethrough", ""), (text(GD_TEXT_code), .code, "code", ""),
@@ -1260,7 +1265,7 @@ enum MainMenu {
             if style == .italic { italic = made }
             font.addItem(made)
         }
-        let fontItem = format.addItem(withTitle: "Font", action: nil, keyEquivalent: "")
+        let fontItem = format.addItem(withTitle: localized("Font"), action: nil, keyEquivalent: "")
         fontItem.submenu = font
         fontItem.identifier = NSUserInterfaceItemIdentifier("menubar.format.font")
         format.addItem(formatItem(text(GD_TEXT_add_link_ellipsis), #selector(RichTextView.formatLink(_:)), tag: 0,
@@ -1268,16 +1273,16 @@ enum MainMenu {
         format.addItem(.separator())
         format.addItem(TableCommand.submenu(prefix: "menubar.format.table."))
 
-        let view = NSMenu(title: "View")
+        let view = NSMenu(title: localized("View"))
         // Showing and hiding the toolbar is the window's, which words the item as the toolbar is,
         // with the platform's key; a window without one, the settings and About, disables it.
-        let toolbar = view.addItem(withTitle: "Hide Toolbar", action: #selector(NSWindow.toggleToolbarShown(_:)),
-                                   keyEquivalent: "t")
+        let toolbar = view.addItem(withTitle: localized("Hide Toolbar"),
+                                   action: #selector(NSWindow.toggleToolbarShown(_:)), keyEquivalent: "t")
         toolbar.keyEquivalentModifierMask = [.command, .option]
         toolbar.identifier = NSUserInterfaceItemIdentifier("menubar.view.toolbar")
         // Showing and hiding the sidebar is the window's, in the platform's words, which the window
         // gives as the sidebar is (`WindowContent`): the key of the Finder and Mail.
-        let sidebar = view.addItem(withTitle: "Hide Sidebar",
+        let sidebar = view.addItem(withTitle: localized("Hide Sidebar"),
                                    action: #selector(NSSplitViewController.toggleSidebar(_:)),
                                    keyEquivalent: "s")
         sidebar.keyEquivalentModifierMask = [.control, .command]
@@ -1394,7 +1399,7 @@ enum MainMenu {
         // Control, which the system uses, and ` with Command is the system's.
         repository.addItem(item(text(GD_TEXT_open_in_terminal), GD_ACTION_repository_openInTerminal,
                                 gd_send_repository_openInTerminal))
-        repository.addItem(item("Show in Finder", GD_ACTION_repository_showInFinder,
+        repository.addItem(item(localized("Show in Finder"), GD_ACTION_repository_showInFinder,
                                 gd_send_repository_showInFinder, key: "f", modifiers: shifted))
         repository.addItem(item(text(GD_TEXT_open_in_editor), GD_ACTION_repository_openInEditor,
                                 gd_send_repository_openInEditor, key: "a", modifiers: shifted))
@@ -1604,18 +1609,19 @@ enum MainMenu {
                            gd_send_issues_mirrors_open))
 
         // The platform's Window menu with its standard items, to which AppKit adds the windows.
-        let window = NSMenu(title: "Window")
-        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        let window = NSMenu(title: localized("Window"))
+        window.addItem(withTitle: localized("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)),
+                       keyEquivalent: "m")
+        window.addItem(withTitle: localized("Zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
-        window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)),
+        window.addItem(withTitle: localized("Bring All to Front"), action: #selector(NSApplication.arrangeInFront(_:)),
                        keyEquivalent: "")
         // Help: GitDesk Help first, to which AppKit adds the search of the menus, then after a
         // separator the keyboard shortcuts and the log, windows of the app, and the issues, as GitHub
         // Desktop puts its logs after its keyboard shortcuts. GitDesk Help and
         // Report Issue… open the page of the web the core names for their topic. None has a key:
         // ⇧⌘/ is the system's, which opens the search of the Help menu.
-        let help = NSMenu(title: "Help")
+        let help = NSMenu(title: localized("Help"))
         func helpItem(_ title: String, _ topic: gd_HelpTopic, name: String) -> NSMenuItem {
             // An action of the app, sent from any window or none: the core names the page of the topic.
             add(title, Entry(action: GD_ACTION_help_open,

@@ -16,6 +16,12 @@
 //!   none.
 //!   What an element of accessibility says of itself, a value of an `accessibility…` property or
 //!   what an override of one returns, is read too.
+//! - **The platform's words in the language macOS gives the app.** A platform's word that is
+//!   wording is the argument of `localized`, which reads it in the language of the bundle's
+//!   catalog, but the app's name; else it is reported as `unlocalized`. The bundle's localizations
+//!   (`CFBundleLocalizations` of Info.plist) are the cases of the core's `Language`, each the case
+//!   of the shell's switch over them, and the catalog of each but English has every platform's word
+//!   and no other (ADR 0312).
 //! - **No text is built.** An interpolation that is no bare identifier is reported, but in a log
 //!   line and where a name goes: an identifier may be made of values, as a row's of its path. So
 //!   is a literal that holds a letter beside a `+` that joins it, but one written as a name
@@ -40,7 +46,7 @@ const tokens = @import("swift_tokens.zig");
 const Token = tokens.Token;
 const Allocator = std.mem.Allocator;
 
-pub const Rule = enum { wording, built_text, io };
+pub const Rule = enum { wording, unlocalized, built_text, io };
 
 pub const File = struct {
     /// The name of the file in the shell's folder: `Sheets.swift`.
@@ -75,12 +81,16 @@ pub const Rules = struct {
     exceptions: []const Exception,
 };
 
+/// The app's name as the bundle names it, the same in every language: it titles the app menu and a
+/// window before its first event.
+const app_name = "GitDesk";
+
 /// The words of the platform, which stay in its shell (ADR 0229): its standard menus and their
 /// items, its standard buttons, what it calls its file manager and its settings, and the app's
-/// name as the bundle names it.
+/// name. Each but the app's name is in the catalog of each language but English.
 const platform_words = [_][]const u8{
-    // The app menu, with the app's name, which also titles a window before its first event.
-    "GitDesk",
+    app_name,
+    // The app menu.
     "Settings…",
     "Services",
     "Hide GitDesk",
@@ -145,6 +155,7 @@ const platform_words = [_][]const u8{
 /// The files that do IO, each for what only it does.
 const io_files = [_][]const u8{
     // Creates the core from the process's environment, finds git and the askpass helper of the
+    // bundle, reads the language macOS gives the app and the platform's words in it from the
     // bundle, and writes the log of the session.
     "Bridge.swift",
     // Runs the person's login shell once at the start, for the environment git runs with
@@ -263,8 +274,13 @@ const wording_labels = [_][]const u8{
     "radioButtonWithTitle",
 };
 const wording_calls = [_][]const u8{
-    "setAccessibilityLabel",            "setAccessibilityTitle",            "setAccessibilityHelp",
-    "setAccessibilityValue",            "setAccessibilityValueDescription", "setAccessibilityRoleDescription",
+    "localized",
+    "setAccessibilityLabel",
+    "setAccessibilityTitle",
+    "setAccessibilityHelp",
+    "setAccessibilityValue",
+    "setAccessibilityValueDescription",
+    "setAccessibilityRoleDescription",
     "setAccessibilityPlaceholderValue",
 };
 const wording_properties = [_][]const u8{
@@ -349,8 +365,12 @@ const At = struct {
             };
             // A name may be made of values, such as the identifier of a row: no person reads it.
             if (!words_apart and !context.log and !context.name) {
-                if (isWording(at.a, all, i, parts) and !platformWord(at.rules, parts))
-                    try at.report(token.line, .wording, token.text);
+                if (isWording(at.a, all, i, parts)) {
+                    if (!platformWord(at.rules, parts))
+                        try at.report(token.line, .wording, token.text)
+                    else if (!eql(parts[0].text, app_name) and !inLocalized(all, i))
+                        try at.report(token.line, .unlocalized, token.text);
+                }
                 for (parts) |part| if (part.kind == .interpolation and !bare(part.text))
                     try at.report(part.line, .built_text, std.mem.trim(u8, part.text, " "));
             }
@@ -488,6 +508,13 @@ fn inLog(all: []const Token, i: usize) bool {
     var calls: Calls = .{ .all = all, .at = i };
     while (calls.next()) |call| if (callIn(&log_calls, call.name, call.receiver)) return true;
     return false;
+}
+
+/// Whether the literal at `i` is in the argument of `localized`, as its innermost call.
+fn inLocalized(all: []const Token, i: usize) bool {
+    var calls: Calls = .{ .all = all, .at = i };
+    const call = calls.next() orelse return false;
+    return eql(call.name, "localized") and call.receiver == null;
 }
 
 /// Whether the literal at `i` stands where a name goes.
@@ -673,6 +700,102 @@ test "every exception of the check is needed, and every file it names is there" 
     }
 }
 
+// ---- the bundle's localizations ----
+
+const Language = @import("gitdesk_machine").types.Language;
+const bundle = @import("swift_paths").bundle;
+
+/// The localization of the bundle each language of the core is, by the code macOS names it by.
+const localizations: std.enums.EnumFieldStruct(Language, []const u8, null) = .{
+    .english = "en",
+    .german = "de",
+};
+/// The language whose words are the keys of the catalogs, the bundle's development region.
+const development: Language = .english;
+
+fn codeOf(language: Language) []const u8 {
+    return switch (language) {
+        inline else => |case| @field(localizations, @tagName(case)),
+    };
+}
+
+/// The strings of the array that follows `<key>name</key>` in a property list.
+fn plistStrings(a: Allocator, plist: []const u8, name: []const u8) ![]const []const u8 {
+    const key = try std.fmt.allocPrint(a, "<key>{s}</key>", .{name});
+    const at = std.mem.indexOf(u8, plist, key) orelse return error.TestExpectedKey;
+    const rest = plist[at + key.len ..];
+    const end = std.mem.indexOf(u8, rest, "</array>") orelse std.mem.indexOf(u8, rest, "</string>") orelse
+        return error.TestExpectedKey;
+    var out: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.splitSequence(u8, rest[0..end], "<string>");
+    _ = it.next();
+    while (it.next()) |piece| try out.append(a, piece[0 .. std.mem.indexOf(u8, piece, "</string>") orelse piece.len]);
+    return out.items;
+}
+
+/// The keys of a `.strings` file: each line `"key" = "value";`.
+fn stringsKeys(a: Allocator, strings: []const u8) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.splitScalar(u8, strings, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "\"")) continue;
+        const end = std.mem.indexOfScalarPos(u8, line, 1, '"') orelse return error.TestUnexpectedResult;
+        try out.append(a, line[1..end]);
+    }
+    return out.items;
+}
+
+test "the bundle's localizations are the core's languages, each but English with every platform's word" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const io = std.testing.io;
+    var dir = try std.Io.Dir.cwd().openDir(io, bundle, .{});
+    defer dir.close(io);
+    const plist = try dir.readFileAlloc(io, "Info.plist", a, .unlimited);
+    const declared = try plistStrings(a, plist, "CFBundleLocalizations");
+    const languages = std.enums.values(Language);
+    try std.testing.expectEqual(languages.len, declared.len);
+    for (languages, declared) |language, code| try std.testing.expectEqualStrings(codeOf(language), code);
+    try std.testing.expectEqualStrings(
+        localizations.english,
+        (try plistStrings(a, plist, "CFBundleDevelopmentRegion"))[0],
+    );
+    // The shell's switch from the localization macOS gives the app to the language.
+    const bridge = try std.Io.Dir.cwd().readFileAlloc(io, sources ++ "/Bridge.swift", a, .unlimited);
+    for (languages) |language| {
+        const case = if (language == development)
+            try std.fmt.allocPrint(a, "default: GD_Language_{t}\n", .{language})
+        else
+            try std.fmt.allocPrint(a, "case \"{s}\": GD_Language_{t}\n", .{ codeOf(language), language });
+        if (std.mem.indexOf(u8, bridge, case) == null) {
+            std.debug.print("Bridge.swift has no `{s}`\n", .{std.mem.trimEnd(u8, case, "\n")});
+            return error.TestExpectedCase;
+        }
+    }
+    // The catalog of each but English has every platform's word but the app's name, and no other.
+    var catalogs = try dir.openDir(io, "Localizations", .{ .iterate = true });
+    defer catalogs.close(io);
+    var folders: usize = 0;
+    var it = catalogs.iterate();
+    while (try it.next(io)) |entry| folders += @intFromBool(entry.kind == .directory);
+    try std.testing.expectEqual(languages.len - 1, folders);
+    for (languages) |language| {
+        if (language == development) continue;
+        const path = try std.fmt.allocPrint(a, "{s}.lproj/Localizable.strings", .{codeOf(language)});
+        const keys = try stringsKeys(a, try catalogs.readFileAlloc(io, path, a, .unlimited));
+        for (platform_words) |word| {
+            if (eql(word, app_name) or has(keys, word)) continue;
+            std.debug.print("{s} has no \"{s}\"\n", .{ path, word });
+            return error.TestExpectedWord;
+        }
+        for (keys) |key| if (eql(key, app_name) or !has(&platform_words, key)) {
+            std.debug.print("{s} has \"{s}\", no word of the platform's to translate\n", .{ path, key });
+            return error.TestUnexpectedWord;
+        };
+    }
+}
+
 // ---- seeded violations ----
 
 fn expectReported(source: []const u8, rule: Rule, line: u32, what: []const u8) !void {
@@ -694,7 +817,7 @@ fn expectClean(source: []const u8) !void {
 
 test "a sentence of the shell's own is reported with its file and line" {
     try expectReported(
-        \\let ok = ActionButton("Cancel", identifier: "dialog.cancel") {}
+        \\let ok = ActionButton(localized("Cancel"), identifier: "dialog.cancel") {}
         \\box.title = "Also forget its branches"
     , .wording, 2, "\"Also forget its branches\"");
     // A word a person reads where it stands, though it is written as a name.
@@ -716,7 +839,8 @@ test "a sentence of the shell's own is reported with its file and line" {
 
 test "names, keys, symbols, log lines and the platform's words are no wording" {
     try expectClean(
-        \\let a = NSMenuItem(title: "Show in Finder", action: nil, keyEquivalent: "Z")
+        \\let a = NSMenuItem(title: localized("Show in Finder"), action: nil, keyEquivalent: "Z")
+        \\window.title = "GitDesk"
         \\a.identifier = NSUserInterfaceItemIdentifier("Menu Item")
         \\let home = environment["HOME"], path = "Contents/Helpers/gitdesk-askpass"
         \\if kind == "Some Kind" { fatalError("not used") }
@@ -725,6 +849,15 @@ test "names, keys, symbols, log lines and the platform's words are no wording" {
         \\let image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
         \\let sign = "+ ", ids = ["com.apple.Terminal", "GitDesk", "PATH"], cr = "\r"
     );
+}
+
+test "a platform's word said where localized doesn't read it is reported with its file and line" {
+    try expectReported(
+        \\let ok = ActionButton(localized("Cancel"), identifier: "dialog.cancel") {}
+        \\item.title = sidebar.isCollapsed ? localized("Show Sidebar") : "Hide Sidebar"
+    , .unlocalized, 2, "\"Hide Sidebar\"");
+    try expectReported("panel.prompt = String(localized: \"Open\")", .unlocalized, 1, "\"Open\"");
+    try expectClean("item.title = localized(collapsed ? \"Show Sidebar\" : \"Hide Sidebar\")");
 }
 
 test "a text built in the shell is reported with its file and line" {

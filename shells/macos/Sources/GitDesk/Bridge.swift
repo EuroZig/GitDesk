@@ -17,6 +17,25 @@ import AppKit
 import CGitDesk
 import Synchronization
 
+/// The language the core words its views in, the one macOS gives the app: of the localizations the
+/// bundle declares (`CFBundleLocalizations` of Info.plist), the first of the person's preferred
+/// languages, or the one set for GitDesk alone in System Settings; English where macOS gives none
+/// of them. The shell passes it in the settings it creates the core with, and reads every text and
+/// word of the header in it (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md). The
+/// test of the shell's source holds the localizations and the cases here to those of `gd_Language`.
+let language: gd_Language =
+    switch Bundle.main.preferredLocalizations.first {
+    case "de": GD_Language_german
+    default: GD_Language_english
+    }
+
+/// A word of the platform's, which the shell keeps, in `language`: the bundle's
+/// `Localizable.strings` of the language, whose keys are the words in English, or `word` where the
+/// language is English.
+func localized(_ word: String) -> String {
+    Bundle.main.localizedString(forKey: word, value: nil, table: nil)
+}
+
 /// What the core hands the main thread.
 enum Delivery: Sendable {
     case event(Event)

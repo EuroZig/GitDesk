@@ -579,19 +579,27 @@ pub fn build(b: *std.Build) void {
     fast_step.dependOn(&b.addRunArtifact(layers_tests).step);
 
     // The macOS shell's layer, read from a copy of its `.swift` files by the path `sources` gives
-    // the test: its wording, the text it builds and its IO (ADR 0229).
+    // the test: its wording, the text it builds and its IO (ADR 0229); and its bundle's
+    // localizations, from a copy of its Info.plist and its catalogs by the path `bundle`, held to
+    // the core's languages (ADR 0312).
     const swift_dir = b.addWriteFiles();
     _ = swift_dir.addCopyDirectory(b.path("shells/macos/Sources/GitDesk"), "GitDesk", .{
         .include_extensions = &.{".swift"},
     });
+    _ = swift_dir.addCopyFile(b.path("shells/macos/Info.plist"), "Info.plist");
+    _ = swift_dir.addCopyDirectory(b.path("shells/macos/Localizations"), "Localizations", .{});
     const swift_paths = b.addOptions();
     swift_paths.addOptionPathDirectory("sources", swift_dir.getDirectory().path(b, "GitDesk"));
+    swift_paths.addOptionPathDirectory("bundle", swift_dir.getDirectory());
     const swift_layer_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/swift_layer_test.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{.{ .name = "swift_paths", .module = swift_paths.createModule() }},
+            .imports = &.{
+                .{ .name = "swift_paths", .module = swift_paths.createModule() },
+                .{ .name = "gitdesk_machine", .module = machine },
+            },
         }),
     });
     fast_step.dependOn(&b.addRunArtifact(swift_layer_tests).step);

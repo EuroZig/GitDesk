@@ -39,7 +39,11 @@ Why: [ADR 0045](adr/index.md#0045).
   passes the core, so git runs a Git LFS of the person's first, and the app's where they have none
   ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)); and its
   `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
-  which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it. Swift builds
+  which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it. `Info.plist`
+  declares the languages of the app, a localization each, English and German
+  (`CFBundleLocalizations`), English its development region, and `build.sh` copies the catalog
+  of each but English, `shells/macos/Localizations/de.lproj/Localizable.strings`, into
+  `Contents/Resources` ([Words](#words)). Swift builds
   the shell as Zig builds the core: for debugging, or with `-Doptimize=ReleaseSafe` as a
   release on a core with Zig's safety checks, which is the app that ships. `build.zig` builds
   no core without them
@@ -54,7 +58,8 @@ Why: [ADR 0045](adr/index.md#0045).
   copied by `ditto`, its executable and helper keeping the signatures the linker gave them.
 - **Files.** The Swift files of `shells/macos/Sources/GitDesk`, by area:
   - the app and the core: `main.swift` (the app's delegate), `Bridge.swift` (the session, its
-    inbox and the messages it sends), `Values.swift` (what the core hands the shell and how a
+    inbox and the messages it sends, the language and the platform's words in
+    it), `Values.swift` (what the core hands the shell and how a
     view reads it), `Effects.swift` (the shell effects), `AppError.swift` (the app's error) and
     `UIScript.swift` (the script that drives the app for the smoke test)
   - the windows: `Windows.swift` (a window per window of the event), `Shell.swift` (a window of a
@@ -126,8 +131,8 @@ Why: [ADR 0045](adr/index.md#0045).
   the core at, `started`, from `Date().timeIntervalSince1970` in whole milliseconds, and the
   system's time zone, `utcOffset`, from `TimeZone.current.secondsFromGMT()`
   ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). It passes
-  the language, `english`, the one place of the shell that holds it, `language` of `Values.swift`,
-  which every read of the header's words takes too
+  the language macOS gives the app, German or English, the one place of the shell that holds it,
+  `language` of `Bridge.swift` ([Words](#words)), which every read of the header's words takes too
   ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md)). Of `can` it names
   `chooseProgram`, the chooser of the program a folder opens with, its one case. It passes
   the session's inbox (`Inbox`) as the context of the callbacks with `gd_start`; the core holds
@@ -612,7 +617,11 @@ Why: [ADR 0045](adr/index.md#0045).
 
 - **Words** ([ADR 0058](adr/index.md#0058)).
   The app's words are the core's, the same on every platform, in the language the shell passes
-  in its settings ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md)). What
+  in its settings ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md)):
+  `language` (`Bridge.swift`), the one macOS gives the app, `Bundle.main.preferredLocalizations`'
+  first, which macOS picks among the bundle's localizations from the person's preferred
+  languages, or the language set for GitDesk alone in System Settings › General › Language &
+  Region; `de` is German and any other English. It is read once, as the app starts. What
   never changes is a text of the machine (`src/words/en/machine.zig`), an id `GD_TEXT_<name>` of
   the header the shell reads as `text(GD_TEXT_<name>)`, `gd_text` in `language` (`Values.swift`),
   and a word of a case or a field takes `language` first: the titles, explanations,
@@ -800,7 +809,13 @@ Why: [ADR 0045](adr/index.md#0045).
   "Settings…" on the blank slate, "Settings", the title of the settings' window while it shows
   no pane, as under the error of a start of the window that failed, the standard buttons
   (OK, Cancel, Choose…), and the labels of the panel that chooses a program, Choose Application
-  and Open, as Finder words them. The button that closes
+  and Open, as Finder words them. Each is written in English as the argument of `localized`
+  (`Bridge.swift`), which reads it from the bundle's catalog of the language,
+  `Localizable.strings`, whose keys are the English words, in macOS's own words for it
+  ("Bearbeiten", "Im Dock ablegen", "Einstellungen …"); English has no catalog. The app's name
+  is the same in every language. AppKit words what it adds to the menus, the items of Services,
+  the windows of the Window menu, Enter Full Screen and the search of the Help menu, in the
+  language of the bundle's localization macOS gave the app. The button that closes
   a dialog with nothing to cancel and the error dialog's, "Close", is the core's (`GD_TEXT_close`),
   as are the error dialog's title and message, which its model words from the error the dialog
   holds, and so is the
@@ -818,7 +833,9 @@ Why: [ADR 0045](adr/index.md#0045).
   button is AppKit's OK. An effect
   that failed it reports with an error of the machine and what the platform said, and writes no
   sentence of its own. A test holds the shell to this from its source: a literal a person reads
-  is one of the platform's words it lists, no text is built, and only `Bridge.swift`,
+  is one of the platform's words it lists, read by `localized` but the app's name, the bundle's
+  localizations are the core's languages, each with every one of those words, no text is built,
+  and only `Bridge.swift`,
   `Effects.swift` and `UIScript.swift` do IO; `UIScript.swift` alone reads whether a script
   drives the app, which the views ask it (`UIScript.drives`) before they keep their dividers,
   the sidebar, its folders and the issues' parents open in the user defaults

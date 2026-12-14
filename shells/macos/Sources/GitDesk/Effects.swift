@@ -381,8 +381,8 @@ enum ProgramChooser {
     /// or nil where it is cancelled.
     static func choose(_ chosen: @escaping (URL?) -> Void) {
         let panel = NSOpenPanel()
-        panel.title = "Choose Application"
-        panel.prompt = "Open"
+        panel.title = localized("Choose Application")
+        panel.prompt = localized("Open")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false

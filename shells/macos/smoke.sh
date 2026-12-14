@@ -9,7 +9,11 @@
 #                        its text and the whole file it shows and hides again, the hint of a long
 #                        summary, and a commit with a description of two lines, ended by Quit from
 #                        the menu bar while the clone dialog is open; the session is recorded
-#   lines                lines picked in the diff's gutter by a click, a hunk's header and a drag
+#   german               the app started with German first among the person's languages: the
+#                        onboarding, the blank slate, the dialog that adds a repository, the
+#                        changes, the history, the app menu and the menus Edit and View, and the
+#                        settings, each with no text of the core's or word of the shell's in English
+#   lines              lines picked in the diff's gutter by a click, a hunk's header and a drag
 #                        down and up, and committed; a line discarded from the gutter's menu
 #   commit-options       an empty commit allowed in the menu of the commit options, and made; the
 #                        session is recorded
@@ -468,7 +472,7 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options commit-template commit-templates placeholders split hunk-controls
+parts="first-session german lines commit-options commit-template commit-templates placeholders split hunk-controls
 diff-settings file-marks
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
@@ -998,6 +1002,61 @@ test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was 
 test "$(git status --porcelain)" = "?? new.txt"
 # The onboarding wrote the identity into the global config in the home of the test.
 grep -q "name = Ada Lovelace" "$tmp/home/.gitconfig"
+}
+
+# ---- the app in German ----
+part_german() {
+begin german
+published_repo
+# The app started as macOS starts it for a person whose first language is German: macOS gives it
+# the bundle's localization de, the core speaks German and the shell's words are its catalog's.
+# Each view, menu and window is checked for a text in English before its snapshot
+# (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+cat > "$tmp/script" <<SCRIPT
+wait welcome.finish
+speaks de
+snapshot $out/german-1-welcome
+click welcome.finish
+wait blank.addLocal
+speaks de
+snapshot $out/german-2-blank
+click blank.addLocal
+wait field:path
+type field:path $tmp/repo
+wait dialog.submit
+speaks de
+snapshot $out/german-3-add
+click dialog.submit
+gone dialog.title
+rows changes.files 2
+speaks de
+snapshot $out/german-4-changes
+select sidebar.history
+rows history.commits 4
+speaks de
+snapshot $out/german-5-history
+menubarmenu GitDesk
+item menubar.app.hide GitDesk ausblenden
+speaks de
+snapshot $out/german-6-menubar-app
+closemenu
+menubarmenu Bearbeiten
+item menubar.edit.findMenu Suchen
+speaks de
+snapshot $out/german-7-menubar-edit
+closemenu
+menubarmenu Darstellung
+item menubar.view.sidebar Seitenleiste ausblenden
+speaks de
+snapshot $out/german-8-menubar-view
+closemenu
+key cmd+,
+keytitle Integrationen
+speaks de
+snapshot $out/german-9-settings
+quit
+SCRIPT
+session -AppleLanguages '(de)'
 }
 
 # ---- lines of a file ----

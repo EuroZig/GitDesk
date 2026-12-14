@@ -2125,6 +2125,18 @@ rows have no menu
   then the open windows by name, in alphabetical order, without panels or modal views.
 - **Help:** *App* Help, which opens the help book, to which the system adds a search field; few
   other items, after a separator.
+- **The menus speak the app's language,** the one macOS gives it among the localizations its
+  bundle declares
+  ([Localization](https://developer.apple.com/localization/)): the standard menus, their items and
+  the standard buttons in macOS's own words for them, which are those of Apple's apps in that
+  language; AppKit words what it adds itself, as Services, Enter Full Screen and the search of
+  Help, in the same language. GitDesk: English, and German as macOS 26's German words them:
+  Ablage, Bearbeiten, Darstellung, Fenster, Hilfe; Einstellungen …, Dienste, GitDesk
+  ausblenden, Andere ausblenden, Alle einblenden, GitDesk beenden; Widerrufen, Wiederholen,
+  Ausschneiden, Kopieren, Einsetzen, Löschen, Alles auswählen, Suchen …, Weitersuchen
+  (vorwärts), Weitersuchen (rückwärts), Auswahl suchen, Auswahl anzeigen; Im Dock ablegen,
+  Zoomen, Alle nach vorne bringen; an ellipsis after a no-break space
+  ([decisions](../decisions.md)).
 - **A menu always shows the same items.** An item that can't act is disabled, not hidden, so
   people learn what the app can do; a menu whose items are all disabled still opens. An item
   that is unavailable is dimmed and doesn't respond. The pages say nothing of a tooltip on a

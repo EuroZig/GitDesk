@@ -137,13 +137,13 @@ enum FormFields {
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             var host: NSWindow?
-            let choose = ActionButton("Choose…", identifier: "field:\(name).choose") {
+            let choose = ActionButton(localized("Choose…"), identifier: "field:\(name).choose") {
                 guard let window = host else { return }
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = chooses == .folder
                 panel.canChooseFiles = chooses == .file
                 panel.allowsMultipleSelection = false
-                panel.prompt = "Choose"
+                panel.prompt = localized("Choose")
                 _ = beginPanel(panel, over: window) { url in
                     guard let url else { return }
                     core.edit(id, url.path, edit)

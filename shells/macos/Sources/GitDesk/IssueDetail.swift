@@ -112,7 +112,8 @@ final class IssueDetailView {
                                  stands: GD_ACTION_issue_text_save) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_save)
         }
-        cancelTitle = ActionButton("Cancel", identifier: "issue.title.cancel", stands: GD_ACTION_issue_text_cancel) {
+        cancelTitle = ActionButton(localized("Cancel"), identifier: "issue.title.cancel",
+                                   stands: GD_ACTION_issue_text_cancel) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_cancel)
         }
         titleError.preferredMaxLayoutWidth = 400
@@ -127,7 +128,7 @@ final class IssueDetailView {
                                        stands: GD_ACTION_issue_text_save) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_save)
         }
-        cancelDescription = ActionButton("Cancel", identifier: "issue.description.cancel",
+        cancelDescription = ActionButton(localized("Cancel"), identifier: "issue.description.cancel",
                                          stands: GD_ACTION_issue_text_cancel) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_cancel)
         }

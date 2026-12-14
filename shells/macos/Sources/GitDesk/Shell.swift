@@ -424,7 +424,7 @@ final class BusyView: NSView {
     private var call: UInt64?
 
     init(core: Core) {
-        cancel = ActionButton("Cancel", identifier: "busy.cancel") {}
+        cancel = ActionButton(localized("Cancel"), identifier: "busy.cancel") {}
         super.init(frame: .zero)
         cancel.run = { [unowned self] in if let call { core.cancel(call) } }
         wantsLayer = true
@@ -596,7 +596,7 @@ final class ActivityView {
             bar.style = .bar
             bar.isIndeterminate = false
             bar.widthAnchor.constraint(equalToConstant: 120).isActive = true
-            cancel = ActionButton("Cancel", identifier: "activity.cancel") { core.cancel(id) }
+            cancel = ActionButton(localized("Cancel"), identifier: "activity.cancel") { core.cancel(id) }
             cancel.bezelStyle = .glass
             view = GitDesk.row([spinner, doing, bar, cancel])
         }

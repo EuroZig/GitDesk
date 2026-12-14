@@ -69,6 +69,26 @@ pub fn editWorkflowStates(work: *Work, request: t.WorkflowStatesEdit) !void {
     };
 }
 
+/// The mirrors of the work tree's `.gitissuez` of the repository of the call's subject, as
+/// `git issue mirror add` and `remove` write them, and this clone's trust in those added, changed
+/// and removed (`t.MirrorsEdit`). What it refuses, it refuses before it writes anything, each with an
+/// error of its own and why in words.
+pub fn editMirrors(work: *Work, request: t.MirrorsEdit) !void {
+    var git = try open(work, .write);
+    defer git.close();
+    const refused = gitdesk_issues.editMirrors(GitProcess, work.arena, &git, request) catch |e|
+        return failed(work, e, git.lastStderr(), .write);
+    const refusal = refused orelse return;
+    const r = &work.run;
+    r.cause = try refusal.text(work.arena);
+    r.git_failed = false;
+    return switch (refusal.reason) {
+        .unnamed, .invalidName, .invalidAlias, .invalidAddress, .unknownForge, .defaults => error.MirrorInvalid,
+        .repeated, .sameRepository => error.MirrorRepeated,
+        .noWorkTree => error.NoWorkTree,
+    };
+}
+
 /// The sha of the commit HEAD names; null where it names none, on a branch without a commit.
 fn headSha(work: *Work) !?[]const u8 {
     const output = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
@@ -178,4 +198,18 @@ test "a workflow state's name is one the library takes, in the library's words" 
         "a_b", "done",  "review-2",    "ready\n", long[0..64], long[0..65],
     };
     for (names) |name| try std.testing.expectEqual(issuez.format.fields.isSlug(name), t.isWorkflowState(name));
+}
+
+// What the dialog Edit Mirrors refuses of a row's name and alias, the executor refuses as the library
+// would, and a forge picked is one of the library's.
+test "a mirror's name is one the library takes, and its forges the library's" {
+    const long: [65]u8 = @splat('x');
+    const names = [_][]const u8{
+        "", "github", "gh", "Codeberg", "my-forge2", "2forge", "-x", "a_b", "a b", "a.b", long[0..64], long[0..65],
+    };
+    for (names) |name| try std.testing.expectEqual(issuez.repo_config.validMirrorName(name), t.isMirrorName(name));
+    const Forge = issuez.import.contract.Forge;
+    const names_of = @typeInfo(t.MirrorForge).@"enum".field_names;
+    try std.testing.expectEqual(@typeInfo(Forge).@"enum".field_names.len, names_of.len);
+    inline for (names_of) |name| _ = @field(Forge, name);
 }

@@ -77,6 +77,23 @@ pub fn editWorkflowStates(
     return refused;
 }
 
+/// Leaves the mirrors of `request` in the `.gitissuez` `store` holds, and this clone's trust in
+/// those added, changed and removed in its git config, as the executor of `Git.EditMirrors` does,
+/// with the same function: null where it wrote them, else why it wrote nothing. Where `trusts` is
+/// false, the trust stays as it was, as a write killed after the file leaves it.
+pub fn editMirrors(a: Allocator, store: *Store, request: t.MirrorsEdit, trusts: bool) !?t.MirrorRefusal {
+    const config = store.clones[0].config;
+    var sim = try open(a, store);
+    const refused = try gitdesk_issues.editMirrors(GitSim, a, &sim, request);
+    try sim.commit();
+    if (!trusts) {
+        const clones = try a.dupe(Store.Clone, store.clones);
+        clones[0].config = config;
+        store.clones = clones;
+    }
+    return refused;
+}
+
 /// The file of the working tree git-native-issuez reads its settings and mirrors from.
 pub const config_file = issuez.repo_config.file_name;
 

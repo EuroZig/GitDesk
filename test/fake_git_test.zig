@@ -1574,6 +1574,51 @@ test "the workflow states are written, their issues moved and an edit refused th
     try f.failsWith(.@"Git.EditWorkflowStates", .@"Issue.WorkflowStateRepeated", repeated);
 }
 
+test "the mirrors are added, changed, removed, trusted and refused the same" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    try bothWithIssues(s, f, repo);
+    const both = struct {
+        fn edit(sb: *Sandbox, fk: *Fake, r: []const u8, rows: []const t.MirrorRow) !void {
+            try sb.call(.@"Git.EditMirrors", r, .{ .mirrors = rows });
+            try fk.call(.@"Git.EditMirrors", .{ .mirrors = rows });
+            try expectSameIssues(try sb.call(.@"Git.Issues", r, {}), try fk.call(.@"Git.Issues", {}));
+            const faked = try fk.world.workingText(fk.arena(), fk.repo, ".gitissuez");
+            try expectEqualStrings(try sb.read("work/.gitissuez"), faked.?);
+        }
+    };
+
+    const codeberg: t.MirrorRow = .{ .name = "codeberg", .address = "https://codeberg.org/acme/app" };
+    var github: t.MirrorRow = .{ .name = "github", .address = "github:acme/app", .alias = "gh", .isDefault = true };
+    try both.edit(s, f, repo, &.{ codeberg, github });
+    const added = try f.call(.@"Git.Issues", {});
+    try expectEqual(2, added.mirrors.len);
+    try expect(added.mirrors[0].trusted and added.mirrors[1].trusted and added.mirrors[1].isDefault);
+    // The file is one git doesn't track on both.
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try expectEqual(1, st.changes.len);
+        try expectEqualStrings(".gitissuez", st.changes[0].path);
+        try expectEqual(.untracked, st.changes[0].kind);
+    }
+
+    github.address = "https://github.com/acme/engine";
+    github.alias = "hub";
+    try both.edit(s, f, repo, &.{ .{ .name = "codeberg", .address = "forgejo:acme/app", .alias = "cb" }, github });
+    try both.edit(s, f, repo, &.{github});
+    try expectEqual(1, (try f.call(.@"Git.Issues", {})).mirrors.len);
+
+    const repeated: []const t.MirrorRow = &.{ github, .{ .name = "forge", .address = "github:acme/engine" } };
+    _ = try s.expectError(.@"Git.EditMirrors", .@"Issue.MirrorRepeated", repo, .{ .mirrors = repeated });
+    try f.failsWith(.@"Git.EditMirrors", .@"Issue.MirrorRepeated", .{ .mirrors = repeated });
+    const unknown: []const t.MirrorRow = &.{.{ .name = "own", .address = "https://git.example.com/a/b" }};
+    _ = try s.expectError(.@"Git.EditMirrors", .@"Issue.MirrorInvalid", repo, .{ .mirrors = unknown });
+    try f.failsWith(.@"Git.EditMirrors", .@"Issue.MirrorInvalid", .{ .mirrors = unknown });
+    try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+}
+
 /// Each issue of `real` and `faked` is in the same state, in the same order.
 fn expectSameStates(real: t.Issues, faked: t.Issues) !void {
     try expectEqual(real.issues.len, faked.issues.len);
@@ -1618,6 +1663,7 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     try expectEqual(real.workflowSource, faked.workflowSource);
     try expectEqual(real.notPushed, faked.notPushed);
     try expectEqual(real.unmerged, faked.unmerged);
+    try std.testing.expectEqualDeep(real.mirrors, faked.mirrors);
     try expectEqual(real.milestones.len, faked.milestones.len);
     for (real.milestones, faked.milestones) |x, y| {
         try std.testing.expectEqualStrings(x.name, y.name);

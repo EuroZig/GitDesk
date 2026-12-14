@@ -163,7 +163,9 @@ pub const operations: []const uim.def.Operation = &.{
     // in a column, which shows there while the call runs; then read the issues again, whether the
     // write failed or not. A title that is not valid stays in its field, which says why; a change
     // that names what the issues read hold none of, or changes nothing, and a move where the card
-    // can't land or would land where it is, do nothing, and say nothing.
+    // can't land or would land where it is, do nothing, and say nothing. It lists `Git.EditMirrors`,
+    // which the app core sends from no operation yet, as the machine names no effect that no
+    // operation lists.
     .{
         .name = .@"Op.EditIssue",
         .then = .stay,
@@ -174,7 +176,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.IssueEdit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.EditMirrors" },
     },
     // Add a row to the list of the dialog Edit Columns, remove one or move one; a row the list has
     // not, or a move where it is, does nothing, and says nothing.

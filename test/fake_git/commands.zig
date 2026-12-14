@@ -1520,6 +1520,14 @@ pub fn leaveWork(
                 else => |other| return other,
             };
         },
+        // The file is written, then this clone's trust in git's config: nothing, the file alone, or
+        // all of it.
+        .@"Git.EditMirrors" => if (repo) |r| if (random.uintLessThan(u8, 3) != 0) {
+            world.editMirrors(a, r, request, random.boolean()) catch |e| switch (e) {
+                error.Failed, error.Rejected => {},
+                else => |other| return other,
+            };
+        },
         // A sync that did nothing, merged the remote's issues and pushed none, or did all of it.
         .@"Git.SyncIssues" => if (repo) |r| switch (random.uintLessThan(u8, 3)) {
             0 => {},
@@ -1767,6 +1775,26 @@ pub fn issuesAt(world: *World, a: Allocator, repo: *Repo) !*issues_file.Store {
     const store = try world.issuesOf(repo);
     try issues_file.holdConfig(world.w(), store, try world.workingText(a, repo, issues_file.config_file));
     return store;
+}
+
+/// The mirrors of `request` written to the `.gitissuez` of the working tree of `repo`, a change of
+/// it git lists, and, where `trusts`, this clone's trust in those added, changed and removed, as the
+/// executor of `Git.EditMirrors` writes them; or refused, with nothing written.
+pub fn editMirrors(world: *World, a: Allocator, repo: *Repo, request: t.MirrorsEdit, trusts: bool) !void {
+    const store = try world.issuesAt(a, repo);
+    const was = issues_file.configOf(store);
+    const refused = issues_file.editMirrors(world.w(), store, request, trusts) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+    };
+    if (refused) |refusal| return world.failAs(switch (refusal.reason) {
+        .unnamed, .invalidName, .invalidAlias, .invalidAddress, .unknownForge, .defaults => .@"Issue.MirrorInvalid",
+        .repeated, .sameRepository => .@"Issue.MirrorRepeated",
+        .noWorkTree => .@"Issue.NoWorkTree",
+    }, "{s}", .{try refusal.text(a)});
+    if (issues_file.configOf(store)) |now| {
+        if (was == null or !eql(was.?, now)) try world.writeText(repo, issues_file.config_file, now);
+    }
 }
 
 /// The remote a fetch of the current branch of `repo` uses, by its name, which a read of its issues
@@ -2407,6 +2435,9 @@ fn perform(
                 .overridden => .@"Issue.WorkflowStatesOverridden",
             }, "{s}", .{try refusal.text(a)});
         },
+        // The mirrors written to the working tree's `.gitissuez`, a change of it git lists, and this
+        // clone's trust in them; or refused, with nothing written.
+        .@"Git.EditMirrors" => try world.editMirrors(a, try world.subjectRepo(subject), request, true),
         // The issues synced with the remote a fetch of the request's branch uses, as the library
         // syncs them: the remote's merged, and the repository's pushed there.
         .@"Git.SyncIssues" => {

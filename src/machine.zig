@@ -143,7 +143,11 @@ pub const machine: uim.Machine = .{
     // the workflow states is refused, and writes nothing: `Issue.WorkflowStateInvalid`, a name is
     // not one, or the list names none; `Issue.WorkflowStateRepeated`, two are the same;
     // `Issue.NoWorkTree`, the repository has no working tree, whose `.gitissuez` holds them;
-    // `Issue.WorkflowStatesOverridden`, git's config sets them, which overrides the file.
+    // `Issue.WorkflowStatesOverridden`, git's config sets them, which overrides the file. An edit of
+    // the mirrors of `.gitissuez` is refused, and writes nothing: `Issue.MirrorInvalid`, a name, an
+    // alias or an address is not one, a host has no forge known and none picked, or two mirrors are
+    // the default; `Issue.MirrorRepeated`, a name or an alias names two mirrors, or two are of one
+    // repository; `Issue.NoWorkTree`, as for the workflow states.
     .other_errors = &.{
         .@"Git.Failed",
         .@"Git.Missing",
@@ -160,6 +164,8 @@ pub const machine: uim.Machine = .{
         .@"Issue.WorkflowStateRepeated",
         .@"Issue.NoWorkTree",
         .@"Issue.WorkflowStatesOverridden",
+        .@"Issue.MirrorInvalid",
+        .@"Issue.MirrorRepeated",
     },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
@@ -1779,6 +1785,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.EditIssue", .request = t.IssueEdit },
         // The workflow states of the work tree's `.gitissuez`, and the issues of a state renamed.
         .{ .name = .@"Git.EditWorkflowStates", .request = t.WorkflowStatesEdit },
+        // The mirrors of the work tree's `.gitissuez`, as `git issue mirror add` and `remove` write
+        // them, and this clone's trust in those added, changed and removed.
+        .{ .name = .@"Git.EditMirrors", .request = t.MirrorsEdit },
         // Merges the issues of the remote a fetch of the request's branch uses, and pushes them, as
         // `git issue sync` does; it asks as a fetch does.
         .{ .name = .@"Git.SyncIssues", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },

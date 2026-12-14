@@ -73,8 +73,9 @@ Why: [ADR 0042](adr/index.md#0042).
     - the issues the repository keeps: `Git.Issues`, which reads them and its milestones,
       `Git.IssueCommits`, which lists the commits of HEAD's history its `Fixed-By` names and
       whose message holds its id or its number (`git rev-list --grep`), `Git.CreateIssue`
-      and `Git.EditIssue`, which write one, and `Git.EditWorkflowStates`, which writes the
-      workflow states to `.gitissuez` and moves the issues of a state renamed
+      and `Git.EditIssue`, which write one, `Git.EditWorkflowStates`, which writes the
+      workflow states to `.gitissuez` and moves the issues of a state renamed, and
+      `Git.EditMirrors`, which writes its mirrors and this clone's trust in them
       ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md))
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
   - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'
@@ -1086,6 +1087,31 @@ Why: [ADR 0042](adr/index.md#0042).
   of a name and its words to the library's (`isSlug`, `workflow_states_rule`). The fake
   git's working tree holds the `.gitissuez` its library reads and writes, a change of the
   working tree as git's is.
+  `Git.Issues` reads the mirrors of `.gitissuez` too, in the file's order (`IssueMirror`): each
+  with its name, its address as the file has it, its alias, whether it is the default (the only
+  one, or the one `[mirrors] default` names) and whether this clone trusts it, git's config
+  `issue.mirror.<name>.trusted` naming its repository (`repo_config.trusted`).
+  `Git.EditMirrors` writes a `MirrorsEdit`, the whole list of mirrors as the dialog leaves it, as
+  `git issue mirror add` and `remove` and git-native-issuez's terminal UI write them
+  (`gitdesk_issues.editMirrors`): a mirror of the file no row names is removed with what names it
+  (`repo_config.removeMirror`); a row whose name a mirror has is that mirror, a name being for
+  good, its address set as the terminal UI's Change its URL… sets it, where it names another
+  repository, and its alias as the terminal UI sets it (`aliasEdit`); any other row is a mirror
+  added after them (`addMirrorEdits`), its address read as `git issue mirror add` reads one
+  (`parseAddress`), with the forge the row picked for a host none is known for; then
+  `[mirrors] default`, the row's that is the default, unset with one mirror or none
+  (`settingEdits`). Each step's edits are worked out on the file the steps before it left, and
+  the file is written once, its comments and order kept, and only where it changes. Then this
+  clone stops trusting each mirror removed (`untrust`) and trusts each added or with another
+  repository (`trust`), as the command does. Before it writes anything it refuses, each with an
+  error of its own and why in words: `Issue.MirrorInvalid`, a row with no name, a name or an alias
+  that is none of a mirror (a letter, then letters, digits and `-`, at most 64), an address that
+  names no repository, a URL on a host no forge is known for with none picked, or two rows the
+  default; `Issue.MirrorRepeated`, a name or an alias that another row has as its name or alias,
+  an alias that is its row's name, or two rows of one repository; `Issue.NoWorkTree`, a bare
+  repository. What holds for the rows alone is the machine's (`t.mirrorRefusal`), which the
+  dialog's rows share, and a test of `src/exec/issues.zig` holds its check of a name to the
+  library's (`validMirrorName`); the addresses only the library reads.
   `Git.SyncIssues` syncs them with the remote a fetch of the request's branch uses, found as a
   fetch finds it, as `git issue sync` does (`gitdesk_issues.sync`, the library's `Sync.sync`): it
   fetches the remote's issues and milestones into the library's own refs, merges what both sides

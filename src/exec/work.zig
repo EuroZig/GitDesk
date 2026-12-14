@@ -100,6 +100,8 @@ pub const Work = struct {
             error.WorkflowStateRepeated => .{ .name = .@"Issue.WorkflowStateRepeated", .cause = work.run.cause },
             error.NoWorkTree => .{ .name = .@"Issue.NoWorkTree", .cause = work.run.cause },
             error.WorkflowStatesOverridden => .{ .name = .@"Issue.WorkflowStatesOverridden", .cause = work.run.cause },
+            error.MirrorInvalid => .{ .name = .@"Issue.MirrorInvalid", .cause = work.run.cause },
+            error.MirrorRepeated => .{ .name = .@"Issue.MirrorRepeated", .cause = work.run.cause },
             // A write of the saved state the disk refused fails as `run` fails any other error, with
             // `Internal`, and says which file and why in words (`store.whyNotWritten`).
             else => if (comptime writesState(effect)) written: {

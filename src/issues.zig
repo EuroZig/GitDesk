@@ -13,6 +13,8 @@ const Projection = issuez.projection.Projection;
 const LibraryIssue = issuez.Issue;
 const LibraryMilestone = issuez.milestone.Milestone;
 const Mirror = issuez.repo_config.Mirror;
+const RepoConfig = issuez.repo_config.RepoConfig;
+const Forge = issuez.import.contract.Forge;
 
 /// The issues and milestones of the repository `backend` reads, in the machine's types, in `arena`,
 /// with how many are not pushed to `remote`, by its name; none are counted without one.
@@ -27,6 +29,7 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     const mirrors = if (config) |c| c.mirrors else &.{};
     var out = try issuesOf(arena, &projection, milestones, mirrors);
     out.logins = if (config) |c| try loginsOf(arena, c, out.issues) else &.{};
+    out.mirrors = try mirrorsOf(B, arena, backend, mirrors);
     out.workflowSource = try sourceOf(B, arena, backend, config);
     // Those a merge left in conflict, and, of the remote, those it refused.
     var unmerged: Names = .empty;
@@ -152,6 +155,138 @@ pub fn editWorkflowStates(
     }
     if (edits.items.len != 0) _ = try h.repo.editBatch(arena, edits.items, .{});
     return null;
+}
+
+/// `mirrors`, the mirrors of `.gitissuez`, in the machine's types, each with whether this clone of
+/// `backend` trusts it.
+fn mirrorsOf(comptime B: type, arena: Allocator, backend: *B, mirrors: []const Mirror) ![]const t.IssueMirror {
+    const default = RepoConfig.defaultOf(mirrors);
+    const out = try arena.alloc(t.IssueMirror, mirrors.len);
+    for (out, mirrors) |*mirror, m| mirror.* = .{
+        .name = m.name,
+        .address = m.url,
+        .alias = m.alias orelse "",
+        .isDefault = if (default) |d| std.mem.eql(u8, d.name, m.name) else false,
+        .trusted = try issuez.repo_config.trusted(B, arena, backend, m),
+    };
+    return out;
+}
+
+/// Leaves the mirrors of `request` in the work tree's `.gitissuez` of the repository `backend`
+/// writes to, keeping its comments and order, with the edits `git issue mirror add` and `remove`
+/// and git-native-issuez's terminal UI write: a mirror removed with what names it
+/// (`removeMirror`), and this clone's trust in it; an address changed as Change its URL… sets it,
+/// and an alias as the terminal UI sets it (`aliasEdit`); a mirror added after them
+/// (`addMirrorEdits`), its address as `parseAddress` reads it; then `[mirrors] default`, unset with
+/// one mirror or none (`settingEdits`). A mirror added, or kept with the address of another
+/// repository, is trusted in this clone (`trust`). Null where it wrote them, else why it wrote
+/// nothing (`t.MirrorRefusal`).
+pub fn editMirrors(comptime B: type, arena: Allocator, backend: *B, request: t.MirrorsEdit) !?t.MirrorRefusal {
+    if (request.refusal()) |refusal| return refusal;
+    const rc = issuez.repo_config;
+    const before = try backend.repoFile(arena, rc.file_name) orelse "";
+    var config = try rc.parse(arena, before);
+    const rows = request.mirrors;
+
+    // Each row's address as the file is to have it, or null where a mirror kept keeps its own.
+    const urls = try arena.alloc(?[]const u8, rows.len);
+    var repositories: Names = .empty;
+    for (rows, urls) |row, *url| {
+        const kept = config.mirror(row.name);
+        const was: ?[]const u8 = if (kept) |m| if (m.repository()) |r| try r.canonical(arena) else |_| null else null;
+        url.* = null;
+        var canonical = was;
+        if (kept == null or !std.mem.eql(u8, kept.?.url, row.address)) {
+            const forge: ?Forge = if (row.forge) |f| forgeOf(f) else null;
+            const address = rc.parseAddress(arena, row.address, forge) catch |e| switch (e) {
+                error.InvalidUrl => return .{ .reason = .invalidAddress, .name = row.address },
+                error.OutOfMemory => return error.OutOfMemory,
+            };
+            const repository = switch (address) {
+                .repository => |r| r,
+                .which_forge => |web| return .{ .reason = .unknownForge, .name = web.host },
+            };
+            canonical = try repository.canonical(arena);
+            // Another spelling of the same repository is no change, as Change its URL… takes it.
+            if (was == null or !std.mem.eql(u8, was.?, canonical.?)) {
+                url.* = try std.fmt.allocPrint(arena, "{f}", .{std.fmt.alt(repository, .formatAddress)});
+            }
+        }
+        if (canonical) |c| if ((try repositories.getOrPut(arena, c)).found_existing) {
+            return .{ .reason = .sameRepository, .name = row.name };
+        };
+    }
+
+    // Each step's edits are worked out on the file the steps before it left.
+    var text = before;
+    var edits: std.ArrayList(rc.Edit) = .empty;
+    var removed: std.ArrayList([]const u8) = .empty;
+    for (config.mirrors) |m| {
+        for (rows) |row| {
+            if (std.mem.eql(u8, row.name, m.name)) break;
+        } else try removed.append(arena, m.name);
+    }
+    for (removed.items) |name| try step(arena, &text, &config, &edits, try rc.removeMirror(arena, config, name));
+    for (rows, urls) |row, url| {
+        const m = config.mirror(row.name) orelse continue;
+        var kept: std.ArrayList(rc.Edit) = .empty;
+        if (url) |u| try kept.append(arena, .{ .set = .{
+            .section = "mirror",
+            .subsection = m.name,
+            .key = "url",
+            .value = u,
+        } });
+        if (!std.mem.eql(u8, m.alias orelse "", row.alias)) try kept.append(arena, rc.aliasEdit(m.name, row.alias));
+        try step(arena, &text, &config, &edits, kept.items);
+    }
+    for (rows, urls) |row, url| {
+        if (config.mirror(row.name) != null) continue;
+        const alias: ?[]const u8 = if (row.alias.len == 0) null else row.alias;
+        try step(arena, &text, &config, &edits, try rc.addMirrorEdits(arena, config, row.name, url.?, alias, false));
+    }
+    const default: []const u8 = if (rows.len < 2) "" else for (rows) |row| {
+        if (row.isDefault) break row.name;
+    } else "";
+    const settings = rc.settingEdits(arena, config, .default_mirror, default) catch |e| switch (e) {
+        // Every row is a mirror of the file by now.
+        error.InvalidValue => unreachable,
+        error.OutOfMemory => return error.OutOfMemory,
+    };
+    try step(arena, &text, &config, &edits, settings);
+
+    // Written where it changes: no file is made only to unset what it doesn't set.
+    if (!std.mem.eql(u8, before, text)) {
+        rc.editFile(B, arena, backend, edits.items) catch |e| switch (e) {
+            error.NoWorkTree => return .{ .reason = .noWorkTree },
+            else => |other| return other,
+        };
+    }
+    for (removed.items) |name| try rc.untrust(B, arena, backend, name);
+    for (rows, urls) |row, url| if (url != null) {
+        _ = try rc.trust(B, arena, backend, config.mirror(row.name).?);
+    };
+    return null;
+}
+
+/// `edits` applied to `text`, the file, and `config` read of it again, and added to `all`.
+fn step(
+    arena: Allocator,
+    text: *[]const u8,
+    config: *RepoConfig,
+    all: *std.ArrayList(issuez.repo_config.Edit),
+    edits: []const issuez.repo_config.Edit,
+) !void {
+    if (edits.len == 0) return;
+    text.* = try issuez.format.gitconfig.edit(arena, text.*, edits);
+    config.* = try issuez.repo_config.parse(arena, text.*);
+    try all.appendSlice(arena, edits);
+}
+
+/// The library's forge of `forge`.
+fn forgeOf(forge: t.MirrorForge) Forge {
+    return switch (forge) {
+        inline else => |f| @field(Forge, @tagName(f)),
+    };
 }
 
 /// Moves the issue of `id` as `to` says, in one write, all or none, as git-native-issuez's board

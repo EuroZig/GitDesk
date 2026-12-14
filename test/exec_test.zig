@@ -8143,6 +8143,204 @@ test "an edit of the workflow states is refused, and writes nothing, for each re
     try expect(std.mem.indexOf(u8, said, "no working tree") != null);
 }
 
+test "the mirrors of .gitissuez are read in its order, with their alias, the default and this clone's trust" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try expectEqual(0, (try s.call(.@"Git.Issues", repo, {})).mirrors.len);
+
+    try s.write("work/.gitissuez",
+        \\[mirrors]
+        \\    default = gh
+        \\[mirror "codeberg"]
+        \\    url = forgejo:ada/engine
+        \\[mirror "github"]
+        \\    url = github:Ada/Engine
+        \\    alias = gh
+        \\
+    );
+    // Trusted as the address is now, in another spelling too; not as it was.
+    _ = try s.git("work", &.{ "config", "issue.mirror.github.trusted", "github:github.com/Ada/Engine" });
+    _ = try s.git("work", &.{ "config", "issue.mirror.codeberg.trusted", "forgejo:codeberg.org/ada/old" });
+    const mirrors = (try s.call(.@"Git.Issues", repo, {})).mirrors;
+    try expectEqual(2, mirrors.len);
+    try expectEqualDeep(t.IssueMirror{ .name = "codeberg", .address = "forgejo:ada/engine" }, mirrors[0]);
+    try expectEqualDeep(t.IssueMirror{
+        .name = "github",
+        .address = "github:Ada/Engine",
+        .alias = "gh",
+        .isDefault = true,
+        .trusted = true,
+    }, mirrors[1]);
+
+    // The only mirror is the default without saying so.
+    try s.write("work/.gitissuez", "[mirror \"codeberg\"]\n\turl = forgejo:ada/engine\n");
+    const only = (try s.call(.@"Git.Issues", repo, {})).mirrors;
+    try expectEqual(1, only.len);
+    try expect(only[0].isDefault);
+}
+
+test "mirrors are added, changed and removed as git issue mirror add and remove write them, comments kept" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write(
+        "work/.gitissuez",
+        "# The forges.\n[mirror \"codeberg\"]\n\t# Where it started.\n\turl = forgejo:acme/app\n",
+    );
+    const codeberg: t.MirrorRow = .{ .name = "codeberg", .address = "forgejo:acme/app" };
+
+    // A second with an alias as the default: the address as it was pasted, trusted in this clone.
+    var github: t.MirrorRow = .{
+        .name = "github",
+        .address = "https://github.com/acme/app/issues",
+        .alias = "gh",
+        .isDefault = true,
+    };
+    try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{ codeberg, github } });
+    // As `git issue mirror add --alias gh --default` writes it.
+    try expectEqualStrings(
+        "# The forges.\n[mirror \"codeberg\"]\n\t# Where it started.\n\turl = forgejo:acme/app\n\n" ++
+            "[mirrors]\n\tdefault = github\n\n[mirror \"github\"]\n\turl = github:acme/app\n\talias = gh\n",
+        try s.read("work/.gitissuez"),
+    );
+    try expectEqualStrings("issue.mirror.github.trusted github:github.com/acme/app\n", try trustedMirrors(s));
+    var mirrors = (try s.call(.@"Git.Issues", repo, {})).mirrors;
+    try expectEqual(2, mirrors.len);
+    try expectEqualDeep(t.IssueMirror{ .name = "codeberg", .address = "forgejo:acme/app" }, mirrors[0]);
+    try expectEqualDeep(t.IssueMirror{
+        .name = "github",
+        .address = "github:acme/app",
+        .alias = "gh",
+        .isDefault = true,
+        .trusted = true,
+    }, mirrors[1]);
+
+    // An alias, and an address of another repository, trusted again; one on an instance no forge is
+    // known for, with the forge picked.
+    _ = try s.git("work", &.{ "config", "issue.mirror.codeberg.trusted", "forgejo:codeberg.org/acme/app" });
+    github.address = "git@github.com:acme/engine.git";
+    const own: t.MirrorRow = .{ .name = "example", .address = "https://git.example.com/acme/app", .forge = .forgejo };
+    try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{
+        .{ .name = "codeberg", .address = codeberg.address, .alias = "cb" },
+        github,
+        own,
+    } });
+    // The new one as `git issue mirror add --forge forgejo` writes it.
+    try expectEqualStrings(
+        "# The forges.\n[mirror \"codeberg\"]\n\t# Where it started.\n\turl = forgejo:acme/app\n\talias = cb\n\n" ++
+            "[mirrors]\n\tdefault = github\n\n[mirror \"github\"]\n\turl = github:acme/engine\n\talias = gh\n\n" ++
+            "[mirror \"example\"]\n\turl = forgejo:git.example.com/acme/app\n",
+        try s.read("work/.gitissuez"),
+    );
+    try expectEqualStrings(
+        "issue.mirror.codeberg.trusted forgejo:codeberg.org/acme/app\n" ++
+            "issue.mirror.github.trusted github:github.com/acme/engine\n" ++
+            "issue.mirror.example.trusted forgejo:git.example.com/acme/app\n",
+        try trustedMirrors(s),
+    );
+
+    // Removed, as `git issue mirror remove` removes each: with what names it, and this clone's
+    // trust; with one left, no default is written.
+    try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{github} });
+    try expectEqualStrings(
+        "# The forges.\n[mirror \"github\"]\n\turl = github:acme/engine\n\talias = gh\n",
+        try s.read("work/.gitissuez"),
+    );
+    try expectEqualStrings("issue.mirror.github.trusted github:github.com/acme/engine\n", try trustedMirrors(s));
+    mirrors = (try s.call(.@"Git.Issues", repo, {})).mirrors;
+    try expectEqual(1, mirrors.len);
+    try expect(mirrors[0].isDefault and mirrors[0].trusted);
+
+    // The same list again writes nothing, and trusts nothing again.
+    _ = try s.git("work", &.{ "config", "--unset", "issue.mirror.github.trusted" });
+    try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{github} });
+    try expectEqualStrings("", try trustedMirrors(s));
+}
+
+test "an edit of the mirrors is refused, and writes nothing, for each reason of its own" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const file = "[mirror \"codeberg\"]\n\turl = forgejo:acme/app\n";
+    try s.write("work/.gitissuez", file);
+    const codeberg: t.MirrorRow = .{ .name = "codeberg", .address = "forgejo:acme/app" };
+    const Case = struct { name: sandbox.M.Error, rows: []const t.MirrorRow, says: []const u8 };
+    const invalid = .@"Issue.MirrorInvalid";
+    const repeated = .@"Issue.MirrorRepeated";
+    const cases = [_]Case{
+        .{ .name = invalid, .rows = &.{.{ .name = "", .address = "github:acme/app" }}, .says = "has no name" },
+        .{
+            .name = invalid,
+            .rows = &.{.{ .name = "2forge", .address = "github:acme/app" }},
+            .says = "2forge is not a mirror's name",
+        },
+        .{
+            .name = invalid,
+            .rows = &.{ codeberg, .{ .name = "github", .address = "github:acme/app", .alias = "g h" } },
+            .says = "g h is not an alias",
+        },
+        .{
+            .name = repeated,
+            .rows = &.{ codeberg, .{ .name = "github", .address = "github:acme/app", .alias = "Codeberg" } },
+            .says = "Codeberg names two mirrors",
+        },
+        .{
+            .name = repeated,
+            .rows = &.{.{ .name = "github", .address = "github:acme/app", .alias = "GitHub" }},
+            .says = "GitHub names two mirrors",
+        },
+        .{
+            .name = invalid,
+            .rows = &.{ codeberg, .{ .name = "github", .address = "not a url" } },
+            .says = "not a url is not a repository's address",
+        },
+        .{
+            .name = invalid,
+            .rows = &.{.{ .name = "codeberg", .address = "" }},
+            .says = "a mirror has no address",
+        },
+        .{
+            .name = invalid,
+            .rows = &.{ codeberg, .{ .name = "example", .address = "https://git.example.com/acme/app" } },
+            .says = "which forge runs git.example.com?",
+        },
+        .{
+            .name = repeated,
+            .rows = &.{ codeberg, .{ .name = "forge", .address = "https://codeberg.org/acme/app" } },
+            .says = "forge is the repository of another mirror",
+        },
+        .{
+            .name = invalid,
+            .rows = &.{
+                .{ .name = "codeberg", .address = "forgejo:acme/app", .isDefault = true },
+                .{ .name = "github", .address = "github:acme/app", .isDefault = true },
+            },
+            .says = "two mirrors are the default",
+        },
+    };
+    for (cases) |case| {
+        const said = try s.expectError(.@"Git.EditMirrors", case.name, repo, .{ .mirrors = case.rows });
+        try expect(std.mem.indexOf(u8, said, case.says) != null);
+        try expectEqualStrings(file, try s.read("work/.gitissuez"));
+        try expectEqualStrings("", try trustedMirrors(s));
+    }
+
+    // A bare repository has no working tree to hold the file.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "bare.git" });
+    const said = try s.expectError(.@"Git.EditMirrors", .@"Issue.NoWorkTree", try s.path("bare.git"), .{
+        .mirrors = &.{codeberg},
+    });
+    try expect(std.mem.indexOf(u8, said, "no working tree") != null);
+    const bare_trusts = try s.gitOutput("bare.git", &.{ "config", "--get-regexp", "^issue\\.mirror\\." });
+    try expectEqualStrings("", bare_trusts.stdout);
+}
+
+/// What the clone in the folder `work` trusts of the mirrors, as `git config --get-regexp` lists it.
+fn trustedMirrors(s: *Sandbox) ![]const u8 {
+    return (try s.gitOutput("work", &.{ "config", "--get-regexp", "^issue\\.mirror\\." })).stdout;
+}
+
 fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
     try expectEqual(expected.len, actual.len);
     for (expected, actual) |e, a| try expectEqualStrings(e, a);

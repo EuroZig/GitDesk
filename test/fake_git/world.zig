@@ -528,6 +528,7 @@ pub const World = struct {
     pub const subjectRepo = commands_file.subjectRepo;
     pub const issuesOf = commands_file.issuesOf;
     pub const issuesAt = commands_file.issuesAt;
+    pub const editMirrors = commands_file.editMirrors;
     pub const issuesRemote = commands_file.issuesRemote;
     pub const branchFor = commands_file.branchFor;
     pub const run = commands_file.run;

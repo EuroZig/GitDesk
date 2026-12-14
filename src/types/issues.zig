@@ -41,6 +41,151 @@ pub const Issues = struct {
     /// that mirror, else the one the forge's noreply address names (`ada@users.noreply.github.com`).
     /// None without a default mirror, and none for a person neither gives one.
     logins: []const Login = &.{},
+    /// The mirrors of the work tree's `.gitissuez`, the forges the issues are mirrored to, in the
+    /// order the file names them; none without the file.
+    mirrors: []const IssueMirror = &.{},
+};
+
+/// A mirror of `.gitissuez`, `[mirror "<name>"]`: a forge the issues are mirrored to.
+pub const IssueMirror = struct {
+    /// Its name, which names it for good: its state, its trust and the people's logins on it.
+    name: []const u8,
+    /// Its repository, as the file has it: `github:acme/app`, `forgejo:git.example.com/acme/app`.
+    address: []const u8,
+    /// What its issues' ids are shown with (`gh` in `gh#40`); empty for none, its name then.
+    alias: []const u8 = "",
+    /// The issues go there where one forge has to be picked: the only mirror, or the one
+    /// `[mirrors] default` names.
+    isDefault: bool = false,
+    /// This clone trusts its address, which a sync of the mirrors runs only then: git's config
+    /// `issue.mirror.<name>.trusted` names its repository.
+    trusted: bool = false,
+};
+
+/// The mirrors `Git.EditMirrors` leaves in the work tree's `.gitissuez`, the whole list, as
+/// `git issue mirror add` and `remove` write them: a mirror of the file no row names is removed,
+/// and this clone stops trusting it; a row whose name a mirror of the file has is that mirror,
+/// kept, its address and alias as the row has them; any other row is a mirror added. A mirror
+/// added, or kept with the address of another repository, is trusted in this clone. The rows of
+/// mirrors kept stay in the file's order, and those added follow it in theirs.
+pub const MirrorsEdit = struct {
+    mirrors: []const MirrorRow = &.{},
+
+    /// Why the edit is refused for what its rows hold alone, as the executor refuses it before it
+    /// writes anything; null where they hold what they may. Their addresses the executor reads.
+    pub fn refusal(edit: MirrorsEdit) ?MirrorRefusal {
+        var defaults: u32 = 0;
+        for (edit.mirrors, 0..) |row, i| {
+            if (mirrorRefusal(edit.mirrors, i)) |refused| return refused;
+            defaults += @intFromBool(row.isDefault);
+        }
+        return if (defaults > 1) .{ .reason = .defaults } else null;
+    }
+};
+
+/// A mirror as the dialog Edit Mirrors leaves it.
+pub const MirrorRow = struct {
+    /// The name of a mirror of the file, kept, or the one a mirror added is given (`isMirrorName`).
+    name: []const u8,
+    /// Its repository, as `.gitissuez` names one or as it was pasted: a web or git URL
+    /// (`https://codeberg.org/acme/app`, `git@github.com:acme/app.git`) or `forge:owner/repo`,
+    /// `forge:host/owner/repo`.
+    address: []const u8,
+    /// Empty for none.
+    alias: []const u8 = "",
+    /// The forge that runs the host of a URL on an instance none is known for; null for none.
+    forge: ?MirrorForge = null,
+    /// The issues go there where there are several mirrors; the only one is without it.
+    isDefault: bool = false,
+};
+
+/// A forge a mirror can be on.
+pub const MirrorForge = enum { github, gitea, forgejo };
+
+/// Why the row at `at` of `rows` is refused for what it holds: a name that is none of a mirror's,
+/// an alias that is none, or one a row before it has as its name or alias, or the row's own name.
+/// Null where it is one the list may hold there; its address the executor reads.
+pub fn mirrorRefusal(rows: []const MirrorRow, at: usize) ?MirrorRefusal {
+    const row = rows[at];
+    if (row.name.len == 0) return .{ .reason = .unnamed };
+    if (!isMirrorName(row.name)) return .{ .reason = .invalidName, .name = row.name };
+    if (row.alias.len != 0 and !isMirrorName(row.alias)) return .{ .reason = .invalidAlias, .name = row.alias };
+    if (std.ascii.eqlIgnoreCase(row.alias, row.name)) return .{ .reason = .repeated, .name = row.alias };
+    for (rows[0..at]) |before| {
+        for ([_][]const u8{ row.name, row.alias }) |mine| {
+            if (mine.len == 0) continue;
+            if (std.ascii.eqlIgnoreCase(mine, before.name) or std.ascii.eqlIgnoreCase(mine, before.alias))
+                return .{ .reason = .repeated, .name = mine };
+        }
+    }
+    return null;
+}
+
+/// Whether `name` is one of a mirror, and of an alias, as git-native-issuez takes it
+/// (`validMirrorName`): a letter, then letters, digits and `-`, at most 64.
+pub fn isMirrorName(name: []const u8) bool {
+    if (name.len == 0 or name.len > 64 or !std.ascii.isAlphabetic(name[0])) return false;
+    for (name) |c| if (!std.ascii.isAlphanumeric(c) and c != '-') return false;
+    return true;
+}
+
+/// What a mirror's name and alias are, as git-native-issuez says it.
+const mirror_name_rule = "a letter, then letters, digits and -, at most 64";
+
+/// Why an edit of the mirrors is refused, before anything is written, with the name, the alias,
+/// the address or the host it is refused for: the executor's refusal, and the error of a row of
+/// the dialog Edit Mirrors, in the same words.
+pub const MirrorRefusal = struct {
+    reason: Reason,
+    name: []const u8 = "",
+
+    pub const Reason = enum {
+        /// A mirror has no name.
+        unnamed,
+        /// A name is not one of a mirror.
+        invalidName,
+        /// An alias is not one.
+        invalidAlias,
+        /// A name or an alias is another mirror's name or alias, or an alias the mirror's own name.
+        repeated,
+        /// An address names no repository.
+        invalidAddress,
+        /// A URL is on a host no forge is known for, and none was picked.
+        unknownForge,
+        /// Two mirrors are of one repository: `name` is the second's.
+        sameRepository,
+        /// Two mirrors are the default.
+        defaults,
+        /// The repository has no working tree, whose `.gitissuez` holds them.
+        noWorkTree,
+    };
+
+    /// Why, in words, allocated in `a`.
+    pub fn text(refusal: MirrorRefusal, a: std.mem.Allocator) std.mem.Allocator.Error![]const u8 {
+        return switch (refusal.reason) {
+            .unnamed => "a mirror has no name",
+            .invalidName => std.fmt.allocPrint(a, "{s} is not a mirror's name: {s}", .{
+                refusal.name,
+                mirror_name_rule,
+            }),
+            .invalidAlias => std.fmt.allocPrint(a, "{s} is not an alias: {s}", .{ refusal.name, mirror_name_rule }),
+            .repeated => std.fmt.allocPrint(a, "{s} names two mirrors", .{refusal.name}),
+            .invalidAddress => if (refusal.name.len == 0)
+                "a mirror has no address"
+            else
+                std.fmt.allocPrint(
+                    a,
+                    "{s} is not a repository's address: like https://codeberg.org/acme/app or forgejo:host/acme/app",
+                    .{refusal.name},
+                ),
+            .unknownForge => std.fmt.allocPrint(a, "which forge runs {s}? GitHub, Gitea or Forgejo", .{
+                refusal.name,
+            }),
+            .sameRepository => std.fmt.allocPrint(a, "{s} is the repository of another mirror", .{refusal.name}),
+            .defaults => "two mirrors are the default",
+            .noWorkTree => "the repository has no working tree, whose .gitissuez holds the mirrors",
+        };
+    }
 };
 
 /// Where the workflow states the settings name come from, as git-native-issuez reads them: git's

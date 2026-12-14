@@ -19,7 +19,9 @@ its repositories (`repository.zig`), the text of their files and the diff of two
 `GitSim`, holds and the module `gitdesk_issues` (`src/issues.zig`) reads with the function the
 executor reads a real one with, with the ids and the
 time of the seed, one repository in two keeping some, and writes them as the executors do,
-by the world's identity at its time, and syncs them with what a remote of the world keeps of
+by the world's identity at its time, writes the mirrors of the `.gitissuez` of its working tree
+with the function the executor of `Git.EditMirrors` writes them with, this clone's trust in them
+in `GitSim`'s git config, and syncs them with what a remote of the world keeps of
 its issues as the executor of `Git.SyncIssues` does, the two put together for the sync as two
 clones of one world of `GitSim`'s, the remote's at `sim:hub`, for Sync Issues and after a fetch,
 a pull or a push (`issues.zig`), its commands

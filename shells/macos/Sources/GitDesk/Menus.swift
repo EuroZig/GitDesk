@@ -875,6 +875,9 @@ enum MainMenu {
     /// Branch › Git-Flow › Finish, whose title the models of the main views give.
     private static var gitFlowFinish: NSMenuItem?
 
+    /// View › Hide Blame or Show Blame, whose title the model of the area Files gives.
+    private static var blameToggle: NSMenuItem?
+
     /// Words the items a model names: that of the main view at the bottom of every stack, from its
     /// entry, under a view over it too. With no such main view, as with no window, the items have
     /// the core's words alone: "Update from Default Branch" and "Check Out".
@@ -897,6 +900,8 @@ enum MainMenu {
         reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
         squash?.title = history.map { text($0.squash) } ?? GD_TEXT_squash_commits_ellipsis
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
+        blameToggle?.title = main.flatMap { gd_model_FilesView($0) }.map { text($0.pointee.blameItem) }
+            ?? GD_TEXT_hide_blame
         renderParents(model?.parentBranches ?? [])
         renderRemotes(model?.remotes ?? [])
         renderMoves(shown.map(moveTargets) ?? [])
@@ -1316,6 +1321,12 @@ enum MainMenu {
                              modifiers: .command))
         }
         view.addItem(item(GD_TEXT_edit_columns_item, GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
+        view.addItem(.separator())
+        // The blame of the area Files, hidden and shown again, its title the files' model's, and no
+        // key, as View's other options of a view have none.
+        let blameItem = item(GD_TEXT_hide_blame, GD_ACTION_files_blame_toggle, gd_send_files_blame_toggle)
+        blameToggle = blameItem
+        view.addItem(blameItem)
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_view_conflicts_ellipsis, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 

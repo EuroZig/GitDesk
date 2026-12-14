@@ -1455,6 +1455,15 @@ the lines show without them. A file that is not text, or larger than 1 MiB, or e
 core's sentence of why, in secondary text in the middle of the detail under the icon of Files, as
 the reflog's placeholder does.
 
+View › Hide Blame hides the commits of the gutter, and the lines take their width; the numbers
+stay, as Xcode's Authors view is hidden and shown again beside its line numbers. While the blame is
+hidden the item is Show Blame, as an item that shows or hides something says which it does now
+(["The menu bar"](#the-menu-bar)); the same, Hide Blame or Show Blame, is a small push button at
+the trailing end of the file's header, after the note "Loading the blame…", in sight of what it
+acts on, as the bar of the files of a commit has Show Current Files. The item has no key, as
+View's other options of a view, the commit graph and the issues' layout, have none. The choice is
+the window's, kept while it is open, whatever file is selected.
+
 View Repository at Commit, in a commit's menu and the Commit menu, shows the area Files at that
 commit, as Tower's Historic File Trees opens a commit's tree: its tree, and a file's lines with
 the commits that last changed them as of that commit, with nothing checked out. Over the list's
@@ -2049,7 +2058,9 @@ Show Reflog in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
 Graph, Sort Commits by Date, Sort Commits by Topology, Show Everyone's Commits; Show as List, Show
 as Board, checked as
-the issues are laid out; View Conflicts…), Repository, Branch,
+the issues are laid out; Hide Blame or Show Blame, as the area Files shows it, enabled while the
+area is shown ([A file beside the commits of its lines](#a-file-beside-the-commits-of-its-lines));
+View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Squash Commits…, Edit
 Commit Message…,
 Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create

@@ -646,6 +646,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the area Files, View › Files ⌘6: the files of the last commit as a tree of folders, and the
   file selected, its lines coloured by their language beside the commit that last changed each,
   who and when over its short sha and summary, a click there showing the commit in the history,
+  hidden and shown again by View › Hide Blame and the button at the end of the file's header,
   its text selected and copied across lines and found in a find bar, and a menu of a file with
   Show File History; View Repository at Commit, in a commit's menu and
   the Commit menu, shows the area at that commit, with nothing checked out, under a bar that names

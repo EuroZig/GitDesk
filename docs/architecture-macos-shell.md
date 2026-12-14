@@ -83,7 +83,8 @@ Why: [ADR 0045](adr/index.md#0045).
     area Files: the tree of a commit's files and the lines of one beside their commits, with
     `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
     and finds as a text view does, and its gutter of the commits and the numbers, the ruler of its
-    scroll view, whose cells are placed beside the lines in sight, and `AuthorsScreen.swift`, the
+    scroll view, whose cells are placed beside the lines in sight, the numbers alone while the
+    model hides the blame, and `AuthorsScreen.swift`, the
     area Authors: the authors under a search field and the page of the one selected, with
     `WeekChartView`, the chart of their commits by week
   - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),

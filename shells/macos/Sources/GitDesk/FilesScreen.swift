@@ -2,8 +2,9 @@
 // it, as a tree, its folders first, and beside it the file selected, each line under its number and
 // coloured by its language, beside the commit that last changed it; or the core's sentence of why no
 // lines show. A click on a file sends `files.file.select`, a right click `files.file.contextMenu`, a
-// click in the gutter of a line `files.blame.select` with its commit, and the bar's button
-// `files.end`. Everything shown is of the last event.
+// click in the gutter of a line `files.blame.select` with its commit, the button at the end of the
+// file's header `files.blame.toggle`, which hides the commits of the gutter and shows them again,
+// and the bar's button `files.end`. Everything shown is of the last event.
 
 import AppKit
 import CGitDesk
@@ -34,6 +35,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     private let folder = headerLabel("files.folder")
     private let name = headerLabel("files.name")
     private let blameNote = headerLabel("files.blameNote")
+    /// Hide Blame, or Show Blame while it is hidden, as the core words it.
+    private let blameToggle: ActionButton
     private let fileHeader: NSView
     /// The lines of the file, beside their gutter.
     private let lines = FileLinesView()
@@ -99,7 +102,14 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
 
     init(core: Core) {
         self.core = core
-        fileHeader = paneHeader([folder, name, NSView(), blameNote], spacing: 4)
+        blameToggle = ActionButton(GD_TEXT_hide_blame, identifier: "files.blame.toggle",
+                                   stands: GD_ACTION_files_blame_toggle) {
+            core.send(gd_send_files_blame_toggle)
+        }
+        blameToggle.controlSize = .small
+        blameToggle.setContentHuggingPriority(.required, for: .horizontal)
+        blameToggle.setContentCompressionResistancePriority(.required, for: .horizontal)
+        fileHeader = paneHeader([folder, name, NSView(), blameNote, blameToggle], spacing: 4)
         atEnd = ActionButton(GD_TEXT_show_current_files, identifier: "files.end", stands: GD_ACTION_files_end) {
             core.send(gd_send_files_end)
         }
@@ -300,6 +310,9 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         let note = optional(file.has_blameNote, file.blameNote)
         blameNote.stringValue = note ?? ""
         blameNote.isHidden = note == nil
+        blameToggle.title = text(model.blameItem)
+        if let shown { blameToggle.enable(shown) }
+        lines.gutter.blame = model.blame != 0
         guard file.rowsKey != linesShown else { return }
         let firstShown = linesShown == nil
         linesShown = file.rowsKey

@@ -1,7 +1,7 @@
 // The lines of a file of the area Files: one text view of them, a line to a row, which selects
 // across lines and copies what it selects as a text view does, with the platform's find bar; beside
-// it the gutter of the commits that last changed them and of their numbers, the ruler of its scroll
-// view, which stays as the text scrolls sideways.
+// it the gutter of the commits that last changed them, while the blame is shown, and of their
+// numbers, the ruler of its scroll view, which stays as the text scrolls sideways.
 
 import AppKit
 
@@ -154,13 +154,27 @@ final class FileGutter: NSRulerView {
     private var blames: [BlameCell] = []
     private var numbers: [NumberCell] = []
     static let numberWidth: CGFloat = 44
+    /// The commits are shown beside the numbers; hidden, the gutter is the numbers alone, and the
+    /// lines take the commits' width.
+    var blame = true {
+        didSet {
+            guard blame != oldValue else { return }
+            ruleThickness = FileGutter.thickness(blame: blame)
+            scrollView?.tile()
+            place()
+        }
+    }
 
     init(_ scroll: NSScrollView) {
         super.init(scrollView: scroll, orientation: .verticalRuler)
         reservedThicknessForMarkers = 0
         reservedThicknessForAccessoryView = 0
-        ruleThickness = BlameCell.width + FileGutter.numberWidth
+        ruleThickness = FileGutter.thickness(blame: blame)
         clipsToBounds = true
+    }
+
+    private static func thickness(blame: Bool) -> CGFloat {
+        (blame ? BlameCell.width : 0) + numberWidth
     }
 
     @available(*, unavailable)
@@ -190,7 +204,8 @@ final class FileGutter: NSRulerView {
         addCursorRect(bounds, cursor: .arrow)
     }
 
-    /// Places a cell of the commit and of the number beside each line in sight, and hides the rest.
+    /// Places a cell of the commit, where the commits are shown, and of the number beside each line in
+    /// sight, and hides the rest.
     func place() {
         guard let text = scrollView?.documentView as? NSTextView else { return }
         let row = DiffLines.rowHeight
@@ -209,13 +224,14 @@ final class FileGutter: NSRulerView {
         for slot in 0 ..< blames.count {
             let index = first + slot
             let hidden = slot >= count
-            blames[slot].isHidden = hidden
+            blames[slot].isHidden = hidden || !blame
             numbers[slot].isHidden = hidden
             guard !hidden else { continue }
             let line = lines[index]
             let top = convert(NSPoint(x: 0, y: CGFloat(index) * row), from: text).y
+            let blameWidth = blame ? BlameCell.width : 0
             blames[slot].frame = NSRect(x: 0, y: top, width: BlameCell.width, height: row)
-            numbers[slot].frame = NSRect(x: BlameCell.width, y: top, width: FileGutter.numberWidth, height: row)
+            numbers[slot].frame = NSRect(x: blameWidth, y: top, width: FileGutter.numberWidth, height: row)
             blames[slot].show(line.blame, line: line.number, picked: picked)
             numbers[slot].show(line.number)
         }

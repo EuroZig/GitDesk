@@ -98,8 +98,10 @@
 #                        a binary file's sentence, and
 #                        the menu of a file, whose Show File History shows its history
 #   blame                a file of a repository named from outside, as `gitdesk blame` names it,
-#                        shown in the area Files, and a click in its gutter, which shows the
-#                        commit selected in the history
+#                        shown in the area Files, its blame hidden from View and shown again
+#                        from the file's header, hidden from the header and shown again from
+#                        View, and a click in its gutter, which shows the commit selected in the
+#                        history
 #   files-at-commit      View Repository at Commit from a commit's menu: its files and a file's
 #                        lines and blame as they were there, under the bar that names the commit,
 #                        light and dark, and Show Current Files, with nothing checked out
@@ -2646,7 +2648,8 @@ lines_repo
 open_repo
 # What `gitdesk blame lines.txt` hands the app: the file selected in the area Files, its lines
 # beside the commit that last changed them, "Add lines" for each, as "Remove five" took a line out
-# and changed none; a click in the gutter of the first shows that commit selected in the history.
+# and changed none; the blame hidden and shown again; a click in the gutter of the first shows that
+# commit selected in the history.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 handed x-gitdesk://open?path=$tmp/repo/lines.txt&show=blame
@@ -2657,10 +2660,31 @@ wait blame:1
 expect blame:2 Add lines
 help blame:3 Add lines
 snapshot $out/blame-1-file
+# View › Hide Blame hides the commits of the gutter, the numbers staying, and the lines take their
+# width; the header's button, Show Blame then, shows them again. The header's Hide Blame hides them,
+# and View's Show Blame shows them again.
+menubartitle menubar.files.blame.toggle Hide Blame
+is files.blame.toggle Hide Blame
+menubar menubar.files.blame.toggle
+gone blame:1
+is files.blame.toggle Show Blame
+menubartitle menubar.files.blame.toggle Show Blame
+textline files.lines 5 6
+snapshot $out/blame-2-hidden
+click files.blame.toggle
+wait blame:1
+expect blame:2 Add lines
+is files.blame.toggle Hide Blame
+click files.blame.toggle
+gone blame:1
+menubar menubar.files.blame.toggle
+wait blame:1
+expect blame:2 Add lines
+menubartitle menubar.files.blame.toggle Hide Blame
 click blame:1
 wait history.commits
 expect history.summary Add lines
-snapshot $out/blame-2-commit
+snapshot $out/blame-3-commit
 quit
 SCRIPT
 session

@@ -47,8 +47,8 @@ final class IssueDetailView {
     private let parentButton = PopoverButton(identifier: "issue.parent.pick", image: "chevron.down")
     private let blockerButton = PopoverButton(identifier: "issue.blockedBy.pick", image: "chevron.down")
     private lazy var parentPicker = IssuePicker(
-        name: "issue.parent", label: GD_TEXT_parent_issue,
-        placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_parentSearch)), holds: .one,
+        name: "issue.parent", label: text(GD_TEXT_parent_issue),
+        placeholder: text(gd_IssueForm_placeholder(language, GD_IssueForm_parentSearch)), holds: .one,
         typed: { [core] in core.edit(GD_FORM_IssueForm, $0, gd_edit_IssueForm_parentSearch) },
         picked: { [core] id in
             core.send(gd_send_issue_parent) { text in
@@ -56,8 +56,8 @@ final class IssueDetailView {
             }
         })
     private lazy var blockerPicker = IssuePicker(
-        name: "issue.blockedBy", label: GD_TEXT_blocked_by,
-        placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_blockedBySearch)), holds: .several,
+        name: "issue.blockedBy", label: text(GD_TEXT_blocked_by),
+        placeholder: text(gd_IssueForm_placeholder(language, GD_IssueForm_blockedBySearch)), holds: .several,
         typed: { [core] in core.edit(GD_FORM_IssueForm, $0, gd_edit_IssueForm_blockedBySearch) },
         picked: { [unowned self] id in
             guard let id else { return }
@@ -105,10 +105,11 @@ final class IssueDetailView {
             core.edit(form, $0, gd_edit_IssueForm_title)
         }
         titleField.field.font = .systemFont(ofSize: 18, weight: .semibold)
-        titleField.field.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_title)))
+        titleField.field.setAccessibilityLabel(text(gd_IssueForm_label(language, GD_IssueForm_title)))
         titleField.field.lineBreakMode = .byTruncatingTail
         titleField.field.cell?.usesSingleLineMode = true
-        saveTitle = ActionButton(GD_TEXT_save, identifier: "issue.title.save", stands: GD_ACTION_issue_text_save) {
+        saveTitle = ActionButton(text(GD_TEXT_save), identifier: "issue.title.save",
+                                 stands: GD_ACTION_issue_text_save) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_save)
         }
         cancelTitle = ActionButton("Cancel", identifier: "issue.title.cancel", stands: GD_ACTION_issue_text_cancel) {
@@ -121,8 +122,8 @@ final class IssueDetailView {
         descriptionText = RichTextEditor(identifier: "issue.description.field") {
             core.edit(form, blocks: $0, gd_edit_IssueForm_description)
         }
-        descriptionText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_description)))
-        saveDescription = ActionButton(GD_TEXT_save, identifier: "issue.description.save",
+        descriptionText.text.setAccessibilityLabel(text(gd_IssueForm_label(language, GD_IssueForm_description)))
+        saveDescription = ActionButton(text(GD_TEXT_save), identifier: "issue.description.save",
                                        stands: GD_ACTION_issue_text_save) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_save)
         }
@@ -154,19 +155,21 @@ final class IssueDetailView {
         }
 
         commentText = RichTextEditor(identifier: "issue.comment.field",
-                                     placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_comment))) {
+                                     placeholder: text(gd_IssueForm_placeholder(language, GD_IssueForm_comment))) {
             core.edit(form, blocks: $0, gd_edit_IssueForm_comment)
         }
-        commentText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_comment)))
-        comment = ActionButton(GD_TEXT_comment, identifier: "issue.comment", stands: GD_ACTION_issue_comment) {
+        commentText.text.setAccessibilityLabel(text(gd_IssueForm_label(language, GD_IssueForm_comment)))
+        comment = ActionButton(text(GD_TEXT_comment), identifier: "issue.comment", stands: GD_ACTION_issue_comment) {
             core.send(gd_send_issue_comment)
         }
-        closeIssue = ActionButton(GD_TEXT_close_issue, identifier: "issue.close", stands: GD_ACTION_issue_close) {}
+        closeIssue = ActionButton(text(GD_TEXT_close_issue), identifier: "issue.close",
+                                  stands: GD_ACTION_issue_close) {}
         let commentHelp = completing.helpLine(identifier: "issue.comment.completionHelp", trailing: false)
         commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment], after: commentHelp)],
                              spacing: 8)
 
-        newIssue = ActionButton(GD_TEXT_new_issue_ellipsis, identifier: "issue.new", stands: GD_ACTION_issue_new_open) {
+        newIssue = ActionButton(text(GD_TEXT_new_issue_ellipsis), identifier: "issue.new",
+                                stands: GD_ACTION_issue_new_open) {
             core.send(gd_send_issue_new_open)
         }
         newIssue.controlSize = .large
@@ -236,7 +239,7 @@ final class IssueDetailView {
             placeholderView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        for (button, title) in [(parentButton, GD_TEXT_parent_issue), (blockerButton, GD_TEXT_blocked_by)] {
+        for (button, title) in [(parentButton, text(GD_TEXT_parent_issue)), (blockerButton, text(GD_TEXT_blocked_by))] {
             button.setAccessibilityLabel(title)
             button.ownHelp = title
         }
@@ -286,7 +289,8 @@ final class IssueDetailView {
 
     /// A small borderless Edit, which begins an edit in place.
     private static func edit(_ identifier: String, run: @escaping () -> Void) -> ActionButton {
-        let button = ActionButton(GD_TEXT_edit, identifier: identifier, stands: GD_ACTION_issue_text_edit, run: run)
+        let button = ActionButton(text(GD_TEXT_edit), identifier: identifier, stands: GD_ACTION_issue_text_edit,
+                                  run: run)
         button.isBordered = false
         button.controlSize = .small
         button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -377,7 +381,7 @@ final class IssueDetailView {
         saveTitle.enable(shown)
         if !error.isEmpty { saveTitle.isEnabled = false }
         let open = details.state == GD_IssueState_open
-        closeIssue.title = open ? GD_TEXT_close_issue : GD_TEXT_reopen_issue
+        closeIssue.title = open ? text(GD_TEXT_close_issue) : text(GD_TEXT_reopen_issue)
         closeIssue.stands = open ? GD_ACTION_issue_close : GD_ACTION_issue_reopen
         closeIssue.setAccessibilityIdentifier(open ? "issue.close" : "issue.reopen")
         closeIssue.run = { [core] in core.send(open ? gd_send_issue_close : gd_send_issue_reopen) }
@@ -483,7 +487,7 @@ final class IssueDetailView {
             workflow.append(small(name, id: "issue.workflow"))
         }
         if !issue.workflowStates.isEmpty {
-            workflow.append(picker("workflow", GD_TEXT_move_to, GD_ACTION_issue_move, none: false,
+            workflow.append(picker("workflow", text(GD_TEXT_move_to), GD_ACTION_issue_move, none: false,
                                    picks: issue.workflowStates) { [core] picked in
                     if let picked { issue.moves[picked]?.send(core) }
                 })
@@ -509,13 +513,13 @@ final class IssueDetailView {
             return badge
         }, spacing: 4)
         var fields: [(String, String, [NSView])] = []
-        let labelPicker = picker("labels", GD_TEXT_labels, GD_ACTION_issue_labels, none: false,
+        let labelPicker = picker("labels", text(GD_TEXT_labels), GD_ACTION_issue_labels, none: false,
                                  picks: issue.labelPicks) { [core] picked in
             core.send(labels: issue.labelPicks.enumerated().compactMap { place, pick in
                 (place == picked ? !pick.checked : pick.checked) ? UInt32(place) : nil
             })
         }
-        fields.append(("labels", GD_TEXT_labels, [labels, labelPicker]))
+        fields.append(("labels", text(GD_TEXT_labels), [labels, labelPicker]))
         var milestone: [NSView] = []
         if let name = issue.milestone {
             let label = NSTextField(labelWithString: name)
@@ -523,27 +527,27 @@ final class IssueDetailView {
             label.setAccessibilityIdentifier("issue.milestone")
             milestone.append(label)
         }
-        milestone.append(picker("milestone", GD_TEXT_milestone, GD_ACTION_issue_milestone, none: true,
+        milestone.append(picker("milestone", text(GD_TEXT_milestone), GD_ACTION_issue_milestone, none: true,
                                 picks: issue.milestones) { [core] picked in
                 let id = picked.map { issue.milestones[$0].value }
                 core.send(gd_send_issue_milestone) { text in
                     gd_IssueMilestone(has_milestone: id == nil ? 0 : 1, milestone: id.map { text($0) })
                 }
             })
-        fields.append(("milestone", GD_TEXT_milestone, milestone))
+        fields.append(("milestone", text(GD_TEXT_milestone), milestone))
         let parent = issue.parent.map { [linkRow($0, field: "parent")] } ?? []
         // Parent and Blocked by open the pickers that find an issue by typing.
-        fields.append(("parent", GD_TEXT_parent_issue, parent + [parentButton]))
+        fields.append(("parent", text(GD_TEXT_parent_issue), parent + [parentButton]))
         let blockedBy: [NSView] = issue.blockedBy.isEmpty ? []
             : [column(issue.blockedBy.map { linkRow($0, field: "blockedBy") }, spacing: 4)]
-        fields.append(("blockedBy", GD_TEXT_blocked_by, blockedBy + [blockerButton]))
+        fields.append(("blockedBy", text(GD_TEXT_blocked_by), blockedBy + [blockerButton]))
         if !issue.blocks.isEmpty {
-            fields.append(("blocks", GD_TEXT_blocks, [column(issue.blocks.map { linkRow($0, field: "blocks") },
+            fields.append(("blocks", text(GD_TEXT_blocks), [column(issue.blocks.map { linkRow($0, field: "blocks") },
                                                              spacing: 4)]))
         }
         // The commits related to it, left out where there are none.
         if !issue.commits.isEmpty {
-            fields.append(("commits", GD_TEXT_issue_commits, [column(issue.commits.map(commitRow), spacing: 4)]))
+            fields.append(("commits", text(GD_TEXT_issue_commits), [column(issue.commits.map(commitRow), spacing: 4)]))
         }
         let grid = NSGridView(views: fields.map { field in
             let label = NSTextField(labelWithString: field.1)
@@ -569,7 +573,7 @@ final class IssueDetailView {
 
         // The description under its heading, with Edit, or edited; then the comments, as they were
         // written, and the comment field.
-        let heading = NSTextField(labelWithString: text(gd_IssueForm_label(GD_IssueForm_description)))
+        let heading = NSTextField(labelWithString: text(gd_IssueForm_label(language, GD_IssueForm_description)))
         heading.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
         heading.textColor = .secondaryLabelColor
         heading.setAccessibilityIdentifier("issue.description.heading")
@@ -640,7 +644,7 @@ final class IssueDetailView {
     private func linkRow(_ link: Link, field: String) -> NSView {
         let named = link.shortId
         let id = "issue.\(field):\(named)"
-        let state = text(gd_IssueState_text(link.state))
+        let state = text(gd_IssueState_text(language, link.state))
         let mark = symbol(link.state == GD_IssueState_open ? "circle" : "checkmark.circle", size: 11)
         mark.setAccessibilityElement(true)
         mark.setAccessibilityLabel(state)
@@ -664,7 +668,7 @@ final class IssueDetailView {
         let id = "issue.commit:\(target)"
         var parts: [NSView] = [small(commit.shortSha, mono: true, id: "\(id).sha")]
         if commit.fixes {
-            parts.append(small(GD_TEXT_fixed_by, weight: .semibold, id: "\(id).fixes"))
+            parts.append(small(text(GD_TEXT_fixed_by), weight: .semibold, id: "\(id).fixes"))
         }
         let button = LinkButton(commit.summary, identifier: id) { [core] in
             core.send(target, gd_send_issue_commit_select)
@@ -684,7 +688,7 @@ final class IssueDetailView {
     /// Open or Closed on a capsule tinted green or purple, the word beside the color.
     private func stateBadge(_ state: gd_IssueState) -> NSView {
         let tint: NSColor = state == GD_IssueState_open ? .systemGreen : .systemPurple
-        let badge = Badge(text(gd_IssueState_text(state)), tint: tint)
+        let badge = Badge(text(gd_IssueState_text(language, state)), tint: tint)
         badge.text.setAccessibilityIdentifier("issue.state")
         return badge
     }

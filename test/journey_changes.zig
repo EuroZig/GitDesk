@@ -177,18 +177,18 @@ test "the view model says what the diff area shows" {
     }.of;
     try expectEqual(.nothingSelected, try area(j));
     // What a shell shows in place of the rows is the text of the case.
-    try expectEqualStrings("Select a file to see its changes", t.DiffArea.text(try area(j)));
+    try expectEqualStrings("Select a file to see its changes", t.DiffArea.text(try area(j), .english));
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try expectEqual(.loading, try area(j)); // until the diff arrives
-    try expectEqualStrings("Loading the changes\u{2026}", t.DiffArea.text(try area(j)));
+    try expectEqualStrings("Loading the changes\u{2026}", t.DiffArea.text(try area(j), .english));
     try showDiff(j, two_hunks);
     try expectEqual(.lines, try area(j));
-    try expectEqualStrings("", t.DiffArea.text(try area(j))); // the rows say it
+    try expectEqualStrings("", t.DiffArea.text(try area(j), .english)); // the rows say it
 
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try showDiff(j, diffOf("notes.txt"));
     try expectEqual(.noLinesChanged, try area(j));
-    try expectEqualStrings("No lines changed", t.DiffArea.text(try area(j)));
+    try expectEqualStrings("No lines changed", t.DiffArea.text(try area(j), .english));
 
     const kinds = [_]struct { t.DiffContent, std.meta.Tag(t.DiffArea), []const u8 }{
         .{ .binary, .binary, "This is a binary file" },
@@ -198,13 +198,13 @@ test "the view model says what the diff area shows" {
         j.send(.@"changes.file.select", .{ .path = "notes.txt" });
         try showDiff(j, .{ .path = "notes.txt", .content = kind[0] });
         try expectEqual(kind[1], try area(j));
-        try expectEqualStrings(kind[2], t.DiffArea.text(try area(j)));
+        try expectEqualStrings(kind[2], t.DiffArea.text(try area(j), .english));
     }
 
     // The file is no change any more, and neither is any other.
     j.notify(.{ .status = j.status(.{ .changes = &.{} }) });
     try expectEqual(.noChanges, try area(j));
-    try expectEqualStrings("No local changes", t.DiffArea.text(try area(j)));
+    try expectEqualStrings("No local changes", t.DiffArea.text(try area(j), .english));
 }
 
 test "the diff of an image shows its versions, compared as the tabs over them choose" {
@@ -972,7 +972,7 @@ test "the kind of a changed file has its words, as GitHub Desktop words it" {
     const files = (try j.shown()).top().view_model.ChangesView.files.?;
     const words = [_][]const u8{ "Modified", "Deleted", "New", "New" };
     try expectEqual(words.len, files.len);
-    for (files, words) |file, said| try expectEqualStrings(said, t.ChangeKind.text(file.kind));
+    for (files, words) |file, said| try expectEqualStrings(said, t.ChangeKind.text(file.kind, .english));
 }
 
 /// A merge that waits with a file conflicted, one whose conflict a side resolved, which git holds
@@ -1004,7 +1004,7 @@ test "a conflicted file is marked Conflicted, and one resolved by a side or by h
     try expectEqual(kinds.len, files.len);
     for (files, kinds, words) |file, kind, said| {
         try expectEqual(kind, file.kind);
-        try expectEqualStrings(said, t.ChangeKind.text(file.kind));
+        try expectEqualStrings(said, t.ChangeKind.text(file.kind, .english));
     }
 
     // Markers that come back make the file conflicted again.

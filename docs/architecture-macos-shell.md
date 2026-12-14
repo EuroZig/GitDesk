@@ -124,7 +124,10 @@ Why: [ADR 0045](adr/index.md#0045).
   `GITDESK_COMMAND_LINE_LINK` for a test, else `/usr/local/bin/gitdesk`. It passes the time it makes
   the core at, `started`, from `Date().timeIntervalSince1970` in whole milliseconds, and the
   system's time zone, `utcOffset`, from `TimeZone.current.secondsFromGMT()`
-  ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). Of `can` it names
+  ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). It passes
+  the language, `english`, the one place of the shell that holds it, `language` of `Values.swift`,
+  which every read of the header's words takes too
+  ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md)). Of `can` it names
   `chooseProgram`, the chooser of the program a folder opens with, its one case. It passes
   the session's inbox (`Inbox`) as the context of the callbacks with `gd_start`; the core holds
   it, and it the session, until `gd_destroy`.
@@ -593,8 +596,11 @@ Why: [ADR 0045](adr/index.md#0045).
 ## Words
 
 - **Words** ([ADR 0058](adr/index.md#0058)).
-  The app's words are the core's, the same on every platform. What never changes is a text of
-  the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
+  The app's words are the core's, the same on every platform, in the language the shell passes
+  in its settings ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md)). What
+  never changes is a text of the machine (`src/words/en/machine.zig`), an id `GD_TEXT_<name>` of
+  the header the shell reads as `text(GD_TEXT_<name>)`, `gd_text` in `language` (`Values.swift`),
+  and a word of a case or a field takes `language` first: the titles, explanations,
   labels, placeholders and buttons of the views but the labels of the fields of a form, the
   tabs, the items of the menu of a changed file that are the app's own, the diff settings, and
   the controls that open a dialog. The menus Repository and Branch of the menu bar are the

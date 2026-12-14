@@ -58,6 +58,9 @@ pub const App = struct {
         /// The command line tool the shell ships, and where its link goes; null for none. The app
         /// core copies it.
         command_line_tool: ?t.CommandLineTool = null,
+        /// The language the shell's platform picked for the app
+        /// (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+        language: t.Language = .english,
 
         /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
         pub fn of(settings: t.CoreSettings) Given {
@@ -69,6 +72,7 @@ pub const App = struct {
                 .started = settings.started,
                 .utc_offset = settings.utcOffset,
                 .command_line_tool = settings.commandLineTool,
+                .language = settings.language,
             };
         }
 
@@ -83,7 +87,13 @@ pub const App = struct {
     pub fn create(gpa: Allocator, settings: Given) *App {
         const app = must(gpa.create(App));
         const shared = must(gpa.create(Shared));
-        shared.* = .{ .gpa = gpa, .can = settings.can, .now = settings.started, .utc_offset = settings.utc_offset };
+        shared.* = .{
+            .gpa = gpa,
+            .can = settings.can,
+            .now = settings.started,
+            .utc_offset = settings.utc_offset,
+            .language = settings.language,
+        };
         if (settings.home) |home| if (home.len != 0) shared.home.set(gpa, home);
         if (settings.config_home) |home| if (home.len != 0) shared.config_home.set(gpa, home);
         if (settings.command_line_tool) |tool| shared.command_line_tool.set(gpa, tool);

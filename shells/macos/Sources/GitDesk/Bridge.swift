@@ -354,7 +354,8 @@ final class Session {
                     utcOffset: Int32(TimeZone.current.secondsFromGMT()), can: can.baseAddress, can_len: can.count,
                     has_askpass: hasAskpass, askpass: askpass,
                     has_commandLineTool: tool == nil ? 0 : 1,
-                    commandLineTool: gd_CommandLineTool(tool: text(tool ?? ""), link: text(link)))
+                    commandLineTool: gd_CommandLineTool(tool: text(tool ?? ""), link: text(link)),
+                    language: language)
                 return gd_create(&settings, &why)
             }
         }

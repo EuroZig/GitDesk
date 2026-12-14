@@ -456,8 +456,8 @@ test "a new repository starts with the .gitignore and the license picked, in its
     form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("Not a year", form.errors.year.?);
     j.edit(.{ .CreateRepositoryDialog = .{ .year = " 2026 " } });
-    try expectEqualStrings("MIT License", t.License.text(.mit));
-    try expectEqualStrings("Git Ignore", journey.M.labelOf(.CreateRepositoryDialog, .gitIgnore).?);
+    try expectEqualStrings("MIT License", t.License.text(.mit, .english));
+    try expectEqualStrings("Git Ignore", journey.M.labelOf(.CreateRepositoryDialog, .gitIgnore, .english).?);
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
     const ignored = try j.step(.@"Op.CreateRepository", .@"File.Write");
@@ -486,7 +486,7 @@ test "a license without a line of copyright asks for no year, and is written as 
         "BSD 2-Clause License",       "Apache License 2.0", "GNU General Public License v3.0",
         "Mozilla Public License 2.0",
     };
-    for (std.enums.values(t.License), offered) |which, name| try expectEqualStrings(name, which.text());
+    for (std.enums.values(t.License), offered) |which, name| try expectEqualStrings(name, which.text(.english));
     // The model says whether the license picked names a year, which the year's field asks for, and
     // the form keeps the year while it names none
     // (docs/adr/index.md#0193).

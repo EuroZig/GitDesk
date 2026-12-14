@@ -24,89 +24,89 @@ enum SharedItems {
     /// A changed file's items that change the changes; the one that ignores its extension, which a
     /// model words, follows them.
     static let changedFile = [
-        SharedItem(title: GD_TEXT_discard_changes, id: "discard", action: GD_ACTION_changes_file_discard,
+        SharedItem(title: text(GD_TEXT_discard_changes), id: "discard", action: GD_ACTION_changes_file_discard,
                    send: gd_send_changes_file_discard),
-        SharedItem(title: GD_TEXT_stash_file, id: "stashFile", action: GD_ACTION_changes_file_stash,
+        SharedItem(title: text(GD_TEXT_stash_file), id: "stashFile", action: GD_ACTION_changes_file_stash,
                    send: gd_send_changes_file_stash),
-        SharedItem(title: GD_TEXT_ignore_file, id: "ignore", action: GD_ACTION_changes_file_ignore,
+        SharedItem(title: text(GD_TEXT_ignore_file), id: "ignore", action: GD_ACTION_changes_file_ignore,
                    send: gd_send_changes_file_ignore),
     ]
     /// A file of the stash's item that brings its change back, the stash kept.
     static let stashFile = [
-        SharedItem(title: GD_TEXT_restore_file, id: "restoreFile", action: GD_ACTION_stashFile_restore,
+        SharedItem(title: text(GD_TEXT_restore_file), id: "restoreFile", action: GD_ACTION_stashFile_restore,
                    send: gd_send_stashFile_restore),
     ]
     /// A file's items that copy its path.
     static let filePath = [
-        SharedItem(title: GD_TEXT_copy_path, id: "copyPath", action: GD_ACTION_file_copyPath,
+        SharedItem(title: text(GD_TEXT_copy_path), id: "copyPath", action: GD_ACTION_file_copyPath,
                    send: gd_send_file_copyPath),
-        SharedItem(title: GD_TEXT_copy_relative_path, id: "copyRelativePath",
+        SharedItem(title: text(GD_TEXT_copy_relative_path), id: "copyRelativePath",
                    action: GD_ACTION_file_copyRelativePath, send: gd_send_file_copyRelativePath),
     ]
     /// The items of the diff's text that show more of the file or less.
     static let diffExpand = [
-        SharedItem(title: GD_TEXT_expand_whole_file, id: "expandWholeFile", action: GD_ACTION_diff_expandWholeFile,
-                   send: gd_send_diff_expandWholeFile),
-        SharedItem(title: GD_TEXT_collapse_expanded_lines, id: "collapseExpanded",
+        SharedItem(title: text(GD_TEXT_expand_whole_file), id: "expandWholeFile",
+                   action: GD_ACTION_diff_expandWholeFile, send: gd_send_diff_expandWholeFile),
+        SharedItem(title: text(GD_TEXT_collapse_expanded_lines), id: "collapseExpanded",
                    action: GD_ACTION_diff_collapseExpanded, send: gd_send_diff_collapseExpanded),
     ]
     /// A commit's items that write a branch with it, cherry-picking it among them, the changes
     /// committed as its fixup or its squash and the autosquash that folds those in among them;
     /// Reorder counts the commits it moves, and Squash those it squashes, where a model words them.
     static let commitWrites = [
-        SharedItem(title: GD_TEXT_amend_commit_ellipsis, id: "amend", action: GD_ACTION_commit_amend,
+        SharedItem(title: text(GD_TEXT_amend_commit_ellipsis), id: "amend", action: GD_ACTION_commit_amend,
                    send: gd_send_commit_amend),
-        SharedItem(title: GD_TEXT_reset_to_commit_ellipsis, id: "reset", action: GD_ACTION_commit_reset,
+        SharedItem(title: text(GD_TEXT_reset_to_commit_ellipsis), id: "reset", action: GD_ACTION_commit_reset,
                    send: gd_send_commit_reset),
-        SharedItem(title: GD_TEXT_checkout_commit, id: "checkoutCommit", action: GD_ACTION_commit_checkout,
+        SharedItem(title: text(GD_TEXT_checkout_commit), id: "checkoutCommit", action: GD_ACTION_commit_checkout,
                    send: gd_send_commit_checkout),
-        SharedItem(title: GD_TEXT_reorder_commit, id: "reorder", action: GD_ACTION_commit_reorder,
+        SharedItem(title: text(GD_TEXT_reorder_commit), id: "reorder", action: GD_ACTION_commit_reorder,
                    send: gd_send_commit_reorder),
-        SharedItem(title: GD_TEXT_squash_commits_ellipsis, id: "squash", action: GD_ACTION_commit_squash,
+        SharedItem(title: text(GD_TEXT_squash_commits_ellipsis), id: "squash", action: GD_ACTION_commit_squash,
                    send: gd_send_commit_squash),
-        SharedItem(title: GD_TEXT_edit_commit_message_ellipsis, id: "editMessage", action: GD_ACTION_commit_editMessage,
-                   send: gd_send_commit_editMessage),
-        SharedItem(title: GD_TEXT_create_fixup_commit, id: "createFixup", action: GD_ACTION_commit_createFixup,
+        SharedItem(title: text(GD_TEXT_edit_commit_message_ellipsis), id: "editMessage",
+                   action: GD_ACTION_commit_editMessage, send: gd_send_commit_editMessage),
+        SharedItem(title: text(GD_TEXT_create_fixup_commit), id: "createFixup", action: GD_ACTION_commit_createFixup,
                    send: gd_send_commit_createFixup),
-        SharedItem(title: GD_TEXT_create_squash_commit, id: "createSquash", action: GD_ACTION_commit_createSquash,
+        SharedItem(title: text(GD_TEXT_create_squash_commit), id: "createSquash", action: GD_ACTION_commit_createSquash,
                    send: gd_send_commit_createSquash),
-        SharedItem(title: GD_TEXT_autosquash, id: "autosquash", action: GD_ACTION_history_autosquash,
+        SharedItem(title: text(GD_TEXT_autosquash), id: "autosquash", action: GD_ACTION_history_autosquash,
                    send: gd_send_history_autosquash),
-        SharedItem(title: GD_TEXT_revert_changes_in_commit, id: "revert", action: GD_ACTION_commit_revert,
+        SharedItem(title: text(GD_TEXT_revert_changes_in_commit), id: "revert", action: GD_ACTION_commit_revert,
                    send: gd_send_commit_revert),
-        SharedItem(title: GD_TEXT_cherry_pick_commit_ellipsis, id: "cherryPick", action: GD_ACTION_commit_cherryPick,
-                   send: gd_send_commit_cherryPick),
+        SharedItem(title: text(GD_TEXT_cherry_pick_commit_ellipsis), id: "cherryPick",
+                   action: GD_ACTION_commit_cherryPick, send: gd_send_commit_cherryPick),
     ]
     /// A commit's items that make a branch or a tag of it; those that delete its tags, which a
     /// model words, follow them.
     static let commitMakes = [
-        SharedItem(title: GD_TEXT_create_branch_from_commit_ellipsis, id: "createBranch",
+        SharedItem(title: text(GD_TEXT_create_branch_from_commit_ellipsis), id: "createBranch",
                    action: GD_ACTION_commit_createBranch, send: gd_send_commit_createBranch),
-        SharedItem(title: GD_TEXT_create_tag_ellipsis, id: "createTag", action: GD_ACTION_commit_createTag,
+        SharedItem(title: text(GD_TEXT_create_tag_ellipsis), id: "createTag", action: GD_ACTION_commit_createTag,
                    send: gd_send_commit_createTag),
     ]
     /// A commit's items of its files: shown as they were at it, as a ZIP, and its patch.
     static let commitFiles = [
-        SharedItem(title: GD_TEXT_view_repository_at_commit, id: "viewFiles", action: GD_ACTION_commit_viewFiles,
+        SharedItem(title: text(GD_TEXT_view_repository_at_commit), id: "viewFiles", action: GD_ACTION_commit_viewFiles,
                    send: gd_send_commit_viewFiles),
-        SharedItem(title: GD_TEXT_export_as_zip_ellipsis, id: "exportZip", action: GD_ACTION_commit_exportZip,
+        SharedItem(title: text(GD_TEXT_export_as_zip_ellipsis), id: "exportZip", action: GD_ACTION_commit_exportZip,
                    send: gd_send_commit_exportZip),
-        SharedItem(title: GD_TEXT_save_as_patch_ellipsis, id: "savePatch", action: GD_ACTION_commit_savePatch,
+        SharedItem(title: text(GD_TEXT_save_as_patch_ellipsis), id: "savePatch", action: GD_ACTION_commit_savePatch,
                    send: gd_send_commit_savePatch),
     ]
     /// A commit's items that copy its sha and its tag.
     static let commitCopies = [
-        SharedItem(title: GD_TEXT_copy_sha, id: "copySha", action: GD_ACTION_commit_copySha,
+        SharedItem(title: text(GD_TEXT_copy_sha), id: "copySha", action: GD_ACTION_commit_copySha,
                    send: gd_send_commit_copySha),
-        SharedItem(title: GD_TEXT_copy_tag, id: "copyTag", action: GD_ACTION_commit_copyTag,
+        SharedItem(title: text(GD_TEXT_copy_tag), id: "copyTag", action: GD_ACTION_commit_copyTag,
                    send: gd_send_commit_copyTag),
     ]
     /// An entry of the reflog's items: a branch made at its commit, and the current branch reset
     /// to it.
     static let reflogEntry = [
-        SharedItem(title: GD_TEXT_create_branch_from_entry_ellipsis, id: "reflogCreateBranch",
+        SharedItem(title: text(GD_TEXT_create_branch_from_entry_ellipsis), id: "reflogCreateBranch",
                    action: GD_ACTION_reflog_createBranch, send: gd_send_reflog_createBranch),
-        SharedItem(title: GD_TEXT_reset_to_entry_ellipsis, id: "reflogReset", action: GD_ACTION_reflog_reset,
+        SharedItem(title: text(GD_TEXT_reset_to_entry_ellipsis), id: "reflogReset", action: GD_ACTION_reflog_reset,
                    send: gd_send_reflog_reset),
     ]
 }
@@ -251,7 +251,7 @@ enum Menus {
                 open.add([item], in: shown, core: core)
                 // The files checked, beside the file alone.
                 if item.action == GD_ACTION_changes_file_stash {
-                    open.add(GD_TEXT_stash_checked_files, id: "menu.stashChecked",
+                    open.add(text(GD_TEXT_stash_checked_files), id: "menu.stashChecked",
                              action: GD_ACTION_changes_stashChecked, in: shown) {
                         core.send(gd_send_changes_stashChecked)
                     }
@@ -259,7 +259,7 @@ enum Menus {
             }
             // The folders that hold the file, the deepest first, after Ignore File, as GitHub
             // Desktop's menu has them; none for a file at the top of the working tree.
-            open.addSubmenu(GD_TEXT_ignore_folder, id: "menu.ignoreFolder") {
+            open.addSubmenu(text(GD_TEXT_ignore_folder), id: "menu.ignoreFolder") {
                 for item in list(model.ignoreFolders, model.ignoreFolders_len) {
                     let folder = text(item.folder)
                     open.add(text(item.title), id: "menu.ignoreFolder:\(folder)",
@@ -296,7 +296,7 @@ enum Menus {
                     core.send(gd_send_diff_run_discard)
                 }
             }
-            open.add(GD_TEXT_discard_hunk_ellipsis, id: "menu.discardHunk", action: GD_ACTION_diff_hunk_discard,
+            open.add(text(GD_TEXT_discard_hunk_ellipsis), id: "menu.discardHunk", action: GD_ACTION_diff_hunk_discard,
                      in: shown) { core.send(gd_send_diff_hunk_discard) }
             // Over the diff of a commit, the commit its params name.
             if shown.can(GD_ACTION_commit_copySha) || shown.can(GD_ACTION_commit_copyTag) { open.separate() }
@@ -324,27 +324,28 @@ enum Menus {
         } else if shown.view == GD_VIEW_BranchContextMenu {
             // Checking the branch out; renaming it, copying its name, pinning or unpinning it and
             // exporting its files; deleting it. The global actions act on the branch of the menu while it is open.
-            open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
+            open.add(text(GD_TEXT_check_out), id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected,
+                     in: shown) {
                 core.send(gd_send_branch_checkoutSelected)
             }
-            open.add(GD_TEXT_checkout_in_new_worktree_ellipsis, id: "menu.checkoutInWorktree",
+            open.add(text(GD_TEXT_checkout_in_new_worktree_ellipsis), id: "menu.checkoutInWorktree",
                      action: GD_ACTION_branch_checkoutInWorktree, in: shown) {
                 core.send(gd_send_branch_checkoutInWorktree)
             }
             open.separate()
-            open.add(GD_TEXT_rename_ellipsis, id: "menu.renameBranch", action: GD_ACTION_branch_rename_open,
+            open.add(text(GD_TEXT_rename_ellipsis), id: "menu.renameBranch", action: GD_ACTION_branch_rename_open,
                      in: shown) { core.send(gd_send_branch_rename_open) }
-            open.add(GD_TEXT_copy_branch_name, id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
+            open.add(text(GD_TEXT_copy_branch_name), id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
                      in: shown) { core.send(gd_send_branch_copyName) }
-            open.add(GD_TEXT_pin, id: "menu.pinBranch", action: GD_ACTION_branch_pin, in: shown) {
+            open.add(text(GD_TEXT_pin), id: "menu.pinBranch", action: GD_ACTION_branch_pin, in: shown) {
                 core.send(gd_send_branch_pin)
             }
-            open.add(GD_TEXT_unpin, id: "menu.unpinBranch", action: GD_ACTION_branch_unpin, in: shown) {
+            open.add(text(GD_TEXT_unpin), id: "menu.unpinBranch", action: GD_ACTION_branch_unpin, in: shown) {
                 core.send(gd_send_branch_unpin)
             }
             // The branch it is stacked on, or none, the one it is on checked.
             if let model = gd_model_BranchContextMenu(top)?.pointee {
-                open.addSubmenu(GD_TEXT_parent_branch, id: "menu.parentBranch") {
+                open.addSubmenu(text(GD_TEXT_parent_branch), id: "menu.parentBranch") {
                     for item in list(model.parents, model.parents_len) {
                         let pick = ParentPick(item)
                         open.add(pick.title, id: "menu.parentBranch:\(pick.parent ?? "")",
@@ -356,7 +357,7 @@ enum Menus {
             }
             // The branch and those under it onto their parents, where one of them is not on its
             // parent's tip.
-            open.add(GD_TEXT_restack, id: "menu.restack", action: GD_ACTION_branch_restack, in: shown) {
+            open.add(text(GD_TEXT_restack), id: "menu.restack", action: GD_ACTION_branch_restack, in: shown) {
                 core.send(gd_send_branch_restack)
             }
             // Of a branch of a kind of git-flow's, its Finish, which names it, as Tower's has it.
@@ -367,10 +368,10 @@ enum Menus {
                     core.send(gd_send_gitflow_finish_open)
                 }
             }
-            open.add(GD_TEXT_export_as_zip_ellipsis, id: "menu.exportZip", action: GD_ACTION_branch_exportZip,
+            open.add(text(GD_TEXT_export_as_zip_ellipsis), id: "menu.exportZip", action: GD_ACTION_branch_exportZip,
                      in: shown) { core.send(gd_send_branch_exportZip) }
             open.separate()
-            open.add(GD_TEXT_delete_ellipsis, id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
+            open.add(text(GD_TEXT_delete_ellipsis), id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
                      in: shown) { core.send(gd_send_branch_delete_open) }
             open.trim()
         } else if shown.view == GD_VIEW_RemoteContextMenu {
@@ -382,22 +383,23 @@ enum Menus {
                 open.separate()
             }
             let remote = gd_view_params_RemoteContextMenu(top).map { text($0.pointee.remote) } ?? ""
-            open.add(GD_TEXT_rename_ellipsis, id: "menu.renameRemote", action: GD_ACTION_remote_rename_open,
+            open.add(text(GD_TEXT_rename_ellipsis), id: "menu.renameRemote", action: GD_ACTION_remote_rename_open,
                      in: shown) { core.send(remote, gd_send_remote_rename_open) }
-            open.add(GD_TEXT_edit_url_ellipsis, id: "menu.editRemoteUrl", action: GD_ACTION_remote_editUrl_open,
+            open.add(text(GD_TEXT_edit_url_ellipsis), id: "menu.editRemoteUrl", action: GD_ACTION_remote_editUrl_open,
                      in: shown) { core.send(remote, gd_send_remote_editUrl_open) }
             open.separate()
-            open.add(GD_TEXT_remove_ellipsis, id: "menu.removeRemote", action: GD_ACTION_remote_remove_open,
+            open.add(text(GD_TEXT_remove_ellipsis), id: "menu.removeRemote", action: GD_ACTION_remote_remove_open,
                      in: shown) { core.send(remote, gd_send_remote_remove_open) }
             open.trim()
         } else if shown.view == GD_VIEW_RemoteBranchContextMenu {
             // Checking out the local branch that tracks it, or one made for it; copying its name, the
             // remote's before it. The global actions act on the branch of the menu while it is open.
-            open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
+            open.add(text(GD_TEXT_check_out), id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected,
+                     in: shown) {
                 core.send(gd_send_branch_checkoutSelected)
             }
             open.separate()
-            open.add(GD_TEXT_copy_branch_name, id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
+            open.add(text(GD_TEXT_copy_branch_name), id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
                      in: shown) { core.send(gd_send_branch_copyName) }
             open.trim()
         } else if let model = gd_model_RemoteActionMenu(top)?.pointee {
@@ -428,23 +430,23 @@ enum Menus {
             }
         } else if shown.view == GD_VIEW_WorktreeContextMenu {
             // Switching to the worktree, absent on the one open; removing it and showing its folder.
-            open.add(GD_TEXT_switch_to_worktree, id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,
+            open.add(text(GD_TEXT_switch_to_worktree), id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,
                      in: shown) { core.send(gd_send_worktree_switch) }
             open.separate()
-            open.add(GD_TEXT_remove_ellipsis, id: "menu.removeWorktree", action: GD_ACTION_worktree_remove,
+            open.add(text(GD_TEXT_remove_ellipsis), id: "menu.removeWorktree", action: GD_ACTION_worktree_remove,
                      in: shown) { core.send(gd_send_worktree_remove) }
             open.add("Show in Finder", id: "menu.showInFinder", action: GD_ACTION_worktree_showInFinder, in: shown) {
                 core.send(gd_send_worktree_showInFinder)
             }
         } else if shown.view == GD_VIEW_SubmoduleContextMenu {
             // Opening it in a window of its own, absent on one not initialized; updating it.
-            open.add(GD_TEXT_open_in_new_window, id: "menu.openSubmodule", action: GD_ACTION_submodule_open,
+            open.add(text(GD_TEXT_open_in_new_window), id: "menu.openSubmodule", action: GD_ACTION_submodule_open,
                      in: shown) { core.send(gd_send_submodule_open) }
             open.separate()
-            open.add(GD_TEXT_update_submodule, id: "menu.updateSubmodule", action: GD_ACTION_submodule_update,
+            open.add(text(GD_TEXT_update_submodule), id: "menu.updateSubmodule", action: GD_ACTION_submodule_update,
                      in: shown) { core.send(gd_send_submodule_update) }
             open.separate()
-            open.add(GD_TEXT_remove_ellipsis, id: "menu.removeSubmodule", action: GD_ACTION_submodule_remove,
+            open.add(text(GD_TEXT_remove_ellipsis), id: "menu.removeSubmodule", action: GD_ACTION_submodule_remove,
                      in: shown) { core.send(gd_send_submodule_remove) }
         } else if shown.view == GD_VIEW_ReflogEntryContextMenu {
             // A branch made at the entry's commit; the current branch reset to it, absent while
@@ -453,7 +455,7 @@ enum Menus {
         } else if let model = gd_model_MergeStrategyMenu(top)?.pointee {
             for choice in list(model.strategies, model.strategies_len) {
                 let strategy = choice.strategy
-                open.add(text(gd_MergeStrategy_text(strategy)), id: "strategy:\(strategy.rawValue)",
+                open.add(text(gd_MergeStrategy_text(language, strategy)), id: "strategy:\(strategy.rawValue)",
                          action: GD_ACTION_merge_strategy_select, in: shown, on: choice.selected != 0,
                          subtitle: text(choice.description)) {
                     core.send(gd_MergeStrategyChoice(strategy: strategy), gd_send_merge_strategy_select)
@@ -484,7 +486,7 @@ enum Menus {
                 }
             }
             open.separate()
-            open.add(GD_TEXT_edit_templates_ellipsis, id: "commitTemplates.edit",
+            open.add(text(GD_TEXT_edit_templates_ellipsis), id: "commitTemplates.edit",
                      action: GD_ACTION_commitTemplates_edit, in: shown) { core.send(gd_send_commitTemplates_edit) }
         }
         return open
@@ -514,14 +516,14 @@ enum Menus {
             }
             repositoryRows(open, filter: filter, section: section, current: current, shown: shown, core: core)
         }
-        if model.noneFound != 0 { open.note(GD_TEXT_no_repository_found, id: "repositoryList.noneFound") }
+        if model.noneFound != 0 { open.note(text(GD_TEXT_no_repository_found), id: "repositoryList.noneFound") }
         open.separate()
         let adds: [(String, String, gd_action_id, Send)] = [
-            (GD_TEXT_clone_repository_ellipsis, "menu.cloneRepository", GD_ACTION_repository_clone_open,
+            (text(GD_TEXT_clone_repository_ellipsis), "menu.cloneRepository", GD_ACTION_repository_clone_open,
              gd_send_repository_clone_open),
-            (GD_TEXT_new_repository_ellipsis, "menu.newRepository", GD_ACTION_repository_create_open,
+            (text(GD_TEXT_new_repository_ellipsis), "menu.newRepository", GD_ACTION_repository_create_open,
              gd_send_repository_create_open),
-            (GD_TEXT_add_local_repository_ellipsis, "menu.addLocalRepository",
+            (text(GD_TEXT_add_local_repository_ellipsis), "menu.addLocalRepository",
              GD_ACTION_repository_addLocal_open, gd_send_repository_addLocal_open),
         ]
         for (title, id, action, send) in adds {
@@ -530,7 +532,7 @@ enum Menus {
         // Edit Groups… opens the settings at the pane Repositories, as Edit Templates… ends the menu
         // of the commit templates.
         open.separate()
-        open.add(GD_TEXT_edit_groups_ellipsis, id: "repositoryList.editGroups",
+        open.add(text(GD_TEXT_edit_groups_ellipsis), id: "repositoryList.editGroups",
                  action: GD_ACTION_repositoryList_editGroups, in: shown) {
             core.send(gd_send_repositoryList_editGroups)
         }
@@ -579,9 +581,10 @@ enum Menus {
                 core.send(name, gd_send_compare_branch_select)
             }
         }
-        if model.noneFound != 0 { open.note(GD_TEXT_no_branch_found, id: "compareList.noneFound") }
+        if model.noneFound != 0 { open.note(text(GD_TEXT_no_branch_found), id: "compareList.noneFound") }
         open.separate()
-        open.add(GD_TEXT_end_comparison_item, id: "compareList.end", action: GD_ACTION_compare_clear, in: history) {
+        open.add(text(GD_TEXT_end_comparison_item), id: "compareList.end", action: GD_ACTION_compare_clear,
+                 in: history) {
             core.send(gd_send_compare_clear)
         }
         open.trim()
@@ -594,7 +597,7 @@ enum Menus {
             core.edit(form, summary, gd_edit_CommitMessageForm_summary)
             core.edit(form, description, gd_edit_CommitMessageForm_description)
         }
-        undo.setActionName(GD_TEXT_commit_templates)
+        undo.setActionName(text(GD_TEXT_commit_templates))
     }
 
     /// The items of a file's menu that copy its path and open it: the core's words, and the
@@ -605,15 +608,16 @@ enum Menus {
         open.add("Reveal in Finder", id: "menu.reveal", action: GD_ACTION_file_reveal, in: shown) {
             core.send(gd_send_file_reveal)
         }
-        open.add(GD_TEXT_open_in_editor, id: "menu.openInEditor", action: GD_ACTION_file_openInEditor, in: shown) {
+        open.add(text(GD_TEXT_open_in_editor), id: "menu.openInEditor", action: GD_ACTION_file_openInEditor,
+                 in: shown) {
             core.send(gd_send_file_openInEditor)
         }
         open.add("Open with Default Program", id: "menu.openDefault", action: GD_ACTION_file_openDefault,
                  in: shown) { core.send(gd_send_file_openDefault) }
         // Left out while the settings name no diff tool.
-        open.add(GD_TEXT_open_in_diff_tool, id: "menu.openInDiffTool", action: GD_ACTION_file_openInDiffTool,
+        open.add(text(GD_TEXT_open_in_diff_tool), id: "menu.openInDiffTool", action: GD_ACTION_file_openInDiffTool,
                  in: shown) { core.send(gd_send_file_openInDiffTool) }
-        open.add(GD_TEXT_show_file_history, id: "menu.fileHistory", action: GD_ACTION_file_history, in: shown) {
+        open.add(text(GD_TEXT_show_file_history), id: "menu.fileHistory", action: GD_ACTION_file_history, in: shown) {
             core.send(gd_send_file_history)
         }
     }
@@ -732,7 +736,7 @@ final class MenuFilter: NSObject, NSSearchFieldDelegate {
         self.sends = sends
         sent = text
         super.init()
-        field.placeholderString = GD_TEXT_filter
+        field.placeholderString = GitDesk.text(GD_TEXT_filter)
         field.setAccessibilityIdentifier(id)
         field.stringValue = text
         field.sendsSearchStringImmediately = true
@@ -887,26 +891,26 @@ enum MainMenu {
     static func render(_ shown: Shown?) {
         let main = shown?.main
         let model = main.flatMap(RepositoryModel.init)
-        updateFromDefault?.title = model?.updateFromDefault ?? GD_TEXT_update_from_default_branch
-        checkOut?.title = model?.checkoutSelected ?? GD_TEXT_check_out
-        gitFlowFinish?.title = model?.gitFlowFinish ?? GD_TEXT_finish_branch_ellipsis
+        updateFromDefault?.title = model?.updateFromDefault ?? text(GD_TEXT_update_from_default_branch)
+        checkOut?.title = model?.checkoutSelected ?? text(GD_TEXT_check_out)
+        gitFlowFinish?.title = model?.gitFlowFinish ?? text(GD_TEXT_finish_branch_ellipsis)
         // The items for what is selected: the changes word the one that ignores the extension of
         // the file selected, the history Reorder, Squash and the one that deletes tags (ADR 0259).
         let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
         ignoreExtension?.title = changes.flatMap { optional($0.has_ignoreExtension, $0.ignoreExtension) }
-            ?? GD_TEXT_ignore_extension_of_selected
-        lfs?.title = changes.flatMap { optional($0.has_lfs, $0.lfs) } ?? GD_TEXT_track_with_git_lfs
+            ?? text(GD_TEXT_ignore_extension_of_selected)
+        lfs?.title = changes.flatMap { optional($0.has_lfs, $0.lfs) } ?? text(GD_TEXT_track_with_git_lfs)
         lfsExtension?.title = changes.flatMap { optional($0.has_lfsExtension, $0.lfsExtension) }
-            ?? GD_TEXT_lfs_extension_of_selected
+            ?? text(GD_TEXT_lfs_extension_of_selected)
         renderIgnoreFolders(changes.map { Array(list($0.ignoreFolders, $0.ignoreFolders_len)) } ?? [])
         let history = main.flatMap { gd_model_HistoryView($0) }?.pointee
-        reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
-        squash?.title = history.map { text($0.squash) } ?? GD_TEXT_squash_commits_ellipsis
-        deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
+        reorder?.title = history.map { text($0.reorder) } ?? text(GD_TEXT_reorder_commit)
+        squash?.title = history.map { text($0.squash) } ?? text(GD_TEXT_squash_commits_ellipsis)
+        deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? text(GD_TEXT_delete_tag)
         blameToggle?.title = main.flatMap { gd_model_FilesView($0) }.map { text($0.pointee.blameItem) }
-            ?? GD_TEXT_hide_blame
+            ?? text(GD_TEXT_hide_blame)
         detailToggle?.title = main.flatMap { gd_model_IssuesView($0) }.map { text($0.pointee.detailToggle) }
-            ?? GD_TEXT_hide_issue_details
+            ?? text(GD_TEXT_hide_issue_details)
         renderParents(model?.parentBranches ?? [])
         renderRemotes(model?.remotes ?? [])
         renderMoves(shown.map(moveTargets) ?? [])
@@ -952,7 +956,7 @@ enum MainMenu {
             parentBranch.submenu = nil
             return
         }
-        let submenu = NSMenu(title: GD_TEXT_parent_branch)
+        let submenu = NSMenu(title: text(GD_TEXT_parent_branch))
         for pick in picks {
             let item = NSMenuItem(title: pick.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
             item.target = parentBranch.target
@@ -987,7 +991,7 @@ enum MainMenu {
             ignoreFolder.submenu = nil
             return
         }
-        let submenu = NSMenu(title: GD_TEXT_ignore_folder)
+        let submenu = NSMenu(title: text(GD_TEXT_ignore_folder))
         for pick in shown {
             let item = NSMenuItem(title: pick.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
             item.target = ignoreFolder.target
@@ -1016,7 +1020,7 @@ enum MainMenu {
             remotesItem.submenu = nil
             return
         }
-        let submenu = NSMenu(title: GD_TEXT_remotes)
+        let submenu = NSMenu(title: text(GD_TEXT_remotes))
         for remote in remotes {
             let actions = NSMenu(title: remote)
             for (index, entry) in remoteItems.enumerated() {
@@ -1113,12 +1117,12 @@ enum MainMenu {
 
         let main = NSMenu()
         let app = NSMenu(title: "GitDesk")
-        app.addItem(item(GD_TEXT_about_title, GD_ACTION_app_about_open, gd_send_app_about_open))
+        app.addItem(item(text(GD_TEXT_about_title), GD_ACTION_app_about_open, gd_send_app_about_open))
         app.addItem(.separator())
         app.addItem(item("Settings…", GD_ACTION_app_settings_open, gd_send_app_settings_open, key: ","))
         // The link to the command line tool, after Settings…, as GitHub Desktop places it
         // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
-        app.addItem(item(GD_TEXT_install_command_line_tool_ellipsis, GD_ACTION_commandLineTool_install,
+        app.addItem(item(text(GD_TEXT_install_command_line_tool_ellipsis), GD_ACTION_commandLineTool_install,
                          gd_send_commandLineTool_install))
         app.addItem(.separator())
         // The platform's Services, which the system fills, and its items that hide and show apps.
@@ -1150,11 +1154,11 @@ enum MainMenu {
         // Repository…, as in GitHub Desktop.
         file.addItem(item("New Window", GD_ACTION_window_new, gd_send_window_new, key: "n",
                           modifiers: [.command, .option]))
-        file.addItem(item(GD_TEXT_new_repository_ellipsis, GD_ACTION_repository_create_open,
+        file.addItem(item(text(GD_TEXT_new_repository_ellipsis), GD_ACTION_repository_create_open,
                           gd_send_repository_create_open, key: "n"))
-        file.addItem(item(GD_TEXT_add_local_repository_ellipsis, GD_ACTION_repository_addLocal_open,
+        file.addItem(item(text(GD_TEXT_add_local_repository_ellipsis), GD_ACTION_repository_addLocal_open,
                           gd_send_repository_addLocal_open, key: "o"))
-        file.addItem(item(GD_TEXT_clone_repository_ellipsis, GD_ACTION_repository_clone_open,
+        file.addItem(item(text(GD_TEXT_clone_repository_ellipsis), GD_ACTION_repository_clone_open,
                           gd_send_repository_clone_open, key: "o", modifiers: shifted))
         file.addItem(.separator())
         // The platform's Close, which asks the core to close the key window (`windowShouldClose`).
@@ -1164,12 +1168,12 @@ enum MainMenu {
         // after Close, as Finder has its items of the item selected; each names the file, apart
         // from Repository's that open the repository's folder (ADR 0259).
         file.addItem(.separator())
-        file.addItem(item(GD_TEXT_open_file_in_editor, GD_ACTION_file_openInEditor, gd_send_file_openInEditor))
+        file.addItem(item(text(GD_TEXT_open_file_in_editor), GD_ACTION_file_openInEditor, gd_send_file_openInEditor))
         file.addItem(item("Open File with Default Program", GD_ACTION_file_openDefault, gd_send_file_openDefault))
-        file.addItem(item(GD_TEXT_open_file_in_diff_tool, GD_ACTION_file_openInDiffTool,
+        file.addItem(item(text(GD_TEXT_open_file_in_diff_tool), GD_ACTION_file_openInDiffTool,
                           gd_send_file_openInDiffTool))
         file.addItem(item("Reveal File in Finder", GD_ACTION_file_reveal, gd_send_file_reveal))
-        file.addItem(item(GD_TEXT_show_file_history, GD_ACTION_file_history, gd_send_file_history))
+        file.addItem(item(text(GD_TEXT_show_file_history), GD_ACTION_file_history, gd_send_file_history))
         file.addItem(.separator())
         addShared(SharedItems.filePath, to: file)
 
@@ -1207,7 +1211,7 @@ enum MainMenu {
         // The platform's key of the search field, as Mail's Mailbox Search has it: the focus goes to
         // the issues' search field, while the event offers the search.
         find.addItem(.separator())
-        find.addItem(add(GD_TEXT_search_issues_item,
+        find.addItem(add(text(GD_TEXT_search_issues_item),
                          Entry(action: GD_ACTION_issues_search, send: { _ in }, focus: { $0.focusSearch() }),
                          id: "issues.search", key: "f", modifiers: [.command, .option]))
         let findItem = edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "")
@@ -1225,11 +1229,12 @@ enum MainMenu {
             return item
         }
         let kinds: [(String, RichTextView.Kind, String)] = [
-            (GD_TEXT_body, .body, "body"), (GD_TEXT_heading_1, .heading1, "heading1"),
-            (GD_TEXT_heading_2, .heading2, "heading2"), (GD_TEXT_heading_3, .heading3, "heading3"),
-            (GD_TEXT_bulleted_list, .bulleted, "bulletedList"), (GD_TEXT_numbered_list, .numbered, "numberedList"),
-            (GD_TEXT_checklist, .checklist, "checklist"), (GD_TEXT_quote, .quote, "quote"),
-            (GD_TEXT_code_block, .codeBlock, "codeBlock"),
+            (text(GD_TEXT_body), .body, "body"), (text(GD_TEXT_heading_1), .heading1, "heading1"),
+            (text(GD_TEXT_heading_2), .heading2, "heading2"), (text(GD_TEXT_heading_3), .heading3, "heading3"),
+            (text(GD_TEXT_bulleted_list), .bulleted, "bulletedList"),
+            (text(GD_TEXT_numbered_list), .numbered, "numberedList"),
+            (text(GD_TEXT_checklist), .checklist, "checklist"), (text(GD_TEXT_quote), .quote, "quote"),
+            (text(GD_TEXT_code_block), .codeBlock, "codeBlock"),
         ]
         for (title, kind, id) in kinds {
             if kind == .bulleted || kind == .quote { format.addItem(.separator()) }
@@ -1238,8 +1243,8 @@ enum MainMenu {
         format.addItem(.separator())
         let font = NSMenu(title: "Font")
         let styles: [(String, RichTextView.Style, String, String)] = [
-            (GD_TEXT_bold, .bold, "bold", "b"), (GD_TEXT_italic, .italic, "italic", "i"),
-            (GD_TEXT_strikethrough, .strike, "strikethrough", ""), (GD_TEXT_code, .code, "code", ""),
+            (text(GD_TEXT_bold), .bold, "bold", "b"), (text(GD_TEXT_italic), .italic, "italic", "i"),
+            (text(GD_TEXT_strikethrough), .strike, "strikethrough", ""), (text(GD_TEXT_code), .code, "code", ""),
         ]
         for (title, style, id, key) in styles {
             let made = formatItem(title, #selector(RichTextView.formatStyle(_:)), tag: style.rawValue, id: id,
@@ -1250,7 +1255,7 @@ enum MainMenu {
         let fontItem = format.addItem(withTitle: "Font", action: nil, keyEquivalent: "")
         fontItem.submenu = font
         fontItem.identifier = NSUserInterfaceItemIdentifier("menubar.format.font")
-        format.addItem(formatItem(GD_TEXT_add_link_ellipsis, #selector(RichTextView.formatLink(_:)), tag: 0,
+        format.addItem(formatItem(text(GD_TEXT_add_link_ellipsis), #selector(RichTextView.formatLink(_:)), tag: 0,
                                   id: "link", key: "k"))
         format.addItem(.separator())
         format.addItem(TableCommand.submenu(prefix: "menubar.format.table."))
@@ -1275,13 +1280,13 @@ enum MainMenu {
                                   (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4"),
                                   (GD_Area_reflog, "reflog", "5"), (GD_Area_files, "files", "6"),
                                   (GD_Area_authors, "authors", "7")] {
-            view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
+            view.addItem(areaItem(text(gd_Area_text(language, area)), area, name: name, key: key))
         }
         view.addItem(.separator())
         // Back and Forward along the places the window showed, as the toolbar's, with the keys
         // Finder's Go and Safari's History give them; GitDesk has no Go menu.
-        view.addItem(item(GD_TEXT_back, GD_ACTION_window_back, gd_send_window_back, key: "["))
-        view.addItem(item(GD_TEXT_forward, GD_ACTION_window_forward, gd_send_window_forward, key: "]"))
+        view.addItem(item(text(GD_TEXT_back), GD_ACTION_window_back, gd_send_window_back, key: "["))
+        view.addItem(item(text(GD_TEXT_forward), GD_ACTION_window_forward, gd_send_window_forward, key: "]"))
         view.addItem(.separator())
         // The parts of the sidebar a person shows or hides, each with the same title, checked
         // while it is shown, and no key.
@@ -1290,25 +1295,25 @@ enum MainMenu {
             (GD_SidebarSection_milestones, GD_ACTION_sidebar_milestones_toggle, gd_send_sidebar_milestones_toggle),
             (GD_SidebarSection_reflog, GD_ACTION_sidebar_reflog_toggle, gd_send_sidebar_reflog_toggle),
         ] {
-            view.addItem(add(text(gd_SidebarSection_text(section)),
+            view.addItem(add(text(gd_SidebarSection_text(language, section)),
                              Entry(action: action, send: { $0.send(send) }, section: section),
                              id: text(gd_action_name(action)), key: "", modifiers: .command))
         }
         view.addItem(.separator())
-        view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,
-                          key: "t"))
-        view.addItem(item(GD_TEXT_diff_settings_ellipsis, GD_ACTION_diffSettings_open, gd_send_diffSettings_open))
+        view.addItem(item(text(GD_TEXT_show_repository_list), GD_ACTION_repositoryList_open,
+                          gd_send_repositoryList_open, key: "t"))
+        view.addItem(item(text(GD_TEXT_diff_settings_ellipsis), GD_ACTION_diffSettings_open, gd_send_diffSettings_open))
         // The items of the menu of the diff's text that are no Edit's.
         addShared(SharedItems.diffExpand, to: view)
         view.addItem(.separator())
         // The history's options, as Finder's View has its sorts: the graph on or off, and the order
         // of the commits, each checked while it is so in the history's model, and no key.
-        view.addItem(add(GD_TEXT_show_commit_graph,
+        view.addItem(add(text(GD_TEXT_show_commit_graph),
                          Entry(action: GD_ACTION_history_graph_toggle,
                                send: { $0.send(gd_send_history_graph_toggle) }, history: { $0.showsGraph != 0 }),
                          id: text(gd_action_name(GD_ACTION_history_graph_toggle)), key: "", modifiers: .command))
-        for (order, title, name) in [(GD_CommitOrder_date, GD_TEXT_sort_commits_by_date, "date"),
-                                     (GD_CommitOrder_topology, GD_TEXT_sort_commits_by_topology, "topology")] {
+        for (order, title, name) in [(GD_CommitOrder_date, text(GD_TEXT_sort_commits_by_date), "date"),
+                                     (GD_CommitOrder_topology, text(GD_TEXT_sort_commits_by_topology), "topology")] {
             view.addItem(add(title, Entry(action: GD_ACTION_history_order_set,
                                           send: { $0.send(gd_HistoryOrder(order: order), gd_send_history_order_set) },
                                           history: { $0.order == order }),
@@ -1316,25 +1321,25 @@ enum MainMenu {
                              modifiers: .command))
         }
         // The history's commits of everyone again, while it lists one person's.
-        view.addItem(item(GD_TEXT_show_everyones_commits, GD_ACTION_history_author_clear,
+        view.addItem(item(text(GD_TEXT_show_everyones_commits), GD_ACTION_history_author_clear,
                           gd_send_history_author_clear))
         view.addItem(.separator())
         // How the issues are laid out, as Finder's View has its layouts, each checked while the
         // issues are so, and no key: ⌘1 to ⌘6 are the areas'.
         for (layout, name) in [(GD_IssuesLayout_list, "list"), (GD_IssuesLayout_board, "board")] {
             let choice = gd_IssuesLayoutChoice(issuesLayout: layout)
-            view.addItem(add(text(gd_IssuesLayout_item(layout)),
+            view.addItem(add(text(gd_IssuesLayout_item(language, layout)),
                              Entry(action: GD_ACTION_issues_layout,
                                    send: { $0.send(choice, gd_send_issues_layout) },
                                    issues: { $0.layout == layout }),
                              id: "\(text(gd_action_name(GD_ACTION_issues_layout))).\(name)", key: "",
                              modifiers: .command))
         }
-        view.addItem(item(GD_TEXT_edit_columns_item, GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
+        view.addItem(item(text(GD_TEXT_edit_columns_item), GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
         // The detail beside the board, hidden and shown again, its title the issues' model's,
         // enabled while the board is shown; ⌥⌘0, Xcode's key of its inspectors, as a pane that can
         // be hidden has a key.
-        let detailItem = add(GD_TEXT_hide_issue_details,
+        let detailItem = add(text(GD_TEXT_hide_issue_details),
                              Entry(action: GD_ACTION_issues_detail_toggle,
                                    send: { $0.send(gd_send_issues_detail_toggle) },
                                    allows: { gd_model_IssuesView($0.main)?.pointee.layout == GD_IssuesLayout_board }),
@@ -1345,59 +1350,59 @@ enum MainMenu {
         view.addItem(.separator())
         // The blame of the area Files, hidden and shown again, its title the files' model's, and no
         // key, as View's other options of a view have none.
-        let blameItem = item(GD_TEXT_hide_blame, GD_ACTION_files_blame_toggle, gd_send_files_blame_toggle)
+        let blameItem = item(text(GD_TEXT_hide_blame), GD_ACTION_files_blame_toggle, gd_send_files_blame_toggle)
         blameToggle = blameItem
         view.addItem(blameItem)
         view.addItem(.separator())
-        view.addItem(item(GD_TEXT_view_conflicts_ellipsis, GD_ACTION_conflicts_view, gd_send_conflicts_view))
+        view.addItem(item(text(GD_TEXT_view_conflicts_ellipsis), GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
-        let repository = NSMenu(title: GD_TEXT_repository_menu)
+        let repository = NSMenu(title: text(GD_TEXT_repository_menu))
         // ⌘P and ⇧⌘P are Print and Page Setup in Apple's table, which GitDesk doesn't have.
-        repository.addItem(item(GD_TEXT_push, GD_ACTION_remote_push, gd_send_remote_push, key: "p"))
-        repository.addItem(item(GD_TEXT_pull, GD_ACTION_remote_pull, gd_send_remote_pull, key: "p",
+        repository.addItem(item(text(GD_TEXT_push), GD_ACTION_remote_push, gd_send_remote_push, key: "p"))
+        repository.addItem(item(text(GD_TEXT_pull), GD_ACTION_remote_pull, gd_send_remote_pull, key: "p",
                                 modifiers: shifted))
-        repository.addItem(item(GD_TEXT_fetch, GD_ACTION_remote_fetch, gd_send_remote_fetch, key: "t",
+        repository.addItem(item(text(GD_TEXT_fetch), GD_ACTION_remote_fetch, gd_send_remote_fetch, key: "t",
                                 modifiers: shifted))
         // Every remote, the one of a remote's menu among them, as Tower fetches all; no key.
-        repository.addItem(item(GD_TEXT_fetch_all_remotes, GD_ACTION_remote_fetchAll, gd_send_remote_fetchAll))
-        repository.addItem(item(GD_TEXT_remove_ellipsis, GD_ACTION_repository_remove_open,
+        repository.addItem(item(text(GD_TEXT_fetch_all_remotes), GD_ACTION_remote_fetchAll, gd_send_remote_fetchAll))
+        repository.addItem(item(text(GD_TEXT_remove_ellipsis), GD_ACTION_repository_remove_open,
                                 gd_send_repository_remove_open, key: "\u{8}"))
         repository.addItem(.separator())
         // The repository open: copying its name and path, and opening its folder elsewhere, in the
         // platform's words for the Finder (ADR 0098).
-        repository.addItem(item(GD_TEXT_copy_repository_name, GD_ACTION_repository_copyName,
+        repository.addItem(item(text(GD_TEXT_copy_repository_name), GD_ACTION_repository_copyName,
                                 gd_send_repository_copyName))
-        repository.addItem(item(GD_TEXT_copy_repository_path, GD_ACTION_repository_copyPath,
+        repository.addItem(item(text(GD_TEXT_copy_repository_path), GD_ACTION_repository_copyPath,
                                 gd_send_repository_copyPath))
         repository.addItem(.separator())
         // The alias it is shown under: given or changed in its dialog, and removed (ADR 0172).
-        repository.addItem(item(GD_TEXT_edit_alias_ellipsis, GD_ACTION_repository_alias_edit,
+        repository.addItem(item(text(GD_TEXT_edit_alias_ellipsis), GD_ACTION_repository_alias_edit,
                                 gd_send_repository_alias_edit))
-        repository.addItem(item(GD_TEXT_remove_alias, GD_ACTION_repository_alias_remove,
+        repository.addItem(item(text(GD_TEXT_remove_alias), GD_ACTION_repository_alias_remove,
                                 gd_send_repository_alias_remove))
         repository.addItem(.separator())
         // No key, as Xcode's Open Terminal at Location and Tower have none: GitHub Desktop's ⌃` takes
         // Control, which the system uses, and ` with Command is the system's.
-        repository.addItem(item(GD_TEXT_open_in_terminal, GD_ACTION_repository_openInTerminal,
+        repository.addItem(item(text(GD_TEXT_open_in_terminal), GD_ACTION_repository_openInTerminal,
                                 gd_send_repository_openInTerminal))
         repository.addItem(item("Show in Finder", GD_ACTION_repository_showInFinder,
                                 gd_send_repository_showInFinder, key: "f", modifiers: shifted))
-        repository.addItem(item(GD_TEXT_open_in_editor, GD_ACTION_repository_openInEditor,
+        repository.addItem(item(text(GD_TEXT_open_in_editor), GD_ACTION_repository_openInEditor,
                                 gd_send_repository_openInEditor, key: "a", modifiers: shifted))
         // A program the person picks in the shell's chooser, under GitHub Desktop's key.
-        repository.addItem(item(GD_TEXT_open_with_ellipsis, GD_ACTION_repository_openWith,
+        repository.addItem(item(text(GD_TEXT_open_with_ellipsis), GD_ACTION_repository_openWith,
                                 gd_send_repository_openWith, key: "a", modifiers: [.command, .option, .shift]))
         repository.addItem(.separator())
-        repository.addItem(item(GD_TEXT_add_worktree_ellipsis, GD_ACTION_worktree_new_open,
+        repository.addItem(item(text(GD_TEXT_add_worktree_ellipsis), GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))
-        repository.addItem(item(GD_TEXT_add_remote_ellipsis, GD_ACTION_remote_add_open, gd_send_remote_add_open))
+        repository.addItem(item(text(GD_TEXT_add_remote_ellipsis), GD_ACTION_remote_add_open, gd_send_remote_add_open))
         // Remotes, a submenu of the remotes, each with the items of its menu that act on it but
         // Fetch, which send the remote their item carries (docs/ux/macos-conventions.md, The menu
         // bar).
         let remoteActions: [(String, gd_action_id, SendWith<gd_Remote>)] = [
-            (GD_TEXT_rename_ellipsis, GD_ACTION_remote_rename_open, gd_send_remote_rename_open),
-            (GD_TEXT_edit_url_ellipsis, GD_ACTION_remote_editUrl_open, gd_send_remote_editUrl_open),
-            (GD_TEXT_remove_ellipsis, GD_ACTION_remote_remove_open, gd_send_remote_remove_open),
+            (text(GD_TEXT_rename_ellipsis), GD_ACTION_remote_rename_open, gd_send_remote_rename_open),
+            (text(GD_TEXT_edit_url_ellipsis), GD_ACTION_remote_editUrl_open, gd_send_remote_editUrl_open),
+            (text(GD_TEXT_remove_ellipsis), GD_ACTION_remote_remove_open, gd_send_remote_remove_open),
         ]
         remoteItems = remoteActions.map { title, action, send in
             entries.append(Entry(action: action, send: { _ in }, pick: { core, item in
@@ -1405,90 +1410,95 @@ enum MainMenu {
             }))
             return (title, action, entries.count)
         }
-        let remotesMenuItem = NSMenuItem(title: GD_TEXT_remotes, action: nil, keyEquivalent: "")
+        let remotesMenuItem = NSMenuItem(title: text(GD_TEXT_remotes), action: nil, keyEquivalent: "")
         remotesMenuItem.target = windows
         remotesMenuItem.identifier = NSUserInterfaceItemIdentifier("menubar.repository.remotes")
         remotesItem = remotesMenuItem
         repository.addItem(remotesMenuItem)
-        repository.addItem(item(GD_TEXT_add_submodule_ellipsis, GD_ACTION_submodule_add_open,
+        repository.addItem(item(text(GD_TEXT_add_submodule_ellipsis), GD_ACTION_submodule_add_open,
                                 gd_send_submodule_add_open))
         // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of
         // its issue, as GitDesk styles no text, and ⌘R, Tower's key that reloads from the remote.
-        let newIssueItem = item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open,
+        let newIssueItem = item(text(GD_TEXT_new_issue_ellipsis), GD_ACTION_issue_new_open, gd_send_issue_new_open,
                                 key: "i")
         newIssue = newIssueItem
         repository.addItem(newIssueItem)
-        repository.addItem(item(GD_TEXT_sync_issues, GD_ACTION_issues_sync, gd_send_issues_sync, key: "r"))
+        repository.addItem(item(text(GD_TEXT_sync_issues), GD_ACTION_issues_sync, gd_send_issues_sync, key: "r"))
         repository.addItem(.separator())
-        repository.addItem(item(GD_TEXT_repository_settings_ellipsis, GD_ACTION_repository_settings_open,
+        repository.addItem(item(text(GD_TEXT_repository_settings_ellipsis), GD_ACTION_repository_settings_open,
                                 gd_send_repository_settings_open))
 
-        let branch = NSMenu(title: GD_TEXT_branch_menu)
+        let branch = NSMenu(title: text(GD_TEXT_branch_menu))
         // Worded by the model of a main view: the branch of the row's menu, else the one shown.
-        let checkOutItem = item(GD_TEXT_check_out, GD_ACTION_branch_checkoutSelected, gd_send_branch_checkoutSelected,
-                                key: "k", modifiers: shifted)
+        let checkOutItem = item(text(GD_TEXT_check_out), GD_ACTION_branch_checkoutSelected,
+                                gd_send_branch_checkoutSelected, key: "k", modifiers: shifted)
         checkOut = checkOutItem
         branch.addItem(checkOutItem)
         branch.addItem(.separator())
-        branch.addItem(item(GD_TEXT_new_branch_ellipsis, GD_ACTION_branch_new_open, gd_send_branch_new_open,
+        branch.addItem(item(text(GD_TEXT_new_branch_ellipsis), GD_ACTION_branch_new_open, gd_send_branch_new_open,
                             key: "n", modifiers: shifted))
-        branch.addItem(item(GD_TEXT_rename_ellipsis, GD_ACTION_branch_rename_open, gd_send_branch_rename_open,
+        branch.addItem(item(text(GD_TEXT_rename_ellipsis), GD_ACTION_branch_rename_open, gd_send_branch_rename_open,
                             key: "r", modifiers: shifted))
         // The item of a branch's menu, which copies the current branch's name here.
-        branch.addItem(item(GD_TEXT_copy_branch_name, GD_ACTION_branch_copyName, gd_send_branch_copyName))
-        branch.addItem(item(GD_TEXT_delete_ellipsis, GD_ACTION_branch_delete_open, gd_send_branch_delete_open,
+        branch.addItem(item(text(GD_TEXT_copy_branch_name), GD_ACTION_branch_copyName, gd_send_branch_copyName))
+        branch.addItem(item(text(GD_TEXT_delete_ellipsis), GD_ACTION_branch_delete_open, gd_send_branch_delete_open,
                             key: "d", modifiers: shifted))
-        branch.addItem(item(GD_TEXT_review_branches_ellipsis, GD_ACTION_branch_review_open, gd_send_branch_review_open))
+        branch.addItem(item(text(GD_TEXT_review_branches_ellipsis), GD_ACTION_branch_review_open,
+                            gd_send_branch_review_open))
         // The submenu of a branch's menu, for the branch checked out; its items send the pick each
         // carries.
         entries.append(Entry(action: GD_ACTION_branch_parent_set, send: { _ in }, pick: { core, item in
             (item.representedObject as? ParentPick)?.send(core)
         }))
         parentTag = entries.count
-        let parentItem = NSMenuItem(title: GD_TEXT_parent_branch, action: nil, keyEquivalent: "")
+        let parentItem = NSMenuItem(title: text(GD_TEXT_parent_branch), action: nil, keyEquivalent: "")
         parentItem.target = windows
         parentItem.identifier = NSUserInterfaceItemIdentifier("menubar.branch.parent")
         parentBranch = parentItem
         branch.addItem(parentItem)
-        branch.addItem(item(GD_TEXT_restack, GD_ACTION_branch_restack, gd_send_branch_restack))
+        branch.addItem(item(text(GD_TEXT_restack), GD_ACTION_branch_restack, gd_send_branch_restack))
         // Git-Flow, a submenu: its setup, a branch of each kind started, and the branch checked out
         // finished, which the model names, each item dimmed where the repository's setup doesn't
         // offer it (docs/adr/0300-branches-follow-a-workflow.md).
-        let gitFlow = NSMenu(title: GD_TEXT_git_flow)
-        gitFlow.addItem(item(GD_TEXT_set_up_git_flow_ellipsis, GD_ACTION_gitflow_setup_open,
+        let gitFlow = NSMenu(title: text(GD_TEXT_git_flow))
+        gitFlow.addItem(item(text(GD_TEXT_set_up_git_flow_ellipsis), GD_ACTION_gitflow_setup_open,
                              gd_send_gitflow_setup_open))
-        gitFlow.addItem(item(GD_TEXT_edit_git_flow_ellipsis, GD_ACTION_gitflow_edit_open, gd_send_gitflow_edit_open))
+        gitFlow.addItem(item(text(GD_TEXT_edit_git_flow_ellipsis), GD_ACTION_gitflow_edit_open,
+                             gd_send_gitflow_edit_open))
         gitFlow.addItem(.separator())
         for (title, kind, name) in [
-            (GD_TEXT_start_feature_ellipsis, GD_GitFlowKind_feature, "feature"),
-            (GD_TEXT_start_bugfix_ellipsis, GD_GitFlowKind_bugfix, "bugfix"),
-            (GD_TEXT_start_release_ellipsis, GD_GitFlowKind_release, "release"),
-            (GD_TEXT_start_hotfix_ellipsis, GD_GitFlowKind_hotfix, "hotfix"),
+            (text(GD_TEXT_start_feature_ellipsis), GD_GitFlowKind_feature, "feature"),
+            (text(GD_TEXT_start_bugfix_ellipsis), GD_GitFlowKind_bugfix, "bugfix"),
+            (text(GD_TEXT_start_release_ellipsis), GD_GitFlowKind_release, "release"),
+            (text(GD_TEXT_start_hotfix_ellipsis), GD_GitFlowKind_hotfix, "hotfix"),
         ] {
             gitFlow.addItem(add(title, Entry(action: GD_ACTION_gitflow_start_open, send: {
                 $0.send(gd_GitFlowStart(kind: kind), gd_send_gitflow_start_open)
             }), id: "\(text(gd_action_name(GD_ACTION_gitflow_start_open))).\(name)", key: "", modifiers: .command))
         }
         gitFlow.addItem(.separator())
-        let finish = item(GD_TEXT_finish_branch_ellipsis, GD_ACTION_gitflow_finish_open, gd_send_gitflow_finish_open)
+        let finish = item(text(GD_TEXT_finish_branch_ellipsis), GD_ACTION_gitflow_finish_open,
+                          gd_send_gitflow_finish_open)
         gitFlowFinish = finish
         gitFlow.addItem(finish)
-        let gitFlowItem = NSMenuItem(title: GD_TEXT_git_flow, action: nil, keyEquivalent: "")
+        let gitFlowItem = NSMenuItem(title: text(GD_TEXT_git_flow), action: nil, keyEquivalent: "")
         gitFlowItem.identifier = NSUserInterfaceItemIdentifier("menubar.branch.gitFlow")
         gitFlowItem.submenu = gitFlow
         branch.addItem(gitFlowItem)
         branch.addItem(.separator())
-        branch.addItem(item(GD_TEXT_discard_all_changes_ellipsis, GD_ACTION_changes_discardAll,
+        branch.addItem(item(text(GD_TEXT_discard_all_changes_ellipsis), GD_ACTION_changes_discardAll,
                             gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))
-        branch.addItem(item(GD_TEXT_stash_all_changes, GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
+        branch.addItem(item(text(GD_TEXT_stash_all_changes), GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
                             key: "s", modifiers: shifted))
-        branch.addItem(item(GD_TEXT_stash_checked_files, GD_ACTION_changes_stashChecked,
+        branch.addItem(item(text(GD_TEXT_stash_checked_files), GD_ACTION_changes_stashChecked,
                             gd_send_changes_stashChecked))
         // The item of the menu of a file of the stash, for the one selected (ADR 0259).
         addShared(SharedItems.stashFile, to: branch)
         // The changes included written to a patch, and a patch applied to the working tree.
-        branch.addItem(item(GD_TEXT_create_patch_ellipsis, GD_ACTION_changes_createPatch, gd_send_changes_createPatch))
-        branch.addItem(item(GD_TEXT_apply_patch_ellipsis, GD_ACTION_changes_applyPatch, gd_send_changes_applyPatch))
+        branch.addItem(item(text(GD_TEXT_create_patch_ellipsis), GD_ACTION_changes_createPatch,
+                            gd_send_changes_createPatch))
+        branch.addItem(item(text(GD_TEXT_apply_patch_ellipsis), GD_ACTION_changes_applyPatch,
+                            gd_send_changes_applyPatch))
         branch.addItem(.separator())
         // The items of the menu of a changed file that change the changes, for the one selected
         // (ADR 0259); the one that ignores its extension is worded by the changes' model.
@@ -1499,49 +1509,50 @@ enum MainMenu {
             (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreFolder) }
         }))
         ignoreFolderTag = entries.count
-        let ignoreFolderItem = NSMenuItem(title: GD_TEXT_ignore_folder, action: nil, keyEquivalent: "")
+        let ignoreFolderItem = NSMenuItem(title: text(GD_TEXT_ignore_folder), action: nil, keyEquivalent: "")
         ignoreFolderItem.target = windows
         ignoreFolderItem.identifier = NSUserInterfaceItemIdentifier("menubar.changes.file.ignoreFolder")
         ignoreFolder = ignoreFolderItem
         branch.addItem(ignoreFolderItem)
-        let ignoreExtensionItem = item(GD_TEXT_ignore_extension_of_selected, GD_ACTION_changes_file_ignoreExtension,
-                                       gd_send_changes_file_ignoreExtension)
+        let ignoreExtensionItem = item(text(GD_TEXT_ignore_extension_of_selected),
+                                       GD_ACTION_changes_file_ignoreExtension, gd_send_changes_file_ignoreExtension)
         ignoreExtension = ignoreExtensionItem
         branch.addItem(ignoreExtensionItem)
-        let lfsItem = item(GD_TEXT_track_with_git_lfs, GD_ACTION_changes_file_lfs, gd_send_changes_file_lfs)
+        let lfsItem = item(text(GD_TEXT_track_with_git_lfs), GD_ACTION_changes_file_lfs, gd_send_changes_file_lfs)
         lfs = lfsItem
         branch.addItem(lfsItem)
-        let lfsExtensionItem = item(GD_TEXT_lfs_extension_of_selected, GD_ACTION_changes_file_lfsExtension,
+        let lfsExtensionItem = item(text(GD_TEXT_lfs_extension_of_selected), GD_ACTION_changes_file_lfsExtension,
                                     gd_send_changes_file_lfsExtension)
         lfsExtension = lfsExtensionItem
         branch.addItem(lfsExtensionItem)
         branch.addItem(.separator())
         // Worded by the model of a main view, and by the core's words while none is.
-        let update = item(GD_TEXT_update_from_default_branch, GD_ACTION_branch_updateFromDefault,
+        let update = item(text(GD_TEXT_update_from_default_branch), GD_ACTION_branch_updateFromDefault,
                           gd_send_branch_updateFromDefault, key: "u", modifiers: shifted)
         updateFromDefault = update
         branch.addItem(update)
-        branch.addItem(item(GD_TEXT_compare_to_branch, GD_ACTION_branch_compare, gd_send_branch_compare,
+        branch.addItem(item(text(GD_TEXT_compare_to_branch), GD_ACTION_branch_compare, gd_send_branch_compare,
                             key: "b", modifiers: shifted))
-        branch.addItem(item(GD_TEXT_merge_into_current_branch_ellipsis, GD_ACTION_branch_merge_open,
+        branch.addItem(item(text(GD_TEXT_merge_into_current_branch_ellipsis), GD_ACTION_branch_merge_open,
                             gd_send_branch_merge_open, key: "m", modifiers: shifted))
-        branch.addItem(item(GD_TEXT_squash_and_merge_into_current_branch_ellipsis, GD_ACTION_branch_squashMerge_open,
-                            gd_send_branch_squashMerge_open, key: "h", modifiers: shifted))
-        branch.addItem(item(GD_TEXT_rebase_current_branch_ellipsis, GD_ACTION_branch_rebase_open,
+        branch.addItem(item(text(GD_TEXT_squash_and_merge_into_current_branch_ellipsis),
+                            GD_ACTION_branch_squashMerge_open, gd_send_branch_squashMerge_open, key: "h",
+                            modifiers: shifted))
+        branch.addItem(item(text(GD_TEXT_rebase_current_branch_ellipsis), GD_ACTION_branch_rebase_open,
                             gd_send_branch_rebase_open, key: "e", modifiers: shifted))
 
         // The items of a commit's menu for the commit the history has selected, in its three
         // groups; Reorder and Squash for the commits selected, Squash into the oldest of them, and
         // one item that deletes every tag of the commit, as a menu always shows the same items
         // (ADR 0259). No item has a key: Copy SHA's ⌘C would be Edit › Copy's.
-        let commit = NSMenu(title: GD_TEXT_commit_menu)
+        let commit = NSMenu(title: text(GD_TEXT_commit_menu))
         let worded = addShared(SharedItems.commitWrites, to: commit,
                                returning: [GD_ACTION_commit_reorder, GD_ACTION_commit_squash])
         reorder = worded.first
         squash = worded.last
         commit.addItem(.separator())
         addShared(SharedItems.commitMakes, to: commit)
-        let deleteTagItem = item(GD_TEXT_delete_tag, GD_ACTION_tag_delete, gd_send_tag_delete)
+        let deleteTagItem = item(text(GD_TEXT_delete_tag), GD_ACTION_tag_delete, gd_send_tag_delete)
         deleteTag = deleteTagItem
         commit.addItem(deleteTagItem)
         commit.addItem(.separator())
@@ -1557,19 +1568,19 @@ enum MainMenu {
         // send the move each carries, also for the issue the list has selected, and Move Up and
         // Move Down with keys no other item and no text takes (docs/ux/macos-conventions.md, "A
         // board of cards").
-        let issue = NSMenu(title: GD_TEXT_issue_menu)
+        let issue = NSMenu(title: text(GD_TEXT_issue_menu))
         entries.append(Entry(action: GD_ACTION_issue_move, send: { _ in }, pick: { core, item in
             (item.representedObject as? MovePick)?.move.send(core)
         }))
         moveTag = entries.count
-        let moveToItem = NSMenuItem(title: GD_TEXT_move_to, action: nil, keyEquivalent: "")
+        let moveToItem = NSMenuItem(title: text(GD_TEXT_move_to), action: nil, keyEquivalent: "")
         moveToItem.target = windows
         moveToItem.identifier = NSUserInterfaceItemIdentifier("menubar.issue.move.to")
         moveTo = moveToItem
         issue.addItem(moveToItem)
         issue.addItem(.separator())
         let arrows: [(String, String, String, (CardPlaces) -> CardMove?)] = [
-            (GD_TEXT_move_up, "up", "\u{F700}", \.up), (GD_TEXT_move_down, "down", "\u{F701}", \.down),
+            (text(GD_TEXT_move_up), "up", "\u{F700}", \.up), (text(GD_TEXT_move_down), "down", "\u{F701}", \.down),
         ]
         for (title, name, key, way) in arrows {
             issue.addItem(add(title, Entry(action: GD_ACTION_issue_move, send: { _ in },
@@ -1580,7 +1591,8 @@ enum MainMenu {
         // The forges the issues are mirrored to, a setting of the repository's issues rather than of
         // the issue selected, after a separator.
         issue.addItem(.separator())
-        issue.addItem(item(GD_TEXT_edit_mirrors_item, GD_ACTION_issues_mirrors_open, gd_send_issues_mirrors_open))
+        issue.addItem(item(text(GD_TEXT_edit_mirrors_item), GD_ACTION_issues_mirrors_open,
+                           gd_send_issues_mirrors_open))
 
         // The platform's Window menu with its standard items, to which AppKit adds the windows.
         let window = NSMenu(title: "Window")
@@ -1601,12 +1613,12 @@ enum MainMenu {
                              send: { $0.send(gd_HelpOpen(topic: topic), gd_send_help_open) }),
                 id: "\(text(gd_action_name(GD_ACTION_help_open))).\(name)", key: "", modifiers: .command)
         }
-        help.addItem(helpItem(GD_TEXT_gitdesk_help, GD_HelpTopic_userGuides, name: "userGuides"))
+        help.addItem(helpItem(text(GD_TEXT_gitdesk_help), GD_HelpTopic_userGuides, name: "userGuides"))
         help.addItem(.separator())
-        help.addItem(item(GD_TEXT_show_keyboard_shortcuts, GD_ACTION_app_keyboardShortcuts_open,
+        help.addItem(item(text(GD_TEXT_show_keyboard_shortcuts), GD_ACTION_app_keyboardShortcuts_open,
                           gd_send_app_keyboardShortcuts_open))
-        help.addItem(item(GD_TEXT_show_log, GD_ACTION_app_log_open, gd_send_app_log_open))
-        help.addItem(helpItem(GD_TEXT_report_issue_ellipsis, GD_HelpTopic_reportIssue, name: "reportIssue"))
+        help.addItem(item(text(GD_TEXT_show_log), GD_ACTION_app_log_open, gd_send_app_log_open))
+        help.addItem(helpItem(text(GD_TEXT_report_issue_ellipsis), GD_HelpTopic_reportIssue, name: "reportIssue"))
 
         let menus = [app, file, edit, format, view, repository, branch, commit, issue, window, help]
         for menu in menus {

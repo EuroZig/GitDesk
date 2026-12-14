@@ -357,7 +357,7 @@ final class PickButton: NSPopUpButton {
         if let title { item(at: 0)?.title = title }
         let named = accessibilityIdentifier()
         if offersNone {
-            let none = NSMenuItem(title: GD_TEXT_none, action: nil, keyEquivalent: "")
+            let none = NSMenuItem(title: text(GD_TEXT_none), action: nil, keyEquivalent: "")
             none.identifier = .init("\(named).none")
             none.state = picks.contains(where: \.checked) ? .off : .on
             menu?.addItem(none)

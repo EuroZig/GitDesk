@@ -35,7 +35,7 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .GitFlowStartDialog => .{ "Start", "Start" },
         .GitFlowFinishDialog => .{ "Finish", "Finish" },
         // Each change applies at once: no button saves.
-        .CustomToolsDialog => .{ M.texts.custom_tools, "" },
+        .CustomToolsDialog => .{ M.texts.en.custom_tools, "" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
     };
 }

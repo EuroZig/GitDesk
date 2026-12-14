@@ -343,7 +343,10 @@ test "the app settings set the branch a new repository starts on, writing it onl
     try j.openSettings(.{});
     var form = try j.form(.AppSettingsDialog);
     try expectEqualStrings("main", form.fields.defaultBranch.?);
-    try expectEqualStrings("Default branch name for new repositories", M.labelOf(.AppSettingsDialog, .defaultBranch).?);
+    try expectEqualStrings(
+        "Default branch name for new repositories",
+        M.labelOf(.AppSettingsDialog, .defaultBranch, .english).?,
+    );
     j.send(.@"settings.apply", .{ .field = .defaultBranch });
     try expect(!j.holds(.@"Op.SaveSettings"));
 
@@ -509,8 +512,8 @@ test "the diff settings change how the diff is shown" {
     try expectEqual(t.LayoutChoice{ .layout = .unified, .selected = true }, model.layouts[0]);
     try expectEqual(t.LayoutChoice{ .layout = .split, .selected = false }, model.layouts[1]);
     try expectEqual(t.LayoutChoice{ .layout = .words, .selected = false }, model.layouts[2]);
-    try expectEqualStrings("Split", t.Layout.text(model.layouts[1].layout));
-    try expectEqualStrings("Words", t.Layout.text(model.layouts[2].layout));
+    try expectEqualStrings("Split", t.Layout.text(model.layouts[1].layout, .english));
+    try expectEqualStrings("Words", t.Layout.text(model.layouts[2].layout, .english));
     try expect(!model.hideWhitespace);
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
     var settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
@@ -542,7 +545,7 @@ test "the diff settings change how the diff is shown" {
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
     const area = (try j.shown()).top().view_model.ChangesView.diff;
     try expectEqual(.onlyWhitespace, area);
-    try expectEqualStrings("Only whitespace changes found", t.DiffArea.text(area));
+    try expectEqualStrings("Only whitespace changes found", t.DiffArea.text(area, .english));
 }
 
 test "a prompt that is turned off runs the operation straight away" {
@@ -877,7 +880,7 @@ test "a page of the help that doesn't open is the app's error, worded by the cor
 test "Help › Show Keyboard Shortcuts opens a window of its own, whatever window is in front" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expectEqualStrings("Show Keyboard Shortcuts", M.texts.show_keyboard_shortcuts);
+    try expectEqualStrings("Show Keyboard Shortcuts", M.texts.en.show_keyboard_shortcuts);
     j.send(.@"app.keyboardShortcuts.open", {});
     try expectEqual(2, j.windows().len);
     try j.expectStack(&.{.KeyboardShortcutsDialog});
@@ -1264,16 +1267,19 @@ test "every dialog with a form has a title and a primary button, and a label per
     inline for (M.definition.views) |v| if (v.kind == .dialog) if (v.form) |name| {
         const form = @field(M.Form, @tagName(name));
         inline for (@typeInfo(M.FieldOf(form)).@"enum".field_names) |field| {
-            if (M.labelOf(form, @field(M.FieldOf(form), field)) == null)
+            if (M.labelOf(form, @field(M.FieldOf(form), field), .english) == null)
                 std.debug.print("{t}.{s} has no label\n", .{ form, field });
-            try expect(M.labelOf(form, @field(M.FieldOf(form), field)) != null);
+            try expect(M.labelOf(form, @field(M.FieldOf(form), field), .english) != null);
         }
     };
-    try expectEqualStrings("Initialize this repository with a README", M.labelOf(.CreateRepositoryDialog, .readme).?);
-    try expectEqualStrings("Branch Name", M.labelOf(.AddWorktreeDialog, .branch).?);
-    try expectEqualStrings("Base branch", M.labelOf(.RebaseDialog, .branch).?);
-    try expectEqualStrings("Target branch", M.labelOf(.CherryPickDialog, .branch).?);
-    try expectEqualStrings("Name", M.labelOf(.RenameBranchDialog, .name).?);
+    try expectEqualStrings(
+        "Initialize this repository with a README",
+        M.labelOf(.CreateRepositoryDialog, .readme, .english).?,
+    );
+    try expectEqualStrings("Branch Name", M.labelOf(.AddWorktreeDialog, .branch, .english).?);
+    try expectEqualStrings("Base branch", M.labelOf(.RebaseDialog, .branch, .english).?);
+    try expectEqualStrings("Target branch", M.labelOf(.CherryPickDialog, .branch, .english).?);
+    try expectEqualStrings("Name", M.labelOf(.RenameBranchDialog, .name, .english).?);
 }
 
 test "a dialog with a form says what its fields can't: where a branch starts, what a rename leaves" {
@@ -1337,7 +1343,7 @@ test "the about dialog says the core's version, and the controls that open dialo
     try j.expectStack(&.{.AboutDialog});
     // It closes, and checks for no updates (docs/adr/0254-gitdesk-checks-for-no-updates.md).
     try expect(try j.can(.@"dialog.cancel"));
-    try expectEqualStrings("About GitDesk", M.texts.about_title);
+    try expectEqualStrings("About GitDesk", M.texts.en.about_title);
     // The package's, as build.zig.zon states it: the core reads nothing of its process.
     try expectEqualStrings("Version 0.1.0", app_texts.about_version);
     const about = (try j.shown()).top().view_model.AboutDialog;
@@ -1347,13 +1353,13 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expect(try j.can(.@"about.notices.open"));
     j.send(.@"dialog.cancel", {});
     // The tabs, and the controls of the changes view and the menus that open a dialog.
-    try expectEqualStrings("Changes", M.texts.changes);
-    try expectEqualStrings("History", M.texts.history);
-    try expectEqualStrings("Undo", M.texts.undo);
-    try expectEqualStrings("New Branch\u{2026}", M.texts.new_branch_ellipsis);
-    try expectEqualStrings("Discard All Changes\u{2026}", M.texts.discard_all_changes_ellipsis);
-    try expectEqualStrings("Open in Terminal", M.texts.open_in_terminal);
-    try expectEqualStrings("Edit Your Global Git Config File\u{2026}", M.texts.edit_git_config);
+    try expectEqualStrings("Changes", M.texts.en.changes);
+    try expectEqualStrings("History", M.texts.en.history);
+    try expectEqualStrings("Undo", M.texts.en.undo);
+    try expectEqualStrings("New Branch\u{2026}", M.texts.en.new_branch_ellipsis);
+    try expectEqualStrings("Discard All Changes\u{2026}", M.texts.en.discard_all_changes_ellipsis);
+    try expectEqualStrings("Open in Terminal", M.texts.en.open_in_terminal);
+    try expectEqualStrings("Edit Your Global Git Config File\u{2026}", M.texts.en.edit_git_config);
     j.send(.@"changes.discardAll", {});
     const asked = (try j.shown()).top().view_model.ConfirmDiscardAllChangesDialog.confirmation;
     try expectEqualStrings("Discard All Changes", asked.title);
@@ -1605,7 +1611,7 @@ test "the repository settings start with what the repository has, and save what 
     try expectEqualStrings("*.log\n", form.fields.ignored.?);
     try expectEqual(.local, form.fields.gitConfig.?);
     try expectEqualStrings("Ada at work", form.fields.name.?);
-    try expectEqualStrings("Use a local Git config", t.GitConfigScope.text(.local));
+    try expectEqualStrings("Use a local Git config", t.GitConfigScope.text(.local, .english));
     // The name and the email are the repository's own, and can be edited, while a local config is
     // picked (docs/adr/index.md#0143).
     try expectEqual(true, (try j.shown()).top().view_model.RepositorySettingsDialog.identityEditable);
@@ -1774,8 +1780,8 @@ test "the app settings hold the prompts and the branch switch, each saved with t
     var form = try j.form(.AppSettingsDialog);
     try expect(!form.fields.undoCommit.? and form.fields.forcePushing.?);
     try expectEqual(.ask, form.fields.branchSwitchBehavior.?);
-    try expectEqualStrings("Force pushing", M.labelOf(.AppSettingsDialog, .forcePushing).?);
-    try expectEqualStrings("Always bring my changes to my new branch", t.BranchSwitchBehavior.text(.bring));
+    try expectEqualStrings("Force pushing", M.labelOf(.AppSettingsDialog, .forcePushing, .english).?);
+    try expectEqualStrings("Always bring my changes to my new branch", t.BranchSwitchBehavior.text(.bring, .english));
     // A checkbox writes the settings, and nothing of git's config.
     applySetting(j, .{ .undoCommit = true }, .undoCommit);
     const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
@@ -1838,9 +1844,9 @@ test "the settings list the editors and the terminals the shell finds, and open 
     try expectEqualStrings("Default*, Write, Code", try itemNames(j, model.editors.?));
     try expectEqualStrings("Default*, Shell", try itemNames(j, model.terminals.?));
     try expectEqual(.default, (try j.form(.AppSettingsDialog)).fields.editor.?);
-    try expectEqualStrings("External editor", M.labelOf(.AppSettingsDialog, .editor).?);
-    try expectEqualStrings("Terminal", M.labelOf(.AppSettingsDialog, .terminal).?);
-    try expectEqualStrings("Integrations", t.SettingsPane.integrations.text());
+    try expectEqualStrings("External editor", M.labelOf(.AppSettingsDialog, .editor, .english).?);
+    try expectEqualStrings("Terminal", M.labelOf(.AppSettingsDialog, .terminal, .english).?);
+    try expectEqualStrings("Integrations", t.SettingsPane.integrations.text(.english));
     // A pop-up button applies its choice at once.
     applySetting(j, .{ .editor = .{ .program = code.id } }, .editor);
     model = (try j.shown()).top().view_model.AppSettingsDialog;
@@ -1965,8 +1971,8 @@ test "the settings list the diff and merge tools installed, none chosen at first
         "None, FileMerge, Visual Studio Code, Kaleidoscope/Not found*",
         try itemNames(j, model.mergeTools.?),
     );
-    try expectEqualStrings("Diff tool", M.labelOf(.AppSettingsDialog, .diffTool).?);
-    try expectEqualStrings("Merge tool", M.labelOf(.AppSettingsDialog, .mergeTool).?);
+    try expectEqualStrings("Diff tool", M.labelOf(.AppSettingsDialog, .diffTool, .english).?);
+    try expectEqualStrings("Merge tool", M.labelOf(.AppSettingsDialog, .mergeTool, .english).?);
     // Chosen, it is saved with its name; None saves none.
     applySetting(j, .{ .diffTool = .{ .program = vscode.id } }, .diffTool);
     var saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";

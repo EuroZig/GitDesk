@@ -69,8 +69,8 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         let list = column([scroll, buttons], spacing: 0)
         for part in [scroll, buttons] { part.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
         super.init(core: core, body: [list, note], width: DialogFrame.wide)
-        for (button, image, words) in [(add, NSImage.addTemplateName, GD_TEXT_add_mirror),
-                                       (remove, NSImage.removeTemplateName, GD_TEXT_remove_mirror)] {
+        for (button, image, words) in [(add, NSImage.addTemplateName, text(GD_TEXT_add_mirror)),
+                                       (remove, NSImage.removeTemplateName, text(GD_TEXT_remove_mirror))] {
             button.bezelStyle = .smallSquare
             button.image = NSImage(named: image)
             button.imagePosition = .imageOnly
@@ -81,10 +81,10 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         }
         // Name, Address, Alias and Default, the address taking what the others leave.
         let columns: [(NSTableColumn, String, CGFloat)] = [
-            (NSTableColumn(identifier: .init("name")), GD_TEXT_mirror_name, 120),
-            (NSTableColumn(identifier: .init("address")), GD_TEXT_mirror_address, 290),
-            (NSTableColumn(identifier: .init("alias")), GD_TEXT_mirror_alias, 80),
-            (defaultColumn, GD_TEXT_mirror_default, 56),
+            (NSTableColumn(identifier: .init("name")), text(GD_TEXT_mirror_name), 120),
+            (NSTableColumn(identifier: .init("address")), text(GD_TEXT_mirror_address), 290),
+            (NSTableColumn(identifier: .init("alias")), text(GD_TEXT_mirror_alias), 80),
+            (defaultColumn, text(GD_TEXT_mirror_default), 56),
         ]
         for (tableColumn, heading, width) in columns {
             tableColumn.title = heading
@@ -102,7 +102,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("mirrors.list")
-        table.setAccessibilityLabel(text(gd_EditMirrorsDialog_label(GD_EditMirrorsDialog_mirrors)))
+        table.setAccessibilityLabel(text(gd_EditMirrorsDialog_label(language, GD_EditMirrorsDialog_mirrors)))
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -182,7 +182,7 @@ private final class MirrorCell: NSTableCellView {
     private let part: Part
     private let field = NSTextField(labelWithString: "")
     private let radio = NSButton(radioButtonWithTitle: "", target: nil, action: nil)
-    private let forgeLabel = label(GD_TEXT_mirror_forge, size: NSFont.smallSystemFontSize)
+    private let forgeLabel = label(text(GD_TEXT_mirror_forge), size: NSFont.smallSystemFontSize)
     private let forge = NSPopUpButton(frame: .zero, pullsDown: false)
     private let forgeLine: NSStackView
     private let refusal = errorLabel(identifier: "")
@@ -194,7 +194,7 @@ private final class MirrorCell: NSTableCellView {
         forgeLabel.textColor = .secondaryLabelColor
         forge.controlSize = .small
         forge.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        forge.setAccessibilityLabel(GD_TEXT_mirror_forge)
+        forge.setAccessibilityLabel(text(GD_TEXT_mirror_forge))
         forgeLine = row([forgeLabel, forge, NSView()], spacing: 6)
         forgeLine.alignment = .firstBaseline
         super.init(frame: .zero)
@@ -203,7 +203,7 @@ private final class MirrorCell: NSTableCellView {
         case .default:
             radio.target = self
             radio.action = #selector(clicked)
-            radio.setAccessibilityLabel(GD_TEXT_mirror_default)
+            radio.setAccessibilityLabel(text(GD_TEXT_mirror_default))
             let centered = row([NSView(), radio, NSView()], spacing: 0)
             centered.distribution = .equalCentering
             line = centered

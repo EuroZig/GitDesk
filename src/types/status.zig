@@ -3,6 +3,7 @@
 //! stands to HEAD.
 
 const std = @import("std");
+const Language = @import("settings.zig").Language;
 
 /// A commit of the history. The executors of `Git.Status` and `Git.Log` read what git says of it;
 /// the app core adds what a view shows of it, `selected` and `byline`, in what the history lists
@@ -132,13 +133,15 @@ pub const ChangeKind = enum {
 
     /// The words of the mark of the kind, its help and what VoiceOver says of it, in GitHub
     /// Desktop's words.
-    pub fn text(kind: ChangeKind) []const u8 {
-        return switch (kind) {
-            .new => "New",
-            .modified => "Modified",
-            .deleted => "Deleted",
-            .conflicted => "Conflicted",
-            .resolved => "Resolved",
+    pub fn text(kind: ChangeKind, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (kind) {
+                .new => "New",
+                .modified => "Modified",
+                .deleted => "Deleted",
+                .conflicted => "Conflicted",
+                .resolved => "Resolved",
+            },
         };
     }
 };

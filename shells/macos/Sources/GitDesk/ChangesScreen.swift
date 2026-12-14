@@ -85,10 +85,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     init(core: Core) {
         self.core = core
         let form = GD_FORM_CommitMessageForm
-        summary = FormField(placeholder: GD_TEXT_commit_summary, identifier: "commit.summary", pills: true) {
+        summary = FormField(placeholder: text(GD_TEXT_commit_summary), identifier: "commit.summary", pills: true) {
             core.edit(form, $0, gd_edit_CommitMessageForm_summary)
         }
-        details = FormTextView(placeholder: GD_TEXT_commit_description, identifier: "commit.description") {
+        details = FormTextView(placeholder: text(GD_TEXT_commit_description), identifier: "commit.description") {
             core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
         commit = ActionButton("", identifier: "commit.submit", stands: GD_ACTION_commit_submit) {
@@ -97,27 +97,27 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commitOptions = ActionButton("", identifier: "commit.options", stands: GD_ACTION_commitOptions_open) {
             core.send(gd_send_commitOptions_open)
         }
-        templates = ActionButton(GD_TEXT_commit_templates, identifier: "commit.templates",
+        templates = ActionButton(text(GD_TEXT_commit_templates), identifier: "commit.templates",
                                  stands: GD_ACTION_commitTemplates_open) {
             core.send(gd_send_commitTemplates_open)
         }
         filterOptions = ActionButton("", identifier: "changes.filterOptions", stands: GD_ACTION_changesFilter_open) {
             core.send(gd_send_changesFilter_open)
         }
-        clearFilter = ActionButton(GD_TEXT_clear_filter, identifier: "changes.filter.clear",
+        clearFilter = ActionButton(text(GD_TEXT_clear_filter), identifier: "changes.filter.clear",
                                    stands: GD_ACTION_changes_filter_clear) {
             core.send(gd_send_changes_filter_clear)
         }
         hidesAllBox = column([hidesAll, clearFilter], spacing: 8)
-        undo = ActionButton(GD_TEXT_undo, identifier: "commit.undo", stands: GD_ACTION_commit_undo) {
+        undo = ActionButton(text(GD_TEXT_undo), identifier: "commit.undo", stands: GD_ACTION_commit_undo) {
             core.send(gd_send_commit_undo)
         }
-        conflicts = ActionButton(GD_TEXT_view_conflicts_ellipsis, identifier: "banner.conflicts",
+        conflicts = ActionButton(text(GD_TEXT_view_conflicts_ellipsis), identifier: "banner.conflicts",
                                  stands: GD_ACTION_conflicts_view) {
             core.send(gd_send_conflicts_view)
         }
         lastRow = row([lastCommit, undo], spacing: 8)
-        cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop", stands: GD_ACTION_amend_stop) {
+        cancelAmend = ActionButton(text(GD_TEXT_cancel_amend), identifier: "amend.stop", stands: GD_ACTION_amend_stop) {
             core.send(gd_send_amend_stop)
         }
         amendRow = row([amending, cancelAmend], spacing: 8)
@@ -156,7 +156,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         includeAll.target = self
         includeAll.action = #selector(toggleAll)
         includeAll.setAccessibilityIdentifier("changes.includeAll")
-        filter.placeholderString = GD_TEXT_filter
+        filter.placeholderString = text(GD_TEXT_filter)
         filter.sendsSearchStringImmediately = true
         filter.delegate = self
         filter.target = self
@@ -165,7 +165,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filter.controlSize = .regular
         filterOptions.bezelStyle = .glass
         filterOptions.imagePosition = .imageOnly
-        filterOptions.help = GD_TEXT_filter_options_help
+        filterOptions.help = text(GD_TEXT_filter_options_help)
         showOptions(on: false)
         hidesAll.alignment = .center
         hidesAll.textColor = .secondaryLabelColor
@@ -174,9 +174,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         hidesAllBox.alignment = .centerX
         hidesAllBox.isHidden = true
         // The fields that show their names as placeholders alone are named by them for VoiceOver.
-        filter.setAccessibilityLabel(GD_TEXT_filter)
-        summary.field.setAccessibilityLabel(GD_TEXT_commit_summary)
-        details.text.setAccessibilityLabel(GD_TEXT_commit_description)
+        filter.setAccessibilityLabel(text(GD_TEXT_filter))
+        summary.field.setAccessibilityLabel(text(GD_TEXT_commit_summary))
+        details.text.setAccessibilityLabel(text(GD_TEXT_commit_description))
         summary.field.controlSize = .large
         summary.field.font = .systemFont(ofSize: NSFont.systemFontSize)
         commit.bezelStyle = .glass
@@ -187,8 +187,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commitOptions.bezelStyle = .glass
         commitOptions.controlSize = .large
         commitOptions.image = NSImage(systemSymbolName: "ellipsis.circle",
-                                      accessibilityDescription: GD_TEXT_commit_options_help)
-        commitOptions.help = GD_TEXT_commit_options_help
+                                      accessibilityDescription: text(GD_TEXT_commit_options_help))
+        commitOptions.help = text(GD_TEXT_commit_options_help)
         commitOptions.setContentHuggingPriority(.required, for: .horizontal)
         commitOptions.setContentCompressionResistancePriority(.required, for: .horizontal)
         showCommitOptions(nil)
@@ -196,7 +196,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         templates.controlSize = .small
         templates.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
         templates.imagePosition = .imageLeading
-        templates.help = GD_TEXT_commit_templates_help
+        templates.help = text(GD_TEXT_commit_templates_help)
         for button in [undo, cancelAmend] {
             button.bezelStyle = .glass
             button.controlSize = .small
@@ -475,7 +475,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     private static func optionsSymbol(_ name: String) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: GD_TEXT_filter_options_help)
+        NSImage(systemSymbolName: name, accessibilityDescription: text(GD_TEXT_filter_options_help))
     }
 
     /// The button of the options shows whether one is on, as this screen's model says, also under
@@ -484,7 +484,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let image = on ? ChangesScreen.optionsOn : ChangesScreen.optionsOff
         if filterOptions.image !== image { filterOptions.image = image }
         filterOptions.contentTintColor = on ? .controlAccentColor : nil
-        filterOptions.setAccessibilityValue(on ? GD_TEXT_filter_options_on : GD_TEXT_filter_options_off)
+        filterOptions.setAccessibilityValue(on ? text(GD_TEXT_filter_options_on) : text(GD_TEXT_filter_options_off))
     }
 
     /// A keystroke in the field.
@@ -664,7 +664,7 @@ final class FileCell: NSTableCellView {
         include.setAccessibilityIdentifier("include:\(shownPath)")
         // The checkbox is named by the file, and says what it is and what a click does.
         include.setAccessibilityLabel(text(file.name))
-        include.toolTip = text(gd_Inclusion_text(file.inclusion))
+        include.toolTip = text(gd_Inclusion_text(language, file.inclusion))
         path.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: shownPath,
                   prefix: "file")
         KindMark.show(file.kind, in: kind)
@@ -693,7 +693,7 @@ final class ChangesFilterView: NSObject, PopoverContent {
     init(core: Core) {
         self.core = core
         view = NSView()
-        clear = ActionButton(GD_TEXT_clear_filter, identifier: "changesFilter.clear",
+        clear = ActionButton(text(GD_TEXT_clear_filter), identifier: "changesFilter.clear",
                              stands: GD_ACTION_changes_filter_clear) {
             core.send(gd_send_changes_filter_clear)
         }

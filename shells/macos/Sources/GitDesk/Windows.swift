@@ -50,7 +50,7 @@ final class Windows: NSObject, NSMenuItemValidation {
         case GD_EVENT_FAILED:
             let alert = NSAlert()
             alert.alertStyle = .critical
-            alert.messageText = GD_TEXT_core_failed_title
+            alert.messageText = text(GD_TEXT_core_failed_title)
             alert.informativeText = text(event.c.pointee.failed?.pointee.cause)
             alert.runModal()
             end()
@@ -235,9 +235,9 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
         // them, a word of the platform's (ADR 0229), as under the error of a start that failed.
         switch kind {
         case GD_WINDOW_Settings: window.title = "Settings"
-        case GD_WINDOW_KeyboardShortcuts: window.title = GD_TEXT_keyboard_shortcuts
-        case GD_WINDOW_Log: window.title = GD_TEXT_log_title
-        default: window.title = GD_TEXT_about_title
+        case GD_WINDOW_KeyboardShortcuts: window.title = text(GD_TEXT_keyboard_shortcuts)
+        case GD_WINDOW_Log: window.title = text(GD_TEXT_log_title)
+        default: window.title = text(GD_TEXT_about_title)
         }
         window.isReleasedWhenClosed = false
         window.isRestorable = false

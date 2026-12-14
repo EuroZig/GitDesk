@@ -34,7 +34,8 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
 
     init(core: Core) {
         // The core asks for the file in the save panel, and writes the log to it.
-        exportLog = ActionButton(GD_TEXT_export_log_ellipsis, identifier: "log.export", stands: GD_ACTION_log_export) {
+        exportLog = ActionButton(text(GD_TEXT_export_log_ellipsis), identifier: "log.export",
+                                 stands: GD_ACTION_log_export) {
             core.send(gd_send_log_export)
         }
         super.init()
@@ -84,7 +85,7 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
         scroll.window?.title = text(model.title)
         exportLog.enable(shown)
         let now = list(model.entries, model.entries_len).map {
-            Entry(time: text($0.time), kind: text(gd_LogKind_text($0.kind)), text: text($0.text))
+            Entry(time: text($0.time), kind: text(gd_LogKind_text(language, $0.kind)), text: text($0.text))
         }
         if now == entries { return }
         // The table follows the newest entry while it shows the last row, and stays where the

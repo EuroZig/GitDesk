@@ -359,8 +359,8 @@ pub fn authorsModel(a: Allocator, app: *const Window, chrome: t.Chrome, running:
     var out: t.AuthorsModel = .{
         .chrome = chrome,
         .search = area.search.get() orelse "",
-        .count = M.texts.no_authors,
-        .placeholder = M.texts.no_author_selected,
+        .count = app.words().no_authors,
+        .placeholder = app.words().no_author_selected,
     };
     const people = area.people.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowAuthors") != null) {

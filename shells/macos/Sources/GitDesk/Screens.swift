@@ -63,23 +63,23 @@ final class WelcomeScreen: Screen {
     init(core: Core) {
         self.core = core
         let form = GD_FORM_WelcomeConfigureGit
-        name = FormField(placeholder: GD_TEXT_name, identifier: "welcome.name") {
+        name = FormField(placeholder: text(GD_TEXT_name), identifier: "welcome.name") {
             core.edit(form, $0, gd_edit_WelcomeConfigureGit_name)
         }
-        email = FormField(placeholder: GD_TEXT_email, identifier: "welcome.email") {
+        email = FormField(placeholder: text(GD_TEXT_email), identifier: "welcome.email") {
             core.edit(form, $0, gd_edit_WelcomeConfigureGit_email)
         }
-        finish = ActionButton(GD_TEXT_finish, identifier: "welcome.finish", stands: GD_ACTION_dialog_submit) {
+        finish = ActionButton(text(GD_TEXT_finish), identifier: "welcome.finish", stands: GD_ACTION_dialog_submit) {
             core.send(gd_send_dialog_submit)
         }
         finish.keyEquivalent = "\r"
-        quit = ActionButton(GD_TEXT_quit, identifier: "welcome.quit", stands: GD_ACTION_app_quit) {
+        quit = ActionButton(text(GD_TEXT_quit), identifier: "welcome.quit", stands: GD_ACTION_app_quit) {
             core.send(gd_send_app_quit)
         }
         // Each field with its label and its error, apart from the next whether the error shows or not.
         let fields = column([
-            column([fieldLabel(GD_TEXT_name), name.field, nameError], spacing: 6),
-            column([fieldLabel(GD_TEXT_email), email.field, emailError], spacing: 6),
+            column([fieldLabel(text(GD_TEXT_name)), name.field, nameError], spacing: 6),
+            column([fieldLabel(text(GD_TEXT_email)), email.field, emailError], spacing: 6),
         ], spacing: 16)
         for field in [name.field, email.field] {
             field.controlSize = .large
@@ -91,8 +91,8 @@ final class WelcomeScreen: Screen {
         }
         let buttons = row([NSView(), quit, finish])
         let stack = column([
-            intro(symbol: "person.crop.circle.badge.checkmark", title: GD_TEXT_welcome_title,
-                  explanation: GD_TEXT_welcome_explanation),
+            intro(symbol: "person.crop.circle.badge.checkmark", title: text(GD_TEXT_welcome_title),
+                  explanation: text(GD_TEXT_welcome_explanation)),
             fields, buttons,
         ], spacing: 28)
         stack.alignment = .centerX
@@ -129,31 +129,32 @@ final class NoRepositoriesScreen: Screen {
     private let list: ActionButton
 
     init(core: Core) {
-        let add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal",
+        let add = ActionButton(text(GD_TEXT_add_local_repository_ellipsis), identifier: "blank.addLocal",
                                stands: GD_ACTION_repository_addLocal_open) {
             core.send(gd_send_repository_addLocal_open)
         }
         add.tintProminence = .primary
-        let create = ActionButton(GD_TEXT_new_repository_ellipsis, identifier: "blank.create",
+        let create = ActionButton(text(GD_TEXT_new_repository_ellipsis), identifier: "blank.create",
                                   stands: GD_ACTION_repository_create_open) {
             core.send(gd_send_repository_create_open)
         }
-        let clone = ActionButton(GD_TEXT_clone_repository_ellipsis, identifier: "blank.clone",
+        let clone = ActionButton(text(GD_TEXT_clone_repository_ellipsis), identifier: "blank.clone",
                                  stands: GD_ACTION_repository_clone_open) {
             core.send(gd_send_repository_clone_open)
         }
         for button in [create, clone, add] { button.controlSize = .large }
-        list = ActionButton(GD_TEXT_show_repository_list, identifier: "blank.repositoryList",
+        list = ActionButton(text(GD_TEXT_show_repository_list), identifier: "blank.repositoryList",
                             stands: GD_ACTION_repositoryList_open) {
             core.send(gd_send_repositoryList_open)
         }
         let settings = ActionButton("Settings…", identifier: "blank.settings", stands: GD_ACTION_app_settings_open) {
             core.send(gd_send_app_settings_open)
         }
-        let about = ActionButton(GD_TEXT_about_title, identifier: "blank.about", stands: GD_ACTION_app_about_open) {
+        let about = ActionButton(text(GD_TEXT_about_title), identifier: "blank.about",
+                                 stands: GD_ACTION_app_about_open) {
             core.send(gd_send_app_about_open)
         }
-        let quit = ActionButton(GD_TEXT_quit, identifier: "blank.quit", stands: GD_ACTION_app_quit) {
+        let quit = ActionButton(text(GD_TEXT_quit), identifier: "blank.quit", stands: GD_ACTION_app_quit) {
             core.send(gd_send_app_quit)
         }
         for button in [settings, about, quit] {
@@ -162,8 +163,8 @@ final class NoRepositoriesScreen: Screen {
         }
         buttons = [add, create, clone, list, settings, about, quit]
         let stack = column([
-            intro(symbol: "folder.badge.plus", title: GD_TEXT_no_repositories_title,
-                  explanation: GD_TEXT_no_repositories_explanation),
+            intro(symbol: "folder.badge.plus", title: text(GD_TEXT_no_repositories_title),
+                  explanation: text(GD_TEXT_no_repositories_explanation)),
             row([create, clone, add]),
             list,
             row([settings, about, quit], spacing: 4),
@@ -191,10 +192,10 @@ final class StartErrorScreen: Screen {
     private let quit: ActionButton
 
     init(core: Core) {
-        retry = ActionButton(GD_TEXT_try_again, identifier: "start.retry", stands: GD_ACTION_start_retry) {
+        retry = ActionButton(text(GD_TEXT_try_again), identifier: "start.retry", stands: GD_ACTION_start_retry) {
             core.send(gd_send_start_retry)
         }
-        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit", stands: GD_ACTION_app_quit) {
+        quit = ActionButton(text(GD_TEXT_quit), identifier: "start.quit", stands: GD_ACTION_app_quit) {
             core.send(gd_send_app_quit)
         }
         cause.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
@@ -204,7 +205,7 @@ final class StartErrorScreen: Screen {
         for button in [quit, retry] { button.controlSize = .large }
         retry.tintProminence = .primary
         let stack = column([
-            intro(symbol: "exclamationmark.triangle", title: GD_TEXT_start_failed_title, explanation: nil),
+            intro(symbol: "exclamationmark.triangle", title: text(GD_TEXT_start_failed_title), explanation: nil),
             cause, row([quit, retry]),
         ], spacing: 20)
         stack.alignment = .centerX
@@ -229,10 +230,10 @@ final class MissingRepositoryScreen: Screen {
     private let again: ActionButton
 
     init(core: Core) {
-        remove = ActionButton(GD_TEXT_remove, identifier: "missing.remove", stands: GD_ACTION_missing_remove) {
+        remove = ActionButton(text(GD_TEXT_remove), identifier: "missing.remove", stands: GD_ACTION_missing_remove) {
             core.send(gd_send_missing_remove)
         }
-        again = ActionButton(GD_TEXT_check_again, identifier: "missing.checkAgain",
+        again = ActionButton(text(GD_TEXT_check_again), identifier: "missing.checkAgain",
                              stands: GD_ACTION_missing_checkAgain) {
             core.send(gd_send_missing_checkAgain)
         }
@@ -261,8 +262,8 @@ final class UnbuiltScreen: Screen {
     var content: ScreenContent { .whole(view) }
 
     init(view id: gd_view_id) {
-        view = centered(column([label(text(gd_view_name(id)), size: 16, bold: true), label(GD_TEXT_view_not_built)]),
-                        width: 420)
+        view = centered(column([label(text(gd_view_name(id)), size: 16, bold: true),
+                                label(text(GD_TEXT_view_not_built))]), width: 420)
     }
 
     func render(_: Shown) {}

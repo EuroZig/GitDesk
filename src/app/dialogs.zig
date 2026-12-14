@@ -388,7 +388,7 @@ pub fn formDialog(
         .AddLocalRepositoryDialog => {
             const values = app.forms.get(.AddLocalRepositoryDialog) orelse t.PathFields.initial;
             const known = forms.addsKnown(app.shared.home.get(), app.repositoryList(), values.path);
-            return .{ .title = title, .primary = if (known) M.texts.open_repository else primary };
+            return .{ .title = title, .primary = if (known) app.words().open_repository else primary };
         },
         // The folder the clone makes, named under the Local Path as the fields change.
         .CloneRepositoryDialog => {
@@ -438,7 +438,7 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .group = app.shared.groupOf(path),
     };
     return .{
-        .title = pane.text(),
+        .title = pane.text(app.shared.language),
         .primary = "",
         .panes = std.enums.values(t.SettingsPane),
         .pane = pane,
@@ -551,14 +551,14 @@ pub fn branchPick(
             };
             const branch = picked orelse break :merge .{
                 .title = texts.mergeInto(a, s.branch),
-                .primary = how.text(),
+                .primary = how.text(app.shared.language),
                 .branches = others.items,
             };
             const counts = forms.countsOf(s.branchCounts, branch);
             const foreseen = foreseenOf(app, strategy, branch, counts);
             break :merge .{
                 .title = texts.mergeInto(a, s.branch),
-                .primary = how.text(),
+                .primary = how.text(app.shared.language),
                 .branches = others.items,
                 .status = foreseenText(a, foreseen, strategy, branch, s.branch) orelse
                     texts.mergeStatus(a, how, branch, s.branch, counts),

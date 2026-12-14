@@ -212,8 +212,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             .save = .{
                 .name = texts.log.exportedName(a, app.shared.now, app.shared.utc_offset),
                 .kind = .text,
-                .title = M.texts.export_log,
-                .prompt = M.texts.export_button,
+                .title = app.words().export_log,
+                .prompt = app.words().export_button,
             },
         },
 
@@ -535,7 +535,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.RestoreStash", .@"Op.DiscardStash" => return Window.selectedStashRequest(a, op, app),
         .@"Op.ShowStash", .@"Op.SelectStash" => return Window.showStashRequest(a, op, app, call),
         .@"Op.CreatePatch" => return changesPatch(a, app),
-        .@"Op.ApplyPatch" => .{ .kind = .patch, .title = M.texts.apply_patch, .prompt = M.texts.apply_button },
+        .@"Op.ApplyPatch" => .{
+            .kind = .patch,
+            .title = app.words().apply_patch,
+            .prompt = app.words().apply_button,
+        },
         // The commit before the last is where the branch goes back to, and a branch of one commit
         // to none; its message goes into the form.
         .@"Op.UndoCommit" => undo: {
@@ -1145,8 +1149,8 @@ fn archiveExport(a: Allocator, app: *const Window, p: t.ExportParams) Rt.Prepare
     return .{ .request = .{ .rev = rev, .save = .{
         .name = texts.savedName(a, forms.lastPart(repository), what, .zip),
         .kind = .zip,
-        .title = M.texts.export_as_zip,
-        .prompt = M.texts.export_button,
+        .title = app.words().export_as_zip,
+        .prompt = app.words().export_button,
     } } };
 }
 
@@ -1179,8 +1183,8 @@ fn patchExport(a: Allocator, app: *const Window, sha: []const u8) Rt.Prepared(.@
     return .{ .request = .{ .shas = shas.items, .save = .{
         .name = texts.savedName(a, forms.lastPart(repository), what, .patch),
         .kind = .patch,
-        .title = M.texts.save_as_patch,
-        .prompt = M.texts.save_button,
+        .title = app.words().save_as_patch,
+        .prompt = app.words().save_button,
     } } };
 }
 
@@ -1463,8 +1467,8 @@ fn changesPatch(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CreatePatch"
     return .{ .request = .{ .paths = taken.paths, .lines = taken.lines, .save = .{
         .name = texts.savedName(a, forms.lastPart(repository), "changes", .patch),
         .kind = .patch,
-        .title = M.texts.create_patch,
-        .prompt = M.texts.save_button,
+        .title = app.words().create_patch,
+        .prompt = app.words().save_button,
     } } };
 }
 

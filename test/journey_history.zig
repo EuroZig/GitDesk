@@ -687,7 +687,7 @@ test "comparing a branch, picking a strategy and merging it" {
     const strategies = (try j.shown()).top().view_model.MergeStrategyMenu.strategies;
     try expectEqual(3, strategies.len);
     try expect(strategies[0].selected and !strategies[2].selected);
-    try expectEqualStrings("Rebase", strategies[2].strategy.text());
+    try expectEqualStrings("Rebase", strategies[2].strategy.text(.english));
     j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
     try j.expectStack(&.{.HistoryView});
     compare = (try j.shown()).top().view_model.HistoryView.compare.?;
@@ -1218,7 +1218,7 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } }, j.status(.{}));
     const area = (try j.modelOf(.HistoryView)).diff;
     try expectEqual(.onlyWhitespace, area);
-    try expectEqualStrings("Only whitespace changes found", t.DiffArea.text(area));
+    try expectEqualStrings("Only whitespace changes found", t.DiffArea.text(area, .english));
     j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
     try expect((try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".hideWhitespace);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
@@ -4204,7 +4204,7 @@ test "View hides the Reflog: the sidebar lists it no more, and a window on it sh
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    try expectEqualStrings("Show Reflog in Sidebar", t.SidebarSection.reflog.text());
+    try expectEqualStrings("Show Reflog in Sidebar", t.SidebarSection.reflog.text(.english));
     try expect(try sidebarLists(j, .reflog));
     try expect(try reflogChecked(j));
     j.send(.@"area.select", .{ .area = .reflog });

@@ -63,10 +63,10 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     try expectEqual(null, (try listed(j)).selected);
     try expect(!try j.can(.@"customTool.remove"));
     try expectEqualStrings("", (try j.form(.CustomToolsDialog)).fields.name.?);
-    try expectEqualStrings("Diff command", journey.M.labelOf(.CustomToolsDialog, .diff).?);
+    try expectEqualStrings("Diff command", journey.M.labelOf(.CustomToolsDialog, .diff, .english).?);
     try expectEqualStrings(
         "The exit code says whether the merge succeeded",
-        journey.M.labelOf(.CustomToolsDialog, .trustsExitCode).?,
+        journey.M.labelOf(.CustomToolsDialog, .trustsExitCode, .english).?,
     );
 
     // + adds one, selected, with an id of the core's and no command, which is saved at once.

@@ -110,10 +110,10 @@ final class CommitCell: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = CommitCell.id
-        merge.toolTip = GD_TEXT_merge_commit_help
-        merge.setAccessibilityLabel(GD_TEXT_merge_commit_help)
-        unpushed.toolTip = GD_TEXT_unpushed_commit_help
-        unpushed.setAccessibilityLabel(GD_TEXT_unpushed_commit_help)
+        merge.toolTip = text(GD_TEXT_merge_commit_help)
+        merge.setAccessibilityLabel(text(GD_TEXT_merge_commit_help))
+        unpushed.toolTip = text(GD_TEXT_unpushed_commit_help)
+        unpushed.setAccessibilityLabel(text(GD_TEXT_unpushed_commit_help))
         for text in [summary, byline] {
             text.lineBreakMode = .byTruncatingTail
             text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

@@ -322,10 +322,10 @@ pub fn filesModel(
     const area = &app.files;
     var out: t.FilesModel = .{
         .chrome = chrome,
-        .count = M.texts.no_files,
+        .count = app.words().no_files,
         .atCommit = area.at_title.get(),
         .blame = area.blame_shown,
-        .blameItem = if (area.blame_shown) M.texts.hide_blame else M.texts.show_blame,
+        .blameItem = if (area.blame_shown) app.words().hide_blame else app.words().show_blame,
     };
     const reading = runs(running, .@"Op.ShowFiles");
     const read = area.tree.get() orelse {
@@ -375,7 +375,7 @@ fn fileArea(app: *const Window, reading: bool, blaming: bool) t.FileArea {
         .name = if (slash) |at| path[at + 1 ..] else path,
         .lines = @intCast(read.lines.len),
         .rowsKey = h.final(),
-        .blameNote = if (blamed == null and blaming and area.blame_shown) M.texts.loading_blame else null,
+        .blameNote = if (blamed == null and blaming and area.blame_shown) app.words().loading_blame else null,
     } };
 }
 

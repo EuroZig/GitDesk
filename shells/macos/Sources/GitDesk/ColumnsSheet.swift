@@ -56,8 +56,8 @@ final class ColumnsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         super.init(core: core, body: [body, note])
         add.run = { [unowned self] in addRow() }
         remove.run = { [unowned self] in removeRow(table.selectedRow) }
-        for (button, image, words) in [(add, NSImage.addTemplateName, GD_TEXT_add_column),
-                                       (remove, NSImage.removeTemplateName, GD_TEXT_remove_column)] {
+        for (button, image, words) in [(add, NSImage.addTemplateName, text(GD_TEXT_add_column)),
+                                       (remove, NSImage.removeTemplateName, text(GD_TEXT_remove_column))] {
             button.bezelStyle = .smallSquare
             button.image = NSImage(named: image)
             button.imagePosition = .imageOnly
@@ -76,7 +76,7 @@ final class ColumnsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("columns.list")
-        table.setAccessibilityLabel(text(gd_EditColumnsDialog_label(GD_EditColumnsDialog_columns)))
+        table.setAccessibilityLabel(text(gd_EditColumnsDialog_label(language, GD_EditColumnsDialog_columns)))
         table.registerForDraggedTypes([Self.dragged])
         table.draggingDestinationFeedbackStyle = .regular
         table.setDraggingSourceOperationMask(.move, forLocal: true)
@@ -341,17 +341,21 @@ final class ColumnsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         }
         if shown.can(GD_ACTION_issues_columns_move) {
             if place > 0 {
-                menu.addItem(item(GD_TEXT_move_up, "columns.move.up") { [unowned self] in moveRow(place, up: true) })
+                menu.addItem(item(text(GD_TEXT_move_up), "columns.move.up") { [unowned self] in
+                    moveRow(place, up: true)
+                })
             }
             if place < entries.count - 1 {
-                menu.addItem(item(GD_TEXT_move_down, "columns.move.down") { [unowned self] in
+                menu.addItem(item(text(GD_TEXT_move_down), "columns.move.down") { [unowned self] in
                     moveRow(place, up: false)
                 })
             }
         }
         if removes, shown.can(GD_ACTION_issues_columns_remove) {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
-            menu.addItem(item(GD_TEXT_remove_column, "columns.menu.remove") { [unowned self] in removeRow(place) })
+            menu.addItem(item(text(GD_TEXT_remove_column), "columns.menu.remove") { [unowned self] in
+                removeRow(place)
+            })
         }
         return menu.items.isEmpty ? nil : CardMenu.tracked(menu)
     }

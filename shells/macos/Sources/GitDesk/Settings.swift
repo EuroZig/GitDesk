@@ -149,7 +149,7 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
                  willBeInsertedIntoToolbar _: Bool) -> NSToolbarItem? {
         guard let pane = pane(of: identifier) else { return nil }
         let item = NSToolbarItem(itemIdentifier: identifier)
-        let name = text(gd_SettingsPane_text(pane))
+        let name = text(gd_SettingsPane_text(language, pane))
         item.label = name
         item.image = NSImage(systemSymbolName: SettingsPanel.symbols[pane] ?? "gearshape",
                              accessibilityDescription: name)
@@ -208,17 +208,18 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         var drop: (type: NSPasteboard.PasteboardType, send: @MainActor (Core, String, UInt32) -> Void)? = nil
 
         static var templates: Kind { Kind(
-            one: "template", label: text(gd_SettingsPane_text(GD_SettingsPane_templates)),
-            add: (GD_ACTION_settings_template_add, gd_send_settings_template_add, GD_TEXT_add_template),
-            remove: (GD_ACTION_settings_template_remove, gd_send_settings_template_remove, GD_TEXT_remove_template),
+            one: "template", label: text(gd_SettingsPane_text(language, GD_SettingsPane_templates)),
+            add: (GD_ACTION_settings_template_add, gd_send_settings_template_add, text(GD_TEXT_add_template)),
+            remove: (GD_ACTION_settings_template_remove, gd_send_settings_template_remove,
+                     text(GD_TEXT_remove_template)),
             names: { $0.has_templates != 0 ? list($0.templates, $0.templates_len).map { text($0) } : [] },
             selected: { optional($0.has_selectedTemplate, $0.selectedTemplate).map(Int.init) },
             select: { $0.send(gd_TemplateChoice(place: $1), gd_send_settings_template_select) }) }
 
         static var groups: Kind { Kind(
-            one: "group", label: text(gd_SettingsPane_text(GD_SettingsPane_repositories)),
-            add: (GD_ACTION_settings_group_add, gd_send_settings_group_add, GD_TEXT_add_group),
-            remove: (GD_ACTION_settings_group_remove, gd_send_settings_group_remove, GD_TEXT_remove_group),
+            one: "group", label: text(gd_SettingsPane_text(language, GD_SettingsPane_repositories)),
+            add: (GD_ACTION_settings_group_add, gd_send_settings_group_add, text(GD_TEXT_add_group)),
+            remove: (GD_ACTION_settings_group_remove, gd_send_settings_group_remove, text(GD_TEXT_remove_group)),
             names: { $0.has_groups != 0 ? list($0.groups, $0.groups_len).map { text($0) } : [] },
             selected: { optional($0.has_selectedGroup, $0.selectedGroup).map(Int.init) },
             select: { $0.send(gd_GroupChoice(place: $1), gd_send_settings_group_select) },
@@ -226,9 +227,9 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             drop: (GroupedRepositoryList.dragged, { GroupedRepositoryList.move($0, $1, $2) })) }
 
         static var customTools: Kind { Kind(
-            one: "customTool", label: GD_TEXT_custom_tools,
-            add: (GD_ACTION_customTool_add, gd_send_customTool_add, GD_TEXT_add_tool),
-            remove: (GD_ACTION_customTool_remove, gd_send_customTool_remove, GD_TEXT_remove_tool),
+            one: "customTool", label: text(GD_TEXT_custom_tools),
+            add: (GD_ACTION_customTool_add, gd_send_customTool_add, text(GD_TEXT_add_tool)),
+            remove: (GD_ACTION_customTool_remove, gd_send_customTool_remove, text(GD_TEXT_remove_tool)),
             names: { $0.has_customTools != 0 ? list($0.customTools, $0.customTools_len).map { text($0) } : [] },
             selected: { optional($0.has_selectedCustomTool, $0.selectedCustomTool).map(Int.init) },
             select: { $0.send(gd_CustomToolChoice(place: $1), gd_send_customTool_select) }) }
@@ -416,7 +417,7 @@ final class CustomToolsSheet: DialogFrame {
         list.render(shown)
         for field in fields { field.render(shown, current: current) }
         show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
-             primary: GD_TEXT_done, canSubmit: shown.can(GD_ACTION_dialog_cancel))
+             primary: text(GD_TEXT_done), canSubmit: shown.can(GD_ACTION_dialog_cancel))
     }
 }
 
@@ -465,7 +466,7 @@ final class GroupedRepositoryList: NSObject, NSTableViewDataSource, NSTableViewD
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("settings.groupedRepositories")
-        table.setAccessibilityLabel(GD_TEXT_group_repositories)
+        table.setAccessibilityLabel(text(GD_TEXT_group_repositories))
         table.setDraggingSourceOperationMask(.move, forLocal: true)
         view.documentView = table
         view.hasVerticalScroller = true
@@ -499,7 +500,7 @@ final class GroupedRepositoryList: NSObject, NSTableViewDataSource, NSTableViewD
         name.toolTip = repository.path
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
-        popup.addItem(withTitle: GD_TEXT_no_group)
+        popup.addItem(withTitle: text(GD_TEXT_no_group))
         // Each item by its place: two groups' names differ, though AppKit would merge equal titles.
         for group in groups {
             popup.menu?.addItem(NSMenuItem(title: group, action: nil, keyEquivalent: ""))

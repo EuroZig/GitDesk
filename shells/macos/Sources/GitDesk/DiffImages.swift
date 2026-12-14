@@ -36,7 +36,7 @@ final class DiffImages: NSView {
         super.init(frame: .zero)
         compare.segmentCount = Self.compares.count
         for (segment, case_) in Self.compares.enumerated() {
-            compare.setLabel(text(gd_ImageCompare_text(case_)), forSegment: segment)
+            compare.setLabel(text(gd_ImageCompare_text(language, case_)), forSegment: segment)
         }
         compare.trackingMode = .selectOne
         compare.target = self
@@ -87,7 +87,7 @@ final class DiffImages: NSView {
         overlaid.isHidden = !together
         slider.isHidden = way != GD_ImageCompare_swipe && way != GD_ImageCompare_onionSkin
         if let way {
-            slider.setAccessibilityLabel(text(gd_ImageCompare_text(way)))
+            slider.setAccessibilityLabel(text(gd_ImageCompare_text(language, way)))
         }
         previous.isHidden = old == nil
         current.isHidden = new == nil
@@ -217,7 +217,7 @@ final class OverlaidImages: NSView {
         self.current = current
         self.way = way
         self.split = split
-        setAccessibilityLabel(text(gd_ImageCompare_text(way)))
+        setAccessibilityLabel(text(gd_ImageCompare_text(language, way)))
         needsDisplay = true
     }
 

@@ -13,7 +13,7 @@ const times = @import("times.zig");
 
 /// How many files a tree has: "No files", "1 file", "128 files".
 pub fn fileCount(a: Allocator, count: usize) []const u8 {
-    if (count == 0) return M.texts.no_files;
+    if (count == 0) return M.texts.en.no_files;
     return must(a.print("{d} {s}", .{ count, words.plural(count, "file", "files") }));
 }
 

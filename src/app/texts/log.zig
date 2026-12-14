@@ -88,7 +88,7 @@ pub fn time(a: Allocator, at: i64, utc_offset: i32) []const u8 {
 /// A line of the log exported: its time, its kind and its text, a tab between each:
 /// "2026-11-17 14:03\tgit\tGit.Status: done".
 pub fn line(a: Allocator, entry: t.LogEntry) []const u8 {
-    return must(a.print("{s}\t{s}\t{s}\n", .{ entry.time, entry.kind.text(), entry.text }));
+    return must(a.print("{s}\t{t}\t{s}\n", .{ entry.time, entry.kind, entry.text }));
 }
 
 /// The name of the file Export Log… proposes, by the day of `now`, where the person is:

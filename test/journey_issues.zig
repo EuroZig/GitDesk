@@ -149,8 +149,8 @@ test "a window reads the issues after its status, and the row Issues counts them
     const before = (try j.modelOf(.ChangesView)).chrome.sidebar;
     try expectEqual(null, issuesRow(before).badge);
     try expectEqual(0, before.milestones.len);
-    try expectEqualStrings("Issues", t.Area.issues.text());
-    try expectEqualStrings("Show the issues the repository keeps", t.Area.issues.help());
+    try expectEqualStrings("Issues", t.Area.issues.text(.english));
+    try expectEqualStrings("Show the issues the repository keeps", t.Area.issues.help(.english));
     try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
     try expectEqual(0, j.unresolved());
 
@@ -273,8 +273,8 @@ fn listsIssues(sidebar: t.Sidebar) bool {
 test "View hides the Issues with their milestones: a window on them shows the Changes, and nothing leads there" {
     const j = try shownWith(example);
     defer j.destroy();
-    try expectEqualStrings("Show Issues in Sidebar", t.SidebarSection.issues.text());
-    try expectEqualStrings("Show Milestones in Sidebar", t.SidebarSection.milestones.text());
+    try expectEqualStrings("Show Issues in Sidebar", t.SidebarSection.issues.text(.english));
+    try expectEqualStrings("Show Milestones in Sidebar", t.SidebarSection.milestones.text(.english));
     j.send(.@"milestone.select", .{ .milestone = next_id });
     try j.expectView(.IssuesView);
     var sidebar = (try issues(j)).chrome.sidebar;
@@ -339,8 +339,8 @@ test "Closed, a label and the search filter the list, and a sub-issue whose pare
     const j = try shownWith(example);
     defer j.destroy();
     // Each of Open and Closed has its words and its help.
-    try expectEqualStrings("Show the open issues", t.IssueState.open.help());
-    try expectEqualStrings("Show the closed issues", t.IssueState.closed.help());
+    try expectEqualStrings("Show the open issues", t.IssueState.open.help(.english));
+    try expectEqualStrings("Show the closed issues", t.IssueState.closed.help(.english));
     j.send(.@"issues.state", .{ .state = .closed });
     try expectEqual(.closed, (try issues(j)).state);
     try expectRows(j, &.{ done_sub_id, closed_id });
@@ -493,7 +493,7 @@ test "the detail shows the issue selected, and an issue it names selects it" {
     try expectEqualStrings("The list shows every issue", parent.title);
     try expectEqualStrings("a100000", parent.shortId);
     try expectEqual(.open, parent.state);
-    try expectEqualStrings("Open", parent.state.text());
+    try expectEqualStrings("Open", parent.state.text(.english));
     try expectEqualStrings("in-progress", parent.workflow.?);
     try expectEqualStrings("Ada Lovelace", parent.author);
     try expectEqualStrings("3 hours ago", parent.date);
@@ -1124,7 +1124,7 @@ test "the issue selected in the list moves to another workflow state by Move to 
     // The board's columns, its own checked: each other one moves it there, last.
     const states = (try issues(j)).issue.?.workflowStates;
     try expectEqual(3, states.len);
-    for (states, [_][]const u8{ "backlog", "in-progress", M.texts.done_work }) |option, name|
+    for (states, [_][]const u8{ "backlog", "in-progress", M.texts.en.done_work }) |option, name|
         try expectEqualStrings(name, option.name);
     try expect(states[0].selected and states[0].move == null);
     try expect(!states[1].selected and !states[1].done);
@@ -1159,7 +1159,7 @@ test "the issue selected in the list moves to another workflow state by Move to 
     // A parent with an open sub-issue is not done: Done offers it nothing.
     j.send(.@"issue.select", .{ .issue = parent_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
-    try expectEqual(null, (try workflowOption(j, M.texts.done_work)).move);
+    try expectEqual(null, (try workflowOption(j, M.texts.en.done_work)).move);
 }
 
 test "a description another edited since it was read is not written over, and the field keeps mine" {

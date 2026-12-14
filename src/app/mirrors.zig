@@ -231,15 +231,17 @@ pub fn editMirrorsModel(a: Allocator, app: *const Window) t.EditMirrorsModel {
                 if (refused) |r| (if (r.at != null and r.at.? == i) r.cause else null) else null,
         };
     }
+    const words = app.words();
+    const forges = must(a.dupe(t.ForgeOption, &.{
+        .{ .forge = .forgejo, .title = words.forge_forgejo },
+        .{ .forge = .gitea, .title = words.forge_gitea },
+        .{ .forge = .github, .title = words.forge_github },
+    }));
     return .{
-        .title = M.texts.edit_mirrors,
-        .primary = M.texts.save_mirrors,
+        .title = words.edit_mirrors,
+        .primary = words.save_mirrors,
         .mirrors = items,
-        .forges = &.{
-            .{ .forge = .forgejo, .title = M.texts.forge_forgejo },
-            .{ .forge = .gitea, .title = M.texts.forge_gitea },
-            .{ .forge = .github, .title = M.texts.forge_github },
-        },
+        .forges = forges,
         .picksDefault = rows.len > 1,
         .note = removedNote(a, read, rows),
     };

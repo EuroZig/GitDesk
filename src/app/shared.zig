@@ -110,6 +110,10 @@ pub const Shared = struct {
     /// a new repository's license names is that of `now` there, and the date of a fetch seven days
     /// old or more is worded there.
     utc_offset: i32 = 0,
+    /// The language the view models are worded in, as the settings the app core was created with
+    /// say. It doesn't change while the app core lives
+    /// (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+    language: t.Language = .english,
     /// The repositories the start's `.openEach` opens windows of: those a quit saved.
     opens: Held([]const []const u8) = .{},
     /// How the Issues of those windows were laid out at the quit, and of the windows closed since,

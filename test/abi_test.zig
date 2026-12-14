@@ -308,7 +308,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqual(@as(u32, h.GD_Area_files), seen.areas[4].area);
     for (seen.areas[1..]) |item| try expect(!item.selected and item.badge == null);
     // Under them, the section Branches lists the branch checked out (ADR 0215).
-    try expectEqualStrings("Branches", h.GD_TEXT_branches);
+    try expectEqualStrings("Branches", std.mem.span(h.gd_text(h.GD_Language_english, h.GD_TEXT_branches)));
     try expectEqual(1, seen.branches.len);
     try expectEqual(@as(u32, h.GD_BranchRowKind_branch), seen.branches[0].kind);
     try expectEqualStrings("refs/heads/main", seen.branches[0].id);
@@ -316,10 +316,13 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqual(null, seen.branches[0].parent);
     try expect(seen.branches[0].current);
     // The section Remote Branches has no row: the repository has no remote.
-    try expectEqualStrings("Remote Branches", h.GD_TEXT_remote_branches);
+    try expectEqualStrings(
+        "Remote Branches",
+        std.mem.span(h.gd_text(h.GD_Language_english, h.GD_TEXT_remote_branches)),
+    );
     try expectEqual(0, seen.remote_branches);
     try expect(h.GD_BranchRowKind_remote != h.GD_BranchRowKind_branch);
-    try expectEqualStrings("History", std.mem.span(h.gd_Area_text(h.GD_Area_history)));
+    try expectEqualStrings("History", std.mem.span(h.gd_Area_text(h.GD_Language_english, h.GD_Area_history)));
     const history: h.gd_AreaChoice = .{ .area = h.GD_Area_history };
     seen = try after(&shell, h.gd_send_area_select(gd, seen.window, seen.revision, &history));
     try expectEqual(@as(u32, h.GD_VIEW_HistoryView), seen.view);

@@ -9,7 +9,8 @@
 
 const uim = @import("uim");
 pub const types = @import("types.zig");
-pub const texts = @import("texts.zig");
+pub const words = @import("words.zig");
+pub const texts = words.Machine;
 pub const shipped = @import("shipped.zig");
 const t = types;
 
@@ -44,6 +45,7 @@ pub const machine: uim.Machine = .{
     // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
+    .languages = t.Language,
     .texts = texts,
     // A repository opens in a window of its own, one window at most per repository; the window of
     // none is the welcome and the blank slate. The settings and About are windows of their own.

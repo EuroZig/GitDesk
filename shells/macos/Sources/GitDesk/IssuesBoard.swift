@@ -50,7 +50,7 @@ struct IssueCardEntry: Equatable {
         shortId = text(card.shortId)
         forgeIds = optional(card.has_forgeIds, card.forgeIds)
         title = text(card.title)
-        state = text(gd_IssueState_text(card.state))
+        state = text(gd_IssueState_text(language, card.state))
         labels = list(card.labels, card.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
         assignees = list(card.assignees, card.assignees_len).map { text($0) }
         progress = optional(card.has_progress, card.progress)
@@ -178,7 +178,7 @@ enum CardMenu {
     /// The submenu Move to of `targets`, each item identified under `id`, made by `item` from its
     /// target's move.
     static func moveTo(_ targets: [Target], id: String, item: (CardMove?) -> NSMenuItem) -> NSMenu {
-        let menu = NSMenu(title: GD_TEXT_move_to)
+        let menu = NSMenu(title: text(GD_TEXT_move_to))
         for target in targets {
             let made = item(target.move)
             made.title = target.name
@@ -204,13 +204,14 @@ enum CardMenu {
             made.isEnabled = move != nil
             return made
         }
-        let to = NSMenuItem(title: GD_TEXT_move_to, action: nil, keyEquivalent: "")
+        let to = NSMenuItem(title: text(GD_TEXT_move_to), action: nil, keyEquivalent: "")
         to.identifier = NSUserInterfaceItemIdentifier("issue.move.to")
         to.submenu = moveTo(targets(places), id: "issue.move.to") { item("", $0) }
         to.submenu?.autoenablesItems = false
         menu.addItem(to)
         if places.up != nil || places.down != nil { menu.addItem(.separator()) }
-        for (title, move, id) in [(GD_TEXT_move_up, places.up, "up"), (GD_TEXT_move_down, places.down, "down")] {
+        for (title, move, id) in [(text(GD_TEXT_move_up), places.up, "up"),
+                                  (text(GD_TEXT_move_down), places.down, "down")] {
             guard let move else { continue }
             let made = item(title, move)
             made.identifier = NSUserInterfaceItemIdentifier("issue.move.\(id)")
@@ -238,7 +239,7 @@ enum CardMenu {
     static func header(core: Core, shown: Shown?) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let item = NSMenuItem(title: GD_TEXT_edit_columns_item, action: #selector(EditColumns.picked(_:)),
+        let item = NSMenuItem(title: text(GD_TEXT_edit_columns_item), action: #selector(EditColumns.picked(_:)),
                               keyEquivalent: "")
         let target = EditColumns(core: core)
         item.target = target

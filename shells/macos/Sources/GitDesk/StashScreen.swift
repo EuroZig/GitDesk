@@ -64,7 +64,7 @@ final class StashScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDel
         // The list: the title over the stashes.
         let title = headerLabel("stash.title")
         title.textColor = .labelColor
-        title.stringValue = GD_TEXT_stashed_changes
+        title.stringValue = text(GD_TEXT_stashed_changes)
         let stack = column([paneHeader([title]), scroll], spacing: 0)
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -190,7 +190,7 @@ private func branchIcon() -> NSImageView {
 /// The mark of the current branch's stash, the one Stash All Changes made.
 @MainActor
 private func branchMark(_ identifier: String) -> Badge {
-    let badge = Badge(GD_TEXT_this_branch, tint: .controlAccentColor)
+    let badge = Badge(text(GD_TEXT_this_branch), tint: .controlAccentColor)
     badge.text.setAccessibilityIdentifier(identifier)
     badge.setContentHuggingPriority(.required, for: .horizontal)
     badge.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -210,10 +210,10 @@ final class StashDetailsView {
     private let discard: ActionButton
 
     init(core: Core) {
-        restore = ActionButton(GD_TEXT_restore, identifier: "stash.restore", stands: GD_ACTION_stash_restore) {
+        restore = ActionButton(text(GD_TEXT_restore), identifier: "stash.restore", stands: GD_ACTION_stash_restore) {
             core.send(gd_send_stash_restore)
         }
-        discard = ActionButton(GD_TEXT_discard, identifier: "stash.discard", stands: GD_ACTION_stash_discard) {
+        discard = ActionButton(text(GD_TEXT_discard), identifier: "stash.discard", stands: GD_ACTION_stash_discard) {
             core.send(gd_send_stash_discard)
         }
         // Restore is the prominent button; Discard a plain one, as GitHub Desktop's is: the dialog
@@ -239,7 +239,7 @@ final class StashDetailsView {
         let meta = row([row([branchIcon(), branch], spacing: 4), row([symbol("clock", size: 11), date], spacing: 4),
                         mark], spacing: 16)
         meta.setHuggingPriority(.defaultHigh, for: .horizontal)
-        let explanation = label(GD_TEXT_restore_explanation, size: NSFont.smallSystemFontSize)
+        let explanation = label(text(GD_TEXT_restore_explanation), size: NSFont.smallSystemFontSize)
         explanation.textColor = .secondaryLabelColor
         explanation.lineBreakMode = .byWordWrapping
         explanation.maximumNumberOfLines = 0

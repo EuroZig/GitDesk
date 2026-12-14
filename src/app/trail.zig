@@ -346,20 +346,21 @@ pub fn trailBranch(app: *const Window, way: Way) BranchOf {
 /// The help of Back or Forward: "Back to History", "Forward to feature/login"; the word alone where
 /// it goes nowhere.
 pub fn trailHelp(a: Allocator, app: *const Window, way: Way) []const u8 {
+    const language = app.shared.language;
     const word = switch (way) {
-        .back => M.texts.back,
-        .forward => M.texts.forward,
+        .back => app.words().back,
+        .forward => app.words().forward,
     };
     const at = goesTo(app, way) orelse return texts.goesTo(a, word, null);
     const place = app.trail.places.items[at];
     const name = switch (place.kind) {
-        .changes => t.Area.changes.text(),
-        .history, .commit, .fileHistory => t.Area.history.text(),
-        .issues => t.Area.issues.text(),
-        .stash => t.Area.stash.text(),
-        .reflog => t.Area.reflog.text(),
-        .files => t.Area.files.text(),
-        .authors => t.Area.authors.text(),
+        .changes => t.Area.changes.text(language),
+        .history, .commit, .fileHistory => t.Area.history.text(language),
+        .issues => t.Area.issues.text(language),
+        .stash => t.Area.stash.text(language),
+        .reflog => t.Area.reflog.text(language),
+        .files => t.Area.files.text(language),
+        .authors => t.Area.authors.text(language),
         .branch => place.branch.?.name(a),
     };
     return texts.goesTo(a, word, name);

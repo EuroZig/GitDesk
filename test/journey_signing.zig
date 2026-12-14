@@ -68,7 +68,7 @@ test "the settings sign commits and tags with a key picked among those found, in
     );
     var form = try j.form(.AppSettingsDialog);
     try expect(!form.fields.signCommits.? and !form.fields.signTags.?);
-    try expectEqualStrings("Sign commits", journey.M.labelOf(.AppSettingsDialog, .signCommits).?);
+    try expectEqualStrings("Sign commits", journey.M.labelOf(.AppSettingsDialog, .signCommits, .english).?);
 
     // A box checked writes git's global config at once.
     applySetting(j, .{ .signCommits = true }, .signCommits);
@@ -88,7 +88,7 @@ test "the settings sign commits and tags with a key picked among those found, in
     try expectEqualStrings("ssh", value.value);
     // The file of the allowed signers, as it is picked or typed, without the white space around it;
     // GitDesk writes none of its lines.
-    try expectEqualStrings("Allowed signers file", journey.M.labelOf(.AppSettingsDialog, .allowedSigners).?);
+    try expectEqualStrings("Allowed signers file", journey.M.labelOf(.AppSettingsDialog, .allowedSigners, .english).?);
     form = try j.form(.AppSettingsDialog);
     try expectEqualStrings("", form.fields.allowedSigners.?);
     try expect(std.mem.startsWith(u8, form.hints.allowedSigners.?, "Lists the SSH keys git checks"));

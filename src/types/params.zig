@@ -3,7 +3,8 @@
 //! params of a diff's actions are the diff's (diff.zig).
 
 const std = @import("std");
-const texts = @import("../texts.zig");
+const texts = @import("../words.zig").Machine;
+const Language = @import("settings.zig").Language;
 const forms = @import("forms.zig");
 const issues = @import("issues.zig");
 const MergeOrSquash = forms.MergeOrSquash;
@@ -167,13 +168,15 @@ pub const FilterOption = enum {
     deleted,
 
     /// The option as the popover offers it, before its count.
-    pub fn text(option: FilterOption) []const u8 {
-        return switch (option) {
-            .included => "Included in commit",
-            .excluded => "Excluded from commit",
-            .new => "New files",
-            .modified => "Modified files",
-            .deleted => "Deleted files",
+    pub fn text(option: FilterOption, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (option) {
+                .included => "Included in commit",
+                .excluded => "Excluded from commit",
+                .new => "New files",
+                .modified => "Modified files",
+                .deleted => "Deleted files",
+            },
         };
     }
 };
@@ -239,28 +242,30 @@ pub const Area = enum {
     authors,
 
     /// The title of its row and of its item of the View menu.
-    pub fn text(area: Area) []const u8 {
+    pub fn text(area: Area, language: Language) []const u8 {
+        const words = texts.of(language);
         return switch (area) {
-            .changes => texts.changes,
-            .history => texts.history,
-            .stash => texts.stashed_changes,
-            .issues => texts.issues,
-            .reflog => texts.reflog,
-            .files => texts.files,
-            .authors => texts.authors,
+            .changes => words.changes,
+            .history => words.history,
+            .stash => words.stashed_changes,
+            .issues => words.issues,
+            .reflog => words.reflog,
+            .files => words.files,
+            .authors => words.authors,
         };
     }
 
     /// The help of its row.
-    pub fn help(area: Area) []const u8 {
+    pub fn help(area: Area, language: Language) []const u8 {
+        const words = texts.of(language);
         return switch (area) {
-            .changes => texts.changes_help,
-            .history => texts.history_help,
-            .stash => texts.stash_help,
-            .issues => texts.issues_help,
-            .reflog => texts.reflog_help,
-            .files => texts.files_help,
-            .authors => texts.authors_help,
+            .changes => words.changes_help,
+            .history => words.history_help,
+            .stash => words.stash_help,
+            .issues => words.issues_help,
+            .reflog => words.reflog_help,
+            .files => words.files_help,
+            .authors => words.authors_help,
         };
     }
 };
@@ -611,11 +616,13 @@ pub const MergeStrategy = enum {
 
     /// The strategy as the menu under the comparison's button offers it, and the button while it
     /// is picked.
-    pub fn text(strategy: MergeStrategy) []const u8 {
-        return switch (strategy) {
-            .merge => "Create a merge commit",
-            .squash => "Squash and merge",
-            .rebase => "Rebase",
+    pub fn text(strategy: MergeStrategy, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (strategy) {
+                .merge => "Create a merge commit",
+                .squash => "Squash and merge",
+                .rebase => "Rebase",
+            },
         };
     }
 };
@@ -682,10 +689,12 @@ pub const LeaveOrBring = enum {
     bring,
 
     /// The choice without the branches it names, which the dialog's model words.
-    pub fn text(choice: LeaveOrBring) []const u8 {
-        return switch (choice) {
-            .leave => "Leave my changes",
-            .bring => "Bring my changes",
+    pub fn text(choice: LeaveOrBring, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (choice) {
+                .leave => "Leave my changes",
+                .bring => "Bring my changes",
+            },
         };
     }
 };

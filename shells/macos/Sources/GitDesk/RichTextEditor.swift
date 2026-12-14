@@ -847,33 +847,34 @@ final class FormatBar: NSObject {
             }
             return control
         }
-        styles = segments([("bold", GD_TEXT_bold), ("italic", GD_TEXT_italic),
-                           ("strikethrough", GD_TEXT_strikethrough),
-                           ("chevron.left.forwardslash.chevron.right", GD_TEXT_code)],
+        styles = segments([("bold", text(GD_TEXT_bold)), ("italic", text(GD_TEXT_italic)),
+                           ("strikethrough", text(GD_TEXT_strikethrough)),
+                           ("chevron.left.forwardslash.chevron.right", text(GD_TEXT_code))],
                           name: "styles", tracking: .selectAny)
-        link = segments([("link", GD_TEXT_add_link_ellipsis)], name: "link", tracking: .momentary)
-        lists = segments([("list.bullet", GD_TEXT_bulleted_list), ("list.number", GD_TEXT_numbered_list),
-                          ("checklist", GD_TEXT_checklist)], name: "lists", tracking: .selectAny)
-        blocks = segments([("text.quote", GD_TEXT_quote), ("curlybraces", GD_TEXT_code_block)],
+        link = segments([("link", text(GD_TEXT_add_link_ellipsis))], name: "link", tracking: .momentary)
+        lists = segments([("list.bullet", text(GD_TEXT_bulleted_list)), ("list.number", text(GD_TEXT_numbered_list)),
+                          ("checklist", text(GD_TEXT_checklist))], name: "lists", tracking: .selectAny)
+        blocks = segments([("text.quote", text(GD_TEXT_quote)), ("curlybraces", text(GD_TEXT_code_block))],
                           name: "blocks", tracking: .selectAny)
         kind.controlSize = .small
         kind.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        kind.addItems(withTitles: [GD_TEXT_body, GD_TEXT_heading_1, GD_TEXT_heading_2, GD_TEXT_heading_3])
+        kind.addItems(withTitles: [text(GD_TEXT_body), text(GD_TEXT_heading_1), text(GD_TEXT_heading_2),
+                                   text(GD_TEXT_heading_3)])
         // The title of styles that are mixed, which the menu doesn't offer and checks nothing for.
-        let mixed = NSMenuItem(title: GD_TEXT_mixed_paragraph_styles, action: nil, keyEquivalent: "")
+        let mixed = NSMenuItem(title: text(GD_TEXT_mixed_paragraph_styles), action: nil, keyEquivalent: "")
         mixed.isHidden = true
         kind.menu?.addItem(mixed)
         kind.refusesFirstResponder = true
         kind.setAccessibilityIdentifier("\(identifier).format.kind")
-        kind.setAccessibilityLabel(GD_TEXT_paragraph_style)
-        kind.toolTip = GD_TEXT_paragraph_style
+        kind.setAccessibilityLabel(text(GD_TEXT_paragraph_style))
+        kind.toolTip = text(GD_TEXT_paragraph_style)
         let rest = NSView()
         rest.setContentHuggingPriority(.init(1), for: .horizontal)
         view = row([kind, styles, link, lists, blocks, rest], spacing: 8)
         view.alignment = .centerY
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.toolbar)
-        view.setAccessibilityLabel(GD_TEXT_format_bar)
+        view.setAccessibilityLabel(text(GD_TEXT_format_bar))
         view.setAccessibilityIdentifier("\(identifier).format")
         super.init()
         for control in [kind, styles, link, lists, blocks] as [NSControl] {
@@ -1007,14 +1008,14 @@ final class LinkPopover: NSObject, NSTextFieldDelegate {
         self.editor = editor
         range = editor.linkRange()
         super.init()
-        field.placeholderString = GD_TEXT_link_address
+        field.placeholderString = text(GD_TEXT_link_address)
         field.stringValue = editor.linkAddress()
-        field.setAccessibilityLabel(GD_TEXT_link_address)
+        field.setAccessibilityLabel(text(GD_TEXT_link_address))
         field.setAccessibilityIdentifier("link.address")
         field.delegate = self
         field.translatesAutoresizingMaskIntoConstraints = false
         field.widthAnchor.constraint(equalToConstant: 260).isActive = true
-        let apply = NSButton(title: GD_TEXT_add_link, target: self, action: #selector(applied))
+        let apply = NSButton(title: text(GD_TEXT_add_link), target: self, action: #selector(applied))
         apply.keyEquivalent = "\r"
         apply.setAccessibilityIdentifier("link.add")
         let content = row([field, apply], spacing: 8)

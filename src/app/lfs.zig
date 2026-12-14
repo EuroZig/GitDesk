@@ -17,7 +17,7 @@ pub fn diffText(a: Allocator, of: t.LfsSizes) []const u8 {
     var new: [32]u8 = undefined;
     const before = if (of.before) |bytes| image_diffs.formatBytes(&old, @intCast(bytes)) else null;
     const after = if (of.after) |bytes| image_diffs.formatBytes(&new, @intCast(bytes)) else null;
-    const words = t.DiffArea.text(.lfs);
+    const words = t.DiffArea.text(.lfs, .english);
     if (before != null and after != null)
         return must(a.print("{s}\nSize: {s} \u{2192} {s}", .{ words, before.?, after.? }));
     return must(a.print("{s}\nSize: {s}", .{ words, (before orelse after).? }));

@@ -143,6 +143,14 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   negative behind it. A new repository's license names the year of that time in that zone
   ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)), and
   the remote's button words the date of a fetch seven days old or more in it.
+- **The language** is in `gd_settings` too: `language`, a `gd_Language`, the platform's choice
+  for the app, which the core words its views in and which doesn't change while the core lives;
+  `english` where a log recorded before it has none, so the log replays. A shell reads the header's
+  words in the same language: a text of the machine is `gd_text(language, GD_TEXT_<name>)`, an id
+  of `gd_text_id` and a table per language, readable before the first event and with no core; a
+  word of a case is `gd_<Enum>_<word>(language, value)` and a label of a form's field
+  `gd_<Form>_label(language, field)`
+  ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md)).
 - **The askpass helper** is named in `gd_settings` too: `askpass`, the absolute path of the
   program `gitdesk-askpass` the shell ships, which `zig build` installs in the prefix's `bin`, or
   null for none. A relative path fails `gd_create`, as a relative `git` does. With a helper, a

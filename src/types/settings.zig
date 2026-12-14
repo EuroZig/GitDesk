@@ -40,7 +40,13 @@ pub const CoreSettings = struct {
     /// ships none, and the item is not offered
     /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
     commandLineTool: ?CommandLineTool = null,
+    /// The language the core words its views in: the platform's choice for the app, not a setting
+    /// of GitDesk's. It doesn't change while the core lives; `english` where a log recorded before
+    /// it has none (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+    language: Language = .english,
 };
+
+pub const Language = @import("../words/language.zig").Language;
 
 /// The command line tool a shell ships, and where Install Command Line Tool… links it.
 pub const CommandLineTool = struct {
@@ -115,16 +121,18 @@ pub const Prompt = enum {
     committingHiddenChanges,
 
     /// The checkbox of the prompt in the settings, under "Show a confirmation dialog before".
-    pub fn text(prompt: Prompt) []const u8 {
-        return switch (prompt) {
-            .removingRepositories => "Removing repositories",
-            .discardingChanges => "Discarding changes",
-            .discardingStash => "Discarding the stash",
-            .checkingOutCommit => "Checking out a commit",
-            .forcePushing => "Force pushing",
-            .undoCommit => "Undoing a commit",
-            .removingWorktrees => "Removing worktrees",
-            .committingHiddenChanges => "Committing changes the filter hides",
+    pub fn text(prompt: Prompt, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (prompt) {
+                .removingRepositories => "Removing repositories",
+                .discardingChanges => "Discarding changes",
+                .discardingStash => "Discarding the stash",
+                .checkingOutCommit => "Checking out a commit",
+                .forcePushing => "Force pushing",
+                .undoCommit => "Undoing a commit",
+                .removingWorktrees => "Removing worktrees",
+                .committingHiddenChanges => "Committing changes the filter hides",
+            },
         };
     }
 };
@@ -136,11 +144,13 @@ pub const BranchSwitchBehavior = enum {
     stash,
 
     /// The choice as the settings offer it.
-    pub fn text(behavior: BranchSwitchBehavior) []const u8 {
-        return switch (behavior) {
-            .ask => "Ask me where I want the changes to go",
-            .bring => "Always bring my changes to my new branch",
-            .stash => "Always stash and leave my changes on the current branch",
+    pub fn text(behavior: BranchSwitchBehavior, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (behavior) {
+                .ask => "Ask me where I want the changes to go",
+                .bring => "Always bring my changes to my new branch",
+                .stash => "Always stash and leave my changes on the current branch",
+            },
         };
     }
 };
@@ -201,24 +211,26 @@ pub const AppSettingsFields = struct {
 
     /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
     /// (`BranchSwitchBehavior.text`).
-    pub fn label(field: std.meta.FieldEnum(AppSettingsFields)) []const u8 {
-        return switch (field) {
-            .editor => "External editor",
-            .terminal => "Terminal",
-            .diffTool => "Diff tool",
-            .mergeTool => "Merge tool",
-            .name => "Name",
-            .email => "Email",
-            .defaultBranch => "Default branch name for new repositories",
-            .signCommits => sign_commits,
-            .signTags => sign_tags,
-            .signingKey => signing_key,
-            .allowedSigners => allowed_signers,
-            .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
-            .templateName => "Name",
-            .templateText => "Message",
-            .groupName => "Name",
-            inline else => |prompt| @field(Prompt, @tagName(prompt)).text(),
+    pub fn label(field: std.meta.FieldEnum(AppSettingsFields), language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (field) {
+                .editor => "External editor",
+                .terminal => "Terminal",
+                .diffTool => "Diff tool",
+                .mergeTool => "Merge tool",
+                .name => "Name",
+                .email => "Email",
+                .defaultBranch => "Default branch name for new repositories",
+                .signCommits => sign_commits,
+                .signTags => sign_tags,
+                .signingKey => signing_key,
+                .allowedSigners => allowed_signers,
+                .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
+                .templateName => "Name",
+                .templateText => "Message",
+                .groupName => "Name",
+                inline else => |prompt| @field(Prompt, @tagName(prompt)).text(language),
+            },
         };
     }
 };
@@ -302,11 +314,13 @@ pub const SidebarSection = enum {
     reflog,
 
     /// The title of its item of View, the same whether it is checked or not.
-    pub fn text(section: SidebarSection) []const u8 {
-        return switch (section) {
-            .issues => "Show Issues in Sidebar",
-            .milestones => "Show Milestones in Sidebar",
-            .reflog => "Show Reflog in Sidebar",
+    pub fn text(section: SidebarSection, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (section) {
+                .issues => "Show Issues in Sidebar",
+                .milestones => "Show Milestones in Sidebar",
+                .reflog => "Show Reflog in Sidebar",
+            },
         };
     }
 };
@@ -339,12 +353,14 @@ pub const CustomToolFields = struct {
 
     pub const initial: CustomToolFields = .{ .name = "", .diff = "", .merge = "", .trustsExitCode = false };
 
-    pub fn label(field: std.meta.FieldEnum(CustomToolFields)) []const u8 {
-        return switch (field) {
-            .name => "Name",
-            .diff => "Diff command",
-            .merge => "Merge command",
-            .trustsExitCode => "The exit code says whether the merge succeeded",
+    pub fn label(field: std.meta.FieldEnum(CustomToolFields), language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (field) {
+                .name => "Name",
+                .diff => "Diff command",
+                .merge => "Merge command",
+                .trustsExitCode => "The exit code says whether the merge succeeded",
+            },
         };
     }
 };
@@ -555,13 +571,15 @@ pub const SettingsPane = enum {
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     repositories,
 
-    pub fn text(pane: SettingsPane) []const u8 {
-        return switch (pane) {
-            .integrations => "Integrations",
-            .git => "Git",
-            .prompts => "Prompts",
-            .templates => "Templates",
-            .repositories => "Repositories",
+    pub fn text(pane: SettingsPane, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (pane) {
+                .integrations => "Integrations",
+                .git => "Git",
+                .prompts => "Prompts",
+                .templates => "Templates",
+                .repositories => "Repositories",
+            },
         };
     }
 
@@ -639,10 +657,12 @@ pub const SigningFormat = enum {
     ssh,
 
     /// The kind as the settings and the history name it.
-    pub fn text(format: SigningFormat) []const u8 {
-        return switch (format) {
-            .openpgp => "GPG",
-            .ssh => "SSH",
+    pub fn text(format: SigningFormat, language: Language) []const u8 {
+        return switch (language) {
+            .english => switch (format) {
+                .openpgp => "GPG",
+                .ssh => "SSH",
+            },
         };
     }
 };

@@ -4,7 +4,8 @@
 
 const std = @import("std");
 const status = @import("status.zig");
-const texts = @import("../texts.zig");
+const texts = @import("../words.zig").Machine;
+const Language = @import("settings.zig").Language;
 const Author = status.Author;
 const CommitInfo = status.CommitInfo;
 
@@ -324,18 +325,20 @@ pub const IssueState = enum {
     closed,
 
     /// Its words: "Open", "Closed", the list's choice of what it shows and the detail's state.
-    pub fn text(state: IssueState) []const u8 {
+    pub fn text(state: IssueState, language: Language) []const u8 {
+        const words = texts.of(language);
         return switch (state) {
-            .open => texts.issue_open,
-            .closed => texts.issue_closed,
+            .open => words.issue_open,
+            .closed => words.issue_closed,
         };
     }
 
     /// The help of its choice over the list: "Show the open issues".
-    pub fn help(state: IssueState) []const u8 {
+    pub fn help(state: IssueState, language: Language) []const u8 {
+        const words = texts.of(language);
         return switch (state) {
-            .open => texts.issue_open_help,
-            .closed => texts.issue_closed_help,
+            .open => words.issue_open_help,
+            .closed => words.issue_closed_help,
         };
     }
 };
@@ -347,18 +350,20 @@ pub const IssuesLayout = enum {
     board,
 
     /// Its words, as the toolbar's control names it: "List", "Board".
-    pub fn text(layout: IssuesLayout) []const u8 {
+    pub fn text(layout: IssuesLayout, language: Language) []const u8 {
+        const words = texts.of(language);
         return switch (layout) {
-            .list => texts.issues_list,
-            .board => texts.issues_board,
+            .list => words.issues_list,
+            .board => words.issues_board,
         };
     }
 
     /// The title of its item of View: "Show as List", "Show as Board".
-    pub fn item(layout: IssuesLayout) []const u8 {
+    pub fn item(layout: IssuesLayout, language: Language) []const u8 {
+        const words = texts.of(language);
         return switch (layout) {
-            .list => texts.show_as_list,
-            .board => texts.show_as_board,
+            .list => words.show_as_list,
+            .board => words.show_as_board,
         };
     }
 };

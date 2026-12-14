@@ -53,7 +53,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private static let compareItem = NSToolbarItem.Identifier("compare")
     private static let issuesLayoutItem = NSToolbarItem.Identifier("issuesLayout")
     private static let syncSymbol = NSImage(systemSymbolName: "arrow.triangle.2.circlepath",
-                                            accessibilityDescription: GD_TEXT_sync_issues)
+                                            accessibilityDescription: text(GD_TEXT_sync_issues))
 
     /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
     /// overflow menu first: the button of the center before the diff settings, which have the
@@ -71,27 +71,28 @@ final class Toolbar: NSObject, NSToolbarDelegate {
             core.send(gd_send_diffSettings_open)
         }
         diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3",
-                                     accessibilityDescription: GD_TEXT_diff_settings)
-        diffSettings.setAccessibilityLabel(GD_TEXT_diff_settings)
+                                     accessibilityDescription: text(GD_TEXT_diff_settings))
+        diffSettings.setAccessibilityLabel(text(GD_TEXT_diff_settings))
         diffSettings.imagePosition = .imageOnly
-        diffSettings.help = GD_TEXT_diff_settings_help
+        diffSettings.help = text(GD_TEXT_diff_settings_help)
         newIssue = ActionButton("", identifier: "toolbar.newIssue", stands: GD_ACTION_issue_new_open) {
             core.send(gd_send_issue_new_open)
         }
-        newIssue.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: GD_TEXT_new_issue)
-        newIssue.setAccessibilityLabel(GD_TEXT_new_issue)
+        newIssue.image = NSImage(systemSymbolName: "square.and.pencil",
+                                 accessibilityDescription: text(GD_TEXT_new_issue))
+        newIssue.setAccessibilityLabel(text(GD_TEXT_new_issue))
         newIssue.imagePosition = .imageOnly
-        newIssue.help = GD_TEXT_new_issue
+        newIssue.help = text(GD_TEXT_new_issue)
         syncIssues = ActionButton("", identifier: "toolbar.syncIssues", stands: GD_ACTION_issues_sync) {
             core.send(gd_send_issues_sync)
         }
         syncIssues.image = Toolbar.syncSymbol
-        syncIssues.setAccessibilityLabel(GD_TEXT_sync_issues)
+        syncIssues.setAccessibilityLabel(text(GD_TEXT_sync_issues))
         syncIssues.imagePosition = .imageOnly
-        syncIssues.help = GD_TEXT_sync_issues_help
-        back = Toolbar.navigation(GD_TEXT_back, symbol: "chevron.left", identifier: "toolbar.back",
+        syncIssues.help = text(GD_TEXT_sync_issues_help)
+        back = Toolbar.navigation(text(GD_TEXT_back), symbol: "chevron.left", identifier: "toolbar.back",
                                   stands: GD_ACTION_window_back) { core.send(gd_send_window_back) }
-        forward = Toolbar.navigation(GD_TEXT_forward, symbol: "chevron.right", identifier: "toolbar.forward",
+        forward = Toolbar.navigation(text(GD_TEXT_forward), symbol: "chevron.right", identifier: "toolbar.forward",
                                      stands: GD_ACTION_window_forward) { core.send(gd_send_window_forward) }
         super.init()
         navigationRow = row([back, forward], spacing: 0)
@@ -168,8 +169,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         // Back and Forward, each its help the place it goes to, as the main view's model words it.
         back.enable(shown)
         forward.enable(shown)
-        back.help = model?.back ?? GD_TEXT_back
-        forward.help = model?.forward ?? GD_TEXT_forward
+        back.help = model?.back ?? text(GD_TEXT_back)
+        forward.help = model?.forward ?? text(GD_TEXT_forward)
         // The button that compares, from the history's model, as the history drawn under whatever
         // is over it has it; none while the core withholds the comparison.
         let history = main.mainView == GD_VIEW_HistoryView ? gd_shown_HistoryView(main.window)?.pointee : nil
@@ -186,7 +187,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
                 item.isHidden = button == nil || main.mainView != GD_VIEW_IssuesView
             }
             if item.itemIdentifier == Toolbar.repositoryItem {
-                item.menuFormRepresentation?.title = repositoryName ?? GD_TEXT_current_repository
+                item.menuFormRepresentation?.title = repositoryName ?? text(GD_TEXT_current_repository)
             }
         }
     }
@@ -230,13 +231,13 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         case Toolbar.navigationItem: item.view = navigationRow
         case Toolbar.repositoryItem:
             item.view = repositoryRow
-            item.menuFormRepresentation = repository.button.menuItem(GD_TEXT_current_repository)
+            item.menuFormRepresentation = repository.button.menuItem(text(GD_TEXT_current_repository))
         case Toolbar.newIssueItem:
             item.view = newIssueRow
-            item.menuFormRepresentation = newIssue.menuItem(GD_TEXT_new_issue)
+            item.menuFormRepresentation = newIssue.menuItem(text(GD_TEXT_new_issue))
         case Toolbar.compareItem:
             item.view = compareRow
-            item.label = GD_TEXT_compare_to_branch
+            item.label = text(GD_TEXT_compare_to_branch)
             item.menuFormRepresentation = compare.menuItem
         case Toolbar.issuesLayoutItem:
             item.view = issuesLayoutRow
@@ -244,7 +245,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         case Toolbar.remoteItem: item.view = remote.view
         case Toolbar.diffSettingsItem:
             item.view = diffSettingsRow
-            item.menuFormRepresentation = diffSettings.menuItem(GD_TEXT_diff_settings_ellipsis)
+            item.menuFormRepresentation = diffSettings.menuItem(text(GD_TEXT_diff_settings_ellipsis))
         default: return nil
         }
         item.visibilityPriority = Toolbar.priorities[identifier] ?? .standard
@@ -259,7 +260,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 @MainActor
 final class IssuesLayoutControl: NSObject, NSMenuItemValidation {
     let control = NSSegmentedControl()
-    let menuItem = NSMenuItem(title: GD_TEXT_issues_list, action: nil, keyEquivalent: "")
+    let menuItem = NSMenuItem(title: text(GD_TEXT_issues_list), action: nil, keyEquivalent: "")
     private let core: Core
     private var shown: Shown?
     private static let layouts = [GD_IssuesLayout_list, GD_IssuesLayout_board]
@@ -268,11 +269,11 @@ final class IssuesLayoutControl: NSObject, NSMenuItemValidation {
         self.core = core
         super.init()
         control.segmentCount = Self.layouts.count
-        let submenu = NSMenu(title: GD_TEXT_issues_list)
+        let submenu = NSMenu(title: text(GD_TEXT_issues_list))
         for (segment, layout) in Self.layouts.enumerated() {
-            control.setLabel(text(gd_IssuesLayout_text(layout)), forSegment: segment)
-            control.setToolTip(text(gd_IssuesLayout_item(layout)), forSegment: segment)
-            let item = NSMenuItem(title: text(gd_IssuesLayout_item(layout)), action: #selector(chosen(_:)),
+            control.setLabel(text(gd_IssuesLayout_text(language, layout)), forSegment: segment)
+            control.setToolTip(text(gd_IssuesLayout_item(language, layout)), forSegment: segment)
+            let item = NSMenuItem(title: text(gd_IssuesLayout_item(language, layout)), action: #selector(chosen(_:)),
                                   keyEquivalent: "")
             item.target = self
             item.tag = segment
@@ -296,7 +297,7 @@ final class IssuesLayoutControl: NSObject, NSMenuItemValidation {
         let segment = Self.layouts.firstIndex(of: model.layout) ?? 0
         control.selectedSegment = segment
         control.enable(GD_ACTION_issues_layout, in: shown)
-        menuItem.title = text(gd_IssuesLayout_text(model.layout))
+        menuItem.title = text(gd_IssuesLayout_text(language, model.layout))
         for item in menuItem.submenu?.items ?? [] { item.state = item.tag == segment ? .on : .off }
         return true
     }
@@ -342,8 +343,8 @@ final class RepositoryButton {
         button.lineBreakMode = .byTruncatingTail
         button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         button.widthAnchor.constraint(lessThanOrEqualToConstant: RepositoryButton.widest).isActive = true
-        button.help = GD_TEXT_current_repository_help
-        button.setAccessibilityLabel(GD_TEXT_current_repository)
+        button.help = text(GD_TEXT_current_repository_help)
+        button.setAccessibilityLabel(text(GD_TEXT_current_repository))
         render(nil)
     }
 
@@ -353,7 +354,7 @@ final class RepositoryButton {
 
     /// Shows the name of the repository open, nil while none is.
     func render(_ repository: String?) {
-        let title = repository ?? GD_TEXT_current_repository
+        let title = repository ?? text(GD_TEXT_current_repository)
         if button.title != title { button.title = title }
         button.setAccessibilityValue(repository)
     }
@@ -387,8 +388,8 @@ final class RemoteControl {
         menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         menuButton.imagePosition = .imageOnly
-        menuButton.help = GD_TEXT_remote_menu_help
-        menuButton.setAccessibilityLabel(GD_TEXT_remote_menu)
+        menuButton.help = text(GD_TEXT_remote_menu_help)
+        menuButton.setAccessibilityLabel(text(GD_TEXT_remote_menu))
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isHidden = true
@@ -460,7 +461,7 @@ final class DiffSettingsView: NSObject, PopoverContent {
     let view: NSView
     private let core: Core
     private let layouts = column([], spacing: 4)
-    private let hide = CheckBox(title: GD_TEXT_hide_whitespace, identifier: "diffSettings.hideWhitespace")
+    private let hide = CheckBox(title: text(GD_TEXT_hide_whitespace), identifier: "diffSettings.hideWhitespace")
     /// The layout of each radio button, in the order of the model.
     private var choices: [gd_Layout] = []
 
@@ -470,13 +471,13 @@ final class DiffSettingsView: NSObject, PopoverContent {
         super.init()
         hide.toggled = { _ in core.send(gd_send_diffSettings_hideWhitespace_toggle) }
         let display = headerLabel("diffSettings.display")
-        display.stringValue = GD_TEXT_diff_display
+        display.stringValue = text(GD_TEXT_diff_display)
         let whitespace = headerLabel("diffSettings.whitespace")
-        whitespace.stringValue = GD_TEXT_whitespace
+        whitespace.stringValue = text(GD_TEXT_whitespace)
         // The radio buttons of the layouts are a group, as a form's are, which its header names.
         layouts.setAccessibilityElement(true)
         layouts.setAccessibilityRole(.radioGroup)
-        layouts.setAccessibilityLabel(GD_TEXT_diff_display)
+        layouts.setAccessibilityLabel(text(GD_TEXT_diff_display))
         layouts.setAccessibilityIdentifier("diffSettings.layouts")
         let stack = column([display, layouts, separator(vertical: false), whitespace, hide], spacing: 8, insets: 16)
         stack.setCustomSpacing(12, after: layouts)
@@ -493,7 +494,7 @@ final class DiffSettingsView: NSObject, PopoverContent {
             choices = given.map(\.layout)
             layouts.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for (index, choice) in choices.enumerated() {
-                let radio = NSButton(radioButtonWithTitle: text(gd_Layout_text(choice)), target: self,
+                let radio = NSButton(radioButtonWithTitle: text(gd_Layout_text(language, choice)), target: self,
                                      action: #selector(choose(_:)))
                 radio.tag = index
                 radio.setAccessibilityIdentifier("layout:\(choice.rawValue)")

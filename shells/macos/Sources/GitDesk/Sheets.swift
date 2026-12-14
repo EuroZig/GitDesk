@@ -363,10 +363,10 @@ final class FormSheet: DialogFrame {
         explanation.textColor = .secondaryLabelColor
         explanation.setAccessibilityIdentifier("dialog.explanation")
         self.explanation = explanation
-        create = offeredButton(GD_TEXT_new_repository_ellipsis, identifier: "dialog.createRepository",
+        create = offeredButton(text(GD_TEXT_new_repository_ellipsis), identifier: "dialog.createRepository",
                                action: GD_ACTION_repository_create_open, core: core,
                                send: gd_send_repository_create_open)
-        open = offeredButton(GD_TEXT_open_repository, identifier: "dialog.openRepository",
+        open = offeredButton(text(GD_TEXT_open_repository), identifier: "dialog.openRepository",
                              action: GD_ACTION_repository_openKnown, core: core,
                              send: gd_send_repository_openKnown)
         super.init(core: core, body: fields.map(\.view) + [explanation], buttons: [create, open])
@@ -487,7 +487,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         (self.table, self.status, self.fieldError, self.strategy, self.strategyLabel) =
             (table, status, fieldError, strategy, strategyLabel)
         let merges = picks == .merge
-        newBranch = offeredButton(GD_TEXT_new_branch_ellipsis, identifier: "dialog.newBranch",
+        newBranch = offeredButton(text(GD_TEXT_new_branch_ellipsis), identifier: "dialog.newBranch",
                                   action: GD_ACTION_branch_new_open, core: core, send: gd_send_branch_new_open)
         super.init(core: core,
                    body: merges ? [branches, row([strategyLabel, strategy]), statusRow] : [branches, statusRow],
@@ -495,17 +495,17 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         for part in [list, fieldError] { part.widthAnchor.constraint(equalTo: branches.widthAnchor).isActive = true }
         // The list and the popup are named by their fields' labels for VoiceOver.
         let branchLabel = switch picks {
-        case .merge: gd_MergeDialog_label(GD_MergeDialog_branch)
-        case .rebase: gd_RebaseDialog_label(GD_RebaseDialog_branch)
-        case .cherryPick: gd_CherryPickDialog_label(GD_CherryPickDialog_branch)
+        case .merge: gd_MergeDialog_label(language, GD_MergeDialog_branch)
+        case .rebase: gd_RebaseDialog_label(language, GD_RebaseDialog_branch)
+        case .cherryPick: gd_CherryPickDialog_label(language, GD_CherryPickDialog_branch)
         }
         table.setAccessibilityLabel(text(branchLabel))
         table.dataSource = self
         table.delegate = self
-        strategy.addItems(withTitles: BranchPickSheet.strategies.map { text(gd_MergeOrSquash_text($0)) })
+        strategy.addItems(withTitles: BranchPickSheet.strategies.map { text(gd_MergeOrSquash_text(language, $0)) })
         strategy.target = self
         strategy.action = #selector(pickStrategy)
-        strategyLabel.stringValue = text(gd_MergeDialog_label(GD_MergeDialog_mergeOrSquash))
+        strategyLabel.stringValue = text(gd_MergeDialog_label(language, GD_MergeDialog_mergeOrSquash))
         strategy.setAccessibilityLabel(strategyLabel.stringValue)
     }
 
@@ -600,7 +600,7 @@ final class ConflictsSheet: DialogFrame {
     private var rows: [[String?]] = []
 
     init(core: Core) {
-        commandLine = ActionButton(GD_TEXT_open_in_command_line_ellipsis, identifier: "conflicts.commandLine",
+        commandLine = ActionButton(text(GD_TEXT_open_in_command_line_ellipsis), identifier: "conflicts.commandLine",
                                    stands: GD_ACTION_conflict_openCommandLine) {
             core.send(gd_send_conflict_openCommandLine)
         }
@@ -623,7 +623,7 @@ final class ConflictsSheet: DialogFrame {
         elsewhere.preferredMaxLayoutWidth = DialogFrame.wide - 40
         for button in [commandLine, abort, skip] { button.controlSize = .large }
         super.init(core: core, body: [box, elsewhere], buttons: [commandLine, abort, skip], width: DialogFrame.wide,
-                   cancelTitle: GD_TEXT_close)
+                   cancelTitle: text(GD_TEXT_close))
         // The primary button continues: while that is withheld, its help says why.
         primary.stands = GD_ACTION_operation_continue
     }
@@ -711,7 +711,7 @@ final class ConflictsSheet: DialogFrame {
         }
         // Each opens another app, and ends with an ellipsis (docs/ux/macos-conventions.md, "Buttons,
         // text fields, pop-up buttons and toggles").
-        let editor = ActionButton(GD_TEXT_open_in_editor_ellipsis, identifier: "conflict.editor:\(path)",
+        let editor = ActionButton(text(GD_TEXT_open_in_editor_ellipsis), identifier: "conflict.editor:\(path)",
                                   stands: GD_ACTION_conflict_openInEditor) {
             core.send(path, gd_send_conflict_openInEditor)
         }
@@ -753,7 +753,8 @@ final class ConflictsSheet: DialogFrame {
         let title = row([symbol("checkmark.circle.fill", size: 12, color: .systemGreen), name], spacing: 6)
         guard file.undo != 0 else { return column([title, resolution], spacing: 8, insets: 12) }
         let core = self.core
-        let undo = ActionButton(GD_TEXT_undo, identifier: "resolved.undo:\(path)", stands: GD_ACTION_conflict_undo) {
+        let undo = ActionButton(text(GD_TEXT_undo), identifier: "resolved.undo:\(path)",
+                                stands: GD_ACTION_conflict_undo) {
             core.send(path, gd_send_conflict_undo)
         }
         undo.controlSize = .small
@@ -832,8 +833,8 @@ final class BranchesReviewSheet: DialogFrame {
         guard let model = gd_model_BranchesReviewDialog(shown.top)?.pointee else { return }
         let branches = list(model.rows, model.rows_len)
         let words = branches.map { branch -> [String] in
-            [text(branch.branch), branch.merged != 0 ? GD_TEXT_fully_merged : "",
-             branch.stale != 0 ? GD_TEXT_stale : "", text(branch.lastCommit)]
+            [text(branch.branch), branch.merged != 0 ? text(GD_TEXT_fully_merged) : "",
+             branch.stale != 0 ? text(GD_TEXT_stale) : "", text(branch.lastCommit)]
         }
         if words != drawn {
             drawn = words
@@ -872,8 +873,8 @@ final class BranchesReviewSheet: DialogFrame {
         let box = CheckBox(title: name, identifier: "review.branch:\(name)")
         box.toggled = { _ in core.send(name, gd_send_branchesReview_toggle) }
         let line = row([box], spacing: 6)
-        for (shows, words, mark) in [(branch.merged != 0, GD_TEXT_fully_merged, "merged"),
-                                     (branch.stale != 0, GD_TEXT_stale, "stale")] where shows {
+        for (shows, words, mark) in [(branch.merged != 0, text(GD_TEXT_fully_merged), "merged"),
+                                     (branch.stale != 0, text(GD_TEXT_stale), "stale")] where shows {
             let marked = label(words, size: NSFont.smallSystemFontSize)
             marked.textColor = .secondaryLabelColor
             marked.setAccessibilityIdentifier("review.\(mark):\(name)")
@@ -897,10 +898,10 @@ final class ErrorSheet: DialogFrame {
     private let readAgain: ActionButton
 
     init(core: Core) {
-        terminal = ActionButton(GD_TEXT_open_in_terminal_ellipsis, identifier: "error.terminal") {
+        terminal = ActionButton(text(GD_TEXT_open_in_terminal_ellipsis), identifier: "error.terminal") {
             core.send(gd_send_error_openInTerminal)
         }
-        readAgain = ActionButton(GD_TEXT_try_again, identifier: "error.readAgain") {
+        readAgain = ActionButton(text(GD_TEXT_try_again), identifier: "error.readAgain") {
             core.send(gd_send_status_readAgain)
         }
         super.init(core: core, body: [], buttons: [terminal, readAgain])
@@ -918,7 +919,7 @@ final class ErrorSheet: DialogFrame {
         let message = model.map { text($0.message) }
         // A notice the window holds, of another failure, under the cause, as every dialog shows it.
         let notice = model.flatMap { optional($0.has_notice, $0.notice) }
-        show(shown, title: title, message: message, notice: notice, primary: GD_TEXT_close,
+        show(shown, title: title, message: message, notice: notice, primary: text(GD_TEXT_close),
              canSubmit: shown.can(GD_ACTION_dialog_submit))
         // The cause is the message here: the box of the error goes, and the sheet fits without it.
         errorBox.isHidden = true
@@ -959,11 +960,11 @@ final class AboutPanel: NSObject, Sheet {
 
     init(core: Core) {
         self.core = core
-        releaseNotes = ActionButton(GD_TEXT_release_notes_ellipsis, identifier: "about.releaseNotes",
+        releaseNotes = ActionButton(text(GD_TEXT_release_notes_ellipsis), identifier: "about.releaseNotes",
                                     stands: GD_ACTION_about_releaseNotes_open) {
             core.send(gd_send_about_releaseNotes_open)
         }
-        notices = ActionButton(GD_TEXT_third_party_notices_ellipsis, identifier: "about.notices",
+        notices = ActionButton(text(GD_TEXT_third_party_notices_ellipsis), identifier: "about.notices",
                                stands: GD_ACTION_about_notices_open) {
             core.send(gd_send_about_notices_open)
         }
@@ -1012,7 +1013,7 @@ final class ShippedTextSheet: DialogFrame {
     private let view = ReadingTextView(frame: NSRect(x: 0, y: 0, width: ShippedTextSheet.textWidth, height: 360))
 
     init(core: Core) {
-        super.init(core: core, body: [scroll], width: ShippedTextSheet.textWidth, cancelTitle: GD_TEXT_close)
+        super.init(core: core, body: [scroll], width: ShippedTextSheet.textWidth, cancelTitle: text(GD_TEXT_close))
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -1073,7 +1074,7 @@ final class UnbuiltSheet: DialogFrame {
 
     init(core: Core, view: gd_view_id) {
         self.view = view
-        super.init(core: core, body: [], cancelTitle: GD_TEXT_close)
+        super.init(core: core, body: [], cancelTitle: text(GD_TEXT_close))
         cancel.isHidden = true
     }
 
@@ -1083,7 +1084,7 @@ final class UnbuiltSheet: DialogFrame {
 
     override func render(_ shown: Shown) {
         closing = UnbuiltSheet.closers.first { shown.can($0.action) }?.send
-        show(shown, title: text(gd_view_name(view)), message: GD_TEXT_view_not_built, notice: nil,
-             primary: GD_TEXT_close, canSubmit: closing != nil)
+        show(shown, title: text(gd_view_name(view)), message: text(GD_TEXT_view_not_built), notice: nil,
+             primary: text(GD_TEXT_close), canSubmit: closing != nil)
     }
 }

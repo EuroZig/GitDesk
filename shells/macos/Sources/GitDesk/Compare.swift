@@ -21,7 +21,7 @@ import CGitDesk
 final class CompareButton: NSObject, NSMenuItemValidation {
     let button: ActionButton
     /// The entry of the overflow menu that stands for the button.
-    let menuItem = NSMenuItem(title: GD_TEXT_compare_to_branch, action: nil, keyEquivalent: "")
+    let menuItem = NSMenuItem(title: text(GD_TEXT_compare_to_branch), action: nil, keyEquivalent: "")
     private let core: Core
     private var shown: Shown?
     /// The branches the submenu offers, in the model's order, with their counts against the current
@@ -48,9 +48,9 @@ final class CompareButton: NSObject, NSMenuItemValidation {
         button.imagePosition = .imageTrailing
         button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         button.widthAnchor.constraint(lessThanOrEqualToConstant: CompareButton.widest).isActive = true
-        button.help = GD_TEXT_compare_to_branch
-        button.setAccessibilityLabel(GD_TEXT_compare_to_branch)
-        menuItem.submenu = NSMenu(title: GD_TEXT_compare_to_branch)
+        button.help = text(GD_TEXT_compare_to_branch)
+        button.setAccessibilityLabel(text(GD_TEXT_compare_to_branch))
+        menuItem.submenu = NSMenu(title: text(GD_TEXT_compare_to_branch))
     }
 
     /// Shows `compare`, nil where the history has none or isn't shown, and says whether the button
@@ -91,7 +91,7 @@ final class CompareButton: NSObject, NSMenuItemValidation {
         let room = CompareButton.widest - (button.intrinsicContentSize.width - width(title))
         let characters = Array(title)
         guard width(title) > room else {
-            button.help = GD_TEXT_compare_to_branch
+            button.help = text(GD_TEXT_compare_to_branch)
             return
         }
         // The most characters kept, half from the start and half from the end, that fit with the
@@ -123,7 +123,7 @@ final class CompareButton: NSObject, NSMenuItemValidation {
         }
         guard compared != nil else { return }
         menu.addItem(.separator())
-        let end = NSMenuItem(title: GD_TEXT_end_comparison_item, action: #selector(end), keyEquivalent: "")
+        let end = NSMenuItem(title: text(GD_TEXT_end_comparison_item), action: #selector(end), keyEquivalent: "")
         end.target = self
         menu.addItem(end)
     }
@@ -212,7 +212,7 @@ final class CompareBar: NSObject {
         strategy.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
         strategy.imagePosition = .imageOnly
-        strategy.setAccessibilityLabel(GD_TEXT_merge_options)
+        strategy.setAccessibilityLabel(text(GD_TEXT_merge_options))
         // As tall as the merge button beside it, which has a title.
         strategy.heightAnchor.constraint(equalTo: merge.heightAnchor).isActive = true
         mergeStatus.textColor = .secondaryLabelColor

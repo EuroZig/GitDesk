@@ -28,12 +28,12 @@ pub const program_not_found = "Not found";
 /// and "SSH · Agent" for one the agent alone holds.
 pub fn keyMark(a: Allocator, key: SigningKey) []const u8 {
     const detail = if (key.detail.len != 0) key.detail else "Agent";
-    return must(a.print("{s} · {s}", .{ key.key.format.text(), detail }));
+    return must(a.print("{s} · {s}", .{ key.key.format.text(.english), detail }));
 }
 
 /// The name of a key the config names that none found is: an SSH key the config holds itself, by
 /// its kind; any other by its id, as `user.signingKey` has it.
 pub fn keyName(a: Allocator, key: SigningKeyId) []const u8 {
-    if (std.mem.startsWith(u8, key.id, "key::")) return must(a.print("{s} key", .{key.format.text()}));
+    if (std.mem.startsWith(u8, key.id, "key::")) return must(a.print("{s} key", .{key.format.text(.english)}));
     return key.id;
 }

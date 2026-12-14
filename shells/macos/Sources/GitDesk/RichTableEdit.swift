@@ -15,9 +15,9 @@ enum TableCommand: Int, CaseIterable {
     case alignLeft, alignCenter, alignRight
 
     var title: String {
-        [GD_TEXT_add_row_above, GD_TEXT_add_row_below, GD_TEXT_add_column_before, GD_TEXT_add_column_after,
-         GD_TEXT_delete_row, GD_TEXT_delete_column, GD_TEXT_align_column_left, GD_TEXT_align_column_center,
-         GD_TEXT_align_column_right][rawValue]
+        [text(GD_TEXT_add_row_above), text(GD_TEXT_add_row_below), text(GD_TEXT_add_column_before),
+         text(GD_TEXT_add_column_after), text(GD_TEXT_delete_row), text(GD_TEXT_delete_column),
+         text(GD_TEXT_align_column_left), text(GD_TEXT_align_column_center), text(GD_TEXT_align_column_right)][rawValue]
     }
 
     var name: String {
@@ -54,14 +54,14 @@ enum TableCommand: Int, CaseIterable {
     /// The Format menu's Table: Insert Table, then the commands of a table.
     @MainActor
     static func submenu(prefix: String) -> NSMenuItem {
-        let menu = NSMenu(title: GD_TEXT_table)
-        let insert = NSMenuItem(title: GD_TEXT_insert_table, action: #selector(RichTextView.insertTable(_:)),
+        let menu = NSMenu(title: text(GD_TEXT_table))
+        let insert = NSMenuItem(title: text(GD_TEXT_insert_table), action: #selector(RichTextView.insertTable(_:)),
                                 keyEquivalent: "")
         insert.identifier = NSUserInterfaceItemIdentifier("\(prefix)insert")
         menu.addItem(insert)
         menu.addItem(.separator())
         for item in items(prefix: prefix) { menu.addItem(item) }
-        let item = NSMenuItem(title: GD_TEXT_table, action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: text(GD_TEXT_table), action: nil, keyEquivalent: "")
         item.submenu = menu
         item.identifier = NSUserInterfaceItemIdentifier(String(prefix.dropLast()))
         return item
@@ -174,7 +174,7 @@ extension TableGrid {
                 focus(row + 1, 0, all: true)
             } else {
                 reshape(aligns: aligns, cells: cells + [(0 ..< columns).map { _ in made(NSAttributedString()) }],
-                        name: GD_TEXT_add_row_below)
+                        name: text(GD_TEXT_add_row_below))
                 focus(rows, 0)
             }
         case #selector(NSResponder.insertBacktab(_:)):
@@ -739,7 +739,7 @@ extension RichTextView {
             (0 ..< 2).map { column in base.with(row: UInt32(row), column: UInt32(column)) }
         }
         guard let at = putOnLines(RichText.attributed(cells), in: selectedRange()) else { return }
-        undoManager?.setActionName(GD_TEXT_insert_table)
+        undoManager?.setActionName(text(GD_TEXT_insert_table))
         guard let made = table(at: at), let container = textContainer else { return }
         layoutManager?.ensureLayout(for: container)
         tables?.place()

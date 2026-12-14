@@ -102,7 +102,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
 
     init(core: Core) {
         self.core = core
-        blameToggle = ActionButton(GD_TEXT_hide_blame, identifier: "files.blame.toggle",
+        blameToggle = ActionButton(text(GD_TEXT_hide_blame), identifier: "files.blame.toggle",
                                    stands: GD_ACTION_files_blame_toggle) {
             core.send(gd_send_files_blame_toggle)
         }
@@ -110,7 +110,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         blameToggle.setContentHuggingPriority(.required, for: .horizontal)
         blameToggle.setContentCompressionResistancePriority(.required, for: .horizontal)
         fileHeader = paneHeader([folder, name, NSView(), blameNote, blameToggle], spacing: 4)
-        atEnd = ActionButton(GD_TEXT_show_current_files, identifier: "files.end", stands: GD_ACTION_files_end) {
+        atEnd = ActionButton(text(GD_TEXT_show_current_files), identifier: "files.end", stands: GD_ACTION_files_end) {
             core.send(gd_send_files_end)
         }
         atEnd.controlSize = .small
@@ -141,7 +141,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         // tree.
         let title = headerLabel("files.title")
         title.textColor = .labelColor
-        title.stringValue = text(gd_Area_text(GD_Area_files))
+        title.stringValue = text(gd_Area_text(language, GD_Area_files))
         let stack = column([atBar, paneHeader([title, count]), scroll], spacing: 0)
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -293,7 +293,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             fileHeader.isHidden = true
             lines.scroll.isHidden = true
             placeholderView.isHidden = false
-            placeholder.stringValue = text(gd_FileArea_text(model.file.tag))
+            placeholder.stringValue = text(gd_FileArea_text(language, model.file.tag))
             if linesShown != nil {
                 linesShown = nil
                 lines.show([])

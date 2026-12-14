@@ -73,7 +73,7 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
         // The list: the title and the count over the entries.
         let title = headerLabel("reflog.title")
         title.textColor = .labelColor
-        title.stringValue = GD_TEXT_reflog
+        title.stringValue = text(GD_TEXT_reflog)
         let stack = column([paneHeader([title, count]), scroll], spacing: 0)
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true

@@ -13,7 +13,7 @@ const civil = @import("times.zig").civil;
 /// How many authors the list shows of `all`: "No authors", "1 author", "12 authors", and while a
 /// search narrows it "3 of 12 authors".
 pub fn authorCount(a: Allocator, shown: usize, all: usize, searched: bool) []const u8 {
-    if (all == 0) return M.texts.no_authors;
+    if (all == 0) return M.texts.en.no_authors;
     if (!searched) return must(a.print("{d} {s}", .{ all, plural(all, "author", "authors") }));
     return must(a.print("{d} of {d} {s}", .{ shown, all, plural(all, "author", "authors") }));
 }

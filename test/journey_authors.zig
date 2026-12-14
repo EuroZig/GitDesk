@@ -85,7 +85,7 @@ test "the area Authors lists the authors of the commits, then the people of the 
     const a = arena.allocator();
     const j = try Journey.start(.{ .issues = issues });
     defer j.destroy();
-    try expectEqualStrings("Authors", t.Area.authors.text());
+    try expectEqualStrings("Authors", t.Area.authors.text(.english));
     j.send(.@"area.select", .{ .area = .authors });
     try j.expectStack(&.{.AuthorsView});
     try expectEqualStrings("Loading\u{2026}", (try j.modelOf(.AuthorsView)).count);

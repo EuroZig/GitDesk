@@ -70,19 +70,19 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        search.placeholderString = GD_TEXT_search_authors
+        search.placeholderString = text(GD_TEXT_search_authors)
         search.sendsSearchStringImmediately = true
         search.delegate = self
         search.target = self
         search.action = #selector(searchAction)
         search.setAccessibilityIdentifier("authors.search")
-        search.setAccessibilityLabel(GD_TEXT_search_authors)
+        search.setAccessibilityLabel(text(GD_TEXT_search_authors))
         search.setContentHuggingPriority(.init(1), for: .horizontal)
 
         // The list: the search, then the title and the count over the authors.
         let title = headerLabel("authors.title")
         title.textColor = .labelColor
-        title.stringValue = text(gd_Area_text(GD_Area_authors))
+        title.stringValue = text(gd_Area_text(language, GD_Area_authors))
         let searchBar = row([search], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         let stack = column([searchBar, paneHeader([title, count]), scroll], spacing: 0)
@@ -368,7 +368,7 @@ final class AuthorPageView {
         chart.isHidden = drawn == nil
         summary.stringValue = drawn.map { text($0.summary) } ?? ""
         summary.isHidden = drawn == nil
-        chartNote.stringValue = weeks.map { text($0.summary) } ?? text(gd_WeekChartArea_text(page.chart.tag))
+        chartNote.stringValue = weeks.map { text($0.summary) } ?? text(gd_WeekChartArea_text(language, page.chart.tag))
         chartNote.isHidden = drawn != nil
     }
 }

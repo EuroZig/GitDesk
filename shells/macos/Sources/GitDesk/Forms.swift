@@ -65,7 +65,7 @@ enum FormFields {
     struct Form<Field, Fields> {
         let id: gd_form_id
         let core: Core
-        let label: (Field) -> UnsafePointer<CChar>?
+        let label: (gd_Language, Field) -> UnsafePointer<CChar>?
         let error: (UnsafePointer<gd_form>?, Field) -> UnsafePointer<CChar>?
         let hint: (UnsafePointer<gd_form>?, Field) -> UnsafePointer<CChar>?
         let fields: (UnsafePointer<gd_window>?) -> UnsafePointer<Fields>?
@@ -80,7 +80,7 @@ enum FormFields {
                          input: NSTextField? = nil, line: ((Shown) -> String?)? = nil,
                          show: @escaping (Shown, Bool) -> Void,
                          attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {
-            let words = GitDesk.text(label(field))
+            let words = GitDesk.text(label(language, field))
             (named ?? control).setAccessibilityLabel(words)
             let title = GitDesk.label(words)
             title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
@@ -206,7 +206,7 @@ enum FormFields {
                   applying: (() -> Void)? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UInt8) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
-            let box = CheckBox(title: GitDesk.text(label(field)), identifier: "field:\(name)")
+            let box = CheckBox(title: GitDesk.text(label(language, field)), identifier: "field:\(name)")
             box.toggled = {
                 core.edit(id, $0 ? 1 : 0, edit)
                 if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
@@ -297,14 +297,14 @@ enum FormFields {
         /// popup, or a radio button per case. A popup is `field:<name>`, a radio button
         /// `field:<name>:<the case's raw value>`.
         func choice<Case: RawRepresentable & Equatable & Sendable>(
-            _ name: String, _ field: Field, title: (Case) -> UnsafePointer<CChar>?, radios: Bool = false,
+            _ name: String, _ field: Field, title: (gd_Language, Case) -> UnsafePointer<CChar>?, radios: Bool = false,
             has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, Case>, applies: gd_SettingsField? = nil,
             edit: @escaping (OpaquePointer?, UInt64, UInt64, Case) -> UInt64
         ) -> Row where Case.RawValue == UInt32 {
             let (id, core) = (self.id, self.core)
             // The cases are the values from 0 that the header words; it words no other value.
             var cases: [Case] = []
-            while let next = Case(rawValue: UInt32(cases.count)), title(next) != nil { cases.append(next) }
+            while let next = Case(rawValue: UInt32(cases.count)), title(language, next) != nil { cases.append(next) }
             let picked: (Int) -> Void = { index in
                 guard index >= 0, index < cases.count else { return }
                 core.edit(id, cases[index], edit)
@@ -314,7 +314,8 @@ enum FormFields {
             let select: (Int?) -> Void
             if radios {
                 let buttons = cases.enumerated().map { index, choice in
-                    RadioButton(title: GitDesk.text(title(choice)), identifier: "field:\(name):\(choice.rawValue)") {
+                    RadioButton(title: GitDesk.text(title(language, choice)),
+                                identifier: "field:\(name):\(choice.rawValue)") {
                         picked(index)
                     }
                 }
@@ -326,7 +327,8 @@ enum FormFields {
                     for (at, radio) in buttons.enumerated() { radio.state = at == index ? .on : .off }
                 }
             } else {
-                let popup = PopupButton(titles: cases.map { GitDesk.text(title($0)) }, identifier: "field:\(name)")
+                let popup = PopupButton(titles: cases.map { GitDesk.text(title(language, $0)) },
+                                        identifier: "field:\(name)")
                 popup.picked = picked
                 popup.controlSize = .large
                 popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
@@ -354,7 +356,7 @@ enum FormFields {
             return fills(button, row(name, field, control: button, show: { given, _ in
                 shown = picks(given)
                 let names = shown.filter(\.checked).map(\.title)
-                button.show(shown, title: names.isEmpty ? GD_TEXT_none : names.joined(separator: ", "))
+                button.show(shown, title: names.isEmpty ? GitDesk.text(GD_TEXT_none) : names.joined(separator: ", "))
             }))
         }
 
@@ -384,7 +386,7 @@ enum FormFields {
                     drawn = given
                     popup.removeAllItems()
                     // Items made one by one: a popup given titles keeps one item of a title.
-                    let none = NSMenuItem(title: GD_TEXT_none, action: nil, keyEquivalent: "")
+                    let none = NSMenuItem(title: GitDesk.text(GD_TEXT_none), action: nil, keyEquivalent: "")
                     none.identifier = .init("field:\(name).none")
                     popup.menu?.addItem(none)
                     for pick in given {
@@ -409,7 +411,7 @@ enum FormFields {
                     picked: @escaping (String?) -> Void) -> Row {
             let button = PopoverButton(identifier: "field:\(name)")
             button.controlSize = .large
-            let issues = IssuePicker(name: "field:\(name)", label: GitDesk.text(label(field)),
+            let issues = IssuePicker(name: "field:\(name)", label: GitDesk.text(label(language, field)),
                                      placeholder: placeholder, holds: holds, typed: typed, picked: picked)
             button.opens = { [unowned button] in issues.open(under: button) }
             return fills(button, row(name, field, control: button, show: { shown, current in
@@ -519,9 +521,9 @@ enum FormFields {
                 value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 return (label, value)
             }
-            let host = detail("host", GD_TEXT_ssh_host)
-            let key = detail("connectsWith", GD_TEXT_ssh_connects_with)
-            let files = detail("files", GD_TEXT_ssh_key_files)
+            let host = detail("host", GitDesk.text(GD_TEXT_ssh_host))
+            let key = detail("connectsWith", GitDesk.text(GD_TEXT_ssh_connects_with))
+            let files = detail("files", GitDesk.text(GD_TEXT_ssh_key_files))
             let grid = NSGridView(views: [host, key, files].map { [$0.label, $0.value] })
             grid.rowSpacing = 4
             grid.columnSpacing = 8
@@ -888,7 +890,9 @@ enum FormFields {
                 fields(shown).map { $0.has_blockedBy != 0 ? list($0.blockedBy, $0.blockedBy_len).map { text($0) } : [] }
                     ?? []
             }
-            let placeholder = { (field: gd_NewIssueDialog_field) in text(gd_NewIssueDialog_placeholder(field)) }
+            let placeholder = { (field: gd_NewIssueDialog_field) in
+                text(gd_NewIssueDialog_placeholder(language, field))
+            }
             return [
                 f.text("title", GD_NewIssueDialog_title, has: \.has_title, value: \.title,
                        edit: gd_edit_NewIssueDialog_title),
@@ -920,7 +924,7 @@ enum FormFields {
                          placeholder: placeholder(GD_NewIssueDialog_parentSearch),
                          search: { optional($0.has_parentSearch, $0.parentSearch) ?? "" }, title: { shown in
                              model(shown).flatMap { optional($0.has_parent, $0.parent) }.map { text($0.title) }
-                                 ?? GD_TEXT_none
+                                 ?? text(GD_TEXT_none)
                          }, picker: { model($0)?.parentPicker },
                          typed: { core.edit(form, $0, gd_edit_NewIssueDialog_parentSearch) },
                          picked: { core.edit(form, $0 ?? "", gd_edit_NewIssueDialog_parent) }),
@@ -930,7 +934,7 @@ enum FormFields {
                              blockers = held(shown)
                              let names = list(model(shown)?.blockedBy, model(shown)?.blockedBy_len ?? 0)
                                  .map { text($0.title) }
-                             return names.isEmpty ? GD_TEXT_none : names.joined(separator: ", ")
+                             return names.isEmpty ? text(GD_TEXT_none) : names.joined(separator: ", ")
                          }, picker: { model($0)?.blockerPicker },
                          typed: { core.edit(form, $0, gd_edit_NewIssueDialog_blockedBySearch) },
                          picked: { id in
@@ -1005,7 +1009,7 @@ enum FormFields {
             return Array(list(model.signingKeys, model.signingKeys_len))
         }
         // The label of the boxes, as a field's label is drawn.
-        let before = GitDesk.label(GD_TEXT_show_confirmation_before)
+        let before = GitDesk.label(text(GD_TEXT_show_confirmation_before))
         before.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         before.setAccessibilityIdentifier("settings.confirmations")
         let confirmations = Row(view: before, render: { _, _ in })
@@ -1045,7 +1049,7 @@ enum FormFields {
         let groupName = f.text("groupName", GD_AppSettingsDialog_groupName, has: \.has_groupName,
                                value: \.groupName, editable: groupSelected, applies: GD_SettingsField_groupName,
                                edit: gd_edit_AppSettingsDialog_groupName)
-        let reposLabel = GitDesk.label(GD_TEXT_group_repositories)
+        let reposLabel = GitDesk.label(text(GD_TEXT_group_repositories))
         reposLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         let groupedRepositories = GroupedRepositoryList(core: core, height: NameList.height - 112)
         let reposColumn = column([reposLabel, groupedRepositories.view], spacing: 6)
@@ -1077,7 +1081,7 @@ enum FormFields {
                           applies: GD_SettingsField_mergeTool, edit: gd_edit_AppSettingsDialog_mergeTool),
                 // The tools the person adds, in a sheet over the settings
                 // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
-                button(GD_TEXT_custom_tools_ellipsis, identifier: "settings.customTools.open",
+                button(text(GD_TEXT_custom_tools_ellipsis), identifier: "settings.customTools.open",
                        action: GD_ACTION_customTools_open) { core.send(gd_send_customTools_open) },
             ],
             GD_SettingsPane_git: [
@@ -1098,7 +1102,7 @@ enum FormFields {
                 f.text("allowedSigners", GD_AppSettingsDialog_allowedSigners, has: \.has_allowedSigners,
                        value: \.allowedSigners, chooses: .file, applies: GD_SettingsField_allowedSigners,
                        edit: gd_edit_AppSettingsDialog_allowedSigners),
-                button(GD_TEXT_edit_git_config, identifier: "settings.editGitConfig",
+                button(text(GD_TEXT_edit_git_config), identifier: "settings.editGitConfig",
                        action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
             ],
             GD_SettingsPane_prompts: [

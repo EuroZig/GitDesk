@@ -184,6 +184,7 @@ fn checkTarget(t: m.Target) !void {
         .operation => |i| try std.testing.expect(i < mach.operations.len),
         .replace => |inner| try checkTarget(inner.*),
         .open, .open_each, .reopen, .reopen_with => |k| try std.testing.expect(k < mach.windows.len),
+        .open_as => |o| try std.testing.expect(o.kind < mach.windows.len),
         .open_at, .open_with => |o| {
             try std.testing.expect(o.kind < mach.windows.len);
             try checkTarget(o.target.*);
@@ -267,18 +268,27 @@ test "the header numbers views, operations, actions, forms, notification kinds, 
 
 test "the header has the app's texts and the text of each diff area" {
     @setEvalBranchQuota(100_000);
-    inline for (@typeInfo(gitdesk.texts).@"struct".decl_names) |name|
-        try std.testing.expectEqualStrings(@field(g.texts, name), @field(h, "GD_TEXT_" ++ name));
-    try std.testing.expectEqualStrings("Add Local Repository\u{2026}", h.GD_TEXT_add_local_repository_ellipsis);
+    const english = h.GD_Language_english;
+    inline for (@typeInfo(gitdesk.texts).@"struct".field_names) |name| try std.testing.expectEqualStrings(
+        @field(g.texts.en, name),
+        std.mem.span(h.gd_text(english, @field(h, "GD_TEXT_" ++ name))),
+    );
+    try std.testing.expectEqualStrings(
+        "Add Local Repository\u{2026}",
+        std.mem.span(h.gd_text(english, h.GD_TEXT_add_local_repository_ellipsis)),
+    );
     // The diff area is a union, whose text takes its tag.
     const Area = std.meta.Tag(types.DiffArea);
     inline for (@typeInfo(Area).@"enum".field_names) |case| {
         const area = @field(Area, case);
         const tag = @field(h, "GD_DiffArea_" ++ case);
-        try std.testing.expectEqualStrings(types.DiffArea.text(area), std.mem.span(h.gd_DiffArea_text(tag)));
+        try std.testing.expectEqualStrings(
+            types.DiffArea.text(area, .english),
+            std.mem.span(h.gd_DiffArea_text(english, tag)),
+        );
     }
-    try std.testing.expectEqualStrings("", std.mem.span(h.gd_DiffArea_text(h.GD_DiffArea_lines)));
-    try std.testing.expectEqual(null, h.gd_DiffArea_text(99));
+    try std.testing.expectEqualStrings("", std.mem.span(h.gd_DiffArea_text(english, h.GD_DiffArea_lines)));
+    try std.testing.expectEqual(null, h.gd_DiffArea_text(english, 99));
 }
 
 test "every effect has the types of its executor, every operation lists effects, and every type compiles" {

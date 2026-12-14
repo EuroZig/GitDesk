@@ -108,7 +108,7 @@ pub fn filterHidesAll(a: Allocator, total: usize) []const u8 {
 
 /// An option of the filter with how many changed files it holds for: "New files (3)".
 pub fn filterOption(a: Allocator, option: t.FilterOption, count: u32) []const u8 {
-    return must(a.print("{s} ({d})", .{ option.text(), count }));
+    return must(a.print("{s} ({d})", .{ option.text(.english), count }));
 }
 
 /// An option of the next commit as its menu offers it.
@@ -168,7 +168,7 @@ test "the gutter's menu counts the lines it discards" {
     // and `diff.line.toggleInclude` a run of Words.
     try std.testing.expectEqualStrings(
         "Partly included in the next commit: click to include all of it",
-        t.Inclusion.text(.some),
+        t.Inclusion.text(.some, .english),
     );
 }
 

@@ -156,9 +156,9 @@ final class ExpandButton: NSButton {
         direction = kind == .down ? GD_Direction_down : GD_Direction_up
         isEnabled = enabled
         let (name, help, id) = switch kind {
-        case .up: ("arrow.up.to.line", GD_TEXT_expand_up, "expand.up")
-        case .down: ("arrow.down.to.line", GD_TEXT_expand_down, "expand.down")
-        case .all: ("arrow.up.and.line.horizontal.and.arrow.down", GD_TEXT_expand_all, "expand.all")
+        case .up: ("arrow.up.to.line", text(GD_TEXT_expand_up), "expand.up")
+        case .down: ("arrow.down.to.line", text(GD_TEXT_expand_down), "expand.down")
+        case .all: ("arrow.up.and.line.horizontal.and.arrow.down", text(GD_TEXT_expand_all), "expand.all")
         }
         setAccessibilityIdentifier("\(id):\(hunk)")
         guard kind != self.kind else { return }

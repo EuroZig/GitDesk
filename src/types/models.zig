@@ -5,6 +5,7 @@ const status = @import("status.zig");
 const diff = @import("diff.zig");
 const params = @import("params.zig");
 const settings = @import("settings.zig");
+const Language = settings.Language;
 const state = @import("state.zig");
 const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
@@ -1640,9 +1641,12 @@ pub const LogKind = enum {
     @"error",
     notice,
 
-    /// The kind as the log exported names it: "action", "git".
-    pub fn text(kind: LogKind) []const u8 {
-        return @tagName(kind);
+    /// The kind as the window Log names it, as the log exported does: "action", "git", its name
+    /// in every language.
+    pub fn text(kind: LogKind, language: Language) []const u8 {
+        return switch (language) {
+            .english => @tagName(kind),
+        };
     }
 };
 

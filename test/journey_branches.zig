@@ -200,7 +200,7 @@ test "a new branch with uncommitted changes asks what to do with them" {
     try expectEqual(.leave, asked.changes[0].changes); // chosen when the dialog opens
     try expectEqualStrings("Leave my changes on main", asked.changes[0].text);
     try expectEqualStrings("Bring my changes to topic", asked.changes[1].text);
-    try expectEqualStrings("Bring my changes", t.LeaveOrBring.text(.bring));
+    try expectEqualStrings("Bring my changes", t.LeaveOrBring.text(.bring, .english));
 
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
     const checkout = (try j.request(.@"Op.StashAndCheckout")).request.@"Op.StashAndCheckout";
@@ -1880,8 +1880,8 @@ test "the sidebar lists the areas of the repository open, the one shown selected
     try expectAreas((try j.modelOf(.ChangesView)).chrome.sidebar, stashed, .changes);
 
     // Each row is worded by the core.
-    try expectEqualStrings("Stashed Changes", t.Area.stash.text());
-    try expectEqualStrings("Show the history of the current branch", t.Area.history.help());
+    try expectEqualStrings("Stashed Changes", t.Area.stash.text(.english));
+    try expectEqualStrings("Show the history of the current branch", t.Area.history.help(.english));
 }
 
 test "the sidebar's row of the changes counts the changed files, in every area" {
@@ -2321,7 +2321,7 @@ test "a branch of a menu is renamed by its name" {
 }
 
 test "the items of the Branch menu open their dialogs from every main view, in the core's words" {
-    const texts = journey.M.texts;
+    const texts = journey.M.texts.en;
     try expectEqualStrings("Branch", texts.branch_menu);
     try expectEqualStrings("Repository", texts.repository_menu);
     try expectEqualStrings("Rebase Current Branch\u{2026}", texts.rebase_current_branch_ellipsis);

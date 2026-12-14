@@ -136,8 +136,8 @@ pub fn editColumnsModel(a: Allocator, app: *const Window) t.EditColumnsModel {
         .refused = forms.columnRefusal(a, rows, i),
     };
     return .{
-        .title = M.texts.edit_columns,
-        .primary = M.texts.save_columns,
+        .title = app.words().edit_columns,
+        .primary = app.words().save_columns,
         .columns = items,
         .removes = rows.len > 1,
         .note = removedNote(a, app.issues.get() orelse .{}, rows),

@@ -277,7 +277,7 @@ test "a folder, a file the tree lacks and a commit the blame doesn't name are re
     try j.answer(.@"Op.ShowFile", .{ .@"Git.Blame" = .{ .rev = head_sha, .path = "build.sh" } });
     const model = try j.modelOf(.FilesView);
     try expectEqual(.binary, std.meta.activeTag(model.file));
-    try expectEqualStrings("This is a binary file", t.FileArea.text(.binary));
+    try expectEqualStrings("This is a binary file", t.FileArea.text(.binary, .english));
 
     // The menu of a file the tree lists has the file's items; Show File History among them.
     j.send(.@"files.file.contextMenu", .{ .path = "src/app.js" });

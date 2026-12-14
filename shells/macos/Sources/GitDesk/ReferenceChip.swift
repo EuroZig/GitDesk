@@ -52,10 +52,10 @@ final class ReferenceChip: NSTextAttachment {
     /// The core's word for the kind.
     var kind: String {
         switch run.reference {
-        case GD_ReferenceKind_issue: GD_TEXT_reference_issue
-        case GD_ReferenceKind_person: GD_TEXT_reference_person
-        case GD_ReferenceKind_path: GD_TEXT_reference_path
-        default: GD_TEXT_reference_commit
+        case GD_ReferenceKind_issue: text(GD_TEXT_reference_issue)
+        case GD_ReferenceKind_person: text(GD_TEXT_reference_person)
+        case GD_ReferenceKind_path: text(GD_TEXT_reference_path)
+        default: text(GD_TEXT_reference_commit)
         }
     }
 

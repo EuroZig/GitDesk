@@ -89,8 +89,11 @@ pub fn of(
         },
         // The texts the app ships (`src/shipped.zig`), each titled as the button of About that
         // opens it.
-        .ReleaseNotesDialog => .{ .title = M.texts.release_notes, .text = shipped.release_notes },
-        .ThirdPartyNoticesDialog => .{ .title = M.texts.third_party_notices, .text = shipped.third_party_notices },
+        .ReleaseNotesDialog => .{ .title = app.words().release_notes, .text = shipped.release_notes },
+        .ThirdPartyNoticesDialog => .{
+            .title = app.words().third_party_notices,
+            .text = shipped.third_party_notices,
+        },
         // The lines of the rows the gutter named, which a discard takes back
         // (docs/adr/index.md#0141), and the run of changed lines they stand in, as GitHub
         // Desktop's gutter offers it (docs/decisions.md); over a commit's diff, none.
@@ -121,12 +124,12 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.ConflictsModel => conflicts(a, app),
         t.BranchesReviewModel => dialogs.branchesReview(a, app),
         t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
-        t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
+        t.KeyboardShortcutsModel => .{ .title = app.words().keyboard_shortcuts },
         // The app's log, the oldest first (app/log.zig).
         t.LogModel => .{
-            .title = M.texts.log_title,
+            .title = app.words().log_title,
             .entries = app.shared.log.shown(a, app.shared.utc_offset),
-            .exportLog = M.texts.export_log_ellipsis,
+            .exportLog = app.words().export_log_ellipsis,
         },
         t.StashModel => stash(a, app, running),
         t.IssuesModel => Window.issuesModel(a, app, chrome(a, app, .issues, running), running),
@@ -157,7 +160,7 @@ fn conflicts(a: Allocator, app: *const Window) t.ConflictsModel {
     const rows = must(a.dupe(t.ConflictedFile, model.conflicts));
     for (rows) |*row| {
         const conflict = app.conflictOf(row.path) orelse continue;
-        if (conflict.mergeable()) row.openInMergeTool = M.texts.open_in_merge_tool_ellipsis;
+        if (conflict.mergeable()) row.openInMergeTool = app.words().open_in_merge_tool_ellipsis;
     }
     model.conflicts = rows;
     return model;
@@ -205,7 +208,7 @@ fn parentItems(a: Allocator, app: *const Window, branch: []const u8) []const t.B
     if (!forms.contains(app.st().branches, branch)) return &.{};
     const parent = app.parentOf(branch);
     var items: std.ArrayList(t.BranchParentItem) = .empty;
-    must(items.append(a, .{ .branch = branch, .title = M.texts.none, .checked = parent == null }));
+    must(items.append(a, .{ .branch = branch, .title = app.words().none, .checked = parent == null }));
     for (app.st().branches) |name| if (app.canStackOn(branch, name)) must(items.append(a, .{
         .branch = branch,
         .parent = name,
@@ -680,7 +683,7 @@ fn commitOptionItems(a: Allocator, app: *const Window) []const t.CommitOptionIte
 fn commitTemplateItems(a: Allocator, app: *const Window) []const t.CommitTemplateItem {
     var items: std.ArrayList(t.CommitTemplateItem) = .empty;
     const gits = if (app.status.get()) |s| s.commitTemplate != null else false;
-    if (gits) must(items.append(a, .{ .pick = .{ .source = .git }, .name = M.texts.gits_template }));
+    if (gits) must(items.append(a, .{ .pick = .{ .source = .git }, .name = app.words().gits_template }));
     for (app.shared.templates(), 0..) |template, place| must(items.append(a, .{
         .pick = .{ .source = .gitdesk, .place = @intCast(place) },
         .name = template.name,
@@ -900,7 +903,7 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
         .aheadLabel = if (compared != null) texts.compareTab(a, .ahead, ahead.len) else null,
         .behindLabel = if (compared != null) texts.compareTab(a, .behind, behind.len) else null,
         .empty = if (compared) |branch| (if (empty) texts.compareEmpty(a, h.tab, branch) else null) else null,
-        .mergeButton = app.merge_strategy.text(),
+        .mergeButton = app.merge_strategy.text(app.shared.language),
         .mergeStatus = if (compared) |branch| (if (behind.len != 0)
             dialogs.foreseenText(a, foreseen, app.merge_strategy, branch, s.branch) orelse
                 texts.compareMerge(a, app.merge_strategy, behind.len, ahead.len, branch, s.branch)
@@ -984,8 +987,8 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
     for (rows, s.stashes) |*row, entry| {
         row.* = .{
             .sha = entry.sha,
-            .message = entry.message orelse M.texts.stashed_changes,
-            .branch = entry.branch orelse M.texts.detached_head,
+            .message = entry.message orelse app.words().stashed_changes,
+            .branch = entry.branch orelse app.words().detached_head,
             .date = texts.when(a, .{
                 .name = "",
                 .email = "",
@@ -1016,8 +1019,8 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
 fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.ReflogModel {
     var out: t.ReflogModel = .{
         .chrome = chrome(a, app, .reflog, running),
-        .count = M.texts.no_reflog_entries,
-        .placeholder = M.texts.no_reflog_entry_selected,
+        .count = app.words().no_reflog_entries,
+        .placeholder = app.words().no_reflog_entry_selected,
     };
     const read = app.reflog.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowReflog") != null) {
@@ -1150,7 +1153,7 @@ fn repositoryList(a: Allocator, app: *const Window) t.RepositoryListModel {
     var others: std.ArrayList([]const u8) = .empty;
     for (kept) |path| if (!forms.contains(grouped.items, path)) must(others.append(a, path));
     const rest = filtered(a, app, others.items, text);
-    const header: ?[]const u8 = if (grouped.items.len != 0) M.texts.other_repositories else null;
+    const header: ?[]const u8 = if (grouped.items.len != 0) app.words().other_repositories else null;
     if (rest.len != 0) must(sections.append(a, .{ .header = header, .repositories = rest }));
     return .{
         .sections = sections.items,

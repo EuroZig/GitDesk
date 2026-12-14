@@ -510,7 +510,7 @@ test "About is a window of its own, which closes" {
 test "a window closes, and with none open the app offers its actions; a new window is the blank slate" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expectEqualStrings("No Repository", M.texts.no_repository);
+    try expectEqualStrings("No Repository", M.texts.en.no_repository);
     j.send(.@"window.close", {});
     try expectEqual(0, j.windows().len);
     try expect(j.ev == .waiting);

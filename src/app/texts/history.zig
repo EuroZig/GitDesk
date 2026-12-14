@@ -39,7 +39,7 @@ pub fn signatureLine(a: Allocator, signature: t.Signature) t.SignatureLine {
             .openpgp => "Signed, and can't be checked",
         } },
     };
-    const kind = signature.format.text();
+    const kind = signature.format.text(.english);
     const key = if (signature.key) |id| must(a.print("{s} key {s}", .{ kind, id })) else "";
     const detail = if (signature.signer) |signer|
         (if (key.len != 0) must(a.print("{s} · {s}", .{ signer, key })) else signer)
@@ -91,7 +91,7 @@ pub fn commitsFound(a: Allocator, count: usize) []const u8 {
 
 /// How many entries the reflog lists: "No entries", "1 entry", "12 entries".
 pub fn reflogCount(a: Allocator, count: usize) []const u8 {
-    if (count == 0) return M.texts.no_reflog_entries;
+    if (count == 0) return M.texts.en.no_reflog_entries;
     return must(a.print("{d} {s}", .{ count, plural(count, "entry", "entries") }));
 }
 
@@ -248,14 +248,14 @@ pub fn savedName(a: Allocator, name: []const u8, what: []const u8, kind: t.Saved
 /// "Reorder 3 Commits…"
 /// (docs/adr/index.md#0184).
 pub fn reorderCommits(a: Allocator, count: usize) []const u8 {
-    if (count == 1) return M.texts.reorder_commit;
+    if (count == 1) return M.texts.en.reorder_commit;
     return must(a.print("Reorder {d} Commits\u{2026}", .{count}));
 }
 
 /// The item of a commit's menu, and of the menu Commit, that squashes `count` commits selected,
 /// in GitHub Desktop's words: "Squash 3 Commits…"; "Squash Commits…" for fewer than two.
 pub fn squashCommitsItem(a: Allocator, count: usize) []const u8 {
-    if (count < 2) return M.texts.squash_commits_ellipsis;
+    if (count < 2) return M.texts.en.squash_commits_ellipsis;
     return must(a.print("Squash {d} Commits\u{2026}", .{count}));
 }
 

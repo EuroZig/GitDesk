@@ -2428,8 +2428,8 @@ fn checkStashRows(rows: []const t.StashRow, repo: *const Repo, problems: *uim.si
     for (rows, 0..) |row, place| {
         const at_ = stashes.len - 1 - place;
         const stash = stashes[at_];
-        const message = stash.message orelse M.texts.stashed_changes;
-        const branch = stash.branch orelse stash.on orelse M.texts.detached_head;
+        const message = stash.message orelse M.texts.en.stashed_changes;
+        const branch = stash.branch orelse stash.on orelse M.texts.en.detached_head;
         if (!eql(row.message, message) or !eql(row.branch, branch))
             try problems.add("the stash view lists {s} of {s} at {d}, and git has {s} of {s}", .{
                 row.message, row.branch, place, message, branch,

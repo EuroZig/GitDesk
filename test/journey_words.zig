@@ -145,7 +145,10 @@ test "a click on a run of Words partly included includes all of it, whichever of
     try showIn(j, .words);
     var row = (try shown(j)).words.items[4];
     try expectEqual(.{ .some, true }, .{ row.inclusion.?, row.toggles });
-    try expectEqualStrings("Partly included in the next commit: click to include all of it", row.inclusion.?.text());
+    try expectEqualStrings(
+        "Partly included in the next commit: click to include all of it",
+        row.inclusion.?.text(.english),
+    );
     // The click does what the mark's help says, and a second leaves the run out.
     const run = row.lines.?;
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = run.from, .to = run.to });

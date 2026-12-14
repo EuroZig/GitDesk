@@ -363,8 +363,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             edit.bezelStyle = .accessoryBarAction
             edit.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
             edit.imagePosition = .imageOnly
-            edit.help = GD_TEXT_edit_columns_item
-            edit.setAccessibilityLabel(GD_TEXT_edit_columns)
+            edit.help = text(GD_TEXT_edit_columns_item)
+            edit.setAccessibilityLabel(text(GD_TEXT_edit_columns))
             editColumns = edit
             // Last, the button that hides the detail beside the board and shows it again, the
             // symbol of an inspector's button, its help the core's Hide or Show Issue Details.
@@ -397,17 +397,17 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             bars = [searchBar, stateBar, menusBar]
         }
         super.init()
-        search.placeholderString = GD_TEXT_search_issues
+        search.placeholderString = text(GD_TEXT_search_issues)
         search.sendsSearchStringImmediately = true
         search.delegate = self
         search.target = self
         search.action = #selector(searchAction)
         search.setAccessibilityIdentifier("issues.search")
-        search.setAccessibilityLabel(GD_TEXT_search_issues)
+        search.setAccessibilityLabel(text(GD_TEXT_search_issues))
         state.segmentCount = Self.states.count
         for (segment, case_) in Self.states.enumerated() {
-            state.setLabel(text(gd_IssueState_text(case_)), forSegment: segment)
-            state.setToolTip(text(gd_IssueState_help(case_)), forSegment: segment)
+            state.setLabel(text(gd_IssueState_text(language, case_)), forSegment: segment)
+            state.setToolTip(text(gd_IssueState_help(language, case_)), forSegment: segment)
         }
         state.trackingMode = .selectOne
         state.segmentDistribution = .fillEqually
@@ -417,13 +417,13 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         labelMenu.target = self
         labelMenu.action = #selector(labelChosen)
         labelMenu.setAccessibilityIdentifier("issues.label")
-        labelMenu.setAccessibilityLabel(GD_TEXT_label)
-        labelMenu.toolTip = GD_TEXT_label
+        labelMenu.setAccessibilityLabel(text(GD_TEXT_label))
+        labelMenu.toolTip = text(GD_TEXT_label)
         authorMenu.target = self
         authorMenu.action = #selector(authorChosen)
         authorMenu.setAccessibilityIdentifier("issues.author")
-        authorMenu.setAccessibilityLabel(GD_TEXT_author)
-        authorMenu.toolTip = GD_TEXT_author
+        authorMenu.setAccessibilityLabel(text(GD_TEXT_author))
+        authorMenu.toolTip = text(GD_TEXT_author)
         if !wide {
             for menu in [labelMenu, authorMenu] {
                 menu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -485,7 +485,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             labelNames = names
             // Items made one by one: a pop-up given titles keeps one item of a title.
             labelMenu.removeAllItems()
-            for (index, name) in ([GD_TEXT_all_labels] + names).enumerated() {
+            for (index, name) in ([text(GD_TEXT_all_labels)] + names).enumerated() {
                 let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
                 item.identifier = .init(index == 0 ? "issues.label.all" : "issues.label:\(name)")
                 labelMenu.menu?.addItem(item)
@@ -501,7 +501,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         if authors != authorsShown || authorMenu.numberOfItems == 0 {
             authorsShown = authors
             authorMenu.removeAllItems()
-            let all = NSMenuItem(title: GD_TEXT_all_authors, action: nil, keyEquivalent: "")
+            let all = NSMenuItem(title: text(GD_TEXT_all_authors), action: nil, keyEquivalent: "")
             all.identifier = .init("issues.author.all")
             authorMenu.menu?.addItem(all)
             for (name, email) in authors.map({ ($0.name, $0.email) }) {
@@ -622,7 +622,7 @@ enum IssueMarks {
             marks.addArrangedSubview(badge)
         }
         if blocked {
-            let badge = Badge(GD_TEXT_blocked, tint: .systemOrange)
+            let badge = Badge(text(GD_TEXT_blocked), tint: .systemOrange)
             badge.text.setAccessibilityIdentifier("\(id).blocked")
             marks.addArrangedSubview(badge)
         }

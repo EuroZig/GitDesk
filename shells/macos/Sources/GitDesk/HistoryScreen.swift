@@ -152,22 +152,23 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         bottom = SplitView("history.files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
         comparison = CompareBar(core: core)
-        moveDrop = ActionButton(GD_TEXT_move_here, identifier: "reorder.drop", stands: GD_ACTION_reorder_drop) {
+        moveDrop = ActionButton(text(GD_TEXT_move_here), identifier: "reorder.drop", stands: GD_ACTION_reorder_drop) {
             core.send(gd_send_reorder_drop)
         }
         moveDrop.tintProminence = .primary
-        moveCancel = ActionButton(GD_TEXT_cancel, identifier: "reorder.cancel", stands: GD_ACTION_reorder_cancel) {
+        moveCancel = ActionButton(text(GD_TEXT_cancel), identifier: "reorder.cancel",
+                                  stands: GD_ACTION_reorder_cancel) {
             core.send(gd_send_reorder_cancel)
         }
-        fileEnd = ActionButton(GD_TEXT_show_all_commits, identifier: "fileHistory.end",
+        fileEnd = ActionButton(text(GD_TEXT_show_all_commits), identifier: "fileHistory.end",
                                stands: GD_ACTION_fileHistory_end) {
             core.send(gd_send_fileHistory_end)
         }
-        authorEnd = ActionButton(GD_TEXT_show_everyones_commits, identifier: "history.author.clear",
+        authorEnd = ActionButton(text(GD_TEXT_show_everyones_commits), identifier: "history.author.clear",
                                  stands: GD_ACTION_history_author_clear) {
             core.send(gd_send_history_author_clear)
         }
-        restack = ActionButton(GD_TEXT_restack, identifier: "history.restack", stands: GD_ACTION_branch_restack) {
+        restack = ActionButton(text(GD_TEXT_restack), identifier: "history.restack", stands: GD_ACTION_branch_restack) {
             core.send(gd_send_branch_restack)
         }
         for button in [moveCancel, moveDrop, fileEnd, authorEnd, restack] {
@@ -186,13 +187,13 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
             core.send(path, gd_send_commitFile_contextMenu)
         }
-        search.placeholderString = GD_TEXT_search_history
+        search.placeholderString = text(GD_TEXT_search_history)
         search.sendsSearchStringImmediately = true
         search.delegate = self
         search.target = self
         search.action = #selector(searchAction)
         search.setAccessibilityIdentifier("history.search")
-        search.setAccessibilityLabel(GD_TEXT_search_history)
+        search.setAccessibilityLabel(text(GD_TEXT_search_history))
         search.setContentHuggingPriority(.init(1), for: .horizontal)
 
         setUpList(table, in: scroll, column: "commit")

@@ -471,6 +471,11 @@ pub const Window = struct {
 
     // ---- reading the model ----
 
+    /// The machine's words in the language the app core was created with.
+    pub fn words(app: *const Window) M.texts {
+        return .of(app.shared.language);
+    }
+
     /// The status of the current repository, or an empty one.
     pub fn st(app: *const Window) t.Status {
         return app.status.get() orelse empty_status;

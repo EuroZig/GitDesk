@@ -293,13 +293,13 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
         check.alphaValue = checked ? 1 : 0
         check.setAccessibilityElement(checked)
         check.setAccessibilityIdentifier(checked ? "\(id).checked" : "")
-        let title = NSTextField(labelWithString: match?.title ?? GD_TEXT_none)
+        let title = NSTextField(labelWithString: match?.title ?? text(GD_TEXT_none))
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         title.setAccessibilityIdentifier(id)
         var parts: [NSView] = [check]
         if let match {
-            let state = text(gd_IssueState_text(match.state))
+            let state = text(gd_IssueState_text(language, match.state))
             let mark = symbol(match.state == GD_IssueState_open ? "circle" : "checkmark.circle", size: 11)
             mark.setAccessibilityElement(true)
             mark.setAccessibilityLabel(state)

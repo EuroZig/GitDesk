@@ -179,9 +179,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         /// identifier; none where it is at that commit.
         var stateMark: (String, String)? {
             switch state {
-            case GD_SubmoduleState_notInitialized: ("notInitialized", GD_TEXT_not_initialized)
-            case GD_SubmoduleState_newCommits: ("newCommits", GD_TEXT_new_commits)
-            case GD_SubmoduleState_conflicted: ("conflicted", GD_TEXT_submodule_conflicted)
+            case GD_SubmoduleState_notInitialized: ("notInitialized", text(GD_TEXT_not_initialized))
+            case GD_SubmoduleState_newCommits: ("newCommits", text(GD_TEXT_new_commits))
+            case GD_SubmoduleState_conflicted: ("conflicted", text(GD_TEXT_submodule_conflicted))
             default: nil
             }
         }
@@ -359,7 +359,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    private static func help(_ area: gd_Area) -> String { text(gd_Area_help(area)) }
+    private static func help(_ area: gd_Area) -> String { text(gd_Area_help(language, area)) }
 
     /// Draws the rows of the sidebar of the main view `main` draws, as its model lists them.
     func render(_ main: Shown) {
@@ -604,7 +604,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     func outlineView(_: NSOutlineView, typeSelectStringFor _: NSTableColumn?, item: Any) -> String? {
-        if let row = item as? Row { return text(gd_Area_text(row.area)) }
+        if let row = item as? Row { return text(gd_Area_text(language, row.area)) }
         if let milestone = milestone(of: item) { return milestone.name }
         guard let entry = entry(of: item), entry.kind == GD_BranchRowKind_branch else { return nil }
         return entry.name
@@ -614,20 +614,20 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if let header = item as? Group {
             let cell = outline.makeView(withIdentifier: GroupCell.id, owner: nil) as? GroupCell
                 ?? GroupCell(core: core)
-            let title = header === worktreeGroup ? GD_TEXT_worktrees
-                : header === submoduleGroup ? GD_TEXT_submodules
-                : header === milestoneGroup ? GD_TEXT_milestones
-                : header === remoteGroup ? GD_TEXT_remote_branches
-                : header === pinnedGroup ? GD_TEXT_pinned : GD_TEXT_branches
+            let title = header === worktreeGroup ? text(GD_TEXT_worktrees)
+                : header === submoduleGroup ? text(GD_TEXT_submodules)
+                : header === milestoneGroup ? text(GD_TEXT_milestones)
+                : header === remoteGroup ? text(GD_TEXT_remote_branches)
+                : header === pinnedGroup ? text(GD_TEXT_pinned) : text(GD_TEXT_branches)
             let adds: GroupCell.Adds? = header === worktreeGroup
                 ? .init(action: GD_ACTION_worktree_new_open, send: gd_send_worktree_new_open,
-                        help: GD_TEXT_add_worktree_ellipsis)
+                        help: text(GD_TEXT_add_worktree_ellipsis))
                 : header === remoteGroup
                 ? .init(action: GD_ACTION_remote_add_open, send: gd_send_remote_add_open,
-                        help: GD_TEXT_add_remote_ellipsis)
+                        help: text(GD_TEXT_add_remote_ellipsis))
                 : header === submoduleGroup
                 ? .init(action: GD_ACTION_submodule_add_open, send: gd_send_submodule_add_open,
-                        help: GD_TEXT_add_submodule_ellipsis)
+                        help: text(GD_TEXT_add_submodule_ellipsis))
                 : nil
             cell.show(title, identifier: "sidebar.\(header.name)", adds: adds)
             if let shown { cell.enable(shown) }
@@ -645,9 +645,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             // The branch it has checked out, or the commit, then whether git keeps it locked and
             // whether its folder is gone; its folder is its help.
             cell.show(.worktree, title: entry.name, help: entry.path, current: entry.current,
-                      currentWords: GD_TEXT_current_worktree,
-                      marks: [("checkedOut", entry.checkedOut), entry.locked ? ("locked", GD_TEXT_locked) : nil,
-                              entry.prunable ? ("missing", GD_TEXT_folder_missing) : nil].compactMap { $0 },
+                      currentWords: text(GD_TEXT_current_worktree),
+                      marks: [("checkedOut", entry.checkedOut), entry.locked ? ("locked", text(GD_TEXT_locked)) : nil,
+                              entry.prunable ? ("missing", text(GD_TEXT_folder_missing)) : nil].compactMap { $0 },
                       identifier: "sidebar.worktree:\(entry.path)")
             return cell
         }
@@ -668,12 +668,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             default: .branch
             }
             cell.show(symbol, title: entry.name, help: entry.branch, current: entry.current,
-                      currentWords: GD_TEXT_current_branch,
-                      marks: [entry.isDefault ? ("default", GD_TEXT_default_branch) : nil,
-                              entry.published ? nil : ("notPublished", GD_TEXT_not_published),
-                              entry.merged ? ("merged", GD_TEXT_fully_merged) : nil,
-                              entry.stale ? ("stale", GD_TEXT_stale) : nil,
-                              entry.behindParent ? ("behindParent", GD_TEXT_behind_parent) : nil,
+                      currentWords: text(GD_TEXT_current_branch),
+                      marks: [entry.isDefault ? ("default", text(GD_TEXT_default_branch)) : nil,
+                              entry.published ? nil : ("notPublished", text(GD_TEXT_not_published)),
+                              entry.merged ? ("merged", text(GD_TEXT_fully_merged)) : nil,
+                              entry.stale ? ("stale", text(GD_TEXT_stale)) : nil,
+                              entry.behindParent ? ("behindParent", text(GD_TEXT_behind_parent)) : nil,
                               entry.worktree.map { ("worktree", $0) },
                               entry.trackedBy.map { ("trackedBy", $0) }].compactMap { $0 },
                       identifier: "sidebar.\(entry.id)")
@@ -681,7 +681,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         guard let row = item as? Row, let area = areas.first(where: { $0.area == row.area }) else { return nil }
         let cell = outline.makeView(withIdentifier: AreaCell.id, owner: nil) as? AreaCell ?? AreaCell()
-        cell.show(title: text(gd_Area_text(area.area)), badge: area.badge,
+        cell.show(title: text(gd_Area_text(language, area.area)), badge: area.badge,
                   symbol: Sidebar.symbol(area.area), help: Sidebar.help(area.area),
                   identifier: "sidebar.\(Sidebar.name(area.area))")
         return cell

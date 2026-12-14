@@ -1017,7 +1017,7 @@ final class DiffLines: NSView {
     /// The help of the mark of `side` in the row at `index`, nil for a line that doesn't toggle.
     func markHelp(row index: Int, side: DiffSide) -> String? {
         guard let mark = marked(index, side), mark.toggles, let inclusion = mark.inclusion else { return nil }
-        return text(gd_Inclusion_text(inclusion))
+        return text(gd_Inclusion_text(language, inclusion))
     }
 
     /// The sides whose find bar shows.

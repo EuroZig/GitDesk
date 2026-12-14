@@ -754,8 +754,8 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place|
         must(blocked_links.append(a, linkOf(read.issues[place])));
     return .{
-        .title = M.texts.new_issue,
-        .primary = M.texts.create_issue,
+        .title = app.words().new_issue,
+        .primary = app.words().create_issue,
         .labels = labels,
         .milestones = milestones.items,
         .parent = if (parent) |id| if (forms.issueIndex(read, id)) |at| linkOf(read.issues[at]) else null else null,
@@ -1088,15 +1088,15 @@ fn boardColumns(
             }));
         }
         const hidden: ?[]const u8 = switch (app.issues_area.state) {
-            .open => if (done) M.texts.done_work_hidden else null,
-            .closed => if (done) null else M.texts.open_work_hidden,
+            .open => if (done) app.words().done_work_hidden else null,
+            .closed => if (done) null else app.words().open_work_hidden,
         };
         item.* = .{
-            .name = if (done) M.texts.done_work else read.workflowStates[c],
+            .name = if (done) app.words().done_work else read.workflowStates[c],
             .done = done,
             .count = @intCast(cards.items.len),
             .cards = cards.items,
-            .empty = if (cards.items.len != 0) null else hidden orelse M.texts.no_cards,
+            .empty = if (cards.items.len != 0) null else hidden orelse app.words().no_cards,
             .takesCards = done or c < @min(read.configuredStates, states),
         };
     }
@@ -1109,6 +1109,7 @@ fn boardColumns(
 /// board lands not.
 fn workflowOptions(
     a: Allocator,
+    words: M.texts,
     read: t.Issues,
     index: *const Index,
     running: []const core.Running,
@@ -1127,7 +1128,7 @@ fn workflowOptions(
         const here = std.mem.findScalar(u32, column.items, place) != null;
         const takes = (done or c < @min(read.configuredStates, states)) and (if (done) !stays_open else !stays_done);
         option.* = .{
-            .name = if (done) M.texts.done_work else read.workflowStates[c],
+            .name = if (done) words.done_work else read.workflowStates[c],
             .done = done,
             .selected = here,
             .move = if (here or !takes) null else .{ .issue = issue.id, .column = @intCast(c) },
@@ -1287,12 +1288,12 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     const label = shownLabel(app);
     var out: t.IssuesModel = .{
         .chrome = chrome,
-        .title = if (shownMilestone(app)) |milestone| milestone.name else M.texts.issues,
+        .title = if (shownMilestone(app)) |milestone| milestone.name else app.words().issues,
         .search = area.search.get() orelse "",
         .state = area.state,
         .layout = area.layout,
         .detailHidden = area.detail_hidden,
-        .detailToggle = if (area.detail_hidden) M.texts.show_issue_details else M.texts.hide_issue_details,
+        .detailToggle = if (area.detail_hidden) app.words().show_issue_details else app.words().hide_issue_details,
         .rowsLabel = "",
         .completionHelp = Window.completionHelp(.IssueForm),
     };
@@ -1334,7 +1335,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     if (selected) |place| {
         out.issue = details(a, app, read, &index, running, place);
         out.completion = Window.completion(a, app, .IssueForm);
-    } else out.placeholder = if (read.issues.len == 0) M.texts.no_issues_yet else M.texts.no_issue_selected;
+    } else out.placeholder = if (read.issues.len == 0) app.words().no_issues_yet else app.words().no_issue_selected;
     return out;
 }
 
@@ -1476,7 +1477,7 @@ fn details(
         .title = issue.title,
         .state = issue.state,
         .workflow = if (issue.workflow) |state| read.workflowStates[state] else null,
-        .workflowStates = workflowOptions(a, read, index, running, place),
+        .workflowStates = workflowOptions(a, app.words(), read, index, running, place),
         .author = issue.author.name,
         .date = texts.when(a, issue.author, app.shared.now),
         .labels = issue.labels,

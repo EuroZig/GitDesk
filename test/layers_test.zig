@@ -25,7 +25,7 @@ fn file(comptime path: []const u8, layer: Layer) check.File {
 const files = [_]check.File{
     .ofModule("gitdesk_machine", "machine.zig", .machine, @embedFile("src/machine.zig")),
     file("types.zig", .machine),
-    file("texts.zig", .machine),
+    file("words.zig", .machine),
     file("shipped.zig", .machine),
     .ofModule("gitdesk_app", "app.zig", .app, @embedFile("src/app.zig")),
     file("app_types_test.zig", .checks),
@@ -47,6 +47,7 @@ const files = [_]check.File{
 const folders = [_]check.Folder{
     .{ .dir = "src/machine", .path = "machine", .layer = .machine },
     .{ .dir = "src/types", .path = "types", .layer = .machine },
+    .{ .dir = "src/words", .path = "words", .layer = .machine },
     .{ .dir = "src/app", .path = "app", .layer = .app },
     .{ .dir = "src/exec", .path = "exec", .layer = .executors },
     .{

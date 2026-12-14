@@ -139,7 +139,7 @@ enum KindMark {
         }
         if view.image !== image { view.image = image }
         view.contentTintColor = color
-        let words = text(gd_ChangeKind_text(kind))
+        let words = text(gd_ChangeKind_text(language, kind))
         view.toolTip = words
         view.setAccessibilityLabel(words)
     }

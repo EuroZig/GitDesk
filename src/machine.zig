@@ -1254,7 +1254,7 @@ pub const machine: uim.Machine = .{
         // The submodule of `submodule.select`: one initialized opens in a window of its own, as a
         // repository of the list does; one not initialized holds none, and stays.
         .{ .name = .@"Submodule.Route", .cases = &.{
-            .{ .when = .submoduleInitialized, .do = .open(.Repository) },
+            .{ .when = .submoduleInitialized, .do = .openAs(.Repository, .{ .repository = .submoduleFolder }) },
         }, .otherwise = .stay },
         // Compare to Branch: over the history of the branch checked out, while it offers a
         // comparison, the list of the branches to compare with opens; elsewhere the history of

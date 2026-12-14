@@ -141,7 +141,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
-    // Right-click on a row of the sidebar's submodules (params: submodule, repository): Update
+    // Right-click on a row of the sidebar's submodules (params: submodule, submoduleFolder): Update
     // clones it where it is not initialized and checks out the commit recorded, Open in New
     // Window, offered where it is initialized, opens its folder as a repository of its own, and
     // Remove… asks before it removes it, as Tower's menu of a submodule does (docs/decisions.md).

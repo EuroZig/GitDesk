@@ -770,7 +770,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if let picked = submodule(of: item) {
             if shown?.can(GD_ACTION_submodule_select) == true {
                 core.send(gd_send_submodule_select) {
-                    gd_Submodule(submodule: $0(picked.path), repository: $0(picked.folder))
+                    gd_Submodule(submodule: $0(picked.path), submoduleFolder: $0(picked.folder))
                 }
             }
             return
@@ -799,7 +799,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if let picked = submodule(of: item) {
             if shown?.can(GD_ACTION_submodule_contextMenu) == true {
                 core.send(gd_send_submodule_contextMenu) {
-                    gd_Submodule(submodule: $0(picked.path), repository: $0(picked.folder))
+                    gd_Submodule(submodule: $0(picked.path), submoduleFolder: $0(picked.folder))
                 }
             }
             return

@@ -145,7 +145,7 @@ fn open(j: *Journey, view: M.View, over: Over) !void {
         .WorktreeContextMenu => j.send(.@"worktree.contextMenu", .{ .worktree = journey.demo }),
         .SubmoduleContextMenu => j.send(.@"submodule.contextMenu", .{
             .submodule = submodules[0].path,
-            .repository = journey.demo ++ "/" ++ submodules[0].path,
+            .submoduleFolder = journey.demo ++ "/" ++ submodules[0].path,
         }),
         .HistoryView, .CommitContextMenu, .CommittedFileContextMenu => {
             j.send(.@"area.select", .{ .area = .history });

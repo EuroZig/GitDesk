@@ -90,7 +90,7 @@ test "Remove of a submodule's menu asks first, then removes it" {
 
 /// The params of the row of the submodule at `path` of `demo`.
 fn rowOf(comptime path: []const u8) t.Submodule {
-    return .{ .submodule = path, .repository = journey.demo ++ "/" ++ path };
+    return .{ .submodule = path, .submoduleFolder = journey.demo ++ "/" ++ path };
 }
 
 test "an update of a submodule asks with the dialog of each of git's questions, answered or cancelled" {

@@ -582,10 +582,11 @@ pub const Worktree = struct {
 
 /// A submodule of the working tree open, as a row of the sidebar names it (`SubmoduleItem`): its
 /// folder relative to the top of the working tree, and the same folder absolute, the repository a
-/// window of its own opens.
+/// window of its own opens. The folder is no `repository`, which names the repository of the
+/// window.
 pub const Submodule = struct {
     submodule: []const u8,
-    repository: []const u8,
+    submoduleFolder: []const u8,
 };
 
 /// An option of the next commit, which `commitOptions.toggle` turns on or off, in the order of

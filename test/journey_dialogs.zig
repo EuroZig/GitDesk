@@ -1031,7 +1031,7 @@ test "every confirmation says what it asks, names what it acts on and whether it
         }, true) },
         .{ .ConfirmRemoveSubmoduleDialog, asks(.ConfirmRemoveSubmoduleDialog, .{
             .submodule = "libs/core",
-            .repository = journey.demo ++ "/libs/core",
+            .submoduleFolder = journey.demo ++ "/libs/core",
         }, .{
             "Remove Submodule",
             "Are you sure you want to remove the submodule libs/core? Its folder is deleted, with any changes " ++

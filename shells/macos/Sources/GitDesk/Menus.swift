@@ -1279,7 +1279,7 @@ enum MainMenu {
         for (area, name, key) in [(GD_Area_changes, "changes", "1"), (GD_Area_history, "history", "2"),
                                   (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4"),
                                   (GD_Area_reflog, "reflog", "5"), (GD_Area_files, "files", "6"),
-                                  (GD_Area_authors, "authors", "7")] {
+                                  (GD_Area_authors, "authors", "7"), (GD_Area_refs, "refs", "8")] {
             view.addItem(areaItem(text(gd_Area_text(language, area)), area, name: name, key: key))
         }
         view.addItem(.separator())
@@ -1294,6 +1294,7 @@ enum MainMenu {
             (GD_SidebarSection_issues, GD_ACTION_sidebar_issues_toggle, gd_send_sidebar_issues_toggle),
             (GD_SidebarSection_milestones, GD_ACTION_sidebar_milestones_toggle, gd_send_sidebar_milestones_toggle),
             (GD_SidebarSection_reflog, GD_ACTION_sidebar_reflog_toggle, gd_send_sidebar_reflog_toggle),
+            (GD_SidebarSection_refs, GD_ACTION_sidebar_refs_toggle, gd_send_sidebar_refs_toggle),
         ] {
             view.addItem(add(text(gd_SidebarSection_text(language, section)),
                              Entry(action: action, send: { $0.send(send) }, section: section),

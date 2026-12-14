@@ -199,8 +199,8 @@ in dark mode. What was done once says so.
 The smoke test presses shortcuts as keys the UI script posts, made from their codes on a US
 keyboard.
 
-- [ ] ⇧⌘E, ⇧⌘N, ⌘5 (View › Reflog) and ⌘7 (View › Authors). Pressed once: ⌘1, ⌘2, ⌘3,
-  ⌘4, ⌘,, ⌘N,
+- [ ] ⇧⌘E, ⇧⌘N, ⌘5 (View › Reflog), ⌘7 (View › Authors) and ⌘8 (View › Refs). Pressed once:
+  ⌘1, ⌘2, ⌘3, ⌘4, ⌘,, ⌘N,
   ⌘T, ⇧⌘O, ⇧⌘U, ⌘⌫ and ⌘O
 - [ ] ⌘⌫ while a text is edited, which is the text's: tried once; the smoke test holds it by
   the dialog that doesn't open, not by the text deleted

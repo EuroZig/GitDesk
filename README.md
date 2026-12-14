@@ -653,9 +653,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   a menu that makes a branch at the entry's commit or resets the current branch to
   it, which asks first and keeps the changes, refusing where one is in the way, its items in the
   Commit menu too for the entry selected; View's items
-  Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog in Sidebar, each checked
-  while its part is shown, hide and show the Issues with their count and milestones, the
-  milestones alone and the Reflog in every window, kept with the settings, and a window that
+  Show Issues in Sidebar, Show Milestones in Sidebar, Show Reflog in Sidebar and Show Refs in
+  Sidebar, each checked while its part is shown, hide and show the Issues with their count and
+  milestones, the milestones alone, the Reflog and the Refs in every window, kept with the settings, and a window that
   shows a part hidden shows the Changes, or the History for the Reflog;
   the area Files, View › Files ⌘6: the files of the last commit as a tree of folders, and the
   file selected, its lines coloured by their language beside the commit that last changed each,
@@ -671,6 +671,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   addresses, and the page of the one selected: their commits, the issues they worked on, and a
   chart of their commits by week, a bar a week in the accent colour, each with its week and
   count as its tooltip and to VoiceOver
+  ([decisions](docs/decisions.md));
+  the area Refs, View › Refs ⌘8, listed once View › Show Refs in Sidebar shows it: every ref of
+  the repository, HEAD first, then each namespace a group that opens and closes, each ref with its
+  name, the ref a symbolic one names, the kind of what it points at where that is no commit, the
+  subject of its commit and its short SHA, under a search field of names and subjects
   ([decisions](docs/decisions.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with

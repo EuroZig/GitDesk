@@ -182,17 +182,19 @@ GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
 repository, Changes, History, Issues, Stashed Changes while there is a stash, Reflog, where
 HEAD was, as Tower lists its Reflog last among the views of the repository, and Files, the files
-of the last commit, after it ([below](#a-file-beside-the-commits-of-its-lines)), and Authors, the
-people who wrote the commits or worked on the issues, last
-([below](#the-authors-and-the-page-of-an-author)), each row with a
+of the last commit, after it ([below](#a-file-beside-the-commits-of-its-lines)), Authors, the
+people who wrote the commits or worked on the issues
+([below](#the-authors-and-the-page-of-an-author)), and Refs, every ref of the repository, last
+([below](#outline-views-lists-and-tables)), each row with a
 symbol in the accent color, its title, and its count beside it, of the changed files, of the
 stashes or of the open issues, as Mail has a mailbox's; the row of the
 area shown is selected, and selecting a row shows its area. Under the areas, the group
 "Milestones" lists the open milestones of the repository's issues, each with a signpost, its
 name and how many of its issues are done ("1/3") as its count; selecting one shows its issues
 alone, its row selected in place of Issues
-([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Issues, the group Milestones and
-Reflog are listed while View shows them ([The menu bar](#the-menu-bar)). Under it, the group "Pinned",
+([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Issues, the group Milestones,
+Reflog and Refs are listed while View shows them, Refs hidden to begin with
+([The menu bar](#the-menu-bar)). Under it, the group "Pinned",
 shown while the repository has a branch pinned, lists the branches the person pinned, flat, each
 by its whole name, in the order of their names, as Finder's and Mail's Favorites are a group at
 the top the person fills, kept to the sidebar's two levels; a pinned branch's row is as a row of
@@ -336,6 +338,31 @@ nothing. The list of
 repositories of the toolbar is a menu (see [Context menus](#context-menus)). The changed files'
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
+
+GitDesk: the refs of the area Refs are an `NSOutlineView` of one column in the inset style
+(`RefsScreen.swift`), beside the sidebar with no detail, as the board of the issues is, since a
+ref leads to the history and not to a detail of its own: HEAD first, at the top, then a container
+for each namespace, `refs/heads/`, `refs/tags/`, `refs/notes/`, as the core groups them, its
+namespace semibold and its count ("2 refs") at its trailing end in small secondary text with
+digits of one width, as a parent issue has its count; the refs of the namespace are under it,
+indented by AppKit's step of the outline. A namespace is a container that is no ref: it has the
+triangle, a click on it or on the triangle opens or closes it, and it is never selected, as a
+folder of branches is. Every container starts open, as the groups of the sidebar do, since the
+list shows what the repository holds and its groups are few; those closed are the shell's, kept by
+namespace for each repository across launches (`refs.closed.<path>`), and not under a UI script.
+A ref's row is 28 points tall, as a file's is, and one line: its name under the namespace in the
+label's colour, cut in the middle, with its full name as its help, in a column as wide as the
+widest name, 280 points at most, so what follows lines up from row to row; for a symbolic ref an
+arrow (`arrow.right`) and the ref it names in secondary text; the kind of what it points at in
+small secondary text where that is no commit ("tag", "tree"), git's word; the subject of the
+commit it leads to in secondary text, cut at its end, which gives way first; and its short sha at
+the row's trailing end in small secondary monospaced text. No row alternates its colour. Over the
+list, a search field the width of the pane with the core's placeholder "Search", also its
+accessibility label, which sends `refs.search` at each keystroke, is emptied by its clear button
+and Escape, and shows the model's text while it isn't typed into, as the search over the authors
+does; under it a header, "Refs" with the core's count at its trailing end ("8 refs", "2 of 8 refs"
+while the search narrows it). While the search finds no ref, the list says the core's sentence
+("No refs match “main”") in secondary text in its middle.
 
 ## The graph of a history
 
@@ -2119,10 +2146,10 @@ as Notes has it, [A table in a text](#a-table-in-a-text)), whose items act on th
 edited as rich text while it has the focus, are checked where in effect and are disabled elsewhere
 ([A text edited in place](#a-text-edited-in-place)), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
-Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, Authors ⌘7, in the order of the sidebar's rows, each its place as
-its key, as Tower gives its Reflog ⌘5; Back ⌘[ and Forward ⌘], as the toolbar's, here as GitDesk
-has no Go menu, where Finder has them; Show Issues in Sidebar, Show Milestones in Sidebar and
-Show Reflog in Sidebar, without keys; Show
+Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, Authors ⌘7, Refs ⌘8, in the order of the sidebar's rows,
+each its place as its key, as Tower gives its Reflog ⌘5; Back ⌘[ and Forward ⌘], as the toolbar's,
+here as GitDesk has no Go menu, where Finder has them; Show Issues in Sidebar, Show Milestones in
+Sidebar, Show Reflog in Sidebar and Show Refs in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
 Graph, Sort Commits by Date, Sort Commits by Topology, Show Everyone's Commits; Show as List, Show
 as Board, checked as
@@ -2794,7 +2821,7 @@ says that the click was taken.
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘6,
-⌘7, ⌘R,
+⌘7, ⌘8, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
 ⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘0, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S, ⌘K, ⌘[ and ⌘].
 The table has no key with K or R, and none with [ or ] but ⌘{ and ⌘}, which align a selection

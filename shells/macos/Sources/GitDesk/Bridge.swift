@@ -145,6 +145,7 @@ extension gd_OutsideRequest: TextPayload { init(_ text: UnsafePointer<CChar>) { 
 extension gd_HistorySearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
 extension gd_MilestoneChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(milestone: text) } }
 extension gd_AuthorSearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
+extension gd_RefSearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
 
 extension gd_DiffTextSide {
     /// `side`, or every line for nil.
@@ -748,5 +749,13 @@ extension Core {
         dispatchPrecondition(condition: .onQueue(.main))
         guard case let (window, revision)? = shown else { return nil }
         return gd_slice(core, window, revision, GD_LIST_authors, UInt32(offset), UInt32(limit)).map(ListRange.init)
+    }
+
+    /// The rows `offset` to `offset + limit` of the list of the area Refs. Nil if the view changed
+    /// since the event that was rendered. On the main thread only.
+    func refRows(offset: Int, limit: Int) -> ListRange? {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard case let (window, revision)? = shown else { return nil }
+        return gd_slice(core, window, revision, GD_LIST_refs, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
 }

@@ -343,6 +343,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         case GD_Area_reflog: "reflog"
         case GD_Area_files: "files"
         case GD_Area_authors: "authors"
+        case GD_Area_refs: "refs"
         default: "changes"
         }
     }
@@ -355,6 +356,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         case GD_Area_reflog: .reflog
         case GD_Area_files: .files
         case GD_Area_authors: .authors
+        case GD_Area_refs: .refs
         default: .changes
         }
     }

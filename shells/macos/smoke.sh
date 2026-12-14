@@ -110,7 +110,11 @@
 #                        one that finds no one, an author's page, its numbers and the bars of
 #                        their weeks by their accessibility labels, light and dark, and the page
 #                        of the person of the issue alone, without commits
-#   branches            the sidebar's branches in folders, their marks, their group closed and
+#   refs                 the area Refs, hidden until View shows it: every ref of a repository with
+#                        tags, a note, a stash, an issue and a tree, HEAD first and the others in
+#                        their groups, light and dark, a group closed and opened, and a search by
+#                        name, by subject and one that finds none
+#   branches           the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
 #   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
@@ -468,7 +472,7 @@ diff-settings file-marks
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
 commit-links history-references
-issue-commits reflog files blame files-at-commit authors branches branch-folders pinned stacked
+issue-commits reflog files blame files-at-commit authors refs branchesbranch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
 issue-columns issue-mirrors
@@ -2850,6 +2854,96 @@ wait changes.filesLabel
 menubar menubar.area.select.authors
 wait authors.list
 rowselected author:3
+quit
+SCRIPT
+session
+}
+
+# ---- every ref ----
+part_refs() {
+begin refs
+numbers_repo
+git tag v1.0 HEAD~1
+git tag -a -m "Release 1.1" v1.1
+git notes add -m "Checked by hand" HEAD
+git stash push -q -u -m "Half a change"
+git issue create "Check the orbit" > /dev/null
+issue="$(git for-each-ref --format='%(refname)' refs/issues/)"
+git update-ref refs/trees/root "$(git rev-parse 'HEAD^{tree}')"
+short="$(git rev-parse --short=7 HEAD)"
+open_repo
+# The area is hidden at first: View's item, unchecked, shows it after Authors, ⌘8, and the
+# settings keep it. HEAD is first, naming main, then the groups: the branches, the tags, the
+# others as git sorts them and the stash, right under refs/, last; a tree and an annotated tag
+# say their kind, which a commit doesn't.
+cat > "$tmp/script" <<SCRIPT
+gone sidebar.refs
+menubardisabled menubar.area.select.refs
+menubarkey menubar.area.select.refs cmd+8
+menubarmenu View
+unchecked menubar.sidebar.refs.toggle
+item menubar.sidebar.refs.toggle Show Refs in Sidebar
+closemenu
+menubar menubar.sidebar.refs.toggle
+wait sidebar.refs
+holds grep -Eq '"showRefs": ?true' $tmp/state/state.json
+help sidebar.refs Show every ref of the repository
+select sidebar.refs
+wait refs.list
+rows refs.list 14
+is refs.title Refs
+is refs.count 8 refs
+is ref:HEAD HEAD
+is refTarget:HEAD refs/heads/main
+is refSha:HEAD $short
+is refSubject:HEAD Spell a number
+is refGroup:refs/heads/ refs/heads/
+is refGroupCount:refs/heads/ 1 ref
+is ref:refs/heads/main main
+gone refTarget:refs/heads/main
+gone refKind:refs/heads/main
+is refGroupCount:refs/tags/ 2 refs
+is ref:refs/tags/v1.0 v1.0
+is refSubject:refs/tags/v1.0 Add numbers
+gone refKind:refs/tags/v1.0
+is refKind:refs/tags/v1.1 tag
+is refSubject:refs/tags/v1.1 Spell a number
+is refSubject:$issue Check the orbit
+is ref:refs/notes/commits commits
+is refKind:refs/trees/root tree
+is refGroup:refs/ refs/
+is ref:refs/stash stash
+expect refSubject:refs/stash Half a change
+$(light_and_dark $out/refs-1-list-light $out/refs-1-list-dark)
+# A group closed and opened again by its disclosure control.
+disclose refGroup:refs/tags/
+rows refs.list 12
+gone ref:refs/tags/v1.0
+disclose refGroup:refs/tags/
+rows refs.list 14
+reveal ref:refs/tags/v1.0
+# The search narrows the refs by name and by subject, and says so where it finds none.
+type refs.search v1
+rows refs.list 3
+is refs.count 2 of 8 refs
+is refGroupCount:refs/tags/ 2 refs
+type refs.search orbit
+rows refs.list 2
+is refs.count 1 of 8 refs
+is refSubject:$issue Check the orbit
+type refs.search nothing-here
+rows refs.list 0
+expect refs.noMatch No refs match
+snapshot $out/refs-2-no-match
+click refs.search
+key escape
+rows refs.list 14
+gone refs.noMatch
+menubar menubar.area.select.changes
+wait changes.filesLabel
+key cmd+8
+wait refs.list
+rows refs.list 14
 quit
 SCRIPT
 session

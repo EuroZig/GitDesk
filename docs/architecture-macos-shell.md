@@ -87,7 +87,8 @@ Why: [ADR 0045](adr/index.md#0045).
     scroll view, whose cells are placed beside the lines in sight, the numbers alone while the
     model hides the blame, and `AuthorsScreen.swift`, the
     area Authors: the authors under a search field and the page of the one selected, with
-    `WeekChartView`, the chart of their commits by week
+    `WeekChartView`, the chart of their commits by week, and `RefsScreen.swift`, the area Refs:
+    every ref under a search field, grouped by namespace
   - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
@@ -441,6 +442,12 @@ Why: [ADR 0045](adr/index.md#0045).
   tooltip (`NSViewToolTipOwner`), and to accessibility the view is a group labelled by the
   `summary`, whose children are an `NSAccessibilityElement` a bar, labelled by its `help`; the
   chart builds no word of its own.
+  The area Refs (`RefsScreen.swift`) draws the `RefsModel` in one pane beside the sidebar
+  (`ScreenContent.wide`): its search field sends `refs.search` as the authors' does, and its rows,
+  read with `gd_slice` from the list `refs` 2000 at a time and again only where `rowsKey` differs,
+  are an outline: a row with no `group` before the first heading, HEAD, at the top, and each
+  heading a container of the refs after it. The groups closed are the shell's, kept by namespace
+  for each repository in the user defaults (`refs.closed.<path>`, `KeptRows`).
   The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too

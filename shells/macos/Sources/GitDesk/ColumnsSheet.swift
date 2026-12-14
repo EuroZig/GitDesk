@@ -446,6 +446,14 @@ private final class ColumnCell: NSTableCellView {
         fatalError("not used")
     }
 
+    /// The mark, which has a colour of its own, turns white on the background of a selection that
+    /// has the focus, as the table's own text does.
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet {
+            mark.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .systemRed
+        }
+    }
+
     /// Shows `entry` as the row at `place`; the name stays as typed where `keepsName`.
     func show(_ entry: ColumnEntry, place: Int, keepsName: Bool) {
         if !keepsName, name.stringValue != entry.name { name.stringValue = entry.name }

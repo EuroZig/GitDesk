@@ -487,7 +487,8 @@ Tab from the list, the next control in the keyboard's order being the name of th
 each keystroke is sent, so a refused name shows at once. In a name, Escape gives back the name it
 had and Return ends the edit, each back to the list with the sheet open; Tab ends it and goes on
 to the next control, Shift-Tab back to the list. A
-refused row has a red exclamation mark at its trailing end, the refusal as its help. + adds a row
+refused row has a red exclamation mark at its trailing end, the refusal as its help, white on a row
+selected in the focused table ([Outline views, lists and tables](#outline-views-lists-and-tables)). + adds a row
 last, the core's "new-state", selected and its name being edited; − removes the row selected and
 selects the next, else the one before, dimmed while none is selected or one row is left, as the
 list names one state at least. A row dragged within the table moves where the table draws its

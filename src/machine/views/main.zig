@@ -1,5 +1,5 @@
 //! The main views of a repository open: its changes, its history, its stash, its reflog, its files,
-//! its authors and its issues.
+//! its authors, its refs and its issues.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -591,6 +591,26 @@ pub const views: []const uim.def.View = &.{
             forward,
             .{ .name = .@"author.select", .do = .to(.@"Op.SelectAuthor"), .payload = t.AuthorPick },
             .{ .name = .@"authors.search", .do = .to(.@"Op.FilterAuthors"), .payload = t.AuthorSearch },
+        },
+    },
+    // The Refs of the sidebar: every ref of the repository, HEAD first, grouped by the namespace
+    // it is under, each with what it points at, as `tig refs --all` lists them, and narrowed by a
+    // search (docs/decisions.md). A branch's row and a remote branch's show its history, as their
+    // rows of the sidebar do (`branch.show`, `remoteBranch.show`), a tag's its commit, and a row's
+    // menu copies its name and its SHA. The rows are a long list, which the shell reads in
+    // ranges. View hides them, and a window on them shows the Changes.
+    .{
+        .name = .RefsView,
+        .kind = .main,
+        .global = true,
+        .requires = .{ .holds = .refsShown, .otherwise = .to(.ChangesView) },
+        .view_model = t.RefsModel,
+        .lists = &.{.{ .name = .refs, .type = t.RefRow }},
+        .actions = &.{
+            .{ .name = .@"refs.search", .do = .to(.@"Op.FilterRefs"), .payload = t.RefSearch },
+            // A tag's row: the history shows its commit selected.
+            .{ .name = .@"ref.commit.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
+            .{ .name = .@"ref.contextMenu", .do = .to(.RefContextMenu), .payload = t.RefChoice },
         },
     },
     // The Issues of the sidebar, or a milestone of it: the issues the filter shows, nested under

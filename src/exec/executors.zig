@@ -105,6 +105,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Compare",
     .@"Git.MergeTree",
     .@"Git.Reflog",
+    .@"Git.Refs",
     .@"Git.Files",
     .@"Git.FileContent",
     .@"Git.Blame",
@@ -406,6 +407,7 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         // It writes the objects of its merge alone, each whole or not at all.
         .@"Git.MergeTree",
         .@"Git.Reflog",
+        .@"Git.Refs",
         .@"Git.Files",
         .@"Git.FileContent",
         .@"Git.Blame",
@@ -468,6 +470,10 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Compare" => branches.compare(work, request.branch),
         .@"Git.MergeTree" => branches.mergeTree(work, request.branch),
         .@"Git.Reflog" => changes.reflog(work),
+        .@"Git.Refs" => {
+            try work.inSubject();
+            return refs.all(&work.run);
+        },
         .@"Git.Files" => files.tree(work, request),
         .@"Git.FileContent" => files.content(work, request),
         .@"Git.Blame" => files.blame(work, request),

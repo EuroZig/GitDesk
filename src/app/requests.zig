@@ -1130,6 +1130,9 @@ fn clipboardText(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CopyToCli
             must(std.mem.join(a, ", ", tagged.tags))
         else
             "",
+        // The ref of a menu of the area Refs by its full name, and the SHA of what it points at.
+        .@"ref.copyName" => p.ref orelse "",
+        .@"ref.copySha" => if (app.refNamed(p.ref orelse "")) |ref| ref.object else "",
         .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
         .@"file.copyRelativePath" => p.path orelse "",
         // The action is offered while text of the diff shown is selected.

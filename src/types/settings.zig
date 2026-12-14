@@ -276,12 +276,13 @@ pub const StateSettings = struct {
     /// has no list of them, a first start's or an older GitDesk's, starts with the starter; a list
     /// saved, empty too, is kept as it is, so templates deleted stay deleted.
     commitTemplates: []const CommitTemplate = &.{CommitTemplate.starter},
-    /// The sidebar lists the Issues, the group Milestones and the Reflog, each while View shows it
-    /// (`SidebarSection`); saved state without a key, an older GitDesk's, shows it
-    /// (docs/decisions.md).
+    /// The sidebar lists the Issues, the group Milestones, the Reflog and the Refs, each while View
+    /// shows it (`SidebarSection`); saved state without a key, an older GitDesk's, shows it, but
+    /// the Refs, which are hidden at first (docs/decisions.md).
     showIssues: bool = true,
     showMilestones: bool = true,
     showReflog: bool = true,
+    showRefs: bool = false,
     /// The diff and merge tools the person added, in the order the sheet Custom Tools lists them;
     /// saved state without the key, an older GitDesk's, has none
     /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
@@ -293,6 +294,7 @@ pub const StateSettings = struct {
             .issues => settings.showIssues,
             .milestones => settings.showMilestones,
             .reflog => settings.showReflog,
+            .refs => settings.showRefs,
         };
     }
 
@@ -301,17 +303,19 @@ pub const StateSettings = struct {
             .issues => settings.showIssues = shown,
             .milestones => settings.showMilestones = shown,
             .reflog => settings.showReflog = shown,
+            .refs => settings.showRefs = shown,
         }
     }
 };
 
 /// A part of the sidebar that View shows or hides, each by an item checked while it is shown:
 /// the area Issues with its count, the group Milestones, which lists none while the Issues are
-/// hidden, and the area Reflog (docs/decisions.md).
+/// hidden, the area Reflog and the area Refs (docs/decisions.md).
 pub const SidebarSection = enum {
     issues,
     milestones,
     reflog,
+    refs,
 
     /// The title of its item of View, the same whether it is checked or not.
     pub fn text(section: SidebarSection, language: Language) []const u8 {
@@ -320,6 +324,7 @@ pub const SidebarSection = enum {
                 .issues => "Show Issues in Sidebar",
                 .milestones => "Show Milestones in Sidebar",
                 .reflog => "Show Reflog in Sidebar",
+                .refs => "Show Refs in Sidebar",
             },
         };
     }

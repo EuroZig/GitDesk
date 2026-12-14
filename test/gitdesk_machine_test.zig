@@ -73,6 +73,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .pathInFolder, "the menu of a changed file and the menu bar leave the submenu out, its items the model's" },
     .{ .placeCanGoDown, "a key of the history while commits are moved, with no control" },
     .{ .placeCanGoUp, "a key of the history while commits are moved, with no control" },
+    .{ .refPointsAtObject, "the menu of a ref leaves Copy SHA out while it points at nothing" },
     .{ .remoteDiverged, "the remote's menu leaves Force Push out" },
     .{ .repositoryOpen, "fails only in the list of repositories over the blank slate, a menu" },
     .{ .reviewHasPicks, "the review's Delete is dimmed while no branch is picked" },
@@ -303,11 +304,11 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqualSlices(
         []const u8,
         &.{
-            "State.PromptOff",     "Git.ResetIndex", "Git.Add",     "Git.Apply",
-            "Git.Commit",          "Git.EditIssue",  "Git.Status",  "Git.Compare",
-            "Git.Issues",          "Git.Log",        "Git.Reflog",  "Git.Files",
-            "Git.FileContent",     "Git.Blame",      "Git.Authors", "Git.AuthorWeeks",
-            "Git.StashEntryFiles",
+            "State.PromptOff", "Git.ResetIndex",      "Git.Add",    "Git.Apply",
+            "Git.Commit",      "Git.EditIssue",       "Git.Status", "Git.Compare",
+            "Git.Issues",      "Git.Log",             "Git.Reflog", "Git.Refs",
+            "Git.Files",       "Git.FileContent",     "Git.Blame",  "Git.Authors",
+            "Git.AuthorWeeks", "Git.StashEntryFiles",
         },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );
@@ -328,7 +329,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(127, with_subject);
+    try std.testing.expectEqual(128, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -470,8 +471,8 @@ const World = struct {
 
 // The stash requires a stash, and leads to the changes, which require the repository; the menu of
 // a file of it requires a stash too. The menu of a file, of a commit, of a file of the area Files and of a diff's
-// gutter requires the repository and the row it is of. The Reflog and the Issues require the
-// repository and the settings that show them, and lead to the history and the changes.
+// gutter requires the repository and the row it is of. The Reflog, the Refs and the Issues require
+// the repository and the settings that show them, and lead to the history and the changes.
 test "a view that shows the repository requires it, and is left where it is gone" {
     inline for (gitdesk.machine.views) |v| {
         const view = @field(g.View, @tagName(v.name));
@@ -488,6 +489,7 @@ test "a view that shows the repository requires it, and is left where it is gone
                 .CommitContextMenu => .commitListed,
                 .DiffGutterContextMenu => .gutterRowsShown,
                 .ReflogView => .reflogShown,
+                .RefsView => .refsShown,
                 .TreeFileContextMenu => .treeFileListed,
                 else => .repositoryOpen,
             };
@@ -771,7 +773,7 @@ test "the simulator makes values of every type of the machine" {
 
 test "the stacks a window of GitDesk can hold are within its max_depth, and one is that deep" {
     // A view left under others makes stacks of its own: more than a listing holds by default.
-    const sizes: uim.stacks.Sizes = .{ .states = 1 << 18 };
+    const sizes: uim.stacks.Sizes = .{ .states = 1 << 19 };
     // The library lists them from the tables, every condition and every error taken every way
     // and the slot of the window followed (ADR 0240).
     try uim.stacks.expectBoundedWith(g, sizes);

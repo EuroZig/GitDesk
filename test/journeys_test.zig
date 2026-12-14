@@ -34,6 +34,7 @@ test {
     _ = @import("journey_mirrors.zig");
     _ = @import("journey_files.zig");
     _ = @import("journey_authors.zig");
+    _ = @import("journey_refs.zig");
     _ = @import("journey_dialogs.zig");
     _ = @import("journey_worktrees.zig");
     _ = @import("journey_submodules.zig");

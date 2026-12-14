@@ -234,8 +234,9 @@ fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.Is
 }
 
 /// `prepare` of `Op.ShowCommit`: the commit is one the detail of the issue lists or its text refers
-/// to, the blame of the file the area Files shows names, or the message of the commit the history
-/// shows names; the history is searched by its sha where the commits loaded of HEAD's history don't
+/// to, the blame of the file the area Files shows names, the message of the commit the history
+/// shows names, or a tag the area Refs read leads to; the history is searched by its sha where the
+/// commits loaded of HEAD's history don't
 /// hold it, from the newest of them.
 pub fn commitShown(
     a: Allocator,
@@ -257,6 +258,7 @@ pub fn commitShown(
                 return invalid(op, "the issue lists no such commit");
         },
         .@"files.blame.select" => if (!app.blameNames(sha)) return invalid(op, "the blame names no such commit"),
+        .@"ref.commit.select" => if (!app.tagLeadsTo(sha)) return invalid(op, "no tag read leads to the commit"),
         .@"commit.link.commit" => if (!Window.messageRefersTo(a, app, .commit, sha))
             return invalid(op, "the message names no such commit"),
     }

@@ -2499,6 +2499,7 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     if (app.shared.shows(.reflog)) expected.set(.reflog, 1);
     expected.set(.files, 1);
     expected.set(.authors, 1);
+    if (app.shared.shows(.refs)) expected.set(.refs, 1);
     if (fresh.stashes.len != 0) expected.set(.stash, 1);
     if (!std.mem.eql(usize, &areas.values, &expected.values))
         try problems.add("the sidebar has {d} areas, and {d} stashes", .{ sidebar.areas.len, fresh.stashes.len });

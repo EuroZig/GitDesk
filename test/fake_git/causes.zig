@@ -154,7 +154,7 @@ pub fn lasting(
         // It writes the objects of its merge, and a disk that is full makes it foresee nothing, as
         // any failure of its git does (`fake_git/commands.zig`).
         .@"Git.MergeTree" => false,
-        .@"Git.Reflog", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => false,
+        .@"Git.Reflog", .@"Git.Refs", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => false,
         .@"Git.Authors", .@"Git.AuthorWeeks" => false,
         else => true,
     };

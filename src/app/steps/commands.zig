@@ -132,6 +132,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.LoadRepositorySettings" => &.{ .@"Git.SigningKeys", .@"Git.RepositorySettings" },
         .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         .@"Op.ShowReflog" => &.{.@"Git.Reflog"},
+        .@"Op.ShowRefs" => &.{.@"Git.Refs"},
         // The commits related to the issue selected; one of them, the page of the search that
         // lists it where the history loaded doesn't, then its diff.
         .@"Op.ReadIssueCommits" => &.{.{ .@"Git.IssueCommits" = r }},
@@ -406,6 +407,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SelectIssue",
         .@"Op.FilterIssues",
         .@"Op.FilterAuthors",
+        .@"Op.FilterRefs",
         .@"Op.EditColumns",
         .@"Op.EditMirrorRows",
         .@"Op.EditIssueText",

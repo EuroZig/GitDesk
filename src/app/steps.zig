@@ -26,7 +26,8 @@
 //!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
 //!   (`branchAgain`, ADR 0215), the search of the history listed from its newest commit
-//!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), HEAD's tree, of the
+//!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), every ref where the
+//!   window read them (`refsAgain`), HEAD's tree, of the
 //!   area Files with its file selected and the window's files of HEAD, where HEAD moved from the
 //!   commit it read (`treeAgain` of files.zig), the authors where the window read them with the
 //!   commits of the one selected by week (`authorsAgain`) and, last,
@@ -931,7 +932,7 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 
 /// The reads after the status that ends a call's commands, in their order: the diff that is
 /// shown, the comparison asked for, the first page of the branch the history shows, the search of
-/// the history listed, the reflog, the files of the stash selected, the tree of the area Files with
+/// the history listed, the reflog, every ref, the files of the stash selected, the tree of the area Files with
 /// the content and the blame of its file selected, the authors with the commits of the one selected
 /// by week, and last the issues. Each is read where the call can have changed it and the window
 /// shows it.
@@ -941,6 +942,7 @@ const ReadAgain = enum {
     branch,
     search,
     reflog,
+    refs,
     stash,
     tree,
     content,
@@ -976,6 +978,7 @@ fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.
             return if (page.searches()) .search else .branch;
         },
         .@"Git.Reflog" => .reflog,
+        .@"Git.Refs" => .refs,
         .@"Git.StashEntryFiles" => .stash,
         .@"Git.Files" => .tree,
         .@"Git.FileContent" => .content,
@@ -1007,6 +1010,7 @@ fn readAgain(
         .branch => branchAgain(op, call, app),
         .search => searchAgain(op, call, app),
         .reflog => reflogAgain(op, app),
+        .refs => refsAgain(op, app),
         .stash => stashAgain(op, call, app),
         .tree => .{ .@"Git.Files" = app.treeAgain() orelse return null },
         .content => {
@@ -1068,6 +1072,21 @@ fn reflogAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
 /// Whether a call of `op` reads the reflog again after its status. Showing it reads its own.
 fn readsReflogAgain(comptime op: M.Operation) bool {
     return op != .@"Op.ShowReflog" and @hasField(M.Next(op), "Git.Reflog");
+}
+
+/// Every ref read again after the status of a call that can have moved HEAD, or of a refresh,
+/// whether its command failed or not, where the window read them, as the reflog is: the operations
+/// that list `Git.Refs` among their effects, as `head_moves.effects` of the machine lists it. Null
+/// for another operation, and while the window has read none.
+fn refsAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
+    if (comptime !readsRefsAgain(op)) return null;
+    if (app.refs.read.get() == null) return null;
+    return .@"Git.Refs";
+}
+
+/// Whether a call of `op` reads every ref again after its status. Showing them reads its own.
+fn readsRefsAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.ShowRefs" and @hasField(M.Next(op), "Git.Refs");
 }
 
 /// The files of the stash selected, read after the status of a call that can have changed the
@@ -1342,6 +1361,7 @@ fn stepFailed(
             (effect == .@"Git.Compare" and readsComparisonAgain(op)) or
             (effect == .@"Git.Log" and readsBranchAgain(op)) or
             (effect == .@"Git.Reflog" and readsReflogAgain(op)) or
+            (effect == .@"Git.Refs" and readsRefsAgain(op)) or
             (effect == .@"Git.StashEntryFiles" and readsStashAgain(op)) or
             ((effect == .@"Git.Files" or effect == .@"Git.FileContent" or effect == .@"Git.Blame") and
                 readsTreeAgain(op)) or
@@ -1504,9 +1524,9 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 /// of the area Files, the authors, the issues and the commits related to one.
 fn readsOnly(comptime name: []const u8) bool {
     const reads = [_][]const u8{
-        "Git.Status",          "Git.Diff",   "Git.Log",          "Git.Compare", "Git.Reflog",
-        "Git.StashEntryFiles", "Git.Files",  "Git.FileContent",  "Git.Blame",   "Git.Authors",
-        "Git.AuthorWeeks",     "Git.Issues", "Git.IssueCommits",
+        "Git.Status",          "Git.Diff",   "Git.Log",          "Git.Compare",     "Git.Reflog",
+        "Git.Refs",            "Git.Files",  "Git.FileContent",  "Git.Blame",       "Git.Authors",
+        "Git.StashEntryFiles", "Git.Issues", "Git.IssueCommits", "Git.AuthorWeeks",
     };
     for (reads) |read| {
         if (std.mem.eql(u8, name, read)) return true;

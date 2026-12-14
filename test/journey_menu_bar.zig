@@ -95,6 +95,9 @@ fn settle(j: *Journey, over: Over) !void {
             .@"Git.Reflog" => .{ .@"Git.Reflog" = reflog },
             .@"Git.Issues" => .{ .@"Git.Issues" = .{} },
             .@"Git.Authors" => .{ .@"Git.Authors" = .{} },
+            .@"Git.Refs" => .{ .@"Git.Refs" = .{} },
+            // View showed or hid a part of the sidebar.
+            .@"State.Settings" => .{ .@"State.Settings" = {} },
             .@"Git.StashEntryFiles" => .{ .@"Git.StashEntryFiles" = .{
                 .sha = j.status(over).stashes[0].sha,
                 .files = journey.app_js_modified,
@@ -119,7 +122,7 @@ const toured = [_]M.View{
     .BranchContextMenu,    .RemoteBranchContextMenu, .RemoteContextMenu,      .WorktreeContextMenu,
     .SubmoduleContextMenu, .HistoryView,             .CommitContextMenu,      .CommittedFileContextMenu,
     .StashView,            .StashFileContextMenu,    .ReflogView,             .FilesView,
-    .TreeFileContextMenu,  .IssuesView,              .AuthorsView,
+    .TreeFileContextMenu,  .IssuesView,              .AuthorsView,            .RefsView,
 };
 
 /// Opens `view` from the changes, the repository as `over` holds it.
@@ -175,6 +178,14 @@ fn open(j: *Journey, view: M.View, over: Over) !void {
         },
         .IssuesView => j.send(.@"area.select", .{ .area = .issues }),
         .AuthorsView => j.send(.@"area.select", .{ .area = .authors }),
+        // Hidden at first, the area Refs is shown by View first.
+        .RefsView => {
+            if (!j.state().settings.showRefs) {
+                j.send(.@"sidebar.refs.toggle", {});
+                try settle(j, over);
+            }
+            j.send(.@"area.select", .{ .area = .refs });
+        },
         else => unreachable,
     }
     try settle(j, over);
@@ -240,6 +251,27 @@ fn restackAndGitFlow(j: *Journey, view: M.View) !void {
 fn stashChecked(j: *Journey, view: M.View) !void {
     // The branch has a stash: the files checked are stashed once the person says so.
     try sendAndCancel(j, view, .@"changes.stashChecked", {});
+}
+
+/// View › Show Refs in Sidebar, chosen twice: the area Refs is shown or hidden, and back as it was.
+fn toggleRefs(j: *Journey, view: M.View) !void {
+    const was = j.state().settings.showRefs;
+    if (!try j.can(.@"sidebar.refs.toggle")) {
+        std.debug.print("sidebar.refs.toggle is not offered in {t}\n", .{view});
+        return error.TestExpectedOffered;
+    }
+    j.send(.@"sidebar.refs.toggle", {});
+    try settle(j, behind);
+    try expectEqual(!was, j.state().settings.showRefs);
+    j.send(.@"sidebar.refs.toggle", {});
+    try settle(j, behind);
+    try expectEqual(was, j.state().settings.showRefs);
+}
+
+test "View › Show Refs in Sidebar acts from every view of a repository" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try tour(j, behind, toggleRefs);
 }
 
 test "Restack and the items of git-flow act from every view of a repository" {
@@ -409,6 +441,7 @@ test "Check Out of the branch the history shows acts from the stash, Files, the 
         .DiffGutterContextMenu,
         .DiffSettingsPopover,
         .ChangesFilterPopover,
+        .RefsView,
     };
     for (views) |view| {
         j.send(.@"branch.show", .{ .branch = "develop" });

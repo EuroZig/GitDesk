@@ -229,8 +229,8 @@ pub const FilterParams = struct {
 
 /// An area of the repository open, a row of the sidebar, in the order of the rows: Issues is the
 /// third, which is always there, the stash's comes and goes under it, the Reflog follows, as Tower
-/// lists it under its others, then Files, and Authors is the last, each its key the next of the
-/// View menu. Its title is `text`
+/// lists it under its others, then Files, Authors, and Refs is the last, each its key the next of
+/// the View menu. Its title is `text`
 /// (docs/adr/index.md#0213, docs/adr/0286-issues-are-an-area-of-the-window.md, docs/decisions.md).
 pub const Area = enum {
     changes,
@@ -240,6 +240,7 @@ pub const Area = enum {
     reflog,
     files,
     authors,
+    refs,
 
     /// The title of its row and of its item of the View menu.
     pub fn text(area: Area, language: Language) []const u8 {
@@ -252,6 +253,7 @@ pub const Area = enum {
             .reflog => words.reflog,
             .files => words.files,
             .authors => words.authors,
+            .refs => words.refs,
         };
     }
 
@@ -266,8 +268,20 @@ pub const Area = enum {
             .reflog => words.reflog_help,
             .files => words.files_help,
             .authors => words.authors_help,
+            .refs => words.refs_help,
         };
     }
+};
+
+/// The text of the search field of the area Refs, which `refs.search` sets; empty for none.
+pub const RefSearch = struct {
+    search: []const u8,
+};
+
+/// A ref the area Refs lists, by its full name, `refs/heads/main` or `HEAD`, which the menu of
+/// its row is of.
+pub const RefChoice = struct {
+    ref: []const u8,
 };
 
 /// The text of the search field of the area Authors, which `authors.search` sets; empty for none.
@@ -725,6 +739,8 @@ pub const CopyParams = struct {
     branch: ?[]const u8 = null,
     /// The remote of the branch of a remote's row menu: its name is copied as `origin/feature`.
     remote: ?[]const u8 = null,
+    /// The full name of the ref of a menu of the area Refs.
+    ref: ?[]const u8 = null,
 };
 
 /// What Export as ZIP… writes the files of: the tag an item of a commit's menu carries, else the

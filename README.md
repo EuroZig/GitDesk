@@ -329,6 +329,14 @@ core, a library with a C ABI that a shell links, is further along than the shell
   chart whose words the core gives. It is read as it shows and after a call that moved HEAD, and
   a person an issue's description or comment mentions by login opens it on their page
   ([decisions](docs/decisions.md)).
+  The core's area Refs, hidden until View › Show Refs in Sidebar shows it after Authors, lists
+  every ref under `refs/` with HEAD first, as `tig refs --all` does, the notes, the stash and the
+  refs of the issues among them, each grouped by its namespace with its short SHA, the kind of
+  object it points at, the ref a symbolic one names and the subject of its commit, narrowed by a
+  search of name and subject; a branch's row and a remote branch's show its history, a tag's its
+  commit, and a row's menu copies its name and its SHA. It is read with one
+  `git for-each-ref` as it shows and after a call that can move HEAD while it was read
+  ([decisions](docs/decisions.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)). A field at the top of the list filters it by the name

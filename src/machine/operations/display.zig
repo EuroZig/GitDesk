@@ -112,7 +112,8 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.IssueCommits"},
     },
-    // A commit the detail of an issue lists, or the blame of the file the area Files shows names,
+    // A commit the detail of an issue lists, the blame of the file the area Files shows names, or
+    // a tag of the area Refs points at,
     // selected in the history of the branch checked out, with its diff: where the commits loaded
     // don't hold it, the history is searched by its sha, which lists it. One neither names selects
     // nothing, and says nothing.

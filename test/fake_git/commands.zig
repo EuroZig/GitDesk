@@ -1112,7 +1112,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"CommandLineTool.Install" => true,
         // It writes the objects of the merge it works out, which no status reads.
         .@"Git.MergeTree" => true,
-        .@"Git.Reflog" => true,
+        .@"Git.Reflog", .@"Git.Refs" => true,
         // The objects of a commit, which no status reads.
         .@"Git.Files", .@"Git.FileContent", .@"Git.Blame", .@"Git.StashEntryFiles" => true,
         .@"Git.Authors", .@"Git.AuthorWeeks" => true,
@@ -1254,6 +1254,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Compare",
         .@"Git.MergeTree",
         .@"Git.Reflog",
+        .@"Git.Refs",
         .@"Git.Files",
         .@"Git.FileContent",
         .@"Git.Blame",
@@ -1497,7 +1498,8 @@ pub fn leaveWork(
         // A read cancelled is one the user stopped, not one that failed.
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel", .@"Git.Locate" => {},
-        .@"Git.Reflog", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame", .@"Git.StashEntryFiles" => {},
+        .@"Git.Reflog", .@"Git.Refs", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => {},
+        .@"Git.StashEntryFiles" => {},
         .@"Git.Authors", .@"Git.AuthorWeeks" => {},
         // The link is made, or not at all.
         .@"CommandLineTool.Install" => {},
@@ -2188,6 +2190,38 @@ fn perform(
                 });
             }
             return .{ .entries = entries.items };
+        },
+        // Every ref, HEAD first, then by its full name, as git sorts them: the branches, those of
+        // the remotes with the HEAD of each, the tags, all light, the newest stash, and the refs
+        // the library of the issues keeps, each at a commit of its own. The fake keeps no note.
+        .@"Git.Refs" => {
+            const repo = try world.subjectRepo(subject);
+            const git = repo.git;
+            var rows: std.ArrayList(t.Ref) = .empty;
+            for (git.branches.items) |ref| try rows.append(a, try refRow(world, a, "refs/heads/", ref.name, ref.sha));
+            for (git.remotes.items) |link| {
+                const under = try a.print("refs/remotes/{s}/", .{link.name});
+                for (link.tracking.items) |ref| try rows.append(a, try refRow(world, a, under, ref.name, ref.sha));
+                const named = link.head orelse continue;
+                var head = try refRow(world, a, under, "HEAD", refIn(link.tracking.items, named) orelse "");
+                head.symref = try std.mem.concat(a, u8, &.{ under, named });
+                try rows.append(a, head);
+            }
+            for (git.tags.items) |ref| try rows.append(a, try refRow(world, a, "refs/tags/", ref.name, ref.sha));
+            const stashes = git.stashes.items;
+            if (stashes.len != 0) {
+                const newest = stashes[stashes.len - 1];
+                var stash = try refRow(world, a, "refs/", "stash", newest.sha);
+                stash.committed = newest.date;
+                try rows.append(a, stash);
+            }
+            if (git.issues) |store| for (store.clones[0].refs) |ref| {
+                try rows.append(a, .{ .name = ref.name, .object = ref.oid, .kind = .commit });
+            };
+            std.mem.sortUnstable(t.Ref, rows.items, {}, byName);
+            var head = try refRow(world, a, "", "HEAD", tipOf(repo) orelse "");
+            if (!eql(repo.branch, detached)) head.symref = try std.mem.concat(a, u8, &.{ "refs/heads/", repo.branch });
+            return .{ .refs = try std.mem.concat(a, t.Ref, &.{ &.{head}, rows.items }) };
         },
         // The files of a commit's tree, by path; none where HEAD has no commit.
         .@"Git.Files" => {
@@ -4709,6 +4743,20 @@ pub fn giveUp(repo: *Repo) void {
 /// The files the commits `shas`, newest first, change, as git lists them: from before the
 /// oldest to the newest, by path, so a file added and deleted between them is absent. Commits
 /// of different lines of history list the files of each.
+/// The ref `prefix` and `name` make, at the commit `sha`, with its subject and when it was
+/// committed where the world holds it; at nothing where `sha` is empty.
+fn refRow(world: *const World, a: Allocator, prefix: []const u8, name: []const u8, sha: []const u8) !t.Ref {
+    const full = try std.mem.concat(a, u8, &.{ prefix, name });
+    if (sha.len == 0) return .{ .name = full };
+    const c = world.commitOf(sha) orelse return .{ .name = full, .object = sha, .kind = .commit };
+    return .{ .name = full, .object = sha, .kind = .commit, .subject = c.summary, .committed = c.time };
+}
+
+/// Orders refs by their full names, as git sorts them.
+fn byName(_: void, x: t.Ref, y: t.Ref) bool {
+    return std.mem.lessThan(u8, x.name, y.name);
+}
+
 pub fn filesBetween(world: *World, a: Allocator, shas: []const []const u8) ![]const t.ChangedFile {
     if (shas.len == 0) return world.fail("no commit is named", .{});
     for (shas) |named| if (world.commitOf(named) == null) return world.fail("fatal: bad revision '{s}'", .{named});

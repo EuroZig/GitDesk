@@ -4853,8 +4853,7 @@ test "every ref under refs/ is read with what it points at, HEAD first as the re
     const issue = try s.call(.@"Git.CreateIssue", repo, .{ .title = "Read every ref" });
     const issue_ref = try s.arena().print("refs/issues/{s}", .{issue.id});
 
-    var run = try s.runIn("work");
-    const read = try exec.refs.all(&run);
+    const read = try s.call(.@"Git.Refs", repo, {});
     const head = read.refs[0];
     try expectEqualStrings("HEAD", head.name);
     try expectEqualStrings("refs/heads/main", head.symref);
@@ -4888,12 +4887,12 @@ test "every ref under refs/ is read with what it points at, HEAD first as the re
 
     // Detached, HEAD is its commit; on a branch without a commit, the branch's ref, at nothing.
     _ = try s.git("work", &.{ "switch", "--quiet", "--detach", "origin/topic" });
-    const detached = (try exec.refs.all(&run)).refs[0];
+    const detached = (try s.call(.@"Git.Refs", repo, {})).refs[0];
     try expectEqualStrings("", detached.symref);
     try expectEqualStrings(try s.revParse("work", "origin/topic"), detached.object);
     try expectEqualStrings("topic", detached.subject);
     _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "new" });
-    const unborn = (try exec.refs.all(&run)).refs[0];
+    const unborn = (try s.call(.@"Git.Refs", repo, {})).refs[0];
     try expectEqualStrings("refs/heads/new", unborn.symref);
     try expectEqualStrings("", unborn.object);
     try expectEqual(null, unborn.kind);

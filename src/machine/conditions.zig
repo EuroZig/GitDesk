@@ -30,9 +30,9 @@ pub fn Of(comptime M: type) type {
                 .changes => .ChangesView,
                 .history => .HistoryView,
                 .stash => .StashView,
-                // Issues reads them again, and shows every milestone's; the Reflog, Files and
-                // Authors read theirs again.
-                .issues, .reflog, .files, .authors => return false,
+                // Issues reads them again, and shows every milestone's; the Reflog, Files, Authors
+                // and Refs read theirs again.
+                .issues, .reflog, .files, .authors, .refs => return false,
             });
         }
 
@@ -173,6 +173,27 @@ pub fn Of(comptime M: type) type {
         /// moves to the History when it hides it.
         pub fn reflogShown(open: bool, showReflog: bool) bool {
             return open and showReflog;
+        }
+
+        pub fn areaIsRefs(payload: Payload, showRefs: bool) bool {
+            return showRefs and areaOf(payload) == .refs;
+        }
+
+        /// The Refs show a repository open while View shows them in the sidebar; a window on them
+        /// moves to the Changes when it hides them.
+        pub fn refsShown(open: bool, showRefs: bool) bool {
+            return open and showRefs;
+        }
+
+        /// The menu of a ref of the area Refs is of one the refs read hold.
+        pub fn refListed(open: bool, held: bool) bool {
+            return open and held;
+        }
+
+        /// The ref of the menu points at an object, whose SHA it copies: HEAD on a branch without
+        /// a commit points at none.
+        pub fn refPointsAtObject(points: bool) bool {
+            return points;
         }
 
         // A condition with reasons of a global action gives `noRepository` in the list of repositories
@@ -1629,6 +1650,7 @@ pub fn Of(comptime M: type) type {
                 .ReflogView,
                 .FilesView,
                 .AuthorsView,
+                .RefsView,
                 .IssuesView,
                 .TreeFileContextMenu,
                 .RemoteActionMenu,

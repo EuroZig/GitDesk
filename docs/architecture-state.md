@@ -273,10 +273,11 @@ The library's rule, applied to GitDesk:
     Custom Tools selects is `Shared.custom_tool`, whose fields are the form `CustomToolsDialog`'s;
     a new tool takes no id the settings name, so one removed while chosen stays "Not found"
     ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)).
-    Whether the sidebar lists the Issues, the group Milestones and the Reflog, which View's
-    checked items show and hide (`SidebarSection`), is saved as `settings.showIssues`,
-    `settings.showMilestones` and `settings.showReflog`, which saved state without a key reads
-    as shown; what View shows now is `Shared.sections`, which the conditions read in the
+    Whether the sidebar lists the Issues, the group Milestones, the Reflog and the Refs, which
+    View's checked items show and hide (`SidebarSection`), is saved as `settings.showIssues`,
+    `settings.showMilestones`, `settings.showReflog` and `settings.showRefs`, which saved state
+    without a key reads as shown, but the Refs, hidden; what View shows now is
+    `Shared.sections`, which the conditions read in the
     settings of the live state, and `Shared.sections_wait` while it waits to be saved by
     `Op.SaveSettings` ([decisions](decisions.md)).
     The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,
@@ -571,15 +572,15 @@ The library's rule, applied to GitDesk:
     message git takes in its place: the core sets it, nothing of it is touched, and it is the
     draft from then on
 - The area of the repository shown: the changes, the history, the issues, the stash, the reflog,
-  the files or the authors
+  the files, the authors or the refs
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView`,
-    `IssuesView`, `StashView`, `ReflogView`, `FilesView` or `AuthorsView`
-  - Why: The sidebar lists the areas, and the model of each of the seven main views carries its
+    `IssuesView`, `StashView`, `ReflogView`, `FilesView`, `AuthorsView` or `RefsView`
+  - Why: The sidebar lists the areas, and the model of each of the eight main views carries its
     rows beside the toolbar, in its `chrome`, a `Chrome`
     ([ADR 0213](adr/index.md#0213)):
     `chrome.sidebar.areas`, Changes, History, Issues and Reflog each while View shows it
     (`chrome.sidebar.sections`, which checks its item), and Files and Authors, while a repository
-    is open, and Stashed Changes before Reflog while the repository holds a stash
+    is open, then Refs while View shows it, and Stashed Changes before Reflog while the repository holds a stash
     (`repo.hasStash`), none while no repository is open, each an `Area` worded by `Area.text`, the
     one shown `selected`, Changes with the count of the changed files as its `badge`, Stashed
     Changes with the count of the stashes and Issues with the count of the open issues read.
@@ -657,6 +658,15 @@ The library's rule, applied to GitDesk:
     shell draws bars and writes no word. The authors are read as the area shows, and after a
     call that moved HEAD from the commit they were read at, as the history is, with the weeks of
     the author selected after them
+- The refs and the search of them
+  - Owner: core (`src/app/refs.zig`)
+  - Why: `RefsView` lists every ref as `Git.Refs` read them, HEAD first, then each group under a
+    heading of its namespace, `refs/heads/`, `refs/remotes/` and `refs/tags/` first and `refs/`
+    last. The list `refs` is read in ranges, each `RefRow` a heading or a ref; a ref's row says
+    what a click on it shows (`shows`), with the payload it sends, and a search, `refs.search`,
+    narrows the rows to the refs whose full name or subject holds it, whatever the case. The refs
+    are read as the area shows, and after a call that can move HEAD while they were read, as the
+    reflog is
 - Expanded or collapsed sections
   - Owner: shell
   - Why: Nothing reads them; they move to the core as soon as a rule does

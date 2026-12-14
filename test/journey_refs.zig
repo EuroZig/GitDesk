@@ -1,0 +1,493 @@
+//! Journeys: the area Refs, hidden at first and shown by View, every ref of the repository grouped
+//! by its namespace with what it points at, a note, a stash and an issue's ref among them, the list
+//! narrowed by a search, a branch's, a remote branch's and a tag's row showing the history, a
+//! ref's menu copying its name and its SHA, the refs read again after a commit, and the area hidden.
+
+const std = @import("std");
+const journey = @import("journey.zig");
+const Journey = journey.Journey;
+const t = journey.t;
+const M = journey.M;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+const no_changes: []const t.Change = &.{};
+
+/// Every ref of `demo` as `Git.Refs` reads them: HEAD on `main`, then by full name as git sorts
+/// them, an annotated tag, a note, the stash and an issue's ref among them.
+const read: t.Refs = .{ .refs = &.{
+    .{
+        .name = "HEAD",
+        .object = "a1a1a1a1",
+        .kind = .commit,
+        .symref = "refs/heads/main",
+        .subject = "Add the parser",
+        .committed = 1794839400,
+    },
+    .{ .name = "refs/heads/feature-x", .object = "b2b2b2b2", .kind = .commit, .subject = "Start x", .committed = 1 },
+    .{ .name = "refs/heads/main", .object = "a1a1a1a1", .kind = .commit, .subject = "Add the parser", .committed = 1 },
+    .{ .name = "refs/issues/0b3c", .object = "1551e5e5", .kind = .commit, .subject = "Create issue", .committed = 1 },
+    .{ .name = "refs/notes/commits", .object = "40e5e5e5", .kind = .commit, .subject = "Notes added", .committed = 1 },
+    .{
+        .name = "refs/remotes/origin/HEAD",
+        .object = "a1a1a1a1",
+        .kind = .commit,
+        .symref = "refs/remotes/origin/main",
+        .subject = "Add the parser",
+        .committed = 1,
+    },
+    .{
+        .name = "refs/remotes/origin/main",
+        .object = "a1a1a1a1",
+        .kind = .commit,
+        .subject = "Add the parser",
+        .committed = 1,
+    },
+    .{ .name = "refs/stash", .object = "5ea5e5e5", .kind = .commit, .subject = "On main: Draft", .committed = 1 },
+    .{
+        .name = "refs/tags/v1",
+        .object = "7a97a97a",
+        .kind = .tag,
+        .peeled = "a1a1a1a1",
+        .subject = "Add the parser",
+        .committed = 1,
+    },
+} };
+
+/// A window on the area Refs, shown by View, its refs read.
+fn shown() !*Journey {
+    const j = try Journey.start(.{ .settings = .{ .showRefs = true } });
+    errdefer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.expectStack(&.{.RefsView});
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    try expectEqual(0, j.unresolved());
+    return j;
+}
+
+/// The rows the list `refs` has, from the first.
+fn rows(j: *Journey, a: std.mem.Allocator) ![]const t.RefRow {
+    const items = j.slice(a, .refs, 0, 100, null).?;
+    const out = try a.alloc(t.RefRow, items.len);
+    for (out, items) |*row, item| row.* = item.refs;
+    return out;
+}
+
+/// What each row is: a heading by its namespace, a ref by its full name.
+fn labels(a: std.mem.Allocator, of: []const t.RefRow) ![]const []const u8 {
+    const out = try a.alloc([]const u8, of.len);
+    for (out, of) |*label, row| label.* = row.group orelse row.ref;
+    return out;
+}
+
+fn expectLabels(want: []const []const u8, got: []const []const u8) !void {
+    try expectEqual(want.len, got.len);
+    for (want, got) |w, g| try expectEqualStrings(w, g);
+}
+
+/// The chrome of the main view on top.
+fn chromeOf(j: *Journey) !t.Chrome {
+    return switch ((try j.top()).view_model) {
+        inline .ChangesView, .RefsView => |model| model.chrome,
+        else => error.TestExpectedView,
+    };
+}
+
+/// Whether the sidebar of the main view on top lists the area Refs, and View checks its item.
+fn listed(j: *Journey) !bool {
+    const sidebar = (try chromeOf(j)).sidebar;
+    const row = for (sidebar.areas) |item| {
+        if (item.area == .refs) break true;
+    } else false;
+    const checked = for (sidebar.sections) |item| {
+        if (item.section == .refs) break item.shown;
+    } else return error.TestExpectedSection;
+    try expectEqual(row, checked);
+    return row;
+}
+
+/// View › Show Refs in Sidebar is chosen, and the settings are saved with it.
+fn showRefs(j: *Journey, shown_after: bool) !void {
+    j.send(.@"sidebar.refs.toggle", {});
+    try expectEqual(shown_after, j.state().settings.showRefs);
+    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?;
+    try expectEqual(shown_after, saved.showRefs);
+    try expect(saved.showIssues and saved.showMilestones and saved.showReflog);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqual(shown_after, try listed(j));
+}
+
+test "the area Refs is hidden at first, and View shows it after Authors, its refs read" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    try expectEqualStrings("Refs", t.Area.refs.text(.english));
+    try expectEqualStrings("Show Refs in Sidebar", t.SidebarSection.refs.text(.english));
+    try expect(!j.state().settings.showRefs);
+    try expect(!try listed(j));
+    // Hidden, the area is no area: the changes stay.
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(0, j.unresolved());
+
+    try showRefs(j, true);
+    const areas = (try chromeOf(j)).sidebar.areas;
+    try expectEqual(t.Area.refs, areas[areas.len - 1].area);
+    try expectEqual(t.Area.authors, areas[areas.len - 2].area);
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.expectStack(&.{.RefsView});
+    try expectEqualStrings("Loading\u{2026}", (try j.modelOf(.RefsView)).count);
+    try expectEqual(null, (try j.modelOf(.RefsView)).rows);
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    try expectEqual(0, j.unresolved());
+    const model = try j.modelOf(.RefsView);
+    try expectEqualStrings("9 refs", model.count);
+    try expect(for (model.chrome.sidebar.areas) |item| {
+        if (item.area == .refs) break item.selected;
+    } else false);
+}
+
+test "every ref is listed under its namespace, a note, a stash and an issue's ref with what they point at" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const j = try shown();
+    defer j.destroy();
+    const listed_rows = try rows(j, a);
+    try expectEqual(listed_rows.len, (try j.modelOf(.RefsView)).rows.?);
+    // HEAD first with no heading, then the branches, those of the remotes and the tags, then the
+    // other namespaces as git sorts them, and the refs right under `refs/` last.
+    try expectLabels(&.{
+        "HEAD",
+        "refs/heads/",
+        "refs/heads/feature-x",
+        "refs/heads/main",
+        "refs/remotes/",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+        "refs/tags/",
+        "refs/tags/v1",
+        "refs/issues/",
+        "refs/issues/0b3c",
+        "refs/notes/",
+        "refs/notes/commits",
+        "refs/",
+        "refs/stash",
+    }, try labels(a, listed_rows));
+
+    const head = listed_rows[0];
+    try expectEqualStrings("HEAD", head.name);
+    try expectEqualStrings("a1a1a1a", head.sha);
+    try expectEqualStrings("commit", head.kind);
+    try expectEqualStrings("refs/heads/main", head.target);
+    try expectEqualStrings("Add the parser", head.subject);
+    try expectEqual(t.RefShows.nothing, head.shows);
+    try expectEqualStrings("2 refs", listed_rows[1].count);
+    try expectEqualStrings("", listed_rows[1].ref);
+
+    const issue = listed_rows[10];
+    try expectEqualStrings("0b3c", issue.name);
+    try expectEqualStrings("1551e5e", issue.sha);
+    try expectEqualStrings("commit", issue.kind);
+    try expectEqual(t.RefShows.nothing, issue.shows);
+    const note = listed_rows[12];
+    try expectEqualStrings("commits", note.name);
+    try expectEqualStrings("40e5e5e", note.sha);
+    try expectEqualStrings("Notes added", note.subject);
+    const stash = listed_rows[14];
+    try expectEqualStrings("stash", stash.name);
+    try expectEqualStrings("On main: Draft", stash.subject);
+    try expectEqualStrings("1 ref", listed_rows[13].count);
+
+    // A branch's row shows its history, a remote's branch's too, by its remote, and a tag's its
+    // commit, through an annotated tag; a symbolic ref, as a remote's HEAD, shows nothing.
+    try expectEqual(t.RefShows.branch, listed_rows[2].shows);
+    try expectEqualStrings("feature-x", listed_rows[2].branch);
+    try expectEqual(t.RefShows.nothing, listed_rows[5].shows);
+    try expectEqualStrings("refs/remotes/origin/main", listed_rows[5].target);
+    try expectEqual(t.RefShows.remoteBranch, listed_rows[6].shows);
+    try expectEqualStrings("origin", listed_rows[6].remote);
+    try expectEqualStrings("main", listed_rows[6].branch);
+    const tag = listed_rows[8];
+    try expectEqualStrings("v1", tag.name);
+    try expectEqualStrings("tag", tag.kind);
+    try expectEqual(t.RefShows.commit, tag.shows);
+    try expectEqualStrings("a1a1a1a1", tag.commit);
+}
+
+test "the search narrows the refs to those whose name or subject holds it, each under its heading" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const j = try shown();
+    defer j.destroy();
+    j.send(.@"refs.search", .{ .search = "  MAIN " });
+    var model = try j.modelOf(.RefsView);
+    try expectEqualStrings("MAIN", model.search);
+    // HEAD names main in its target alone, which the search doesn't read; the stash's subject
+    // names it.
+    try expectEqualStrings("3 of 9 refs", model.count);
+    try expectLabels(&.{
+        "refs/heads/",
+        "refs/heads/main",
+        "refs/remotes/",
+        "refs/remotes/origin/main",
+        "refs/",
+        "refs/stash",
+    }, try labels(a, try rows(j, a)));
+    try expectEqual(null, model.noMatch);
+
+    j.send(.@"refs.search", .{ .search = "parser" });
+    try expectEqualStrings("5 of 9 refs", (try j.modelOf(.RefsView)).count);
+    j.send(.@"refs.search", .{ .search = "nothing like it" });
+    model = try j.modelOf(.RefsView);
+    try expectEqualStrings("0 of 9 refs", model.count);
+    try expectEqual(0, model.rows.?);
+    try expectEqualStrings("No refs match \u{201c}nothing like it\u{201d}", model.noMatch.?);
+    j.send(.@"refs.search", .{ .search = " " });
+    model = try j.modelOf(.RefsView);
+    try expectEqualStrings("", model.search);
+    try expectEqualStrings("9 refs", model.count);
+}
+
+test "a branch's row shows its history, a remote branch's too, and a tag's row its commit" {
+    const j = try shown();
+    defer j.destroy();
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    try expectEqualStrings("refs/heads/feature-x", (try j.request(.@"Op.ShowBranch")).request.@"Op.ShowBranch".from);
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = j.status(.{}).commits, .total = 2 } });
+    try j.expectStack(&.{.HistoryView});
+
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "main" });
+    try expectEqualStrings(
+        "refs/remotes/origin/main",
+        (try j.request(.@"Op.ShowBranch")).request.@"Op.ShowBranch".from,
+    );
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = j.status(.{}).commits, .total = 2 } });
+    try j.expectStack(&.{.HistoryView});
+
+    // The commit of a tag read; one no tag leads to shows nothing, and says nothing.
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    j.send(.@"ref.commit.select", .{ .sha = "b2b2b2b2" });
+    try j.expectStack(&.{.RefsView});
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    j.send(.@"ref.commit.select", .{ .sha = "a1a1a1a1" });
+    try expect(j.holds(.@"Op.ShowCommit"));
+}
+
+test "the menu of a ref copies its full name and the SHA of what it points at" {
+    const j = try shown();
+    defer j.destroy();
+    j.send(.@"ref.contextMenu", .{ .ref = "refs/tags/v1" });
+    try j.expectStack(&.{ .RefsView, .RefContextMenu });
+    j.send(.@"ref.copyName", {});
+    try expectEqualStrings("refs/tags/v1", (try j.step(.@"Op.CopyToClipboard", .@"Clipboard.Copy")).text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try j.expectStack(&.{.RefsView});
+    j.send(.@"ref.contextMenu", .{ .ref = "refs/tags/v1" });
+    j.send(.@"ref.copySha", {});
+    // An annotated tag's own object, not its commit's.
+    try expectEqualStrings("7a97a97a", (try j.step(.@"Op.CopyToClipboard", .@"Clipboard.Copy")).text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+
+    // HEAD on a branch without a commit points at nothing: its menu copies no SHA.
+    var unborn = read;
+    unborn.refs = &.{.{ .name = "HEAD", .symref = "refs/heads/main" }};
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = unborn });
+    j.send(.@"ref.contextMenu", .{ .ref = "HEAD" });
+    try j.expectStack(&.{ .RefsView, .RefContextMenu });
+    try expect(try j.can(.@"ref.copyName"));
+    try expect(!try j.can(.@"ref.copySha"));
+    // The menu opens on no ref the refs read don't hold.
+    j.send(.dismiss, {});
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    j.send(.@"ref.contextMenu", .{ .ref = "refs/heads/gone" });
+    try j.expectStack(&.{.RefsView});
+}
+
+/// HEAD after a commit: the new one, `c3`, on the two of the journeys' status.
+const committed_commits: []const t.CommitInfo = &.{
+    .{ .sha = "c3", .summary = "Update notes", .pushed = false, .tags = &.{} },
+    .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+    .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+};
+
+test "a commit made while the refs were read reads them again, and one before it was read reads none" {
+    const j = try Journey.start(.{ .settings = .{ .showRefs = true } });
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
+    j.asked.clearRetainingCapacity();
+    j.send(.@"commit.submit", {});
+    try j.finishWith(.@"Op.Commit", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    j.send(.@"area.select", .{ .area = .changes });
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update notes" } });
+    j.send(.@"commit.submit", {});
+    _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
+    j.asked.clearRetainingCapacity();
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    var committed = read;
+    committed.refs = read.refs[0..3];
+    try j.answer(.@"Op.Commit", .{ .@"Git.Refs" = committed });
+    try j.expectSteps(&.{ .@"Git.Add", .@"Git.Commit", .@"Git.Status", .@"Git.Refs" });
+    try expectEqual(0, j.unresolved());
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = committed });
+    try expectEqualStrings("3 refs", (try j.modelOf(.RefsView)).count);
+}
+
+test "a read of the refs that fails says so, and what was read before stays" {
+    const j = try shown();
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.fail(.@"Op.ShowRefs", .{ .name = .@"Git.Failed", .cause = "fatal: bad object" });
+    try expectEqual(0, j.unresolved());
+    try j.expectView(.RefsView);
+    try expectEqualStrings("9 refs", (try j.modelOf(.RefsView)).count);
+}
+
+test "a report of the refs that comes once the call read on is refused as stale" {
+    const j = try Journey.start(.{ .settings = .{ .showRefs = true } });
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    // The authors are read too, so a commit that moves HEAD reads them after the refs.
+    j.send(.@"area.select", .{ .area = .authors });
+    try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = .{} });
+    j.send(.@"area.select", .{ .area = .changes });
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update notes" } });
+    j.send(.@"commit.submit", {});
+    const id = try j.idOf(.@"Op.Commit");
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
+    const after = j.status(.{ .changes = no_changes, .commits = committed_commits });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = after });
+    _ = try j.step(.@"Op.Commit", .@"Git.Refs");
+    const reading = j.stepOf(id);
+    try j.answer(.@"Op.Commit", .{ .@"Git.Refs" = read });
+    _ = try j.step(.@"Op.Commit", .@"Git.Authors");
+    j.resolveAt(id, reading, .{ .result = .{ .@"Git.Refs" = read } });
+    try j.expectRejected(.stale);
+    try j.answer(.@"Op.Commit", .{ .@"Git.Authors" = .{} });
+    try expectEqual(0, j.unresolved());
+}
+
+test "View hides the Refs: the sidebar lists them no more, and a window on them shows the Changes" {
+    const j = try shown();
+    defer j.destroy();
+    try expect(try listed(j));
+    try showRefs(j, false);
+    try j.expectStack(&.{.ChangesView});
+    try expect(!try listed(j));
+    try expect(!try j.can(.@"refs.search"));
+}
+
+/// A value of `T` for a payload: the first of an enum and of a union, an empty list, a name for a
+/// text, nothing for an optional, a field's default where it has one.
+fn sample(comptime T: type) T {
+    return switch (@typeInfo(T)) {
+        .void => {},
+        .bool => false,
+        .int, .float => 0,
+        .@"enum" => |e| @field(T, e.field_names[0]),
+        .optional => null,
+        .pointer => |p| if (p.child == u8) "main" else &.{},
+        .@"struct" => |s| out: {
+            var value: T = undefined;
+            inline for (s.field_names, s.field_types, s.field_attrs) |name, F, attrs| {
+                @field(value, name) = attrs.defaultValue(F) orelse sample(F);
+            }
+            break :out value;
+        },
+        .@"union" => |u| @unionInit(T, u.field_names[0], sample(u.field_types[0])),
+        else => @compileError("no sample of " ++ @typeName(T)),
+    };
+}
+
+/// The repositories the area Refs is shown over, for what each offers: as `shown` has it; on a
+/// branch not the default one, ahead of its upstream; on a branch ahead of and behind its
+/// upstream, with a stash, worktrees and a submodule; a rebase that waits.
+const states = [_]journey.Over{
+    .{ .changes = no_changes },
+    .{ .branch = "feature-x", .ahead = 1 },
+    .{
+        .ahead = 1,
+        .behind = 1,
+        .stashes = journey.main_stash,
+        .worktrees = &.{
+            .{ .path = journey.demo, .branch = "main", .main = true },
+            .{ .path = "/r/demo-x", .branch = "feature-x" },
+        },
+        .submodules = &.{.{ .path = "libs/core", .sha = "1eaabe3", .state = .current }},
+    },
+    .{ .tip = .detached, .branch = "", .operation = .rebase },
+};
+
+/// The area Refs over `over`, its refs read, with the menu of a tag open where `menu` says.
+fn shownOver(over: journey.Over, menu: bool) !*Journey {
+    // The app ships the command line tool.
+    var given: journey.App.Given = .every(journey.started);
+    given.command_line_tool = .{
+        .tool = "/Applications/GitDesk.app/Contents/Helpers/gitdesk",
+        .link = "/x/gitdesk",
+    };
+    const j = try Journey.start(.{
+        .given = given,
+        .settings = .{ .showRefs = true },
+        .aliases = &.{.{ .repository = journey.demo, .alias = "Demo app" }},
+    });
+    errdefer j.destroy();
+    j.notify(.{ .status = j.status(over) });
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    if (menu) j.send(.@"ref.contextMenu", .{ .ref = "refs/tags/v1" });
+    try j.expectView(if (menu) .RefContextMenu else .RefsView);
+    return j;
+}
+
+/// Each action the view on top offers in a window over one of `states` is sent there, in a window
+/// of its own: what it does is the journeys' of its area.
+fn sendEachOffered(menu: bool) !void {
+    @setEvalBranchQuota(1_000_000);
+    var sent: std.EnumSet(M.Action) = .empty;
+    for (states) |over| {
+        var offered: std.EnumSet(M.Action) = .empty;
+        {
+            const probe = try shownOver(over, menu);
+            defer probe.destroy();
+            for (std.enums.values(M.Action)) |action| {
+                if (!sent.contains(action) and try probe.can(action)) offered.insert(action);
+            }
+        }
+        inline for (comptime std.enums.values(M.Action)) |action| if (offered.contains(action)) {
+            const j = try shownOver(over, menu);
+            defer j.destroy();
+            j.send(action, sample(M.PayloadOf(action)));
+            sent.insert(action);
+        };
+    }
+}
+
+test "every action the area Refs offers is taken there, the global ones and the app's among them" {
+    try sendEachOffered(false);
+}
+
+test "every action the menu of a ref offers is taken there, the app's among them" {
+    try sendEachOffered(true);
+}

@@ -75,6 +75,7 @@ const area_reflog = @import("app/reflog.zig");
 const area_stash = @import("app/stash.zig");
 const area_files = @import("app/files.zig");
 const area_authors = @import("app/authors.zig");
+const area_refs = @import("app/refs.zig");
 const trail_of_places = @import("app/trail.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
@@ -217,6 +218,9 @@ pub const Window = struct {
     /// their list and the author selected with their commits by week: none read until the area was
     /// shown in it.
     authors: area_authors.AuthorsArea = .{},
+    /// Every ref of the working tree open and the search of their list: none read until the area
+    /// Refs was shown in it.
+    refs: area_refs.RefsArea = .{},
     /// The places of the repository open the window showed, which Back and Forward go along.
     trail: trail_of_places.Trail = .{},
 
@@ -415,6 +419,7 @@ pub const Window = struct {
         app.stash_area.clear();
         app.files.clear();
         app.authors.clear();
+        app.refs.clear();
         app.trail.clear(app.gpa);
         app.status.clear();
         app.excluded.clear();
@@ -574,6 +579,14 @@ pub const Window = struct {
     pub const authorWeeksAgain = area_authors.weeksAgain;
     pub const authorsMoved = area_authors.authorsMoved;
     pub const authorsModel = area_authors.authorsModel;
+
+    // ---- the area Refs (app/refs.zig) ----
+
+    pub const takeRefs = area_refs.takeRefs;
+    pub const filterRefs = area_refs.filterRefs;
+    pub const refNamed = area_refs.refNamed;
+    pub const tagLeadsTo = area_refs.tagLeadsTo;
+    pub const refsModel = area_refs.refsModel;
 
     // ---- the trail of the places shown (app/trail.zig) ----
 
@@ -1027,6 +1040,8 @@ pub const Window = struct {
             .pathIsOfCommits => app.listsCommitFile(argument),
             .commitIsListed => app.listedList().placeOf(argument) != null,
             .reflogHolds => app.reflogHolds(argument),
+            .refsHold => area_refs.refsHold(app, argument),
+            .refHasObject => area_refs.refHasObject(app, argument),
             .treeHolds => app.treeHolds(argument),
             .diffIsOfPath => app.diffIsOfPath(argument),
             .diffIsOfCommit => app.diffIsOfCommit(argument),
@@ -1296,6 +1311,7 @@ pub const Window = struct {
         app.stash_area.clear();
         app.files.clear();
         app.authors.clear();
+        app.refs.clear();
         // A place of the trail is of the repository the window shows.
         if (!same_repository) app.trail.clear(app.gpa);
         app.history.commits.clear();
@@ -1475,6 +1491,8 @@ pub const Window = struct {
                 if (view != .AuthorsView) return null;
                 return area_authors.authorRows(a, app, offset, offset +| limit);
             },
+            // The rows the search of the area Refs shows.
+            .refs => return if (view == .RefsView) area_refs.refRows(a, app, offset, offset +| limit) else null,
             .diffLines, .diffPairs, .diffWords => {
                 const of: FileOf = switch (view) {
                     .ChangesView => .working,

@@ -920,6 +920,61 @@ pub const ReflogRow = struct {
     selected: bool = false,
 };
 
+/// The area Refs: every ref read, HEAD first, then a group of each namespace the refs are under,
+/// narrowed by the search (docs/decisions.md). A row of the list `refs` sends what its `shows`
+/// says, and its menu `ref.contextMenu` with its full name.
+pub const RefsModel = struct {
+    notice: ?Notice = null,
+    chrome: Chrome,
+    /// The text of the search field, as `refs.search` set it; empty for none.
+    search: []const u8 = "",
+    /// How many refs the list shows, in words: "12 refs", "3 of 12 refs" while a search narrows
+    /// it; "Loading…" while the first read runs; `texts.no_refs` with none.
+    count: []const u8,
+    /// How many rows the list `refs` has, the headings of the groups among them; null until the
+    /// refs were read.
+    rows: ?u32 = null,
+    /// What the rows are, as a number: rows that are the same have the same key, so a shell that
+    /// read them reads them again only where they changed.
+    rowsKey: u64 = 0,
+    /// What the list says while the search finds no ref: "No refs match “main”"; null else.
+    noMatch: ?[]const u8 = null,
+};
+
+/// A row of the list `refs`: the heading of a group, or a ref of it.
+pub const RefRow = struct {
+    /// A heading's namespace, `refs/heads/`, which its refs are under; `refs/` for those right
+    /// under it, as `refs/stash`. Null for a ref's row.
+    group: ?[]const u8 = null,
+    /// A heading's count of the refs it shows, in words: "3 refs"; empty for a ref's row.
+    count: []const u8 = "",
+    /// A ref's full name, `refs/heads/main` or `HEAD`, which its menu sends; empty for a heading.
+    ref: []const u8 = "",
+    /// A ref's name under its group's namespace: `main`, `origin/main`, `HEAD`.
+    name: []const u8 = "",
+    /// The short SHA of the object it points at; empty where it points at none.
+    sha: []const u8 = "",
+    /// The kind of that object, as git names it: "commit", "tag", "tree" or "blob"; empty for
+    /// none.
+    kind: []const u8 = "",
+    /// The ref a symbolic one names: `refs/heads/main`; empty for another.
+    target: []const u8 = "",
+    /// The subject of the commit it leads to, an annotated tag's through the tag; empty where it
+    /// leads to none.
+    subject: []const u8 = "",
+    /// What a click on the row shows: a local branch's history (`branch.show` with `branch`), a
+    /// remote's branch's (`remoteBranch.show` with `remote` and `branch`), a tag's commit selected in
+    /// the history (`ref.commit.select` with `commit`); nothing for another ref and a heading.
+    shows: RefShows = .nothing,
+    branch: []const u8 = "",
+    remote: []const u8 = "",
+    /// The full SHA of the commit a tag leads to.
+    commit: []const u8 = "",
+};
+
+/// What a click on a row of the area Refs shows (`RefRow.shows`).
+pub const RefShows = enum { nothing, branch, remoteBranch, commit };
+
 /// The area Issues: the list of the issues the filter shows, and the issue selected
 /// (docs/adr/0286-issues-are-an-area-of-the-window.md). The list's controls send `issues.search`,
 /// `issues.state`, `issues.label` and `issues.author`, a row and an issue the detail names

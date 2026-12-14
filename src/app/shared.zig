@@ -61,7 +61,7 @@ pub const Shared = struct {
     pane_waits: bool = false,
     /// The parts of the sidebar View shows, which every window shows at once: the saved state's at
     /// the start, and those saved after a save that failed (docs/decisions.md).
-    sections: std.EnumArray(t.SidebarSection, bool) = .initFill(true),
+    sections: std.EnumArray(t.SidebarSection, bool) = shownAtFirst(),
     /// What `sections` holds waits to be saved.
     sections_wait: bool = false,
     /// GitDesk's commit templates as the pane Templates changed them and they wait to be saved,
@@ -560,6 +560,15 @@ pub const Shared = struct {
     pub fn toggleSection(shared: *Shared, section: t.SidebarSection) void {
         shared.sections.set(section, !shared.sections.get(section));
         shared.sections_wait = true;
+    }
+
+    /// The parts of the sidebar shown before any settings were read: those settings show that
+    /// saved none.
+    fn shownAtFirst() std.EnumArray(t.SidebarSection, bool) {
+        var shown: std.EnumArray(t.SidebarSection, bool) = undefined;
+        const first: t.StateSettings = .{};
+        for (std.enums.values(t.SidebarSection)) |section| shown.set(section, first.shows(section));
+        return shown;
     }
 
     /// The parts of the sidebar shown are those `settings` saved.

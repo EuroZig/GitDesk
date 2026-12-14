@@ -132,6 +132,7 @@ pub fn fold(
             if (kept.failure) |failure| if (failure.name == .@"Issue.Changed") app.descriptionReread();
         },
         .@"Git.Reflog" => app.takeReflog(result),
+        .@"Git.Refs" => app.takeRefs(result),
         .@"Git.StashEntryFiles" => app.takeStashFiles(result),
         // A tree of HEAD is the window's files of HEAD, whichever call read it; the area takes the
         // trees of its own calls, and one read again where it holds one.
@@ -319,6 +320,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"sidebar.issues.toggle" => .issues,
             .@"sidebar.milestones.toggle" => .milestones,
             .@"sidebar.reflog.toggle" => .reflog,
+            .@"sidebar.refs.toggle" => .refs,
         }),
         .@"Op.SelectTemplate" => app.showTemplate(.{ .select = call.action.@"settings.template.select".place }),
         .@"Op.SelectCustomTool" => app.showCustomTool(.{ .select = call.action.@"customTool.select".place }),
@@ -348,6 +350,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.SelectIssue" => app.pickIssue(call.action),
         .@"Op.FilterIssues" => app.filterIssues(call.action),
         .@"Op.FilterAuthors" => app.filterAuthors(call.action),
+        .@"Op.FilterRefs" => app.filterRefs(call.action),
         .@"Op.EditColumns" => app.editColumns(call.action),
         .@"Op.EditMirrorRows" => app.editMirrorRows(call.action),
         .@"Op.EditIssueText" => app.editIssueText(call.action),

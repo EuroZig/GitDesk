@@ -411,6 +411,19 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
+    // Right-click on a ref of the area Refs (params: its full name): its name copied, or the SHA of
+    // what it points at. It closes as the refs read hold it no more.
+    .{
+        .name = .RefContextMenu,
+        .kind = .menu,
+        .requires = .{ .holds = .refListed, .otherwise = .back },
+        .params = t.RefChoice,
+        .actions = &.{
+            .{ .name = .@"ref.copyName", .do = .to(.@"Op.CopyToClipboard") },
+            .{ .name = .@"ref.copySha", .do = .to(.@"Op.CopyToClipboard"), .when = .refPointsAtObject },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
     // The options of the filter of the changed files: included, excluded, new, modified and
     // deleted, which the app core keeps. A toggle leaves the popover open
     // (docs/adr/index.md#0153).

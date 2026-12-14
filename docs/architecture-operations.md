@@ -414,7 +414,8 @@ none crosses as JSON text.
   for each after its status, in the order of `ReadAgain` in `src/app/steps.zig`, where the
   window holds what it reads: the search of the history listed, from the newest commit of the
   history where the search started from another, as many commits as it found, its commits shown
-  until the page arrives; HEAD's reflog where the window read it; the files of the stash
+  until the page arrives; HEAD's reflog where the window read it; every ref where the window
+  read them; the files of the stash
   selected, where it went and the newest is selected in its place, by its commit
   ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)); and the tree of HEAD the area
   Files read, or the window's files of HEAD the area Issues read, where HEAD is another commit
@@ -430,6 +431,11 @@ none crosses as JSON text.
   weeks; `prepare` fails it with `Input.Invalid`, quiet, for a place no author has, and an author
   with no commit reads nothing. `authors.search`, `Op.FilterAuthors`, narrows the list and reads
   nothing. The issues read join their people to the authors read as they arrive.
+- **The refs.** `area.select` of Refs, while View shows them, goes to `Op.ShowRefs`, whose
+  `then` shows `RefsView` as the call is made: it reads every ref (`Git.Refs`), and shows what
+  was read before until they arrive. `refs.search`, `Op.FilterRefs`, narrows the list and reads
+  nothing. A tag's row sends `ref.commit.select`, `Op.ShowCommit`, whose `prepare` fails it with
+  `Input.Invalid`, quiet, for a commit no tag read leads to.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
   concurrent call, to a notice

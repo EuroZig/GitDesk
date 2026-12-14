@@ -113,6 +113,15 @@ authors_help: []const u8,
 search_authors: []const u8,
 no_authors: []const u8,
 no_author_selected: []const u8,
+// The area Refs: the title and the help of its row, which is the title of its list too, the
+// placeholder of its search field (`refs.search`), what its list says with no ref, and the item of
+// a ref's menu that copies its full name (`ref.copyName`); Copy SHA copies what it points at
+// (docs/decisions.md).
+refs: []const u8,
+refs_help: []const u8,
+search_refs: []const u8,
+no_refs: []const u8,
+copy_ref_name: []const u8,
 // What the gutter of the file shown says while the commit of each line is read, and the item that
 // hides the gutter and shows it again (`FilesModel.blameItem`).
 loading_blame: []const u8,
@@ -758,6 +767,11 @@ pub const en: Machine = .{
     .search_authors = "Search",
     .no_authors = "No authors",
     .no_author_selected = "No author selected",
+    .refs = "Refs",
+    .refs_help = "Show every ref of the repository and what it points at, those that hold no files too",
+    .search_refs = "Search",
+    .no_refs = "No refs",
+    .copy_ref_name = "Copy Ref Name",
     .loading_blame = "Loading the blame\u{2026}",
     .hide_blame = "Hide Blame",
     .show_blame = "Show Blame",

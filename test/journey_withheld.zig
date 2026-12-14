@@ -221,6 +221,37 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     try visit(j, .StashView);
 }
 
+test "the area Refs says why the global actions are not offered, as every view of a repository does" {
+    const j = try Journey.start(.{ .settings = .{ .showRefs = true } });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = .{} });
+    try visit(j, .RefsView);
+    const R = M.Reason;
+    // A merge stopped at a conflict, on the branch.
+    j.notify(.{ .status = j.status(.{
+        .operation = .merge,
+        .conflicts = journey.app_js_conflicted,
+        .stashes = journey.main_stash,
+    }) });
+    try j.expectView(.RefsView);
+    try expectReasons(j, &.{
+        R{ .onBranchWithCommit = .waiting }, R{ .canRebaseBranch = .waiting },
+        R{ .changesOnBranch = .conflicted }, R{ .changesPatchable = .conflicted },
+        R{ .patchApplicable = .conflicted }, R{ .checkedStashable = .conflicted },
+    });
+    // A fetch in the background: the remote's actions wait for it.
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .behind = 1 }) });
+    try j.startTask(.AutoFetch);
+    _ = try j.step(.@"Op.Fetch", .@"Git.Fetch");
+    try j.expectView(.RefsView);
+    try expectReasons(j, &.{
+        R{ .canUseRemote = .busy }, R{ .canFetch = .busy },
+        R{ .canPull = .busy },      R{ .canPush = .busy },
+    });
+}
+
 /// The reasons the view on top gives for the actions it withholds include each of `reasons`.
 fn expectReasons(j: *Journey, reasons: []const M.Reason) !void {
     const withheld = (try j.shown()).withheld;

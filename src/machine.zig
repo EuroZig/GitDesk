@@ -227,6 +227,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitIsListed, .of = .param(.sha), .type = bool },
         // The commit of an entry's menu is of an entry the reflog read holds.
         .{ .name = .reflogHolds, .of = .param(.sha), .type = bool },
+        // The ref of a menu of the area Refs is one the refs read hold, and points at an object.
+        .{ .name = .refsHold, .of = .param(.ref), .type = bool },
+        .{ .name = .refHasObject, .of = .param(.ref), .type = bool },
         // The file of a menu of the area Files is one of the tree it read.
         .{ .name = .treeHolds, .of = .param(.path), .type = bool },
         // The rows of the menu of a diff's gutter are of the diff shown: of its file, of the one
@@ -248,10 +251,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{ .payload, .window(.@"repo.hasStash") } },
-        // The Issues and the Reflog are areas while View shows them in the sidebar, and the group
-        // Milestones is listed while it shows both it and the Issues (docs/decisions.md).
+        // The Issues, the Reflog and the Refs are areas while View shows them in the sidebar, and
+        // the group Milestones is listed while it shows both it and the Issues (docs/decisions.md).
         .{ .name = .areaIsIssues, .reads = &.{ .payload, .state(.@"settings.showIssues") } },
         .{ .name = .areaIsReflog, .reads = &.{ .payload, .state(.@"settings.showReflog") } },
+        .{ .name = .areaIsRefs, .reads = &.{ .payload, .state(.@"settings.showRefs") } },
         .{ .name = .issuesShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showIssues") } },
         .{ .name = .milestonesShown, .reads = &.{
             .window(.repositoryOpen),
@@ -259,6 +263,7 @@ pub const machine: uim.Machine = .{
             .state(.@"settings.showMilestones"),
         } },
         .{ .name = .reflogShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showReflog") } },
+        .{ .name = .refsShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showRefs") } },
         .{ .name = .areaIsFiles, .reads = &.{.payload} },
         .{ .name = .areaIsAuthors, .reads = &.{.payload} },
         // Back and Forward, actions of each main view, go along the trail of the places the window
@@ -625,6 +630,10 @@ pub const machine: uim.Machine = .{
         // the diff shown, as the menu of a file is of its row.
         .{ .name = .commitListed, .reads = &.{ .window(.repositoryOpen), .projection(.commitIsListed) } },
         .{ .name = .entryListed, .reads = &.{ .window(.repositoryOpen), .projection(.reflogHolds) } },
+        // The menu of a ref is of one the refs read hold, and copies the SHA of one that points at
+        // an object.
+        .{ .name = .refListed, .reads = &.{ .window(.repositoryOpen), .projection(.refsHold) } },
+        .{ .name = .refPointsAtObject, .reads = &.{.projection(.refHasObject)} },
         // HEAD is reset to an entry of the reflog while nothing waits, as git refuses a reset
         // --keep in the middle of one.
         .{ .name = .nothingWaits, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
@@ -991,13 +1000,14 @@ pub const machine: uim.Machine = .{
             .when = .milestonesShown,
             .payload = t.MilestoneChoice,
         },
-        // View › Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog in Sidebar,
-        // each checked while its part is shown: it hides the part, or shows it again, in every
-        // window, and the settings keep it. Milestones are shown or hidden while the Issues are
-        // shown, as the sidebar lists none while they are hidden (docs/decisions.md).
+        // View › Show Issues in Sidebar, Show Milestones in Sidebar, Show Reflog in Sidebar and
+        // Show Refs in Sidebar, each checked while its part is shown: it hides the part, or shows
+        // it again, in every window, and the settings keep it. Milestones are shown or hidden while
+        // the Issues are shown, as the sidebar lists none while they are hidden (docs/decisions.md).
         .{ .name = .@"sidebar.issues.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .repositoryOpen },
         .{ .name = .@"sidebar.milestones.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .issuesShown },
         .{ .name = .@"sidebar.reflog.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .repositoryOpen },
+        .{ .name = .@"sidebar.refs.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .repositoryOpen },
         // Branch › Compare to Branch: the comparison is of the history of the branch checked out,
         // which it shows (ADR 0222), and over that history it opens the list of the branches to
         // compare with, as GitHub Desktop's `showHistory(false, true)` does (docs/decisions.md).
@@ -1283,6 +1293,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .areaIsReflog, .do = .to(.@"Op.ShowReflog") },
             .{ .when = .areaIsFiles, .do = .to(.@"Op.ShowFiles") },
             .{ .when = .areaIsAuthors, .do = .to(.@"Op.ShowAuthors") },
+            .{ .when = .areaIsRefs, .do = .to(.@"Op.ShowRefs") },
         }, .otherwise = .to(.ChangesView) },
         // The place Back and Forward go to, by its kind: the operation that shows its area, which
         // moves the window along its trail, and adds no place to it (src/app/trail.zig). History
@@ -1727,6 +1738,9 @@ pub const machine: uim.Machine = .{
         // HEAD's reflog, and HEAD set back to a commit of it keeping the changes (`git reset --keep`).
         .{ .name = .@"Git.Reflog", .result = t.Reflog },
         .{ .name = .@"Git.ResetKeep", .request = t.Commit },
+        // Every ref under `refs/`, HEAD first, each with what it points at, as `tig refs --all` lists
+        // them.
+        .{ .name = .@"Git.Refs", .result = t.Refs },
         // The files of a commit's tree, the content of one, coloured by its language, and the
         // commit that last changed each of its lines (`git ls-tree`, `git cat-file`, `git blame`).
         .{ .name = .@"Git.Files", .request = t.FilesRequest, .result = t.FileTree },

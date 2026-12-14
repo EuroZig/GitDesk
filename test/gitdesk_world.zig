@@ -153,6 +153,8 @@ pub const Core = struct {
         // f0ae552: the rows of the sidebar its chrome holds, and a bar of each week of the chart of
         // the author selected, with no range; the authors are read in ranges.
         .AuthorsView,
+        // f0ae552: the rows of the sidebar its chrome holds; the refs are read in ranges.
+        .RefsView,
         // 1d4a815 "A dialog that picks a branch builds every branch with each event": every
         // branch, with no range, in the three views of its model, and the branches no worktree
         // has checked out in the dialog of a new worktree.

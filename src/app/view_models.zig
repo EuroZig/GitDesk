@@ -148,6 +148,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.ReflogModel => reflog(a, app, running),
         t.FilesModel => Window.filesModel(a, app, chrome(a, app, .files, running), running),
         t.AuthorsModel => Window.authorsModel(a, app, chrome(a, app, .authors, running), running),
+        t.RefsModel => Window.refsModel(a, app, chrome(a, app, .refs, running), running),
         t.NewIssueModel => Window.newIssueModel(a, app),
         t.EditColumnsModel => Window.editColumnsModel(a, app),
         t.EditMirrorsModel => Window.editMirrorsModel(a, app),
@@ -259,7 +260,8 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 /// Stashed Changes while the current branch has a stash
 /// (docs/adr/index.md#0213), and Issues, with the count of the open ones once they were read,
 /// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md), and the
-/// Reflog: the Issues, the milestones and the Reflog each while View shows it, and which of them
+/// Reflog and the Refs: the Issues, the milestones, the Reflog and the Refs each while View shows
+/// it, and which of them
 /// it shows (docs/decisions.md); then the local branches pinned, the others, the
 /// worktrees (docs/adr/index.md#0225) and the submodules (docs/decisions.md). The row selected is the area
 /// shown, or of the history the branch it shows, or of the issues the milestone they show, never
@@ -298,6 +300,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
         if (area == .stash and s.stashes.len == 0) continue;
         if (area == .issues and !app.shared.shows(.issues)) continue;
         if (area == .reflog and !app.shared.shows(.reflog)) continue;
+        if (area == .refs and !app.shared.shows(.refs)) continue;
         must(areas.append(a, .{
             .area = area,
             .selected = area == shown and branch_shown == null and !milestone_shown,
@@ -305,7 +308,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
                 .changes => texts.areaBadge(a, s.changes.len),
                 .issues => texts.areaBadge(a, app.openIssues()),
                 .stash => texts.areaBadge(a, s.stashes.len),
-                .history, .reflog, .files, .authors => null,
+                .history, .reflog, .files, .authors, .refs => null,
             },
         }));
     }

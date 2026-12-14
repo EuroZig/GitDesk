@@ -101,6 +101,24 @@ pub fn reflogCount(a: Allocator, language: Language, entries: usize) []const u8 
     return say(a, language, .reflog_count, .{ .count = count(entries) });
 }
 
+/// How many refs the area Refs lists of `all`: "No refs", "1 ref", "12 refs", and while a search
+/// narrows it "3 of 12 refs".
+pub fn refCount(a: Allocator, language: Language, shown: usize, all: usize, searched: bool) []const u8 {
+    if (all == 0) return M.texts.of(language).no_refs;
+    if (!searched) return refs(a, language, all);
+    return say(a, language, .refs_shown, .{ .shown = count(shown), .count = count(all) });
+}
+
+/// "1 ref", "12 refs": how many refs a group of the area Refs shows.
+pub fn refs(a: Allocator, language: Language, listed_refs: usize) []const u8 {
+    return say(a, language, .ref_count, .{ .count = count(listed_refs) });
+}
+
+/// What the list of the refs says while the search `text` finds none: "No refs match “main”".
+pub fn noRefMatches(a: Allocator, language: Language, text: []const u8) []const u8 {
+    return say(a, language, .no_ref_matches, .{ .text = text });
+}
+
 /// The line under what moved HEAD in a row of the reflog: the commit's short sha and its summary,
 /// and when HEAD moved there: "4e99f16 Fix it · 3 hours ago".
 pub fn reflogByline(a: Allocator, short_sha: []const u8, summary: []const u8, moved: []const u8) []const u8 {

@@ -40,6 +40,11 @@ no_commits_found: []const u8,
 commits_found: Plural,
 /// How many entries the reflog lists.
 reflog_count: Plural,
+/// How many refs the area Refs lists, or a group of it shows, and while a search narrows it, how
+/// many of them; what the list says while the search `text` finds no ref.
+ref_count: Plural,
+refs_shown: Plural,
+no_ref_matches: []const u8,
 
 /// The help and what VoiceOver says of the button of a commit's description, by whether it is
 /// expanded: GitHub Desktop's tooltips, and its labels with the description named
@@ -124,6 +129,9 @@ pub const en: @This() = .{
     .no_commits_found = "No commits found",
     .commits_found = .{ .one = "{[count]d} commit found", .other = "{[count]d} commits found" },
     .reflog_count = .{ .one = "{[count]d} entry", .other = "{[count]d} entries" },
+    .ref_count = .{ .one = "{[count]d} ref", .other = "{[count]d} refs" },
+    .refs_shown = .{ .one = "{[shown]d} of {[count]d} ref", .other = "{[shown]d} of {[count]d} refs" },
+    .no_ref_matches = "No refs match \u{201c}{[text]s}\u{201d}",
 
     .collapse = "Collapse",
     .collapse_description = "Collapse commit description",

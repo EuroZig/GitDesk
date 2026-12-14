@@ -624,18 +624,22 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expectEqualStrings("Docs", read_back.commitTemplates[1].name);
     _ = try std.json.parseFromSliceLeaky(Older, arena, templated, options);
 
-    // Whether the sidebar lists the Issues, the milestones and the Reflog: a file without them, an
-    // older GitDesk's, shows them; hidden, they are written and read back, and an older GitDesk
-    // skips them (docs/decisions.md).
+    // Whether the sidebar lists the Issues, the milestones, the Reflog and the Refs: a file without
+    // them, an older GitDesk's, shows them but the Refs; shown or hidden against that, they are
+    // written and read back, and an older GitDesk skips them (docs/decisions.md).
+    const first: t.StateSettings = .{};
     for (std.enums.values(t.SidebarSection)) |section| {
-        try expect(older.settings.shows(section));
-        try expect(some.settings.shows(section));
+        const at_first = section != .refs;
+        try expectEqual(at_first, first.shows(section));
+        try expectEqual(at_first, older.settings.shows(section));
+        try expectEqual(at_first, some.settings.shows(section));
         var settings: t.StateSettings = .{};
-        settings.setShows(section, false);
-        const hidden = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = settings }, .{});
-        const parsed = (try std.json.parseFromSliceLeaky(Saved, arena, hidden, read_options)).settings;
-        for (std.enums.values(t.SidebarSection)) |other| try expectEqual(other != section, parsed.shows(other));
-        _ = try std.json.parseFromSliceLeaky(Older, arena, hidden, options);
+        settings.setShows(section, !at_first);
+        const toggled = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = settings }, .{});
+        const parsed = (try std.json.parseFromSliceLeaky(Saved, arena, toggled, read_options)).settings;
+        for (std.enums.values(t.SidebarSection)) |other|
+            try expectEqual(first.shows(other) != (other == section), parsed.shows(other));
+        _ = try std.json.parseFromSliceLeaky(Older, arena, toggled, options);
     }
 
     // The tools the person added: a file without the list has none, they are written and read back

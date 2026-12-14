@@ -1,0 +1,95 @@
+//! The words in German of the cases and the fields of `types/settings.zig`, each table taking the
+//! enum it words, as `../../en/types/settings.zig` says of each.
+
+const Cases = @import("../../cases.zig").Cases;
+
+/// The checkbox of a prompt, under „Einen Bestätigungsdialog zeigen beim“.
+pub fn promptText(comptime Prompt: type) Cases(Prompt) {
+    return .{
+        .removingRepositories = "Entfernen von Repositorys",
+        .discardingChanges = "Verwerfen von Änderungen",
+        .discardingStash = "Verwerfen des Stashs",
+        .checkingOutCommit = "Auschecken eines Commits",
+        .forcePushing = "Force-Push",
+        .undoCommit = "Widerrufen eines Commits",
+        .removingWorktrees = "Entfernen von Worktrees",
+        .committingHiddenChanges = "Committen von Änderungen, die der Filter ausblendet",
+    };
+}
+
+pub fn branchSwitchBehaviorText(comptime Behavior: type) Cases(Behavior) {
+    return .{
+        .ask = "Mich fragen, wohin die Änderungen sollen",
+        .bring = "Meine Änderungen immer in den neuen Branch mitnehmen",
+        .stash = "Meine Änderungen immer stashen und auf dem aktuellen Branch lassen",
+    };
+}
+
+pub fn appSettingsLabel(comptime Field: type, comptime Prompt: type) Cases(Field) {
+    const prompt = promptText(Prompt);
+    return .{
+        .editor = "Externer Editor",
+        .terminal = "Terminal",
+        .diffTool = "Diff-Werkzeug",
+        .mergeTool = "Merge-Werkzeug",
+        .name = "Name",
+        .email = "E-Mail",
+        .defaultBranch = "Name des Standard-Branches für neue Repositorys",
+        .signCommits = sign_commits,
+        .signTags = sign_tags,
+        .signingKey = signing_key,
+        .allowedSigners = allowed_signers,
+        .removingRepositories = prompt.removingRepositories,
+        .discardingChanges = prompt.discardingChanges,
+        .discardingStash = prompt.discardingStash,
+        .checkingOutCommit = prompt.checkingOutCommit,
+        .forcePushing = prompt.forcePushing,
+        .undoCommit = prompt.undoCommit,
+        .removingWorktrees = prompt.removingWorktrees,
+        .committingHiddenChanges = prompt.committingHiddenChanges,
+        .branchSwitchBehavior = "Wenn ich Änderungen habe und den Branch wechsle\u{a0}…",
+        .templateName = "Name",
+        .templateText = "Nachricht",
+        .groupName = "Name",
+    };
+}
+
+pub const sign_commits = "Commits signieren";
+pub const sign_tags = "Tags signieren";
+pub const signing_key = "Signaturschlüssel";
+pub const allowed_signers = "Datei der erlaubten Signierenden";
+
+pub fn sidebarSectionText(comptime Section: type) Cases(Section) {
+    return .{
+        .issues = "Issues in der Seitenleiste einblenden",
+        .milestones = "Meilensteine in der Seitenleiste einblenden",
+        .reflog = "Reflog in der Seitenleiste einblenden",
+        .refs = "Refs in der Seitenleiste einblenden",
+    };
+}
+
+pub fn customToolLabel(comptime Field: type) Cases(Field) {
+    return .{
+        .name = "Name",
+        .diff = "Diff-Befehl",
+        .merge = "Merge-Befehl",
+        .trustsExitCode = "Der Exit-Code sagt, ob der Merge gelungen ist",
+    };
+}
+
+pub fn settingsPaneText(comptime Pane: type) Cases(Pane) {
+    return .{
+        .integrations = "Integrationen",
+        .git = "Git",
+        .prompts = "Rückfragen",
+        .templates = "Vorlagen",
+        .repositories = "Repositorys",
+    };
+}
+
+pub fn signingFormatText(comptime Format: type) Cases(Format) {
+    return .{
+        .openpgp = "GPG",
+        .ssh = "SSH",
+    };
+}

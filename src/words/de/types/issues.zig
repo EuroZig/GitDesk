@@ -1,0 +1,34 @@
+//! The words in German of the cases of `types/issues.zig`, each table taking the enum it words, as
+//! `../../en/types/issues.zig` says of each. A word a shell reads as a text of the machine too is the
+//! machine's.
+
+const Cases = @import("../../cases.zig").Cases;
+const machine = @import("../machine.zig");
+
+pub fn issueStateText(comptime State: type) Cases(State) {
+    return .{
+        .open = "Offen",
+        .closed = "Geschlossen",
+    };
+}
+
+pub fn issueStateHelp(comptime State: type) Cases(State) {
+    return .{
+        .open = "Die offenen Issues zeigen",
+        .closed = "Die geschlossenen Issues zeigen",
+    };
+}
+
+pub fn issuesLayoutText(comptime Layout: type) Cases(Layout) {
+    return .{
+        .list = machine.issues_list,
+        .board = "Board",
+    };
+}
+
+pub fn issuesLayoutItem(comptime Layout: type) Cases(Layout) {
+    return .{
+        .list = "Als Liste zeigen",
+        .board = "Als Board zeigen",
+    };
+}

@@ -3,4 +3,5 @@
 /// A language the core speaks: every word of the machine and of the app core is written in each.
 pub const Language = enum {
     english,
+    german,
 };

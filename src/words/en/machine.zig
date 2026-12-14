@@ -668,6 +668,8 @@ const Language = @import("../language.zig").Language;
 pub fn of(language: Language) Machine {
     return switch (language) {
         .english => en,
+        // German's table takes the type, so that it imports nothing of English's.
+        .german => @import("../de/machine.zig").de(Machine),
     };
 }
 

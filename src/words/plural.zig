@@ -16,9 +16,9 @@ pub const Plural = struct {
 pub const Category = std.meta.FieldEnum(Plural);
 
 /// The plural category of `count` in `language`, by CLDR's rule of the language: in English, one
-/// for 1 and other for any other count.
+/// for 1 and other for any other count, and so in German.
 pub fn category(language: Language, count: u64) Category {
     return switch (language) {
-        .english => if (count == 1) .one else .other,
+        .english, .german => if (count == 1) .one else .other,
     };
 }

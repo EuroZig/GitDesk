@@ -18,11 +18,13 @@ pub const Machine = @import("words/en/machine.zig");
 
 pub const Cases = @import("words/cases.zig").Cases;
 
-/// The words of `language`, put together by `words/<lang>.zig`: `in(language).types` has the
-/// tables of the cases of the machine's types.
+/// The words of `language`, put together by `words/<lang>.zig`: `in(language).areas` has the tables
+/// of the areas of the app core's texts, and `in(language).types` the tables of the cases of the
+/// machine's types.
 pub fn in(comptime language: Language) type {
     return switch (language) {
         .english => @import("words/en.zig"),
+        .german => @import("words/de.zig"),
     };
 }
 
@@ -34,28 +36,13 @@ pub fn word(comptime E: type, comptime cases: Cases(E), value: E) []const u8 {
     return table.get(value);
 }
 
-/// The areas of the app core's texts, each the type of its words with their English, `en`.
-const areas = [_]type{
-    @import("words/en/words.zig"),
-    @import("words/en/changes.zig"),
-    @import("words/en/conflicts.zig"),
-    @import("words/en/confirmations.zig"),
-    @import("words/en/questions.zig"),
-    @import("words/en/form_dialogs.zig"),
-    @import("words/en/withheld.zig"),
-    @import("words/en/forms.zig"),
-    @import("words/en/calls.zig"),
-    @import("words/en/history.zig"),
-    @import("words/en/times.zig"),
-    @import("words/en/authors.zig"),
-    @import("words/en/issues.zig"),
-    @import("words/en/log.zig"),
-    @import("words/en/remote.zig"),
-    @import("words/en/files.zig"),
-    @import("words/en/completion.zig"),
-    @import("words/en/outside.zig"),
-    @import("words/en/repositories.zig"),
-    @import("words/en/app_windows.zig"),
+/// The areas of the app core's texts, by their names in English's `areas`, each the type of its
+/// words, declared by `words/en/<area>.zig`.
+const area_names = declNames(in(.english).areas);
+const areas = areas: {
+    var types: [area_names.len]type = undefined;
+    for (area_names, &types) |name, *Area| Area.* = @TypeOf(@field(in(.english).areas, name));
+    break :areas types;
 };
 
 /// The app core's texts of every area, a field per text: a text of no number, `[]const u8`, or one
@@ -113,10 +100,11 @@ pub fn say(a: Allocator, language: Language, comptime id: Id, values: anytype) [
 pub const PlainId = plain_ids: {
     @setEvalBranchQuota(100_000);
     var names: []const [:0]const u8 = &.{};
-    for (areas) |Area| {
-        const info = @typeInfo(Area).@"struct";
+    for (area_names) |area| {
+        const english = @field(in(.english).areas, area);
+        const info = @typeInfo(@TypeOf(english)).@"struct";
         for (info.field_names, info.field_types) |name, T| {
-            if (T != []const u8 or std.mem.findScalar(u8, @field(Area.en, name), '{') != null) continue;
+            if (T != []const u8 or std.mem.findScalar(u8, @field(english, name), '{') != null) continue;
             names = names ++ .{name};
         }
     }
@@ -137,12 +125,10 @@ pub fn plain(language: Language, id: PlainId) []const u8 {
     }
 }
 
-/// The text `id` in `language`, from the area that declares it.
+/// The text `id` in `language`, from the language's table of the area that declares it.
 fn textOf(comptime language: Language, comptime id: Id) @FieldType(Words, @tagName(id)) {
-    for (areas) |Area| if (@hasField(Area, @tagName(id))) {
-        const table: Area = switch (language) {
-            .english => Area.en,
-        };
+    for (area_names, areas) |area, Area| if (@hasField(Area, @tagName(id))) {
+        const table: Area = @field(in(language).areas, area);
         return @field(table, @tagName(id));
     };
     unreachable;
@@ -233,6 +219,27 @@ test "every word of every case of the machine's types is read in each language, 
         }
     }
     try std.testing.expect(words > 0);
+}
+
+test "each language has English's areas, each a table of the area's type, and no other" {
+    inline for (comptime std.enums.values(Language)) |language| {
+        const other = in(language).areas;
+        try std.testing.expect(comptime sameNames(area_names, declNames(other)));
+        inline for (area_names, areas) |area, Area| try std.testing.expect(@TypeOf(@field(other, area)) == Area);
+    }
+}
+
+test "a count is grouped by the language's separator of thousands, and a plural's form picked by its rule" {
+    const a = std.testing.allocator;
+    const english = say(a, .english, .changed_files, .{ .count = count(1234) });
+    defer a.free(english);
+    try std.testing.expectEqualStrings("1,234 changed files", english);
+    const german = say(a, .german, .changed_files, .{ .count = count(1234) });
+    defer a.free(german);
+    try std.testing.expectEqualStrings("1.234 geänderte Dateien", german);
+    const one = say(a, .german, .changed_files, .{ .count = count(1) });
+    defer a.free(one);
+    try std.testing.expectEqualStrings("1 geänderte Datei", one);
 }
 
 test "each language has English's tables of the cases, and no other" {

@@ -724,7 +724,10 @@ fn toggleLines(app: *Window, path: []const u8, toggled: Toggled) void {
     Always.at(.a_pick_for_each_line, picks.len == all.len);
     const default = if (app.partialOf(path)) |file| file.default else !app.isExcluded(path);
     const changed = switch (toggled) {
-        .rows => |range| lines.toggleRows(picks, diff.hunks, all, range.from, range.to),
+        .rows => |range| lines.toggleRows(picks, diff.hunks, all, range.from, range.to, switch (app.shared.layout) {
+            .words => .run,
+            .unified, .split => .line,
+        }),
         .hunk => |index| lines.toggleHunk(picks, diff.hunks, all, index),
     };
     if (changed) app.pickLines(must(a.dupe(u8, path)), diff.hunks, picks, default);

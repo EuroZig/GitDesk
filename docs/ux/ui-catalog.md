@@ -583,7 +583,9 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     `Inclusion.text` of its case, what it says and what a click does (ADR 0141). Offered while the diff's
     `selectable` is set: a new or modified file, not conflicted, no operation waiting, white
     space shown ([ADR 0112](../adr/index.md#0112)). In the layout Words a row's mark stands for
-    its whole change, the rows of `diffLines` its `lines` names, which a click and the menu send
+    its whole change, the rows of `diffLines` its `lines` names, which a click and the menu send;
+    a click includes the change whole unless it is, and then leaves it out, and a drag over rows
+    toggles their changes as the first of them says so
     ([ADR 0289](../adr/0289-the-diff-compares-by-words.md))
   - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
 - `DiffLine`

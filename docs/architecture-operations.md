@@ -658,8 +658,9 @@ none crosses as JSON text.
   run's first to its last, which are next to each other there, so a click toggles them all and
   lines picked in one layout are the same in another
   ([ADR 0289](adr/0289-the-diff-compares-by-words.md)). `diff.line.toggleInclude` names rows of
-  `diffLines`, the first being 1, and toggles their changed lines as the first of them says;
-  `diff.hunk.toggleInclude` includes a hunk whole unless it is. Lines are picked in the changes
+  `diffLines`, the first being 1, and toggles their changed lines as the first of them says, in
+  Words as the run it starts says, which is included whole unless it is
+  (`lines.toggleRows`); `diff.hunk.toggleInclude` includes a hunk whole unless it is. Lines are picked in the changes
   view, in the diff of a new or modified file that is not conflicted, while no operation waits
   and white space is shown, in a diff read so: `selection.diffSelectable` and
   `DiffView.selectable` say so, and the condition `diffSelectable` offers the toggles and the

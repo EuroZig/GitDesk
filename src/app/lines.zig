@@ -267,20 +267,47 @@ pub fn hunkOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
     return if (rowPlace(hunks, row)) |place| place.hunk else null;
 }
 
-/// Toggles the changed lines of the rows `from` to `to` of `hunks` in `picks`: the first of them
-/// decides, as a drag over the gutter does, and each of them is picked if it was not, or left out
-/// if it was. Returns whether the rows hold a changed line.
-pub fn toggleRows(picks: []bool, hunks: []const t.DiffHunk, lines: []const t.DiffLine, from: u32, to: u32) bool {
+/// What decides a toggle of rows: their first changed line, which is picked if it was not and
+/// left out if it was, as a drag over the gutter of GitHub Desktop decides by the line it starts
+/// on (docs/decisions.md); or the run of changed lines it starts, which is picked whole unless it
+/// is, as the mark of a row of Words stands for its run and a hunk's header for its hunk
+/// (docs/adr/0289-the-diff-compares-by-words.md).
+pub const Decider = enum { line, run };
+
+/// Toggles the changed lines of the rows `from` to `to` of `hunks` in `picks`: each of them is
+/// picked, or each left out, as `decider` says of the first of them. Returns whether the rows hold
+/// a changed line.
+pub fn toggleRows(
+    picks: []bool,
+    hunks: []const t.DiffHunk,
+    lines: []const t.DiffLine,
+    from: u32,
+    to: u32,
+    decider: Decider,
+) bool {
     // `lines` are those of `hunks`, and `picks` has a flag for each.
     Always.at(.a_pick_for_each_line, picks.len == lines.len);
     var to_pick: ?bool = null;
     var spans: RowSpans = .of(hunks, from, to);
     while (spans.next()) |span| for (span.start..span.end) |i| if (isChange(lines[i])) {
-        const pick = to_pick orelse !picks[i];
+        const pick = to_pick orelse switch (decider) {
+            .line => !picks[i],
+            .run => !runPicked(lines[i..span.end], picks[i..span.end]),
+        };
         to_pick = pick;
         picks[i] = pick;
     };
     return to_pick != null;
+}
+
+/// Whether `picks` picks each changed line of the run `lines` starts with: up to a line of context,
+/// or the end of `lines`.
+fn runPicked(lines: []const t.DiffLine, picks: []const bool) bool {
+    for (lines, picks) |line, pick| {
+        if (!isChange(line)) break;
+        if (!pick) return false;
+    }
+    return true;
 }
 
 /// Toggles the changed lines of the hunk `index` in `picks`: all of them are picked unless all
@@ -492,11 +519,20 @@ test "toggling rows follows the first changed line of them, and a hunk all or no
     const a = arena.allocator();
     const lines = flat(a, sample);
     const picks = filled(a, sample, true);
-    try expect(toggleRows(picks, sample, lines, 3, 4)); // "two" and "2": both left out
+    try expect(toggleRows(picks, sample, lines, 3, 4, .line)); // "two" and "2": both left out
     try expectEqual(.some, inclusionOfAll(a, sample, picks));
     try expect(!picks[1] and !picks[2] and picks[4]);
     try expectEqual(.some, inclusionOf(sample[0].lines, picks[0..6]));
-    try expect(!toggleRows(picks, sample, lines, 1, 2)); // a header and context
+    try expect(!toggleRows(picks, sample, lines, 1, 2, .line)); // a header and context
+    // A run partly picked: its first line decides a drag, and the run is picked whole by its mark.
+    picks[1] = true;
+    try expect(toggleRows(picks, sample, lines, 3, 4, .line));
+    try expect(!picks[1] and !picks[2]);
+    picks[1] = true;
+    try expect(toggleRows(picks, sample, lines, 3, 4, .run));
+    try expect(picks[1] and picks[2]);
+    try expect(toggleRows(picks, sample, lines, 3, 4, .run)); // all of it: none
+    try expect(!picks[1] and !picks[2]);
     try expect(toggleHunk(picks, sample, lines, 0)); // some: all of it
     try expectEqual(.all, inclusionOfAll(a, sample, picks));
     try expect(toggleHunk(picks, sample, lines, 1)); // all: none of it
@@ -659,6 +695,6 @@ test "the patch of a new file starts after nothing" {
     const past = pickedRows(a, hunks, 3, std.math.maxInt(u32), .rows).?;
     try expect(!past[0] and past[1] and past[2]);
     var toggled = [_]bool{ false, false, false };
-    try expect(toggleRows(&toggled, hunks, hunks[0].lines, 2, std.math.maxInt(u32)));
+    try expect(toggleRows(&toggled, hunks, hunks[0].lines, 2, std.math.maxInt(u32), .line));
     try expect(toggled[0] and toggled[1] and toggled[2]);
 }

@@ -107,7 +107,7 @@ test "Words draws a changed line once, picks by the run, and switching back chan
     try std.testing.expectEqualSlices(?t.Inclusion, before, try picked(j));
     try expect(!try j.can(.@"diff.copy"));
 
-    // A click in the gutter of the run's row in Words includes all of it: its first line decides.
+    // A click in the gutter of the run's row in Words includes all of it, as it is partly included.
     try showIn(j, .words);
     try expect(try j.can(.@"diff.copy"));
     const run = (try shown(j)).words.items[4].lines.?;
@@ -116,4 +116,46 @@ test "Words draws a changed line once, picks by the run, and switching back chan
     try expectEqual(.all, rows[4].inclusion.?);
     try showIn(j, .unified);
     for ((try picked(j))[5..8]) |inclusion| try expectEqual(.all, inclusion.?);
+}
+
+test "a click on a run of Words partly included includes all of it, whichever of its lines are" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -1,5 +1,4 @@",
+        .oldStart = 1,
+        .oldLines = 5,
+        .newStart = 1,
+        .newLines = 4,
+        .lines = lines,
+    };
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
+    // The second line of the second run left out in the unified layout: its first stays included.
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 7, .to = 7 });
+    // A drag over the run that starts on its line included leaves the run out, as GitHub Desktop's
+    // drag does, and one that starts on a line left out includes it.
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 6, .to = 8 });
+    for ((try picked(j))[5..8]) |inclusion| try expectEqual(.none, inclusion.?);
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 6, .to = 6 });
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 8, .to = 8 });
+    try std.testing.expectEqualSlices(?t.Inclusion, &.{ .all, .none, .all }, (try picked(j))[5..8]);
+
+    try showIn(j, .words);
+    var row = (try shown(j)).words.items[4];
+    try expectEqual(.{ .some, true }, .{ row.inclusion.?, row.toggles });
+    try expectEqualStrings("Partly included in the next commit: click to include all of it", row.inclusion.?.text());
+    // The click does what the mark's help says, and a second leaves the run out.
+    const run = row.lines.?;
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = run.from, .to = run.to });
+    row = (try shown(j)).words.items[4];
+    try expectEqual(.all, row.inclusion.?);
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = run.from, .to = run.to });
+    row = (try shown(j)).words.items[4];
+    try expectEqual(.none, row.inclusion.?);
+    // The first run is as it was, and the unified rows show the second run left out whole.
+    try expectEqual(.all, (try shown(j)).words.items[2].inclusion.?);
+    try showIn(j, .unified);
+    for ((try picked(j))[5..8]) |inclusion| try expectEqual(.none, inclusion.?);
 }

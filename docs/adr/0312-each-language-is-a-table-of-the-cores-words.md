@@ -57,7 +57,7 @@ language are folded back into English.
 ## The texts today
 
 Every text is English, written where it is made. A text reaches a shell one of four ways
-([ADR 0229](../0229-what-is-the-cores-and-what-is-a-shells.md), section Wording):
+([ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md), section Wording):
 
 | Way | Where | How many |
 |---|---|---|
@@ -72,7 +72,7 @@ Every text is English, written where it is made. A text reaches a shell one of f
 - **Numbers:** `{d}`, digits with no separator.
 - **Dates:** `src/app/texts/times.zig` computes the day itself (`civil`) and writes
   "2026-11-17 14:03" and "2026-03-02"; ages are "3 hours ago" by
-  [ADR 0152](../index.md#0152). No name of a month or a day.
+  [ADR 0152](index.md#0152). No name of a month or a day.
 - **Title case:** `expectTitleCase` holds titles to English title case, at 23 places.
 - **git's messages:** the executor runs git with `LC_ALL=C` and `LANGUAGE=C`
   (`src/exec/git.zig`), and a notice puts git's cause after the app's sentence.
@@ -148,7 +148,7 @@ Every text is English, written where it is made. A text reaches a shell one of f
 - **The settings the shell creates the core with have the language:** `CoreSettings.language`,
   a `Language`, `gd_Language` of the header, `english` where a log recorded before it has
   none. It doesn't change while the core lives. It is the platform's, as
-  [ADR 0229](../0229-what-is-the-cores-and-what-is-a-shells.md) says of what a shell passes:
+  [ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md) says of what a shell passes:
   macOS's choice for the app, not a setting of GitDesk's.
 - **The macOS shell reads it from `Bundle.main.preferredLocalizations.first`,** which macOS
   picks from the person's preferred languages, or the language set for GitDesk alone, among
@@ -240,7 +240,7 @@ In this order; each step's files counted now, to be named in its issue.
   it is English, and a language agrees the rest of the sentence with the count.
 - **The texts of the header carried in each event, or read through the core** (`gd_text(core,
   id)`). Refused: the alerts of a core that wasn't created have no core, and a copy per event is
-  what [ADR 0229](../0229-what-is-the-cores-and-what-is-a-shells.md) keeps texts out of events
+  what [ADR 0229](0229-what-is-the-cores-and-what-is-a-shells.md) keeps texts out of events
   for.
 - **Dates in the language's words, "17. November 2026", "Nov 17, 2026".** Refused: GitDesk
   writes dates as digits in every language now, and a named month is a table per language for

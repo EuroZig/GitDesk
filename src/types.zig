@@ -465,6 +465,8 @@ pub const ReferenceKind = documents.ReferenceKind;
 
 pub const FilesRequest = files.FilesRequest;
 pub const FilesShown = files.FilesShown;
+pub const FileShown = files.FileShown;
+pub const BlameShown = files.BlameShown;
 pub const FileTree = files.FileTree;
 pub const TreeEntryKind = files.TreeEntryKind;
 pub const TreeEntry = files.TreeEntry;

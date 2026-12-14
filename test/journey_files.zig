@@ -285,3 +285,83 @@ test "a folder, a file the tree lacks and a commit the blame doesn't name are re
     try expect(try j.can(.@"file.history"));
     try expect(try j.can(.@"file.copyPath"));
 }
+
+test "the blame hidden is read for no file selected and no move of HEAD, and shown again is read" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const at_head: []const t.CommitInfo = &.{.{ .sha = head_sha, .summary = "Add c", .pushed = true, .tags = &.{} }};
+    j.notify(.{ .status = j.status(.{ .commits = at_head, .behind = 1 }) });
+    j.send(.@"area.select", .{ .area = .files });
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = tree });
+    j.send(.@"files.file.select", .{ .path = "src/app.js" });
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.FileContent" = lines });
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.Blame" = blame });
+    var model = try j.modelOf(.FilesView);
+    try expect(model.blame);
+    try expectEqualStrings("Hide Blame", model.blameItem);
+    const shown_key = model.file.lines.rowsKey;
+
+    // Hidden: the lines alone, and nothing read.
+    const calls = j.unresolved();
+    j.asked.clearRetainingCapacity();
+    j.send(.@"files.blame.toggle", {});
+    try expectEqual(calls, j.unresolved());
+    model = try j.modelOf(.FilesView);
+    try expect(!model.blame);
+    try expectEqualStrings("Show Blame", model.blameItem);
+    try expectEqual(null, model.file.lines.blameNote);
+    try expect(model.file.lines.rowsKey != shown_key);
+    const a = j.arena.allocator();
+    for (j.slice(a, .fileLines, 0, 10, null).?) |row| try expectEqual(null, row.fileLines.blame);
+
+    // Another file selected: its content alone.
+    j.send(.@"files.file.select", .{ .path = "README.md" });
+    const readme: t.FileContent = .{ .rev = head_sha, .path = "README.md", .lines = &.{.{ .text = "# App" }} };
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.FileContent" = readme });
+    try expectEqual(calls, j.unresolved());
+    try expectEqual(null, (try j.modelOf(.FilesView)).file.lines.blameNote);
+
+    // A pull that moves HEAD: the tree and the file selected read again, and no blame.
+    const new_sha = "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2";
+    const pulled: []const t.CommitInfo = &.{
+        .{ .sha = new_sha, .summary = "Add d", .pushed = true, .tags = &.{} },
+        at_head[0],
+    };
+    j.send(.@"remote.pull", {});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .commits = pulled }) });
+    const moved: t.FileTree = .{ .rev = "HEAD", .commit = new_sha, .entries = tree.entries };
+    try j.answer(.@"Op.Pull", .{ .@"Git.Files" = moved });
+    const new_readme: t.FileContent = .{ .rev = new_sha, .path = "README.md", .lines = readme.lines };
+    try j.answer(.@"Op.Pull", .{ .@"Git.FileContent" = new_readme });
+    try j.finishWith(.@"Op.Pull", j.status(.{ .commits = pulled }));
+    for (j.asked.items) |step| try expect(step.effect != .@"Git.Blame");
+    try expectEqual(calls, j.unresolved());
+
+    // Shown again: the blame of the file selected, of the commit its tree was read of.
+    j.send(.@"files.blame.toggle", {});
+    model = try j.modelOf(.FilesView);
+    try expect(model.blame);
+    try expectEqualStrings("Hide Blame", model.blameItem);
+    try expectEqualStrings("Loading the blame\u{2026}", model.file.lines.blameNote.?);
+    const asked = try j.step(.@"Op.ShowBlame", .@"Git.Blame");
+    try expectEqualStrings(new_sha, asked.rev);
+    try expectEqualStrings("README.md", asked.path);
+    const readme_blame: t.Blame = .{
+        .rev = new_sha,
+        .path = "README.md",
+        .commits = &.{.{ .sha = old_sha, .summary = "Start the app", .author = author }},
+        .lines = &.{0},
+    };
+    try j.answer(.@"Op.ShowBlame", .{ .@"Git.Blame" = readme_blame });
+    try expectEqual(calls, j.unresolved());
+    try expectEqual(null, (try j.modelOf(.FilesView)).file.lines.blameNote);
+    try expectEqualStrings(old_sha, j.slice(a, .fileLines, 0, 10, null).?[0].fileLines.blame.?.sha);
+
+    // Shown, a file selected reads its blame after its content again.
+    j.send(.@"files.file.select", .{ .path = "src/app.js" });
+    const new_lines: t.FileContent = .{ .rev = new_sha, .path = "src/app.js", .lines = lines.lines };
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.FileContent" = new_lines });
+    try expectEqualStrings("src/app.js", (try j.step(.@"Op.ShowFile", .@"Git.Blame")).path);
+}

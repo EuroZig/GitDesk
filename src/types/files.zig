@@ -18,6 +18,22 @@ pub const FilesRequest = struct {
 pub const FilesShown = struct {
     rev: []const u8,
     path: ?[]const u8 = null,
+    /// The blame of the file read after its content: the area shows it. False while it hides it.
+    blame: bool = true,
+};
+
+/// What `Op.ShowFile` reads: the file `file`, and after its content its blame where the area
+/// shows it.
+pub const FileShown = struct {
+    file: FileAt,
+    blame: bool = true,
+};
+
+/// What `Op.ShowBlame` does: the blame of the area Files shown, read of `file`, the file selected,
+/// where one is; or hidden, which reads nothing.
+pub const BlameShown = struct {
+    shown: bool,
+    file: ?FileAt = null,
 };
 
 /// The files of a commit, every file of its tree with its path: those of every folder, as
@@ -129,7 +145,8 @@ pub const FileLineRow = struct {
     line: u32,
     text: []const u8,
     syntax: []const SyntaxSpan = &.{},
-    /// The commit that last changed it; null until the blame was read, and where it can't be.
+    /// The commit that last changed it; null until the blame was read, where it can't be, and
+    /// while it is hidden.
     blame: ?BlameCell = null,
 };
 
@@ -167,6 +184,12 @@ pub const FilesModel = struct {
     selectedRow: ?u32 = null,
     /// The file selected, or why none shows.
     file: FileArea = .nothingSelected,
+    /// The gutter of the file's lines with the commit that last changed each is shown; the window
+    /// keeps the choice while it is open, and `files.blame.toggle` makes the other.
+    blame: bool = true,
+    /// The item of `files.blame.toggle`: "Hide Blame" while the blame is shown, "Show Blame" while
+    /// it is hidden.
+    blameItem: []const u8,
 };
 
 /// What the detail of the area Files shows: the lines of the file selected, or why there are none.
@@ -209,6 +232,6 @@ pub const FileView = struct {
     /// What its rows are, as a number, as `FilesModel.rowsKey` is.
     rowsKey: u64,
     /// What the gutter says while it has no commits: "Loading the blame…" while it is read;
-    /// null once it is, and where a failure left none.
+    /// null once it is, where a failure left none, and while the blame is hidden.
     blameNote: ?[]const u8 = null,
 };

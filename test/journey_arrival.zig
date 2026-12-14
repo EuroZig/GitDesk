@@ -103,6 +103,8 @@ test "gitdesk history in a linked worktree switches the window to it and shows i
 test "gitdesk blame shows the file in the area Files, each line beside the commit that last changed it" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    // The blame the window hides is shown again.
+    j.app.files.blame_shown = false;
     const asked = try arrive(j, "x-gitdesk://open?path=/r/demo/src/app.js&show=blame", .{
         .top = demo,
         .file = "src/app.js",
@@ -111,6 +113,7 @@ test "gitdesk blame shows the file in the area Files, each line beside the commi
     try j.expectView(.FilesView);
     const shown = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
     try expectEqualStrings("src/app.js", shown.path.?);
+    try expect(shown.blame and j.app.files.blame_shown);
     try expectEqualStrings("src/app.js", j.app.files.selected.get().?);
     try expectEqualStrings("HEAD", (try j.step(.@"Op.ShowFiles", .@"Git.Files")).rev);
     // Shown once.

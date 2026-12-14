@@ -300,8 +300,10 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // The history shows the commit selected before its page and its diff arrive.
         .@"Op.ShowCommit" => app.showCommit(Window.commitShownBy(call.action), call.request),
         // The file is selected before its content arrives.
-        .@"Op.ShowFile" => app.selectTreeFile(call.request.path),
+        .@"Op.ShowFile" => app.selectTreeFile(call.request.file.path),
         .@"Op.ShowFiles" => app.filesShowStarts(call.request),
+        // The blame is hidden or shown before its read arrives.
+        .@"Op.ShowBlame" => app.showBlame(call.request),
         // The author is selected before their commits arrive.
         .@"Op.SelectAuthor" => app.selectAuthor(call.action.@"author.select".authorId),
         // So is a person an issue mentions, as the area is shown.
@@ -965,7 +967,7 @@ fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.
 
 /// The step that reads `read` again for a call of `op`, once `ended` did; null where it is not
 /// wanted. The file selected in the area Files is read right after its tree was read again, and its
-/// blame right after its content.
+/// blame right after its content, where the area shows it.
 fn readAgain(
     app: *const Window,
     comptime op: M.Operation,
@@ -991,7 +993,7 @@ fn readAgain(
             return .{ .@"Git.FileContent" = Window.treeFileAgain(call.keep, app) orelse return null };
         },
         .blame => {
-            if (ended != .content) return null;
+            if (ended != .content or !app.files.blame_shown) return null;
             return .{ .@"Git.Blame" = Window.treeFileAgain(call.keep, app) orelse return null };
         },
         .authors => authorsAgain(op, app),

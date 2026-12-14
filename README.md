@@ -313,7 +313,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and the rows made once as it arrives, which the shell reads in ranges; a file selected is read
   of that commit, its first 1 MiB, with `git cat-file`, a binary, a larger and an empty one each
   saying so, and its blame after it, with `git blame --porcelain`, so its lines show before their
-  commits.
+  commits. The blame hidden, a choice of the window kept while it is open, no `git blame` runs
+  until it is shown again ([decisions](docs/decisions.md)).
   The core's area Authors lists the authors of the commits of every branch and remote branch,
   most commits first, as `git shortlog --summary --email` counts them through the mailmap, and
   after them the people the issues alone name, narrowed by a search of name and address; the

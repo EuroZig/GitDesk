@@ -42,6 +42,10 @@ pub const FilesArea = struct {
     /// and refers to as a path (`src/app/completion.zig`, `src/app/references.zig`). None until one
     /// was read in the working tree open.
     head: Held(t.FileTree) = .{},
+    /// The blame of the file selected is shown, and read; while it is hidden none is. The window
+    /// keeps the choice while it is open, whatever repository it opens, and saves it nowhere
+    /// (docs/decisions.md): `clear` leaves it.
+    blame_shown: bool = true,
 
     pub fn clear(area: *FilesArea) void {
         area.head.clear();
@@ -76,13 +80,16 @@ fn ofShown(app: *const Window, rev: []const u8) bool {
 /// `files.end` and a request from outside GitDesk, else of the commit the area shows; with the
 /// file the request names, else the file selected where the tree read holds it. A path an issue's
 /// text or a commit's message refers to shows HEAD's tree with that file selected, one the window
-/// doesn't know as a file of HEAD the tree alone (`references.knowsPath`).
+/// doesn't know as a file of HEAD the tree alone (`references.knowsPath`). The blame is read
+/// where the area shows it, and a request from outside GitDesk, which asks for it, shows it again.
 pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFiles")) t.FilesShown {
+    const blame = app.files.blame_shown;
     if (arriving(app)) |found| return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = found.file });
     switch (call.action) {
         inline .@"issue.path.show", .@"commit.link.path" => |chosen| {
             const known = references.knowsPath(.{ .tree = headTree(app), .changes = app.st().changes }, chosen.path);
-            return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = if (known) chosen.path else null });
+            const path = if (known) chosen.path else null;
+            return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = path, .blame = blame });
         },
         else => {},
     }
@@ -93,7 +100,7 @@ pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFil
     };
     const selected = app.files.selected.get();
     const path = if (selected != null and treeHolds(app, selected.?)) selected else null;
-    return uim.typed.clone(a, t.FilesShown{ .rev = rev, .path = path });
+    return uim.typed.clone(a, t.FilesShown{ .rev = rev, .path = path, .blame = blame });
 }
 
 /// What a request from outside GitDesk asks the area Files of this window to show, until it shows
@@ -105,10 +112,11 @@ fn arriving(app: *const Window) ?outside.Found {
 
 /// A call of `Op.ShowFiles` starts: the area shows the commit it reads, the tree, the content and
 /// the blame of another shown no more, the file it reads is selected, and what a request from
-/// outside GitDesk asked is shown.
+/// outside GitDesk asked is shown, its blame with it.
 pub fn showStarts(app: *Window, request: t.FilesShown) void {
     if (arriving(app) != null) app.shared.arrival.clear();
     const area = &app.files;
+    if (request.blame) area.blame_shown = true;
     if (!eql(request.rev, app.filesRev())) {
         if (eql(request.rev, head)) {
             area.at.clear();
@@ -136,8 +144,8 @@ fn summaryOf(app: *const Window, sha: []const u8) ?[]const u8 {
     return null;
 }
 
-/// `prepare` of `Op.ShowFile`: a file the tree read holds, of the commit it named. A folder, a
-/// submodule and a path it lacks select nothing.
+/// `prepare` of `Op.ShowFile`: a file the tree read holds, of the commit it named, with its blame
+/// where the area shows it. A folder, a submodule and a path it lacks select nothing.
 pub fn fileRequest(a: Allocator, app: *const Window, call: Rt.Call(file_op)) Rt.Prepared(file_op) {
     const op = file_op;
     const path = call.action.@"files.file.select".path;
@@ -145,10 +153,24 @@ pub fn fileRequest(a: Allocator, app: *const Window, call: Rt.Call(file_op)) Rt.
     const commit = read.commit orelse return invalid(op, "the tree is of no commit");
     const entry = entryOf(read, path) orelse return invalid(op, "the tree has no such file");
     if (entry.kind == .submodule) return invalid(op, "a submodule has no content here");
-    return .{ .request = uim.typed.clone(a, t.FileAt{ .rev = commit, .path = path }) };
+    const file: t.FileAt = .{ .rev = commit, .path = path };
+    return .{ .request = uim.typed.clone(a, t.FileShown{ .file = file, .blame = app.files.blame_shown }) };
 }
 
 const file_op: M.Operation = .@"Op.ShowFile";
+
+/// `prepare` of `Op.ShowBlame`: the blame hidden where it is shown; else shown, read of the file
+/// selected where the tree read holds it.
+pub fn blameRequest(a: Allocator, app: *const Window) t.BlameShown {
+    if (app.files.blame_shown) return .{ .shown = false };
+    return .{ .shown = true, .file = fileAgain(a, app) };
+}
+
+/// A call of `Op.ShowBlame` starts: the blame is shown, or hidden with what was read of it.
+pub fn showBlame(app: *Window, request: t.BlameShown) void {
+    app.files.blame_shown = request.shown;
+    if (!request.shown) app.files.blame.clear();
+}
 
 /// The file at `path` is selected, as its read starts: what was read of another is shown no more.
 pub fn selectTreeFile(app: *Window, path: []const u8) void {
@@ -191,9 +213,10 @@ pub fn takeFileContent(app: *Window, read: t.FileContent) void {
     app.files.content.set(app.gpa, read);
 }
 
-/// The blame read of the file selected, as its content is taken.
+/// The blame read of the file selected, as its content is taken; one that arrives while the blame
+/// is hidden is not shown.
 pub fn takeBlame(app: *Window, read: t.Blame) void {
-    if (!readOfSelected(app, read.path, read.rev)) return;
+    if (!app.files.blame_shown or !readOfSelected(app, read.path, read.rev)) return;
     app.files.blame.set(app.gpa, read);
 }
 
@@ -271,10 +294,14 @@ pub fn filesModel(
     running: []const core.Running,
 ) t.FilesModel {
     const area = &app.files;
-    var out: t.FilesModel = .{ .chrome = chrome, .count = M.texts.no_files, .atCommit = area.at_title.get() };
-    const reading = for (running) |*r| {
-        if (r.call(.@"Op.ShowFiles") != null) break true;
-    } else false;
+    var out: t.FilesModel = .{
+        .chrome = chrome,
+        .count = M.texts.no_files,
+        .atCommit = area.at_title.get(),
+        .blame = area.blame_shown,
+        .blameItem = if (area.blame_shown) M.texts.hide_blame else M.texts.show_blame,
+    };
+    const reading = runs(running, .@"Op.ShowFiles");
     const read = area.tree.get() orelse {
         if (reading) out.count = texts.loading;
         return out;
@@ -284,18 +311,20 @@ pub fn filesModel(
     out.rows = @intCast(rows.len);
     out.rowsKey = area.rows_key;
     out.selectedRow = area.selected_row;
-    out.file = fileArea(app, reading or showsFile(running));
+    const showing = reading or runs(running, .@"Op.ShowFile");
+    out.file = fileArea(app, showing, showing or runs(running, .@"Op.ShowBlame"));
     return out;
 }
 
-/// Whether a call reads the file selected.
-fn showsFile(running: []const core.Running) bool {
-    for (running) |*r| if (r.call(.@"Op.ShowFile") != null) return true;
+/// Whether a call of `op` runs.
+fn runs(running: []const core.Running, comptime op: M.Operation) bool {
+    for (running) |*r| if (r.call(op) != null) return true;
     return false;
 }
 
-/// The detail: the file selected with its lines, or why none show.
-fn fileArea(app: *const Window, reading: bool) t.FileArea {
+/// The detail: the file selected with its lines, or why none show; `reading` while a call reads
+/// the file, and `blaming` while one reads it or its blame.
+fn fileArea(app: *const Window, reading: bool, blaming: bool) t.FileArea {
     const area = &app.files;
     const path = area.selected.get() orelse return .nothingSelected;
     const read = area.content.get() orelse return if (reading) .loading else .nothingSelected;
@@ -320,12 +349,14 @@ fn fileArea(app: *const Window, reading: bool) t.FileArea {
         .name = if (slash) |at| path[at + 1 ..] else path,
         .lines = @intCast(read.lines.len),
         .rowsKey = h.final(),
-        .blameNote = if (blamed == null and reading) M.texts.loading_blame else null,
+        .blameNote = if (blamed == null and blaming and area.blame_shown) M.texts.loading_blame else null,
     } };
 }
 
-/// The blame of the file shown, where it has a commit for each of its lines.
+/// The blame of the file shown, where it has a commit for each of its lines; none while it is
+/// hidden.
 fn blameOfLines(app: *const Window) ?t.Blame {
+    if (!app.files.blame_shown) return null;
     const read = app.files.content.get() orelse return null;
     const blamed = app.files.blame.get() orelse return null;
     return if (blamed.lines.len == read.lines.len) blamed else null;

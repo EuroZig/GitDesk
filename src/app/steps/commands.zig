@@ -135,13 +135,15 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // The commits related to the issue selected; one of them, the page of the search that
         // lists it where the history loaded doesn't, then its diff.
         .@"Op.ReadIssueCommits" => &.{.{ .@"Git.IssueCommits" = r }},
-        // The tree of the area Files, and the file selected with it; a file of it.
+        // The tree of the area Files, and the file selected with it; a file of it; its blame shown
+        // again. The blame of a file is read after its content while the area shows it.
         .@"Op.ShowFiles" => &.{
             .{ .@"Git.Files" = .{ .rev = r.rev } },
             if (r.path) |path| .{ .@"Git.FileContent" = .{ .rev = r.rev, .path = path } } else null,
-            if (r.path) |path| .{ .@"Git.Blame" = .{ .rev = r.rev, .path = path } } else null,
+            if (r.path != null and r.blame) .{ .@"Git.Blame" = .{ .rev = r.rev, .path = r.path.? } } else null,
         },
-        .@"Op.ShowFile" => &.{ .{ .@"Git.FileContent" = r }, .{ .@"Git.Blame" = r } },
+        .@"Op.ShowFile" => &.{ .{ .@"Git.FileContent" = r.file }, if (r.blame) .{ .@"Git.Blame" = r.file } else null },
+        .@"Op.ShowBlame" => &.{if (r.file) |file| .{ .@"Git.Blame" = file } else null},
         // HEAD's files, which an issue's text completes and refers to.
         .@"Op.ReadHeadFiles" => &.{.{ .@"Git.Files" = .{ .rev = "HEAD" } }},
         // The authors, and the commits of the one selected by week; those of one selected.

@@ -582,6 +582,17 @@ The library's rule, applied to GitDesk:
     too, withheld on the worktree open (`worktreeNotOpen`, of the projection `worktreeIsOpen`); both are global and
     offered while a repository is open
     ([ADR 0225](adr/index.md#0225))
+- The blame of the area Files shown or hidden
+  - Owner: core (`FilesArea.blame_shown`, `src/app/files.zig`), a choice of the window kept
+    while it is open, whatever working tree it opens, and not saved; shown at the start
+  - Why: `FilesModel.blame` says whether the gutter is shown, and `blameItem` words the item of
+    `files.blame.toggle`, Hide Blame or Show Blame. While the blame is hidden, `Op.ShowFiles`,
+    `Op.ShowFile` and the reads of the file selected after a call that moved HEAD end after its
+    content, with no `Git.Blame`, and a blame that arrives is not taken; the lines have no
+    `blame` and the file no `blameNote`. Hidden, `Op.ShowBlame` forgets the blame read; shown
+    again, it reads the blame of the file selected. A request from outside GitDesk with
+    `show=blame` shows it again
+    ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md))
 - The authors, the one selected and the search of them
   - Owner: core (`src/app/authors.zig`)
   - Why: `AuthorsView` lists the authors of the commits of every branch as `Git.Authors` read

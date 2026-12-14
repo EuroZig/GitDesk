@@ -56,6 +56,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.ShowCommit" => "Couldn't show the commit",
         .@"Op.ShowFiles" => "Couldn't read the files",
         .@"Op.ShowFile" => "Couldn't read the file",
+        .@"Op.ShowBlame" => "Couldn't read the blame",
         .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => "Couldn't fetch",
         // A change of the settings, which applies at once (ADR 0260).
         .@"Op.SaveSettings" => "Couldn't save the settings",
@@ -173,6 +174,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.ShowCommit" => "Couldn't Show the Commit",
         .@"Op.ShowFiles" => "Couldn't Read the Files",
         .@"Op.ShowFile" => "Couldn't Read the File",
+        .@"Op.ShowBlame" => "Couldn't Read the Blame",
         .@"Op.ShowAuthors", .@"Op.FilterAuthors" => "Couldn't Read the Authors",
         .@"Op.SelectAuthor" => "Couldn't Read the Author's Commits",
         .@"Op.Merge" => "Couldn't Merge",
@@ -586,6 +588,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             else => "Reading the files\u{2026}",
         },
         .@"Op.ShowFile" => if (waits_for == .@"Git.Blame") "Reading the blame\u{2026}" else "Reading the file\u{2026}",
+        .@"Op.ShowBlame" => "Reading the blame\u{2026}",
         .@"Op.ShowAuthors" => if (waits_for == .@"Git.AuthorWeeks")
             "Reading the author's commits\u{2026}"
         else

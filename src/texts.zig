@@ -108,8 +108,11 @@ pub const authors_help = "Show who wrote the commits and worked on the issues, a
 pub const search_authors = "Search";
 pub const no_authors = "No authors";
 pub const no_author_selected = "No author selected";
-// What the gutter of the file shown says while the commit of each line is read.
+// What the gutter of the file shown says while the commit of each line is read, and the item that
+// hides the gutter and shows it again (`FilesModel.blameItem`).
 pub const loading_blame = "Loading the blame\u{2026}";
+pub const hide_blame = "Hide Blame";
+pub const show_blame = "Show Blame";
 // The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of
 // its row, the title of the sidebar's group of milestones (`Sidebar.milestones`), the placeholder
 // of the list's search field (`issues.search`), the menu of its labels and its item of every label

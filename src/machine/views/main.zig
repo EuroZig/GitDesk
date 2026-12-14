@@ -540,6 +540,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"files.file.contextMenu", .do = .to(.TreeFileContextMenu), .payload = t.Path },
             // The commit of a line's gutter: the history shows it selected.
             .{ .name = .@"files.blame.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
+            // Hide Blame, or Show Blame while it is hidden (`FilesModel.blameItem`).
+            .{ .name = .@"files.blame.toggle", .do = .to(.@"Op.ShowBlame") },
             // The bar over the files of a commit: HEAD's files again.
             .{ .name = .@"files.end", .do = .to(.@"Op.ShowFiles"), .when = .showsFilesAtCommit },
             // The items of the menu of a file of the tree, in the menu bar: they are given the file

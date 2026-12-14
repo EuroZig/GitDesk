@@ -418,10 +418,10 @@ none crosses as JSON text.
   selected, where it went and the newest is selected in its place, by its commit
   ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)); and the tree of HEAD the area
   Files read, or the window's files of HEAD the area Issues read, where HEAD is another commit
-  now, one read for both, then, where the area shows HEAD, the content and the blame of its file
-  selected, of the new commit, each shown as read before until it arrives; and the authors, where
-  the window read them at another commit of HEAD, then the weeks of the author selected. One that
-  fails leaves what was read as it is.
+  now, one read for both, then, where the area shows HEAD, the content and, while the area shows
+  it, the blame of its file selected, of the new commit, each shown as read before until it
+  arrives; and the authors, where the window read them at another commit of HEAD, then the weeks
+  of the author selected. One that fails leaves what was read as it is.
 - **The authors.** `area.select` of Authors goes to `Op.ShowAuthors`, whose `then` shows
   `AuthorsView` as the call is made: it reads the authors (`Git.Authors`), then the weeks of the
   author selected where one with commits is (`Git.AuthorWeeks`), its request naming the Fixed-By

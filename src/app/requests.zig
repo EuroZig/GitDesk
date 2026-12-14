@@ -423,9 +423,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ResetToEntry" => return Window.resetToEntryRequest(a, app, call),
         .@"Op.ReadIssueCommits" => return Window.issueCommitsRequest(a, app, call),
         .@"Op.ShowCommit" => return Window.commitShown(a, app, call),
-        // The tree of the area Files, and a file of it the tree read holds.
+        // The tree of the area Files, a file of it the tree read holds, and its blame hidden or
+        // shown again.
         .@"Op.ShowFiles" => Window.filesShown(a, app, call),
         .@"Op.ShowFile" => return Window.treeFileRequest(a, app, call),
+        .@"Op.ShowBlame" => Window.blameShown(a, app),
         .@"Op.FilterIssues" => return Window.issuesFilterable(a, app, call),
         // The authors, with the commits of the one selected, or of a person the issue mentions; an
         // author the area lists.

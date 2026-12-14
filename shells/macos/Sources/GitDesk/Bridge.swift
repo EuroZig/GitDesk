@@ -578,6 +578,22 @@ extension Core {
         }
     }
 
+    /// An edit of the list of the dialog Edit Mirrors with `edit`: each row as the form holds it.
+    func edit(_ form: gd_form_id,
+              mirrors: [(name: String, address: String, alias: String, forge: gd_MirrorForge?, isDefault: Bool)],
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_MirrorRow>?, Int) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        CText.lend { text in
+            let rows = mirrors.map {
+                gd_MirrorRow(name: text($0.name), address: text($0.address), alias: text($0.alias),
+                             has_forge: $0.forge == nil ? 0 : 1, forge: $0.forge ?? GD_MirrorForge_github,
+                             isDefault: $0.isDefault ? 1 : 0)
+            }
+            rows.withUnsafeBufferPointer { _ = edit(core, window, revision, $0.baseAddress, $0.count) }
+        }
+    }
+
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
     func edit(_ form: gd_form_id, _ value: String,
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) {

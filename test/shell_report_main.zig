@@ -11,9 +11,7 @@ const M = @import("gitdesk_machine").M;
 
 /// The todo that covers a view or an action the shell does not draw or send, by its name in the
 /// machine.
-const todos = [_]report.Todo{
-    .{ .name = "issues.mirrors.default", .issue = "881fb1a" },
-};
+const todos = [_]report.Todo{};
 
 /// The file of the shell that is no part of what it draws.
 const apart = "UIScript.swift";

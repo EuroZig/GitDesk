@@ -427,7 +427,16 @@ labelled Forge, small, with none picked to begin with; a row refused has its ref
 address in red, one line, as a form's field has its error under it, the row growing to hold each.
 + and − are joined under the table, − dimmed while no row is selected; under them, in secondary
 text after a yellow warning symbol, the core's note on the mirrors removed whose forges issues have
-ids on, as Edit Columns warns; Cancel and Save, the default one, at the trailing end.
+ids on, as Edit Columns warns; Cancel and Save, the default one, at the trailing end. A cell is
+edited as a name of Edit Columns is, by a click on the row selected or a double click, each
+keystroke sent: the address and the alias of every row, and the name of a row added alone, as a
+mirror of the file keeps its name. In a field, Escape gives back what it held and Return ends the
+edit, each back to the list with the sheet open; Tab goes on to the row's next field, then to the
+next row's first, and from the last to what follows the list, Shift-Tab back; Tab from the list
+edits the first field of the row selected. + adds a row last, the core's name proposed for it,
+selected and its address being edited; the name follows the address typed until a name is. −
+removes the row selected and selects the next, else the one before. A click on a radio button
+makes its row the default. With no field edited, Escape cancels and Return saves.
 
 ## A list renamed in place and reordered
 

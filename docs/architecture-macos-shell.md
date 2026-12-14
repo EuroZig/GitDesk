@@ -294,8 +294,14 @@ Why: [ADR 0045](adr/index.md#0045).
   columns, a cell view per column: the name, the address with the pop-up of its forge under it
   where the row asks for one and its refusal under that, the alias, and the radio button of the
   default, a column hidden while `picksDefault` is false; a row is as tall as what it shows
-  (`heightOfRow`). It reloads the table where the model's rows differ, keeping the row selected,
-  which is the shell's; + and − are enabled by the event, − with a row selected, and Cancel sends
+  (`heightOfRow`). Its rows are those of its form, `EditMirrorsFields.mirrors`, with what the
+  model says of each: the address, the alias and the name of a row added are text fields edited
+  in place, each keystroke and each forge picked of the pop-up sent as the whole list
+  (`Core.edit(_:mirrors:_:)`); where the event has as many rows, each cell is drawn again in place,
+  the field being edited left as typed, else the table is reloaded, keeping the row selected, which
+  is the shell's. + and − send `issues.mirrors.add` and `issues.mirrors.remove`, the sheet
+  selecting the row it waited for and editing the address of a row added, a radio button
+  `issues.mirrors.default`, Save `dialog.submit` while the event offers it, and Cancel
   `dialog.cancel`.
   The detail draws `IssuesModel.issue`, laid out again only where
   it differs, so a selection of its text stays, its links sending `issue.select`, and the

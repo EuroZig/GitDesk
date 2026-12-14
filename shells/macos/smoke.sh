@@ -183,9 +183,14 @@
 #                        .gitissuez and `git
 #                        issue ls`, Cancel writing nothing, and the command dimmed with its reason
 #                        where git's config sets the states; light and dark
-#   issue-mirrors       the sheet Edit Mirrors from Issue › Edit Mirrors…: the two mirrors of
+#   issue-mirrors       the sheet Edit Mirrors from Issue › Edit Mirrors…: the three mirrors of
 #                        .gitissuez, their names, addresses and alias, the default's radio button,
-#                        light and dark, and Cancel writing nothing
+#                        Cancel writing nothing; a mirror added, its name following its address,
+#                        its forge picked, an alias taken refused on its row, made the default,
+#                        another's alias changed, a third removed with the note on its issue, an
+#                        address the executor refuses on its row, and Save writing .gitissuez as
+#                        `git issue mirror` does, the issue showing its id by the new alias; light
+#                        and dark
 #   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, picked from the
 #                        list of the toolbar's button shown with the History alone, at the
@@ -4780,35 +4785,54 @@ test "$($states)" = qa,backlog,in-progress,in-review
 part_issue_mirrors() {
 begin issue-mirrors
 numbers_repo
-issue="$(git issue create "Mirror the issues" | sed -n 's/^Created issue //p')"
-# Two mirrors: github, with the alias gh, the default, and codeberg, by its host.
-printf '[mirror "github"]\n    url = github:ada/engine\n    alias = gh\n' > .gitissuez
-printf '[mirror "codeberg"]\n    url = forgejo:codeberg.org/ada/engine\n' >> .gitissuez
-printf '[mirrors]\n    default = github\n' >> .gitissuez
+# Three mirrors, as `git issue mirror add` writes them: github, with the alias gh, the default;
+# codeberg, by its host; and example, on a host of Gitea's. An issue has an id on github, 40, and
+# one on codeberg, 7, as a mirror records an issue it exported, by an update of its Provider-ID.
+git issue mirror add github:ada/engine --alias gh > /dev/null
+git issue mirror add forgejo:codeberg.org/ada/engine > /dev/null
+git issue mirror add gitea:git.example.org/ada/engine > /dev/null
 git add .gitissuez
 git commit -q -m "Mirror the issues"
 cp .gitissuez "$tmp/gitissuez"
+on_forge() {
+  made="$(git issue create "$1" | sed -n 's/^Created issue //p')"
+  ref="$(git for-each-ref --format='%(refname)' "refs/issues/$made*")"
+  record="$(git commit-tree "$ref^{tree}" -p "$ref" -m "Record export #$3" -m "Provider-ID: $2#$3")"
+  git update-ref "$ref" "$record"
+  echo "$made"
+}
+forty="$(on_forge "On GitHub" github:ada/engine 40)"
+on_forge "On Codeberg" forgejo:ada/engine 7 > /dev/null
+# What `git issue mirror` leaves of the edit below, in a clone: codeberg removed, a mirror added on
+# git.example.net, a host of Forgejo's, with the alias ex, the default, and github's alias hub,
+# which git issue mirror has no command for.
+git clone -q "$tmp/repo" "$tmp/expected"
+(cd "$tmp/expected" && git issue mirror remove codeberg > /dev/null &&
+  git issue mirror add https://git.example.net/ada/engine --forge forgejo --alias ex --default > /dev/null &&
+  git config -f .gitissuez mirror.github.alias hub)
 open_repo
 # Issue › Edit Mirrors… opens the sheet on the mirrors of .gitissuez, a row each, the default's
-# radio button on and a click on the other's leaving it so; − is dimmed with no row selected, and
-# Save while the list is as it opened. Cancel writes nothing.
+# radio button on; − is dimmed with no row selected, and Save while the list is as it opened. A
+# click on another's radio button makes it the default, and Cancel writes nothing.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
-wait issue:$issue
+wait issue:$forty
+expect issue:$forty.forgeIds gh#40
 menubartitle menubar.issues.mirrors.open Edit Mirrors…
 menubar menubar.issues.mirrors.open
 expect dialog.title Edit Mirrors
 is dialog.submit Save
 disabled dialog.submit
-rows mirrors.list 2
+rows mirrors.list 3
 is mirrors.name:0 github
 is mirrors.address:0 github:ada/engine
 is mirrors.alias:0 gh
 state mirrors.default:0 on
 is mirrors.name:1 codeberg
-is mirrors.address:1 forgejo:codeberg.org/ada/engine
+is mirrors.address:1 forgejo:ada/engine
 state mirrors.default:1 off
+is mirrors.name:2 example
 gone mirrors.forge:0
 gone mirrors.refused:0
 gone mirrors.note
@@ -4817,8 +4841,8 @@ help mirrors.remove Remove Mirror
 disabled mirrors.remove
 $(light_and_dark $out/issue-mirrors-1-sheet $out/issue-mirrors-1-sheet-dark)
 click mirrors.default:1
-state mirrors.default:1 off
-state mirrors.default:0 on
+state mirrors.default:1 on
+state mirrors.default:0 off
 click dialog.cancel
 gone dialog.title
 holds cmp -s $tmp/repo/.gitissuez $tmp/gitissuez
@@ -4826,6 +4850,64 @@ quit
 SCRIPT
 session
 cmp -s .gitissuez "$tmp/gitissuez"
+# + adds a row, its address edited, its name following the address typed; a host no forge is known
+# for asks for its forge, refused till one is picked; an alias another mirror has is refused on its
+# row, Save dimmed. The row is made the default, github's alias changed, and codeberg removed, the
+# note saying its issue keeps its id. An address that names no repository the executor alone
+# refuses: Save leaves the sheet open, the refusal on its row; once mended, Save writes
+# .gitissuez as git issue mirror does, and the issues are read again, github's id by its new alias.
+cat > "$tmp/script" <<SCRIPT
+select sidebar.issues
+wait issue:$forty
+menubar menubar.issues.mirrors.open
+expect dialog.title Edit Mirrors
+click mirrors.add
+rows mirrors.list 4
+is mirrors.name:3 forge
+rowselected mirrors.name:3
+focused mirrors.address:3
+type mirrors.address:3 https://git.example.net/ada/engine
+is mirrors.name:3 example-2
+wait mirrors.forge:3
+expect mirrors.refused:3 which forge runs git.example.net? GitHub, Gitea or Forgejo
+disabled dialog.submit
+choose mirrors.forge:3 Forgejo (Codeberg's)
+gone mirrors.refused:3
+type mirrors.alias:3 gh
+expect mirrors.refused:3 gh names two mirrors
+disabled dialog.submit
+$(light_and_dark $out/issue-mirrors-2-refused $out/issue-mirrors-2-refused-dark)
+type mirrors.alias:3 ex
+gone mirrors.refused:3
+click mirrors.default:3
+state mirrors.default:3 on
+state mirrors.default:0 off
+type mirrors.alias:0 hub
+click mirrors.name:1
+rowselected mirrors.name:1
+click mirrors.remove
+rows mirrors.list 3
+is mirrors.name:1 example
+rowselected mirrors.name:1
+expect mirrors.note 1 issue has an id on codeberg, which Save removes: the list shows it no more
+$(light_and_dark $out/issue-mirrors-3-edited $out/issue-mirrors-3-edited-dark)
+type mirrors.address:2 github:ada
+click dialog.submit
+expect mirrors.refused:2 github:ada is not a repository's address
+expect dialog.title Edit Mirrors
+snapshot $out/issue-mirrors-4-executor
+holds cmp -s $tmp/repo/.gitissuez $tmp/gitissuez
+type mirrors.address:2 https://git.example.net/ada/engine
+gone mirrors.refused:2
+is mirrors.name:2 example-2
+click dialog.submit
+gone dialog.title
+holds cmp -s $tmp/repo/.gitissuez $tmp/expected/.gitissuez
+expect issue:$forty.forgeIds hub#40
+quit
+SCRIPT
+session
+cmp -s .gitissuez "$tmp/expected/.gitissuez"
 }
 
 # ---- the sidebar's size ----

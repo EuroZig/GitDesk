@@ -263,8 +263,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   added, removed and moved by a drag, a row's menu or ⌥⌘↑ and ⌥⌘↓, Save writing them to
   `.gitissuez` and moving the issues of a state renamed, a state removed that issues are in
   staying as a column only they name, and the command dimmed with its reason where git's config
-  sets the states; the mirrors of `.gitissuez` are shown in the sheet Edit Mirrors, from Issue ›
-  Edit Mirrors…, a row each with its name, address, alias and whether it is the default;
+  sets the states; the mirrors of `.gitissuez` are edited in the sheet Edit Mirrors, from Issue ›
+  Edit Mirrors…, a row each with its name, address, alias and whether it is the default, edited
+  in place, added by + with a name proposed from its address, the forge picked for a host none is
+  known for, removed by −, and Save writing them as `git issue mirror` does, a row refused saying
+  why on it;
   and its detail shows
   the issue selected, its fields, and its description and comments read as they were written,
   each link of them opening its page in the browser, each issue, person, file and commit they

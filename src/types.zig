@@ -443,7 +443,6 @@ pub const WorkflowStatesEdit = issues.WorkflowStatesEdit;
 pub const WorkflowRename = issues.WorkflowRename;
 pub const WorkflowRefusal = issues.WorkflowRefusal;
 pub const WorkflowColumn = issues.WorkflowColumn;
-pub const workflow_states_rule = issues.workflow_states_rule;
 pub const isWorkflowState = issues.isWorkflowState;
 pub const stateRefusal = issues.stateRefusal;
 pub const IssueMirror = issues.IssueMirror;

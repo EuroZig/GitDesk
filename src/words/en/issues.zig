@@ -42,6 +42,31 @@ removed_states: Plural,
 /// how many issues, on which mirrors, and that the issues stay.
 removed_mirrors: Plural,
 
+/// Why an edit of the mirrors is refused, by the reason of its refusal (`MirrorRefusal`), with the
+/// name, the alias, the address or the host it is refused for: the error of a row of the dialog
+/// Edit Mirrors, and why Save failed. A name and an alias are as git-native-issuez takes them.
+mirror_unnamed: []const u8,
+mirror_name_invalid: []const u8,
+mirror_alias_invalid: []const u8,
+mirror_repeated: []const u8,
+mirror_no_address: []const u8,
+mirror_address_invalid: []const u8,
+mirror_forge_unknown: []const u8,
+mirror_repository_repeated: []const u8,
+mirror_defaults: []const u8,
+mirrors_no_work_tree: []const u8,
+
+/// Why an edit of the workflow states is refused, by the reason of its refusal
+/// (`WorkflowRefusal`), with the name it is refused for: the error of the dialog Edit Columns, and
+/// why Save failed. A name is as git-native-issuez takes it.
+workflow_states_none: []const u8,
+workflow_state_unnamed: []const u8,
+workflow_state_invalid: []const u8,
+workflow_state_unlisted: []const u8,
+workflow_state_repeated: []const u8,
+workflow_states_no_work_tree: []const u8,
+workflow_states_overridden: []const u8,
+
 pub const en: @This() = .{
     .open_issue_count = .{ .one = "{[count]d} open issue", .other = "{[count]d} open issues" },
     .closed_issue_count = .{ .one = "{[count]d} closed issue", .other = "{[count]d} closed issues" },
@@ -77,4 +102,25 @@ pub const en: @This() = .{
         .other = "{[count]d} issues have ids on {[mirrors]s}, which Save removes: the list shows them no " ++
             "more, and the issues stay, here and there.",
     },
+
+    .mirror_unnamed = "a mirror has no name",
+    .mirror_name_invalid = "{[name]s} is not a mirror's name: a letter, then letters, digits and -, at most 64",
+    .mirror_alias_invalid = "{[name]s} is not an alias: a letter, then letters, digits and -, at most 64",
+    .mirror_repeated = "{[name]s} names two mirrors",
+    .mirror_no_address = "a mirror has no address",
+    .mirror_address_invalid = "{[address]s} is not a repository's address: like https://codeberg.org/acme/app " ++
+        "or forgejo:host/acme/app",
+    .mirror_forge_unknown = "which forge runs {[host]s}? GitHub, Gitea or Forgejo",
+    .mirror_repository_repeated = "{[name]s} is the repository of another mirror",
+    .mirror_defaults = "two mirrors are the default",
+    .mirrors_no_work_tree = "the repository has no working tree, whose .gitissuez holds the mirrors",
+
+    .workflow_states_none = "the list names no workflow state",
+    .workflow_state_unnamed = "a workflow state has no name",
+    .workflow_state_invalid = "{[name]s} is not a workflow state: states are lowercase letters, digits " ++
+        "and '-', a letter first",
+    .workflow_state_unlisted = "a state is renamed to {[name]s}, which the list doesn't hold",
+    .workflow_state_repeated = "{[name]s} is named twice",
+    .workflow_states_no_work_tree = "the repository has no working tree, whose .gitissuez holds the workflow states",
+    .workflow_states_overridden = "git's config sets issue.workflowStates, which overrides .gitissuez",
 };

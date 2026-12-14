@@ -158,6 +158,8 @@ pub const assignee = issues.assignee;
 pub const newState = issues.newState;
 pub const removedStates = issues.removedStates;
 pub const removedMirrors = issues.removedMirrors;
+pub const mirrorRefusal = issues.mirrorRefusal;
+pub const workflowRefusal = issues.workflowRefusal;
 pub const commitCount = history.commitCount;
 pub const signatureLine = history.signatureLine;
 pub const commitsFound = history.commitsFound;
@@ -227,6 +229,7 @@ pub const about_name = app_windows.about_name;
 pub const aboutVersion = app_windows.aboutVersion;
 pub const keyMark = app_windows.keyMark;
 pub const keyName = app_windows.keyName;
+pub const starterTemplates = app_windows.starterTemplates;
 
 test {
     _ = words;

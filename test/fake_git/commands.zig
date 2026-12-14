@@ -36,6 +36,7 @@ const textIn = repo_file.textIn;
 const setText = repo_file.setText;
 const text_file = @import("text.zig");
 const issues_file = @import("issues.zig");
+const refusals = @import("gitdesk_machine").refusals;
 const stashOfBranch = repo_file.stashOfBranch;
 const stashOfCommit = repo_file.stashOfCommit;
 const foundStash = repo_file.foundStash;
@@ -1789,11 +1790,7 @@ pub fn editMirrors(world: *World, a: Allocator, repo: *Repo, request: t.MirrorsE
         error.OutOfMemory => return error.OutOfMemory,
         else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
     };
-    if (refused) |refusal| return world.failAs(switch (refusal.reason) {
-        .unnamed, .invalidName, .invalidAlias, .invalidAddress, .unknownForge, .defaults => .@"Issue.MirrorInvalid",
-        .repeated, .sameRepository => .@"Issue.MirrorRepeated",
-        .noWorkTree => .@"Issue.NoWorkTree",
-    }, "{s}", .{try refusal.text(a)});
+    if (refused) |refusal| return world.failAs(refusals.mirrorError(refusal.reason), "{s}", .{refusal.name});
     if (issues_file.configOf(store)) |now| {
         if (was == null or !eql(was.?, now)) try world.writeText(repo, issues_file.config_file, now);
     }
@@ -2462,12 +2459,7 @@ fn perform(
                 },
                 else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
-            if (refused) |refusal| return world.failAs(switch (refusal.reason) {
-                .none, .unnamed, .invalid, .unlisted => .@"Issue.WorkflowStateInvalid",
-                .repeated => .@"Issue.WorkflowStateRepeated",
-                .noWorkTree => .@"Issue.NoWorkTree",
-                .overridden => .@"Issue.WorkflowStatesOverridden",
-            }, "{s}", .{try refusal.text(a)});
+            if (refused) |refusal| return world.failAs(refusals.workflowError(refusal.reason), "{s}", .{refusal.name});
         },
         // The mirrors written to the working tree's `.gitissuez`, a change of it git lists, and this
         // clone's trust in them; or refused, with nothing written.

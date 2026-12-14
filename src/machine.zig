@@ -142,15 +142,15 @@ pub const machine: uim.Machine = .{
     // `Program.Missing`, the editor or the terminal a request names is not there
     // (docs/adr/index.md#0207). `Issue.Changed`: an edit of an issue's description failed, as it
     // was edited since it was read (docs/adr/0286-issues-are-an-area-of-the-window.md). An edit of
-    // the workflow states is refused, and writes nothing: `Issue.WorkflowStateInvalid`, a name is
-    // not one, or the list names none; `Issue.WorkflowStateRepeated`, two are the same;
-    // `Issue.NoWorkTree`, the repository has no working tree, whose `.gitissuez` holds them;
+    // the workflow states is refused, and writes nothing, with an error per reason of its
+    // refusal, whose cause is the name refused, which the app core words (`refusals`):
+    // `Issue.WorkflowStatesNone`, the list names none; `Issue.WorkflowStateUnnamed`, a state has
+    // no name; `Issue.WorkflowStateInvalid`, a name is not one; `Issue.WorkflowStateUnlisted`, a
+    // state is renamed to one the list doesn't hold; `Issue.WorkflowStateRepeated`, two are the
+    // same; `Issue.NoWorkTree`, the repository has no working tree, whose `.gitissuez` holds them;
     // `Issue.WorkflowStatesOverridden`, git's config sets them, which overrides the file. An edit of
-    // the mirrors of `.gitissuez` is refused, and writes nothing, with `Issue.NoWorkTree` as the
-    // workflow states are, and with the errors `Op.EditMirrors` routes to the row of its dialog:
-    // `Issue.MirrorInvalid`, a name, an alias or an address is not one, a host has no forge known
-    // and none picked, or two mirrors are the default; `Issue.MirrorRepeated`, a name or an alias
-    // names two mirrors, or two are of one repository.
+    // the mirrors of `.gitissuez` is refused so too, with `Issue.NoWorkTree` as the workflow states
+    // are, and with the errors `Op.EditMirrors` routes to the row of its dialog.
     .other_errors = &.{
         .@"Git.Failed",
         .@"Git.Missing",
@@ -163,7 +163,10 @@ pub const machine: uim.Machine = .{
         .@"Shell.Refused",
         .@"Program.Missing",
         .@"Issue.Changed",
+        .@"Issue.WorkflowStatesNone",
+        .@"Issue.WorkflowStateUnnamed",
         .@"Issue.WorkflowStateInvalid",
+        .@"Issue.WorkflowStateUnlisted",
         .@"Issue.WorkflowStateRepeated",
         .@"Issue.NoWorkTree",
         .@"Issue.WorkflowStatesOverridden",
@@ -1934,6 +1937,10 @@ pub const Payload = M.Payload;
 /// What a call of an operation with effects keeps between its steps, until it ends
 /// (src/machine/kept.zig): `M.KeptOf(op)` of each such operation.
 pub const Kept = @import("machine/kept.zig").Of(M);
+
+/// The errors an edit of the mirrors and of the workflow states is refused with, one per reason of
+/// its refusal, and the refusal an error is (src/machine/refusals.zig).
+pub const refusals = @import("machine/refusals.zig").Of(M);
 
 /// The functions of the machine's conditions (`machine.conditions`), each taking the variables
 /// its condition reads, in their order (src/machine/conditions.zig): what the machine's

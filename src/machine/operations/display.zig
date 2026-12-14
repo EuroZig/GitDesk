@@ -209,15 +209,24 @@ pub const operations: []const uim.def.Operation = &.{
     // Write the mirrors the dialog Edit Mirrors holds to the work tree's `.gitissuez`; then read the
     // status, which lists the file, the diff shown, and the issues again, whose ids on the forges
     // follow the file, whether the write failed or not. The dialog stays open where its form is not
-    // valid, and where the executor refuses the list, which the dialog says on the row it refuses,
-    // and nothing else shows.
+    // valid, and where the executor refuses the list, with an error per reason of its refusal
+    // (`refusals`), which the dialog says on the row it refuses, and nothing else shows: a mirror
+    // has no name, a name or an alias is not one, a name or an alias names two mirrors, an address
+    // names no repository, a host has no forge known and none picked, two mirrors are of one
+    // repository, two are the default.
     .{
         .name = .@"Op.EditMirrors",
         .then = .back,
         .errors = &.{
             .{ .name = .@"Form.Invalid", .do = .stay },
-            .{ .name = .@"Issue.MirrorInvalid", .do = .stay, .quiet = true },
+            .{ .name = .@"Issue.MirrorUnnamed", .do = .stay, .quiet = true },
+            .{ .name = .@"Issue.MirrorNameInvalid", .do = .stay, .quiet = true },
+            .{ .name = .@"Issue.MirrorAliasInvalid", .do = .stay, .quiet = true },
             .{ .name = .@"Issue.MirrorRepeated", .do = .stay, .quiet = true },
+            .{ .name = .@"Issue.MirrorAddressInvalid", .do = .stay, .quiet = true },
+            .{ .name = .@"Issue.MirrorForgeUnknown", .do = .stay, .quiet = true },
+            .{ .name = .@"Issue.MirrorRepositoryRepeated", .do = .stay, .quiet = true },
+            .{ .name = .@"Issue.MirrorDefaults", .do = .stay, .quiet = true },
         },
         .request = t.MirrorsEdit,
         .keeps_of = kept.Of,

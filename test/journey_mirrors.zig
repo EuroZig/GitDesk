@@ -14,6 +14,8 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
 const gitdesk_texts = M.texts.en;
+const gitdesk_app = @import("gitdesk_app");
+const refusals = @import("gitdesk_machine").refusals;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
 
@@ -97,9 +99,15 @@ fn withAddress(j: *Journey, at: usize, address: []const u8) !t.MirrorRow {
     return row;
 }
 
-/// The refusal's words, as the executor says them.
+/// The refusal's words, as the app core says them in English.
 fn words(j: *Journey, refusal: t.MirrorRefusal) ![]const u8 {
-    return refusal.text(j.arena.allocator());
+    return gitdesk_app.texts.mirrorRefusal(j.arena.allocator(), .english, refusal);
+}
+
+/// The failure the executor refuses an edit of the mirrors with, for `refusal`: the error of its
+/// reason, and the name refused as its cause.
+fn refusedWith(refusal: t.MirrorRefusal) journey.Rt.OpError {
+    return .{ .name = refusals.mirrorError(refusal.reason), .cause = refusal.name };
 }
 
 test "Edit Mirrors opens from the area with the mirrors of .gitissuez, and how many issues show their ids" {
@@ -355,8 +363,9 @@ test "a row the executor refuses keeps the dialog open with its words on the row
     try editRow(j, 2, try withAddress(j, 2, "https://codeberg.org/acme"));
     try expect((try j.form(.EditMirrorsDialog)).valid());
     j.send(.@"dialog.submit", {});
-    const no_repository = try words(j, .{ .reason = .invalidAddress, .name = "https://codeberg.org/acme" });
-    try j.failWith(.@"Op.EditMirrors", .{ .name = .@"Issue.MirrorInvalid", .cause = no_repository }, j.status(.{}));
+    const no_repository_refusal: t.MirrorRefusal = .{ .reason = .invalidAddress, .name = "https://codeberg.org/acme" };
+    const no_repository = try words(j, no_repository_refusal);
+    try j.failWith(.@"Op.EditMirrors", refusedWith(no_repository_refusal), j.status(.{}));
     // The issues are read again, the write written or not.
     try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = example });
     try expectEqual(0, j.unresolved());
@@ -378,8 +387,9 @@ test "a row the executor refuses keeps the dialog open with its words on the row
     try expect((try j.form(.EditMirrorsDialog)).valid());
     // The repository of a mirror of the file: refused on the second, the row added.
     j.send(.@"dialog.submit", {});
-    const same = try words(j, .{ .reason = .sameRepository, .name = "codeberg-2" });
-    try j.failWith(.@"Op.EditMirrors", .{ .name = .@"Issue.MirrorRepeated", .cause = same }, j.status(.{}));
+    const same_refusal: t.MirrorRefusal = .{ .reason = .sameRepository, .name = "codeberg-2" };
+    const same = try words(j, same_refusal);
+    try j.failWith(.@"Op.EditMirrors", refusedWith(same_refusal), j.status(.{}));
     try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = example });
     try j.expectStack(&.{ .IssuesView, .EditMirrorsDialog });
     model = try dialog(j);
@@ -395,13 +405,40 @@ test "a row the executor refuses keeps the dialog open with its words on the row
     try expectEqual(null, (try j.form(.EditMirrorsDialog)).errors.mirrors);
 }
 
+test "a refusal of the executor of no row keeps the dialog open, and says why under the list" {
+    // The form refuses these before Save; the executor refuses them so too, each with its error.
+    const of_no_row = [_]t.MirrorRefusal{
+        .{ .reason = .unnamed },
+        .{ .reason = .invalidName, .name = "2web" },
+        .{ .reason = .invalidAlias, .name = "g h" },
+        .{ .reason = .repeated, .name = "cb" },
+        .{ .reason = .unknownForge, .name = "git.example.com" },
+        .{ .reason = .defaults },
+    };
+    for (of_no_row) |refusal| {
+        const j = try opened(example);
+        defer j.destroy();
+        j.send(.@"issues.mirrors.remove", .{ .mirror = 1 });
+        j.send(.@"dialog.submit", {});
+        try j.failWith(.@"Op.EditMirrors", refusedWith(refusal), j.status(.{}));
+        try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = example });
+        try expectEqual(0, j.unresolved());
+        try j.expectStack(&.{ .IssuesView, .EditMirrorsDialog });
+        try expectEqual(null, (try j.shown()).@"error");
+        for ((try dialog(j)).mirrors) |row| try expectEqual(null, row.refused);
+        const form = try j.form(.EditMirrorsDialog);
+        try expect(!form.valid());
+        try expectEqualStrings(try words(j, refusal), form.errors.mirrors.?);
+    }
+}
+
 test "a write that fails otherwise says why over the dialog" {
     const j = try opened(example);
     defer j.destroy();
     j.send(.@"issues.mirrors.remove", .{ .mirror = 1 });
     j.send(.@"dialog.submit", {});
     const refusal = try words(j, .{ .reason = .noWorkTree });
-    try j.failWith(.@"Op.EditMirrors", .{ .name = .@"Issue.NoWorkTree", .cause = refusal }, j.status(.{}));
+    try j.failWith(.@"Op.EditMirrors", refusedWith(.{ .reason = .noWorkTree }), j.status(.{}));
     try j.answer(.@"Op.EditMirrors", .{ .@"Git.Issues" = example });
     try expectEqual(0, j.unresolved());
     // The dialog stays under the error, with what it holds, as Edit Columns does.

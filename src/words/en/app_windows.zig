@@ -27,6 +27,14 @@ new_template: []const u8,
 new_group: []const u8,
 new_tool: []const u8,
 
+/// The template GitDesk has while the settings saved none, of the Conventional Commits, in the
+/// shape of Tower's: its name, and its text, a subject of a type, a scope and a description, a body
+/// and footers, each a placeholder, and comments that say what goes where; saved in the language of
+/// the session that edits the templates first
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+starter_template: []const u8,
+starter_template_text: []const u8,
+
 pub const en: @This() = .{
     .about_version = "Version {[version]s}",
 
@@ -41,4 +49,26 @@ pub const en: @This() = .{
     .new_template = "New Template",
     .new_group = "New Group",
     .new_tool = "New Tool",
+
+    .starter_template = "Conventional Commits",
+    .starter_template_text =
+    \\<#type#>(<#optional scope#>): <#description#>
+    \\
+    \\<#optional body#>
+    \\
+    \\<#optional footers#>
+    \\
+    \\# Type: what kind of change it is. feat adds a
+    \\# feature, fix mends a bug; or build, chore, ci,
+    \\# docs, perf, refactor, style, test.
+    \\# Scope: the part of the project it touches, such
+    \\# as (parser). Without one, remove it with its
+    \\# parentheses and keep the colon.
+    \\# Body: what changed and why. Footers: such as
+    \\# "Refs: #123", one a line.
+    \\# A breaking change has "!" before the colon, as in
+    \\# "feat(api)!: ...", or a footer that starts with
+    \\# "BREAKING CHANGE: " and says what breaks.
+    \\
+    ,
 };

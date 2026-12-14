@@ -46,6 +46,7 @@ const forms = @import("forms.zig");
 const check = @import("check.zig");
 const texts = @import("texts.zig");
 const plain = @import("gitdesk_machine").words.plain;
+const refusals = gitdesk.refusals;
 const dialogs = @import("dialogs.zig");
 const commands = @import("steps/commands.zig");
 const folds = @import("steps/folds.zig");
@@ -1292,7 +1293,15 @@ fn stepFailed(
             lastingOf(app, op, call),
             failed.cause,
         ),
+    } else if (refusalWords(call.keep, app.shared.language, effect, failed)) |words| .{
+        .name = failed.name,
+        .cause = words,
     } else failed;
+    // The executor refused the mirrors: the dialog says why on the row it refused, while its list is
+    // the one refused.
+    if (comptime effect == .@"Git.EditMirrors") if (refusals.mirrorRefusal(failed.name, failed.cause)) |refused| {
+        if (!app.dropped(op, call.subject)) app.mirrorsRefused(asked.@"Git.EditMirrors", refused);
+    };
     // A fetch or a push of the branch went through, and the sync of the issues after it failed, or
     // the answer to its question: the fetch or the push counts as done, and a notice says the
     // issues were not synced, and why (decided by the person, issue cd5e39f). A cancel ends the
@@ -1419,6 +1428,23 @@ fn syncStep(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.
         .@"Git.SyncIssues" => true,
         .@"Git.Answer" => if (askedBy(op, call)) |command_asked| command_asked == .@"Git.SyncIssues" else false,
         else => false,
+    };
+}
+
+/// The words in `language`, allocated in `a`, of the refusal `failed` is, of an edit of the mirrors
+/// or of the workflow states, which the executor of `effect` refused with the error of its reason
+/// and the name it refused as its cause (`refusals`); null for a failure that is none.
+fn refusalWords(a: std.mem.Allocator, language: t.Language, comptime effect: M.Effect, failed: OpError) ?[]const u8 {
+    return switch (effect) {
+        .@"Git.EditMirrors" => if (refusals.mirrorRefusal(failed.name, failed.cause)) |refused|
+            texts.mirrorRefusal(a, language, refused)
+        else
+            null,
+        .@"Git.EditWorkflowStates" => if (refusals.workflowRefusal(failed.name, failed.cause)) |refused|
+            texts.workflowRefusal(a, language, refused)
+        else
+            null,
+        else => null,
     };
 }
 

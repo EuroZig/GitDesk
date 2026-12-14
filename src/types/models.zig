@@ -1349,8 +1349,8 @@ pub const EditColumnsModel = struct {
     note: ?[]const u8 = null,
 };
 
-/// A row of the dialog Edit Columns: the name of its state, and why it is refused, in the words of
-/// the executor's refusal (`WorkflowRefusal.text`); null while it is not.
+/// A row of the dialog Edit Columns: the name of its state, and why it is refused, the executor's
+/// refusal in words (`WorkflowRefusal`); null while it is not.
 pub const ColumnRow = struct {
     name: []const u8,
     refused: ?[]const u8 = null,
@@ -1395,8 +1395,7 @@ pub const MirrorItem = struct {
     forge: ?MirrorForge = null,
     /// How many issues the list shows an id of its forge on (`gh#40`); none for a row added.
     issues: u32 = 0,
-    /// Why it is refused, in the words of the executor's refusal (`MirrorRefusal.text`); null while
-    /// it is not.
+    /// Why it is refused, the executor's refusal in words (`MirrorRefusal`); null while it is not.
     refused: ?[]const u8 = null,
 };
 

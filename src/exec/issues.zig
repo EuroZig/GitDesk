@@ -15,6 +15,7 @@ const remote_file = @import("remote.zig");
 const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
+const refusals = @import("gitdesk_machine").refusals;
 
 const GitProcess = issuez.GitProcess;
 
@@ -50,43 +51,28 @@ pub fn edit(work: *Work, request: t.IssueEdit) !void {
 
 /// The workflow states of the work tree's `.gitissuez` of the repository of the call's subject, and
 /// the issues of a state renamed moved to its new name, by whom git's identity names
-/// (`t.WorkflowStatesEdit`). What it refuses, it refuses before it writes anything, each with an
-/// error of its own and why in words.
+/// (`t.WorkflowStatesEdit`). What it refuses, it refuses before it writes anything, with the error
+/// of its reason and the name it refuses as its cause (`refusals`).
 pub fn editWorkflowStates(work: *Work, request: t.WorkflowStatesEdit) !void {
     var git = try open(work, .write);
     defer git.close();
     const refused = gitdesk_issues.editWorkflowStates(GitProcess, work.arena, &git, request) catch |e|
         return failed(work, e, git.lastStderr(), .write);
     const refusal = refused orelse return;
-    const r = &work.run;
-    r.cause = try refusal.text(work.arena);
-    r.git_failed = false;
-    return switch (refusal.reason) {
-        .none, .unnamed, .invalid, .unlisted => error.WorkflowStateInvalid,
-        .repeated => error.WorkflowStateRepeated,
-        .noWorkTree => error.NoWorkTree,
-        .overridden => error.WorkflowStatesOverridden,
-    };
+    return work.refuse(refusals.workflowError(refusal.reason), refusal.name);
 }
 
 /// The mirrors of the work tree's `.gitissuez` of the repository of the call's subject, as
 /// `git issue mirror add` and `remove` write them, and this clone's trust in those added, changed
-/// and removed (`t.MirrorsEdit`). What it refuses, it refuses before it writes anything, each with an
-/// error of its own and why in words.
+/// and removed (`t.MirrorsEdit`). What it refuses, it refuses before it writes anything, with the
+/// error of its reason and the name it refuses as its cause (`refusals`).
 pub fn editMirrors(work: *Work, request: t.MirrorsEdit) !void {
     var git = try open(work, .write);
     defer git.close();
     const refused = gitdesk_issues.editMirrors(GitProcess, work.arena, &git, request) catch |e|
         return failed(work, e, git.lastStderr(), .write);
     const refusal = refused orelse return;
-    const r = &work.run;
-    r.cause = try refusal.text(work.arena);
-    r.git_failed = false;
-    return switch (refusal.reason) {
-        .unnamed, .invalidName, .invalidAlias, .invalidAddress, .unknownForge, .defaults => error.MirrorInvalid,
-        .repeated, .sameRepository => error.MirrorRepeated,
-        .noWorkTree => error.NoWorkTree,
-    };
+    return work.refuse(refusals.mirrorError(refusal.reason), refusal.name);
 }
 
 /// The sha of the commit HEAD names; null where it names none, on a branch without a commit.
@@ -188,10 +174,14 @@ fn failed(work: *Work, e: anyerror, said: []const u8, access: Access) anyerror {
     };
 }
 
-// The machine's check of a workflow state's name and its words are the library's: what the dialog
-// Edit Columns refuses on a row, the executor refuses as the library would.
+// The machine's check of a workflow state's name and its English words are the library's: what the
+// dialog Edit Columns refuses on a row, the executor refuses as the library would.
 test "a workflow state's name is one the library takes, in the library's words" {
-    try std.testing.expectEqualStrings(issuez.settings.workflow_states_rule, t.workflow_states_rule);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const words = @import("gitdesk_machine").words;
+    const said = words.say(arena.allocator(), .english, .workflow_state_invalid, .{ .name = "x" });
+    try std.testing.expect(std.mem.find(u8, said, issuez.settings.workflow_states_rule) != null);
     const long: [65]u8 = @splat('x');
     const names = [_][]const u8{
         "",    "ready", "in-progress", "a1",      "1a",        "-a",        "Ready", "in progress",

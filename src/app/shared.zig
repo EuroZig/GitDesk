@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const plain = @import("gitdesk_machine").words.plain;
+const texts = @import("texts.zig");
 const Held = @import("held.zig").Held;
 const outside = @import("outside.zig");
 const Log = @import("log.zig").Log;
@@ -202,7 +203,7 @@ pub const Shared = struct {
     pub fn keepSettings(shared: *Shared, settings: t.StateSettings) void {
         shared.settings_held.set(shared.gpa, settings);
         shared.settings = shared.settings_held.get().?;
-        if (shared.template == null and shared.settings.commitTemplates.len > 0) shared.template = 0;
+        if (shared.template == null and shared.savedTemplates().len > 0) shared.template = 0;
         if (shared.custom_tool == null and shared.settings.customTools.len > 0) shared.custom_tool = 0;
     }
 
@@ -245,7 +246,7 @@ pub const Shared = struct {
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
             @field(fields, name) = @field(shared.settings.prompts, name);
         }
-        const selected = shared.templateIn(shared.settings.commitTemplates);
+        const selected = shared.templateIn(shared.savedTemplates());
         fields.templateName = if (selected) |template| template.name else "";
         fields.templateText = if (selected) |template| template.text else "";
         const group = shared.groupIn(shared.groups.get() orelse &.{});
@@ -273,7 +274,13 @@ pub const Shared = struct {
     /// GitDesk's commit templates as they are applied: those saved, with a change that waits to be
     /// saved over them.
     pub fn templates(shared: *const Shared) []const t.CommitTemplate {
-        return shared.pending_templates.get() orelse shared.settings.commitTemplates;
+        return shared.pending_templates.get() orelse shared.savedTemplates();
+    }
+
+    /// GitDesk's commit templates as they were saved: the starter of the session's language where
+    /// the settings saved none.
+    fn savedTemplates(shared: *const Shared) []const t.CommitTemplate {
+        return templatesOf(shared.language, shared.settings);
     }
 
     /// The template of `list` at the place the pane Templates has selected; null where none is,
@@ -286,7 +293,7 @@ pub const Shared = struct {
     /// The templates applied are `list` from now on: they wait to be saved, unless they are those
     /// saved and no call writes others.
     fn applyTemplates(shared: *Shared, list: []const t.CommitTemplate) void {
-        if (shared.pending_templates.get() == null and sameTemplates(list, shared.settings.commitTemplates)) return;
+        if (shared.pending_templates.get() == null and sameTemplates(list, shared.savedTemplates())) return;
         shared.pending_templates.set(shared.gpa, list);
     }
 
@@ -628,7 +635,7 @@ pub const Shared = struct {
             } else true;
             if (same) shared.sections_wait = false;
             if (shared.pending_templates.get()) |waiting| {
-                if (sameTemplates(written.commitTemplates, waiting)) shared.pending_templates.clear();
+                if (sameTemplates(templatesOf(shared.language, written), waiting)) shared.pending_templates.clear();
             }
             if (shared.pending_tools.get()) |waiting| {
                 if (sameTools(written.customTools, waiting)) shared.pending_tools.clear();
@@ -653,7 +660,7 @@ pub const Shared = struct {
         shared.sections_wait = false;
         shared.showSections(shared.settings);
         shared.pending_templates.clear();
-        const saved = shared.settings.commitTemplates.len;
+        const saved = shared.savedTemplates().len;
         if (shared.template) |place| if (place >= saved) {
             shared.template = if (saved == 0) null else @intCast(saved - 1);
         };
@@ -726,6 +733,11 @@ pub const Shared = struct {
         shared.log.deinit(shared.gpa);
     }
 };
+
+/// The commit templates `settings` save, in `language`: the starter where they save none.
+fn templatesOf(language: t.Language, settings: t.StateSettings) []const t.CommitTemplate {
+    return settings.commitTemplates orelse texts.starterTemplates(language);
+}
 
 /// The two lists hold the same templates, in the same order.
 fn sameTemplates(x: []const t.CommitTemplate, y: []const t.CommitTemplate) bool {

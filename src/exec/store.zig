@@ -154,7 +154,7 @@ pub const Store = struct {
         saved.repositories = try withoutDoubles(arena, saved.repositories);
         saved.repositoryGroups = try groupsOfKnown(arena, &saved);
         saved.diff = shown(saved.diff);
-        saved.settings.commitTemplates = try withStarterOfNow(arena, saved.settings.commitTemplates);
+        if (saved.settings.commitTemplates) |list| saved.settings.commitTemplates = try withStarterOfNow(arena, list);
         return saved;
     }
 
@@ -223,6 +223,10 @@ const angled_starter_text =
     \\
 ;
 
+/// The English starter's text of placeholders, which GitDesk saved its starter with in English, the
+/// only language it had when a starter was saved with angle brackets.
+const starter_text = gitdesk.words.plain(.english, .starter_template_text);
+
 /// The commit templates `templates`, each whose text is the starter's with angle brackets,
 /// unchanged, with the starter's text of placeholders; any other as it was written, its angle
 /// brackets plain text
@@ -230,7 +234,7 @@ const angled_starter_text =
 fn withStarterOfNow(arena: Allocator, templates: []const t.CommitTemplate) Allocator.Error![]const t.CommitTemplate {
     const read = try arena.dupe(t.CommitTemplate, templates);
     for (read) |*template| {
-        if (std.mem.eql(u8, template.text, angled_starter_text)) template.text = t.CommitTemplate.starter.text;
+        if (std.mem.eql(u8, template.text, angled_starter_text)) template.text = starter_text;
     }
     return read;
 }
@@ -603,14 +607,13 @@ test "a file without settings has the defaults, and one with some has the rest b
     const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, "\"accounts\"", .{});
     try expectEqual(.integrations, try std.json.parseFromValueLeaky(t.SettingsPane, arena, value, .{}));
 
-    // GitDesk's commit templates: a file without the list has the starter, a list saved empty
-    // stays empty, they are written and read back in their order, and an older GitDesk skips them
-    // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-    try expectEqual(1, older.settings.commitTemplates.len);
-    try expectEqualStrings("Conventional Commits", older.settings.commitTemplates[0].name);
+    // GitDesk's commit templates: a file without the list has none, which the app core gives the
+    // starter, a list saved empty stays empty, they are written and read back in their order, and
+    // an older GitDesk skips them (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    try expectEqual(null, older.settings.commitTemplates);
     const emptied = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = .{ .commitTemplates = &.{} } }, .{});
     const none = (try std.json.parseFromSliceLeaky(Saved, arena, emptied, read_options)).settings;
-    try expectEqual(0, none.commitTemplates.len);
+    try expectEqual(0, none.commitTemplates.?.len);
     const templates: []const t.CommitTemplate = &.{
         .{ .name = "Fix", .text = "fix: \n\n# What broke\n" },
         .{ .name = "Docs", .text = "docs: " },
@@ -618,10 +621,11 @@ test "a file without settings has the defaults, and one with some has the rest b
     const with_templates: Saved = .{ .settings = .{ .commitTemplates = templates } };
     const templated = try std.json.Stringify.valueAlloc(arena, with_templates, .{});
     const read_back = (try std.json.parseFromSliceLeaky(Saved, arena, templated, read_options)).settings;
-    try expectEqual(2, read_back.commitTemplates.len);
-    try expectEqualStrings("Fix", read_back.commitTemplates[0].name);
-    try expectEqualStrings("fix: \n\n# What broke\n", read_back.commitTemplates[0].text);
-    try expectEqualStrings("Docs", read_back.commitTemplates[1].name);
+    const listed = read_back.commitTemplates.?;
+    try expectEqual(2, listed.len);
+    try expectEqualStrings("Fix", listed[0].name);
+    try expectEqualStrings("fix: \n\n# What broke\n", listed[0].text);
+    try expectEqualStrings("Docs", listed[1].name);
     _ = try std.json.parseFromSliceLeaky(Older, arena, templated, options);
 
     // Whether the sidebar lists the Issues, the milestones, the Reflog and the Refs: a file without
@@ -711,11 +715,11 @@ test "a saved template with the starter's text in angle brackets, unchanged, is 
     const saved: Saved = .{ .settings = .{ .commitTemplates = templates } };
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
     const parsed = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
-    const read = try withStarterOfNow(arena, parsed.settings.commitTemplates);
+    const read = try withStarterOfNow(arena, parsed.settings.commitTemplates.?);
     try expectEqual(3, read.len);
     // Its name is the person's, kept.
     try expectEqualStrings("Conventional", read[0].name);
-    try expectEqualStrings(t.CommitTemplate.starter.text, read[0].text);
+    try expectEqualStrings(starter_text, read[0].text);
     // Another, the starter's edited too, keeps its angle brackets as plain text.
     try expectEqualStrings(angled_starter_text ++ "# Mine\n", read[1].text);
     try expectEqualStrings("fix(<scope>): \n", read[2].text);

@@ -133,7 +133,7 @@ pub fn editColumnsModel(a: Allocator, app: *const Window) t.EditColumnsModel {
     const items = must(a.alloc(t.ColumnRow, rows.len));
     for (items, rows, 0..) |*item, row, i| item.* = .{
         .name = row.name,
-        .refused = forms.columnRefusal(a, rows, i),
+        .refused = forms.columnRefusal(a, app.shared.language, rows, i),
     };
     return .{
         .title = app.words().edit_columns,

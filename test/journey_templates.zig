@@ -26,7 +26,7 @@ fn listed(j: *Journey) !struct { names: []const []const u8, selected: ?u32 } {
 
 /// The templates the newest call of `Op.SaveSettings` writes.
 fn written(j: *Journey) ![]const t.CommitTemplate {
-    return (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.commitTemplates;
+    return (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.commitTemplates.?;
 }
 
 test "a new installation has the starter template, and settings saved with none keep none" {
@@ -34,12 +34,15 @@ test "a new installation has the starter template, and settings saved with none 
     defer j.destroy();
     try j.openSettings(.{});
     j.send(.@"settings.pane.select", .{ .pane = .templates });
+    // The starter is the language's, and not saved until the templates are edited.
+    try expectEqual(null, (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.commitTemplates);
     try j.finishEmpty(.@"Op.SaveSettings");
     const names = (try listed(j)).names;
     try expectEqual(1, names.len);
     try expectEqualStrings("Conventional Commits", names[0]);
     try expectEqual(0, (try listed(j)).selected.?);
-    try expectEqualStrings(t.CommitTemplate.starter.text, (try j.form(.AppSettingsDialog)).fields.templateText.?);
+    const starter = @import("gitdesk_app").texts.starterTemplates(.english)[0];
+    try expectEqualStrings(starter.text, (try j.form(.AppSettingsDialog)).fields.templateText.?);
     // The Message says how a template is read, in the core's words.
     try expectEqualStrings(
         "The first line is the summary. Lines that start with # are left out. " ++
@@ -52,7 +55,7 @@ test "a new installation has the starter template, and settings saved with none 
 
     const emptied = try Journey.start(.{ .settings = .{ .commitTemplates = &.{} } });
     defer emptied.destroy();
-    try expectEqual(0, emptied.state().settings.commitTemplates.len);
+    try expectEqual(0, emptied.state().settings.commitTemplates.?.len);
 }
 
 test "the starter template, picked, fills the form with its placeholders and no comments" {
@@ -175,7 +178,7 @@ test "the pane Templates adds, names, writes and removes commit templates, each 
     try expectEqualStrings("", form.fields.templateText.?);
     try expectEqualStrings("New Template", (try written(j))[0].name);
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqual(1, j.state().settings.commitTemplates.len);
+    try expectEqual(1, j.state().settings.commitTemplates.?.len);
     try expectEqual(null, j.app.shared.pending_templates.get());
 
     // Its name, left, is saved without the white space around it; its message as it is typed.
@@ -185,13 +188,13 @@ test "the pane Templates adds, names, writes and removes commit templates, each 
     try expectEqualStrings("Fix", (try j.form(.AppSettingsDialog)).fields.templateName.?);
     applySetting(j, .{ .templateText = "fix: \n\n# What broke\n" }, .templateText);
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqualStrings("fix: \n\n# What broke\n", j.state().settings.commitTemplates[0].text);
+    try expectEqualStrings("fix: \n\n# What broke\n", j.state().settings.commitTemplates.?[0].text);
     try expectEqualStrings("Fix", (try listed(j)).names[0]);
 
     // A name is required: none shows its error and saves nothing.
     applySetting(j, .{ .templateName = "  " }, .templateName);
     try expectEqualStrings("Required", (try j.form(.AppSettingsDialog)).errors.templateName.?);
-    try expectEqualStrings("Fix", j.state().settings.commitTemplates[0].name);
+    try expectEqualStrings("Fix", j.state().settings.commitTemplates.?[0].name);
 
     // A second one is named apart from the first; a row selects its template, whose name and
     // message the fields show, whatever was typed in them.
@@ -210,11 +213,11 @@ test "the pane Templates adds, names, writes and removes commit templates, each 
     try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(1, (try written(j)).len);
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqualStrings("New Template", j.state().settings.commitTemplates[0].name);
+    try expectEqualStrings("New Template", j.state().settings.commitTemplates.?[0].name);
     try expectEqualStrings("New Template", (try j.form(.AppSettingsDialog)).fields.templateName.?);
     j.send(.@"settings.template.remove", {});
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqual(0, j.state().settings.commitTemplates.len);
+    try expectEqual(0, j.state().settings.commitTemplates.?.len);
     try expectEqual(null, (try listed(j)).selected);
     try expect(!try j.can(.@"settings.template.remove"));
 }

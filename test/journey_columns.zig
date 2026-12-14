@@ -82,9 +82,9 @@ fn written(j: *Journey) !t.WorkflowStatesEdit {
     return (try j.request(.@"Op.EditWorkflowStates")).request.@"Op.EditWorkflowStates";
 }
 
-/// The refusal's words, as the executor says them.
+/// The refusal's words, as the app core says them in English.
 fn words(j: *Journey, refusal: t.WorkflowRefusal) ![]const u8 {
-    return refusal.text(j.arena.allocator());
+    return @import("gitdesk_app").texts.workflowRefusal(j.arena.allocator(), .english, refusal);
 }
 
 test "Edit Columns opens with the states the settings name; a state added is written last" {
@@ -302,11 +302,8 @@ test "a write that fails reads the status and the issues again and says why" {
     j.send(.@"dialog.submit", {});
     const refusal = try words(j, .{ .reason = .overridden });
     // The write may have written the file before it failed: the status is read all the same.
-    try j.failWith(
-        .@"Op.EditWorkflowStates",
-        .{ .name = .@"Issue.WorkflowStatesOverridden", .cause = refusal },
-        j.status(.{}),
-    );
+    // The executor names the reason by its error, and the app core words it.
+    try j.failWith(.@"Op.EditWorkflowStates", .{ .name = .@"Issue.WorkflowStatesOverridden" }, j.status(.{}));
     var read = example;
     read.workflowSource = .gitConfig;
     try j.answer(.@"Op.EditWorkflowStates", .{ .@"Git.Issues" = read });

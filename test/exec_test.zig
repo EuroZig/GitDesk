@@ -8094,23 +8094,25 @@ test "an edit of the workflow states is refused, and writes nothing, for each re
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    const Case = struct { name: sandbox.M.Error, edit: t.WorkflowStatesEdit, says: []const u8 };
+    // Each with the error of its reason, and the name it refuses as its cause.
+    const Case = struct { name: sandbox.M.Error, edit: t.WorkflowStatesEdit, refuses: []const u8 };
     const cases = [_]Case{
-        .{ .name = .@"Issue.WorkflowStateInvalid", .edit = .{ .states = &.{} }, .says = "names no workflow state" },
+        .{ .name = .@"Issue.WorkflowStatesNone", .edit = .{ .states = &.{} }, .refuses = "" },
+        .{ .name = .@"Issue.WorkflowStateUnnamed", .edit = .{ .states = &.{ "todo", "" } }, .refuses = "" },
         .{
             .name = .@"Issue.WorkflowStateInvalid",
             .edit = .{ .states = &.{ "todo", "In Progress" } },
-            .says = "In Progress is not a workflow state",
+            .refuses = "In Progress",
         },
         .{
-            .name = .@"Issue.WorkflowStateInvalid",
+            .name = .@"Issue.WorkflowStateUnlisted",
             .edit = .{ .states = &.{"todo"}, .renames = &.{.{ .from = "backlog", .to = "doing" }} },
-            .says = "renamed to doing, which the list doesn't hold",
+            .refuses = "doing",
         },
         .{
             .name = .@"Issue.WorkflowStateRepeated",
             .edit = .{ .states = &.{ "todo", "doing", "todo" } },
-            .says = "todo is named twice",
+            .refuses = "todo",
         },
         .{
             .name = .@"Issue.WorkflowStateRepeated",
@@ -8118,12 +8120,11 @@ test "an edit of the workflow states is refused, and writes nothing, for each re
                 .{ .from = "backlog", .to = "todo" },
                 .{ .from = "backlog", .to = "doing" },
             } },
-            .says = "backlog is named twice",
+            .refuses = "backlog",
         },
     };
     for (cases) |case| {
-        const said = try s.expectError(.@"Git.EditWorkflowStates", case.name, repo, case.edit);
-        try expect(std.mem.indexOf(u8, said, case.says) != null);
+        try expectEqualStrings(case.refuses, try s.expectError(.@"Git.EditWorkflowStates", case.name, repo, case.edit));
     }
     try expect(!try s.exists("work/.gitissuez"));
 
@@ -8136,10 +8137,9 @@ test "an edit of the workflow states is refused, and writes nothing, for each re
 
     // A bare repository has no working tree to hold the file.
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "bare.git" });
-    const said = try s.expectError(.@"Git.EditWorkflowStates", .@"Issue.NoWorkTree", try s.path("bare.git"), .{
+    _ = try s.expectError(.@"Git.EditWorkflowStates", .@"Issue.NoWorkTree", try s.path("bare.git"), .{
         .states = &.{"todo"},
     });
-    try expect(std.mem.indexOf(u8, said, "no working tree") != null);
 }
 
 test "the mirrors of .gitissuez are read in its order, with their alias, the default and this clone's trust" {
@@ -8264,73 +8264,72 @@ test "an edit of the mirrors is refused, and writes nothing, for each reason of 
     const file = "[mirror \"codeberg\"]\n\turl = forgejo:acme/app\n";
     try s.write("work/.gitissuez", file);
     const codeberg: t.MirrorRow = .{ .name = "codeberg", .address = "forgejo:acme/app" };
-    const Case = struct { name: sandbox.M.Error, rows: []const t.MirrorRow, says: []const u8 };
-    const invalid = .@"Issue.MirrorInvalid";
-    const repeated = .@"Issue.MirrorRepeated";
+    // Each with the error of its reason, and the name it refuses as its cause.
+    const Case = struct { name: sandbox.M.Error, rows: []const t.MirrorRow, refuses: []const u8 };
     const cases = [_]Case{
-        .{ .name = invalid, .rows = &.{.{ .name = "", .address = "github:acme/app" }}, .says = "has no name" },
+        .{ .name = .@"Issue.MirrorUnnamed", .rows = &.{.{ .name = "", .address = "github:acme/app" }}, .refuses = "" },
         .{
-            .name = invalid,
+            .name = .@"Issue.MirrorNameInvalid",
             .rows = &.{.{ .name = "2forge", .address = "github:acme/app" }},
-            .says = "2forge is not a mirror's name",
+            .refuses = "2forge",
         },
         .{
-            .name = invalid,
+            .name = .@"Issue.MirrorAliasInvalid",
             .rows = &.{ codeberg, .{ .name = "github", .address = "github:acme/app", .alias = "g h" } },
-            .says = "g h is not an alias",
+            .refuses = "g h",
         },
         .{
-            .name = repeated,
+            .name = .@"Issue.MirrorRepeated",
             .rows = &.{ codeberg, .{ .name = "github", .address = "github:acme/app", .alias = "Codeberg" } },
-            .says = "Codeberg names two mirrors",
+            .refuses = "Codeberg",
         },
         .{
-            .name = repeated,
+            .name = .@"Issue.MirrorRepeated",
             .rows = &.{.{ .name = "github", .address = "github:acme/app", .alias = "GitHub" }},
-            .says = "GitHub names two mirrors",
+            .refuses = "GitHub",
         },
         .{
-            .name = invalid,
+            .name = .@"Issue.MirrorAddressInvalid",
             .rows = &.{ codeberg, .{ .name = "github", .address = "not a url" } },
-            .says = "not a url is not a repository's address",
+            .refuses = "not a url",
         },
         .{
-            .name = invalid,
+            .name = .@"Issue.MirrorAddressInvalid",
             .rows = &.{.{ .name = "codeberg", .address = "" }},
-            .says = "a mirror has no address",
+            .refuses = "",
         },
         .{
-            .name = invalid,
+            .name = .@"Issue.MirrorForgeUnknown",
             .rows = &.{ codeberg, .{ .name = "example", .address = "https://git.example.com/acme/app" } },
-            .says = "which forge runs git.example.com?",
+            .refuses = "git.example.com",
         },
         .{
-            .name = repeated,
+            .name = .@"Issue.MirrorRepositoryRepeated",
             .rows = &.{ codeberg, .{ .name = "forge", .address = "https://codeberg.org/acme/app" } },
-            .says = "forge is the repository of another mirror",
+            .refuses = "forge",
         },
         .{
-            .name = invalid,
+            .name = .@"Issue.MirrorDefaults",
             .rows = &.{
                 .{ .name = "codeberg", .address = "forgejo:acme/app", .isDefault = true },
                 .{ .name = "github", .address = "github:acme/app", .isDefault = true },
             },
-            .says = "two mirrors are the default",
+            .refuses = "",
         },
     };
     for (cases) |case| {
-        const said = try s.expectError(.@"Git.EditMirrors", case.name, repo, .{ .mirrors = case.rows });
-        try expect(std.mem.indexOf(u8, said, case.says) != null);
+        try expectEqualStrings(case.refuses, try s.expectError(.@"Git.EditMirrors", case.name, repo, .{
+            .mirrors = case.rows,
+        }));
         try expectEqualStrings(file, try s.read("work/.gitissuez"));
         try expectEqualStrings("", try trustedMirrors(s));
     }
 
     // A bare repository has no working tree to hold the file.
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "bare.git" });
-    const said = try s.expectError(.@"Git.EditMirrors", .@"Issue.NoWorkTree", try s.path("bare.git"), .{
+    _ = try s.expectError(.@"Git.EditMirrors", .@"Issue.NoWorkTree", try s.path("bare.git"), .{
         .mirrors = &.{codeberg},
     });
-    try expect(std.mem.indexOf(u8, said, "no working tree") != null);
     const bare_trusts = try s.gitOutput("bare.git", &.{ "config", "--get-regexp", "^issue\\.mirror\\." });
     try expectEqualStrings("", bare_trusts.stdout);
 }

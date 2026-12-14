@@ -1611,11 +1611,17 @@ test "the mirrors are added, changed, removed, trusted and refused the same" {
     try expectEqual(1, (try f.call(.@"Git.Issues", {})).mirrors.len);
 
     const repeated: []const t.MirrorRow = &.{ github, .{ .name = "forge", .address = "github:acme/engine" } };
-    _ = try s.expectError(.@"Git.EditMirrors", .@"Issue.MirrorRepeated", repo, .{ .mirrors = repeated });
-    try f.failsWith(.@"Git.EditMirrors", .@"Issue.MirrorRepeated", .{ .mirrors = repeated });
+    // Refused with the error of the reason, and the name refused as the cause.
+    const same = .@"Issue.MirrorRepositoryRepeated";
+    try expectEqualStrings("forge", try s.expectError(.@"Git.EditMirrors", same, repo, .{ .mirrors = repeated }));
+    try f.failsWith(.@"Git.EditMirrors", same, .{ .mirrors = repeated });
+    try expectEqualStrings("forge", f.world.cause);
     const unknown: []const t.MirrorRow = &.{.{ .name = "own", .address = "https://git.example.com/a/b" }};
-    _ = try s.expectError(.@"Git.EditMirrors", .@"Issue.MirrorInvalid", repo, .{ .mirrors = unknown });
-    try f.failsWith(.@"Git.EditMirrors", .@"Issue.MirrorInvalid", .{ .mirrors = unknown });
+    const forge_unknown = .@"Issue.MirrorForgeUnknown";
+    const host = try s.expectError(.@"Git.EditMirrors", forge_unknown, repo, .{ .mirrors = unknown });
+    try expectEqualStrings("git.example.com", host);
+    try f.failsWith(.@"Git.EditMirrors", forge_unknown, .{ .mirrors = unknown });
+    try expectEqualStrings("git.example.com", f.world.cause);
     try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
 }
 

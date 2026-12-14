@@ -106,7 +106,8 @@ pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.Wi
         checked.errors.mirrors = null;
         checked.quiet.mirrors = true;
     } else if (Window.mirrorsRefusal(a, app)) |refused| {
-        checked.errors.mirrors = checked.errors.mirrors orelse refused.cause;
+        checked.errors.mirrors = checked.errors.mirrors orelse
+            texts.mirrorRefusal(a, app.shared.language, refused.refusal);
     };
     return checked;
 }

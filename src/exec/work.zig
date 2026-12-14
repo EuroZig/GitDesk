@@ -49,6 +49,17 @@ pub const Work = struct {
     repository: ?[]const u8 = null,
     /// The command the work is, where it may ask: its git asks the person through the helper.
     command: ?*askpass.Command = null,
+    /// The error of the machine the work refused its request with (`refuse`).
+    refused: ?M.Error = null,
+
+    /// The work refuses its request, before it wrote anything, with the error `name` of the
+    /// machine, whose cause is `what`, the name it refuses: the app core words the refusal.
+    pub fn refuse(work: *Work, name: M.Error, what: []const u8) error{Refused} {
+        work.refused = name;
+        work.run.cause = what;
+        work.run.git_failed = false;
+        return error.Refused;
+    }
 
     /// The git commands of the work run in the working tree at `path`, and
     /// nowhere else: git looks for no repository above it, and they fail where
@@ -96,12 +107,7 @@ pub const Work = struct {
             error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
             error.Rejected => .{ .name = .@"Git.PushRejected", .cause = work.run.cause },
             error.IssueChanged => .{ .name = .@"Issue.Changed", .cause = work.run.cause },
-            error.WorkflowStateInvalid => .{ .name = .@"Issue.WorkflowStateInvalid", .cause = work.run.cause },
-            error.WorkflowStateRepeated => .{ .name = .@"Issue.WorkflowStateRepeated", .cause = work.run.cause },
-            error.NoWorkTree => .{ .name = .@"Issue.NoWorkTree", .cause = work.run.cause },
-            error.WorkflowStatesOverridden => .{ .name = .@"Issue.WorkflowStatesOverridden", .cause = work.run.cause },
-            error.MirrorInvalid => .{ .name = .@"Issue.MirrorInvalid", .cause = work.run.cause },
-            error.MirrorRepeated => .{ .name = .@"Issue.MirrorRepeated", .cause = work.run.cause },
+            error.Refused => .{ .name = work.refused.?, .cause = work.run.cause },
             // A write of the saved state the disk refused fails as `run` fails any other error, with
             // `Internal`, and says which file and why in words (`store.whyNotWritten`).
             else => if (comptime writesState(effect)) written: {

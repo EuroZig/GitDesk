@@ -1078,14 +1078,17 @@ Why: [ADR 0042](adr/index.md#0042).
   one batch, all or none (`Repo.editBatch`). The file is written first, as the library takes a
   state for an issue only where the config names it; where the batch fails after it, the issues
   stay in states only they name, and the same edit again moves them. Before it writes anything it
-  refuses, each with an error of its own and why in words: `Issue.WorkflowStateInvalid`, a name
-  that is not one (lowercase letters, digits and `-`, a letter first), a rename to a state the
-  list doesn't hold, or no state at all; `Issue.WorkflowStateRepeated`, a state named twice, or
-  two renames of one state or to one; `Issue.WorkflowStatesOverridden`, git's config sets
-  `issue.workflowStates`; `Issue.NoWorkTree`, a bare repository, with no file to write. What it
-  refuses and its words are the machine's (`t.WorkflowRefusal`, `t.stateRefusal`), which the
-  dialog Edit Columns says of its rows too; a test of `src/issues.zig` holds the machine's check
-  of a name and its words to the library's (`isSlug`, `workflow_states_rule`). The fake
+  refuses, with the error of the reason (`refusals.workflowError`, `Work.refuse`) and the name it
+  refuses as its cause, no words, which the app core words in the session's language:
+  `Issue.WorkflowStatesNone`, no state at all; `Issue.WorkflowStateUnnamed`, a state with no
+  name; `Issue.WorkflowStateInvalid`, a name that is not one (lowercase letters, digits and `-`,
+  a letter first); `Issue.WorkflowStateUnlisted`, a rename to a state the list doesn't hold;
+  `Issue.WorkflowStateRepeated`, a state named twice, or two renames of one state or to one;
+  `Issue.WorkflowStatesOverridden`, git's config sets `issue.workflowStates`; `Issue.NoWorkTree`,
+  a bare repository, with no file to write. What it refuses is the machine's
+  (`t.WorkflowRefusal`, `t.stateRefusal`), which the dialog Edit Columns says of its rows too; a
+  test of `src/exec/issues.zig` holds the machine's check of a name to the library's (`isSlug`),
+  and the English refusal to the library's rule (`workflow_states_rule`). The fake
   git's working tree holds the `.gitissuez` its library reads and writes, a change of the
   working tree as git's is.
   `Git.Issues` reads the mirrors of `.gitissuez` too, in the file's order (`IssueMirror`): each
@@ -1104,15 +1107,19 @@ Why: [ADR 0042](adr/index.md#0042).
   (`settingEdits`). Each step's edits are worked out on the file the steps before it left, and
   the file is written once, its comments and order kept, and only where it changes. Then this
   clone stops trusting each mirror removed (`untrust`) and trusts each added or with another
-  repository (`trust`), as the command does. Before it writes anything it refuses, each with an
-  error of its own and why in words: `Issue.MirrorInvalid`, a row with no name, a name or an alias
-  that is none of a mirror (a letter, then letters, digits and `-`, at most 64), an address that
-  names no repository, a URL on a host no forge is known for with none picked, or two rows the
-  default; `Issue.MirrorRepeated`, a name or an alias that another row has as its name or alias,
-  an alias that is its row's name, or two rows of one repository; `Issue.NoWorkTree`, a bare
-  repository. What holds for the rows alone is the machine's (`t.mirrorRefusal`), which the
-  dialog's rows share, and a test of `src/exec/issues.zig` holds its check of a name to the
-  library's (`validMirrorName`); the addresses only the library reads.
+  repository (`trust`), as the command does. Before it writes anything it refuses, as the
+  workflow states are refused, with the error of the reason (`refusals.mirrorError`) and the name,
+  the alias, the address or the host it refuses as its cause: `Issue.MirrorUnnamed`, a row with
+  no name; `Issue.MirrorNameInvalid` and `Issue.MirrorAliasInvalid`, a name or an alias that is
+  none of a mirror (a letter, then letters, digits and `-`, at most 64);
+  `Issue.MirrorRepeated`, a name or an alias that another row has as its name or alias, or an
+  alias that is its row's name; `Issue.MirrorAddressInvalid`, an address that names no
+  repository; `Issue.MirrorForgeUnknown`, a URL on a host no forge is known for with none picked;
+  `Issue.MirrorRepositoryRepeated`, two rows of one repository; `Issue.MirrorDefaults`, two rows
+  the default; `Issue.NoWorkTree`, a bare repository. What holds for the rows alone is the
+  machine's (`t.mirrorRefusal`), which the dialog's rows share, and a test of
+  `src/exec/issues.zig` holds its check of a name to the library's (`validMirrorName`); the
+  addresses only the library reads.
   `Git.SyncIssues` syncs them with the remote a fetch of the request's branch uses, found as a
   fetch finds it, as `git issue sync` does (`gitdesk_issues.sync`, the library's `Sync.sync`): it
   fetches the remote's issues and milestones into the library's own refs, merges what both sides

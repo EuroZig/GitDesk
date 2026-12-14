@@ -93,6 +93,62 @@ pub fn removedMirrors(a: Allocator, language: Language, issues: u32, mirrors: []
     return say(a, language, .removed_mirrors, .{ .count = count(issues), .mirrors = listed(a, language, mirrors) });
 }
 
+/// Why an edit of the mirrors is refused, `refusal`, with what it is refused for: the error of a
+/// row of the dialog Edit Mirrors, and why Save failed.
+pub fn mirrorRefusal(a: Allocator, language: Language, refusal: t.MirrorRefusal) []const u8 {
+    const name = refusal.name;
+    return switch (refusal.reason) {
+        .unnamed => plain(language, .mirror_unnamed),
+        .invalidName => say(a, language, .mirror_name_invalid, .{ .name = name }),
+        .invalidAlias => say(a, language, .mirror_alias_invalid, .{ .name = name }),
+        .repeated => say(a, language, .mirror_repeated, .{ .name = name }),
+        .invalidAddress => if (name.len == 0)
+            plain(language, .mirror_no_address)
+        else
+            say(a, language, .mirror_address_invalid, .{ .address = name }),
+        .unknownForge => say(a, language, .mirror_forge_unknown, .{ .host = name }),
+        .sameRepository => say(a, language, .mirror_repository_repeated, .{ .name = name }),
+        .defaults => plain(language, .mirror_defaults),
+        .noWorkTree => plain(language, .mirrors_no_work_tree),
+    };
+}
+
+/// Why an edit of the workflow states is refused, `refusal`, with the name it is refused for: the
+/// error of the dialog Edit Columns, and why Save failed.
+pub fn workflowRefusal(a: Allocator, language: Language, refusal: t.WorkflowRefusal) []const u8 {
+    const name = refusal.name;
+    return switch (refusal.reason) {
+        .none => plain(language, .workflow_states_none),
+        .unnamed => plain(language, .workflow_state_unnamed),
+        .invalid => say(a, language, .workflow_state_invalid, .{ .name = name }),
+        .unlisted => say(a, language, .workflow_state_unlisted, .{ .name = name }),
+        .repeated => say(a, language, .workflow_state_repeated, .{ .name = name }),
+        .noWorkTree => plain(language, .workflow_states_no_work_tree),
+        .overridden => plain(language, .workflow_states_overridden),
+    };
+}
+
+test "a refusal of the mirrors and of the workflow states says what it is refused for" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings(
+        "2forge is not a mirror's name: a letter, then letters, digits and -, at most 64",
+        mirrorRefusal(a, .english, .{ .reason = .invalidName, .name = "2forge" }),
+    );
+    try std.testing.expectEqualStrings("a mirror has no address", mirrorRefusal(a, .english, .{
+        .reason = .invalidAddress,
+    }));
+    try std.testing.expectEqualStrings(
+        "which forge runs git.example.com? GitHub, Gitea or Forgejo",
+        mirrorRefusal(a, .english, .{ .reason = .unknownForge, .name = "git.example.com" }),
+    );
+    try std.testing.expectEqualStrings(
+        "In Progress is not a workflow state: states are lowercase letters, digits and '-', a letter first",
+        workflowRefusal(a, .english, .{ .reason = .invalid, .name = "In Progress" }),
+    );
+}
+
 test "the dialog Edit Mirrors says how many issues have ids on the mirrors it removes" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

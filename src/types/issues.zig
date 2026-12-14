@@ -130,12 +130,10 @@ pub fn isMirrorName(name: []const u8) bool {
     return true;
 }
 
-/// What a mirror's name and alias are, as git-native-issuez says it.
-const mirror_name_rule = "a letter, then letters, digits and -, at most 64";
-
 /// Why an edit of the mirrors is refused, before anything is written, with the name, the alias,
-/// the address or the host it is refused for: the executor's refusal, and the error of a row of
-/// the dialog Edit Mirrors, in the same words.
+/// the address or the host it is refused for: the executor's refusal, which fails with an error
+/// of the machine per reason and `name` as its cause, and the error of a row of the dialog Edit
+/// Mirrors. The app core words it in the session's language.
 pub const MirrorRefusal = struct {
     reason: Reason,
     name: []const u8 = "",
@@ -160,33 +158,6 @@ pub const MirrorRefusal = struct {
         /// The repository has no working tree, whose `.gitissuez` holds them.
         noWorkTree,
     };
-
-    /// Why, in words, allocated in `a`.
-    pub fn text(refusal: MirrorRefusal, a: std.mem.Allocator) std.mem.Allocator.Error![]const u8 {
-        return switch (refusal.reason) {
-            .unnamed => "a mirror has no name",
-            .invalidName => std.fmt.allocPrint(a, "{s} is not a mirror's name: {s}", .{
-                refusal.name,
-                mirror_name_rule,
-            }),
-            .invalidAlias => std.fmt.allocPrint(a, "{s} is not an alias: {s}", .{ refusal.name, mirror_name_rule }),
-            .repeated => std.fmt.allocPrint(a, "{s} names two mirrors", .{refusal.name}),
-            .invalidAddress => if (refusal.name.len == 0)
-                "a mirror has no address"
-            else
-                std.fmt.allocPrint(
-                    a,
-                    "{s} is not a repository's address: like https://codeberg.org/acme/app or forgejo:host/acme/app",
-                    .{refusal.name},
-                ),
-            .unknownForge => std.fmt.allocPrint(a, "which forge runs {s}? GitHub, Gitea or Forgejo", .{
-                refusal.name,
-            }),
-            .sameRepository => std.fmt.allocPrint(a, "{s} is the repository of another mirror", .{refusal.name}),
-            .defaults => "two mirrors are the default",
-            .noWorkTree => "the repository has no working tree, whose .gitissuez holds the mirrors",
-        };
-    }
 };
 
 /// Where the workflow states the settings name come from, as git-native-issuez reads them: git's
@@ -251,12 +222,10 @@ pub fn isWorkflowState(name: []const u8) bool {
     return true;
 }
 
-/// What git-native-issuez says a workflow state's name is (`settings.workflow_states_rule`).
-pub const workflow_states_rule = "states are lowercase letters, digits and '-'";
-
 /// Why an edit of the workflow states is refused, before anything is written, with the name it is
-/// refused for, where one is: the executor's refusal, and the error of a row of the dialog Edit
-/// Columns, in the same words.
+/// refused for, where one is: the executor's refusal, which fails with an error of the machine per
+/// reason and `name` as its cause, and the error of a row of the dialog Edit Columns. The app core
+/// words it in the session's language.
 pub const WorkflowRefusal = struct {
     reason: Reason,
     name: []const u8 = "",
@@ -277,24 +246,6 @@ pub const WorkflowRefusal = struct {
         /// git's config sets them, which overrides `.gitissuez`.
         overridden,
     };
-
-    /// Why, in words, allocated in `a`.
-    pub fn text(refusal: WorkflowRefusal, a: std.mem.Allocator) std.mem.Allocator.Error![]const u8 {
-        return switch (refusal.reason) {
-            .none => "the list names no workflow state",
-            .unnamed => "a workflow state has no name",
-            .invalid => std.fmt.allocPrint(a, "{s} is not a workflow state: {s}, a letter first", .{
-                refusal.name,
-                workflow_states_rule,
-            }),
-            .unlisted => std.fmt.allocPrint(a, "a state is renamed to {s}, which the list doesn't hold", .{
-                refusal.name,
-            }),
-            .repeated => std.fmt.allocPrint(a, "{s} is named twice", .{refusal.name}),
-            .noWorkTree => "the repository has no working tree, whose .gitissuez holds the workflow states",
-            .overridden => "git's config sets issue.workflowStates, which overrides .gitissuez",
-        };
-    }
 };
 
 /// A workflow state in the list of the dialog Edit Columns: the name it is given, and the one it

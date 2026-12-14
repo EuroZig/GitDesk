@@ -1223,9 +1223,6 @@ pub const Window = struct {
         } else if (asked == .fail) {
             app.failed(op, call.read(), asked.fail);
             if (op == .@"Op.SaveSettings") app.settingsNotSaved();
-            if (comptime op == .@"Op.EditMirrors") if (!app.dropped(op, call.subject)) {
-                app.mirrorsRefused(call.request, asked.fail);
-            };
         }
         // What the step changed may have hidden the file selected: a status, an inclusion, the
         // filter, or a file selected that it hides (ADR 0153).

@@ -1,6 +1,6 @@
-//! The words the models of the app's own windows carry: About's name and version, and the marks
-//! of the settings' choices of a program and of a key that signs. Their words in each language are
-//! in `src/words/en/app_windows.zig`.
+//! The words the models of the app's own windows carry: About's name and version, the marks of
+//! the settings' choices of a program and of a key that signs, and the template GitDesk has while
+//! the settings saved none. Their words in each language are in `src/words/en/app_windows.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -34,4 +34,18 @@ pub fn keyMark(a: Allocator, language: Language, key: SigningKey) []const u8 {
 pub fn keyName(a: Allocator, language: Language, key: SigningKeyId) []const u8 {
     if (!std.mem.startsWith(u8, key.id, "key::")) return key.id;
     return say(a, language, .key_of_kind, .{ .kind = key.format.text(language) });
+}
+
+/// The templates GitDesk has while the settings saved none: the starter, of the Conventional
+/// Commits, in `language` (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+pub fn starterTemplates(language: Language) []const t.CommitTemplate {
+    switch (language) {
+        inline else => |lang| {
+            const starters = comptime [_]t.CommitTemplate{.{
+                .name = plain(lang, .starter_template),
+                .text = plain(lang, .starter_template_text),
+            }};
+            return &starters;
+        },
+    }
 }

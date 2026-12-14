@@ -492,20 +492,20 @@ fn check(
         },
         .CreateAliasDialog => errors.alias = required(in, v.alias),
         .NewIssueDialog => newIssue(a, in, facts.issues, v, errors),
-        // The executor's refusal of the first row it refuses, in its words.
+        // The executor's refusal of the first row it refuses.
         .EditColumnsDialog => {
             const rows = v.columns orelse &.{};
             if (rows.len == 0) {
-                errors.columns = must((t.WorkflowRefusal{ .reason = .none }).text(a));
-            } else for (0..rows.len) |i| if (columnRefusal(a, rows, i)) |why| {
+                errors.columns = texts.workflowRefusal(a, in, .{ .reason = .none });
+            } else for (0..rows.len) |i| if (columnRefusal(a, in, rows, i)) |why| {
                 errors.columns = why;
                 break;
             };
         },
-        // The executor's refusal of the first row it refuses, in its words; a list of none is one.
+        // The executor's refusal of the first row it refuses; a list of none is one.
         .EditMirrorsDialog => {
             const rows = v.mirrors orelse &.{};
-            for (0..rows.len) |i| if (mirrorRowRefusal(a, rows, i)) |why| {
+            for (0..rows.len) |i| if (mirrorRowRefusal(a, in, rows, i)) |why| {
                 errors.mirrors = why;
                 break;
             };
@@ -953,13 +953,13 @@ fn requiredSecret(language: Language, secret: ?uim.Secret) ?[]const u8 {
 }
 
 /// Why the row at `at` of the list of the dialog Edit Columns is refused, by the names of the rows
-/// up to it without the white space around them, as the executor refuses the edit in the same
-/// words (`t.stateRefusal`); null where it is not.
-pub fn columnRefusal(a: Allocator, rows: []const t.WorkflowColumn, at: usize) ?[]const u8 {
+/// up to it without the white space around them, as the executor refuses the edit
+/// (`t.stateRefusal`), in `language`; null where it is not.
+pub fn columnRefusal(a: Allocator, language: Language, rows: []const t.WorkflowColumn, at: usize) ?[]const u8 {
     const names = must(a.alloc([]const u8, at + 1));
     for (names, rows[0 .. at + 1]) |*name, row| name.* = trimmed(row.name);
     const refusal = t.stateRefusal(names, at) orelse return null;
-    return must(refusal.text(a));
+    return texts.workflowRefusal(a, language, refusal);
 }
 
 /// The rows of the dialog Edit Mirrors as Save takes them: each name, address and alias without the
@@ -975,10 +975,10 @@ pub fn trimmedMirrors(a: Allocator, rows: []const t.MirrorRow) []const t.MirrorR
 }
 
 /// Why the row at `at` of the list of the dialog Edit Mirrors is refused, by the rows up to it as
-/// Save takes them, in the words the executor refuses the edit in: a name or an alias as
+/// Save takes them, as the executor refuses the edit, in `language`: a name or an alias as
 /// `t.mirrorRefusal` refuses it, no address, or a URL on a host no forge is known for and none
 /// picked. Null where it is not; an address that names no repository the executor reads.
-pub fn mirrorRowRefusal(a: Allocator, rows: []const t.MirrorRow, at: usize) ?[]const u8 {
+pub fn mirrorRowRefusal(a: Allocator, language: Language, rows: []const t.MirrorRow, at: usize) ?[]const u8 {
     const up_to = trimmedMirrors(a, rows[0 .. at + 1]);
     const row = up_to[at];
     const refusal: t.MirrorRefusal = t.mirrorRefusal(up_to, at) orelse address: {
@@ -987,7 +987,7 @@ pub fn mirrorRowRefusal(a: Allocator, rows: []const t.MirrorRow, at: usize) ?[]c
         if (row.forge != null) return null;
         break :address .{ .reason = .unknownForge, .name = host };
     };
-    return must(refusal.text(a));
+    return texts.mirrorRefusal(a, language, refusal);
 }
 
 /// The host of a web or git URL, `https://codeberg.org/acme/app` or `git@github.com:acme/app.git`,

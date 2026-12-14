@@ -370,6 +370,23 @@ pub const App = struct {
         w.destroy();
     }
 
+    // ---- hooks: actions ----
+
+    /// The log takes each action the runtime takes, before what it does: one of a window, of a
+    /// view in it, and of the app, in no window. Its payload is named, and a secret in it never
+    /// (`texts.log.sent`).
+    pub fn onAction(
+        app: *App,
+        comptime action: M.Action,
+        _: ?M.WindowRef,
+        _: ?M.View,
+        payload: M.PayloadOf(action),
+    ) void {
+        var arena: ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        app.shared.logged(.action, texts.log.sent(arena.allocator(), action, payload));
+    }
+
     // ---- hooks: forms and views ----
 
     pub fn edit(app: *App, comptime form: M.Form, window: M.WindowRef, fields: M.FieldsOf(form)) void {
@@ -485,11 +502,10 @@ pub const App = struct {
         return asked;
     }
 
-    /// The log takes what a step of a call tells of: the first, the action the person sent and the
-    /// call that started; any other, the effect that ended, with how it ended.
+    /// The log takes what a step of a call tells of: the first, the call that started, after the
+    /// action that started it (`onAction`); any other, the effect that ended, with how it ended.
     fn logStep(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) void {
         const ended = last orelse {
-            if (actionOf(call.action)) |action| app.shared.logged(.action, texts.log.sent(a, action));
             app.shared.logged(.operation, texts.log.started(a, op, call.task));
             return;
         };
@@ -551,16 +567,6 @@ pub const App = struct {
         }
     }
 };
-
-/// The action behind a call, as `Rt.Call(op).action` holds it; null for a call no action made.
-fn actionOf(action: anytype) ?M.Action {
-    const T = @TypeOf(action);
-    if (@typeInfo(T) == .optional) return if (action) |some| actionOf(some) else null;
-    if (@typeInfo(T).@"union".field_names.len == 0) return null;
-    return switch (action) {
-        inline else => |_, tag| @field(M.Action, @tagName(tag)),
-    };
-}
 
 /// Whether the shell can, case by case, as the live state says it.
 fn shellCans(can: std.EnumSet(t.ShellCan)) t.ShellCans {

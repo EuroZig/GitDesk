@@ -1,7 +1,8 @@
 //! The words of the app's log: what an entry says of an action, a step of a call, its end and its
 //! error, the time of an entry, the log as the file it is exported to, and that file's name. An
-//! effect is named with the values of its request, a URL among them without its credentials, and a
-//! secret, what the askpass helper was answered with among them, is never named.
+//! action is named with the values of its payload and an effect with those of its request, a URL
+//! among them without its credentials, and a secret, what the person typed in a secret field or
+//! the askpass helper was answered with, is never named.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -18,9 +19,13 @@ const longest_value = 160;
 /// The most texts of a list a request names; the others are counted.
 const most_listed = 4;
 
-/// The action the person sent, which started a call: "Sent commit.submit".
-pub fn sent(a: Allocator, action: M.Action) []const u8 {
-    return must(a.print("Sent {t}", .{action}));
+/// An action the runtime took, named with its payload, a secret in it left out: "Sent
+/// area.select area=history", "Sent commit.submit".
+pub fn sent(a: Allocator, comptime action: M.Action, payload: M.PayloadOf(action)) []const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    must(out.print(a, "Sent {t}", .{action}));
+    named(a, &out, null, payload);
+    return out.items;
 }
 
 /// A call that started: "Op.Commit started", and of a task "Op.Fetch started by AutoFetch".
@@ -184,6 +189,21 @@ test "a URL is named without its user and its password" {
         withoutCredentials(a, "clone https://ada:s3cret@host/x.git into /r and https://tok@other/y"),
     );
     try std.testing.expectEqualStrings("git@host:x.git", withoutCredentials(a, "git@host:x.git"));
+}
+
+test "an action names its payload's values, and never a secret" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const selected = sent(a, .@"area.select", .{ .area = .history });
+    try std.testing.expectEqualStrings("Sent area.select area=history", selected);
+    try std.testing.expectEqualStrings("Sent app.log.open", sent(a, .@"app.log.open", {}));
+    var out: std.ArrayList(u8) = .empty;
+    named(a, &out, null, struct { username: []const u8, password: ?uim.Secret }{
+        .username = "ada",
+        .password = .{ .text = "hunter2" },
+    });
+    try std.testing.expectEqualStrings(" username=ada", out.items);
 }
 
 test "a step names its request's values, and never a secret" {

@@ -742,7 +742,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   web in the default browser from any window and with none, a page that doesn't open said in an
   alert of the app, and Show Keyboard Shortcuts, a window of its own that lists, menu by menu,
   the items of the menu bar that have a key with their keys, read from the menu bar as it is
-  made; the app core's log of what the person did and what happened, each call with its steps,
+  made; the app core's log of what the person did and what happened, each action taken with
+  its payload, those that only open or close a view too, each call with its steps,
   git's commands and how they ended, each error and notice, which the window Log
   (`app.log.open`) lists and exports as text to a file the person picks, with no secret in it,
   and which the macOS shell opens from Help › Show Log as a table of the time, the kind and the

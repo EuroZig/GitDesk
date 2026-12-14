@@ -56,11 +56,53 @@ test "the log lists the action sent, the call it started, its steps with git's, 
             " path=/Users/ada/demo.zip: failed: Git.Failed: fatal: could not create archive file",
         archive.text,
     );
-    const failed = model.entries[model.entries.len - 1];
+    // The newest entry is the action that opened the window Log, after the call's failure.
+    try expectEqualStrings("Sent app.log.open", model.entries[model.entries.len - 1].text);
+    const failed = model.entries[model.entries.len - 2];
     try expectEqual(.@"error", failed.kind);
     try expectEqualStrings("Op.ExportArchive failed: Git.Failed: fatal: could not create archive file", failed.text);
     // Each is timed by the clock where the person is.
     try expect(failed.time.len == "2026-11-17 14:03".len);
+}
+
+/// How many entries of the log say `text`.
+fn countOf(model: t.LogModel, text: []const u8) usize {
+    var count: usize = 0;
+    for (model.entries) |entry| count += @intFromBool(std.mem.eql(u8, entry.text, text));
+    return count;
+}
+
+test "the log names each action taken, one that only opens a view and the app's too, and a call's once" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const commit: t.CommitInfo = .{ .sha = sha_c, .summary = "Third", .pushed = true, .tags = &.{} };
+    j.notify(.{ .status = j.status(.{ .commits = &.{commit} }) });
+    // Actions that start no call: an area chosen, a dialog opened and cancelled.
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"branch.new.open", {});
+    try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });
+    j.send(.@"dialog.cancel", {});
+    // One that starts a call.
+    j.send(.@"commit.contextMenu", .{ .sha = sha_c });
+    j.send(.@"commit.exportZip", {});
+    try j.fail(.@"Op.ExportArchive", .{ .name = .Cancelled, .cause = "" });
+    // The app's, which acts in no window.
+    j.send(.@"app.log.open", {});
+    const model = try j.modelOf(.LogDialog);
+
+    const selected = entryOf(model, "Sent area.select").?;
+    try expectEqual(.action, selected.kind);
+    try expectEqualStrings("Sent area.select area=history", selected.text);
+    try expectEqual(1, countOf(model, "Sent branch.new.open"));
+    try expectEqual(1, countOf(model, "Sent dialog.cancel"));
+    try expectEqual(1, countOf(model, "Sent commit.contextMenu sha=" ++ sha_c));
+    // The action that started a call, once, just before the call.
+    try expectEqual(1, countOf(model, "Sent commit.exportZip"));
+    var i: usize = 0;
+    while (!std.mem.eql(u8, model.entries[i].text, "Sent commit.exportZip")) i += 1;
+    try expectEqualStrings("Op.ExportArchive started", model.entries[i + 1].text);
+    // The window Log lists the action that opened it, its newest entry.
+    try expectEqualStrings("Sent app.log.open", model.entries[model.entries.len - 1].text);
 }
 
 test "the log is exported to the file the save panel picked, named by the day, a line of each entry" {
@@ -78,9 +120,11 @@ test "the log is exported to the file the save panel picked, named by the day, a
     try j.answer(.@"Op.ExportLog", .{ .@"External.SaveAs" = .{ .path = "/Users/ada/log.txt" } });
     const written = try j.step(.@"Op.ExportLog", .@"Log.Write");
     try expectEqualStrings("/Users/ada/log.txt", written.path);
-    // The log as it was when the person asked: the export's own entries come after it.
-    try expectEqual(shown, std.mem.count(u8, written.text, "\n"));
+    // The log as it was when the person asked, ending with the action that asked: the export's own
+    // entries come after it.
+    try expectEqual(shown + 1, std.mem.count(u8, written.text, "\n"));
     try expect(std.mem.indexOf(u8, written.text, "\toperation\tOp.LoadAppState started\n") != null);
+    try expect(std.mem.endsWith(u8, written.text, "\taction\tSent log.export\n"));
     try j.finishEmpty(.@"Op.ExportLog");
     try j.expectStack(&.{.LogDialog});
     const after = try j.modelOf(.LogDialog);

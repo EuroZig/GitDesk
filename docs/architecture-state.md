@@ -171,16 +171,16 @@ The library's rule, applied to GitDesk:
 - The app's log: what the person did and what happened in the app
   - Owner: core, one for the app (`Shared.log`, `src/app/log.zig`), kept while the app runs and
     not saved
-  - Why: The app core hears of each call as it steps, and writes an entry of each, timed by the
-    time it was told last, its kind an enum (`t.LogKind`) and its words its own
-    (`src/app/texts/log.zig`): the action that started a call, the call that started, each effect
-    that ended with its request's values and how it ended, a command of git as `git`, the call that
-    ended, the error a call failed with, and each notice. A secret is never written: a URL is
-    named without its user and its password, `Git.Answer` without what was typed, and a
+  - Why: The app core hears of each action the runtime takes (`onAction`) and of each call as it
+    steps, and writes an entry of each, timed by the time it was told last, its kind an enum
+    (`t.LogKind`) and its words its own (`src/app/texts/log.zig`): each action with its payload's
+    values, one that only opens or closes a view and the app's too, the call that started, each
+    effect that ended with its request's values and how it ended, a command of git as `git`, the
+    call that ended, the error a call failed with, and each notice. A secret is never written: a
+    URL is named without its user and its password, `Git.Answer` without what was typed, and a
     `uim.Secret` not at all. It keeps the newest 2000 entries. The window Log lists them
     (`LogDialog`, `t.LogModel`), and Export Log… writes them as text, a line of each, to the file
-    the person picks in the save panel (`Op.ExportLog`, `Log.Write`); the app core hears of no
-    action that only opens or closes a view, so the log names none
+    the person picks in the save panel (`Op.ExportLog`, `Log.Write`)
 - The app's error, which no window shows: what failed and why
   - Owner: the machine, in the app's slot, with the operation whose call failed, until an action
     of the app clears it

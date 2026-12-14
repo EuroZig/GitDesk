@@ -14,11 +14,17 @@ const SigningFormat = @import("settings.zig").SigningFormat;
 const Language = @import("settings.zig").Language;
 
 /// Rows of the diff of a file, as the list `diffLines` has them: `from` to `to`, the first row of
-/// the list being 1 (docs/adr/index.md#0112).
+/// the list being 1 (docs/adr/index.md#0112). `from` is the row the action starts on, the one a
+/// drag over the gutter is pressed on, and `to` the row it reaches, below `from` or above it: the
+/// rows are those between them either way, and `diff.line.toggleInclude` toggles them as the
+/// changed line nearest `from` says.
 pub const LineRange = struct {
     path: []const u8,
     from: u32,
     to: u32,
+
+    /// `from` may be greater than `to`, which the app core's check of a value allows here alone.
+    pub const either_way = true;
 };
 
 /// Rows of the diff of a file of the commit `sha`, as `LineRange` has them.

@@ -1501,7 +1501,9 @@ fn toggled(
         },
         .@"diff.line.toggleInclude" => |range| {
             const diff = shownLines(app, range.path) orelse return invalid(op, "the lines of the file are not shown");
-            if (range.to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+            // A drag upwards names its rows from the lowest.
+            const last = @max(range.from, range.to);
+            if (last > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
         },
         .@"diff.hunk.toggleInclude" => |hunk| {
             const diff = shownLines(app, hunk.path) orelse return invalid(op, "the lines of the file are not shown");

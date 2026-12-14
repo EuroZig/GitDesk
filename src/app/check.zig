@@ -65,7 +65,8 @@ fn walk(comptime name: []const u8, value: anytype) ?[]const u8 {
                     if (!detached) if (walk(field, value.branch)) |why| return why;
                 } else if (walk(field, @field(value, field))) |why| return why;
             }
-            if (comptime @hasField(T, "from") and @hasField(T, "to")) {
+            // A range runs from `from` down to `to`, but one whose type says it runs either way.
+            if (comptime @hasField(T, "from") and @hasField(T, "to") and !@hasDecl(T, "either_way")) {
                 if (present(value.from)) |from| if (present(value.to)) |to| {
                     if (from > to) return "from must not be greater than to";
                 };
@@ -104,6 +105,13 @@ test "a value is checked by the names of its fields" {
     try expectEqualStrings("path must not be empty", problem(nameless).?);
     try expectEqualStrings("from must be at least 1", problem(from_zero).?);
     try expectEqualStrings("from must not be greater than to", problem(backwards).?);
+    const Drag = struct {
+        path: []const u8,
+        from: u32,
+        to: u32,
+        pub const either_way = true;
+    };
+    try expectEqual(null, problem(@as(Drag, .{ .path = "a", .from = 3, .to = 2 })));
     const one: Picked = .{ .shas = &.{"a1"} };
     const none: Picked = .{ .shas = &.{} };
     const gap: Picked = .{ .shas = &.{ "a1", "" } };

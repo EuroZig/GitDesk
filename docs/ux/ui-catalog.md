@@ -577,7 +577,7 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Kind: old/new line-number columns with check marks
   - Notes: A check mark per row as its `inclusion` says, where its `toggles` is set: an added or
     a removed line, and a hunk's header, all, some or none of its lines. Click on a line toggles
-    it; drag over rows toggles their changed lines as the first of them says; click on the hunk
+    it; drag over rows toggles their changed lines as the one it starts on says; click on the hunk
     area includes the hunk unless it is, and then leaves it out. Rows are named from 1, as the
     list `diffLines` holds them. Unchecked lines are shown grey. A mark's help is
     `Inclusion.text` of its case, what it says and what a click does (ADR 0141). Offered while the diff's

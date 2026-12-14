@@ -264,6 +264,11 @@ test "a click on one side of a pair names that side's line, and a drag the rows 
     j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = now[0].header.?.hunk });
     now = (try shown(j)).pairs.items;
     try expectEqual(.{ .all, .all }, .{ now[2].left.?.inclusion.?, now[2].right.?.inclusion.? });
+    // A drag back from "+2", left out, to "-two", included, includes both: it starts on "+2".
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = right, .to = right });
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = right, .to = left });
+    now = (try shown(j)).pairs.items;
+    try expectEqual(.{ .all, .all }, .{ now[2].left.?.inclusion.?, now[2].right.?.inclusion.? });
 }
 
 test "a hunk after expansion pairs its lines of context, and white space hidden picks no side" {

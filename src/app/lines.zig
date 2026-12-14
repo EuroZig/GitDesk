@@ -131,9 +131,10 @@ pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool
     return out;
 }
 
-/// The lines the rows `from` to `to` of `hunks` show, the first row being 1, as spans of indexes
-/// into their lines, one for each hunk they reach: a header shows no line, and a row beyond the
-/// hunks none. Each hunk is walked once, however many rows the range names.
+/// The lines the rows `from` to `to` of `hunks` show, in either order, the first row being 1, as
+/// spans of indexes into their lines, one for each hunk they reach, downwards: a header shows no
+/// line, and a row beyond the hunks none. Each hunk is walked once, however many rows the range
+/// names.
 const RowSpans = struct {
     hunks: []const t.DiffHunk,
     from: usize,
@@ -146,7 +147,7 @@ const RowSpans = struct {
     const Span = struct { start: usize, end: usize };
 
     fn of(hunks: []const t.DiffHunk, from: u32, to: u32) RowSpans {
-        return .{ .hunks = hunks, .from = from, .to = to };
+        return .{ .hunks = hunks, .from = @min(from, to), .to = @max(from, to) };
     }
 
     fn next(spans: *RowSpans) ?Span {
@@ -267,16 +268,16 @@ pub fn hunkOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
     return if (rowPlace(hunks, row)) |place| place.hunk else null;
 }
 
-/// What decides a toggle of rows: their first changed line, which is picked if it was not and
-/// left out if it was, as a drag over the gutter of GitHub Desktop decides by the line it starts
-/// on (docs/decisions.md); or the run of changed lines it starts, which is picked whole unless it
-/// is, as the mark of a row of Words stands for its run and a hunk's header for its hunk
-/// (docs/adr/0289-the-diff-compares-by-words.md).
+/// What decides a toggle of rows: the changed line nearest the row `from`, the one a drag starts
+/// on, which is picked if it was not and left out if it was, as a drag over the gutter of GitHub
+/// Desktop decides by the line it starts on (docs/decisions.md); or the run of changed lines it
+/// starts towards `to`, which is picked whole unless it is, as the mark of a row of Words stands
+/// for its run and a hunk's header for its hunk (docs/adr/0289-the-diff-compares-by-words.md).
 pub const Decider = enum { line, run };
 
-/// Toggles the changed lines of the rows `from` to `to` of `hunks` in `picks`: each of them is
-/// picked, or each left out, as `decider` says of the first of them. Returns whether the rows hold
-/// a changed line.
+/// Toggles the changed lines of the rows `from` to `to` of `hunks` in `picks`, in either order:
+/// each of them is picked, or each left out, as `decider` says of the one nearest `from`. Returns
+/// whether the rows hold a changed line.
 pub fn toggleRows(
     picks: []bool,
     hunks: []const t.DiffHunk,
@@ -287,27 +288,46 @@ pub fn toggleRows(
 ) bool {
     // `lines` are those of `hunks`, and `picks` has a flag for each.
     Always.at(.a_pick_for_each_line, picks.len == lines.len);
-    var to_pick: ?bool = null;
+    const run = startingRun(hunks, lines, from, to) orelse return false;
+    const pick = switch (decider) {
+        .line => !picks[run.first],
+        .run => !std.mem.allEqual(bool, picks[run.start..run.end], true),
+    };
     var spans: RowSpans = .of(hunks, from, to);
     while (spans.next()) |span| for (span.start..span.end) |i| if (isChange(lines[i])) {
-        const pick = to_pick orelse switch (decider) {
-            .line => !picks[i],
-            .run => !runPicked(lines[i..span.end], picks[i..span.end]),
-        };
-        to_pick = pick;
         picks[i] = pick;
     };
-    return to_pick != null;
+    return true;
 }
 
-/// Whether `picks` picks each changed line of the run `lines` starts with: up to a line of context,
-/// or the end of `lines`.
-fn runPicked(lines: []const t.DiffLine, picks: []const bool) bool {
-    for (lines, picks) |line, pick| {
-        if (!isChange(line)) break;
-        if (!pick) return false;
+/// A run of changed lines among rows, as indexes into their lines: `start` up to `end`, and
+/// `first`, the one of them nearest the row a toggle starts on.
+const StartingRun = struct { start: usize, end: usize, first: usize };
+
+/// The run of changed lines the rows `from` to `to` of `hunks` start with from the side of `from`,
+/// within them. Null if the rows hold no changed line.
+fn startingRun(hunks: []const t.DiffHunk, lines: []const t.DiffLine, from: u32, to: u32) ?StartingRun {
+    var spans: RowSpans = .of(hunks, from, to);
+    var last: ?StartingRun = null;
+    while (spans.next()) |span| {
+        if (from <= to) {
+            // Downwards: the first changed line, and those after it.
+            const start = for (span.start..span.end) |i| {
+                if (isChange(lines[i])) break i;
+            } else continue;
+            var end = start + 1;
+            while (end < span.end and isChange(lines[end])) end += 1;
+            return .{ .start = start, .end = end, .first = start };
+        }
+        // Upwards: the last changed line of the last span that holds one, and those before it.
+        var end = span.end;
+        while (end > span.start and !isChange(lines[end - 1])) end -= 1;
+        if (end == span.start) continue;
+        var start = end - 1;
+        while (start > span.start and isChange(lines[start - 1])) start -= 1;
+        last = .{ .start = start, .end = end, .first = end - 1 };
     }
-    return true;
+    return last;
 }
 
 /// Toggles the changed lines of the hunk `index` in `picks`: all of them are picked unless all
@@ -485,7 +505,7 @@ test "rows name lines, hunks and the header of each" {
     try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 11, 11));
     try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 0, 0));
     try std.testing.expectEqualSlices(usize, &.{ 4, 5, 6 }, rowLines(a, 6, 9));
-    try std.testing.expectEqualSlices(usize, &.{}, rowLines(a, 9, 6));
+    try std.testing.expectEqualSlices(usize, &.{ 4, 5, 6 }, rowLines(a, 9, 6)); // upwards: the same
     // Rows up to the last a u32 names reach the last line, and no further.
     const all = rowLines(a, 0, std.math.maxInt(u32));
     try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2, 3, 4, 5, 6, 7 }, all);
@@ -533,6 +553,20 @@ test "toggling rows follows the first changed line of them, and a hunk all or no
     try expect(picks[1] and picks[2]);
     try expect(toggleRows(picks, sample, lines, 3, 4, .run)); // all of it: none
     try expect(!picks[1] and !picks[2]);
+    // Upwards the row a drag starts on decides: its line, or in Words the run it ends.
+    picks[2] = true;
+    try expect(toggleRows(picks, sample, lines, 4, 3, .line)); // "2" was picked: both left out
+    try expect(!picks[1] and !picks[2]);
+    picks[1] = true;
+    try expect(toggleRows(picks, sample, lines, 4, 3, .line)); // "2" was not: both picked
+    try expect(picks[1] and picks[2]);
+    picks[7] = false;
+    try expect(toggleRows(picks, sample, lines, 10, 3, .line)); // "ten", left out: all picked
+    try expect(picks[1] and picks[2] and picks[4] and picks[7]);
+    picks[1] = false;
+    try expect(toggleRows(picks, sample, lines, 4, 2, .run)); // "two" and "2", partly picked: both
+    try expect(picks[1] and picks[2]);
+    picks[4] = false;
     try expect(toggleHunk(picks, sample, lines, 0)); // some: all of it
     try expectEqual(.all, inclusionOfAll(a, sample, picks));
     try expect(toggleHunk(picks, sample, lines, 1)); // all: none of it

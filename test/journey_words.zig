@@ -162,3 +162,29 @@ test "a click on a run of Words partly included includes all of it, whichever of
     try showIn(j, .unified);
     for ((try picked(j))[5..8]) |inclusion| try expectEqual(.none, inclusion.?);
 }
+
+test "a drag upwards in Words is decided by the run it starts on" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -1,5 +1,4 @@",
+        .oldStart = 1,
+        .oldLines = 5,
+        .newStart = 1,
+        .newLines = 4,
+        .lines = lines,
+    };
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
+    try showIn(j, .words);
+    // The second run left out by its mark, the first included.
+    const first = (try shown(j)).words.items[2].lines.?;
+    const second = (try shown(j)).words.items[4].lines.?;
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = second.from, .to = second.to });
+    try expectEqual(.none, (try shown(j)).words.items[4].inclusion.?);
+    // A drag from the second run up onto the first starts on a run left out: it includes both.
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = second.to, .to = first.from });
+    const rows = (try shown(j)).words.items;
+    try expectEqual(.{ .all, .all }, .{ rows[2].inclusion.?, rows[4].inclusion.? });
+}

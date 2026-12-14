@@ -2345,7 +2345,7 @@ test "a click in the gutter leaves a line out, and the hunk, the file and all fi
     try expectEqual(0, j.app.partialFiles().len);
 }
 
-test "a hunk toggles whole, a drag follows its first changed line, and a checkbox includes the file whole" {
+test "a hunk toggles whole, a drag follows the line it starts on, and a checkbox includes the file whole" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
@@ -2365,6 +2365,14 @@ test "a hunk toggles whole, a drag follows its first changed line, and a checkbo
     j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = 0 });
     try expectEqual(.all, (try rowsShown(j))[0].inclusion.?);
     try expectEqual(.some, try inclusionOf(j, "app.js"));
+    // A drag upwards from "+2a", left out, onto "-two" and "+2", included, includes all three: the
+    // line it starts on decides, as in GitHub Desktop.
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 5, .to = 5 });
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 5, .to = 2 });
+    rows = try rowsShown(j);
+    try expectEqual(.{ Inclusion.all, Inclusion.all, Inclusion.all }, .{
+        rows[2].inclusion.?, rows[3].inclusion.?, rows[4].inclusion.?,
+    });
 
     // The file's checkbox: some lines, then all of them, then none.
     j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });

@@ -18,7 +18,11 @@ words; "GitDesk:" starts what the shell does.
   ones a user can customize, and the ones that go to the overflow menu as the window gets
   narrower. At the trailing edge are the items that must stay: buttons that open an inspector,
   a search field, a More menu, and the one primary action. Items at the trailing edge stay
-  visible at every window size.
+  visible at every window size. The items of the leading edge can't be customized, so they are
+  always there.
+- **Back is the standard Back,** which people know retraces their steps: the system's symbol, not
+  a text label that says "Back". Navigation controls are grouped in a section of their own,
+  apart from the other groups.
 - **The overflow menu is the system's.** The system adds it when items no longer fit. An app
   adds none of its own, says which items give way, and avoids a layout whose items overflow at
   the window's default size.
@@ -46,8 +50,9 @@ words; "GitDesk:" starts what the shell does.
 
 GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) of two
 sections. Over the sidebar, the button that shows and hides it, then the sidebar's tracking
-separator. Beside it, over the list and the detail, one section: a flexible space, then at the
-trailing edge the repository's button, the diff settings and the remote's button, the primary
+separator. Beside it, over the list and the detail, one section: at its leading edge, right after
+the tracking separator, Back and Forward, as Finder and Xcode have them, then a flexible space,
+then at the trailing edge the repository's button, the diff settings and the remote's button, the primary
 action
 ([ADR 0213](../adr/index.md#0213),
 [ADR 0219](../adr/index.md#0219),
@@ -94,6 +99,16 @@ shows a call of the remote, and the remote's button says what runs. Repository �
 does what it does. While the area Issues is shown, List | Board stands in the toolbar's center,
 where the comparison's button stands over the History, and goes to the overflow menu first, as it
 does ([A board of cards](#a-board-of-cards)).
+
+Back and Forward are one item of two buttons in one glass, as Finder's: the system's symbols
+`chevron.left` and `chevron.right`, no label, the core's "Back" and "Forward" as their
+accessibility labels. Each is enabled while the core offers `window.back` or `window.forward`,
+which it withholds where the window's trail has no place behind or ahead, and over a menu or a
+popover; its help is the core's, with the place it goes to: "Back to History", "Forward to
+feature/login", the word alone where it goes nowhere. They go along the places the window showed
+([docs/decisions.md](../decisions.md)). They stay as the window narrows, as the remote's button
+does, and are no entry of the overflow menu. View › Back ⌘[ and Forward ⌘] send the same (see
+[Keyboard shortcuts](#keyboard-shortcuts)).
 
 ## Sidebars and split views
 
@@ -2053,7 +2068,8 @@ edited as rich text while it has the focus, are checked where in effect and are 
 ([A text edited in place](#a-text-edited-in-place)), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
 Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, Authors ⌘7, in the order of the sidebar's rows, each its place as
-its key, as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and
+its key, as Tower gives its Reflog ⌘5; Back ⌘[ and Forward ⌘], as the toolbar's, here as GitDesk
+has no Go menu, where Finder has them; Show Issues in Sidebar, Show Milestones in Sidebar and
 Show Reflog in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
 Graph, Sort Commits by Date, Sort Commits by Topology, Show Everyone's Commits; Show as List, Show
@@ -2725,8 +2741,9 @@ says that the click was taken.
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘6,
 ⌘7, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
-⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S and ⌘K.
-The table has no key with K or R.
+⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S, ⌘K, ⌘[ and ⌘].
+The table has no key with K or R, and none with [ or ] but ⌘{ and ⌘}, which align a selection
+left and right.
 
 - **GitHub Desktop and Tower,** looked up for the keys of a list of issues or requests: GitHub
   Desktop has no view of issues, and gives its Create Issue on GitHub ⌘I
@@ -2746,7 +2763,9 @@ opens the editor, and ⇧⌘S (Save As) stashes all changes. ⌃⌘S shows and h
 key of the Finder and Mail; no other key of GitDesk's takes Control, and Open in Terminal has
 none, as \` with Command is the system's. Space with no modifier, which the guidelines' table of keys
 gives no command, includes or leaves out the changed file selected
-while the list of the changes has the focus; it is no item of a menu.
+while the list of the changes has the focus; it is no item of a menu. View › Back is ⌘[ and
+Forward ⌘], the keys of Finder's Go and Safari's History, which macOS apps give Back and Forward;
+GitHub Desktop has no Back and Forward, and Tower's *Keyboard Shortcuts* gives them no key.
 
 The area Issues has keys for what is done in it most, each enabled while the area is shown:
 Repository › New Issue… is ⌘I, GitHub Desktop's key of its issue, which Apple's table gives

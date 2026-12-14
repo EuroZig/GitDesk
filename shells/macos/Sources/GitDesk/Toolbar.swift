@@ -1,6 +1,7 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
-// (docs/adr/index.md#0219): in its center, centered in the window where there is room, the button
+// (docs/adr/index.md#0219): at its leading edge Back and Forward, in one glass, as Finder's; in its
+// center, centered in the window where there is room, the button
 // that opens the list of the branches to compare with while the History is shown, and List |
 // Board while the area Issues is; then at the
 // trailing edge New
@@ -9,7 +10,7 @@
 // (docs/adr/index.md#0226). The branches and the
 // worktrees are rows of the sidebar. A control is enabled while the event offers its action. As
 // the window narrows, the comparison's button goes to the system's overflow menu first, then the diff settings,
-// then the repository; the remote's button stays. And the popover of the diff settings, which the
+// then the repository; Back and Forward and the remote's button stay. And the popover of the diff settings, which the
 // toolbar's control anchors.
 
 import AppKit
@@ -31,6 +32,10 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private let newIssue: ActionButton
     private let syncIssues: ActionButton
     private let syncSpinner = NSProgressIndicator()
+    /// Back and Forward, which go along the trail of the places the window showed.
+    private let back: ActionButton
+    private let forward: ActionButton
+    private var navigationRow = NSStackView()
     private var repositoryRow = NSStackView()
     private var diffSettingsRow = NSStackView()
     private var newIssueRow = NSStackView()
@@ -40,6 +45,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// draws around its items.
     static let inset: CGFloat = 6
 
+    private static let navigationItem = NSToolbarItem.Identifier("navigation")
     private static let repositoryItem = NSToolbarItem.Identifier("repository")
     private static let remoteItem = NSToolbarItem.Identifier("remote")
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
@@ -51,9 +57,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 
     /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
     /// overflow menu first: the button of the center before the diff settings, which have the
-    /// standard priority.
+    /// standard priority. Back and Forward, of the leading edge, stay as the remote's button does.
     private static let priorities: [NSToolbarItem.Identifier: NSToolbarItem.VisibilityPriority] = [
-        compareItem: .low, issuesLayoutItem: .low, repositoryItem: .high, remoteItem: .user,
+        compareItem: .low, issuesLayoutItem: .low, repositoryItem: .high, remoteItem: .user, navigationItem: .user,
     ]
 
     init(core: Core) {
@@ -83,7 +89,13 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         syncIssues.setAccessibilityLabel(GD_TEXT_sync_issues)
         syncIssues.imagePosition = .imageOnly
         syncIssues.help = GD_TEXT_sync_issues_help
+        back = Toolbar.navigation(GD_TEXT_back, symbol: "chevron.left", identifier: "toolbar.back",
+                                  stands: GD_ACTION_window_back) { core.send(gd_send_window_back) }
+        forward = Toolbar.navigation(GD_TEXT_forward, symbol: "chevron.right", identifier: "toolbar.forward",
+                                     stands: GD_ACTION_window_forward) { core.send(gd_send_window_forward) }
         super.init()
+        navigationRow = row([back, forward], spacing: 0)
+        navigationRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         diffSettings.bezelStyle = .toolbar
         newIssue.bezelStyle = .toolbar
         syncIssues.bezelStyle = .toolbar
@@ -106,6 +118,19 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
         toolbar.centeredItemIdentifiers = [Toolbar.compareItem, Toolbar.issuesLayoutItem]
+    }
+
+    /// Back or Forward: the system's chevron without a label, the core's word as its accessibility
+    /// label, and the help `render` gives.
+    private static func navigation(_ word: String, symbol: String, identifier: String, stands: gd_action_id,
+                                   run: @escaping () -> Void) -> ActionButton {
+        let button = ActionButton("", identifier: identifier, stands: stands, run: run)
+        button.bezelStyle = .toolbar
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: word)
+        button.imagePosition = .imageOnly
+        button.setAccessibilityLabel(word)
+        button.help = word
+        return button
     }
 
     /// The control a menu or a popover of `view` opens under, if the toolbar shows it: none while
@@ -140,6 +165,11 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         let button = model?.remote
         remote.render(button)
         repository.render(repositoryName)
+        // Back and Forward, each its help the place it goes to, as the main view's model words it.
+        back.enable(shown)
+        forward.enable(shown)
+        back.help = model?.back ?? GD_TEXT_back
+        forward.help = model?.forward ?? GD_TEXT_forward
         // The button that compares, from the history's model, as the history drawn under whatever
         // is over it has it; none while the core withholds the comparison.
         let history = main.mainView == GD_VIEW_HistoryView ? gd_shown_HistoryView(main.window)?.pointee : nil
@@ -180,8 +210,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Toolbar.compareItem, Toolbar.issuesLayoutItem,
-         .flexibleSpace, Toolbar.newIssueItem, Toolbar.repositoryItem, Toolbar.diffSettingsItem, Toolbar.remoteItem]
+        [.toggleSidebar, .sidebarTrackingSeparator, Toolbar.navigationItem, .flexibleSpace, Toolbar.compareItem,
+         Toolbar.issuesLayoutItem, .flexibleSpace, Toolbar.newIssueItem, Toolbar.repositoryItem,
+         Toolbar.diffSettingsItem, Toolbar.remoteItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -193,8 +224,10 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: identifier)
         // Each control is in a view of its own: a control that is the item's view itself takes no
         // clicks once a sheet of the window has closed. The overflow menu stands for each that can
-        // go there by an item that does what a click does, worded by `render`.
+        // go there by an item that does what a click does, worded by `render`; Back and Forward
+        // don't go there.
         switch identifier {
+        case Toolbar.navigationItem: item.view = navigationRow
         case Toolbar.repositoryItem:
             item.view = repositoryRow
             item.menuFormRepresentation = repository.button.menuItem(GD_TEXT_current_repository)

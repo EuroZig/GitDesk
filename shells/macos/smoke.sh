@@ -196,7 +196,11 @@
 #   compare-again        the toolbar's button of the comparison drawn, its title and its chevron,
 #                        each time the History is shown again: after the Changes, after a commit's
 #                        menu, and from a file's menu in the Files
-#   merge-preview        what the merge and the rebase dialogs and the comparison foresee before a
+#   back-forward         the toolbar's Back and Forward and View's Back ⌘[ and Forward ⌘]: from the
+#                        Changes to the History and the Issues, back by the toolbar and ⌘[, forward
+#                        by ⌘], each dimmed where it goes nowhere and its help the place it goes
+#                        to; Back enabled and Forward not, light and dark and in a narrow window
+#   merge-preview       what the merge and the rebase dialogs and the comparison foresee before a
 #                        merge: the files that would conflict, a clean merge, and unrelated
 #                        histories, whose merge is not offered
 #   settings            a confirmation turned off by its box and on again in the settings, whose
@@ -458,8 +462,8 @@ issue-commits reflog files blame files-at-commit authors branches branch-folders
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
 issue-columns
-sidebar-size compare compare-overflow compare-again merge-preview settings new-repository repository-settings signing
-ssh-key tags exports reorder squash squash-menu edit-message fixup completion
+sidebar-size compare compare-overflow compare-again back-forward merge-preview settings new-repository
+repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
@@ -5024,6 +5028,65 @@ SCRIPT
 session
 }
 
+# ---- Back and Forward along the places the window showed ----
+part_back_forward() {
+begin back-forward
+numbers_repo
+issue="$(git issue create -l todo "Spell the numbers" | sed -n 's/^Created issue //p')"
+open_repo
+# The toolbar's Back and Forward, beside the sidebar, and View's Back ⌘[ and Forward ⌘]: dimmed in
+# the first place shown, each its help the place it goes to. The Changes, the History and the
+# Issues, back by the toolbar and by ⌘[ to the Changes, forward by ⌘] to the Issues, where Back is
+# enabled and Forward not, light and dark; in a narrow window they stay.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+disabled toolbar.back
+disabled toolbar.forward
+help toolbar.back Back
+help toolbar.forward Forward
+label toolbar.back Back
+label toolbar.forward Forward
+menubarkey menubar.window.back cmd+[
+menubarkey menubar.window.forward cmd+]
+menubardisabled menubar.window.back
+menubardisabled menubar.window.forward
+select sidebar.history
+wait history.commits
+wait toolbar.back
+help toolbar.back Back to Changes
+disabled toolbar.forward
+select sidebar.issues
+wait issue:$issue
+help toolbar.back Back to History
+click toolbar.back
+wait history.commits
+help toolbar.back Back to Changes
+wait toolbar.forward
+help toolbar.forward Forward to Issues
+key cmd+[
+rows changes.files 1
+disabled toolbar.back
+help toolbar.forward Forward to History
+menubardisabled menubar.window.back
+key cmd+]
+wait history.commits
+help toolbar.forward Forward to Issues
+key cmd+]
+wait issue:$issue
+wait toolbar.back
+disabled toolbar.forward
+help toolbar.back Back to History
+menubardisabled menubar.window.forward
+$(light_and_dark $out/back-forward-1-toolbar $out/back-forward-1-toolbar-dark)
+width 800
+wait toolbar.back
+disabled toolbar.forward
+snapshot $out/back-forward-2-narrow
+quit
+SCRIPT
+session
+}
+
 # ---- what a merge foresees ----
 part_merge_preview() {
 begin merge-preview
@@ -8951,6 +9014,11 @@ expect shortcuts.keys:menubar.format.link ⌘K
 reveal shortcuts.title:menubar.area.select.authors
 expect shortcuts.title:menubar.area.select.authors Authors
 expect shortcuts.keys:menubar.area.select.authors ⌘7
+reveal shortcuts.title:menubar.window.back
+expect shortcuts.title:menubar.window.back Back
+expect shortcuts.keys:menubar.window.back ⌘[
+reveal shortcuts.keys:menubar.window.forward
+expect shortcuts.keys:menubar.window.forward ⌘]
 reveal shortcuts.title:menubar.issue.new.open
 expect shortcuts.title:menubar.issue.new.open New Issue…
 expect shortcuts.keys:menubar.issue.new.open ⌘I

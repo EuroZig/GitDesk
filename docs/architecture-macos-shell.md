@@ -59,7 +59,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `UIScript.swift` (the script that drives the app for the smoke test)
   - the windows: `Windows.swift` (a window per window of the event), `Shell.swift` (a window of a
     repository, its sheets and menus), `Window.swift` (its sidebar, list and detail),
-    `Toolbar.swift` (whose items of the center, each in a glass of its own, are put in the toolbar
+    `Toolbar.swift` (Back and Forward, one item of two buttons beside the sidebar's tracking
+    separator; whose items of the center, each in a glass of its own, are put in the toolbar
     and taken out of it, not hidden: AppKit shows a hidden one again as its glass without its
     control), `Settings.swift` (the settings' window), `Shortcuts.swift` (the window
     Keyboard Shortcuts) and `LogPanel.swift` (the window Log)
@@ -642,7 +643,8 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0172](adr/index.md#0172)),
   the help of the remote's button, which says what GitHub Desktop's subtitle says, as the
   toolbar's button has one line: "Publish this branch to origin", "Hang on…" while a call of the
-  remote runs ([ADR 0104](adr/index.md#0104)) and when the
+  remote runs ([ADR 0104](adr/index.md#0104)), the help of the toolbar's Back and Forward,
+  `chrome.back` and `chrome.forward`, with the place each goes to ("Back to History"), and when the
   repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how
   long ago, and the initials of the author
   ([ADR 0105](adr/index.md#0105)), the count of the

@@ -708,7 +708,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   to the commits recorded, and a discard of a submodule's change brings it back, as GitHub
   Desktop does ([decisions](docs/decisions.md)); a
   toolbar of one section beside the sidebar's
-  ([ADR 0219](docs/adr/index.md#0219)), whose items
+  ([ADR 0219](docs/adr/index.md#0219)), with Back and Forward at its leading edge, as Finder's,
+  and View's Back ⌘[ and Forward ⌘], which go along the places the window showed, each area and
+  the History of a branch not checked out, their help the place each goes to ("Back to History"),
+  and whose other items
   give way to the system's overflow menu as the window narrows: the
   repository open, on one line with a pull-down's chevron, which opens the list of repositories
   and after them its items that clone, create and add one, the diff settings and the remote's

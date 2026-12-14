@@ -159,8 +159,8 @@ final class Shown {
 
 /// What every main view of a repository carries in its model beside its own, the `chrome` of
 /// `ChangesModel`, `HistoryModel`, `StashModel` and `IssuesModel`: the sidebar, the repository open, the remote's
-/// button and the items of the Branch menu the model words. It points into the event it is read
-/// from, and is read for as long as the `Shown` that keeps the event.
+/// button, the help of Back and Forward and the items of the Branch menu the model words. It points
+/// into the event it is read from, and is read for as long as the `Shown` that keeps the event.
 struct RepositoryModel {
     let sidebar: gd_Sidebar
     let repository: String?
@@ -173,6 +173,9 @@ struct RepositoryModel {
     let gitFlowFinish: String?
     /// The items of Repository › Remotes: the remotes by their names.
     let remotes: [String]
+    /// The help of the toolbar's Back and Forward, with the place each goes to: "Back to History".
+    let back: String
+    let forward: String
 
     /// Of the main view of `entry`; nil for a main view of no repository.
     init?(_ entry: UnsafePointer<gd_open_view>) {
@@ -192,6 +195,8 @@ struct RepositoryModel {
         parentBranches = list(chrome.parentBranches, chrome.parentBranches_len).map(ParentPick.init)
         gitFlowFinish = optional(chrome.has_gitFlowFinish, chrome.gitFlowFinish)
         remotes = list(chrome.remotes, chrome.remotes_len).map(text)
+        back = text(chrome.back)
+        forward = text(chrome.forward)
     }
 }
 

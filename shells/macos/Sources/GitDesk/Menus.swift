@@ -1273,6 +1273,11 @@ enum MainMenu {
             view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
         }
         view.addItem(.separator())
+        // Back and Forward along the places the window showed, as the toolbar's, with the keys
+        // Finder's Go and Safari's History give them; GitDesk has no Go menu.
+        view.addItem(item(GD_TEXT_back, GD_ACTION_window_back, gd_send_window_back, key: "["))
+        view.addItem(item(GD_TEXT_forward, GD_ACTION_window_forward, gd_send_window_forward, key: "]"))
+        view.addItem(.separator())
         // The parts of the sidebar a person shows or hides, each with the same title, checked
         // while it is shown, and no key.
         for (section, action, send) in [

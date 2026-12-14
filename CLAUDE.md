@@ -179,8 +179,8 @@ zam . --only src -o zig-out/map/core.html --tangle-report=zig-out/map/core-tangl
   it (`-n` skips them, for a branch whose checks ran on this `main`), fast-forwards `main`,
   deletes the worktree and the branch, and closes each issue with its commit and its workflow
   state cleared. It stops at the first stage that fails and says which. It never pushes.
-- **What can be built side by side is started unasked.** When the main session hands a step
-  to a sub-agent, it starts the other issues of the milestone that nothing blocks, that wait
+- **What can be built side by side may be started unasked.** Where the main session judges
+  sub-agents worth it, it starts the issues of the milestone that nothing blocks, that wait
   for no decision and that touch different parts, each in a worktree of its own, and names
   them to the user.
 - **Commit when a step is done and its checks above pass**, without waiting to be asked. One
@@ -207,10 +207,9 @@ zam . --only src -o zig-out/map/core.html --tangle-report=zig-out/map/core-tangl
   laid out is checked against [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md)
   before it is built: the section of its component, which is written first, from Apple's
   Human Interface Guidelines, where the doc has none. Where they leave a choice, it is a
-  proposal. The window's snapshots of the parts of the smoke test it runs are looked at before
-  such a change is merged. They are shown to the user first where the layout or the look
-  changes: a new view, a new component, a control that moves. A change of wording, or a control
-  added to a dialog that exists, is merged once its checks pass, and named to the user in a line.
+  proposal. The window's snapshots of the parts of the smoke test it runs are looked at by the
+  session before such a change is merged, and are not shown to the user for approval: a change
+  whose checks pass and whose snapshots look right is merged, and named to the user in a line.
 - **No strings where an enum or an id fits.**
 - **Docs describe the present.** No history, no "no longer", no comparison with what was
   dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
@@ -243,9 +242,11 @@ A finding is sorted before anything is put to the user, into one of three:
   Read with Read, and find symbols with the LSP (zls) or Grep, not `sed -n`.
 - Look up a Zig standard library signature with `zigdoc` before using it; 0.17 differs from
   what you remember.
-- For an ADR or an issue of some size, keep the main session as the orchestrator: hand
-  the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), with
-  the ADR or the issue as its brief, then check its diff, and land a worktree's branch with
+- Sub-agents are optional. The main session builds a step itself unless handing it off
+  helps: steps that can be built side by side, or one whose work would crowd the main
+  session's context. Then it hands the step to the sub-agent `gitdesk-step`
+  (`.claude/agents/gitdesk-step.md`), with the ADR or the issue as its brief, checks its diff,
+  and lands a worktree's branch with
   `tools/land.sh`, which runs `zig fmt --check` on what it changed and the fast tests after a
   rebase onto a `main` that moved.
 - `gitdesk-step` runs on Opus 5.5, whatever the main session runs on: its definition names

@@ -104,8 +104,9 @@ area is in sections, which a Grep for `^## ` names with their lines.
 ## Commands
 
 Zig 0.17.1. A step is done when its checks pass, and a milestone when the full
-runs for its commit of `main` do: the full suite on the rented server and the smoke test of CI
-(skill `milestone`).
+runs for its commit of `main` do: the full suite on the rented server and the smoke test of CI.
+That commit is then tagged with the next release, `v0.1.0` for the first and the minor number
+one more for each next, and the tag pushed (skill `milestone`).
 
 **A step** runs `tools/slot.sh test zig build test-fast`: the tests of the machine, the app
 core, its journeys, the layers, the executors' parsers and a brief exploration in half a

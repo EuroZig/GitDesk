@@ -2,16 +2,16 @@
 name: milestone
 description: >-
   How a milestone of GitDesk starts and ends - its decisions, the pass over the open gaps,
-  the full suite on the rented server, the push of main and the run of CI. Load when a
-  milestone's first step starts, when its last step is merged, before any git push, before
-  the full suite is run, and before a run of CI is watched, read or rerun.
+  the full suite on the rented server, the push of main, the run of CI and the release's tag.
+  Load when a milestone's first step starts, when its last step is merged, before any git
+  push, before the full suite is run, and before a run of CI is watched, read or rerun.
 ---
 
 # A milestone
 
 A todo is in a milestone, and CLAUDE.md names the order of the open ones. A milestone is done
 when the full runs for its commit of `main` are green: the full suite on the rented server
-and the smoke test of CI.
+and the smoke test of CI. That commit is then tagged with the next release.
 
 ## Its start
 
@@ -52,6 +52,19 @@ server after it.
    touches `shells/macos/` alone, the full suite for one that touches `test/` alone, both
    for any other. The milestone is complete when each run is green for the last commit that
    touched what it builds.
+5. **The tag.** Then that commit of `main`, the last the runs were green for, is tagged with
+   the next release, an annotated tag, and the tag is pushed unasked. The next release is the
+   highest tag `v0.N.0` with N one more, and `v0.1.0` where there is none:
+
+   ```bash
+   git fetch origin --tags; git tag -l 'v0.*.0' --sort=-v:refname | head -1
+   ```
+
+   ```bash
+   git tag -a v0.<N>.0 -m "<the milestone's name>" <sha>; git push origin v0.<N>.0
+   ```
+
+   The push of a tag starts no run of CI: the jobs run on pushes to `main`.
 
 ## The full suite
 

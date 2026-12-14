@@ -2,8 +2,9 @@
 //! Back and Forward go. A place is an area shown, the History of a branch that was not checked out,
 //! a commit selected in HEAD's history, a file's history, the file selected in the area Files with
 //! the commit it shows, the issue selected in the area Issues with the milestone shown, and the
-//! author selected. A move to a place cuts the places ahead and adds it, one to the place the
-//! window stands at adds nothing, and the trail holds `most` places, the oldest dropped. A
+//! author selected; the area Refs, which selects no row, is a place alone. A move to a place cuts
+//! the places ahead and adds it, one to the place the window stands at adds nothing, and the trail
+//! holds `most` places, the oldest dropped. A
 //! selection takes the place of the one the window stands at where that is its area alone, or a
 //! selection of the same kind the last move made, so that a run of arrow keys adds one place. Back
 //! and Forward go to the nearest place behind or ahead that still holds, a branch not deleted, an
@@ -231,6 +232,7 @@ fn placeOf(app: *const Window, view: M.View) ?Place {
         .ReflogView => .{ .kind = .reflog },
         .FilesView => .{ .kind = .files },
         .AuthorsView => .{ .kind = .authors },
+        .RefsView => .{ .kind = .refs },
         else => null,
     };
 }
@@ -241,6 +243,7 @@ fn holds(app: *const Window, place: Place) bool {
         .changes, .history, .commit, .fileHistory, .files, .authors => true,
         .issues => app.shared.shows(.issues),
         .reflog => app.shared.shows(.reflog),
+        .refs => app.shared.shows(.refs),
         .stash => app.st().stashes.len != 0,
         .branch => {
             const of = place.branch.?;
@@ -312,6 +315,7 @@ pub fn goesAlong(comptime op: M.Operation) bool {
         .@"Op.ShowReflog",
         .@"Op.ShowFiles",
         .@"Op.ShowAuthors",
+        .@"Op.ShowRefs",
         .@"Op.ShowBranch",
         => true,
         else => false,
@@ -361,6 +365,7 @@ pub fn trailHelp(a: Allocator, app: *const Window, way: Way) []const u8 {
         .reflog => t.Area.reflog.text(language),
         .files => t.Area.files.text(language),
         .authors => t.Area.authors.text(language),
+        .refs => t.Area.refs.text(language),
         .branch => place.branch.?.name(a),
     };
     return texts.goesTo(a, app.shared.language, word, name);

@@ -266,9 +266,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .refsShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showRefs") } },
         .{ .name = .areaIsFiles, .reads = &.{.payload} },
         .{ .name = .areaIsAuthors, .reads = &.{.payload} },
-        // Back and Forward, actions of each main view, go along the trail of the places the window
-        // showed, where it has a place behind, or ahead, that still holds; the kind of that place
-        // says where `Back.Route` and `Forward.Route` go (src/app/trail.zig).
+        // Back and Forward go along the trail of the places the window showed, where it has a place
+        // behind, or ahead, that still holds; the kind of that place says where `Back.Route` and
+        // `Forward.Route` go (src/app/trail.zig).
         .{ .name = .canGoBack, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.back") } },
         .{ .name = .canGoForward, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.forward") } },
         .{ .name = .backIsHistory, .reads = &.{.window(.@"trail.back")} },
@@ -279,6 +279,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .backIsReflog, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .backIsFiles, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .backIsAuthors, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsRefs, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .backIsBranch, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .forwardIsHistory, .reads = &.{.window(.@"trail.forward")} },
         .{ .name = .forwardIsCommit, .reads = &.{.window(.@"trail.forward")} },
@@ -288,6 +289,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .forwardIsReflog, .reads = &.{.window(.@"trail.forward")} },
         .{ .name = .forwardIsFiles, .reads = &.{.window(.@"trail.forward")} },
         .{ .name = .forwardIsAuthors, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsRefs, .reads = &.{.window(.@"trail.forward")} },
         .{ .name = .forwardIsBranch, .reads = &.{.window(.@"trail.forward")} },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
@@ -992,6 +994,10 @@ pub const machine: uim.Machine = .{
         // A row of the sidebar, or its item of the View menu: the area it names
         // (docs/adr/index.md#0213).
         .{ .name = .@"area.select", .do = .to(.@"Area.Route"), .when = .repositoryOpen, .payload = t.AreaChoice },
+        // Back and Forward: the place behind, or ahead, on the trail of the places the window
+        // showed (src/app/trail.zig).
+        .{ .name = .@"window.back", .do = .to(.@"Back.Route"), .when = .canGoBack },
+        .{ .name = .@"window.forward", .do = .to(.@"Forward.Route"), .when = .canGoForward },
         // A milestone of the sidebar: its issues alone, in the area Issues
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .{
@@ -1309,6 +1315,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .backIsReflog, .do = .to(.@"Op.ShowReflog") },
             .{ .when = .backIsFiles, .do = .to(.@"Op.ShowFiles") },
             .{ .when = .backIsAuthors, .do = .to(.@"Op.ShowAuthors") },
+            .{ .when = .backIsRefs, .do = .to(.@"Op.ShowRefs") },
             .{ .when = .backIsBranch, .do = .to(.@"Op.ShowBranch") },
         }, .otherwise = .to(.@"Op.ShowChanges") },
         .{ .name = .@"Forward.Route", .cases = &.{
@@ -1320,6 +1327,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .forwardIsReflog, .do = .to(.@"Op.ShowReflog") },
             .{ .when = .forwardIsFiles, .do = .to(.@"Op.ShowFiles") },
             .{ .when = .forwardIsAuthors, .do = .to(.@"Op.ShowAuthors") },
+            .{ .when = .forwardIsRefs, .do = .to(.@"Op.ShowRefs") },
             .{ .when = .forwardIsBranch, .do = .to(.@"Op.ShowBranch") },
         }, .otherwise = .to(.@"Op.ShowChanges") },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.

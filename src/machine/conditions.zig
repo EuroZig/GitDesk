@@ -86,6 +86,10 @@ pub fn Of(comptime M: type) type {
             return back == .authors;
         }
 
+        pub fn backIsRefs(back: ?t.TrailPlace) bool {
+            return back == .refs;
+        }
+
         pub fn backIsBranch(back: ?t.TrailPlace) bool {
             return back == .branch;
         }
@@ -120,6 +124,10 @@ pub fn Of(comptime M: type) type {
 
         pub fn forwardIsAuthors(forward: ?t.TrailPlace) bool {
             return forward == .authors;
+        }
+
+        pub fn forwardIsRefs(forward: ?t.TrailPlace) bool {
+            return forward == .refs;
         }
 
         pub fn forwardIsBranch(forward: ?t.TrailPlace) bool {

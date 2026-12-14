@@ -1,5 +1,5 @@
 //! Journeys: the menu bar's items of a stack, of git-flow, of the files checked, of the file
-//! selected and of the repository open act from every view of a repository that accepts the global
+//! selected, of the repository open and Back and Forward act from every view of a repository that accepts the global
 //! actions, the menus and the popovers among them, and say there why they are not offered
 //! (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
 
@@ -272,6 +272,57 @@ test "View › Show Refs in Sidebar acts from every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try tour(j, behind, toggleRefs);
+}
+
+/// View › Back, then Forward: the window goes to the place behind on its trail, and to the one it
+/// came from again, which shows without the menu or popover. Another area shown and Back again put
+/// a place ahead, and `view` opened again, Forward goes there from it.
+fn backAndForward(j: *Journey, view: M.View) !void {
+    try sendOffered(j, view, .@"window.back");
+    try sendOffered(j, view, .@"window.forward");
+    const away: t.Area = switch (view) {
+        .HistoryView,
+        .CommitContextMenu,
+        .CommittedFileContextMenu,
+        .StashView,
+        .StashFileContextMenu,
+        .ReflogView,
+        .FilesView,
+        .TreeFileContextMenu,
+        .IssuesView,
+        .AuthorsView,
+        .RefsView,
+        => .changes,
+        else => .history,
+    };
+    j.send(.@"area.select", .{ .area = away });
+    try settle(j, behind);
+    try sendOffered(j, view, .@"window.back");
+    try open(j, view, behind);
+    try sendOffered(j, view, .@"window.forward");
+}
+
+/// Sends `action`, which takes no payload, where it is offered: an error where it isn't.
+fn sendOffered(j: *Journey, view: M.View, comptime action: M.Action) !void {
+    if (!try j.can(action)) {
+        std.debug.print("{t} is not offered in {t}\n", .{ action, view });
+        return error.TestExpectedOffered;
+    }
+    j.send(action, {});
+    try settle(j, behind);
+}
+
+test "View › Back and Forward act from every view of a repository" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(behind) });
+    try settle(j, behind);
+    // The History behind the Changes, so that each view opened from the Changes has a place behind.
+    j.send(.@"area.select", .{ .area = .history });
+    try settle(j, behind);
+    j.send(.@"area.select", .{ .area = .changes });
+    try settle(j, behind);
+    try tour(j, behind, backAndForward);
 }
 
 test "Restack and the items of git-flow act from every view of a repository" {

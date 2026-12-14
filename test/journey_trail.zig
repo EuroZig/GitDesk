@@ -84,6 +84,7 @@ fn settle(j: *Journey) !void {
                 break :blame .{ .@"Git.Blame" = .{ .rev = asked.rev, .path = asked.path } };
             },
             .@"Git.Reflog" => .{ .@"Git.Reflog" = reflog },
+            .@"Git.Refs" => .{ .@"Git.Refs" = .{} },
             .@"Git.Issues" => .{ .@"Git.Issues" = issues },
             .@"Git.IssueCommits" => .{ .@"Git.IssueCommits" = .{} },
             .@"Git.Authors" => .{ .@"Git.Authors" = authors },
@@ -191,6 +192,7 @@ fn chrome(j: *Journey) !t.Chrome {
         .ReflogView,
         .FilesView,
         .AuthorsView,
+        .RefsView,
         => |model| model.chrome,
         else => error.TestExpectedMainView,
     };
@@ -315,6 +317,32 @@ test "Back and Forward go from each area to each other, and to a branch's histor
     try go(j, .@"window.back", .HistoryView);
     try expectEqualStrings("feature-x", branchShown(j).?);
     try go(j, .@"window.forward", .ChangesView);
+}
+
+test "Back and Forward reach the area Refs, and pass over it once View hides it" {
+    const j = try Journey.start(.{ .issues = issues, .settings = .{ .showRefs = true } });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(over) });
+    try show(j, .refs);
+    try j.expectStack(&.{.RefsView});
+    try expectEqualStrings("Back to Changes", (try chrome(j)).back);
+    try show(j, .history);
+    try expectEqualStrings("Back to Refs", (try chrome(j)).back);
+
+    // Back to the Refs, their refs read again, and on to the Changes; then Forward again.
+    try go(j, .@"window.back", .RefsView);
+    try expectEqualStrings("Forward to History", (try chrome(j)).forward);
+    try go(j, .@"window.back", .ChangesView);
+    try expectEqualStrings("Forward to Refs", (try chrome(j)).forward);
+    try go(j, .@"window.forward", .RefsView);
+    try go(j, .@"window.forward", .HistoryView);
+
+    // View hides the Refs: Back and Forward pass over them.
+    j.send(.@"sidebar.refs.toggle", {});
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqualStrings("Back to Changes", (try chrome(j)).back);
+    try go(j, .@"window.back", .ChangesView);
+    try expectEqualStrings("Forward to History", (try chrome(j)).forward);
 }
 
 test "back from an issue selected to an author's page, a file of the area Files and a commit selected, and forward" {

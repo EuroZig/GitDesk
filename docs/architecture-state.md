@@ -619,8 +619,8 @@ The library's rule, applied to GitDesk:
 - The trail of the places the window showed, and the one it stands at
   - Owner: core (`Window.trail`, `src/app/trail.zig`), not saved, of the repository open: another
     one opened in the window empties it
-  - Why: Back and Forward go along it, `window.back` and `window.forward`, actions of each main
-    view, withheld while no repository is open and while the trail has no place behind, or
+  - Why: Back and Forward go along it, `window.back` and `window.forward`, global actions,
+    withheld while no repository is open and while the trail has no place behind, or
     ahead, to go to (`canGoBack`, `canGoForward`, of `WindowState.trail`). A place is an area
     shown, the History of a branch the sidebar selected that is not checked out, a commit alone
     selected in HEAD's history of every file with no comparison, a file's history of HEAD's, the

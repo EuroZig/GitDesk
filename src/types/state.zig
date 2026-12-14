@@ -330,6 +330,7 @@ pub const TrailPlace = enum {
     reflog,
     files,
     authors,
+    refs,
     branch,
 };
 

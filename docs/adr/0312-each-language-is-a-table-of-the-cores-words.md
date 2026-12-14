@@ -111,9 +111,18 @@ Every text is English, written where it is made. A text reaches a shell one of f
   `listed` reads the language's "and", `commitName` its marks, and a count passed as `Count` is
   written with the language's separator of thousands ("," English, "." German). A plain number
   is not grouped.
-- **The words of a case are read from the table:** `Area.text(area, language)` returns the
-  language's word of the case. A case's words are an `std.enums.EnumFieldStruct` of the area's
-  `Words`, so a case with no word is a missing field.
+- **The words of a case are a table of each language that takes its enum:**
+  `src/words/<lang>/types/<file>.zig` holds, per word of an enum of `src/types/<file>.zig`, a
+  function `fn (comptime E: type) Cases(E)` that returns the language's word of each case,
+  `Cases(E)` being `std.enums.EnumFieldStruct(E, []const u8, null)`; a field of a form has its
+  label so too. The enum's word is one line, `words.word(E, words.in(language).types.<file>.<table>(E),
+  value)` under an `inline else` over `Language`, so every language's table is compiled against
+  the enum. A case with no word is `missing struct field` at the table that lacks it, a misspelt
+  case `no field named …` there. The enum hands itself to the table, so `src/words/` imports
+  nothing of `src/types/`, and the two don't tangle, as a table that imports the enum would. A
+  test of `src/words.zig` reads every case of every language, at run time and at compile time
+  as uim's header does, and holds each language's files to English's declarations. Tried in a
+  spike on Zig 0.17.1, with the messages above.
 - **Dates stay as they are,** digits in every language; the ages and "Last fetched …" are
   plural sentences of the language.
 - **Title case is English's:** `expectTitleCase` checks the English texts alone.
@@ -182,7 +191,7 @@ In this order; each step's files counted now, to be named in its issue.
    the format and of the C ABI, its tests and the header test's expected header: some 8 files.
 2. **The language in the settings and the machine's words by it** (`core`, fans out): uim
    taken; `Language` with `english` alone; `src/texts.zig` moved to `src/words/en/machine.zig`;
-   the words of the cases in `src/types/` (8 files) read from the table; `CoreSettings.language`;
+   the words of the cases in `src/types/` take the language; `CoreSettings.language`;
    the shell's 427 reads of `GD_TEXT_*` and 40 calls of a word take the language, mechanically;
    the macOS shell passes `english`. Some 25 files: it can't pass its checks in parts, as the
    header changes under the shell.
@@ -192,9 +201,14 @@ In this order; each step's files counted now, to be named in its issue.
    `src/app/forms.zig` (some 14 files), then calls, history, times, authors, issues, log,
    remote, files, completion, outside, repositories and app windows (some 15 files). The
    journeys' expectations change only where English changes, the grouping of a count.
+   Beside them, **the words of the cases into the tables** (`core`): the 54 words of the 9 files
+   of `src/types/` that have words move to `src/words/en/types/`, each of `src/types/` becoming
+   the one line above, with `Cases`, `word` and `in` in `src/words.zig` and their test: some 21
+   files.
 4. **The source holds no word outside the tables** (`tests`): `tools/layers.zig` and its list,
    some 3 files.
-5. **German** (`core`): `german` in `Language`, `src/words/de/` for each area, the German
+5. **German** (`core`): `german` in `Language`, `src/words/de/` for each area and
+   `src/words/de/types/` for the words of the cases, the German
    exploration and its invariant (`test/gitdesk_invariants.zig`, `test/gitdesk_world.zig`), the
    build of the fast tests: some 22 files, cut by area as step 3 is. The German uses git's
    words as GitHub's German docs do ("Branch", "Commit") and addresses the person as macOS's
@@ -245,6 +259,18 @@ In this order; each step's files counted now, to be named in its issue.
 - **Dates in the language's words, "17. November 2026", "Nov 17, 2026".** Refused: GitDesk
   writes dates as digits in every language now, and a named month is a table per language for
   no gain; a format of dates is a choice of its own.
+- **The words of a case as a switch per language beside the enum,** in `src/types/`. Refused: a
+  language is written in two folders, and the test of the source has to skip `src/types/`.
+- **The words of a case in a table that imports the enum,** a value of type
+  `EnumFieldStruct(types.E, …)`. Refused: `src/words/` and `src/types/` then need each other,
+  a tangle between files.
+- **The words of a case in plain structs keyed by the case's name,** read with `@field`.
+  Refused: Zig doesn't coerce them to the enum's struct, so a check of GitDesk's own is needed,
+  whose message points at the check and not at the table.
+- **The enums moved to a module both folders import.** Refused: the enum's word reads the table,
+  so the cycle moves with it.
+- **A field of the area's table per word of a case, mapped by a switch in the enum.** Refused:
+  two names per word, and a case mapped to the wrong word is not caught.
 - **A pseudo-language for tests, each text in marks, to find a text of no language.** Refused: a
   third case of `Language` in the header that no shell passes; the German exploration finds the
   same, with the source test.

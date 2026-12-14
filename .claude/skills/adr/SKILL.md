@@ -41,10 +41,15 @@ or it is hard to undo.
   test. Where the spike fails, stop and report.
 - **It does not say whether it is built.** An issue with the label `decided` names each ADR
   that is decided and not built.
-- **A decision found while building is a new ADR.** An ADR is edited where a fact in it was
-  wrong; a choice it did not make, or one that changes, is sorted as above.
-- **When a decision changes,** write a new ADR, give the older one the line "Superseded by
-  [ADR NNNN](…)" under its title and nothing else, and bring the docs in line.
+- **A decision found while building updates the ADR it changes, where that ADR was accepted in
+  the milestone that builds it.** The ADR is edited to say what holds now, with no history of
+  what it said before, and the commit that edits it names the change. A decision found while
+  building an ADR of a milestone that is complete is a new ADR, as below. Either way, the choice
+  is sorted as above first: one that is hard to undo is put to the user before the ADR changes.
+- An ADR is edited where a fact in it was wrong.
+- **When a decision of a milestone that is complete changes,** write a new ADR, give the older
+  one the line "Superseded by [ADR NNNN](…)" under its title and nothing else, and bring the
+  docs in line.
 - **A change to a copy in `third_party/`** is in an ADR.
 - **[docs/adr/index.md](../../../docs/adr/index.md) says what each ADR from 0001 to 0226
   said,** for a commit message or a comment that names one.

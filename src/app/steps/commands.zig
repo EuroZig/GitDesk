@@ -399,6 +399,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.BeginReorder",
         .@"Op.MoveReorderPlace",
         .@"Op.StopReorder",
+        .@"Op.ShowChanges",
         .@"Op.ShowHistory",
         .@"Op.CompareToBranch",
         .@"Op.SelectIssue",

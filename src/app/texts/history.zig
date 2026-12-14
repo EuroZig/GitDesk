@@ -16,6 +16,12 @@ const listed = words.listed;
 /// What the history's header counts while the first page of a branch loads.
 pub const loading = "Loading\u{2026}";
 
+/// The help of Back or Forward, `word`, with the place it goes to: "Back to History", "Forward to
+/// feature/login"; the word alone where it goes nowhere (`Chrome.back`, `Chrome.forward`).
+pub fn goesTo(a: Allocator, word: []const u8, place: ?[]const u8) []const u8 {
+    return must(a.print("{s} to {s}", .{ word, place orelse return word }));
+}
+
 /// A commit's signature as its details show it, in the words of what git says of it, with its
 /// signer and its key, and how it stands, as Tower's mark of a signature shows it: green, yellow or
 /// red (docs/decisions.md).

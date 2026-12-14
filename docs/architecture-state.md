@@ -600,6 +600,23 @@ The library's rule, applied to GitDesk:
     again, it reads the blame of the file selected. A request from outside GitDesk with
     `show=blame` shows it again
     ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md))
+- The trail of the places the window showed, and the one it stands at
+  - Owner: core (`Window.trail`, `src/app/trail.zig`), not saved, of the repository open: another
+    one opened in the window empties it
+  - Why: Back and Forward go along it, `window.back` and `window.forward`, actions of each main
+    view, withheld while no repository is open and while the trail has no place behind, or
+    ahead, to go to (`canGoBack`, `canGoForward`, of `WindowState.trail`). A place is an area
+    shown, or the History of a branch the sidebar selected that is not checked out: the app core
+    hears each main view it shows (`App.onOpen`) and reads the place from it. A move to a place
+    cuts the places ahead and adds it after the one the window stands at, one to that place adds
+    nothing, and the trail holds 100, the oldest dropped. Back and Forward go to the nearest
+    place behind or ahead that still holds, a branch the status lists and an area the sidebar
+    shows, and is not the place shown: `Back.Route` and `Forward.Route` read its kind and go to
+    the operation that shows its area, `Op.ShowChanges` and `Op.ShowHistory`, HEAD's, among them,
+    or `Op.ShowBranch`, whose request takes the branch from the trail. The call moves where the
+    window stands as it starts, so the view it opens adds nothing. The help of each names the
+    place it goes to, "Back to History", in the toolbar's frame (`Chrome.back`, `Chrome.forward`)
+    ([decisions](decisions.md))
 - The authors, the one selected and the search of them
   - Owner: core (`src/app/authors.zig`)
   - Why: `AuthorsView` lists the authors of the commits of every branch as `Git.Authors` read

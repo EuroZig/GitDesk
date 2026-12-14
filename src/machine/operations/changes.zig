@@ -9,6 +9,9 @@ const head_moves = @import("head_moves.zig");
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
 pub const operations: []const uim.def.Operation = &.{
+    // Show the Changes, as Back and Forward go to them: the window moves along its trail as the
+    // call starts, before the view opens (src/app/trail.zig).
+    .{ .name = .@"Op.ShowChanges", .then = .to(.ChangesView), .mode = .concurrent },
     // Discard the changes of a file, of some of its lines, or all changes.
     .{
         .name = .@"Op.DiscardChanges",

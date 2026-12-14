@@ -86,6 +86,11 @@ pub const history = "History";
 pub const changes_help = "Show the changes of the working tree";
 pub const history_help = "Show the history of the current branch";
 pub const stash_help = "Show the stashes of the repository";
+// Back and Forward, which go along the trail of the places the window showed
+// (`window.back`, `window.forward`); their help names the place each goes to (`Chrome.back`,
+// `Chrome.forward`), and is the word alone where it goes nowhere.
+pub const back = "Back";
+pub const forward = "Forward";
 // The area Reflog: the title and the help of its row, the title of its list, what its list says
 // with no entry, what its detail says while none is selected, and the items of an entry's menu
 // (`reflog.createBranch`, `reflog.reset`), worded as Tower's are (docs/decisions.md).

@@ -357,6 +357,11 @@ pub const Chrome = struct {
     /// the status's order, each of which `remote.rename.open`, `remote.editUrl.open` and
     /// `remote.remove.open` carry; empty while it has none, and while none is open.
     remotes: []const []const u8 = &.{},
+    /// The help of Back and Forward (`window.back`, `window.forward`), with the place each goes
+    /// to along the window's trail: "Back to History", "Forward to feature/login"; the word alone
+    /// where it goes nowhere.
+    back: []const u8 = "",
+    forward: []const u8 = "",
 };
 
 pub const ChangesModel = struct {

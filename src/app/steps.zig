@@ -223,6 +223,9 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again) {
         call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
     };
+    // Back and Forward move the window along its trail once the call has read the place it goes to,
+    // before its view opens (src/app/trail.zig).
+    defer if (Window.trailWay(call.action)) |way| app.goAlong(way);
     switch (op) {
         .@"Op.OpenFromOutside" => arrival.starts(app, call),
         .@"Op.LoadDiff" => {
@@ -287,7 +290,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.PreviewMerge" => app.merge_preview.set(app.gpa, .{ .branch = call.request.branch }),
         // The branch is selected when the call starts, before its page arrives (ADR 0215).
         .@"Op.ShowBranch" => {
-            const shown = core.BranchOf.shownBy(call.action);
+            const shown = core.BranchOf.shownBy(app, call.action);
             // `prepare` refused a branch the status doesn't hold, in the same message.
             Always.at(.branch_shown_is_in_the_status, if (shown.remote) |remote|
                 app.remoteBranchOf(remote, shown.branch) != null

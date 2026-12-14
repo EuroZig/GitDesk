@@ -74,6 +74,7 @@ const area_reflog = @import("app/reflog.zig");
 const area_stash = @import("app/stash.zig");
 const area_files = @import("app/files.zig");
 const area_authors = @import("app/authors.zig");
+const trail_of_places = @import("app/trail.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
@@ -215,6 +216,8 @@ pub const Window = struct {
     /// their list and the author selected with their commits by week: none read until the area was
     /// shown in it.
     authors: area_authors.AuthorsArea = .{},
+    /// The places of the repository open the window showed, which Back and Forward go along.
+    trail: trail_of_places.Trail = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -408,6 +411,7 @@ pub const Window = struct {
         app.stash_area.clear();
         app.files.clear();
         app.authors.clear();
+        app.trail.clear(app.gpa);
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -559,6 +563,15 @@ pub const Window = struct {
     pub const authorWeeksAgain = area_authors.weeksAgain;
     pub const authorsMoved = area_authors.authorsMoved;
     pub const authorsModel = area_authors.authorsModel;
+
+    // ---- the trail of the places shown (app/trail.zig) ----
+
+    pub const visit = trail_of_places.visit;
+    pub const trailLive = trail_of_places.trailLive;
+    pub const goAlong = trail_of_places.goAlong;
+    pub const trailWay = trail_of_places.wayOf;
+    pub const trailBranch = trail_of_places.trailBranch;
+    pub const trailHelp = trail_of_places.trailHelp;
 
     // ---- the area Issues (app/issues.zig) ----
     // docs/adr/0286-issues-are-an-area-of-the-window.md
@@ -960,6 +973,7 @@ pub const Window = struct {
                 .autosquashRewritesUpstream = app.autosquashRewritesUpstream(),
             },
             .issues = app.issuesLive(),
+            .trail = app.trailLive(),
         };
     }
 
@@ -1255,6 +1269,8 @@ pub const Window = struct {
         app.stash_area.clear();
         app.files.clear();
         app.authors.clear();
+        // A place of the trail is of the repository the window shows.
+        if (!same_repository) app.trail.clear(app.gpa);
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();
@@ -1668,6 +1684,7 @@ test {
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");
     _ = area_files;
+    _ = trail_of_places;
     _ = @import("app/lfs.zig");
     _ = @import("app/log.zig");
     _ = @import("app_types_test.zig");

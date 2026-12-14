@@ -175,6 +175,8 @@ fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core
         .parentBranches = if (app.st().tip == .branch) parentItems(a, app, app.st().branch) else &.{},
         .gitFlowFinish = if (app.st().tip == .branch) gitFlowFinishItem(a, app, app.st().branch) else null,
         .remotes = remoteNames(a, app),
+        .back = Window.trailHelp(a, app, .back),
+        .forward = Window.trailHelp(a, app, .forward),
     };
 }
 

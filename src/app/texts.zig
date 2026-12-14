@@ -169,6 +169,7 @@ pub const checkedOut = repositories.checkedOut;
 pub const areaBadge = repositories.areaBadge;
 
 pub const loading = history.loading;
+pub const goesTo = history.goesTo;
 pub const issueCount = issues.issueCount;
 pub const noneShown = issues.noneShown;
 pub const nonePickable = issues.nonePickable;

@@ -542,6 +542,8 @@ pub const Selection = state.Selection;
 pub const History = state.History;
 pub const Filter = state.Filter;
 pub const IssuesLive = state.IssuesLive;
+pub const Trail = state.Trail;
+pub const TrailPlace = state.TrailPlace;
 pub const State = state.State;
 
 pub const Notice = models.Notice;

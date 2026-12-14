@@ -33,6 +33,11 @@ const compare_images: uim.def.Action = .{
     .payload = t.ImageCompareChoice,
 };
 
+/// Back and Forward, over each main view: the place behind, or ahead, on the trail of the places the
+/// window showed (src/app/trail.zig).
+const back: uim.def.Action = .{ .name = .@"window.back", .do = .to(.@"Back.Route"), .when = .canGoBack };
+const forward: uim.def.Action = .{ .name = .@"window.forward", .do = .to(.@"Forward.Route"), .when = .canGoForward };
+
 pub const views: []const uim.def.View = &.{
     // The Changes of the sidebar: the files changed, the commit form, and the diff of the file
     // selected, or the suggestions while nothing changed (docs/ux/ui-catalog.md, sections 5.1
@@ -48,6 +53,8 @@ pub const views: []const uim.def.View = &.{
         // layout Words (docs/adr/0289-the-diff-compares-by-words.md).
         .lists = &diff_lists,
         .actions = &.{
+            back,
+            forward,
             .{
                 .name = .@"changes.file.select",
                 .do = .to(.@"Op.LoadDiff"),
@@ -200,6 +207,8 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.HistoryModel,
         .lists = &([_]uim.def.Typed{.{ .name = .commits, .type = t.CommitInfo }} ++ diff_lists),
         .actions = &.{
+            back,
+            forward,
             // The comparison is of the current branch's history: none while another shows, nor
             // with no other branch.
             .{
@@ -441,6 +450,8 @@ pub const views: []const uim.def.View = &.{
         .lists = &diff_lists,
         .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
         .actions = &.{
+            back,
+            forward,
             .{ .name = .@"stash.entry.select", .do = .to(.@"Op.SelectStash"), .payload = t.Commit },
             .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
             .{ .name = .@"stashFile.contextMenu", .do = .to(.StashFileContextMenu), .payload = t.Path },
@@ -478,6 +489,8 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ReflogModel,
         .lists = &diff_lists,
         .actions = &.{
+            back,
+            forward,
             // A row selects its entry and its commit, whose files are read with their diff, as a
             // commit of the history is; a file of them shows its diff.
             .{ .name = .@"reflog.entry.select", .do = .to(.@"Op.LoadDiff"), .payload = t.ReflogChoice },
@@ -536,6 +549,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .fileLines, .type = t.FileLineRow },
         },
         .actions = &.{
+            back,
+            forward,
             .{ .name = .@"files.file.select", .do = .to(.@"Op.ShowFile"), .payload = t.Path },
             .{ .name = .@"files.file.contextMenu", .do = .to(.TreeFileContextMenu), .payload = t.Path },
             // The commit of a line's gutter: the history shows it selected.
@@ -572,6 +587,8 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.AuthorsModel,
         .lists = &.{.{ .name = .authors, .type = t.AuthorRow }},
         .actions = &.{
+            back,
+            forward,
             .{ .name = .@"author.select", .do = .to(.@"Op.SelectAuthor"), .payload = t.AuthorPick },
             .{ .name = .@"authors.search", .do = .to(.@"Op.FilterAuthors"), .payload = t.AuthorSearch },
         },
@@ -588,6 +605,8 @@ pub const views: []const uim.def.View = &.{
         .form = .IssueForm,
         .view_model = t.IssuesModel,
         .actions = &.{
+            back,
+            forward,
             // A row, or an issue the detail names or its text refers to.
             .{ .name = .@"issue.select", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
             // A card of the board double-clicked: selected, and the detail beside the board shown

@@ -637,7 +637,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The first page of a branch, by its full ref, so a tag of its name is not read
         // (docs/adr/index.md#0215).
         .@"Op.ShowBranch" => page: {
-            const shown = core.BranchOf.shownBy(call.action);
+            const shown = core.BranchOf.shownBy(app, call.action);
             const known = if (shown.remote) |remote|
                 app.remoteBranchOf(remote, shown.branch) != null
             else

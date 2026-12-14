@@ -389,6 +389,8 @@ pub const App = struct {
         const w = app.of(window);
         app.acted(w);
         w.onOpen(view, window, params);
+        // The main view of an area is a place of the window's trail.
+        w.visit(view);
     }
 
     pub fn onClose(app: *App, comptime view: M.View, window: M.WindowRef, params: M.ViewParamsOf(view)) void {

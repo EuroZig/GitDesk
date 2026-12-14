@@ -97,12 +97,13 @@ pub const Related = struct {
 
 // ---- what changes them ----
 
-/// The area is shown, by `area.select` of every milestone's issues or by `milestone.select` of
-/// that milestone's alone; by `commit.link.issue` with the issue of the link selected, and the
-/// list showing it: every milestone's issues of its state, with no label, author nor search.
+/// The area is shown, by `area.select`, Back and Forward of every milestone's issues or by
+/// `milestone.select` of that milestone's alone; by `commit.link.issue` with the issue of the link
+/// selected, and the list showing it: every milestone's issues of its state, with no label, author
+/// nor search.
 pub fn showIssues(a: Allocator, app: *Window, action: M.CallAction(.@"Op.ShowIssues")) void {
     switch (action) {
-        .@"area.select" => app.issues_area.milestone.clear(),
+        .@"area.select", .@"window.back", .@"window.forward" => app.issues_area.milestone.clear(),
         .@"milestone.select" => |choice| app.issues_area.milestone.set(app.gpa, choice.milestone),
         .@"commit.link.issue" => |choice| {
             // `prepare` refused a link that names no issue, in the same message.
@@ -134,7 +135,7 @@ pub fn showable(
     call: Rt.Call(.@"Op.ShowIssues"),
 ) Rt.Prepared(.@"Op.ShowIssues") {
     switch (call.action) {
-        .@"area.select" => {},
+        .@"area.select", .@"window.back", .@"window.forward" => {},
         .@"milestone.select" => |choice| if (milestoneOf(app, choice.milestone) == null)
             return invalid(.@"Op.ShowIssues", "the repository has no such milestone"),
         .@"commit.link.issue" => |choice| if (linkedIssue(a, app, choice) == null)

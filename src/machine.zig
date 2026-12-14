@@ -254,6 +254,25 @@ pub const machine: uim.Machine = .{
         .{ .name = .reflogShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showReflog") } },
         .{ .name = .areaIsFiles, .reads = &.{.payload} },
         .{ .name = .areaIsAuthors, .reads = &.{.payload} },
+        // Back and Forward, actions of each main view, go along the trail of the places the window
+        // showed, where it has a place behind, or ahead, that still holds; the kind of that place
+        // says where `Back.Route` and `Forward.Route` go (src/app/trail.zig).
+        .{ .name = .canGoBack, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.back") } },
+        .{ .name = .canGoForward, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.forward") } },
+        .{ .name = .backIsHistory, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsIssues, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsStash, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsReflog, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsFiles, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsAuthors, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsBranch, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .forwardIsHistory, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsIssues, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsStash, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsReflog, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsFiles, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsAuthors, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsBranch, .reads = &.{.window(.@"trail.forward")} },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -1247,6 +1266,27 @@ pub const machine: uim.Machine = .{
             .{ .when = .areaIsFiles, .do = .to(.@"Op.ShowFiles") },
             .{ .when = .areaIsAuthors, .do = .to(.@"Op.ShowAuthors") },
         }, .otherwise = .to(.ChangesView) },
+        // The place Back and Forward go to, by its kind: the operation that shows its area, which
+        // moves the window along its trail, and adds no place to it (src/app/trail.zig). History
+        // is HEAD's, whatever branch the history shows.
+        .{ .name = .@"Back.Route", .cases = &.{
+            .{ .when = .backIsHistory, .do = .to(.@"Op.ShowHistory") },
+            .{ .when = .backIsIssues, .do = .to(.@"Op.ShowIssues") },
+            .{ .when = .backIsStash, .do = .to(.@"Op.ShowStash") },
+            .{ .when = .backIsReflog, .do = .to(.@"Op.ShowReflog") },
+            .{ .when = .backIsFiles, .do = .to(.@"Op.ShowFiles") },
+            .{ .when = .backIsAuthors, .do = .to(.@"Op.ShowAuthors") },
+            .{ .when = .backIsBranch, .do = .to(.@"Op.ShowBranch") },
+        }, .otherwise = .to(.@"Op.ShowChanges") },
+        .{ .name = .@"Forward.Route", .cases = &.{
+            .{ .when = .forwardIsHistory, .do = .to(.@"Op.ShowHistory") },
+            .{ .when = .forwardIsIssues, .do = .to(.@"Op.ShowIssues") },
+            .{ .when = .forwardIsStash, .do = .to(.@"Op.ShowStash") },
+            .{ .when = .forwardIsReflog, .do = .to(.@"Op.ShowReflog") },
+            .{ .when = .forwardIsFiles, .do = .to(.@"Op.ShowFiles") },
+            .{ .when = .forwardIsAuthors, .do = .to(.@"Op.ShowAuthors") },
+            .{ .when = .forwardIsBranch, .do = .to(.@"Op.ShowBranch") },
+        }, .otherwise = .to(.@"Op.ShowChanges") },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
             .{ .when = .amending, .do = .to(.@"Op.AmendCommit") },

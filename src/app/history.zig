@@ -127,11 +127,14 @@ pub const BranchOf = struct {
     branch: []const u8,
     remote: ?[]const u8 = null,
 
-    /// The branch an action of `Op.ShowBranch` names: a local one, or a remote's.
-    pub fn shownBy(action: M.CallAction(.@"Op.ShowBranch")) BranchOf {
+    /// The branch an action of `Op.ShowBranch` names, a local one or a remote's; of Back and
+    /// Forward, the one the window's trail goes to.
+    pub fn shownBy(app: *const Window, action: M.CallAction(.@"Op.ShowBranch")) BranchOf {
         return switch (action) {
             .@"branch.show" => |shown| .{ .branch = shown.branch },
             .@"remoteBranch.show" => |shown| .{ .branch = shown.branch, .remote = shown.remote },
+            .@"window.back" => app.trailBranch(.back),
+            .@"window.forward" => app.trailBranch(.forward),
         };
     }
 

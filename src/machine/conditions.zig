@@ -44,6 +44,72 @@ pub fn Of(comptime M: type) type {
             return areaOf(payload) == .authors;
         }
 
+        /// Back and Forward go while a repository is open and the trail has a place to go to
+        /// (src/app/trail.zig).
+        pub fn canGoBack(open: bool, back: ?t.TrailPlace) bool {
+            return open and back != null;
+        }
+
+        pub fn canGoForward(open: bool, forward: ?t.TrailPlace) bool {
+            return open and forward != null;
+        }
+
+        pub fn backIsHistory(back: ?t.TrailPlace) bool {
+            return back == .history;
+        }
+
+        pub fn backIsIssues(back: ?t.TrailPlace) bool {
+            return back == .issues;
+        }
+
+        pub fn backIsStash(back: ?t.TrailPlace) bool {
+            return back == .stash;
+        }
+
+        pub fn backIsReflog(back: ?t.TrailPlace) bool {
+            return back == .reflog;
+        }
+
+        pub fn backIsFiles(back: ?t.TrailPlace) bool {
+            return back == .files;
+        }
+
+        pub fn backIsAuthors(back: ?t.TrailPlace) bool {
+            return back == .authors;
+        }
+
+        pub fn backIsBranch(back: ?t.TrailPlace) bool {
+            return back == .branch;
+        }
+
+        pub fn forwardIsHistory(forward: ?t.TrailPlace) bool {
+            return forward == .history;
+        }
+
+        pub fn forwardIsIssues(forward: ?t.TrailPlace) bool {
+            return forward == .issues;
+        }
+
+        pub fn forwardIsStash(forward: ?t.TrailPlace) bool {
+            return forward == .stash;
+        }
+
+        pub fn forwardIsReflog(forward: ?t.TrailPlace) bool {
+            return forward == .reflog;
+        }
+
+        pub fn forwardIsFiles(forward: ?t.TrailPlace) bool {
+            return forward == .files;
+        }
+
+        pub fn forwardIsAuthors(forward: ?t.TrailPlace) bool {
+            return forward == .authors;
+        }
+
+        pub fn forwardIsBranch(forward: ?t.TrailPlace) bool {
+            return forward == .branch;
+        }
+
         /// The menu of a file of the area Files is of one the tree read holds.
         pub fn treeFileListed(open: bool, held: bool) bool {
             return open and held;

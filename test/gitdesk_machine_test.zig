@@ -26,6 +26,8 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .branchNotPinned, "the menu of a branch has Unpin in the place of Pin" },
     .{ .branchPinned, "the menu of a branch has Pin in the place of Unpin" },
     .{ .canAbort, "the conflicts dialog hides Abort where nothing waits" },
+    .{ .canGoBack, "Back is dimmed at the trail's start, as Finder's is, and its help names where it goes" },
+    .{ .canGoForward, "Forward is dimmed at the trail's end, as Finder's is, and its help names where it goes" },
     .{ .canSearchHistory, "the search field is dimmed over a comparison and while commits are moved" },
     .{ .canFinishGitFlowBranch, "Branch › Git-Flow dims Finish Branch…; a branch's menu leaves it out" },
     .{ .canSetUpGitFlow, "Branch › Git-Flow has Edit Git-Flow… beside it, which a repository set up offers" },

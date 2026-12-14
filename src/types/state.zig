@@ -305,6 +305,27 @@ pub const WindowState = struct {
     history: History,
     filter: Filter = .{},
     issues: IssuesLive = .{},
+    trail: Trail = .{},
+};
+
+/// Where Back and Forward go along the trail of the places the window showed (src/app/trail.zig):
+/// the kind of the nearest place behind, and ahead, that still holds and is not the place shown;
+/// null where none is, and while no repository is open.
+pub const Trail = struct {
+    back: ?TrailPlace = null,
+    forward: ?TrailPlace = null,
+};
+
+/// A place of the trail: an area shown, or the History of a branch that was not checked out.
+pub const TrailPlace = enum {
+    changes,
+    history,
+    issues,
+    stash,
+    reflog,
+    files,
+    authors,
+    branch,
 };
 
 /// What the area Issues says of the issue selected, which Close Issue and Reopen Issue read

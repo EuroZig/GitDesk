@@ -5,17 +5,21 @@
 import AppKit
 import CGitDesk
 
-/// Centers `inner` in a view of its own.
+/// Centers `inner` in a view of its own, `width` wide, or as wide as its parts need where it has none.
 @MainActor
-private func centered(_ inner: NSView, width: CGFloat) -> NSView {
+private func centered(_ inner: NSView, width: CGFloat? = nil) -> NSView {
     let view = NSView()
     inner.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(inner)
     NSLayoutConstraint.activate([
         inner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
         inner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-        inner.widthAnchor.constraint(equalToConstant: width),
     ])
+    if let width {
+        inner.widthAnchor.constraint(equalToConstant: width).isActive = true
+    } else {
+        inner.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+    }
     return view
 }
 
@@ -171,7 +175,9 @@ final class NoRepositoriesScreen: Screen {
             row([settings, about, quit], spacing: 4),
         ], spacing: 24)
         stack.alignment = .centerX
-        view = centered(stack, width: 520)
+        // As wide as the row of its buttons, which stay whole in every language; the explanation
+        // keeps its own readable width.
+        view = centered(stack)
     }
 
     func render(_ shown: Shown) {

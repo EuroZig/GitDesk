@@ -2303,6 +2303,29 @@ by itself, the fetch in the background, the changes read again and the minute, b
 forward, and a window the core brings forward while another app is active stays behind that
 app's window: an app that is not active takes no window from the one that is.
 
+## A blank slate
+
+[Writing](https://developer.apple.com/design/human-interface-guidelines/writing),
+[Layout](https://developer.apple.com/design/human-interface-guidelines/layout),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)
+
+- **A blank screen gives clear next steps:** what people can do, and a button for it where it
+  can. An empty state is temporary, so it holds nothing crucial that disappears with it.
+- **A layout adapts to the length of its text** in each language, as to the size of its window
+  and of its text, and is previewed in each localization.
+- **A button that opens another window or view ends with an ellipsis.**
+- The pages don't say how the buttons of an empty state are laid out, nor what a button's title
+  does where it doesn't fit.
+
+GitDesk: the window of no repository shows the blank slate (`NoRepositoriesScreen` in
+`Screens.swift`), centred: a large symbol, the title and what it explains, in secondary text
+wrapped at 400 points; under them New Repository…, Clone Repository… and Add Local
+Repository…, large, in a row, the last prominent; the button of the list of repositories kept,
+while it is offered; and under it Settings…, About GitDesk and Quit, small. The row is as wide
+as its buttons' titles, whole in every language, as the window's least width, 800 points,
+holds it; the explanation keeps its own width. The blank slate shows no notice
+([Notices](#notices)).
+
 ## Settings
 
 [Settings](https://developer.apple.com/design/human-interface-guidelines/settings)

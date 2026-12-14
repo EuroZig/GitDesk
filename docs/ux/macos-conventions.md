@@ -362,7 +362,11 @@ accessibility label, which sends `refs.search` at each keystroke, is emptied by 
 and Escape, and shows the model's text while it isn't typed into, as the search over the authors
 does; under it a header, "Refs" with the core's count at its trailing end ("8 refs", "2 of 8 refs"
 while the search narrows it). While the search finds no ref, the list says the core's sentence
-("No refs match “main”") in secondary text in its middle.
+("No refs match “main”") in secondary text in its middle. A click on a branch's row shows its
+history, as its row of the sidebar does, on a remote branch's the remote branch's, and on a tag's
+its commit selected in the history; a click on another ref's row selects it and shows nothing. A
+secondary click on a ref's row opens its menu ([Context menus](#context-menus)); a namespace's row
+has none.
 
 ## The graph of a history
 
@@ -2089,7 +2093,10 @@ reflog has selected, as an entry is a commit HEAD was at and its items make a br
 reset to it as Create Branch from Commit… and Reset to Commit… do. A file of the area Files has
 the menu of a file of a commit, from its row: Copy
 File Path and Copy Relative File Path, then Reveal in Finder, Open in Editor, Open with Default Program and
-Show File History, each as the File menu has it. The list of repositories of the toolbar is a menu too, whose
+Show File History, each as the File menu has it. A ref of the area Refs has a menu of one group,
+from its row: Copy Ref Name, which copies its full name, and Copy SHA, absent where the ref points
+at nothing; neither is in a menu of the menu bar, as the refs' rows lead elsewhere and keep no
+selection of the core's. The list of repositories of the toolbar is a menu too, whose
 rows have no menu
 ([ADR 0223](../adr/index.md#0223)).
 

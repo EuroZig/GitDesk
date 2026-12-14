@@ -2,7 +2,8 @@
 // under, as an outline beside the sidebar, under a search field that narrows them. A ref's row has
 // its name, the ref a symbolic one names, the kind of what it points at where that is no commit,
 // the subject of the commit it leads to and its short sha, whose words are all the core's or
-// git's. A keystroke in the field sends `refs.search`. Everything shown is of the last event, but
+// git's. A keystroke in the field sends `refs.search`; a click on a ref's row sends what the core
+// says it shows, and a right click asks for its menu. Everything shown is of the last event, but
 // which groups are closed, which the shell keeps as the sidebar keeps its groups.
 
 import AppKit
@@ -69,6 +70,11 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         let kind: String
         let target: String
         let subject: String
+        /// What a click on the row shows, and what it sends that with.
+        let shows: gd_RefShows
+        let branch: String
+        let remote: String
+        let commit: String
 
         init(_ row: gd_RefRow) {
             group = optional(row.has_group, row.group)
@@ -79,6 +85,10 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
             kind = text(row.kind)
             target = text(row.target)
             subject = text(row.subject)
+            shows = row.shows
+            branch = text(row.branch)
+            remote = text(row.remote)
+            commit = text(row.commit)
         }
 
         var id: String { group.map { "group:" + $0 } ?? "ref:" + ref }
@@ -99,6 +109,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         outline.delegate = self
         outline.target = self
         outline.action = #selector(clicked)
+        outline.asked = { [weak self] row in self?.openMenu(row) }
         outline.setAccessibilityIdentifier("refs.list")
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
@@ -275,15 +286,40 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         return cell
     }
 
-    /// A click on a group's row opens or closes it, as its triangle does, which takes its own click.
+    /// A click on a ref's row sends what the core says it shows: a branch's history, a remote
+    /// branch's, or a tag's commit. A click on a group's row opens or closes it, as its triangle
+    /// does, which takes its own click.
     @objc private func clicked() {
         let row = outline.clickedRow
-        guard row >= 0, let item = outline.item(atRow: row), entry(of: item)?.group != nil else { return }
+        guard row >= 0, let item = outline.item(atRow: row), let entry = entry(of: item) else { return }
+        guard entry.group != nil else { return show(entry) }
         if let event = NSApp.currentEvent,
            outline.frameOfOutlineCell(atRow: row).contains(outline.convert(event.locationInWindow, from: nil)) {
             return
         }
         if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
+    }
+
+    /// Sends what the ref of `entry` shows, where the event offers it.
+    private func show(_ entry: RefEntry) {
+        guard let shown else { return }
+        switch entry.shows {
+        case GD_RefShows_branch where shown.can(GD_ACTION_branch_show):
+            core.send(entry.branch, gd_send_branch_show)
+        case GD_RefShows_remoteBranch where shown.can(GD_ACTION_remoteBranch_show):
+            core.send(gd_send_remoteBranch_show) { gd_RemoteBranch(remote: $0(entry.remote), branch: $0(entry.branch)) }
+        case GD_RefShows_commit where shown.can(GD_ACTION_ref_commit_select):
+            core.send(entry.commit, gd_send_ref_commit_select)
+        default:
+            break
+        }
+    }
+
+    /// A right click on a ref's row asks for its menu; a heading has none.
+    private func openMenu(_ row: Int) {
+        guard let shown, shown.can(GD_ACTION_ref_contextMenu), row >= 0,
+              let entry = entry(of: outline.item(atRow: row)), entry.group == nil else { return }
+        core.send(entry.ref, gd_send_ref_contextMenu)
     }
 
     func outlineView(_: NSOutlineView, shouldSelectItem item: Any) -> Bool {

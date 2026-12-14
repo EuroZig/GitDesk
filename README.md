@@ -675,8 +675,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the area Refs, View › Refs ⌘8, listed once View › Show Refs in Sidebar shows it: every ref of
   the repository, HEAD first, then each namespace a group that opens and closes, each ref with its
   name, the ref a symbolic one names, the kind of what it points at where that is no commit, the
-  subject of its commit and its short SHA, under a search field of names and subjects
-  ([decisions](docs/decisions.md));
+  subject of its commit and its short SHA, under a search field of names and subjects; a click on
+  a branch's row or a remote branch's shows its history, on a tag's its commit, and a ref's menu
+  has Copy Ref Name and Copy SHA ([decisions](docs/decisions.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
   their marks, the default one and those not published among them, in a repository with a

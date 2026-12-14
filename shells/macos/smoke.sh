@@ -112,8 +112,9 @@
 #                        of the person of the issue alone, without commits
 #   refs                 the area Refs, hidden until View shows it: every ref of a repository with
 #                        tags, a note, a stash, an issue and a tree, HEAD first and the others in
-#                        their groups, light and dark, a group closed and opened, and a search by
-#                        name, by subject and one that finds none
+#                        their groups, light and dark, a group closed and opened, a search by
+#                        name, by subject and one that finds none, a ref's menu copying its name
+#                        and SHA, a branch's row showing its history and a tag's its commit
 #   branches           the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
@@ -2863,6 +2864,7 @@ session
 part_refs() {
 begin refs
 numbers_repo
+git branch first HEAD~1
 git tag v1.0 HEAD~1
 git tag -a -m "Release 1.1" v1.1
 git notes add -m "Checked by hand" HEAD
@@ -2871,6 +2873,9 @@ git issue create "Check the orbit" > /dev/null
 issue="$(git for-each-ref --format='%(refname)' refs/issues/)"
 git update-ref refs/trees/root "$(git rev-parse 'HEAD^{tree}')"
 short="$(git rev-parse --short=7 HEAD)"
+added="$(git rev-parse HEAD~1)"
+spelled="$(git rev-parse HEAD)"
+note="$(git rev-parse refs/notes/commits)"
 open_repo
 # The area is hidden at first: View's item, unchecked, shows it after Authors, ⌘8, and the
 # settings keep it. HEAD is first, naming main, then the groups: the branches, the tags, the
@@ -2890,15 +2895,15 @@ holds grep -Eq '"showRefs": ?true' $tmp/state/state.json
 help sidebar.refs Show every ref of the repository
 select sidebar.refs
 wait refs.list
-rows refs.list 14
+rows refs.list 15
 is refs.title Refs
-is refs.count 8 refs
+is refs.count 9 refs
 is ref:HEAD HEAD
 is refTarget:HEAD refs/heads/main
 is refSha:HEAD $short
 is refSubject:HEAD Spell a number
 is refGroup:refs/heads/ refs/heads/
-is refGroupCount:refs/heads/ 1 ref
+is refGroupCount:refs/heads/ 2 refs
 is ref:refs/heads/main main
 gone refTarget:refs/heads/main
 gone refKind:refs/heads/main
@@ -2917,19 +2922,19 @@ expect refSubject:refs/stash Half a change
 $(light_and_dark $out/refs-1-list-light $out/refs-1-list-dark)
 # A group closed and opened again by its disclosure control.
 disclose refGroup:refs/tags/
-rows refs.list 12
+rows refs.list 13
 gone ref:refs/tags/v1.0
 disclose refGroup:refs/tags/
-rows refs.list 14
+rows refs.list 15
 reveal ref:refs/tags/v1.0
 # The search narrows the refs by name and by subject, and says so where it finds none.
 type refs.search v1
 rows refs.list 3
-is refs.count 2 of 8 refs
+is refs.count 2 of 9 refs
 is refGroupCount:refs/tags/ 2 refs
 type refs.search orbit
 rows refs.list 2
-is refs.count 1 of 8 refs
+is refs.count 1 of 9 refs
 is refSubject:$issue Check the orbit
 type refs.search nothing-here
 rows refs.list 0
@@ -2937,13 +2942,36 @@ expect refs.noMatch No refs match
 snapshot $out/refs-2-no-match
 click refs.search
 key escape
-rows refs.list 14
+rows refs.list 15
 gone refs.noMatch
+# A ref's menu copies its full name and the SHA of what it points at, onto the user's clipboard.
+run printf nothing | pbcopy
+rightclick ref:refs/notes/commits
+item menu.copyRefName Copy Ref Name
+item menu.copyRefSha Copy SHA
+snapshot $out/refs-3-menu
+pick menu.copyRefName
+pasteboard refs/notes/commits
+rightclick ref:refs/notes/commits
+pick menu.copyRefSha
+pasteboard $note
+# A branch's row shows its history, and a tag's its commit selected in the history.
+click ref:refs/heads/first
+expect history.title first
+expect commit:$added Add numbers
+gone commit:$spelled
+snapshot $out/refs-4-branch
+key cmd+8
+wait refs.list
+click ref:refs/tags/v1.0
+rowselected commit:$added
+expect history.summary Add numbers
+snapshot $out/refs-5-tag
 menubar menubar.area.select.changes
 wait changes.filesLabel
 key cmd+8
 wait refs.list
-rows refs.list 14
+rows refs.list 15
 quit
 SCRIPT
 session

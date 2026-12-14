@@ -447,7 +447,9 @@ Why: [ADR 0045](adr/index.md#0045).
   read with `gd_slice` from the list `refs` 2000 at a time and again only where `rowsKey` differs,
   are an outline: a row with no `group` before the first heading, HEAD, at the top, and each
   heading a container of the refs after it. The groups closed are the shell's, kept by namespace
-  for each repository in the user defaults (`refs.closed.<path>`, `KeptRows`).
+  for each repository in the user defaults (`refs.closed.<path>`, `KeptRows`). A click on a ref's
+  row sends what its `shows` says, `branch.show`, `remoteBranch.show` or `ref.commit.select`, and
+  a right click `ref.contextMenu` with its full name, whose `RefContextMenu` `Menus.swift` draws.
   The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too

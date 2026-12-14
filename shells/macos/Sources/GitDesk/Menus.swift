@@ -115,7 +115,8 @@ enum SharedItems {
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a file of the
     /// stash, a file of the area Files, a commit, a branch, a remote, a remote's branch, a worktree,
-    /// a submodule, an entry of the reflog and the gutter and the text of a diff, the remote's menu, the
+    /// a submodule, an entry of the reflog, a ref of the area Refs and the gutter and the text of a
+    /// diff, the remote's menu, the
     /// strategies of the merge of a comparison, the options of the next commit, the commit
     /// templates, the list of repositories and the list of the branches to compare with.
     static func draws(_ view: gd_view_id) -> Bool {
@@ -123,7 +124,7 @@ enum Menus {
          GD_VIEW_TreeFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_RemoteContextMenu, GD_VIEW_RemoteBranchContextMenu,
          GD_VIEW_WorktreeContextMenu, GD_VIEW_SubmoduleContextMenu, GD_VIEW_ReflogEntryContextMenu,
-         GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
+         GD_VIEW_RefContextMenu, GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
          GD_VIEW_CommitTemplatesMenu, GD_VIEW_RepositoryListFoldout, GD_VIEW_CompareListFoldout].contains(view)
     }
@@ -452,6 +453,13 @@ enum Menus {
             // A branch made at the entry's commit; the current branch reset to it, absent while
             // something waits.
             open.add(SharedItems.reflogEntry, in: shown, core: core)
+        } else if shown.view == GD_VIEW_RefContextMenu {
+            // A ref's full name copied, and the SHA of what it points at, absent where it points at
+            // none.
+            open.add(text(GD_TEXT_copy_ref_name), id: "menu.copyRefName", action: GD_ACTION_ref_copyName,
+                     in: shown) { core.send(gd_send_ref_copyName) }
+            open.add(text(GD_TEXT_copy_sha), id: "menu.copyRefSha", action: GD_ACTION_ref_copySha,
+                     in: shown) { core.send(gd_send_ref_copySha) }
         } else if let model = gd_model_MergeStrategyMenu(top)?.pointee {
             for choice in list(model.strategies, model.strategies_len) {
                 let strategy = choice.strategy

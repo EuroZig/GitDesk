@@ -58,6 +58,14 @@ pub fn Of(comptime M: type) type {
             return back == .history;
         }
 
+        pub fn backIsCommit(back: ?t.TrailPlace) bool {
+            return back == .commit;
+        }
+
+        pub fn backIsFileHistory(back: ?t.TrailPlace) bool {
+            return back == .fileHistory;
+        }
+
         pub fn backIsIssues(back: ?t.TrailPlace) bool {
             return back == .issues;
         }
@@ -84,6 +92,14 @@ pub fn Of(comptime M: type) type {
 
         pub fn forwardIsHistory(forward: ?t.TrailPlace) bool {
             return forward == .history;
+        }
+
+        pub fn forwardIsCommit(forward: ?t.TrailPlace) bool {
+            return forward == .commit;
+        }
+
+        pub fn forwardIsFileHistory(forward: ?t.TrailPlace) bool {
+            return forward == .fileHistory;
         }
 
         pub fn forwardIsIssues(forward: ?t.TrailPlace) bool {

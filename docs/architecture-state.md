@@ -614,17 +614,26 @@ The library's rule, applied to GitDesk:
   - Why: Back and Forward go along it, `window.back` and `window.forward`, actions of each main
     view, withheld while no repository is open and while the trail has no place behind, or
     ahead, to go to (`canGoBack`, `canGoForward`, of `WindowState.trail`). A place is an area
-    shown, or the History of a branch the sidebar selected that is not checked out: the app core
-    hears each main view it shows (`App.onOpen`) and reads the place from it. A move to a place
-    cuts the places ahead and adds it after the one the window stands at, one to that place adds
-    nothing, and the trail holds 100, the oldest dropped. Back and Forward go to the nearest
-    place behind or ahead that still holds, a branch the status lists and an area the sidebar
-    shows, and is not the place shown: `Back.Route` and `Forward.Route` read its kind and go to
-    the operation that shows its area, `Op.ShowChanges` and `Op.ShowHistory`, HEAD's, among them,
-    or `Op.ShowBranch`, whose request takes the branch from the trail. The call moves where the
-    window stands as it starts, so the view it opens adds nothing. The help of each names the
-    place it goes to, "Back to History", in the toolbar's frame (`Chrome.back`, `Chrome.forward`)
-    ([decisions](decisions.md))
+    shown, the History of a branch the sidebar selected that is not checked out, a commit alone
+    selected in HEAD's history of every file with no comparison, a file's history of HEAD's, the
+    file selected in the area Files with the commit it shows, the issue selected in the area Issues
+    with the milestone shown, and the author selected. The app core hears each main view it shows
+    (`App.onOpen`) and reads the place from it, where the window stands at no place of its area;
+    and each call that shows a place or selects in one, as it starts (`Window.showsPlace`). A move
+    to a place cuts the places ahead and adds it after the one the window stands at, one to that
+    place adds nothing, and the trail holds 100, the oldest dropped. A selection takes the place
+    of the one the window stands at where that is its area alone, or a selection of the same kind
+    the last move made, so that a run of arrow keys adds one place. Back and Forward go to the
+    nearest place behind or ahead that still holds, a branch the status lists and an area the
+    sidebar shows, and is not the place shown: `Back.Route` and `Forward.Route` read its kind and go
+    to the operation that shows it, `Op.ShowChanges` and `Op.ShowHistory`, HEAD's, among them,
+    `Op.ShowCommit` and `Op.ShowFileHistory`, or `Op.ShowBranch`; the request of each takes what
+    it shows from the trail, and the operations of the areas Issues, Files and Authors select
+    what the place had selected. A commit HEAD's history loaded no longer holds is a place of the
+    kind `history`, and shows the History alone; an issue, a milestone, a file or an author no
+    longer there shows its area without it. The call moves where the window stands as it starts,
+    so the view it opens adds nothing. The help of each names the place it goes to, "Back to
+    History", in the toolbar's frame (`Chrome.back`, `Chrome.forward`) ([decisions](decisions.md))
 - The authors, the one selected and the search of them
   - Owner: core (`src/app/authors.zig`)
   - Why: `AuthorsView` lists the authors of the commits of every branch as `Git.Authors` read

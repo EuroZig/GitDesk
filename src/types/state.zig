@@ -309,17 +309,22 @@ pub const WindowState = struct {
 };
 
 /// Where Back and Forward go along the trail of the places the window showed (src/app/trail.zig):
-/// the kind of the nearest place behind, and ahead, that still holds and is not the place shown;
-/// null where none is, and while no repository is open.
+/// the kind of the nearest place behind, and ahead, that still holds and is not the place shown,
+/// `history` for a commit that HEAD's history no longer holds; null where none is, and while no
+/// repository is open.
 pub const Trail = struct {
     back: ?TrailPlace = null,
     forward: ?TrailPlace = null,
 };
 
-/// A place of the trail: an area shown, or the History of a branch that was not checked out.
+/// A place of the trail: an area shown, the History of a branch that was not checked out, a commit
+/// selected in HEAD's history, or a file's history. The issue, file and author selected are places
+/// of their areas' kinds.
 pub const TrailPlace = enum {
     changes,
     history,
+    commit,
+    fileHistory,
     issues,
     stash,
     reflog,

@@ -225,7 +225,10 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     };
     // Back and Forward move the window along its trail once the call has read the place it goes to,
     // before its view opens (src/app/trail.zig).
-    defer if (Window.trailWay(call.action)) |way| app.goAlong(way);
+    defer if (comptime Window.goesAlong(op)) if (Window.trailWay(call.action)) |way| app.goAlong(way);
+    // Another call that shows a place, or selects in one, adds it to the trail once it has changed
+    // what the window shows.
+    defer app.showsPlace(op, call);
     switch (op) {
         .@"Op.OpenFromOutside" => arrival.starts(app, call),
         .@"Op.LoadDiff" => {
@@ -259,6 +262,12 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             switch (call.action) {
                 .@"file.history" => {
                     if (!core.Window.madeInHistory(call.stack)) app.showHistory();
+                    app.clearComparison();
+                    app.endMove();
+                },
+                // Back and Forward go to a file's history of HEAD's (src/app/trail.zig).
+                .@"window.back", .@"window.forward" => {
+                    app.showHistory();
                     app.clearComparison();
                     app.endMove();
                 },
@@ -301,7 +310,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // The milestone shown is the one asked for, before the issues arrive.
         .@"Op.ShowIssues" => Window.showIssues(call.keep, app, call.action),
         // The history shows the commit selected before its page and its diff arrive.
-        .@"Op.ShowCommit" => app.showCommit(Window.commitShownBy(call.action), call.request),
+        .@"Op.ShowCommit" => app.showCommit(Window.commitShownBy(app, call.action), call.request),
         // The file is selected before its content arrives.
         .@"Op.ShowFile" => app.selectTreeFile(call.request.file.path),
         .@"Op.ShowFiles" => app.filesShowStarts(call.request),
@@ -309,9 +318,12 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.ShowBlame" => app.showBlame(call.request),
         // The author is selected before their commits arrive.
         .@"Op.SelectAuthor" => app.selectAuthor(call.action.@"author.select".authorId),
-        // So is a person an issue mentions, as the area is shown.
+        // So is a person an issue mentions, as the area is shown, and the one Back or Forward goes
+        // to, where the area lists them.
         .@"Op.ShowAuthors" => switch (call.action) {
             .@"issue.person.show" => |chosen| app.selectAuthorAddress(chosen.author),
+            .@"window.back" => if (app.trailAuthor(.back)) |email| app.selectAuthorAddress(email),
+            .@"window.forward" => if (app.trailAuthor(.forward)) |email| app.selectAuthorAddress(email),
             else => {},
         },
         // The worktree the repository had open, then its own folder if that one is gone.

@@ -560,6 +560,7 @@ pub const Window = struct {
     pub const authorSelectable = area_authors.selectRequest;
     pub const selectAuthor = area_authors.selectAuthor;
     pub const selectAuthorAddress = area_authors.selectAddress;
+    pub const trailAuthor = area_authors.trailAuthor;
     pub const takeAuthorWeeks = area_authors.takeAuthorWeeks;
     pub const authorWeeksAgain = area_authors.weeksAgain;
     pub const authorsMoved = area_authors.authorsMoved;
@@ -567,9 +568,13 @@ pub const Window = struct {
 
     // ---- the trail of the places shown (app/trail.zig) ----
 
+    pub const TrailWay = trail_of_places.Way;
     pub const visit = trail_of_places.visit;
+    pub const showsPlace = trail_of_places.showsPlace;
+    pub const trailPlace = trail_of_places.trailPlace;
     pub const trailLive = trail_of_places.trailLive;
     pub const goAlong = trail_of_places.goAlong;
+    pub const goesAlong = trail_of_places.goesAlong;
     pub const trailWay = trail_of_places.wayOf;
     pub const trailBranch = trail_of_places.trailBranch;
     pub const trailHelp = trail_of_places.trailHelp;

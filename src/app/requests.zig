@@ -701,11 +701,14 @@ fn fileHistoryPage(
                 .author = if (author) |email| dupe(a, email) else null,
             } };
         },
-        .@"file.history" => {},
+        .@"file.history", .@"window.back", .@"window.forward" => {},
     }
-    const path = call.params.path orelse return invalid(op, "no file is named");
+    // Back and Forward go to a file's history of HEAD's (src/app/trail.zig).
+    const way = core.Window.trailWay(call.action);
+    const named = if (way) |along| app.trailPlace(along).path else call.params.path;
+    const path = named orelse return invalid(op, "no file is named");
     const head = app.loadedCommits();
-    const in_history = core.Window.madeInHistory(call.stack);
+    const in_history = way == null and core.Window.madeInHistory(call.stack);
     const from = if (in_history) app.searchFrom(a) else if (head.len != 0) head[0].sha else null;
     return .{ .request = .{
         .from = if (from) |sha| dupe(a, sha) else "",

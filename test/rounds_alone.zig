@@ -386,7 +386,6 @@ pub const points = [_]S.Point{
     .{ .action = .{ .view = .AuthorsView, .action = .@"repository.settings.open" } },
     .{ .action = .{ .view = .AuthorsView, .action = .@"repository.alias.edit" } },
     .{ .action = .{ .view = .AuthorsView, .action = .@"repository.alias.remove" } },
-    .{ .action = .{ .view = .AuthorsView, .action = .@"milestone.select" } },
     .{ .action = .{ .view = .AuthorsView, .action = .@"sidebar.issues.toggle" } },
     .{ .action = .{ .view = .AuthorsView, .action = .@"sidebar.milestones.toggle" } },
     .{ .action = .{ .view = .AuthorsView, .action = .@"sidebar.reflog.toggle" } },

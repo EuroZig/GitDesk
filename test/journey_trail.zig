@@ -1,9 +1,12 @@
-//! Journeys: the trail of the places a window showed, the areas and the History of a branch not
-//! checked out, which Back and Forward go along (src/app/trail.zig): back to the Changes and
-//! forward again, a new move that cuts the places ahead, a branch deleted and an area hidden passed
-//! over, and Back withheld at the trail's start and of another repository opened.
+//! Journeys: the trail of the places a window showed, the areas, the History of a branch not
+//! checked out, and the commit, file's history, file, issue and author selected, which Back and
+//! Forward go along (src/app/trail.zig): back to the Changes and forward again, each place selected
+//! again, a new move that cuts the places ahead, a run of arrow keys that adds one place, a commit
+//! gone that shows the History alone, a branch deleted and an area hidden passed over, and Back
+//! withheld at the trail's start and of another repository opened.
 
 const std = @import("std");
+const uim = @import("uim");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const M = journey.M;
@@ -13,7 +16,40 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
 /// The tree of HEAD, which the area Files and the files of HEAD read.
-const tree: t.FileTree = .{ .rev = "HEAD", .commit = "b2", .entries = &.{.{ .path = "app.js" }} };
+const tree: t.FileTree = .{
+    .rev = "HEAD",
+    .commit = "b2",
+    .entries = &.{ .{ .path = "app.js" }, .{ .path = "notes.md" } },
+};
+
+const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400 };
+
+/// The milestone 1.0, which holds the first issue.
+const milestone_id = "99999999-0000-0000-0000-000000000000";
+const first_id = "11111111-0000-0000-0000-000000000000";
+const second_id = "22222222-0000-0000-0000-000000000000";
+
+/// Two issues, the first of the milestone 1.0.
+const issues: t.Issues = .{
+    .issues = &.{
+        .{
+            .id = first_id,
+            .shortId = "1111111",
+            .title = "The trail",
+            .state = .open,
+            .author = ada,
+            .milestone = milestone_id,
+        },
+        .{ .id = second_id, .shortId = "2222222", .title = "Back and Forward", .state = .open, .author = ada },
+    },
+    .milestones = &.{.{ .id = milestone_id, .name = "1.0", .status = .open, .done = 0, .total = 1 }},
+};
+
+/// The authors of every branch, as `Git.Authors` reads them.
+const authors: t.Authors = .{ .authors = &.{
+    .{ .name = "Ada Lovelace", .email = "ada@example.com", .commits = 2 },
+    .{ .name = "Grace Hopper", .email = "grace@example.com", .commits = 1 },
+} };
 
 /// Where HEAD was: the commit of `main` it is on.
 const reflog: t.Reflog = .{ .entries = &.{.{
@@ -32,16 +68,39 @@ fn settle(j: *Journey) !void {
         const call = for (calls) |c| {
             if (j.rt.awaits(c.request.call.id)) break c;
         } else return;
+        const op = call.request.call.op;
         const result: M.Result = switch (call.request.waitsFor().?) {
-            .@"Git.Files" => .{ .@"Git.Files" = tree },
+            .@"Git.Files" => .{ .@"Git.Files" = .{
+                .rev = (try j.step(op, .@"Git.Files")).rev,
+                .commit = tree.commit,
+                .entries = tree.entries,
+            } },
+            .@"Git.FileContent" => content: {
+                const asked = try j.step(op, .@"Git.FileContent");
+                break :content .{ .@"Git.FileContent" = .{ .rev = asked.rev, .path = asked.path } };
+            },
+            .@"Git.Blame" => blame: {
+                const asked = try j.step(op, .@"Git.Blame");
+                break :blame .{ .@"Git.Blame" = .{ .rev = asked.rev, .path = asked.path } };
+            },
             .@"Git.Reflog" => .{ .@"Git.Reflog" = reflog },
-            .@"Git.Issues" => .{ .@"Git.Issues" = .{} },
-            .@"Git.Authors" => .{ .@"Git.Authors" = .{} },
+            .@"Git.Issues" => .{ .@"Git.Issues" = issues },
+            .@"Git.IssueCommits" => .{ .@"Git.IssueCommits" = .{} },
+            .@"Git.Authors" => .{ .@"Git.Authors" = authors },
+            .@"Git.AuthorWeeks" => .{ .@"Git.AuthorWeeks" = .{} },
             .@"Git.StashEntryFiles" => .{ .@"Git.StashEntryFiles" = .{
                 .sha = j.status(over).stashes[0].sha,
                 .files = journey.app_js_modified,
             } },
             .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } },
+            .@"Git.Diff" => .{ .@"Git.Diff" = .{} },
+            // The status as it is, newer than the one before.
+            .@"Git.Status" => status: {
+                var now = uim.typed.clone(j.arena.allocator(), j.app.st());
+                j.version += 1;
+                now.version = j.version;
+                break :status .{ .@"Git.Status" = now };
+            },
             else => |effect| {
                 std.debug.print("{t} waits for {t}\n", .{ call.request.call.op, effect });
                 return error.TestUnexpectedStep;
@@ -51,12 +110,48 @@ fn settle(j: *Journey) !void {
     }
 }
 
-/// A window on the Changes of the repository `over` holds.
+/// A window on the Changes of the repository `over` holds, which keeps `issues`.
 fn begin() !*Journey {
-    const j = try Journey.start(.{});
-    j.notify(.{ .status = j.status(over) });
+    return beginWith(over);
+}
+
+/// The same, of the repository `of` holds.
+fn beginWith(of: journey.Over) !*Journey {
+    const j = try Journey.start(.{ .issues = issues });
+    j.notify(.{ .status = j.status(of) });
     try j.expectStack(&.{.ChangesView});
     return j;
+}
+
+/// The commit `sha` alone is selected in the history shown, as a click or an arrow key selects it.
+fn selectCommit(j: *Journey, sha: []const u8) !void {
+    j.send(.@"commit.select", .{ .shas = &.{sha} });
+    try settle(j);
+}
+
+/// What the area `view` shows selected: the commit alone, the file, the author's address or the
+/// issue; null where it shows none.
+fn selectedIn(j: *Journey, view: M.View) ?[]const u8 {
+    const app = j.app;
+    return switch (view) {
+        .HistoryView => if (app.selection.commits.get()) |shas| if (shas.len == 1) shas[0] else null else null,
+        .FilesView => app.files.selected.get(),
+        .AuthorsView => app.authors.selected.get(),
+        .IssuesView => app.issues_area.selected.get(),
+        else => null,
+    };
+}
+
+/// A place Back or Forward goes to: the view that shows it, and what it shows selected.
+const Place = struct { view: M.View, selected: ?[]const u8 = null };
+
+/// Back, or Forward, to each of `places` in turn, which shows what it had selected.
+fn goEach(j: *Journey, comptime action: M.Action, places: []const Place) !void {
+    for (places) |place| {
+        try go(j, action, place.view);
+        const selected = selectedIn(j, place.view);
+        if (place.selected) |expected| try expectEqualStrings(expected, selected orelse return error.TestNoneSelected);
+    }
 }
 
 /// The window shows the area `area`, from its row of the sidebar.
@@ -220,4 +315,152 @@ test "Back and Forward go from each area to each other, and to a branch's histor
     try go(j, .@"window.back", .HistoryView);
     try expectEqualStrings("feature-x", branchShown(j).?);
     try go(j, .@"window.forward", .ChangesView);
+}
+
+test "back from an issue selected to an author's page, a file of the area Files and a commit selected, and forward" {
+    const j = try begin();
+    defer j.destroy();
+    // A commit, a file, an author and an issue of the milestone 1.0, each selected in its area,
+    // which takes the place of the area alone.
+    try show(j, .history);
+    try selectCommit(j, "a1");
+    try show(j, .files);
+    j.send(.@"files.file.select", .{ .path = "notes.md" });
+    try settle(j);
+    try show(j, .authors);
+    j.send(.@"author.select", .{ .authorId = 0 });
+    try settle(j);
+    j.send(.@"milestone.select", .{ .milestone = milestone_id });
+    try settle(j);
+    j.send(.@"issue.select", .{ .issue = first_id });
+    try settle(j);
+    // Then another of each: an area shown again is a place with what it shows selected.
+    try show(j, .history);
+    try selectCommit(j, "b2");
+    try show(j, .files);
+    j.send(.@"files.file.select", .{ .path = "app.js" });
+    try settle(j);
+    try show(j, .authors);
+    j.send(.@"author.select", .{ .authorId = 1 });
+    try settle(j);
+    try show(j, .issues);
+    j.send(.@"issue.select", .{ .issue = second_id });
+    try settle(j);
+    try expectEqual(null, j.app.issues_area.milestone.get());
+    try expectEqualStrings("Back to Issues", (try chrome(j)).back);
+
+    // Back along each place, each selected again, to the Changes.
+    try goEach(j, .@"window.back", &.{
+        .{ .view = .IssuesView, .selected = first_id },
+        .{ .view = .AuthorsView, .selected = "grace@example.com" },
+        .{ .view = .AuthorsView, .selected = "ada@example.com" },
+        .{ .view = .FilesView, .selected = "app.js" },
+        .{ .view = .FilesView, .selected = "notes.md" },
+        .{ .view = .HistoryView, .selected = "b2" },
+        .{ .view = .IssuesView, .selected = first_id },
+    });
+    // The issue of the milestone 1.0 shows with its milestone's issues alone.
+    try expectEqualStrings(milestone_id, j.app.issues_area.milestone.get().?);
+    try goEach(j, .@"window.back", &.{
+        .{ .view = .AuthorsView, .selected = "ada@example.com" },
+        .{ .view = .FilesView, .selected = "notes.md" },
+        .{ .view = .HistoryView, .selected = "a1" },
+        .{ .view = .ChangesView },
+    });
+    try expect(!try j.can(.@"window.back"));
+
+    // Forward again, to the issue selected last: the moves added no place.
+    try goEach(j, .@"window.forward", &.{
+        .{ .view = .HistoryView, .selected = "a1" },
+        .{ .view = .FilesView, .selected = "notes.md" },
+        .{ .view = .AuthorsView, .selected = "ada@example.com" },
+        .{ .view = .IssuesView, .selected = first_id },
+        .{ .view = .HistoryView, .selected = "b2" },
+        .{ .view = .FilesView, .selected = "notes.md" },
+        .{ .view = .FilesView, .selected = "app.js" },
+        .{ .view = .AuthorsView, .selected = "ada@example.com" },
+        .{ .view = .AuthorsView, .selected = "grace@example.com" },
+        .{ .view = .IssuesView, .selected = first_id },
+        .{ .view = .IssuesView, .selected = second_id },
+    });
+    try expectEqual(null, j.app.issues_area.milestone.get());
+    try expect(!try j.can(.@"window.forward"));
+}
+
+test "a run of arrow keys in the history adds one place, and a selection after Back adds one" {
+    const commits: []const t.CommitInfo = &.{
+        .{ .sha = "c3", .summary = "Add notes.md", .pushed = true, .tags = &.{} },
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    const j = try beginWith(.{ .stashes = over.stashes, .commits = commits, .totalCommits = 3 });
+    defer j.destroy();
+    try show(j, .history);
+    for ([_][]const u8{ "c3", "b2", "a1" }) |sha| try selectCommit(j, sha);
+    try show(j, .changes);
+    // The Changes, the commit selected last, the Changes.
+    try expectEqual(3, j.app.trail.places.items.len);
+    try goEach(j, .@"window.back", &.{.{ .view = .HistoryView, .selected = "a1" }});
+
+    // A selection after Back is a place of its own, after the one the window stands at.
+    try selectCommit(j, "c3");
+    try selectCommit(j, "b2");
+    try expect(!try j.can(.@"window.forward"));
+    try goEach(j, .@"window.back", &.{
+        .{ .view = .HistoryView, .selected = "a1" },
+        .{ .view = .ChangesView },
+    });
+    try expect(!try j.can(.@"window.back"));
+    try goEach(j, .@"window.forward", &.{
+        .{ .view = .HistoryView, .selected = "a1" },
+        .{ .view = .HistoryView, .selected = "b2" },
+    });
+}
+
+test "Back to a commit HEAD's history holds no more shows the History alone" {
+    const j = try begin();
+    defer j.destroy();
+    try show(j, .history);
+    try selectCommit(j, "a1");
+    try show(j, .changes);
+    try expectEqual(.commit, j.state().window.trail.back);
+
+    // HEAD moved outside GitDesk: its history holds another commit alone.
+    const moved: []const t.CommitInfo = &.{.{ .sha = "d4", .summary = "Start again", .pushed = true, .tags = &.{} }};
+    j.notify(.{ .status = j.status(.{ .stashes = over.stashes, .commits = moved, .totalCommits = 1 }) });
+    try expectEqual(.history, j.state().window.trail.back);
+    try expectEqualStrings("Back to History", (try chrome(j)).back);
+    j.asked.clearRetainingCapacity();
+    try go(j, .@"window.back", .HistoryView);
+    // The History is shown, and no commit is read.
+    for (j.asked.items) |asked| try expect(asked.effect != .@"Git.Diff" and asked.effect != .@"Git.Log");
+    try go(j, .@"window.forward", .ChangesView);
+}
+
+test "back and forward between a file's history and the Changes" {
+    const j = try begin();
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"file.history", {});
+    try settle(j);
+    try j.expectStack(&.{.HistoryView});
+    try expectEqualStrings("app.js", j.app.fileHistory().?);
+    try show(j, .changes);
+    try expectEqual(.fileHistory, j.state().window.trail.back);
+
+    try go(j, .@"window.back", .HistoryView);
+    try expectEqualStrings("app.js", j.app.fileHistory().?);
+    try go(j, .@"window.back", .ChangesView);
+    try go(j, .@"window.forward", .HistoryView);
+    try expectEqualStrings("app.js", j.app.fileHistory().?);
+
+    // Show All Commits: the History of every file is a place of its own.
+    j.send(.@"fileHistory.end", {});
+    try settle(j);
+    try expectEqual(null, j.app.fileHistory());
+    try expectEqual(.fileHistory, j.state().window.trail.back);
+    try go(j, .@"window.back", .HistoryView);
+    try expectEqualStrings("app.js", j.app.fileHistory().?);
+    try go(j, .@"window.forward", .HistoryView);
+    try expectEqual(null, j.app.fileHistory());
 }

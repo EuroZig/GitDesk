@@ -97,26 +97,40 @@ pub const Related = struct {
 
 // ---- what changes them ----
 
-/// The area is shown, by `area.select`, Back and Forward of every milestone's issues or by
-/// `milestone.select` of that milestone's alone; by `commit.link.issue` with the issue of the link
-/// selected, and the list showing it: every milestone's issues of its state, with no label, author
-/// nor search.
+/// The area is shown, by `area.select` of every milestone's issues or by `milestone.select` of
+/// that milestone's alone; by `commit.link.issue` with the issue of the link selected, and the list
+/// showing it: every milestone's issues of its state, with no label, author nor search. Back and
+/// Forward show the milestone of the place they go to, and its issue as a link does, where the
+/// issues read still hold them; else every milestone's issues, and the issue selected before.
 pub fn showIssues(a: Allocator, app: *Window, action: M.CallAction(.@"Op.ShowIssues")) void {
     switch (action) {
-        .@"area.select", .@"window.back", .@"window.forward" => app.issues_area.milestone.clear(),
+        .@"area.select" => app.issues_area.milestone.clear(),
         .@"milestone.select" => |choice| app.issues_area.milestone.set(app.gpa, choice.milestone),
         .@"commit.link.issue" => |choice| {
             // `prepare` refused a link that names no issue, in the same message.
             const issue = linkedIssue(a, app, choice) orelse return;
+            app.issues_area.milestone.clear();
+            showIssue(app, issue);
+        },
+        .@"window.back", .@"window.forward" => {
+            const place = app.trailPlace(Window.trailWay(action).?);
             const area = &app.issues_area;
-            area.milestone.clear();
-            area.label.clear();
-            area.author.clear();
-            area.search.clear();
-            area.state = issue.state;
-            selectIssue(app, issue.id);
+            const milestone = if (place.milestone) |id| milestoneOf(app, id) else null;
+            if (milestone) |shown| area.milestone.set(app.gpa, shown.id) else area.milestone.clear();
+            if (place.issue) |id| if (issueOf(app, id)) |issue| showIssue(app, issue);
         },
     }
+}
+
+/// The issue `issue` is selected, with the list showing it: every issue of its state, with no
+/// label, author nor search.
+fn showIssue(app: *Window, issue: t.Issue) void {
+    const area = &app.issues_area;
+    area.label.clear();
+    area.author.clear();
+    area.search.clear();
+    area.state = issue.state;
+    selectIssue(app, issue.id);
 }
 
 /// The issue of the area Issues the link `choice` names of the commit the history shows.
@@ -228,8 +242,11 @@ pub fn commitShown(
     call: Rt.Call(.@"Op.ShowCommit"),
 ) Rt.Prepared(.@"Op.ShowCommit") {
     const op = .@"Op.ShowCommit";
-    const sha = shownBy(call.action);
+    const sha = shownBy(app, call.action);
     switch (call.action) {
+        // The commit of the place Back or Forward goes to, which HEAD's history loaded holds
+        // (src/app/trail.zig).
+        .@"window.back", .@"window.forward" => {},
         .@"issue.commit.select" => {
             const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
             const listed = for (relatedCommits(a, app, issue)) |item| {
@@ -291,9 +308,12 @@ pub fn mentions(a: Allocator, app: *const Window, email: []const u8) bool {
     return textRefersTo(a, app, issue, .person, email);
 }
 
-/// The commit an action of `Op.ShowCommit` names.
-pub fn shownBy(action: M.CallAction(.@"Op.ShowCommit")) []const u8 {
+/// The commit an action of `Op.ShowCommit` names; of Back and Forward, the one of the place the
+/// window's trail goes to.
+pub fn shownBy(app: *const Window, action: M.CallAction(.@"Op.ShowCommit")) []const u8 {
     return switch (action) {
+        .@"window.back" => app.trailPlace(.back).commit.?,
+        .@"window.forward" => app.trailPlace(.forward).commit.?,
         inline else => |commit| commit.sha,
     };
 }

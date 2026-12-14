@@ -91,6 +91,7 @@ pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFil
             const path = if (known) chosen.path else null;
             return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = path, .blame = blame });
         },
+        .@"window.back", .@"window.forward" => return trailRequest(a, app, Window.trailWay(call.action).?),
         else => {},
     }
     const rev = switch (call.action) {
@@ -101,6 +102,31 @@ pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFil
     const selected = app.files.selected.get();
     const path = if (selected != null and treeHolds(app, selected.?)) selected else null;
     return uim.typed.clone(a, t.FilesShown{ .rev = rev, .path = path, .blame = blame });
+}
+
+/// The tree and the file of the place Back or Forward goes to: of its commit, where the history
+/// lists or loaded it or the area shows it, else of HEAD; with its file, which a commit's tree
+/// always holds, and HEAD's where the tree the window read of it last holds it. A commit or a file
+/// no longer there shows the area alone.
+fn trailRequest(a: Allocator, app: *const Window, way: Window.TrailWay) t.FilesShown {
+    const place = app.trailPlace(way);
+    const blame = app.files.blame_shown;
+    if (place.commit) |sha| if (commitKnown(app, sha))
+        return uim.typed.clone(a, t.FilesShown{ .rev = sha, .path = place.path, .blame = blame });
+    const path = if (place.path) |file| if (inHeadTree(app, file)) file else null else null;
+    return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = path, .blame = blame });
+}
+
+/// Whether the window knows the commit `sha`: the history lists or loaded it, or the area shows it.
+fn commitKnown(app: *const Window, sha: []const u8) bool {
+    if (app.files.at.get()) |shown| if (eql(shown, sha)) return true;
+    return summaryOf(app, sha) != null;
+}
+
+/// Whether HEAD's tree, as the window read it last, holds a file at `path`.
+fn inHeadTree(app: *const Window, path: []const u8) bool {
+    if (app.files.at.get() == null) if (app.files.tree.get()) |read| return entryOf(read, path) != null;
+    return entryOf(app.files.head.get() orelse return false, path) != null;
 }
 
 /// What a request from outside GitDesk asks the area Files of this window to show, until it shows

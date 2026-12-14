@@ -200,9 +200,22 @@ pub fn showRequest(
                 return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "the issue mentions no such person" } };
             return .{ .request = .{ .weeks = mentionedWeeks(a, app, chosen.author) } };
         },
+        // The author of the place Back or Forward goes to, where the area lists them.
+        .@"window.back", .@"window.forward" => if (trailAuthor(app, Window.trailWay(call.action).?)) |email| {
+            const people = app.authors.people.get().?;
+            return .{ .request = .{ .weeks = weeksRequest(a, app, people[placeOf(people, email).?]) } };
+        },
         else => {},
     }
     return .{ .request = .{ .weeks = selectedWeeks(a, app) } };
+}
+
+/// The address of the author selected at the place Back or Forward goes to, where the area lists
+/// them; null where none was selected there, or the area lists them no more, which shows it alone.
+pub fn trailAuthor(app: *const Window, way: Window.TrailWay) ?[]const u8 {
+    const email = app.trailPlace(way).author orelse return null;
+    const people = app.authors.people.get() orelse return null;
+    return if (placeOf(people, email) != null) email else null;
 }
 
 /// What `Git.AuthorWeeks` reads of the author selected, where the area lists them and they wrote

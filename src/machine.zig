@@ -266,6 +266,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .canGoBack, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.back") } },
         .{ .name = .canGoForward, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.forward") } },
         .{ .name = .backIsHistory, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsCommit, .reads = &.{.window(.@"trail.back")} },
+        .{ .name = .backIsFileHistory, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .backIsIssues, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .backIsStash, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .backIsReflog, .reads = &.{.window(.@"trail.back")} },
@@ -273,6 +275,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .backIsAuthors, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .backIsBranch, .reads = &.{.window(.@"trail.back")} },
         .{ .name = .forwardIsHistory, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsCommit, .reads = &.{.window(.@"trail.forward")} },
+        .{ .name = .forwardIsFileHistory, .reads = &.{.window(.@"trail.forward")} },
         .{ .name = .forwardIsIssues, .reads = &.{.window(.@"trail.forward")} },
         .{ .name = .forwardIsStash, .reads = &.{.window(.@"trail.forward")} },
         .{ .name = .forwardIsReflog, .reads = &.{.window(.@"trail.forward")} },
@@ -1281,9 +1285,13 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.ChangesView) },
         // The place Back and Forward go to, by its kind: the operation that shows its area, which
         // moves the window along its trail, and adds no place to it (src/app/trail.zig). History
-        // is HEAD's, whatever branch the history shows.
+        // is HEAD's, whatever branch the history shows, and so are a commit selected in it and a
+        // file's history; the operation of the area Issues, Files or Authors selects what the
+        // place had selected, where it is still there.
         .{ .name = .@"Back.Route", .cases = &.{
             .{ .when = .backIsHistory, .do = .to(.@"Op.ShowHistory") },
+            .{ .when = .backIsCommit, .do = .to(.@"Op.ShowCommit") },
+            .{ .when = .backIsFileHistory, .do = .to(.@"Op.ShowFileHistory") },
             .{ .when = .backIsIssues, .do = .to(.@"Op.ShowIssues") },
             .{ .when = .backIsStash, .do = .to(.@"Op.ShowStash") },
             .{ .when = .backIsReflog, .do = .to(.@"Op.ShowReflog") },
@@ -1293,6 +1301,8 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.ShowChanges") },
         .{ .name = .@"Forward.Route", .cases = &.{
             .{ .when = .forwardIsHistory, .do = .to(.@"Op.ShowHistory") },
+            .{ .when = .forwardIsCommit, .do = .to(.@"Op.ShowCommit") },
+            .{ .when = .forwardIsFileHistory, .do = .to(.@"Op.ShowFileHistory") },
             .{ .when = .forwardIsIssues, .do = .to(.@"Op.ShowIssues") },
             .{ .when = .forwardIsStash, .do = .to(.@"Op.ShowStash") },
             .{ .when = .forwardIsReflog, .do = .to(.@"Op.ShowReflog") },

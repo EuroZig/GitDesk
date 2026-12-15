@@ -3618,6 +3618,8 @@ open_repo
 # Finish too; the box off, it is kept.
 cat > "$tmp/script" <<SCRIPT
 wait sidebar.refs/heads/feature/login.current
+# The menu is worded once the repository's git-flow settings are read, after its branches.
+menubartitle menubar.gitflow.finish.open Finish Feature “login”…
 menubarmenu Git-Flow
 item menubar.gitflow.finish.open Finish Feature “login”…
 snapshot $out/64a-git-flow-finish-menu

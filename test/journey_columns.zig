@@ -121,7 +121,8 @@ test "Edit Columns opens with the states the settings name; a state added is wri
     try expectEqualDeep(states, request.states);
     try expectEqual(0, request.renames.len);
     try expectEqualStrings("Saving the columns\u{2026}", (try j.busy()).?);
-    try j.answer(.@"Op.EditWorkflowStates", .{ .@"Git.EditWorkflowStates" = {} });
+    // A second report of the write comes late, and changes nothing.
+    try j.answerTwice(.@"Op.EditWorkflowStates", .{ .@"Git.EditWorkflowStates" = {} });
     // `.gitissuez` is a file of the working tree: the status that lists it is read, and the
     // window takes it.
     const after = j.status(.{ .changes = &.{.{ .path = ".gitissuez", .kind = .untracked }} });

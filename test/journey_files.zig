@@ -242,7 +242,8 @@ test "a pull that moves HEAD while the area shows reads the tree and the file sh
         },
         .lines = &.{ 0, 0, 1, 2 },
     };
-    try j.answer(.@"Op.Pull", .{ .@"Git.Blame" = new_blame });
+    // So does a second report of the blame.
+    try j.answerTwice(.@"Op.Pull", .{ .@"Git.Blame" = new_blame });
     try j.finishWith(.@"Op.Pull", j.status(.{ .commits = pulled }));
     try expectEqual(0, j.unresolved());
     const model = try j.modelOf(.FilesView);

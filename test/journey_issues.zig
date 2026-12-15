@@ -1744,6 +1744,20 @@ test "Sync Issues is withheld without a remote, asks as a fetch does, and fails 
     try j.answer(.@"Op.SyncIssues", .{ .@"Git.Answer" = .{} });
     try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = example });
     try expectEqual(0, j.unresolved());
+    // A new host trusted, the sync goes on.
+    j.send(.@"issues.sync", {});
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .host = .{
+        .host = "example.com",
+        .keyType = "ED25519",
+        .fingerprint = "SHA256:abcDEF+12/x",
+    } } } });
+    try j.expectStack(&.{ .IssuesView, .TrustHostDialog });
+    j.send(.@"dialog.submit", {});
+    try expectEqual(.trust, (try j.step(.@"Op.SyncIssues", .@"Git.Answer")));
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Answer" = .{} });
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
     j.asked.clearRetainingCapacity();
 
     // While a fetch in the background talks to the remote, Sync Issues waits for it, and says so.

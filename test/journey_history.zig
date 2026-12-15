@@ -3066,6 +3066,29 @@ test "a cherry-pick refused over changes that stops at a conflict once stashed s
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
 }
 
+test "a revert refused over changes that stops at a conflict once stashed shows the conflicts" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.revert", {});
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{}) });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    // The revert stops at its conflict: the changes stay stashed, and the conflicts show.
+    const stopped = j.status(.{
+        .changes = no_changes,
+        .stashes = journey.main_stash,
+        .operation = .revert,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndRevert", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try j.expectSteps(&.{ .@"Git.Revert", .@"Git.Status", .@"Git.StashPush", .@"Git.Revert", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try expect(j.state().repo.hasStash);
+}
+
 /// Three commits, the newest of which no remote holds and `v1` points at.
 fn threeCommits(j: *Journey) t.Status {
     return j.status(.{ .ahead = 1, .totalCommits = 3, .commits = &.{

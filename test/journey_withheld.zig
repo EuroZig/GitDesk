@@ -579,3 +579,13 @@ test "Stash All Changes and the stashes before a rewrite leave conflicted files 
     try j.expectView(.ChangesView);
     _ = try j.step(.@"Op.Pull", .@"Git.Pull");
 }
+
+test "the menu of a file of a stash says why Pull is withheld while the branch is ahead" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .stashes = journey.main_stash }) });
+    try j.showStash(&.{.{ .path = "app.js", .kind = .modified }});
+    j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
+    try j.expectStack(&.{ .StashView, .StashFileContextMenu });
+    try expectEqualStrings("The remote has no commits to pull: push yours instead", try why(j, .@"remote.pull"));
+}

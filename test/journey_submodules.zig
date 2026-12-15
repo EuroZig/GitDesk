@@ -64,8 +64,32 @@ test "Add Submodule asks for its URL and its path, and adds it, asking as a fetc
     try expectEqualStrings("https://example.com/ada/ui.git", added.url);
     try expectEqualStrings("vendor/widgets", added.path);
     try expect(added.mayAsk);
+    // A second report of the clone comes late, and changes nothing.
+    try j.answerTwice(.@"Op.AddSubmodule", .{ .@"Git.SubmoduleAdd" = .{} });
     try j.finishWith(.@"Op.AddSubmodule", j.status(.{ .submodules = &submodules }));
     try j.expectStack(&.{.ChangesView});
+}
+
+test "Add Submodule whose clone asks for a password asks in a dialog over its own, and goes on" {
+    const j = try withSubmodules();
+    defer j.destroy();
+    j.send(.@"submodule.add.open", {});
+    j.edit(.{ .AddSubmoduleDialog = .{ .url = "https://example.com/ada/widgets.git", .path = "vendor/widgets" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.AddSubmodule", .{ .@"Git.SubmoduleAdd" = .{ .prompt = .{ .credentials = .{
+        .host = "example.com",
+    } } } });
+    try j.expectStack(&.{ .ChangesView, .AddSubmoduleDialog, .SignInDialog });
+    j.edit(.{ .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } } });
+    j.send(.@"dialog.submit", {});
+    const answer = (try j.step(.@"Op.AddSubmodule", .@"Git.Answer")).credentials;
+    try expectEqualStrings("ada", answer.username);
+    try expectEqualStrings("secret", answer.password.text);
+    try j.answer(.@"Op.AddSubmodule", .{ .@"Git.Answer" = .{} });
+    try j.finishWith(.@"Op.AddSubmodule", j.status(.{ .submodules = &submodules }));
+    try j.expectSteps(&.{ .@"Git.SubmoduleAdd", .@"Git.Answer", .@"Git.Status" });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
 }
 
 test "Remove of a submodule's menu asks first, then removes it" {

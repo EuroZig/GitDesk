@@ -208,6 +208,13 @@ pub const EnglishAlone = struct {
     /// after the name of its error, as the log does, which holds what the call ended with as it
     /// came, the words of git or of uim's runtime; null for none.
     pub fn foreign(alone: *const EnglishAlone, text: []const u8) ?[]const u8 {
+        // The parts a view joins with a middle dot, such as a reflog entry's subject, git's, and
+        // when it was moved, are each read alone, as a name the world made may be one of them.
+        if (std.mem.find(u8, text, " \u{00b7} ") != null) {
+            var parts = std.mem.splitSequence(u8, text, " \u{00b7} ");
+            while (parts.next()) |part| if (alone.foreign(part)) |word| return word;
+            return null;
+        }
         var at: usize = 0;
         var buffer: [64]u8 = undefined;
         if (text.len <= buffer.len and alone.names.contains(std.ascii.lowerString(&buffer, text))) return null;
@@ -593,4 +600,8 @@ test "a word English's texts have and German's lack is found, but where the worl
     try std.testing.expectEqualStrings("files", alone.foreign("Commit 3 files to main").?);
     const beside = "„Draft the menu for the summer party“, and the rest";
     try std.testing.expectEqualStrings("and", alone.foreign(beside).?);
+    // A reflog entry the fake git names by its effect, beside when it was moved, and an English
+    // word in the same place.
+    try std.testing.expectEqual(null, alone.foreign("Switch \u{00b7} vor 44 Minuten"));
+    try std.testing.expectEqualStrings("files", alone.foreign("3 files \u{00b7} vor 44 Minuten").?);
 }

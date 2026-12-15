@@ -415,7 +415,7 @@ none crosses as JSON text.
   window holds what it reads: the search of the history listed, from the newest commit of the
   history where the search started from another, as many commits as it found, its commits shown
   until the page arrives; HEAD's reflog where the window read it; every ref where the window
-  read them; the files of the stash
+  read them and View shows the area Refs; the files of the stash
   selected, where it went and the newest is selected in its place, by its commit
   ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)); and the tree of HEAD the area
   Files read, or the window's files of HEAD the area Issues read, where HEAD is another commit
@@ -434,7 +434,13 @@ none crosses as JSON text.
 - **The refs.** `area.select` of Refs, while View shows them, goes to `Op.ShowRefs`, whose
   `then` shows `RefsView` as the call is made: it reads every ref (`Git.Refs`), and shows what
   was read before until they arrive. `refs.search`, `Op.FilterRefs`, narrows the list and reads
-  nothing. A tag's row sends `ref.commit.select`, `Op.ShowCommit`, whose `prepare` fails it with
+  nothing. Where the window read them and View shows the area, they are read again after a
+  refresh, after an operation that can move HEAD (above), and after one that moves another ref
+  and lists `Git.Refs` among its effects: a fetch, a push, a branch made, renamed or deleted, a
+  tag made or deleted, a stash made, restored or dropped, a remote renamed or removed, git-flow
+  set up, each after its status; and a write of the issues, before the issues it reads again,
+  whether it failed or not.
+  A tag's row sends `ref.commit.select`, `Op.ShowCommit`, whose `prepare` fails it with
   `Input.Invalid`, quiet, for a commit no tag read leads to.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a

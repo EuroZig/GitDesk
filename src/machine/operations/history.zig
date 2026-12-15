@@ -223,7 +223,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git tag; the tag waits for the next push (ADR 0253).
     .{
         .name = .@"Op.CreateTag",
-        .effects = &.{ .@"Git.Tag", .@"State.TagsToPush", .@"Git.Status" },
+        .effects = &.{ .@"Git.Tag", .@"State.TagsToPush", .@"Git.Status", .@"Git.Refs" },
         .then = .back,
         .params = t.Commit,
         .request = t.TagRequest,
@@ -233,7 +233,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git tag -d; a tag deleted waits for no push (ADR 0253).
     .{
         .name = .@"Op.DeleteTag",
-        .effects = &.{ .@"Git.TagDelete", .@"State.TagsToPush", .@"Git.Status" },
+        .effects = &.{ .@"Git.TagDelete", .@"State.TagsToPush", .@"Git.Status", .@"Git.Refs" },
         .then = .back,
         .params = t.DeleteTagParams,
         .request = t.Tags,

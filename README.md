@@ -339,8 +339,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   object it points at, the ref a symbolic one names and the subject of its commit, narrowed by a
   search of name and subject; a branch's row and a remote branch's show its history, a tag's its
   commit, and a row's menu copies its name and its SHA. It is read with one
-  `git for-each-ref` as it shows and after a call that can move HEAD while it was read
-  ([decisions](docs/decisions.md)).
+  `git for-each-ref` as it shows, and while View shows it, after a refresh and a call that can
+  move HEAD or another ref: a fetch, a push, a branch, a tag or a stash made, renamed or deleted,
+  an issue written ([decisions](docs/decisions.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)). A field at the top of the list filters it by the name

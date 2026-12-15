@@ -667,8 +667,8 @@ The library's rule, applied to GitDesk:
     last. The list `refs` is read in ranges, each `RefRow` a heading or a ref; a ref's row says
     what a click on it shows (`shows`), with the payload it sends, and a search, `refs.search`,
     narrows the rows to the refs whose full name or subject holds it, whatever the case. The refs
-    are read as the area shows, and after a call that can move HEAD while they were read, as the
-    reflog is
+    are read as the area shows, and while they were read and View shows the area, after a refresh
+    and a call that can move HEAD or another ref
 - Expanded or collapsed sections
   - Owner: shell
   - Why: Nothing reads them; they move to the core as soon as a rule does

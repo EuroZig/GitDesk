@@ -350,6 +350,87 @@ test "a commit made while the refs were read reads them again, and one before it
     try expectEqualStrings("3 refs", (try j.modelOf(.RefsView)).count);
 }
 
+/// `read` with `made` after its refs: every ref once a call made `made`.
+fn readWith(a: std.mem.Allocator, of: t.Refs, made: t.Ref) !t.Refs {
+    const refs = try a.alloc(t.Ref, of.refs.len + 1);
+    @memcpy(refs[0..of.refs.len], of.refs);
+    refs[of.refs.len] = made;
+    return .{ .refs = refs };
+}
+
+/// Whether the list of the area Refs has the row of the ref named `name`.
+fn listsRef(j: *Journey, a: std.mem.Allocator, name: []const u8) !bool {
+    for (try rows(j, a)) |row| if (row.group == null and std.mem.eql(u8, row.ref, name)) return true;
+    return false;
+}
+
+test "a fetch and a tag made while View shows the Refs read them again, with the ref each made" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const j = try shown();
+    defer j.destroy();
+
+    // A fetch brings a remote's branch: it is listed once the fetch ends.
+    const fetched = try readWith(a, read, .{
+        .name = "refs/remotes/origin/feature-y",
+        .object = "c3c3c3c3",
+        .kind = .commit,
+        .subject = "Start y",
+        .committed = 1,
+    });
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.SyncIssues" = .{} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Refs" = fetched });
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .changes = no_changes }));
+    try expectEqual(0, j.unresolved());
+    try j.expectView(.RefsView);
+    try expectEqualStrings("10 refs", (try j.modelOf(.RefsView)).count);
+    try expect(try listsRef(j, a, "refs/remotes/origin/feature-y"));
+
+    // A tag made from the history is listed as the area shows again, before the area's own read.
+    const tagged = try readWith(a, fetched, .{
+        .name = "refs/tags/v2",
+        .object = "b2b2b2b2",
+        .kind = .commit,
+        .subject = "Add app.js",
+        .committed = 1,
+    });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.createTag", {});
+    j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Tag" = {} });
+    try j.answer(.@"Op.CreateTag", .{ .@"State.TagsToPush" = {} });
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    try j.answer(.@"Op.CreateTag", .{ .@"Git.Refs" = tagged });
+    try expectEqual(0, j.unresolved());
+    j.send(.@"area.select", .{ .area = .refs });
+    try expectEqualStrings("11 refs", (try j.modelOf(.RefsView)).count);
+    try expect(try listsRef(j, a, "refs/tags/v2"));
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = tagged });
+    try expectEqual(0, j.unresolved());
+}
+
+test "a fetch while View hides the Refs reads none, and the area shown again reads them" {
+    const j = try shown();
+    defer j.destroy();
+    try showRefs(j, false);
+    j.asked.clearRetainingCapacity();
+    j.send(.@"remote.fetch", {});
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .changes = no_changes }));
+    try expectEqual(0, j.unresolved());
+    for (j.asked.items) |asked| try expect(asked.effect != .@"Git.Refs");
+
+    try showRefs(j, true);
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
+    try expectEqual(0, j.unresolved());
+}
+
 test "a read of the refs that fails says so, and what was read before stays" {
     const j = try shown();
     defer j.destroy();

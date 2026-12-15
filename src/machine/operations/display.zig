@@ -141,7 +141,8 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Write the issue of the sheet New Issue, and read the issues again, whether the write failed
     // or not; the issue made is selected. The sheet stays open where its form is not valid, and
-    // shows why.
+    // shows why. This and each write of the issues below read every ref between the write and the
+    // issues, where the area Refs shows them: an issue is a ref under `refs/issues/`.
     .{
         .name = .@"Op.CreateIssue",
         .then = .back,
@@ -149,7 +150,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.NewIssue,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.CreateIssue", .@"Git.Issues" },
+        .effects = &.{ .@"Git.CreateIssue", .@"Git.Issues", .@"Git.Refs" },
     },
     // Begin to edit the title or the description of the issue selected in place, or end it
     // unwritten. With no issue selected it does nothing, and says nothing.
@@ -175,7 +176,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.IssueEdit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
     // Add a row to the list of the dialog Edit Columns, remove one or move one; a row the list has
     // not, or a move where it is, does nothing, and says nothing.
@@ -196,7 +197,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.WorkflowStatesEdit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.EditWorkflowStates", .@"Git.Status", .@"Git.Diff", .@"Git.Issues" },
+        .effects = &.{ .@"Git.EditWorkflowStates", .@"Git.Status", .@"Git.Diff", .@"Git.Refs", .@"Git.Issues" },
     },
     // Add a row to the list of the dialog Edit Mirrors, remove one or pick the default; a row the
     // list has not, or the default picked again, does nothing, and says nothing.
@@ -245,7 +246,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.IssueEdit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
     // Close the issue selected, or open it again, and read the issues again.
     .{
@@ -255,7 +256,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.IssueEdit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
     .{
         .name = .@"Op.ReopenIssue",
@@ -264,14 +265,14 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.IssueEdit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues" },
+        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
     // Merge the issues of the remote a fetch uses, and push them, as `git issue sync` does, then read
     // the issues again, whether the sync failed or not. It asks as a fetch does, and is cancelled
     // as one is.
     .{
         .name = .@"Op.SyncIssues",
-        .effects = &.{ .@"Git.SyncIssues", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Issues" },
+        .effects = &.{ .@"Git.SyncIssues", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Issues", .@"Git.Refs" },
         .asks = asked_by_git,
         .then = .back,
         .mode = .detached,

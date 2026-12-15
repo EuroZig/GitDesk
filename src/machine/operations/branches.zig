@@ -13,7 +13,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git branch <name> [<commit>]; then check it out.
     .{
         .name = .@"Op.CreateBranch",
-        .effects = &.{ .@"Git.Branch", .@"Git.Status" },
+        .effects = &.{ .@"Git.Branch", .@"Git.Status", .@"Git.Refs" },
         .then = .replace(.@"Checkout.Route"),
         .params = t.MaybeStartPoint,
         .request = t.CreateBranchRequest,
@@ -60,7 +60,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git branch -m; a branch pinned keeps its pin, on its new name (ADR 0293).
     .{
         .name = .@"Op.RenameBranch",
-        .effects = &.{ .@"Git.BranchRename", .@"State.PinnedBranches", .@"Git.Status" },
+        .effects = &.{ .@"Git.BranchRename", .@"State.PinnedBranches", .@"Git.Status", .@"Git.Refs" },
         .then = .back,
         .params = t.MaybeBranch,
         .request = t.RenameBranchRequest,
@@ -79,6 +79,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"State.PinnedBranches",
             .@"Git.Status",
             .@"Git.Log",
+            .@"Git.Refs",
         },
         .asks = asked_by_git,
         .cancellable = true,
@@ -100,6 +101,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"State.PinnedBranches",
             .@"Git.Status",
             .@"Git.Log",
+            .@"Git.Refs",
         },
         .then = .back,
         .request = t.DeleteBranchesRequest,
@@ -142,7 +144,7 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/0300-branches-follow-a-workflow.md).
     .{
         .name = .@"Op.SetUpGitFlow",
-        .effects = &.{ .@"Git.SetUpGitFlow", .@"Git.Status" },
+        .effects = &.{ .@"Git.SetUpGitFlow", .@"Git.Status", .@"Git.Refs" },
         .then = .back,
         .request = t.GitFlow,
         .keeps_of = kept.Of,
@@ -152,7 +154,7 @@ pub const operations: []const uim.def.Operation = &.{
     // key keeps and the branch is stacked on; then it is checked out, as after New Branch.
     .{
         .name = .@"Op.StartGitFlowBranch",
-        .effects = &.{ .@"Git.Branch", .@"Git.Status" },
+        .effects = &.{ .@"Git.Branch", .@"Git.Status", .@"Git.Refs" },
         .then = .replace(.@"Checkout.Route"),
         .params = t.GitFlowStart,
         .request = t.CreateBranchRequest,

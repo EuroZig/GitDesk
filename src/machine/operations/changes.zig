@@ -125,7 +125,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.StashFiles,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.StashPush", .@"Git.StashFiles", .@"Git.Status", .@"Git.Diff" },
+        .effects = &.{ .@"Git.StashPush", .@"Git.StashFiles", .@"Git.Status", .@"Git.Diff", .@"Git.Refs" },
     },
     // Show Stashed Changes with the current branch's stash selected, else the newest, and read its
     // files; a row of the list selects its stash, and reads its files
@@ -156,7 +156,7 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
     .{
         .name = .@"Op.RestoreStash",
-        .effects = &.{ .@"Git.StashPop", .@"Git.Status", .@"Git.Diff" },
+        .effects = &.{ .@"Git.StashPop", .@"Git.Status", .@"Git.Diff", .@"Git.Refs" },
         .then = .to(.ChangesView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
         .request = t.Commit,
@@ -182,7 +182,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.Commit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"State.PromptOff", .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff" },
+        .effects = &.{ .@"State.PromptOff", .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff", .@"Git.Refs" },
     },
     // The changes included, as a commit would take them, written as `git diff --binary` writes
     // them to a file the person picks in the save panel; a patch read from a file the person picks

@@ -13,7 +13,8 @@ const head_moves = @import("head_moves.zig");
 pub const operations: []const uim.def.Operation = &.{
     // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
     // first page of the branch the history shows again after their status, where it is not
-    // checked out (docs/adr/index.md#0215). A fetch, a pull and a push that went through, the
+    // checked out (docs/adr/index.md#0215). Those that list `Git.Refs` move a ref, and read every
+    // ref again where the area Refs shows them. A fetch, a pull and a push that went through, the
     // background's fetch too, sync the issues with their remote, and read them again last; a sync
     // that fails leaves the fetch, the pull or the push done, and a notice says why the issues were
     // not synced, as a failed fetch says why.
@@ -21,7 +22,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.Fetch",
         .effects = &.{
             .@"Git.Fetch",  .@"Git.Answer", .@"Git.GiveUp", .@"Git.SyncIssues",
-            .@"Git.Status", .@"Git.Log",    .@"Git.Issues",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Refs",   .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,
@@ -36,7 +37,7 @@ pub const operations: []const uim.def.Operation = &.{
     // reads again what a fetch reads, and syncs no issues: their remote is the one Fetch fetches.
     .{
         .name = .@"Op.FetchRemote",
-        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log", .@"Git.Refs" },
         .asks = asked_by_git,
         .then = .back,
         .mode = .detached,
@@ -48,7 +49,7 @@ pub const operations: []const uim.def.Operation = &.{
     },
     .{
         .name = .@"Op.FetchAllRemotes",
-        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log", .@"Git.Refs" },
         .asks = asked_by_git,
         .then = .back,
         .mode = .detached,
@@ -105,7 +106,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.Push",
         .effects = &.{
             .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush", .@"Git.SyncIssues",
-            .@"Git.Status", .@"Git.Log",    .@"Git.Issues",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Refs",   .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,
@@ -124,7 +125,8 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{
             .@"State.PromptOff", .@"Git.Push",         .@"Git.Answer",
             .@"Git.GiveUp",      .@"State.TagsToPush", .@"Git.SyncIssues",
-            .@"Git.Status",      .@"Git.Log",          .@"Git.Issues",
+            .@"Git.Status",      .@"Git.Log",          .@"Git.Refs",
+            .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,
@@ -140,7 +142,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.PublishBranch",
         .effects = &.{
             .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush", .@"Git.SyncIssues",
-            .@"Git.Status", .@"Git.Log",    .@"Git.Issues",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Refs",   .@"Git.Issues",
         },
         .asks = asked_by_git,
         .then = .back,
@@ -178,7 +180,7 @@ pub const operations: []const uim.def.Operation = &.{
     // it.
     .{
         .name = .@"Op.RenameRemote",
-        .effects = &.{ .@"Git.RenameRemote", .@"Git.Status" },
+        .effects = &.{ .@"Git.RenameRemote", .@"Git.Status", .@"Git.Refs" },
         .then = .back,
         .params = t.Remote,
         .request = t.RenameRemoteRequest,
@@ -188,7 +190,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git remote remove, which deletes its branches and the upstreams on it.
     .{
         .name = .@"Op.RemoveRemote",
-        .effects = &.{ .@"Git.RemoveRemote", .@"Git.Status" },
+        .effects = &.{ .@"Git.RemoveRemote", .@"Git.Status", .@"Git.Refs" },
         .then = .back,
         .params = t.Remote,
         .request = t.Remote,

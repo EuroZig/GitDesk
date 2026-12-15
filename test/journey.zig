@@ -944,6 +944,9 @@ pub const Journey = struct {
                     // So is the reflog read again after a command.
                 else if (effect == .@"Git.Reflog")
                     .{ .@"Git.Reflog" = uim.typed.clone(j.arena.allocator(), j.app.reflog.get() orelse t.Reflog{}) }
+                    // And every ref.
+                else if (effect == .@"Git.Refs")
+                    .{ .@"Git.Refs" = uim.typed.clone(j.arena.allocator(), j.app.refs.read.get() orelse t.Refs{}) }
                     // So are the authors, and the commits of the one selected by week.
                 else if (effect == .@"Git.Authors")
                     .{ .@"Git.Authors" = uim.typed.clone(

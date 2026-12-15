@@ -27,7 +27,7 @@
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
 //!   (`branchAgain`, ADR 0215), the search of the history listed from its newest commit
 //!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), every ref where the
-//!   window read them (`refsAgain`), HEAD's tree, of the
+//!   window read them and the sidebar shows them (`refsAgain`), HEAD's tree, of the
 //!   area Files with its file selected and the window's files of HEAD, where HEAD moved from the
 //!   commit it read (`treeAgain` of files.zig), the authors where the window read them with the
 //!   commits of the one selected by week (`authorsAgain`) and, last,
@@ -724,12 +724,17 @@ fn succeeded(
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
     // The issues read as the area Issues shows, and HEAD's files beside them, end their calls.
     if (op == .@"Op.ShowIssues" or op == .@"Op.ReadHeadFiles") return .done;
+    // A write of the issues reads every ref after it, then the issues, which end the call
+    // (`issuesAfterWrite`).
+    if (comptime writesIssues(op) and effect == .@"Git.Refs") return .@"Git.Issues";
     // A command given up did not end: a stash pushed before it is restored as after one that failed
     // (`restoresAfter`).
     if (effect != .@"Git.GiveUp") kept.taken += 1;
     if (kept.status_read) return readAfter(app, op, call, effect);
     // A sync of the issues given up as it asked may have merged some: they are read again.
-    if (comptime writesIssues(op) and effect == .@"Git.GiveUp") if (kept.failure != null) return .@"Git.Issues";
+    if (comptime writesIssues(op) and effect == .@"Git.GiveUp") {
+        if (kept.failure != null) return issuesAfterWrite(app, op, call);
+    }
     // The index was set back after a command failed: the status follows.
     if (kept.failure != null) return status(app, op, call) orelse end(op, call);
     const next_command = command(op, call, kept.taken) orelse return status(app, op, call) orelse noneOpened(op, call);
@@ -741,6 +746,7 @@ fn succeeded(
         if (kept.taken > 1) if (indexSetBack(op, call)) |reset| return reset;
         return status(app, op, call) orelse .{ .fail = kept.failure.? };
     }
+    if (comptime writesIssues(op)) if (next_command == .@"Git.Issues") return issuesAfterWrite(app, op, call);
     return next_command;
 }
 
@@ -1075,14 +1081,26 @@ fn readsReflogAgain(comptime op: M.Operation) bool {
     return op != .@"Op.ShowReflog" and @hasField(M.Next(op), "Git.Reflog");
 }
 
-/// Every ref read again after the status of a call that can have moved HEAD, or of a refresh,
-/// whether its command failed or not, where the window read them, as the reflog is: the operations
-/// that list `Git.Refs` among their effects, as `head_moves.effects` of the machine lists it. Null
-/// for another operation, and while the window has read none.
+/// Every ref read again after the status of a call that can have moved HEAD or another ref, or of
+/// a refresh, whether its command failed or not, where the window read them and the sidebar shows
+/// the area Refs, as the reflog is: the operations that list `Git.Refs` among their effects, as
+/// `head_moves.effects` of the machine lists it, and those that move a ref and not HEAD, a fetch, a
+/// push, a branch, a tag or a stash made, renamed or deleted, list it. A write of the issues reads
+/// them before the issues (`issuesAfterWrite`). Null for another operation, while the window has read
+/// none, and while the area is hidden, which reads them again as it is shown.
 fn refsAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
     if (comptime !readsRefsAgain(op)) return null;
-    if (app.refs.read.get() == null) return null;
+    if (app.refs.read.get() == null or !app.shared.shows(.refs)) return null;
     return .@"Git.Refs";
+}
+
+/// What a write of the issues reads after its write, whether it failed or not: every ref where
+/// they are wanted, as after the status of another call that moves a ref (`refsAgain`), since the
+/// issues are refs under `refs/issues/`, and then the issues, which end the call. The refs are not
+/// read while the window shows another working tree than the call's.
+fn issuesAfterWrite(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
+    if (!app.dropped(op, call.subject)) if (refsAgain(op, app)) |refs| return refs;
+    return .@"Git.Issues";
 }
 
 /// Whether a call of `op` reads every ref again after its status. Showing them reads its own.
@@ -1381,17 +1399,20 @@ fn stepFailed(
     }
     // A write of the issues that failed reads them again, as they are now, which another may have
     // changed, and the call fails with its error; a read after a write that failed fails with the
-    // write's, and one after a write that ended ends the call, which keeps what was read
+    // write's, and one after a write that ended ends the call, which keeps what was read; the refs
+    // are read between the write and the issues where they are wanted (`issuesAfterWrite`)
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     if (comptime writesIssues(op)) {
+        // The refs read after the write say nothing of themselves: the issues follow.
+        if (effect == .@"Git.Refs") return .@"Git.Issues";
         if (effect != .@"Git.Issues") {
             // A description edited since it was read is worded for the person, who sees it next.
             const changed = err.name == .@"Issue.Changed";
             const cause = if (changed) plain(app.shared.language, .description_changed) else keep(op, call, err.cause);
             kept.failure = .{ .name = err.name, .cause = cause };
-            return .@"Git.Issues";
+            return issuesAfterWrite(app, op, call);
         }
-        return if (kept.failure) |failure| .{ .fail = failure } else .done;
+        return end(op, call);
     }
     // A removal whose folder stays, or that the saved state didn't take, changed nothing to read
     // (docs/adr/index.md#0122).

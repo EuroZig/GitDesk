@@ -1488,6 +1488,49 @@ test "a report of the write of an issue that comes once the call read the issues
     try expectEqual(0, j.unresolved());
 }
 
+test "an issue written while View shows the Refs reads them, then the issues, whether the write failed or not" {
+    const j = try Journey.start(.{ .issues = example, .settings = .{ .showRefs = true } });
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = .{} });
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
+    j.send(.@"issue.select", .{ .issue = blocker_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    const written: t.Refs = .{ .refs = &.{.{
+        .name = "refs/issues/" ++ blocker_id,
+        .object = "1551e5e5",
+        .kind = .commit,
+        .subject = "Close issue",
+        .committed = 1,
+    }} };
+
+    // The issue's ref moved: every ref is read after the write, then the issues.
+    j.send(.@"issue.close", {});
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.Refs" = written });
+    try expectEqualStrings(written.refs[0].name, j.app.refs.read.get().?.refs[0].name);
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+
+    // A read of the refs that fails says nothing, and the issues follow.
+    j.send(.@"issue.close", {});
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.EditIssue" = {} });
+    try j.fail(.@"Op.CloseIssue", .{ .name = .@"Git.Failed", .cause = "fatal: bad object" });
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+
+    // A write that fails reads the refs and the issues, then says why.
+    j.send(.@"issue.close", {});
+    try j.fail(.@"Op.CloseIssue", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.Refs" = written });
+    try expectEqual(null, (try j.shown()).@"error");
+    try j.answer(.@"Op.CloseIssue", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    try expect((try j.shown()).@"error" != null);
+}
+
 // ---- a commit that closes issues ----
 
 /// `read` with the issues `ids` closed.

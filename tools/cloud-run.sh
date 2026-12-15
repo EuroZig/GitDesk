@@ -192,7 +192,7 @@ mkdir -p /opt/zig
 curl -fsSL "$url" | tar -xJ -C /opt/zig --strip-components=1
 /opt/zig/zig version
 build=$(mktemp -d)
-curl -fsSL -o "$build/git.tar.xz" "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$2.tar.xz"
+curl -fsSL -o "$build/git.tar.xz" "https://www.kernel.org/pub/software/scm/git/git-$2.tar.xz"
 echo "$3  $build/git.tar.xz" | sha256sum --check --quiet
 tar -xJ -C "$build" --strip-components=1 -f "$build/git.tar.xz"
 make -C "$build" -j"$(nproc)" prefix=/usr/local NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install >/dev/null

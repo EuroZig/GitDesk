@@ -1040,6 +1040,8 @@ Other build steps:
   `zig build -p <folder>` installs them there instead, and `zig build shell -p <folder>` builds
   the macOS shell on the core there
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone
+- `zig build machine-page`: Writes `zig-out/doc/machine.html`, GitDesk's machine as one HTML page
+  that lists each view with its actions and links
 - `zig build notices`: Writes the notices of the grammars the app ships, the last section of
   `THIRD_PARTY_NOTICES.md`, from those their packages carry
 - `zig build syntax-reference -Dvscode-textmate`: Fetches vscode-textmate and vscode-oniguruma

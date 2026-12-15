@@ -49,7 +49,10 @@ Beside these documents:
   [src/types.zig](../src/types.zig) its types, which names those of a file each by role in
   [src/types/](../src/types/): what git's status says, the settings, the fields of the forms,
   the params and payloads, diffs, the requests and results of the effects, the live state and the
-  view models. A machine with a mistake doesn't compile
+  view models. A machine with a mistake doesn't compile. The build writes the machine as the
+  C header `gitdesk.h` (`zig build header`) and as the page `zig-out/doc/machine.html`
+  (`zig build machine-page`), a section for each view, operation and condition, from this file
+  alone
 - [src/app.zig](../src/app.zig): GitDesk's app core, the model of a window (`Window`), with a
   file each in `src/app/` for the rest: what every window shares, the drafts among it
   (`Shared`, `shared.zig`), `App`, which the runtime calls (`windows.zig`), the window's

@@ -83,6 +83,11 @@ pub fn build(b: *std.Build) void {
     const header_step = b.step("header", "Write the C header of the core to zig-out/include");
     header_step.dependOn(&b.addInstallHeaderFile(header, "gitdesk.h").step);
 
+    // The machine as one HTML page.
+    const machine_page = uim_build.addMachinePage(b, uim_dep, "machine.html", machine_file, machine_imports);
+    const machine_page_step = b.step("machine-page", "Write the page of the machine to zig-out/doc");
+    machine_page_step.dependOn(&b.addInstallFileWithDir(machine_page, .prefix, "doc/machine.html").step);
+
     // The header as a C compiler reads it.
     const header_module = b.addTranslateC(.{
         .root_source_file = header,

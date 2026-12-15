@@ -11,6 +11,8 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
 const home = "/Users/ada";
+/// A shell that can do every case, in the person's folder `home`.
+const given: journey.App.Given = .{ .can = .full, .home = home, .started = journey.started };
 const work_key: t.SshKey = .{ .file = home ++ "/.ssh/work", .name = "ada@work", .detail = "~/.ssh/work" };
 const own_key: t.SshKey = .{ .file = home ++ "/.ssh/id_ed25519", .name = "ada@home", .detail = "~/.ssh/id_ed25519" };
 const keys = [_]t.SshKey{ own_key, work_key };
@@ -41,9 +43,8 @@ fn model(j: *Journey) !t.FormDialogModel {
 }
 
 test "the repository settings show the key ssh resolves, and pick one into the repository's config" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(.{ .given = given });
     defer j.destroy();
-    j.app.shared.home.set(j.app.gpa, home);
     // ssh offers the agent's keys, then its default files that are there.
     try open(j, .{
         .remoteUrl = url,
@@ -111,9 +112,8 @@ test "the repository settings show the key ssh resolves, and pick one into the r
 }
 
 test "a key the config names that none found is is marked, and a key of no id written is none" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(.{ .given = given });
     defer j.destroy();
-    j.app.shared.home.set(j.app.gpa, home);
     try open(j, .{
         .remoteUrl = url,
         .sshKey = "/Volumes/key/ada",
@@ -189,9 +189,8 @@ test "a core.sshCommand GitDesk didn't write is shown as it is, and kept unless 
 }
 
 test "a key written twice is taken once, and one git can't write says so" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(.{ .given = given });
     defer j.destroy();
-    j.app.shared.home.set(j.app.gpa, home);
     const read: t.RepositorySettings = .{ .remoteUrl = url, .connection = .{ .host = "github.com" }, .sshKeys = &keys };
     try open(j, read);
     j.edit(.{ .RepositorySettingsDialog = .{ .sshKey = .{ .key = work_key.file } } });

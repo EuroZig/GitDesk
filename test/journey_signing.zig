@@ -135,13 +135,12 @@ test "the settings sign commits and tags with a key picked among those found, in
 }
 
 test "a key picked where git's config named none is GPG's, written whole by a call that replaced another" {
-    const j = try Journey.start(.{});
-    defer j.destroy();
     // git's global config signs commits, with no key named. What the key would hold is undefined,
     // as a copy that set none leaves it where the target doesn't zero it: its bytes have every bit
     // set here, all but the flag after them that says it is none. Read as a key, its kind is SSH
     // or none at all.
-    j.app.shared.signing.set(j.app.gpa, .{ .commits = true });
+    const j = try Journey.start(.{ .signing = .{ .commits = true } });
+    defer j.destroy();
     const none = &j.app.shared.signing.value.?.key;
     @memset(std.mem.asBytes(none)[0..@sizeOf(t.SigningKeyId)], 0xff);
     try expectEqual(null, none.*);
@@ -168,9 +167,8 @@ test "a key picked where git's config named none is GPG's, written whole by a ca
 }
 
 test "a key git's global config names that is not found is listed by its id, and marked so" {
-    const j = try Journey.start(.{});
+    const j = try Journey.start(.{ .signing = .{ .commits = true, .key = .{ .id = "DEADBEEF" } } });
     defer j.destroy();
-    j.app.shared.signing.set(j.app.gpa, .{ .commits = true, .key = .{ .id = "DEADBEEF" } });
     try j.openSettingsKeys(.{ .keys = &.{ssh_key} }, .{}, .{});
     const model = (try j.shown()).top().view_model.AppSettingsDialog;
     try expectEqualStrings(
@@ -192,10 +190,9 @@ test "the keys that can't be read leave the settings with none to pick, and they
 }
 
 test "the repository settings sign in the repository's own config, and unset it with the global one" {
-    const j = try Journey.start(.{});
-    defer j.destroy();
     // git's global config signs commits with the GPG key; the repository's own says nothing.
-    j.app.shared.signing.set(j.app.gpa, .{ .commits = true, .key = gpg_key.key });
+    const j = try Journey.start(.{ .signing = .{ .commits = true, .key = gpg_key.key } });
+    defer j.destroy();
     j.send(.@"repository.settings.open", {});
     try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.SigningKeys" = keys });
     try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });

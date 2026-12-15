@@ -425,6 +425,17 @@ The levels are the library's. GitDesk's tests at each level:
     ([ADR 0135](adr/index.md#0135)). The build is the text `tools/build_name.zig` prints at
     every build, as the module `gitdesk_build` the core, the replay and the simulation import
     ([ADR 0281](adr/0281-a-log-names-the-build-it-was-recorded-on.md))
+- Following a log
+  - What: The session of each journey, recorded as a log in memory and followed a line at a
+    time as a log that grows is followed, replays with every check of its log holding: each
+    step holds the effects the journey's message handed out with their requests, each with the
+    outcome and the reports of progress the journey handed back for it, and the runs it turned
+    on and off; the last holds the windows, their views and the state the journey ended with
+  - Uses: `test/follow_test.zig`, in the binary of the journeys of `test-fast`, which runs each
+    journey again with `uim.MessageLog` as its runtime's recorder (`journey.recording`), and
+    follows the log with `uim.Follow` on an app core made from the log's settings, as
+    `tools/replay.zig` makes one: what the debug window shows of a running GitDesk
+    ([ADR 0314](adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md))
 - The order of calls
   - What: A call that changes a repository waits for the one before it, and a read starts
     beside it: a diff asked for while a push or a refresh runs, the newer diff beside the one it

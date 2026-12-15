@@ -127,7 +127,8 @@ pub fn build(b: *std.Build) void {
     fast_step.dependOn(&b.addRunArtifact(words_tests).step);
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = modules.markdown })).step);
 
-    // The journeys through the app core, with no host and no executor.
+    // The journeys through the app core, with no host and no executor, and each again with its
+    // session recorded as a log and the log followed as it grows (test/follow_test.zig).
     const journeys_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/journeys_test.zig"),

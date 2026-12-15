@@ -25,6 +25,17 @@ const invariants = @import("gitdesk_invariants.zig");
 /// The points the journeys of this process reached, each added as it ends.
 pub var reached: S.PointSet = .{};
 
+/// What records the session of each journey while it is set (test/follow_test.zig).
+pub var recording: ?Recording = null;
+
+/// Told of a journey's runtime as it is made, before its first message, with what its app core
+/// was created with; and as the journey ends, before its runtime goes.
+pub const Recording = struct {
+    ptr: *anyopaque,
+    begin: *const fn (ptr: *anyopaque, rt: *Rt, given: App.Given) void,
+    end: *const fn (ptr: *anyopaque, rt: *Rt) void,
+};
+
 /// Is the test `name` a journey: one of a file `journey_*.zig`?
 pub fn isJourney(name: []const u8) bool {
     return std.mem.startsWith(u8, name, "journey_");
@@ -147,6 +158,8 @@ pub const Options = struct {
     repository_groups: []const t.RepositoryGroup = &.{},
     /// The branch a new repository starts on that git's global config names, if any.
     new_repository_branch: ?[]const u8 = null,
+    /// How git's global config signs.
+    signing: t.Signing = .{},
     /// What the app core is created with: a shell that can do every case, unless a journey of what
     /// a shell can do says otherwise (ADR 0175).
     given: App.Given = .every(started),
@@ -300,6 +313,7 @@ pub const Journey = struct {
             .counter = .init(gpa),
         };
         j.rt = Rt.create(gpa, .of(j.core));
+        if (recording) |r| r.begin(r.ptr, j.rt, given);
         j.counter.listen(j.rt);
         j.ev = j.eventOf(j.rt.start());
         j.collect();
@@ -513,6 +527,7 @@ pub const Journey = struct {
     /// Ends the journey: the points it reached go to `reached`.
     pub fn destroy(j: *Journey) void {
         reached.add(&j.counter.reached);
+        if (recording) |r| r.end(r.ptr, j.rt);
         j.rt.destroy();
         j.counter.deinit();
         j.core.destroy();
@@ -539,6 +554,7 @@ pub const Journey = struct {
         try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{
             .identity = identity,
             .defaultBranch = options.new_repository_branch,
+            .signing = options.signing,
         } });
         // The window a quit saved opens, and reads its repository, then its issues.
         if (!options.blank) {

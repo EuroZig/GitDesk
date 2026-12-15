@@ -48,6 +48,8 @@ test {
     _ = @import("journey_withheld.zig");
     _ = @import("journey_menu_bar.zig");
     _ = @import("journey_waiting.zig");
+    // Each journey again, its session recorded and its log followed.
+    _ = @import("follow_test.zig");
     // Last, so that its check runs after the journeys and finds their points gathered.
     _ = @import("rounds_alone.zig");
 }

@@ -19,6 +19,7 @@ const gitdesk_world = @import("gitdesk_world.zig");
 const S = world_file.S;
 const Rt = S.Rt;
 const M = @import("gitdesk_app").M;
+const words = @import("gitdesk_machine").words;
 
 /// The window of the fake git's first repository, where `shown` shows it.
 fn firstWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
@@ -459,7 +460,8 @@ fn hidesTheOne(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) 
     const model = top.modelOf(.ChangesView) orelse
         return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     const said = model.filterHidesAll orelse return "the filter hides no change";
-    const one = "The changed file doesn't match the filter";
+    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
+    const one = words.say(a, core.speaks, .filter_hides_all, .{ .count = words.count(1) });
     if (!std.mem.eql(u8, said, one)) return try std.fmt.allocPrint(a, "the changes say \"{s}\"", .{said});
     return null;
 }

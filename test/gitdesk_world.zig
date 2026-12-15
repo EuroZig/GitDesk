@@ -45,7 +45,38 @@ const repo_file = @import("fake_git/repository.zig");
 const commands_file = @import("fake_git/commands.zig");
 const outside_file = @import("fake_git/outside.zig");
 const syncs_file = @import("fake_git/syncs.zig");
+const invariants = @import("gitdesk_invariants.zig");
 pub const S = world_file.S;
+pub const EnglishAlone = invariants.EnglishAlone;
+
+/// The language the app core of a session speaks, and in German the words English's texts have and
+/// German's lack, which a German session shows nowhere but in a value the world made
+/// (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md, "A text of no language").
+pub const Speaks = union(Language) {
+    english,
+    german: *const EnglishAlone,
+
+    /// `language`, held to `alone` in German.
+    fn of(language: Language, alone: *const EnglishAlone) Speaks {
+        return switch (language) {
+            .english => .english,
+            .german => .{ .german = alone },
+        };
+    }
+};
+const Language = gitdesk_app.t.Language;
+
+/// The language of a session of a maker that explores in every language, by the seed its world
+/// begins with: German for an odd seed, English for an even one. So every round of an exploration
+/// speaks one language, at no cost of its own, and replays in it from its seed.
+fn languageOf(seed: u64) Language {
+    return if (seed % 2 == 1) .german else .english;
+}
+
+/// The language of the session that began last on this thread, which a core made after it speaks
+/// from its start: the replay of a session through its message log makes a core of the maker after
+/// the session, on its thread, and begins no world (uim's `Options.replay_log`).
+threadlocal var begun_in: Language = .english;
 pub const World = world_file.World;
 pub const started = world_file.started;
 pub const Histories = world_file.Histories;
@@ -79,12 +110,18 @@ pub const Core = struct {
     git: World,
     runtime: *Rt,
     world: S.World,
+    /// The language the app core speaks, which `begin` sets by the world's seed where `alone`
+    /// holds the words a German session holds it to.
+    speaks: Speaks,
+    alone: ?*const EnglishAlone,
+    /// In German, the texts a check found to hold no word English's texts have and German's lack.
+    clean: EnglishAlone.Clean = .empty,
     /// The rows the views of the last check showed (`rowsOf`), and the commits each window's
     /// history kept loaded and the rows of the diff its selection holds (`windowsAndRows`).
     rows: u64 = 0,
 
     pub fn create(gpa: Allocator) !*Core {
-        return createSharing(gpa, null);
+        return createSharing(gpa, null, null);
     }
 
     /// What the app core of the simulation is created with: a shell that can do every case, so
@@ -99,12 +136,21 @@ pub const Core = struct {
         break :given g;
     };
 
-    /// A core whose world takes the ordinary history from `histories`, and keeps it there.
-    pub fn createSharing(gpa: Allocator, histories: ?*world_file.Histories) !*Core {
+    /// A core whose world takes the ordinary history from `histories`, and keeps it there. It
+    /// speaks English, or, given `alone`, the language of the session that began last on its
+    /// thread until its own begins.
+    pub fn createSharing(
+        gpa: Allocator,
+        histories: ?*world_file.Histories,
+        alone: ?*const EnglishAlone,
+    ) !*Core {
         const core = try gpa.create(Core);
         errdefer gpa.destroy(core);
         core.counted = .{ .parent = gpa };
-        const app = App.create(core.counted.allocator(), given);
+        const speaks: Speaks = if (alone) |words| .of(begun_in, words) else .english;
+        var in_language = given;
+        in_language.language = speaks;
+        const app = App.create(core.counted.allocator(), in_language);
         errdefer app.destroy();
         const git: World = try .init(gpa, app, histories);
         core.* = .{
@@ -114,6 +160,8 @@ pub const Core = struct {
             .git = git,
             .runtime = undefined,
             .world = .of(core),
+            .speaks = speaks,
+            .alone = alone,
         };
         core.runtime = Rt.create(gpa, .of(app));
         return core;
@@ -314,6 +362,7 @@ pub const Core = struct {
     }
 
     pub fn destroy(core: *Core) void {
+        core.clean.deinit(core.gpa);
         core.runtime.destroy();
         core.git.deinit();
         core.app.destroy();
@@ -352,7 +401,15 @@ pub const Core = struct {
         return core.git.handCalls(held);
     }
 
+    /// The world begins from `seed`, and where the core speaks every language, the app core speaks
+    /// the seed's from its first message.
     pub fn begin(core: *Core, seed: u64) !void {
+        if (core.alone) |alone| {
+            const language = languageOf(seed);
+            begun_in = language;
+            core.speaks = .of(language, alone);
+            core.app.shared.language = language;
+        }
         return core.git.begin(seed);
     }
 
@@ -509,6 +566,12 @@ pub const Core = struct {
             const theirs = other.current.get() orelse continue;
             if (std.mem.eql(u8, mine, theirs)) try problems.add("two windows show {s}", .{mine});
         };
+        // A German session shows no word English's texts have and German's lack, but in a value the
+        // world made.
+        switch (core.speaks) {
+            .english => {},
+            .german => |alone| try alone.check(core.gpa, &core.clean, core.runtime, shown, problems),
+        }
     }
 };
 
@@ -672,8 +735,11 @@ pub const Maker = struct {
     /// The histories of the ordinary state its cores share, if they share them: each core then
     /// makes a history no core of the maker made before.
     histories: ?*world_file.Histories = null,
+    /// The words English's texts have and German's lack, given which its cores speak the language
+    /// of their world's seed, and a German one is held to them; English alone without.
+    alone: ?*const EnglishAlone = null,
 
     pub fn make(maker: *const Maker, gpa: Allocator) !*Core {
-        return Core.createSharing(gpa, maker.histories);
+        return Core.createSharing(gpa, maker.histories, maker.alone);
     }
 };

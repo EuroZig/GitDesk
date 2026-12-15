@@ -401,6 +401,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   exploration, is replayed through its message log on a fresh app core, a password as the log
   holds it, and a message whose check differs is a violation
   ([ADR 0249](docs/adr/0249-a-value-says-what-a-log-holds-of-it.md)).
+  A round of the exploration speaks English or German by its seed, and a German one shows no
+  word English's texts have and German's lack, but in a value the world made
+  ([ADR 0312](docs/adr/0312-each-language-is-a-table-of-the-cores-words.md)).
   A session of a few hundred messages quits now and then, with calls in flight or none
   ([ADR 0202](docs/adr/index.md#0202)).
   Random sequences of effects hold the fake against real git, and fail on a difference the test

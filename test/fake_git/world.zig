@@ -8,6 +8,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
+const gitdesk_words = @import("gitdesk_machine").words;
 const invariants = @import("../gitdesk_invariants.zig");
 const App = gitdesk_app.App;
 const Window = gitdesk_app.Window;
@@ -1028,6 +1029,11 @@ pub const World = struct {
         return r.uintLessThan(u8, n) == 0;
     }
 
+    /// The language the app core speaks, which the checks read its words in.
+    fn language(world: *const World) t.Language {
+        return world.core.shared.language;
+    }
+
     pub fn deinit(world: *World) void {
         world.seen_arena.deinit();
         world.opening_arena.deinit();
@@ -1364,11 +1370,11 @@ pub const World = struct {
             return .{ .bytes = &.{ "", "A", "Rows show their labels" } };
         const repo = shown orelse {
             // Without a repository there is nothing of one to pick.
-            for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
-            const named = [_][]const u8{
+            if (fieldOneOf(field, &.{ "from", "to" })) return .{ .int = &.{} };
+            const named = fieldOneOf(field, &.{
                 "path", "sha", "shas", "onto", "branch", "remote", "worktree", "repository", "tag", "folder",
-            };
-            for (named) |n| if (eql(n, field)) return .{ .bytes = &.{} };
+            });
+            if (named) return .{ .bytes = &.{} };
             return null;
         };
         // A file of the commits selected in the history is one of the files they change, as the
@@ -1762,7 +1768,7 @@ pub const World = struct {
                 if (same and eql(is.commitsLabel, was.commitsLabel)) return;
                 for (world.answersSince(key)) |answer| {
                     if (listedKey(is_list.items) == answer.head and
-                        eql(is.commitsLabel, texts.commitCount(a, .english, answer.total))) return;
+                        eql(is.commitsLabel, texts.commitCount(a, world.language(), answer.total))) return;
                 }
                 try problems.add(
                     "the history of {s} lists {s}, and listed {s} before; git gave no such first page of it since",
@@ -1777,8 +1783,9 @@ pub const World = struct {
                 if (labels and (same or is_sides.tab != was_sides.tab)) return;
                 for (world.answersSince(key)) |answer| {
                     const side = if (is_sides.tab == .ahead) answer.ahead else answer.behind;
-                    if (optionalEql(is_sides.aheadLabel, texts.compareTab(a, .english, .ahead, answer.ahead.len)) and
-                        optionalEql(is_sides.behindLabel, texts.compareTab(a, .english, .behind, answer.behind.len)) and
+                    const in = world.language();
+                    if (optionalEql(is_sides.aheadLabel, texts.compareTab(a, in, .ahead, answer.ahead.len)) and
+                        optionalEql(is_sides.behindLabel, texts.compareTab(a, in, .behind, answer.behind.len)) and
                         listedKey(is_list.items) == side.head) return;
                 }
                 try problems.add("the comparison with {?s} shows {?s} and {?s}, and showed {?s} and {?s} before; " ++
@@ -1980,12 +1987,12 @@ pub const World = struct {
             if (app.notice.get()) |failure| .{ .name = failure.err.name, .cause = failure.err.cause } else null,
         };
         for (told) |maybe| if (maybe) |err| if (gitdesk_app.texts.lasts(err.name)) {
-            if (err.name == .@"Remote.Failed") {
-                const said = std.mem.find(u8, err.cause, " failed. Git said: ") != null or
-                    std.mem.find(u8, err.cause, " failed, and git said nothing of why.") != null;
-                if (!said) try problems.add("{t} is said without git's words: {s}", .{ err.name, err.cause });
-            } else if (std.mem.find(u8, err.cause, "Until ") == null)
-                try problems.add("{t} is said without what ends it: {s}", .{ err.name, err.cause });
+            if (!saysWhatLasts(app.shared.language, err.name, err.cause)) {
+                if (err.name == .@"Remote.Failed")
+                    try problems.add("{t} is said without git's words: {s}", .{ err.name, err.cause })
+                else
+                    try problems.add("{t} is said without what ends it: {s}", .{ err.name, err.cause });
+            }
         };
         // A file the next commit includes in part is a change whose lines can be picked, is not left
         // out, and has some lines picked and some not.
@@ -2102,9 +2109,10 @@ pub const World = struct {
         // The conflicts dialog lists the files git holds the conflict of, a row each under the
         // conflicted ones, and no file twice
         // (docs/adr/index.md#0173).
-        if (shown.modelOf(.ConflictsDialog)) |dialog| try checkResolvedRows(dialog, fresh, problems);
-        if (shown.top().?.view == .ConflictsDialog) try checkContinueAtEdit(shown, fresh, problems);
-        try checkPatchNotApplied(shown, fresh, problems);
+        const in = world.language();
+        if (shown.modelOf(.ConflictsDialog)) |dialog| try checkResolvedRows(dialog, fresh, in, problems);
+        if (shown.top().?.view == .ConflictsDialog) try checkContinueAtEdit(shown, fresh, in, problems);
+        try checkPatchNotApplied(shown, fresh, in, problems);
     }
 };
 
@@ -2172,7 +2180,7 @@ fn checkViews(
             switch (view) {
                 .ChangesView => try checkChangesView(app, model, fresh, problems),
                 .HistoryView => try checkHistoryView(world, model, seen, rt, shown.id, problems),
-                .StashView => try checkStashView(model, seen.repo, problems),
+                .StashView => try checkStashView(model, seen.repo, world.language(), problems),
                 .IssuesView => try checkIssuesView(world, app, model, seen.repo, problems),
                 else => comptime unreachable,
             }
@@ -2420,7 +2428,13 @@ fn sameShas(x: []const []const u8, y: []const []const u8) bool {
 /// Stashed Changes lists every stash of `repo`, newest first, each by its message and the branch
 /// it was made on, and marks the current branch's alone
 /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
-fn checkStashRows(rows: []const t.StashRow, repo: *const Repo, problems: *uim.sim.Problems) !void {
+fn checkStashRows(
+    rows: []const t.StashRow,
+    repo: *const Repo,
+    language: t.Language,
+    problems: *uim.sim.Problems,
+) !void {
+    const texts = M.texts.of(language);
     const stashes = repo.git.stashes.items;
     if (rows.len != stashes.len)
         return problems.add("the stash view lists {d} stashes, and git has {d}", .{ rows.len, stashes.len });
@@ -2428,8 +2442,8 @@ fn checkStashRows(rows: []const t.StashRow, repo: *const Repo, problems: *uim.si
     for (rows, 0..) |row, place| {
         const at_ = stashes.len - 1 - place;
         const stash = stashes[at_];
-        const message = stash.message orelse M.texts.en.stashed_changes;
-        const branch = stash.branch orelse stash.on orelse M.texts.en.detached_head;
+        const message = stash.message orelse texts.stashed_changes;
+        const branch = stash.branch orelse stash.on orelse texts.detached_head;
         if (!eql(row.message, message) or !eql(row.branch, branch))
             try problems.add("the stash view lists {s} of {s} at {d}, and git has {s} of {s}", .{
                 row.message, row.branch, place, message, branch,
@@ -2446,8 +2460,8 @@ fn checkStashRows(rows: []const t.StashRow, repo: *const Repo, problems: *uim.si
 /// Stashed Changes lists every stash of `repo` (`checkStashRows`), selects one of them, which its
 /// detail shows, and lists the files of the one selected as git holds them, once they are read
 /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
-fn checkStashView(model: t.StashModel, repo: *const Repo, problems: *uim.sim.Problems) !void {
-    try checkStashRows(model.rows, repo, problems);
+fn checkStashView(model: t.StashModel, repo: *const Repo, language: t.Language, problems: *uim.sim.Problems) !void {
+    try checkStashRows(model.rows, repo, language, problems);
     var selected: ?t.StashRow = null;
     for (model.rows) |row| if (row.selected) {
         if (selected != null) return problems.add("the stash view selects two stashes", .{});
@@ -2787,7 +2801,7 @@ fn checkHistoryView(
         repo.branch
     else
         // HEAD names a commit: the wording is the app's, the commit the repository's.
-        gitdesk_app.texts.checkedOut(a, .english, null, tipOf(repo));
+        gitdesk_app.texts.checkedOut(a, world.language(), null, tipOf(repo));
     if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
     const heads = !app.history.comparing and !app.showsOther() and !app.searching();
     if (model.commit) |details| try checkDetails(world, details, seen, heads, problems);
@@ -3040,12 +3054,17 @@ fn checkDetails(
 /// continuing is withheld for that reason, in the app core's words
 /// (docs/adr/index.md#0177,
 /// docs/adr/index.md#0181).
-fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems: *uim.sim.Problems) !void {
+fn checkPatchNotApplied(
+    shown: *const Rt.OpenWindow,
+    status: t.Status,
+    language: t.Language,
+    problems: *uim.sim.Problems,
+) !void {
     const not_applied = status.patchNotApplied;
     const not = if (not_applied) "not " else "";
     const a = problems.arena;
     for (shown.stack) |*open| if (open.modelOf(.ChangesView)) |changes| if (changes.banner) |banner| {
-        const says = eql(banner.text, gitdesk_app.texts.patchNotApplied(a, .english, status.operation, status.patch));
+        const says = eql(banner.text, gitdesk_app.texts.patchNotApplied(a, language, status.operation, status.patch));
         if (says != not_applied)
             try problems.add("the patch is {s}applied, and the banner says {s}", .{ not, banner.text });
     };
@@ -3065,7 +3084,7 @@ fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems:
     const for_patch = if (held) |entry| uim.typed.eql(entry.reason, patch_reason) else false;
     if (for_patch != not_applied)
         try problems.add("the patch is {s}applied, and continuing is withheld for it: {}", .{ not, for_patch });
-    const words = gitdesk_app.texts.continueWithheld(a, .english, .patchNotApplied, status.operation, 0);
+    const words = gitdesk_app.texts.continueWithheld(a, language, .patchNotApplied, status.operation, 0);
     if (for_patch and !eql(held.?.why, words))
         try problems.add("continuing is withheld for the patch not applied, and says {s}", .{held.?.why});
 }
@@ -3075,7 +3094,12 @@ fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems:
 /// file git tracks and no file conflicted, and for that reason at no other time
 /// (docs/adr/index.md#0178,
 /// docs/adr/index.md#0185).
-fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: *uim.sim.Problems) !void {
+fn checkContinueAtEdit(
+    shown: *const Rt.OpenWindow,
+    status: t.Status,
+    language: t.Language,
+    problems: *uim.sim.Problems,
+) !void {
     const tracked = for (status.changes) |change| {
         if (change.kind != .untracked) break true;
     } else false;
@@ -3095,7 +3119,7 @@ fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: 
         M.reason_names[M.reasonId(held.reason)],
         if (at_edit) "stopped to edit with a tracked file changed" else "has no tracked file changed at an edit stop",
     });
-    const words = gitdesk_app.texts.continueWithheld(problems.arena, .english, .changesAtEditStop, status.operation, 0);
+    const words = gitdesk_app.texts.continueWithheld(problems.arena, language, .changesAtEditStop, status.operation, 0);
     if (for_changes and !eql(held.why, words))
         try problems.add("continuing is withheld for the changes at an edit stop, and says {s}", .{held.why});
 }
@@ -3167,7 +3191,12 @@ fn checkCommitOptions(
 /// and one for each file git holds the conflict of while something waits, with one, in the order
 /// git lists them
 /// (docs/decisions.md).
-fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.sim.Problems) !void {
+fn checkResolvedRows(
+    dialog: t.ConflictsModel,
+    status: t.Status,
+    language: t.Language,
+    problems: *uim.sim.Problems,
+) !void {
     const conflicts = dialog.conflicts;
     if (conflicts.len != status.unresolved())
         try problems.add("the conflicts dialog has {d} conflicted rows, and {d} files are left to resolve", .{
@@ -3182,8 +3211,9 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
         if (c.resolvedByHand()) try problems.add("{s} has no marker left, and is a conflicted row", .{row.path});
         const words: ?[]const u8 = if (c.marked) |n| switch (n) {
             0 => null,
-            1 => "1 conflict",
-            else => try problems.arena.print("{d} conflicts", .{n}),
+            else => gitdesk_words.say(problems.arena, language, .marked_conflicts, .{
+                .count = gitdesk_words.count(n),
+            }),
         } else null;
         if (!uim.typed.eql(words, row.marked))
             try problems.add("the conflicted row {s} says {?s} of its markers, and git counts {?d}", .{
@@ -3201,7 +3231,7 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
     for (dialog.resolved, 0..) |row, i| {
         const hand = i < by_hand.items.len;
         const path = if (hand) by_hand.items[i] else resolved[i - by_hand.items.len];
-        const says = if (hand) "No conflicts remaining" else "Resolved";
+        const says = gitdesk_words.plain(language, if (hand) .no_conflicts_remaining else .resolved);
         if (!eql(row.path, path)) try problems.add("a resolved row is {s}, and git holds {s}", .{ row.path, path });
         if (!eql(row.resolution, says))
             try problems.add("the resolved row {s} says {s}", .{ row.path, row.resolution });
@@ -3259,6 +3289,8 @@ fn checkRepositoryName(
 fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Problems) !void {
     const status = app.st();
     const now = app.shared.now;
+    const a = problems.arena;
+    const in = app.shared.language;
     switch (view_model) {
         inline else => |model| {
             const Model = @TypeOf(model);
@@ -3269,7 +3301,7 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
                     try problems.add("the remote's button doesn't say when the repository was fetched", .{});
                 if (said != null and !status.remote)
                     try problems.add("the remote's button says {s}, without a remote", .{said.?});
-                if (said) |words| if (!fetchedAgrees(words, status.lastFetched, now))
+                if (said) |words| if (!fetchedAgrees(a, in, words, status.lastFetched, now))
                     try problems.add("the remote's button says {s}, fetched at {?d} s, at {d} ms", .{
                         words, status.lastFetched, now,
                     });
@@ -3280,8 +3312,9 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
                     const who = commit.author orelse continue;
                     const byline = commit.byline orelse
                         return problems.add("{s} has an author and no byline", .{commit.sha});
-                    const prefix = try problems.arena.print("{s} \u{00b7} ", .{who.name});
-                    if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(byline[prefix.len..], who.time, now))
+                    const prefix = try a.print("{s} \u{00b7} ", .{who.name});
+                    const age = byline[@min(prefix.len, byline.len)..];
+                    if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(a, in, ages, age, who.time, now))
                         try problems.add("{s} says {s}, written at {d} s, at {d} ms", .{
                             commit.sha, byline, who.time, now,
                         });
@@ -3290,7 +3323,7 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
             if (comptime Model == t.IssuesModel) {
                 const detail = model.issue orelse return;
                 const issue = app.issueOf(detail.id) orelse return;
-                if (!agesAgree(detail.date, issue.author.time, now))
+                if (!agesAgree(a, in, ages, detail.date, issue.author.time, now))
                     try problems.add("issue {s} says {s}, written at {d} s, at {d} ms", .{
                         detail.shortId, detail.date, issue.author.time, now,
                     });
@@ -3299,7 +3332,7 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
                         detail.shortId, detail.comments.len, issue.comments.len,
                     });
                 for (detail.comments, issue.comments) |shown_comment, comment| {
-                    if (!agesAgree(shown_comment.date, comment.author.time, now))
+                    if (!agesAgree(a, in, ages, shown_comment.date, comment.author.time, now))
                         try problems.add("a comment on {s} says {s}, written at {d} s, at {d} ms", .{
                             detail.shortId, shown_comment.date, comment.author.time, now,
                         });
@@ -3309,38 +3342,94 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
     }
 }
 
-/// Whether the words of the remote's button say what `fetched` is as of `now`.
-fn fetchedAgrees(words: []const u8, fetched: ?i64, now: i64) bool {
-    const at = fetched orelse return eql(words, "Never fetched");
-    const lead = "Last fetched ";
-    if (!std.mem.startsWith(u8, words, lead)) return false;
-    // From seven days on, the date in the person's zone.
-    return agesAgree(words[lead.len..], at, now);
+/// Whether `cause`, of a failure whose cause lasts, says it in the words of `language`: of
+/// `Remote.Failed`, that it failed and what git said of why, and of another, in the last sentence
+/// of its words, what ends it.
+fn saysWhatLasts(language: t.Language, name: M.Error, cause: []const u8) bool {
+    switch (language) {
+        inline else => |in| {
+            const calls = gitdesk_words.in(in).areas.calls;
+            @setEvalBranchQuota(100_000);
+            if (name == .@"Remote.Failed") {
+                const failed = comptime between(calls.remote_failed);
+                const silently = comptime between(calls.remote_failed_silently);
+                return std.mem.find(u8, cause, failed) != null or std.mem.endsWith(u8, cause, silently);
+            }
+            const ends = comptime [_][]const u8{
+                lastSentence(calls.git_missing),
+                lastSentence(calls.repository_locked),
+                lastSentence(calls.lfs_missing),
+                lastSentence(calls.repository_gone),
+            };
+            for (ends) |end| if (std.mem.find(u8, cause, end) != null) return true;
+            return false;
+        },
+    }
 }
 
-/// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was: "just now"
-/// under a minute and for a time after `now`, whole minutes, hours or days counted down below
-/// seven days, and a date from then on.
-fn agesAgree(words: []const u8, at: i64, now: i64) bool {
+/// The words of `format` after its first place, up to its next.
+fn between(comptime format: []const u8) []const u8 {
+    const start = std.mem.findScalar(u8, format, '}').? + 1;
+    const end = std.mem.findScalarPos(u8, format, start, '{') orelse format.len;
+    return format[start..end];
+}
+
+/// The last sentence of `text`.
+fn lastSentence(comptime text: []const u8) []const u8 {
+    return text[std.mem.findLast(u8, text, ". ").? + 2 ..];
+}
+
+/// Whether the words of the remote's button say what `fetched` is as of `now`, in `language`.
+fn fetchedAgrees(a: Allocator, language: t.Language, words: []const u8, fetched: ?i64, now: i64) bool {
+    const at = fetched orelse return eql(words, gitdesk_words.plain(language, .never_fetched));
+    return agesAgree(a, language, fetched_ages, words, at, now);
+}
+
+/// The sentences of a language that say how long ago something was, and how long ago the
+/// repository was last fetched: under a minute, by the whole minutes, hours or days, and from
+/// seven days on by a date, or a sentence with the date.
+const Ages = struct {
+    just_now: gitdesk_words.PlainId,
+    minutes: gitdesk_words.Id,
+    hours: gitdesk_words.Id,
+    days: gitdesk_words.Id,
+    dated: ?gitdesk_words.Id,
+};
+const ages: Ages = .{
+    .just_now = .just_now,
+    .minutes = .minutes_ago,
+    .hours = .hours_ago,
+    .days = .days_ago,
+    .dated = null,
+};
+const fetched_ages: Ages = .{
+    .just_now = .fetched_just_now,
+    .minutes = .fetched_minutes_ago,
+    .hours = .fetched_hours_ago,
+    .days = .fetched_days_ago,
+    .dated = .fetched_at,
+};
+
+/// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was, in the
+/// sentences `of` of `language`: just now under a minute and for a time after `now`, whole minutes,
+/// hours or days counted down below seven days, and a date from then on.
+fn agesAgree(a: Allocator, language: t.Language, comptime of: Ages, words: []const u8, at: i64, now: i64) bool {
+    const say = gitdesk_words.say;
+    const count = gitdesk_words.count;
     const past = now -| at *| std.time.ms_per_s;
-    if (eql(words, "just now")) return past < std.time.ms_per_min;
-    if (isDate(words)) return past >= std.time.ms_per_week;
-    var parts = std.mem.splitScalar(u8, words, ' ');
-    const count = std.fmt.parseInt(u32, parts.next() orelse return false, 10) catch return false;
-    const unit = parts.next() orelse return false;
-    if (!eql(parts.next() orelse return false, "ago") or parts.next() != null) return false;
-    const units = [_]struct { []const u8, []const u8, i64, u32 }{
-        .{ "minute", "minutes", std.time.ms_per_min, 59 },
-        .{ "hour", "hours", std.time.ms_per_hour, 23 },
-        .{ "day", "days", std.time.ms_per_day, 6 },
-    };
-    for (units) |u| {
-        const one, const more, const length, const most = u;
-        if (!eql(unit, if (count == 1) one else more)) continue;
-        const n: i64 = count;
-        return count >= 1 and count <= most and past >= n * length and past < (n + 1) * length;
+    if (past < std.time.ms_per_min) return eql(words, gitdesk_words.plain(language, of.just_now));
+    if (past >= std.time.ms_per_week) {
+        if (!isDate(words)) return false;
+        if (comptime of.dated) |dated| return eql(words, say(a, language, dated, .{ .at = words[words.len - 16 ..] }));
+        return true;
     }
-    return false;
+    const said = if (past < std.time.ms_per_hour)
+        say(a, language, of.minutes, .{ .count = count(@divFloor(past, std.time.ms_per_min)) })
+    else if (past < std.time.ms_per_day)
+        say(a, language, of.hours, .{ .count = count(@divFloor(past, std.time.ms_per_hour)) })
+    else
+        say(a, language, of.days, .{ .count = count(@divFloor(past, std.time.ms_per_day)) });
+    return eql(words, said);
 }
 
 /// Whether `path` holds `text` anywhere, the letters of either in any case.
@@ -3360,6 +3449,12 @@ fn isDate(words: []const u8) bool {
     if (words.len < 16) return false;
     const shape = words[words.len - 16 ..];
     return shape[4] == '-' and shape[7] == '-' and shape[10] == ' ' and shape[13] == ':';
+}
+
+/// Whether `field` is one of the names of fields `names`.
+fn fieldOneOf(field: []const u8, names: []const []const u8) bool {
+    for (names) |name| if (eql(field, name)) return true;
+    return false;
 }
 
 /// An action on a file of the commits selected in the history, or on the gutter of its diff.

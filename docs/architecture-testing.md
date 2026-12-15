@@ -644,7 +644,9 @@ its tables' among them (`src/markdown/read_test.zig`) and its writing, each exam
 anew, with documents made at random from a fixed seed (`src/markdown/write_test.zig`), the
 layers, the executors' parsers, the tokeniser and its comparison with vscode-textmate, the
 check of the grammars' notices and the scripts: seeds 2 and 3, 25000 messages each, in Debug,
-held to the invariants alone, and each script once, with the tests of `test/simulation_test.zig`
+held to the invariants alone, each round in English or German by its seed
+([architecture-simulation.md](architecture-simulation.md), "Payloads and invariants"), and each
+script once, with the tests of `test/simulation_test.zig`
 that explore nothing: the seeds of a day, a change from
 outside beside a switch, and a fetch told to stop. It takes seconds and needs no slot. The tests
 of the fake git alone and of the recorder run with the tests against git, in `zig build test`

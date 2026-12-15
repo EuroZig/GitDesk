@@ -188,6 +188,7 @@ pub fn build(b: *std.Build) void {
         "a window reopened where its model was",
         "the columns written to .gitissuez",
         "a status that fails after the files of a stash",
+        "a word English's texts have and German's lack",
     };
     brief_options.addOption([]const []const u8, "filters", brief_filters);
     const brief_tests = addSimulationTest(

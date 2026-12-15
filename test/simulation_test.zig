@@ -156,6 +156,11 @@ test {
     }
 }
 
+// The test of the words of a German session the invariant finds.
+test {
+    _ = @import("gitdesk_invariants.zig");
+}
+
 // A filter of the exploration in brief that matches no test fails the run.
 test {
     try @import("test_filters.zig").expectEachMatches(options.filters);
@@ -426,7 +431,11 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     const gpa = safe.allocator();
     var histories: world.Histories = .{};
     defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
+    // A round speaks the language its world's seed gives it, and in German is held to its words
+    // (`world.Maker.alone`).
+    var alone: world.EnglishAlone = try .init(gpa);
+    defer alone.deinit();
+    const maker: world.Maker = .{ .histories = &histories, .alone = &alone };
     const of_day = try seedsOfDay(gpa, std.testing.io);
     defer if (of_day) |list| gpa.free(list);
     const explored = of_day orelse if (options.brief) brief_seeds else &fixed.seeds;

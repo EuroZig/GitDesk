@@ -592,6 +592,27 @@ from the calls the simulator hands it.
   published only while there is a remote, commits are moved by the keyboard only while no
   comparison is shown, with a place only while they are, and the repository's main views, and the
   menus and popovers over them, are shown only while a repository is open.
+- **The words of a German session**
+  ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md), "A text of no language").
+  Every exploration, in brief, of the day and of the suite, gives the maker `EnglishAlone`, and
+  each of its rounds speaks one language, by the seed its world begins with: German for an odd
+  one, English for an even one. So German costs the exploration nothing, and a round replays in
+  its language from its history; the replay through its log makes its core after the round, on
+  its thread, which speaks the language of the session begun there last. The journeys and the
+  sessions through a host speak English. In a German session, `EnglishAlone` of
+  `test/gitdesk_invariants.zig` reads each text of each open view, its view model, why its
+  actions are withheld and its form, what each call in flight is doing and the app's error, after
+  every event: it holds no word English's texts have and German's lack, of the tables of the
+  areas, the machine's texts and the words of the cases, but where a value the world made holds
+  it. Those values are the literals of the source of the fake git, the world and its scripts,
+  split at the places of a format and at each `/` and line break, but those of a test, of a
+  problem the world names and of a field's name it compares; what uim's simulator types; the
+  documents the app ships; and the names of the machine's errors. A word is let be where such a
+  part is, whole words at its ends, where it is a part of a name (`Path.Missing`, `my-trunk`,
+  `order=date`), and after the name of an error and a colon, where the log puts what a call
+  ended with as it came, git's words or uim's. The cause of `Input.Invalid` and of
+  `Result.Invalid`, a fault of a shell or an executor, is English in every language. The world's
+  own checks of the core's words read them in the session's language.
 - **What the app core asserts**
   ([section 2](architecture-message-cycle.md),
   [ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)) is checked in every

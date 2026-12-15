@@ -611,7 +611,8 @@ from the calls the simulator hands it.
   part is, whole words at its ends, where it is a part of a name (`Path.Missing`, `my-trunk`,
   `order=date`), and after the name of an error and a colon, where the log puts what a call
   ended with as it came, git's words or uim's. The cause of `Input.Invalid` and of
-  `Result.Invalid`, a fault of a shell or an executor, is English in every language. The world's
+  `Result.Invalid`, a fault of a shell or an executor, is English in every language, and that of
+  `Form.Invalid` names each field by the machine's name of it, so none of them is read. The world's
   own checks of the core's words read them in the session's language.
 - **What the app core asserts**
   ([section 2](architecture-message-cycle.md),

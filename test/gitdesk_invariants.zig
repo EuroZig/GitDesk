@@ -139,8 +139,9 @@ pub const EnglishAlone = struct {
     /// `clean` holds the hashes of the texts a check of the session found to hold no such word,
     /// which a later check reads no more: most texts of an event are those of the one before.
     /// The cause of a fault of a shell or an executor, `Input.Invalid` and `Result.Invalid`, is
-    /// English in every language (`no_language_calls` of tools/layers.zig): a text that holds the
-    /// cause of such an error a view or the app holds is not read.
+    /// English in every language (`no_language_calls` of tools/layers.zig), and that of
+    /// `Form.Invalid` names fields as the machine does: a text that holds the cause of such an
+    /// error a view or the app holds is not read.
     pub fn check(
         alone: *const EnglishAlone,
         gpa: Allocator,
@@ -437,9 +438,12 @@ fn wordByte(rest: []const u8) usize {
     return if (letter) len else 0;
 }
 
-/// Adds `cause` to `faults` where `name` is the error of a fault of a shell or an executor.
+/// Adds `cause` to `faults` where `name` is the error of a fault of a shell or an executor, or
+/// `Form.Invalid`, whose cause names each field by the machine's name of it before its error
+/// (`forms.errorText`; gap ef6a5f3).
 fn faultOf(a: Allocator, faults: *std.ArrayList([]const u8), name: g.Error, cause: []const u8) !void {
-    if (cause.len != 0 and (name == .@"Input.Invalid" or name == .@"Result.Invalid")) try faults.append(a, cause);
+    const unread = name == .@"Input.Invalid" or name == .@"Result.Invalid" or name == .@"Form.Invalid";
+    if (cause.len != 0 and unread) try faults.append(a, cause);
 }
 
 /// The values of the fields of a request as the log names them in a text: each after `name=`, a

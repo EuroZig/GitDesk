@@ -17,8 +17,8 @@ const must = uim.must;
 pub fn diffText(a: Allocator, language: Language, of: t.LfsSizes) []const u8 {
     var old: [32]u8 = undefined;
     var new: [32]u8 = undefined;
-    const before = if (of.before) |bytes| image_diffs.formatBytes(&old, @intCast(bytes)) else null;
-    const after = if (of.after) |bytes| image_diffs.formatBytes(&new, @intCast(bytes)) else null;
+    const before = if (of.before) |bytes| image_diffs.formatBytes(&old, language, @intCast(bytes)) else null;
+    const after = if (of.after) |bytes| image_diffs.formatBytes(&new, language, @intCast(bytes)) else null;
     const size = if (before != null and after != null)
         must(a.print("{s} \u{2192} {s}", .{ before.?, after.? }))
     else

@@ -53,7 +53,7 @@ fn side(a: Allocator, language: Language, image: t.Image, title: []const u8, cap
 /// where the image's header gives no width and height.
 fn captionOf(a: Allocator, language: Language, image: t.Image) []const u8 {
     var buffer: [32]u8 = undefined;
-    const size = formatBytes(&buffer, @intCast(image.bytes));
+    const size = formatBytes(&buffer, language, @intCast(image.bytes));
     const pixels = image.pixels orelse return say(a, language, .image_size, .{ .size = size });
     return say(a, language, .image_measures, .{ .width = pixels.width, .height = pixels.height, .size = size });
 }
@@ -65,7 +65,7 @@ fn sizeChange(a: Allocator, language: Language, old: u64, new: u64) []const u8 {
     const difference = @as(i64, @intCast(new)) - @as(i64, @intCast(old));
     var buffer: [32]u8 = undefined;
     var signed: [33]u8 = undefined;
-    const size = formatBytes(&buffer, difference);
+    const size = formatBytes(&buffer, language, difference);
     const change = if (difference > 0) std.fmt.bufPrint(&signed, "+{s}", .{size}) catch unreachable else size;
     if (old == 0) return say(a, language, .image_size_change, .{ .change = change });
     const share = (new * 100 + old / 2) / old;
@@ -73,8 +73,10 @@ fn sizeChange(a: Allocator, language: Language, old: u64, new: u64) []const u8 {
 }
 
 /// `bytes` with the unit of 1024s it is at least one of, to two places without the zeros that end
-/// them, as GitHub Desktop's `formatBytes(bytes, 2)` words a size: "512 B", "4.2 KiB", "-1.25 MiB".
-pub fn formatBytes(buffer: []u8, bytes: i64) []const u8 {
+/// them, as GitHub Desktop's `formatBytes(bytes, 2)` words a size: "512 B", "4.2 KiB", "-1.25 MiB",
+/// with the language's decimal point.
+pub fn formatBytes(buffer: []u8, language: Language, bytes: i64) []const u8 {
+    const point = plain(language, .decimal_point);
     const units = [_][]const u8{ "B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB" };
     const magnitude = @abs(bytes);
     var unit: usize = 0;
@@ -88,9 +90,9 @@ pub fn formatBytes(buffer: []u8, bytes: i64) []const u8 {
     return (if (part == 0)
         std.fmt.bufPrint(buffer, "{s}{d} {s}", .{ sign, whole, units[unit] })
     else if (part % 10 == 0)
-        std.fmt.bufPrint(buffer, "{s}{d}.{d} {s}", .{ sign, whole, part / 10, units[unit] })
+        std.fmt.bufPrint(buffer, "{s}{d}{s}{d} {s}", .{ sign, whole, point, part / 10, units[unit] })
     else
-        std.fmt.bufPrint(buffer, "{s}{d}.{d:0>2} {s}", .{ sign, whole, part, units[unit] })) catch unreachable;
+        std.fmt.bufPrint(buffer, "{s}{d}{s}{d:0>2} {s}", .{ sign, whole, point, part, units[unit] })) catch unreachable;
 }
 
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -98,13 +100,14 @@ const expectEqual = std.testing.expectEqual;
 
 test "a size is worded in units of 1024 to two places, as GitHub Desktop words it" {
     var buffer: [32]u8 = undefined;
-    try expectEqualStrings("0 B", formatBytes(&buffer, 0));
-    try expectEqualStrings("512 B", formatBytes(&buffer, 512));
-    try expectEqualStrings("1023 B", formatBytes(&buffer, 1023));
-    try expectEqualStrings("1 KiB", formatBytes(&buffer, 1024));
-    try expectEqualStrings("1.5 KiB", formatBytes(&buffer, 1536));
-    try expectEqualStrings("4.21 KiB", formatBytes(&buffer, 4311));
-    try expectEqualStrings("-1.25 MiB", formatBytes(&buffer, -1310720));
+    try expectEqualStrings("0 B", formatBytes(&buffer, .english, 0));
+    try expectEqualStrings("512 B", formatBytes(&buffer, .english, 512));
+    try expectEqualStrings("1023 B", formatBytes(&buffer, .english, 1023));
+    try expectEqualStrings("1 KiB", formatBytes(&buffer, .english, 1024));
+    try expectEqualStrings("1.5 KiB", formatBytes(&buffer, .english, 1536));
+    try expectEqualStrings("4.21 KiB", formatBytes(&buffer, .english, 4311));
+    try expectEqualStrings("-1.25 MiB", formatBytes(&buffer, .english, -1310720));
+    try expectEqualStrings("4,21 KiB", formatBytes(&buffer, .german, 4311));
 }
 
 fn imageOf(bytes: u64, pixels: ?t.Pixels) t.Image {

@@ -209,9 +209,10 @@
 #                        Compare to Branch, given in the Changes, showing the History and opening
 #                        the list over it in one press with the focus in its filter, which takes
 #                        what is typed, and Return picking a branch
-#   compare-overflow     the toolbar's button of the comparison given way to the overflow menu
-#                        beside a long repository's name in a narrow window, and back as it widens;
-#                        Compare to Branch there leaving the list closed
+#   compare-overflow     the toolbar's button of the comparison beside a long repository's name in
+#                        a window 1024 points wide, as on CI's screen, given way to the overflow
+#                        menu in a narrow window, and back as it widens; Compare to Branch there
+#                        leaving the list closed
 #   compare-again        the toolbar's button of the comparison drawn, its title and its chevron,
 #                        each time the History is shown again: after the Changes, after a commit's
 #                        menu, and from a file's menu in the Files
@@ -5144,9 +5145,10 @@ alone="$(git rev-parse HEAD)"
 git branch -q feature
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
+width 1024
 gone sidebar.worktrees
 # The button that compares is an item of the toolbar while the History is shown, and in no other
-# area; the search field alone heads the history's list.
+# area; the search field alone heads the history's list. The window is as wide as on CI's screen.
 gone toolbar.compare
 snapshot $out/9d-compare-toolbar-changes
 # Branch › Compare to Branch, given in the Changes, shows the History and opens the list over it in
@@ -5215,7 +5217,7 @@ gone sidebar.history
 wait toolbar.compare
 is toolbar.compare Compare: topic
 snapshot $out/9d-compare-toolbar-800
-width 1100
+width 1024
 click compare.ahead
 state compare.ahead on
 rows history.commits 1
@@ -5277,9 +5279,9 @@ part_compare_overflow() {
 begin compare-overflow
 # A repository whose name fills the repository's button, a branch compared whose name fills the
 # button of the comparison, cut in its middle, and a remote's button that says when it fetched and
-# counts a commit to push: as the window narrows the button of the comparison gives way to the
-# overflow menu first, while the repository and the remote's button stay; it comes back as the
-# window widens.
+# counts a commit to push: in a window as wide as on CI's screen, 1024 points, the button of the
+# comparison stays beside them; as the window narrows it gives way to the overflow menu first,
+# while the repository and the remote's button stay; it comes back as the window widens.
 long="$tmp/the-repository-with-a-long-name"
 mkdir "$long"
 cd "$long"
@@ -5303,6 +5305,7 @@ wait dialog.submit
 click dialog.submit
 gone dialog.title
 wait changes.filesLabel
+width 1024
 select sidebar.history
 wait toolbar.compare
 click toolbar.compare
@@ -5327,7 +5330,7 @@ menubar menubar.branch.compare
 menu -1
 wait compare.behind
 snapshot $out/9d-compare-command-overflow
-width 1100
+width 1024
 wait toolbar.compare
 help toolbar.compare Compare: $branch
 snapshot $out/9d-compare-toolbar-long-name
@@ -5390,9 +5393,11 @@ open_repo
 # The toolbar's Back and Forward, beside the sidebar, and View's Back ⌘[ and Forward ⌘]: dimmed in
 # the first place shown, each its help the place it goes to. The Changes, the History and the
 # Issues, back by the toolbar and by ⌘[ to the Changes, forward by ⌘] to the Issues, where Back is
-# enabled and Forward not, light and dark; in a narrow window they stay.
+# enabled and Forward not, light and dark, in a window as wide as on CI's screen; in a narrow window
+# they stay.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
+width 1024
 disabled toolbar.back
 disabled toolbar.forward
 help toolbar.back Back

@@ -9,9 +9,9 @@
 // of repositories, the diff settings, and the remote's button with its menu, the primary action
 // (docs/adr/index.md#0226). The branches and the
 // worktrees are rows of the sidebar. A control is enabled while the event offers its action. As
-// the window narrows, the comparison's button goes to the system's overflow menu first, then the diff settings,
-// then the repository; Back and Forward and the remote's button stay. And the popover of the diff settings, which the
-// toolbar's control anchors.
+// the window narrows, the repository's name is cut first, down to its least width; then the comparison's button goes
+// to the system's overflow menu, then the diff settings, then the repository; Back and Forward and the remote's button
+// stay. And the popover of the diff settings, which the toolbar's control anchors.
 
 import AppKit
 import CGitDesk
@@ -331,6 +331,10 @@ final class RepositoryButton {
 
     /// How wide the button is at most: a longer name is cut at its end.
     private static let widest: CGFloat = 220
+    /// How narrow a longer name's button gets as the window narrows, before the toolbar's items
+    /// give way; a shorter name's is as wide as it.
+    private static let least: CGFloat = 120
+    private let narrowest: NSLayoutConstraint
 
     init(core: Core) {
         button = ActionButton("", identifier: "toolbar.repository", stands: GD_ACTION_repositoryList_toggle) {
@@ -341,8 +345,13 @@ final class RepositoryButton {
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         button.imagePosition = .imageTrailing
         button.lineBreakMode = .byTruncatingTail
-        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // Its name resists being cut under the priority the toolbar measures its items' least
+        // widths with, so that it is cut before an item goes to the overflow menu.
+        let cut = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.fittingSizeCompression.rawValue - 1)
+        button.setContentCompressionResistancePriority(cut, for: .horizontal)
         button.widthAnchor.constraint(lessThanOrEqualToConstant: RepositoryButton.widest).isActive = true
+        narrowest = button.widthAnchor.constraint(greaterThanOrEqualToConstant: RepositoryButton.least)
+        narrowest.isActive = true
         button.help = text(GD_TEXT_current_repository_help)
         button.setAccessibilityLabel(text(GD_TEXT_current_repository))
         render(nil)
@@ -355,7 +364,10 @@ final class RepositoryButton {
     /// Shows the name of the repository open, nil while none is.
     func render(_ repository: String?) {
         let title = repository ?? text(GD_TEXT_current_repository)
-        if button.title != title { button.title = title }
+        if button.title != title {
+            button.title = title
+            narrowest.constant = min(RepositoryButton.least, button.intrinsicContentSize.width)
+        }
         button.setAccessibilityValue(repository)
     }
 }

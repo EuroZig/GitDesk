@@ -75,8 +75,12 @@ badge ("2↓ 1↑"), as GitHub Desktop's rows have them, the branch compared che
 Comparison after a separator while a comparison is shown. Branch › Compare to Branch ⇧⌘B, from any
 area, shows the History and opens the list over it as a click on the button does, the focus in its
 filter, as GitHub Desktop's command shows its list of branches with its filter focused. As the
-window narrows the button goes to the system's overflow menu first, as a control of the center
-does, then the diff settings, then the repository; the remote's button stays. An item in the
+window narrows the repository's name is cut first, down to the button's least width of 120 points;
+then the button of the comparison goes to the system's overflow menu, as a control of the center
+does, then the diff settings, then the repository; the remote's button stays. So a window 1024
+points wide, the width of a small screen, as CI's, shows every item beside the sidebar, a long
+repository's name and a long branch compared too, and the overflow menu is for a window narrower
+than its default size. An item in the
 overflow menu is an entry there that does what its control does: the comparison's is Compare to
 Branch with a submenu of the same branches, badges and End Comparison, without the filter; while
 it is there, Branch › Compare to Branch shows the History alone. The window's title is not shown in the

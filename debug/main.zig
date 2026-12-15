@@ -4,13 +4,14 @@
 //!     zig build debug -- <log file>
 //!
 //! The one file of `debug/` that names GitDesk: it instantiates the window with GitDesk's machine
-//! and makes the app core each replay runs on from the log's settings, as `tools/replay.zig` makes
-//! it. The rest of `debug/` knows `uim.Follow` and `uim.Outline` alone.
+//! and its build, the one that replays, and makes the app core each replay runs on from the log's
+//! settings, as `tools/replay.zig` makes it. The rest of `debug/` knows `uim.Follow` and `uim.Outline` alone.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const dvui = @import("dvui");
 const gitdesk_app = @import("gitdesk_app");
+const gitdesk_build = @import("gitdesk_build");
 const App = gitdesk_app.App;
 const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
@@ -69,7 +70,7 @@ fn start() dvui.App.StartOptions {
 fn init(_: *dvui.Window) !void {
     const process = dvui.App.main_init.?;
     maker = .{ .gpa = process.gpa };
-    window = .init(process.gpa, process.io, path, .of(&maker));
+    window = .init(process.gpa, process.io, path, gitdesk_build.build, .of(&maker));
 }
 
 fn deinit(_: *dvui.Window) void {

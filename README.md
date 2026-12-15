@@ -1022,7 +1022,10 @@ zig build replay -- session.log
 The debug window follows a log as it grows, a window of its own drawn with dvui: a row for each
 message, a message opened to the ways the machine went, the effects it handed out with their
 requests and outcomes, the views each window shows and the state after it as a tree, and the
-machine's outline with the views shown marked. It replays the log on the app core as the replay
+machine's outline with the views shown marked. A row clicked shows the state as it was at that
+message; the rows are filtered by window and by kind of message; a node of the outline lists its
+edges with the messages that took each; and a message whose check differs is shown with the
+build that recorded the log beside this one. It replays the log on the app core as the replay
 does, and looks at the file a few times a second
 ([ADR 0314](docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md),
 [docs/architecture-debug.md](docs/architecture-debug.md)). Only this step fetches dvui and SDL3:

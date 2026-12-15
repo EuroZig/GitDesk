@@ -4,9 +4,11 @@
 //! A few times a second it looks at the file's size, reads what was appended, and hands the text
 //! to `uim.Follow`, which replays each whole line on an app core of its own. The window's first
 //! pane is the timeline of the messages above the message at hand opened (`step.zig`), the last
-//! one until a row is clicked; the second is the machine's outline, marked for that message. It
-//! is written against `uim.Follow` and `uim.Outline` alone: the program that instantiates it
-//! names the machine and makes its app core (`main.zig`).
+//! one until a row is clicked; the second is the machine's outline, marked for that message. A
+//! message or a node clicked in one pane is opened in its own. The header names the build that
+//! recorded the log beside the one that replays it, and a message whose check differs, which a
+//! click opens. It is written against `uim.Follow` and `uim.Outline` alone: the program that
+//! instantiates it names the machine, its build and makes its app core (`main.zig`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -15,6 +17,7 @@ const dvui = @import("dvui");
 const uim = @import("uim");
 const Timeline = @import("timeline.zig").Timeline;
 const Step = @import("step.zig").Step;
+const Open = @import("step.zig").Open;
 const Outline = @import("outline.zig").Outline;
 
 /// How often the window looks at the file's size, in microseconds.
@@ -39,8 +42,13 @@ pub fn Window(comptime M: type) type {
         stopped: ?Stopped = null,
         /// Whether the file was there at the last look.
         found: bool = false,
+        /// The build that replays: this one's, as the project names it; null for one that names
+        /// none.
+        build: ?[]const u8,
         /// The message opened; null for the last.
         selected: ?usize = null,
+        /// The message opened as it was, replayed again; null while the last is opened.
+        past: ?Step(M).Past = null,
         split: f32 = 0.6,
         split_left: f32 = 0.45,
         timeline: Timeline(M) = .{},
@@ -53,14 +61,17 @@ pub fn Window(comptime M: type) type {
             cant_read: anyerror,
         };
 
-        /// The window on the log file `path`, which replays it on the runtimes `maker` makes. It
-        /// keeps a pointer to itself in its follow from the first look: it stays where it is.
-        pub fn init(gpa: Allocator, io: Io, path: []const u8, maker: Follow.Maker) Self {
-            return .{ .gpa = gpa, .io = io, .path = path, .follow = .init(gpa, maker) };
+        /// The window on the log file `path`, which replays it on the runtimes `maker` makes, on
+        /// the build `build`. It keeps a pointer to itself in its follow from the first look: it
+        /// stays where it is.
+        pub fn init(gpa: Allocator, io: Io, path: []const u8, build: ?[]const u8, maker: Follow.Maker) Self {
+            return .{ .gpa = gpa, .io = io, .path = path, .build = build, .follow = .init(gpa, maker) };
         }
 
         pub fn deinit(w: *Self) void {
+            if (w.past) |*past| past.deinit();
             w.follow.deinit();
+            w.timeline.deinit(w.gpa);
             w.outline.deinit(w.gpa);
             w.text.deinit(w.gpa);
             w.read_at.deinit(w.gpa);
@@ -112,7 +123,8 @@ pub fn Window(comptime M: type) type {
                 w.look(dvui.frameTimeNS());
                 dvui.timer(timer, look_every_us);
             }
-            w.header();
+            if (w.header()) |k| w.open(.{ .message = k });
+            w.keepPast();
 
             var split = dvui.paned(@src(), .{
                 .direction = .horizontal,
@@ -122,6 +134,7 @@ pub fn Window(comptime M: type) type {
             defer split.deinit();
             const steps = w.follow.steps.items;
             const at: ?usize = if (w.selected) |k| k else if (steps.len == 0) null else steps.len - 1;
+            var opens: ?Open = null;
             if (split.showFirst()) {
                 var left = dvui.paned(@src(), .{
                     .direction = .vertical,
@@ -129,32 +142,57 @@ pub fn Window(comptime M: type) type {
                     .split_ratio = &w.split_left,
                 }, .{ .expand = .both });
                 defer left.deinit();
-                if (left.showFirst()) w.timeline.draw(&w.follow, &w.selected);
+                if (left.showFirst()) w.timeline.draw(w.gpa, &w.follow, &w.selected);
                 if (left.showSecond()) {
-                    if (at) |k|
-                        Step(M).draw(&w.follow, k, w.read_at.items)
-                    else
-                        dvui.labelNoFmt(@src(), "No message yet", .{}, .{ .gravity_x = 0.5, .gravity_y = 0.5 });
+                    if (at) |k| {
+                        const past = if (w.past) |*p| p else null;
+                        opens = Step(M).draw(&w.follow, k, past, w.read_at.items, w.build);
+                    } else dvui.labelNoFmt(@src(), "No message yet", .{}, .{ .gravity_x = 0.5, .gravity_y = 0.5 });
                 }
             }
             if (split.showSecond()) {
                 var right = dvui.box(@src(), .{}, .{ .expand = .both });
                 defer right.deinit();
-                w.outline.draw(w.gpa, if (at) |k| &steps[k] else null);
+                if (w.outline.draw(w.gpa, &w.follow, if (at) |k| &steps[k] else null)) |k| opens = .{ .message = k };
             }
+            if (opens) |o| w.open(o);
             return .ok;
         }
 
+        /// Opens a message, scrolling the timeline to it, or a node of the outline.
+        fn open(w: *Self, o: Open) void {
+            switch (o) {
+                .message => |k| {
+                    w.selected = k;
+                    w.timeline.reveal(k);
+                },
+                .node => |n| w.outline.open(n),
+            }
+            dvui.refresh(null, @src(), null);
+        }
+
+        /// Replays the log again to the message opened, once each time another is.
+        fn keepPast(w: *Self) void {
+            if (w.past) |*past| {
+                if (w.selected == past.k) return;
+                past.deinit();
+                w.past = null;
+            }
+            const k = w.selected orelse return;
+            w.past = .of(w.gpa, &w.follow, k);
+        }
+
         /// The file, the build that recorded it, how many messages were replayed, and where the
-        /// following stopped, if it did.
-        fn header(w: *Self) void {
+        /// following stopped, if it did. Returns the message that differs where it was clicked.
+        fn header(w: *Self) ?usize {
             var head = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal, .padding = .all(4) });
             defer head.deinit();
             dvui.labelNoFmt(@src(), std.fs.path.basename(w.path), .{}, .{ .font = .theme(.heading), .gravity_y = 0.5 });
             const f = &w.follow;
-            if (f.reader) |r| dvui.label(@src(), "recorded on {s}", .{r.build orelse "a build it doesn't name"}, .{
-                .gravity_y = 0.5,
-            });
+            if (f.reader) |r| dvui.label(@src(), "recorded on {s}, replayed on {s}", .{
+                r.build orelse "a build it doesn't name",
+                w.build orelse "one that names none",
+            }, .{ .gravity_y = 0.5 });
             dvui.label(@src(), "{d} messages, {d} effects", .{ f.steps.items.len, f.effects.items.len }, .{
                 .gravity_y = 0.5,
             });
@@ -163,6 +201,11 @@ pub fn Window(comptime M: type) type {
                 dvui.label(@src(), "message {d} opened", .{k}, .{ .gravity_y = 0.5 });
             }
             const err: dvui.Options = .{ .style = .err, .gravity_y = 0.5, .gravity_x = 1 };
+            if (w.stopped == null) if (f.differed) |d| {
+                const text = std.fmt.allocPrint(dvui.currentWindow().arena(), "message {d} differs in {t}: the " ++
+                    "replay stopped", .{ d.index, d.part }) catch "";
+                return if (dvui.button(@src(), text, .{}, err)) d.index else null;
+            };
             if (w.stopped) |stopped| switch (stopped) {
                 .other_machine => dvui.label(@src(), "a log of another machine: {x:0>16}, this one {x:0>16}", .{
                     f.reader.?.machine,
@@ -173,12 +216,11 @@ pub fn Window(comptime M: type) type {
                     e,
                 }, err),
                 .cant_read => |e| dvui.label(@src(), "can't read the file: {t}", .{e}, err),
-            } else if (f.differed) |d|
-                dvui.label(@src(), "message {d} differs in {t}: the replay stopped", .{ d.index, d.part }, err)
-            else if (!w.found)
+            } else if (!w.found)
                 dvui.labelNoFmt(@src(), "waiting for the file", .{}, .{ .gravity_y = 0.5, .gravity_x = 1 })
             else
                 dvui.labelNoFmt(@src(), "following", .{}, .{ .gravity_y = 0.5, .gravity_x = 1 });
+            return null;
         }
     };
 }

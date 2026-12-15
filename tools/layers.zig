@@ -148,7 +148,7 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     // (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md).
     .debug = .{
         .imports = &.{.debug},
-        .modules = &.{ "uim", "gitdesk_app", "dvui" },
+        .modules = &.{ "uim", "gitdesk_app", "gitdesk_build", "dvui" },
         .io = .any,
         .reads_process = true,
     },

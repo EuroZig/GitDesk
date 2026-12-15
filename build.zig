@@ -648,7 +648,7 @@ pub fn build(b: *std.Build) void {
     run_replay.addPassthruArgs();
     b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
 
-    addDebug(b, target, optimize, uim, app);
+    addDebug(b, target, optimize, uim, app, build_name);
 
     // The executors against real git in temporary repositories, through a host and through
     // the exported C functions, and a recorded session replayed. The askpass helper is the one
@@ -717,6 +717,7 @@ fn addDebug(
     optimize: std.builtin.OptimizeMode,
     uim: *std.Build.Module,
     app: *std.Build.Module,
+    build_name: *std.Build.Module,
 ) void {
     const debug_step = b.step("debug", "Open the debug window on a log file, which it follows: -- <log file>");
     const with_dvui = b.option(bool, "dvui", "Fetch dvui and SDL3, which the debug window builds") orelse false;
@@ -745,6 +746,7 @@ fn addDebug(
             .{ .name = "dvui", .module = dvui_dep.module("dvui_sdl3") },
             .{ .name = "uim", .module = uim },
             .{ .name = "gitdesk_app", .module = app },
+            .{ .name = "gitdesk_build", .module = build_name },
         },
     }) });
     const run = b.addRunArtifact(debug);

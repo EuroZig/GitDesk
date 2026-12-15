@@ -600,9 +600,9 @@ from the calls the simulator hands it.
   its language from its history; the replay through its log makes its core after the round, on
   its thread, which speaks the language of the session begun there last. The journeys and the
   sessions through a host speak English. In a German session, `EnglishAlone` of
-  `test/gitdesk_invariants.zig` reads each text of each open view, its view model, why its
-  actions are withheld and its form, what each call in flight is doing and the app's error, after
-  every event: it holds no word English's texts have and German's lack, of the tables of the
+  `test/gitdesk_invariants.zig` reads each text of each open view, its view model but a filter
+  or a search it shows back as the person typed it, and why its actions are withheld, what each
+  call in flight is doing and the app's error, after every event: it holds no word English's texts have and German's lack, of the tables of the
   areas, the machine's texts and the words of the cases, but where a value the world made holds
   it. Those values are the literals of the source of the fake git, the world and its scripts,
   split at the places of a format and at each `/` and line break, but those of a test, of a

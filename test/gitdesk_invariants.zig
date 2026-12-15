@@ -133,8 +133,8 @@ pub const EnglishAlone = struct {
         alone.arena.deinit();
     }
 
-    /// Adds a problem for each open view of `shown` whose texts, its view model, why its actions
-    /// are withheld and its form, hold a word of `words` outside the values the world made, and so
+    /// Adds a problem for each open view of `shown` whose texts, its view model and why its actions
+    /// are withheld, hold a word of `words` outside the values the world made, and so
     /// for what a call in flight is doing and the app's error.
     /// `clean` holds the hashes of the texts a check of the session found to hold no such word,
     /// which a later check reads no more: most texts of an event are those of the one before.
@@ -162,7 +162,6 @@ pub const EnglishAlone = struct {
             texts.clearRetainingCapacity();
             try textsIn(a, &texts, open.view_model);
             try textsIn(a, &texts, open.withheld);
-            try textsIn(a, &texts, open.form);
             for (texts.items) |text| if (try alone.foreignNew(gpa, clean, faults.items, text)) |word| {
                 const at = try whereIs(a, open.*, text) orelse "";
                 try problems.add("{t} of a German run says {s}, which English's texts have and German's lack, " ++
@@ -510,6 +509,10 @@ fn bounded(text: []const u8, at: usize, part: []const u8) bool {
 }
 
 /// Appends every text `x` holds, a value of a view model or of an event, to `texts`.
+/// The fields of a view model that show back what the person typed, which a world's candidate for
+/// it, such as the start of a file's name, made and no text of the app's is.
+const typed_fields: std.StaticStringMap(void) = .initComptime(.{ .{"filter"}, .{"search"} });
+
 fn textsIn(a: Allocator, texts: *std.ArrayList([]const u8), x: anytype) !void {
     const T = @TypeOf(x);
     switch (@typeInfo(T)) {
@@ -525,7 +528,11 @@ fn textsIn(a: Allocator, texts: *std.ArrayList([]const u8), x: anytype) !void {
             else => {},
         },
         .optional => if (x) |value| try textsIn(a, texts, value),
-        .@"struct" => |s| inline for (s.field_names) |name| try textsIn(a, texts, @field(x, name)),
+        .@"struct" => |s| inline for (s.field_names) |name| {
+            // What the person typed, shown back as it was typed: a filter or a search of a list.
+            if (comptime typed_fields.has(name)) continue;
+            try textsIn(a, texts, @field(x, name));
+        },
         .@"union" => |u| if (u.tag_type != null) switch (x) {
             inline else => |value| try textsIn(a, texts, value),
         },

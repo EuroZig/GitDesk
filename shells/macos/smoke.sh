@@ -477,7 +477,7 @@ diff-settings file-marks
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
 commit-links history-references
-issue-commits reflog files blame files-at-commit authors refs branchesbranch-folders pinned stacked
+issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
 issue-columns issue-mirrors

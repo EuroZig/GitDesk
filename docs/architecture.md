@@ -29,6 +29,8 @@ Section 1 is below. Each other section is a file of its own, to be read for work
   views, words, quitting and recording
 - [7. Calls beside the user, cancelling, typed steps and long lists](architecture-operations.md):
   operation modes and tasks, progress, typed results, the pages of long lists, and times
+- [The debug window](architecture-debug.md): `debug/`, the program on dvui that follows the log
+  of a session as it grows and replays it on the app core
 
 Beside these documents:
 

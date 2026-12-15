@@ -36,6 +36,9 @@ pub const Layer = enum {
     /// The askpass helper, a program of its own that git and ssh start: it reads its process,
     /// and imports nothing of GitDesk.
     askpass,
+    /// The debug window, `debug/`, a program of its own on dvui that follows a log file: it
+    /// replays the log on the app core, and nothing imports it.
+    debug,
     /// The UI machine library, listed so that a path through `uim` is
     /// followed into it. Its own layers are its own test's. Its folder holds
     /// `uim-gen` too, which imports the library and a machine as modules.
@@ -141,6 +144,14 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     // Its variables and its argument are how git hands it the question
     // (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     .askpass = .{ .imports = &.{}, .io = .any, .reads_process = true },
+    // Its argument names the log file, which it reads as it grows
+    // (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md).
+    .debug = .{
+        .imports = &.{.debug},
+        .modules = &.{ "uim", "gitdesk_app", "dvui" },
+        .io = .any,
+        .reads_process = true,
+    },
     // The root file of a program, which asks the library to count what an app core states is
     // sometimes so (`uim.Options`).
     .library = .{

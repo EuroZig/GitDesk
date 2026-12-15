@@ -1,6 +1,6 @@
 //! GitDesk's layers, checked from the source, by the rules of `gitdesk_layers`
 //! (tools/layers.zig). The build copies the `.zig` files of `src/`, of
-//! `askpass/`, of the library's `src/`, as `uim/`, of the file watcher's, as
+//! `askpass/`, of `debug/`, of the library's `src/`, as `uim/`, of the file watcher's, as
 //! `nightwatch/`, of git-native-issuez's module, as `issuez/`, and of
 //! markdownz's parser, as `markdownz/`, beside this file, so `@embedFile` reads them and
 //! the check reads their folders by the path `sources` gives it. It checks the
@@ -68,6 +68,7 @@ const folders = [_]check.Folder{
         .layer = .askpass,
         .root = .{ .module = "gitdesk_askpass", .path = "askpass.zig" },
     },
+    .{ .dir = "debug", .path = "debug", .layer = .debug },
     .{ .dir = "uim", .path = "uim", .layer = .library, .root = .{ .module = "uim", .path = "root.zig" } },
     .{
         .dir = "nightwatch",

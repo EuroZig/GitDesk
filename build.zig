@@ -537,6 +537,7 @@ pub fn build(b: *std.Build) void {
     _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(b.path("askpass"), "askpass", .{ .include_extensions = &.{".zig"} });
+    _ = layers_dir.addCopyDirectory(b.path("debug"), "debug", .{ .include_extensions = &.{".zig"} });
     // The root files of the other modules GitDesk's layers import, so that what they re-export is
     // followed: the build's options, the build it is made from, the grammars it ships, the rules
     // of the layers, and the file watcher.
@@ -641,7 +642,7 @@ pub fn build(b: *std.Build) void {
     run_replay.addPassthruArgs();
     b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
 
-    addDvuiSpike(b, target, optimize);
+    addDebug(b, target, optimize, uim, app);
 
     // The executors against real git in temporary repositories, through a host and through
     // the exported C functions, and a recorded session replayed. The askpass helper is the one
@@ -700,35 +701,49 @@ const Modules = struct {
     build_name: *std.Build.Module,
 };
 
-/// The spike of dvui, a window of ten thousand rows, `zig build dvui-spike`
-/// (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md). dvui and SDL3 are
-/// lazy, and the configuration of a build doesn't know which step it is asked for, so only a build
-/// with `-Ddvui` reaches dvui: the step runs the build again with it.
-fn addDvuiSpike(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
-    const spike_step = b.step("dvui-spike", "Open dvui's window of ten thousand rows, which scrolls");
-    const with_dvui = b.option(bool, "dvui", "Fetch dvui and SDL3, which dvui-spike builds") orelse false;
+/// The debug window, `gitdesk-debug`, on a log file it follows as it grows: `zig build debug -- <log
+/// file>` (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md). dvui and
+/// SDL3 are lazy, and the configuration of a build doesn't know which step it is asked for, so
+/// only a build with `-Ddvui` reaches dvui: the step runs the build again with it.
+fn addDebug(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    uim: *std.Build.Module,
+    app: *std.Build.Module,
+) void {
+    const debug_step = b.step("debug", "Open the debug window on a log file, which it follows: -- <log file>");
+    const with_dvui = b.option(bool, "dvui", "Fetch dvui and SDL3, which the debug window builds") orelse false;
     if (!with_dvui) {
         const again = b.addSystemCommand(&.{
             b.graph.zig_exe,
             "build",
-            "dvui-spike",
+            "debug",
             "-Ddvui",
             b.fmt("-Doptimize={t}", .{optimize}),
         });
+        again.addArg("--");
+        again.addPassthruArgs();
         again.setCwd(b.path("."));
         again.has_side_effects = true;
-        spike_step.dependOn(&again.step);
+        debug_step.dependOn(&again.step);
         return;
     }
     const dvui_dep = b.lazyDependency("dvui", .{ .target = target, .optimize = optimize, .backend = .sdl3 }) orelse
         return;
-    const spike = b.addExecutable(.{ .name = "gitdesk-dvui-spike", .root_module = b.createModule(.{
-        .root_source_file = b.path("debug/spike.zig"),
+    const debug = b.addExecutable(.{ .name = "gitdesk-debug", .root_module = b.createModule(.{
+        .root_source_file = b.path("debug/main.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "dvui", .module = dvui_dep.module("dvui_sdl3") }},
+        .imports = &.{
+            .{ .name = "dvui", .module = dvui_dep.module("dvui_sdl3") },
+            .{ .name = "uim", .module = uim },
+            .{ .name = "gitdesk_app", .module = app },
+        },
     }) });
-    spike_step.dependOn(&b.addRunArtifact(spike).step);
+    const run = b.addRunArtifact(debug);
+    run.addPassthruArgs();
+    debug_step.dependOn(&run.step);
 }
 
 /// The program `git-lfs` the macOS app carries: the releases of Git LFS for arm64 and for x86_64,

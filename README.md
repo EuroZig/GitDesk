@@ -849,6 +849,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `cli/`: The command line tool `gitdesk`, which opens a repository in the app
   ([ADR 0294](docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md))
 - `shells/macos/`: The macOS shell, a Swift package
+- `debug/`: The debug window, a program on dvui that follows a recorded session's log
+  ([docs/architecture-debug.md](docs/architecture-debug.md))
 - `third_party/`: nightwatch, with three patches
   ([ADR 0155](docs/adr/index.md#0155),
   [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md),
@@ -1015,6 +1017,18 @@ another machine, whose names, types or tables differ, is refused:
 
 ```bash
 zig build replay -- session.log
+```
+
+The debug window follows a log as it grows, a window of its own drawn with dvui: a row for each
+message, a message opened to the ways the machine went, the effects it handed out with their
+requests and outcomes, the views each window shows and the state after it as a tree, and the
+machine's outline with the views shown marked. It replays the log on the app core as the replay
+does, and looks at the file a few times a second
+([ADR 0314](docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md),
+[docs/architecture-debug.md](docs/architecture-debug.md)). Only this step fetches dvui and SDL3:
+
+```bash
+zig build debug -- session.log
 ```
 
 Other build steps:

@@ -7,8 +7,8 @@
         // The UI machine library, https://github.com/EuroZig/uim: a commit of its `main`. A change to
         // it is tried here with `zig build <step> --fork=<its checkout>` before it is pushed.
         .uim = .{
-            .url = "https://github.com/EuroZig/uim/archive/ca3804f8f867f5911b37decfbd336b4d8d779dab.tar.gz",
-            .hash = "uim-0.0.0-wFQ-VvQpQwBhhQpOOeQWEnQr2OBtS-tM2NbJrz8FVcV0",
+            .url = "https://github.com/EuroZig/uim/archive/f0f9cbb181c6f2a454e534a0365eeee2e9957007.tar.gz",
+            .hash = "uim-0.0.0-wFQ-VgtwRAC6bNNdL6IJIa0UtlxLkUL_XnggPjg83XEI",
         },
         .nightwatch = .{ .path = "third_party/nightwatch" },
         // The parser of Markdown an issue's text is read with, its module `markdown`: a commit of
@@ -87,7 +87,7 @@
         // dvui, the toolkit the debug window and the shell of Windows and Linux draw with
         // (docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md): a commit of its
         // `main`, which builds on Zig 0.17.1 as it is, with SDL3, which dvui fetches lazily. Only
-        // `zig build dvui-spike` fetches it.
+        // `zig build debug` fetches it.
         .dvui = .{
             .url = "https://github.com/david-vanderson/dvui/archive/4a4f2889507877924c110c7a927ae5f7b9fb7106.tar.gz",
             .hash = "dvui-0.6.0-dev-AQFJmXs6BAFBJJYVFTd79LHGfZD_62joxjxDQfefa-C7",

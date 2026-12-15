@@ -598,7 +598,7 @@ fn diffArea(
     if (loaded.content == .image) return .{
         .image = image_diffs.view(a, app.shared.language, file, loaded, app.shared.image_compare),
     };
-    if (loaded.content == .lfs) return .{ .lfs = .{ .text = lfs.diffText(a, loaded.lfsSizes) } };
+    if (loaded.content == .lfs) return .{ .lfs = .{ .text = lfs.diffText(a, app.shared.language, loaded.lfsSizes) } };
     const marks = app.marks(a, kind);
     const shown: t.DiffView = .{
         .path = file.path,

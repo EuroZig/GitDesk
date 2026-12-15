@@ -7,20 +7,24 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const t = @import("../app.zig").t;
 const image_diffs = @import("image_diffs.zig");
+const words = @import("gitdesk_machine").words;
+const Language = words.Language;
 const must = uim.must;
 
 /// What the diff of a file stored with Git LFS says: that it is, over "Size: 4.2 MiB", the size of
 /// the file a diff of a pointer adds or deletes, or "Size: 1.5 MiB → 4.2 MiB", the old size and
 /// the new one of the file it changes, as an image's diff words sizes.
-pub fn diffText(a: Allocator, of: t.LfsSizes) []const u8 {
+pub fn diffText(a: Allocator, language: Language, of: t.LfsSizes) []const u8 {
     var old: [32]u8 = undefined;
     var new: [32]u8 = undefined;
     const before = if (of.before) |bytes| image_diffs.formatBytes(&old, @intCast(bytes)) else null;
     const after = if (of.after) |bytes| image_diffs.formatBytes(&new, @intCast(bytes)) else null;
-    const words = t.DiffArea.text(.lfs, .english);
-    if (before != null and after != null)
-        return must(a.print("{s}\nSize: {s} \u{2192} {s}", .{ words, before.?, after.? }));
-    return must(a.print("{s}\nSize: {s}", .{ words, (before orelse after).? }));
+    const size = if (before != null and after != null)
+        must(a.print("{s} \u{2192} {s}", .{ before.?, after.? }))
+    else
+        (before orelse after).?;
+    const stored = t.DiffArea.text(.lfs, language);
+    return must(a.print("{s}\n{s}", .{ stored, words.say(a, language, .image_size, .{ .size = size }) }));
 }
 
 /// The pattern of the file at `path` alone, as `git lfs track --filename` writes it into
@@ -66,8 +70,11 @@ test "a diff of a file stored with Git LFS gives its size, or its old size and i
     defer arena.deinit();
     const a = arena.allocator();
     const stored = "This file is stored with Git LFS\n";
-    try std.testing.expectEqualStrings(stored ++ "Size: 1.5 KiB", diffText(a, .{ .after = 1536 }));
-    try std.testing.expectEqualStrings(stored ++ "Size: 512 B", diffText(a, .{ .before = 512 }));
-    const changed = diffText(a, .{ .before = 1024, .after = 4404019 });
+    try std.testing.expectEqualStrings(stored ++ "Size: 1.5 KiB", diffText(a, .english, .{ .after = 1536 }));
+    try std.testing.expectEqualStrings(stored ++ "Size: 512 B", diffText(a, .english, .{ .before = 512 }));
+    const changed = diffText(a, .english, .{ .before = 1024, .after = 4404019 });
     try std.testing.expectEqualStrings(stored ++ "Size: 1 KiB \u{2192} 4.2 MiB", changed);
+    const german = diffText(a, .german, .{ .after = 512 });
+    try std.testing.expect(std.mem.endsWith(u8, german, "\nGröße: 512 B"));
+    try std.testing.expect(!std.mem.startsWith(u8, german, stored));
 }

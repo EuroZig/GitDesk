@@ -84,6 +84,15 @@
             .hash = "N-V-__8AAGbb9ABzZD4BWzo0HXzudafDuFJJ8x2CWqaJ1KES",
             .lazy = true,
         },
+        // dvui, the toolkit the debug window and the shell of Windows and Linux draw with
+        // (docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md): a commit of its
+        // `main`, which builds on Zig 0.17.1 as it is, with SDL3, which dvui fetches lazily. Only
+        // `zig build dvui-spike` fetches it.
+        .dvui = .{
+            .url = "https://github.com/david-vanderson/dvui/archive/4a4f2889507877924c110c7a927ae5f7b9fb7106.tar.gz",
+            .hash = "dvui-0.6.0-dev-AQFJmXs6BAFBJJYVFTd79LHGfZD_62joxjxDQfefa-C7",
+            .lazy = true,
+        },
     },
     .paths = .{
         "build.zig",

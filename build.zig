@@ -641,6 +641,8 @@ pub fn build(b: *std.Build) void {
     run_replay.addPassthruArgs();
     b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
 
+    addDvuiSpike(b, target, optimize);
+
     // The executors against real git in temporary repositories, through a host and through
     // the exported C functions, and a recorded session replayed. The askpass helper is the one
     // built here.
@@ -697,6 +699,37 @@ const Modules = struct {
     app: *std.Build.Module,
     build_name: *std.Build.Module,
 };
+
+/// The spike of dvui, a window of ten thousand rows, `zig build dvui-spike`
+/// (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md). dvui and SDL3 are
+/// lazy, and the configuration of a build doesn't know which step it is asked for, so only a build
+/// with `-Ddvui` reaches dvui: the step runs the build again with it.
+fn addDvuiSpike(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    const spike_step = b.step("dvui-spike", "Open dvui's window of ten thousand rows, which scrolls");
+    const with_dvui = b.option(bool, "dvui", "Fetch dvui and SDL3, which dvui-spike builds") orelse false;
+    if (!with_dvui) {
+        const again = b.addSystemCommand(&.{
+            b.graph.zig_exe,
+            "build",
+            "dvui-spike",
+            "-Ddvui",
+            b.fmt("-Doptimize={t}", .{optimize}),
+        });
+        again.setCwd(b.path("."));
+        again.has_side_effects = true;
+        spike_step.dependOn(&again.step);
+        return;
+    }
+    const dvui_dep = b.lazyDependency("dvui", .{ .target = target, .optimize = optimize, .backend = .sdl3 }) orelse
+        return;
+    const spike = b.addExecutable(.{ .name = "gitdesk-dvui-spike", .root_module = b.createModule(.{
+        .root_source_file = b.path("debug/spike.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "dvui", .module = dvui_dep.module("dvui_sdl3") }},
+    }) });
+    spike_step.dependOn(&b.addRunArtifact(spike).step);
+}
 
 /// The program `git-lfs` the macOS app carries: the releases of Git LFS for arm64 and for x86_64,
 /// each checked to be signed by GitHub, made one program by `lipo`, which keeps the signature of

@@ -13,6 +13,8 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `src/exec/`: executors, which run the `git` command line
 - `src/syntax/`: the tokeniser of TextMate grammars, on Oniguruma, which the executors alone import
 - `src/core.zig`: the core as a library, exporting `gd_*`
+- `debug/`: the debug window on dvui, which nothing imports
+  ([ADR 0314](docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md))
 - `askpass/`: the askpass helper, the program git and ssh start to ask the person
 - `third_party/`: copies of what the executors depend on, each change to one in an ADR
 - `shells/macos/`: the Swift and AppKit shell

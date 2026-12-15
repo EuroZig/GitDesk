@@ -433,6 +433,9 @@ pub fn build(b: *std.Build) void {
     // The macOS shell, a Swift package that links the static library and reads the header, and
     // carries the askpass helper: what it needs of the core is installed, and no more. Its
     // commands run in the repository's folder, from whichever folder `zig build` is run in.
+    // `debug` starts the app the step `shell` builds, by the path `run` starts it from.
+    const shell_app = "shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk";
+    var shell_built: ?*std.Build.Step = null;
     if (target.result.os.tag == .macos) {
         // The shell is built as the core is: for debugging, or as it ships.
         const configuration = if (optimize == .debug) "debug" else "release";
@@ -453,7 +456,8 @@ pub fn build(b: *std.Build) void {
         build_shell.step.dependOn(&install_cli.step);
         b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")
             .dependOn(&build_shell.step);
-        const run_shell = b.addSystemCommand(&.{"shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk"});
+        shell_built = &build_shell.step;
+        const run_shell = b.addSystemCommand(&.{shell_app});
         run_shell.setCwd(b.path("."));
         run_shell.step.dependOn(&build_shell.step);
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
@@ -648,7 +652,10 @@ pub fn build(b: *std.Build) void {
     run_replay.addPassthruArgs();
     b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
 
-    addDebug(b, target, optimize, uim, app, build_name);
+    addDebug(b, target, optimize, uim, app, build_name, if (shell_built) |built| .{
+        .built = built,
+        .path = shell_app,
+    } else null);
 
     // The executors against real git in temporary repositories, through a host and through
     // the exported C functions, and a recorded session replayed. The askpass helper is the one
@@ -707,10 +714,21 @@ const Modules = struct {
     build_name: *std.Build.Module,
 };
 
-/// The debug window, `gitdesk-debug`, on a log file it follows as it grows: `zig build debug -- <log
-/// file>` (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md). dvui and
-/// SDL3 are lazy, and the configuration of a build doesn't know which step it is asked for, so
-/// only a build with `-Ddvui` reaches dvui: the step runs the build again with it.
+/// A shell the step `debug` starts: the step that builds it, and the path of its program from the
+/// repository's folder.
+const DebugShell = struct {
+    built: *std.Build.Step,
+    path: []const u8,
+};
+
+/// The debug window, `gitdesk-debug`, beside a GitDesk it starts, or on a log file it follows as
+/// it grows: `zig build debug`, `zig build debug -- <log file>`
+/// (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md). The arguments
+/// after `--` are known only as the step runs, so the window decides: handed no log file, it
+/// starts the shell with `GITDESK_RECORD` set to a new file of the cache's folder `debug`, and
+/// follows that. dvui and SDL3 are lazy, and the configuration of a build doesn't know which step
+/// it is asked for, so only a build with `-Ddvui` reaches dvui: the step runs the build again
+/// with it.
 fn addDebug(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
@@ -718,8 +736,10 @@ fn addDebug(
     uim: *std.Build.Module,
     app: *std.Build.Module,
     build_name: *std.Build.Module,
+    shell: ?DebugShell,
 ) void {
-    const debug_step = b.step("debug", "Open the debug window on a log file, which it follows: -- <log file>");
+    const debug_step = b.step("debug", "Run GitDesk with the debug window beside it, or open the window on a " ++
+        "log file: -- <log file>");
     const with_dvui = b.option(bool, "dvui", "Fetch dvui and SDL3, which the debug window builds") orelse false;
     if (!with_dvui) {
         const again = b.addSystemCommand(&.{
@@ -750,6 +770,13 @@ fn addDebug(
         },
     }) });
     const run = b.addRunArtifact(debug);
+    run.setCwd(b.path("."));
+    if (shell) |s| {
+        run.addArgs(&.{ "--app", s.path });
+        run.addArg("--logs");
+        run.addDirectoryArg2(b.graph.path(.local_cache, "debug"), .{ .make_absolute = true });
+        run.step.dependOn(s.built);
+    }
     run.addPassthruArgs();
     debug_step.dependOn(&run.step);
 }

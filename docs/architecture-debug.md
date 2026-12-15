@@ -7,8 +7,24 @@ one who builds GitDesk, not a feature of the app: it runs beside GitDesk in its 
 the app links nothing of it.
 
 ```bash
+zig build debug
 zig build debug -- session.log
 ```
+
+## How it starts
+
+`zig build debug` builds the app and the window from the same tree, so the window replays the
+log on the machine that wrote it. Without a log file, the window starts GitDesk, the program
+`zig build run` starts, with its own environment and `GITDESK_RECORD` set to a new file in the
+folder `debug` of the build's cache, named by the time in UTC, and follows that file, which the
+app makes as it starts; the path is printed. The app is not held to the window otherwise:
+quitting either leaves the other running, and the log stays in the cache. Given a log file,
+`zig build debug -- session.log` reads that and starts no app.
+
+The arguments after `--` are known only as the step runs, not as the build is configured, so the
+window decides which of the two it does: the step hands it GitDesk's program and the folder as
+`--app <program> --logs <folder>`, and the log file where one is given. Where no shell is built,
+as off macOS, the step hands it neither, and a log file is needed.
 
 ## What it reads
 
@@ -66,8 +82,8 @@ and its header says which, at which message and, for another machine, the two di
 The drawing is written against `uim.Follow` and `uim.Outline` alone, each file a function of the
 compiled machine `M`; `main.zig` is the one that names GitDesk.
 
-- `debug/main.zig`: the program: its argument, dvui's app, GitDesk's build, and the maker of
-  GitDesk's app core and runtime each replay runs on
+- `debug/main.zig`: the program: its arguments, the app it starts on a new log, dvui's app,
+  GitDesk's build, and the maker of GitDesk's app core and runtime each replay runs on
 - `debug/window.zig`: the window: the file read as it grows, the header and the panes, and what
   a click in one pane opens in another
 - `debug/timeline.zig`: the timeline with its filters, and `Rows`, the list that draws only the

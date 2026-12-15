@@ -1028,9 +1028,14 @@ edges with the messages that took each; and a message whose check differs is sho
 build that recorded the log beside this one. It replays the log on the app core as the replay
 does, and looks at the file a few times a second
 ([ADR 0314](docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md),
-[docs/architecture-debug.md](docs/architecture-debug.md)). Only this step fetches dvui and SDL3:
+[docs/architecture-debug.md](docs/architecture-debug.md)). `zig build debug` builds GitDesk and
+the window from one tree, starts GitDesk recording to a new file of the build's cache and the
+window on it, which follows the app as it is used; quitting either leaves the other running.
+Given a log, as from a bug report, it reads that and starts no app. Only this step fetches dvui
+and SDL3:
 
 ```bash
+zig build debug
 zig build debug -- session.log
 ```
 

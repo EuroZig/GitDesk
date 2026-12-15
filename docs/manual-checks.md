@@ -17,6 +17,11 @@ in dark mode. What was done once says so.
   "GitDesk can't start" says "GitDesk could not be set up with its settings.", and Console shows
   the line "the core could not be created" with `StateDirNotAbsolute`
   ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md))
+- [ ] `zig build debug` beside GitDesk used by hand: a click, a commit and a dialog opened and
+  closed each show as rows of the debug window as they happen, the last opened, with its views
+  marked in the outline; quitting the window leaves GitDesk running, and quitting GitDesk leaves
+  the window with every row
+  ([docs/architecture-debug.md](architecture-debug.md))
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
 - [ ] A link of the summary or the description of a commit in the history: the pointing hand
   over it, its tooltip, a click that opens it, and VoiceOver, which names it a link and opens it

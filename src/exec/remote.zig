@@ -39,6 +39,13 @@ pub fn remoteNamed(work: *Work, branch: ?[]const u8) !?[]const u8 {
     return branch_config.remoteNameOf(try branchesConfigured(work), branch, remotes);
 }
 
+/// Whether the repository has the remote `name`, as `git remote` lists it.
+fn hasRemote(work: *Work, name: []const u8) !bool {
+    var remotes = std.mem.tokenizeAny(u8, try work.run.out(&.{"remote"}), "\r\n");
+    while (remotes.next()) |remote| if (std.mem.eql(u8, remote, name)) return true;
+    return false;
+}
+
 /// What git's config says of the remotes and the pulls of the branches, as `branch_config.branch_remotes_args`
 /// prints it; nothing where none of its keys is set.
 fn branchesConfigured(work: *Work) ![]const u8 {
@@ -328,8 +335,10 @@ fn nothingToPull(work: *Work, remote: []const u8) !void {
 /// upstream is on that remote to the upstream's branch, whatever its name, by force where the
 /// request says so; one without, of any kind, to its own name, which becomes its upstream. Both
 /// sides are named by their full refs, so a branch named like a tag or starting with `+` is
-/// itself. A branch without a commit is refused before git is asked: a push that fails is one of
-/// the remote.
+/// itself. A push the request aims (`to`) goes to that remote and that branch on it, by force with
+/// lease where the request says so: a branch without an upstream tracks it from then on, and one
+/// with an upstream keeps it. A branch without a commit, and a remote the repository lacks, are
+/// refused before git is asked: a push that fails is one of the remote.
 pub fn push(work: *Work, request: t.PushRequest) !void {
     try work.inSubject();
     work.watch();
@@ -338,16 +347,23 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
     const local = try a.print("refs/heads/{s}", .{request.branch});
     if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", local }))
         return r.fail("{s} has no commit to push", .{request.branch});
-    const remote = try remoteOf(work, request.branch);
-    try work.talksTo(remote);
     const upstream = try branches.upstreamOf(work, request.branch);
-    const tracked = upstream.ref.len != 0 and std.mem.eql(u8, upstream.remote, remote);
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &.{ "push", "--porcelain", "--progress", "--follow-tags" });
-    if (!tracked) {
-        try args.append(a, "--set-upstream");
-    } else if (request.kind == .force) try args.append(a, "--force-with-lease");
-    const refspec = if (tracked) try std.mem.concat(a, u8, &.{ local, ":", upstream.ref }) else local;
+    const remote, const refspec = if (request.to) |to| aimed: {
+        if (!try hasRemote(work, to.remote)) return r.fail("the repository has no remote {s}", .{to.remote});
+        if (upstream.ref.len == 0) try args.append(a, "--set-upstream");
+        if (request.kind == .force) try args.append(a, "--force-with-lease");
+        break :aimed .{ to.remote, try a.print("{s}:refs/heads/{s}", .{ local, to.branch }) };
+    } else own: {
+        const remote = try remoteOf(work, request.branch);
+        const tracked = upstream.ref.len != 0 and std.mem.eql(u8, upstream.remote, remote);
+        if (!tracked) {
+            try args.append(a, "--set-upstream");
+        } else if (request.kind == .force) try args.append(a, "--force-with-lease");
+        break :own .{ remote, if (tracked) try std.mem.concat(a, u8, &.{ local, ":", upstream.ref }) else local };
+    };
+    try work.talksTo(remote);
     try args.appendSlice(a, &.{ "--", remote, refspec });
     // The tags made in GitDesk that wait for the push go by their names, whatever their commit and
     // their kind (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).

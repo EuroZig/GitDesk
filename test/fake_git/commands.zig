@@ -1619,7 +1619,11 @@ pub fn leaveWork(
             if (random.boolean()) try world.fetchNow(r, link);
         },
         // A push that sent the tags and not the branch.
-        .@"Git.Push" => if (repo) |r| if (world.remoteOf(r.git, request.branch)) |link| if (random.boolean()) {
+        .@"Git.Push" => if (repo) |r| if (if (request.to) |to|
+            linkNamed(r.git, to.remote)
+        else
+            world.remoteOf(r.git, request.branch)) |link| if (random.boolean())
+        {
             if (world.remoteAt(link.url)) |remote| if (refIn(r.git.branches.items, request.branch)) |tip| {
                 _ = try world.sendTags(a, r, remote, tip);
             };
@@ -3025,9 +3029,16 @@ fn perform(
         },
         .@"Git.Push" => {
             const repo = try world.subjectRepo(subject);
-            const link = world.remoteOf(repo.git, request.branch) orelse
-                return world.refuse("{s} has no remote", .{repo.path});
-            try world.push(a, repo, link, request.branch, request.kind, request.tags);
+            // A push aimed by Push Branch goes to the remote it names, which the repository may
+            // have lost since; another to the branch's own.
+            const link = if (request.to) |to|
+                linkNamed(repo.git, to.remote) orelse return world.refuse("the repository has no remote {s}", .{
+                    to.remote,
+                })
+            else
+                world.remoteOf(repo.git, request.branch) orelse return world.refuse("{s} has no remote", .{repo.path});
+            const aimed = if (request.to) |to| to.branch else null;
+            try world.push(a, repo, link, request.branch, request.kind, request.tags, aimed);
         },
 
         // ---- branches ----
@@ -4577,9 +4588,11 @@ pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: 
 /// remote to the upstream's branch, whatever its name, plainly, which the remote refuses where its
 /// branch has commits this one lacks, or by force, which it refuses where its branch is not what
 /// the last fetch saw; a branch without one, of any kind, plainly to its own name, which sets its
-/// upstream there. A tag named that `repo` lacks fails it before anything goes, as git finds no
-/// ref for it; one the remote has on another commit fails it once the branch went, as one of the
-/// remote (`rejected` of src/exec/remote.zig).
+/// upstream there. A push Push Branch aimed at the branch `aimed` of that remote goes there, by
+/// force where `kind` says so; a branch without an upstream tracks it from then on, and one with
+/// an upstream keeps it. A tag named that `repo` lacks fails it before anything goes, as git finds
+/// no ref for it; one the remote has on another commit fails it once the branch went, as one of
+/// the remote (`rejected` of src/exec/remote.zig).
 pub fn push(
     world: *World,
     a: Allocator,
@@ -4588,6 +4601,7 @@ pub fn push(
     branch: []const u8,
     kind: t.PushKind,
     tags: []const []const u8,
+    aimed: ?[]const u8,
 ) Error!void {
     const tip = refIn(repo.git.branches.items, branch) orelse
         return world.refuse("{s} has no commit to push", .{branch});
@@ -4597,9 +4611,10 @@ pub fn push(
     const remote = world.remoteAt(link.url) orelse
         return world.failAs(.@"Remote.Failed", "fatal: '{s}' does not appear to be a git repository", .{link.url});
     const kept = refName(repo.git.branches.items, branch).?;
+    const has_upstream = upstreamIn(repo.git, branch) != null;
     const upstream = if (upstreamIn(repo.git, branch)) |up| if (eql(up.remote, link.name)) up.merge else null else null;
-    const to = upstream orelse kept;
-    const forced = upstream != null and kind == .force;
+    const to = if (aimed) |name| try world.keep(name) else upstream orelse kept;
+    const forced = kind == .force and (aimed != null or upstream != null);
     if (refIn(remote.branches.items, to)) |theirs| {
         if (!forced) {
             if (!try world.isAncestor(a, theirs, tip)) return error.Rejected;
@@ -4609,7 +4624,9 @@ pub fn push(
     }
     try setRef(world.w(), &remote.branches, to, tip);
     try setRef(world.w(), &link.tracking, to, tip);
-    if (upstream == null) try world.setUpstream(repo, kept, link.name, kept);
+    if (aimed != null) {
+        if (!has_upstream) try world.setUpstream(repo, kept, link.name, to);
+    } else if (upstream == null) try world.setUpstream(repo, kept, link.name, kept);
     const followed = try world.sendTags(a, repo, remote, tip);
     const named = try sendNamed(world, repo, remote, tags);
     // A tag the remote has on another commit is no commit the branch lacks: the push fails as one

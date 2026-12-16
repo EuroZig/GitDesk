@@ -155,6 +155,21 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Push Branch: the branch of the menu, else the current one, to the remote and the branch on
+    // it the form picks, by force with lease where its box is checked, as Tower's dialog pushes it
+    // (docs/decisions.md).
+    .{
+        .name = .PushBranchDialog,
+        .kind = .dialog,
+        .form = .PushBranchDialog,
+        .params = t.MaybeBranch,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.PushBranch"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Add a remote: its name, proposed as origin where the repository has none, and its URL.
     .{
         .name = .AddRemoteDialog,

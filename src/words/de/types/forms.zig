@@ -249,3 +249,11 @@ pub fn mergeLabel(comptime Field: type) Cases(Field) {
         .mergeOrSquash = "Merge-Strategie",
     };
 }
+
+pub fn pushBranchLabel(comptime Field: type) Cases(Field) {
+    return .{
+        .remote = "Remote",
+        .branch = "Branch auf dem Remote",
+        .force = "Force-Push",
+    };
+}

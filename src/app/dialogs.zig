@@ -128,7 +128,11 @@ pub fn confirmation(
             .rewrite = params.stashFor,
         } },
         .AmendRequiresForcePushDialog => .{ .amendForcePush = s.branch },
-        .PushRejectedDialog => .{ .pushRejected = .{
+        // A Push Branch's names the branch it pushed, which the remote holds.
+        .PushRejectedDialog => if (app.branch_pushed.get()) |pushed| .{ .pushRejected = .{
+            .branch = pushed.branch,
+            .published = true,
+        } } else .{ .pushRejected = .{
             .branch = s.branch,
             .published = forms.contains(s.published, s.branch),
         } },
@@ -285,6 +289,19 @@ pub fn formDialog(
                     texts.renameKeepsRemote(a, in, branch)
                 else
                     null,
+            };
+        },
+        // The branch by its name, the remotes to pick from, and what the push does to a branch
+        // without an upstream (docs/decisions.md).
+        .PushBranchDialog => pushed: {
+            const branch = params.branch orelse s.branch;
+            const names = must(a.alloc([]const u8, s.remotes.len));
+            for (names, s.remotes) |*name, remote| name.* = remote.name;
+            break :pushed .{
+                .title = texts.pushBranch(a, in, branch),
+                .primary = primary,
+                .remotes = names,
+                .explanation = if (forms.contains(s.published, branch)) null else texts.pushTracks(a, in, branch),
             };
         },
         .RenameRemoteDialog => .{

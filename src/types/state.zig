@@ -65,6 +65,11 @@ pub const PullWithheld = enum {
 /// Why Push is not offered: the condition `canPush`.
 pub const PushWithheld = enum { noRepository, rebasing, detached, unborn, busy, upToDate, behind, diverged };
 
+/// Why Push Branch… is not offered: the condition `canPushBranch`. It needs a remote, no call of
+/// the remote that runs, and a local branch with a commit: the one of a row's menu, else the
+/// current one.
+pub const PushBranchWithheld = enum { noRepository, noRemote, busy, rebasing, detached, unborn };
+
 /// Why the remote's button is not offered: the condition `canUseRemote`. On an unborn branch it
 /// fetches, as GitHub Desktop's does.
 pub const RemoteActionWithheld = enum { noRepository, busy, rebasing, detached };

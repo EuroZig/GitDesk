@@ -187,7 +187,7 @@ pub fn errorTitle(language: Language, op: M.FailedInto(.ErrorDialog)) []const u8
         .@"Op.SwitchRepository" => .error_open_repository,
         .@"Op.PublishBranch" => .error_publish_branch,
         .@"Op.Pull", .@"Op.StashAndPull" => .error_pull,
-        .@"Op.Push" => .error_push,
+        .@"Op.Push", .@"Op.PushBranch" => .error_push,
         .@"Op.Rebase", .@"Op.StashAndRebase" => .error_rebase,
         .@"Op.RemoveAlias", .@"Op.SetRepositoryAlias" => .error_change_alias,
         .@"Op.RemoveRepository" => .error_remove_repository,
@@ -544,7 +544,7 @@ fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.Pl
         .@"Op.ShowAuthorHistory" => .doing_loading_persons_commits,
         .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => .doing_fetching,
         .@"Op.Pull" => .doing_pulling,
-        .@"Op.Push", .@"Op.ForcePush" => .doing_pushing,
+        .@"Op.Push", .@"Op.ForcePush", .@"Op.PushBranch" => .doing_pushing,
         .@"Op.PublishBranch" => .doing_publishing_branch,
         .@"Op.CheckoutBranch" => .doing_switching_branches,
         // A switch that failed restores the changes it stashed (ADR 0218).

@@ -6977,6 +6977,62 @@ test "a branch whose upstream has another name pushes to it, by force too, as Gi
     try expectEqualStrings(try s.revParse("work", "feature"), try s.revParse("origin.git", "main"));
 }
 
+test "Push Branch pushes a branch to the remote and the branch it names, tracking it only without an upstream" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
+    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+
+    // A branch without an upstream goes to the branch named on the remote picked, and tracks it,
+    // with the tag that waits.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "feature" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    _ = try s.git("work", &.{ "tag", "v1" });
+    try s.call(.@"Git.Push", repo, .{
+        .branch = "feature",
+        .kind = .plain,
+        .to = .{ .remote = "fork", .branch = "review/feature" },
+        .tags = &.{"v1"},
+    });
+    try expectEqualStrings(try s.revParse("work", "feature"), try s.revParse("fork.git", "refs/heads/review/feature"));
+    try expectEqualStrings("v1\n", try tagList(s, "fork.git"));
+    try expectEqualStrings("fork\n", try s.git("work", &.{ "config", "branch.feature.remote" }));
+    try expectEqualStrings("refs/heads/review/feature\n", try s.git("work", &.{ "config", "branch.feature.merge" }));
+
+    // One with an upstream keeps it, wherever it goes.
+    try s.call(.@"Git.Push", repo, .{
+        .branch = "feature",
+        .kind = .plain,
+        .to = .{ .remote = "origin", .branch = "shared" },
+    });
+    try expectEqualStrings(try s.revParse("work", "feature"), try s.revParse("origin.git", "refs/heads/shared"));
+    try expectEqualStrings("fork\n", try s.git("work", &.{ "config", "branch.feature.remote" }));
+    try expectEqualStrings("refs/heads/review/feature\n", try s.git("work", &.{ "config", "branch.feature.merge" }));
+
+    // Written again, the branch the remote has is refused plainly, and overwritten by force with
+    // lease, which the last fetch's view of the remote's branch allows.
+    _ = try s.git("work", &.{ "commit", "--quiet", "--amend", "-m", "Add b again" });
+    const to: t.PushTarget = .{ .remote = "origin", .branch = "shared" };
+    _ = try s.expectError(.@"Git.Push", .@"Git.PushRejected", repo, .{ .branch = "feature", .kind = .plain, .to = to });
+    try s.call(.@"Git.Push", repo, .{ .branch = "feature", .kind = .force, .to = to });
+    try expectEqualStrings(try s.revParse("work", "feature"), try s.revParse("origin.git", "refs/heads/shared"));
+
+    // The lease is broken where the remote's branch moved since the last fetch.
+    try s.commitFile("other", "c.txt", "c\n", "Add c");
+    _ = try s.git("other", &.{ "push", "--quiet", "--force", "origin", "HEAD:refs/heads/shared" });
+    try s.commitFile("work", "d.txt", "d\n", "Add d");
+    _ = try s.expectError(.@"Git.Push", .@"Git.PushRejected", repo, .{ .branch = "feature", .kind = .force, .to = to });
+
+    // A remote the repository lacks is refused before git is asked.
+    const gone = try s.expectFailure(.@"Git.Push", repo, .{
+        .branch = "feature",
+        .kind = .plain,
+        .to = .{ .remote = "gone", .branch = "feature" },
+    });
+    try expectSays(gone, "the repository has no remote gone");
+}
+
 test "a push a hook or a tag of the remote refuses fails as one of the remote, with git's words" {
     const s = try Sandbox.create();
     defer s.destroy();

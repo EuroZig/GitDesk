@@ -353,10 +353,20 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.RemoveRepository" => removing(app, call),
         // Commits moved by the keyboard are dropped: the move ends, whatever git does (ADR 0184).
         .@"Op.ReorderCommits", .@"Op.StashAndReorder" => app.endMove(),
-        .@"Op.CreateTag", .@"Op.DeleteTag", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => {
+        .@"Op.CreateTag", .@"Op.DeleteTag" => tagsOfCall(app, op, call),
+        // A push the remote rejects is said of the branch it pushed, and fetched from where it went.
+        .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => {
+            app.branch_pushed.clear();
             tagsOfCall(app, op, call);
         },
-        .@"Op.SaveRepositorySettings" => if (call.request.publish != null) tagsOfCall(app, op, call),
+        .@"Op.PushBranch" => {
+            app.branch_pushed.set(app.gpa, call.request);
+            tagsOfCall(app, op, call);
+        },
+        .@"Op.SaveRepositorySettings" => if (call.request.publish != null) {
+            app.branch_pushed.clear();
+            tagsOfCall(app, op, call);
+        },
         .@"Op.PinBranch", .@"Op.UnpinBranch", .@"Op.RenameBranch", .@"Op.DeleteBranch" => pinsOfCall(app, op, call),
         .@"Op.DeleteBranches" => pinsOfDeletions(app, op, call),
         else => {},
@@ -1139,6 +1149,8 @@ fn issuesAgain(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     }
     // A commit reads them where its message closes some, whether its closes went through or not.
     if (comptime closesIssues(op)) if (call.request.closes.len == 0) return null;
+    // A fetch of the remote a Push Branch pushed to synced none.
+    if (comptime op == .@"Op.Fetch") if (call.request.remote != null) return null;
     return .@"Git.Issues";
 }
 
@@ -1496,7 +1508,7 @@ fn lastingOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
         },
         .@"Git.Push" => |push| .{
             .repository = of_subject,
-            .remote = shownRemote(app, op, call, push.branch),
+            .remote = if (push.to) |to| .{ .name = to.remote } else shownRemote(app, op, call, push.branch),
             .command = .push,
             .branch = push.branch,
         },

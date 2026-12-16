@@ -61,6 +61,14 @@ fn facts(app: *const Window) forms.Facts {
 pub fn edit(app: *Window, comptime form: M.Form, _: M.WindowRef, fields: M.FieldsOf(form)) void {
     // The name of a mirror added follows its address while it is the one proposed.
     if (comptime form == .EditMirrorsDialog) app.mirrorsEdited(fields) else app.forms.edit(form, fields);
+    // The branch on the remote follows the remote picked while the person typed none.
+    if (comptime form == .PushBranchDialog) if (fields.remote) |remote| if (app.pushed_branch.get()) |branch| {
+        const branch_field = @backingInt(std.meta.FieldEnum(t.PushBranchFields).branch);
+        const typed = app.touched.get(.PushBranchDialog).isSet(branch_field);
+        if (!typed and fields.branch == null) app.forms.edit(.PushBranchDialog, .{
+            .branch = forms.pushedToOf(app.st(), branch, forms.trimmed(remote)),
+        });
+    };
     const touched = app.touched.getPtr(form);
     inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
         if (@field(fields, name) != null) touched.set(i);
@@ -281,6 +289,16 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
             const name = must(std.mem.concat(arena.allocator(), u8, &.{ flow.prefixes.versionTag, version }));
             app.forms.edit(.GitFlowFinishDialog, .{ .tagName = name });
         },
+        // The branch of the menu, else the current one, to its upstream's remote, else the one a
+        // publish uses, and to the upstream's branch on it, else its own name, as Tower's dialog
+        // proposes them (docs/decisions.md).
+        .PushBranchDialog => {
+            const s = app.st();
+            const branch = params.branch orelse s.branch;
+            app.pushed_branch.set(app.gpa, branch);
+            const remote = forms.pushRemoteOf(s, branch) orelse "";
+            app.forms.edit(.PushBranchDialog, .{ .remote = remote, .branch = forms.pushedToOf(s, branch, remote) });
+        },
         // The name and the URL the remote has.
         .RenameRemoteDialog => {
             app.edited_remote.set(app.gpa, params.remote);
@@ -333,6 +351,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         .BranchContextMenu => app.menu_branch.clear(),
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
         .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),
+        .PushBranchDialog => app.pushed_branch.clear(),
         .EditMirrorsDialog => app.mirrors_refused.clear(),
         .GitFlowStartDialog => app.git_flow_start = null,
         .GitFlowFinishDialog => app.git_flow_finish = null,

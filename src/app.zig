@@ -290,6 +290,13 @@ pub const Window = struct {
     menu_remote_branch: Held(t.RemoteBranch) = .{},
     /// The remote the open RenameRemoteDialog or EditRemoteUrlDialog is of: a new name is another.
     edited_remote: Held([]const u8) = .{},
+    /// The local branch the open PushBranchDialog pushes: the branch on the remote it proposes
+    /// follows the remote picked.
+    pushed_branch: Held([]const u8) = .{},
+    /// The Push Branch of the last push the window started, null where it was another push: the
+    /// dialog that says it was rejected names its branch, and its Fetch fetches the remote it
+    /// pushed to.
+    branch_pushed: Held(t.PushBranchRequest) = .{},
     /// The Save of the open EditMirrorsDialog the executor refused, which the dialog says on the
     /// row it refused while its list is the one refused.
     mirrors_refused: Held(edit_mirrors.Refused) = .{},
@@ -461,6 +468,8 @@ pub const Window = struct {
         app.menu_branch.clear();
         app.menu_remote_branch.clear();
         app.edited_remote.clear();
+        app.pushed_branch.clear();
+        app.branch_pushed.clear();
         app.mirrors_refused.clear();
         app.notice.clear();
         app.fetch_failed.clear();
@@ -1402,6 +1411,7 @@ pub const Window = struct {
             .canFetch => texts.fetchWithheld(in, reason),
             .canPull => texts.pullWithheld(in, reason),
             .canPush => texts.pushWithheld(in, reason),
+            .canPushBranch => texts.pushBranchWithheld(in, reason),
             .changesOnBranch => texts.stashWithheld(a, in, reason, waiting, conflicted),
             .changesPatchable => texts.patchFilesWithheld(a, in, reason, waiting, conflicted),
             .patchApplicable => texts.patchFilesWithheld(
@@ -1529,6 +1539,7 @@ pub fn isRemoteCall(call: *const Running) bool {
         .@"Op.Push",
         .@"Op.ForcePush",
         .@"Op.PublishBranch",
+        .@"Op.PushBranch",
         .@"Op.CloneRepository",
         .@"Op.SyncIssues",
         => true,

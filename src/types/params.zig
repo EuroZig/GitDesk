@@ -97,6 +97,14 @@ pub const HeadBranch = struct {
     branch: ?[]const u8,
 };
 
+/// What Fetch fetches: the remote of the branch HEAD is on when it is made, as `HeadBranch` says,
+/// or the remote `remote` names: from the dialog that says a Push Branch was rejected, the remote
+/// it pushed to.
+pub const FetchOf = struct {
+    branch: ?[]const u8,
+    remote: ?[]const u8 = null,
+};
+
 /// A branch of a remote, as a row of the sidebar's Remote Branches names it: the remote, and the
 /// name the remote gives it, `feature/login` of `refs/remotes/origin/feature/login`
 /// (docs/adr/index.md#0215).

@@ -1233,6 +1233,8 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{ .AddRemoteDialog, "Add Remote", "Add Remote" },
         .{ .AddSubmoduleDialog, "Add Submodule", "Add Submodule" },
         .{ .RenameRemoteDialog, "Rename Remote", "Rename" },
+        // Push Branch names the branch, the current one with blank params.
+        .{ .PushBranchDialog, "Push Branch main", "Push" },
         .{ .EditRemoteUrlDialog, "Edit Remote URL", "Save" },
         // A Start is titled by the kind it starts, the first with blank params
         // (docs/adr/0300-branches-follow-a-workflow.md).

@@ -132,9 +132,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   event's `running`, beside what the call is doing, the same for every view; a view model lists
   no calls
   ([ADR 0064](adr/index.md#0064)).
-- **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch,
-  saving the repository settings, which publishes the branch where a remote was set, deleting a
-  branch, which may delete it on its remote, and syncing the issues.
+- **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch, a push
+  of Push Branch, saving the repository settings, which publishes the branch where a remote was
+  set, deleting a branch, which may delete it on its remote, and syncing the issues.
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
   operation ends with `Cancelled`. A pull whose merge or rebase began runs it to its end, and
   reports what it did; so does the local deletion of a branch.
@@ -143,8 +143,8 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   [ADR 0251](adr/0251-a-call-asks-the-person-and-waits-for-the-answer.md)). The operations that
   talk to a remote, `Op.CloneRepository`, `Op.Fetch`, `Op.FetchRemote`, `Op.FetchAllRemotes`,
   `Op.Pull`, `Op.StashAndPull`, `Op.Push`, `Op.ForcePush`,
-  `Op.PublishBranch`, `Op.SaveRepositorySettings`, `Op.DeleteBranch` and `Op.SyncIssues`, ask
-  with four dialogs
+  `Op.PublishBranch`, `Op.PushBranch`, `Op.SaveRepositorySettings`, `Op.DeleteBranch` and
+  `Op.SyncIssues`, ask with four dialogs
   (`asks`), which only their calls open, over whatever their window shows:
   - `SignInDialog` (params `CredentialsPrompt`: the host, and the username git named, which fills
     its field): "Sign in to example.com", GitHub Desktop's words on a personal access token as
@@ -228,6 +228,14 @@ none crosses as JSON text.
 - **Requests** are built in `src/app/requests.zig`. Operations of one shape share a type:
   - `Branch`: the current branch for fetch, pull, push, force push and publishing a branch; the
     base of a rebase; the branch to compare with.
+  - `PushBranchRequest`: the branch Push Branch pushes, the branch of the menu or the current
+    one, with the remote and the branch on it its dialog picked (`PushTarget`), and whether it
+    forces with lease. `Git.Push` takes the target as its `to`: the branch goes to that remote
+    and branch, with the tags that wait, and tracks it where it has no upstream; one with an
+    upstream keeps it (docs/decisions.md). The window keeps the request of the push it started
+    last where that is a Push Branch: `PushRejectedDialog` names its branch, and its Fetch, whose
+    request is `FetchOf`, names the remote it pushed to, which `Git.Fetch` fetches as a fetch of
+    one remote does, syncing no issues.
   - `Commit`, `Worktree`, `Path`: the commit to reset to, check out or revert, the worktree to
     remove, the folder to add.
   - `OpenRepository`: the repository to switch to with the worktree it had open, and the current
@@ -383,7 +391,8 @@ none crosses as JSON text.
   changes a pull stashed are back), and read them again after their status and the history. A
   fetch of a remote from its row's menu, `Op.FetchRemote`, and of every remote,
   `Op.FetchAllRemotes`, sync none: they name their remotes in `Git.Fetch`'s request
-  (`FetchedRemotes`), and the issues' remote is the one of the branch.
+  (`FetchedRemotes`), and the issues' remote is the one of the branch. Neither does a push of
+  Push Branch, `Op.PushBranch`, which names its remote in `Git.Push`'s request (`PushTarget`).
   `AutoFetch`'s call syncs too, asking nothing, as its fetch asks nothing, and holds the turn of
   the repository and the remote's busy state until its read of the issues, as through its own
   reads; a call that stops leaves the sync out with its reads (`stopped`). A sync that fails, the

@@ -700,3 +700,39 @@ test "a quit while git's question is open gives git up, and the session ends" {
     try expect(j.ev == .finished);
     try j.expectSteps(&.{ .@"Git.Fetch", .@"State.Windows", .@"Git.GiveUp" });
 }
+
+test "Push Branch asks each of git's questions over the view, answered or cancelled, as Push does" {
+    const Case = struct { prompt: t.GitPrompt, view: M.View, answer: ?M.Fields };
+    const cases = [_]Case{
+        .{ .prompt = credentials, .view = .SignInDialog, .answer = .{
+            .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } },
+        } },
+        .{ .prompt = passphrase, .view = .PassphraseDialog, .answer = .{
+            .PassphraseDialog = .{ .passphrase = .{ .text = "pass phrase" } },
+        } },
+        .{ .prompt = new_host, .view = .TrustHostDialog, .answer = null },
+        .{ .prompt = .{ .other = .{ .text = "Verification code: " } }, .view = .GitQuestionDialog, .answer = .{
+            .GitQuestionDialog = .{ .answer = .{ .text = "123456" } },
+        } },
+    };
+    inline for (cases) |case| inline for (.{ true, false }) |answered| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.send(.@"branch.push.open", {});
+        j.send(.@"dialog.submit", {});
+        try expect((try j.step(.@"Op.PushBranch", .@"Git.Push")).mayAsk);
+        try asks(j, .@"Op.PushBranch", .@"Git.Push", case.prompt);
+        try j.expectStack(&.{ .ChangesView, case.view });
+        if (answered) {
+            if (case.answer) |edit| j.edit(edit);
+            j.send(.@"dialog.submit", {});
+            _ = try j.step(.@"Op.PushBranch", .@"Git.Answer");
+        } else {
+            j.send(.@"dialog.cancel", {});
+            _ = try j.step(.@"Op.PushBranch", .@"Git.GiveUp");
+        }
+        try j.finishWith(.@"Op.PushBranch", j.status(.{}));
+        try j.expectStack(&.{.ChangesView});
+        try expectEqual(null, (try j.shown()).@"error");
+    };
+}

@@ -37,6 +37,8 @@ detached_push: []const u8,
 up_to_date_push: []const u8,
 behind_push: []const u8,
 diverged_push: []const u8,
+/// Push Branch….
+no_remote_to_push_to: []const u8,
 
 /// Stash All Changes, Create Patch… and Apply Patch…, and Stash Checked Files (docs/decisions.md).
 no_changes_to_stash: []const u8,
@@ -138,6 +140,7 @@ pub const en: @This() = .{
     .up_to_date_push = "The branch is up to date: there is nothing to push",
     .behind_push = "The remote has commits the branch doesn't: pull them first",
     .diverged_push = "The branch and its remote have diverged: pull first",
+    .no_remote_to_push_to = "The repository has no remote to push to",
 
     .no_changes_to_stash = "There are no changes to stash",
     .stash_needs_branch = "Changes are stashed on a branch with a commit: check one out first",

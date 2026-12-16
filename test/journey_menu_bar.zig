@@ -85,7 +85,9 @@ const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{.{
 fn settle(j: *Journey, over: Over) !void {
     while (true) {
         const calls = j.rt.calls(j.arena.allocator());
+        // A fetch is left to run: a tour over a busy remote holds one all along.
         const call = for (calls) |c| {
+            if (c.request.call.op == .@"Op.Fetch") continue;
             if (j.rt.awaits(c.request.call.id)) break c;
         } else return;
         const id = call.request.call.id;
@@ -190,8 +192,12 @@ fn open(j: *Journey, view: M.View, over: Over) !void {
         else => unreachable,
     }
     try settle(j, over);
-    expectEqual(view, (try j.top()).view) catch |e| {
-        std.debug.print("the tour opened {t}, not {t}\n", .{ (try j.top()).view, view });
+    const top = j.top() catch |e| {
+        std.debug.print("the tour could not open {t}\n", .{view});
+        return e;
+    };
+    expectEqual(view, top.view) catch |e| {
+        std.debug.print("the tour opened {t}, not {t}\n", .{ top.view, view });
         return e;
     };
 }
@@ -218,6 +224,8 @@ fn tour(j: *Journey, over: Over, act: Act) !void {
     j.notify(.{ .status = j.status(over) });
     try settle(j, over);
     for (toured) |view| {
+        // The gutter's menu picks lines of a change, which nothing does while an operation waits.
+        if (view == .DiffGutterContextMenu and over.operation != null) continue;
         try open(j, view, over);
         try act(j, view);
         try home(j, over);
@@ -523,4 +531,85 @@ test "Check Out of the branch the history shows acts from the stash, Files, the 
         try checkOutSelected(j, view);
         try home(j, behind);
     }
+}
+
+/// Over a remote's branch's menu, which names no local branch, Push Branch… can't hold: it is
+/// neither offered there nor withheld, as Rename Branch… is not.
+fn absentOverRemoteBranch(j: *Journey) !void {
+    try expect(!try j.can(.@"branch.push.open"));
+    try expectEqual(null, try j.withheld(.@"branch.push.open"));
+}
+
+/// Push Branch… opens its dialog where it is offered: everywhere but over a remote's branch's menu.
+fn pushBranch(j: *Journey, view: M.View) !void {
+    if (view == .RemoteBranchContextMenu) return absentOverRemoteBranch(j);
+    try sendAndCancel(j, view, .@"branch.push.open", {});
+}
+
+test "Push Branch opens from every view of a repository" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try tour(j, behind, pushBranch);
+}
+
+/// Push Branch is withheld for `reason` in the view on top, but over a local branch's menu, which
+/// names a branch with a commit, for a reason of HEAD's, and over a remote's branch's menu, where it
+/// is absent.
+fn pushBranchWithheld(j: *Journey, view: M.View, reason: t.PushBranchWithheld) !void {
+    if (view == .RemoteBranchContextMenu) return absentOverRemoteBranch(j);
+    const of_head = reason == .rebasing or reason == .detached or reason == .unborn;
+    if (view == .BranchContextMenu and of_head) return expect(try j.can(.@"branch.push.open"));
+    const held = (try j.withheld(.@"branch.push.open")) orelse {
+        std.debug.print("Push Branch is not withheld in {t} for {t}\n", .{ view, reason });
+        return error.TestExpectedWithheld;
+    };
+    expectEqual(M.reasonOf(.canPushBranch, reason), held.reason) catch |e| {
+        std.debug.print("Push Branch in {t}\n", .{view});
+        return e;
+    };
+}
+
+test "Push Branch says why not in every view of a repository" {
+    const Case = struct { over: Over, reason: t.PushBranchWithheld };
+    const cases = comptime cases: {
+        var no_remote = behind;
+        no_remote.remotes = &.{};
+        no_remote.remoteBranches = &.{};
+        no_remote.remote = false;
+        no_remote.remoteName = null;
+        // A detached HEAD names no branch.
+        var detached = behind;
+        detached.tip = .detached;
+        detached.branch = "";
+        var unborn = behind;
+        unborn.tip = .unborn;
+        var rebasing = detached;
+        rebasing.operation = .rebase;
+        break :cases [_]Case{
+            .{ .over = no_remote, .reason = .noRemote },
+            .{ .over = detached, .reason = .detached },
+            .{ .over = unborn, .reason = .unborn },
+            .{ .over = rebasing, .reason = .rebasing },
+        };
+    };
+    inline for (cases) |case| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        try tour(j, case.over, struct {
+            fn act(o: *Journey, view: M.View) !void {
+                try pushBranchWithheld(o, view, case.reason);
+            }
+        }.act);
+    }
+    // A fetch runs all along: the remote is busy.
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(behind) });
+    try settle(j, behind);
+    j.send(.@"remote.fetch", {});
+    try tour(j, behind, struct {
+        fn act(o: *Journey, view: M.View) !void {
+            try pushBranchWithheld(o, view, .busy);
+        }
+    }.act);
 }

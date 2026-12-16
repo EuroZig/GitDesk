@@ -86,6 +86,15 @@ git_flow_merges_tags_and_deletes: []const u8,
 /// remote renames with it; which remote's URL a dialog edits; and which commit a new tag is added to.
 rename_keeps_remote: []const u8,
 rename_remote_follows: []const u8,
+
+/// Push Branch, as Tower's menu of a branch names it: the title of its dialog, which names the
+/// branch; the item of a menu that opens it, and that item where it names no branch; and what a
+/// push does to a branch without an upstream.
+push_branch: []const u8,
+push_named_branch: []const u8,
+push_branch_item: []const u8,
+push_branch_ellipsis: []const u8,
+push_tracks: []const u8,
 remote_url_of: []const u8,
 tag_at: []const u8,
 
@@ -209,6 +218,11 @@ pub const en: @This() = .{
         "remote.",
     .rename_remote_follows = "The branches of {[remote]s}, and the local branches that track them, follow it to " ++
         "its new name.",
+    .push_branch = "Push Branch",
+    .push_named_branch = "Push Branch {[branch]s}",
+    .push_branch_item = "Push Branch {[branch]s}\u{2026}",
+    .push_branch_ellipsis = "Push Branch\u{2026}",
+    .push_tracks = "{[branch]s} has no upstream: it tracks the branch it is pushed to.",
     .remote_url_of = "The URL {[remote]s} is fetched from and pushed to.",
     .tag_at = "The tag will be added to {[commit]s}.",
 

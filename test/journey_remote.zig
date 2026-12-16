@@ -1646,3 +1646,227 @@ test "Fetch All Remotes is withheld without a remote" {
     }) });
     try expect(!try j.can(.@"remote.fetchAll"));
 }
+
+// ---- Push Branch ----
+// docs/decisions.md: a branch is pushed to a remote and a branch on it the person picks, as Tower's
+// menu of a branch offers it.
+
+/// origin, which `main` tracks and `feature-x` tracks under another name, and fork, which none does.
+const two_remotes: journey.Over = .{
+    .remoteBranches = &.{
+        .{ .remote = "fork", .branch = "review" },
+        .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+        .{ .remote = "origin", .branch = "shared", .trackedBy = "feature-x" },
+    },
+    .remotes = &.{
+        .{ .name = "fork", .url = "https://example.com/ada/fork.git" },
+        .{ .name = "origin", .url = "https://example.com/ada/demo.git", .trackedBy = &.{ "feature-x", "main" } },
+    },
+};
+
+test "Push Branch of a branch's menu proposes its upstream, follows the remote picked, and pushes with the tags" {
+    const j = try Journey.start(.{ .tags_to_push = &.{.{ .repository = journey.demo, .tags = &.{"v2"} }} });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(two_remotes) });
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    try expectEqualStrings("Push Branch feature-x\u{2026}", menu.pushBranch);
+    try expect(try j.can(.@"branch.push.open"));
+    j.send(.@"branch.push.open", {});
+    try j.expectView(.PushBranchDialog);
+    const model = (try j.shown()).top().view_model.PushBranchDialog;
+    try expectEqualStrings("Push Branch feature-x", model.title);
+    try expectEqualStrings("Push", model.primary);
+    try expectEqual(2, model.remotes.?.len);
+    try expectEqualStrings("fork", model.remotes.?[0]);
+    try expectEqual(null, model.explanation); // it has an upstream, which it keeps
+    var form = try j.form(.PushBranchDialog);
+    try expectEqualStrings("origin", form.fields.remote.?);
+    try expectEqualStrings("shared", form.fields.branch.?);
+    try expect(!form.fields.force.?);
+
+    // The branch on the remote follows the remote picked, its own name where it has no upstream there.
+    j.edit(.{ .PushBranchDialog = .{ .remote = "fork" } });
+    try expectEqualStrings("feature-x", (try j.form(.PushBranchDialog)).fields.branch.?);
+    // Typed, it stays as typed, cleaned as git takes it.
+    j.edit(.{ .PushBranchDialog = .{ .branch = "review x" } });
+    j.edit(.{ .PushBranchDialog = .{ .remote = "origin" } });
+    form = try j.form(.PushBranchDialog);
+    try expectEqualStrings("review x", form.fields.branch.?);
+    try expectEqualStrings("Will be pushed as review-x", form.hints.branch.?);
+    // A remote gone since is refused, and none at all.
+    j.edit(.{ .PushBranchDialog = .{ .remote = "gone" } });
+    try expectEqualStrings("Remote gone no longer exists", (try j.form(.PushBranchDialog)).errors.remote.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .PushBranchDialog = .{ .remote = "" } });
+    try expectEqualStrings("Choose a remote", (try j.form(.PushBranchDialog)).errors.remote.?);
+    j.edit(.{ .PushBranchDialog = .{ .remote = "fork", .force = true } });
+
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{.ChangesView}); // it runs beside the person
+    const push = try j.step(.@"Op.PushBranch", .@"Git.Push");
+    try expectEqualStrings("feature-x", push.branch);
+    try expectEqual(.force, push.kind);
+    try expectEqualStrings("fork", push.to.?.remote);
+    try expectEqualStrings("review-x", push.to.?.branch);
+    try expectEqualStrings("v2", push.tags[0]);
+    try expectEqual(.busy, j.state().repo.remoteStatus);
+    try expectEqualStrings("Pushing to fork", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+    try j.answer(.@"Op.PushBranch", .{ .@"Git.Push" = .{} });
+    // The tags that wait are forgotten, as after any push (ADR 0253).
+    try expectEqual(0, (try j.step(.@"Op.PushBranch", .@"State.TagsToPush")).tags.len);
+    try j.finishWith(.@"Op.PushBranch", j.status(two_remotes));
+    try j.expectRunning(&.{});
+}
+
+test "Push Branch of the Branch menu pushes the branch checked out, says a branch without upstream tracks it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    var unpublished = two_remotes;
+    unpublished.branch = "topic";
+    unpublished.branches = &.{ "main", "feature-x", "topic" };
+    unpublished.remoteName = "origin";
+    j.notify(.{ .status = j.status(unpublished) });
+    try expectEqualStrings("Push Branch topic\u{2026}", (try j.shown()).top().view_model.ChangesView.chrome.pushBranch);
+    j.send(.@"branch.push.open", {});
+    const model = (try j.shown()).top().view_model.PushBranchDialog;
+    try expectEqualStrings("topic has no upstream: it tracks the branch it is pushed to.", model.explanation.?);
+    const form = try j.form(.PushBranchDialog);
+    try expectEqualStrings("origin", form.fields.remote.?); // the remote a publish uses
+    try expectEqualStrings("topic", form.fields.branch.?);
+    j.send(.@"dialog.submit", {});
+    const push = try j.step(.@"Op.PushBranch", .@"Git.Push");
+    try expectEqualStrings("topic", push.branch);
+    try expectEqual(.plain, push.kind);
+    try expectEqualStrings("origin", push.to.?.remote);
+    try expectEqualStrings("topic", push.to.?.branch);
+    // The remote has commits the branch lacks: it offers to fetch, as a push does.
+    try j.failWith(
+        .@"Op.PushBranch",
+        .{ .name = .@"Git.PushRejected", .cause = "the remote has newer commits" },
+        j.status(unpublished),
+    );
+    try j.expectStack(&.{ .ChangesView, .PushRejectedDialog });
+    j.send(.@"dialog.cancel", {});
+
+    // Cancelled, it shows no error.
+    j.send(.@"branch.push.open", {});
+    j.send(.@"dialog.submit", {});
+    try cancelAt(j, .@"Op.PushBranch", .@"Git.Push", j.status(unpublished));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
+test "a Push Branch the remote rejects names the branch pushed, and fetches the remote it pushed to" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    var ahead = two_remotes;
+    ahead.ahead = 1;
+    j.notify(.{ .status = j.status(ahead) });
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.push.open", {});
+    j.edit(.{ .PushBranchDialog = .{ .remote = "fork" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("fork", (try j.step(.@"Op.PushBranch", .@"Git.Push")).to.?.remote);
+    try j.failWith(
+        .@"Op.PushBranch",
+        .{ .name = .@"Git.PushRejected", .cause = "the remote has newer commits" },
+        j.status(ahead),
+    );
+    try j.expectSteps(&.{ .@"Git.Push", .@"Git.Status" });
+    try j.expectStack(&.{ .ChangesView, .PushRejectedDialog });
+    try expectEqualStrings(
+        "The remote has commits that feature-x doesn't have. Fetch them, then push again.",
+        (try j.shown()).top().view_model.PushRejectedDialog.confirmation.message,
+    );
+    // Fetch fetches fork, as a fetch of one remote does, and syncs no issues.
+    j.send(.@"dialog.submit", {});
+    const fetch = try j.step(.@"Op.Fetch", .@"Git.Fetch");
+    try expectEqualStrings("fork", fetch.remotes.named);
+    try expectEqualStrings("Fetching fork", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+    try j.finishWith(.@"Op.Fetch", j.status(ahead));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Status" });
+
+    // A push of the branch checked out the remote rejects next is said, and fetched, as Push's.
+    j.send(.@"remote.push", {});
+    try j.failWith(
+        .@"Op.Push",
+        .{ .name = .@"Git.PushRejected", .cause = "the remote has newer commits" },
+        j.status(ahead),
+    );
+    try expectEqualStrings(
+        "The remote has commits that main doesn't have. Fetch them, then push again.",
+        (try j.shown()).top().view_model.PushRejectedDialog.confirmation.message,
+    );
+    j.send(.@"dialog.submit", {});
+    try expectEqual(.ofBranch, (try j.step(.@"Op.Fetch", .@"Git.Fetch")).remotes);
+}
+
+test "Push Branch is withheld without a remote, while one is busy and off a branch with a commit, saying why" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const none: journey.Over = .{
+        .remote = false,
+        .remoteName = null,
+        .published = &.{},
+        .remotes = &.{},
+        .remoteBranches = &.{},
+    };
+    j.notify(.{ .status = j.status(none) });
+    var held = (try j.withheld(.@"branch.push.open")).?;
+    try expectEqual(journey.M.reasonOf(.canPushBranch, .noRemote), held.reason);
+    try expectEqualStrings("The repository has no remote to push to", held.why);
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
+    held = (try j.withheld(.@"branch.push.open")).?;
+    try expectEqual(journey.M.reasonOf(.canPushBranch, .detached), held.reason);
+    // A branch's menu names a branch with a commit, whatever HEAD is on.
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    try expect(try j.can(.@"branch.push.open"));
+    j.send(.dismiss, {});
+    j.notify(.{ .status = j.status(.{ .tip = .unborn }) });
+    held = (try j.withheld(.@"branch.push.open")).?;
+    try expectEqual(journey.M.reasonOf(.canPushBranch, .unborn), held.reason);
+    // A fetch in the background makes the remote busy.
+    j.notify(.{ .status = j.status(.{}) });
+    try j.startTask(.AutoFetch);
+    _ = try j.step(.@"Op.Fetch", .@"Git.Fetch");
+    held = (try j.withheld(.@"branch.push.open")).?;
+    try expectEqual(journey.M.reasonOf(.canPushBranch, .busy), held.reason);
+    try expectEqualStrings("Wait for the operation with the remote to finish", held.why);
+    try j.finishWith(.@"Op.Fetch", j.status(.{}));
+    try expect(try j.can(.@"branch.push.open"));
+}
+
+/// The app's actions, which the dialog Push Branch takes as every view does, and the app become
+/// active again, which reads the status under it.
+const of_the_app = [_]journey.M.Action{
+    .@"window.close",
+    .@"app.quit",
+    .@"app.settings.open",
+    .@"app.about.open",
+    .@"window.new",
+    .@"help.open",
+    .@"app.error.dismiss",
+    .@"app.keyboardShortcuts.open",
+    .@"app.log.open",
+    .@"app.openRequest",
+    .@"app.openFolder",
+    .@"app.activated",
+};
+
+test "the dialog Push Branch takes the app's actions" {
+    inline for (of_the_app) |action| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.notify(.{ .status = j.status(two_remotes) });
+        j.send(.@"branch.push.open", {});
+        try j.expectView(.PushBranchDialog);
+        try expect(try j.can(action));
+        j.send(action, switch (action) {
+            .@"help.open" => .{ .topic = .userGuides },
+            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
+            .@"app.openFolder" => .{ .path = journey.demo },
+            else => {},
+        });
+    }
+}

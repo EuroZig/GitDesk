@@ -326,6 +326,13 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.operation"),
             .window(.repositoryOpen),
         }, .why = t.PushWithheld },
+        .{ .name = .canPushBranch, .reads = &.{
+            .view,
+            .window(.@"repo.remoteStatus"),
+            .window(.@"repo.tip"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.PushBranchWithheld },
         .{ .name = .tipUnborn, .reads = &.{.window(.@"repo.tip")} },
         .{ .name = .remoteDiverged, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         .{ .name = .branchUnpublished, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
@@ -954,6 +961,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .EditRemoteUrlDialog, .type = t.UrlFields },
         .{ .name = .CreateTagDialog, .type = t.NameFields },
         .{ .name = .MergeDialog, .type = t.MergeFields },
+        .{ .name = .PushBranchDialog, .type = t.PushBranchFields },
         .{ .name = .RebaseDialog, .type = t.RebaseFields },
         .{ .name = .CherryPickDialog, .type = t.CherryPickFields },
         .{ .name = .SquashDialog, .type = t.SquashFields },
@@ -1148,6 +1156,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"remote.pull", .do = .to(.@"Pull.Route"), .when = .canPull },
         .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
+        // Push Branch…, of a branch's menu and of the Branch menu for the branch checked out: the
+        // branch to a remote and a branch on it the person picks, as Tower's menu of a branch
+        // offers it (docs/decisions.md).
+        .{ .name = .@"branch.push.open", .do = .to(.PushBranchDialog), .when = .canPushBranch },
         .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .when = .canCreateBranch },
         .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .canRenameBranch },
         // The default branch can't be deleted.

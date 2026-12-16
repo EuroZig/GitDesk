@@ -13,6 +13,7 @@ will_be_started_as: []const u8,
 will_be_created_as: []const u8,
 will_be_renamed_as: []const u8,
 will_be_added_as: []const u8,
+will_be_pushed_as: []const u8,
 
 /// A name another of its kind has: a group of repositories, whatever the case (ADR 0296), a branch,
 /// a tag, one that a Finish of git-flow keeps (docs/adr/0300-branches-follow-a-workflow.md), and a
@@ -75,6 +76,10 @@ choose_branch: []const u8,
 branch_gone: []const u8,
 already_on: []const u8,
 
+/// The remote of a dialog that picks one: none picked, and one gone.
+choose_remote: []const u8,
+remote_gone: []const u8,
+
 /// The folder of a clone, a new repository or a new worktree, written from `~`: another person's
 /// home, as `~ada` names it, and the person's where the shell names no home.
 other_home: []const u8,
@@ -108,6 +113,7 @@ pub const en: @This() = .{
     .will_be_created_as = "Will be created as {[name]s}",
     .will_be_renamed_as = "Will be renamed as {[name]s}",
     .will_be_added_as = "Will be added as {[name]s}",
+    .will_be_pushed_as = "Will be pushed as {[name]s}",
 
     .group_exists = "A group named {[name]s} already exists",
     .branch_exists = "A branch named {[name]s} already exists",
@@ -150,6 +156,9 @@ pub const en: @This() = .{
     .choose_branch = "Choose a branch",
     .branch_gone = "Branch {[branch]s} no longer exists",
     .already_on = "Already on {[branch]s}",
+
+    .choose_remote = "Choose a remote",
+    .remote_gone = "Remote {[remote]s} no longer exists",
 
     .other_home = "Enter the whole path: GitDesk reads ~ as your home folder alone",
     .no_home = "Enter the whole path: GitDesk doesn't know your home folder",

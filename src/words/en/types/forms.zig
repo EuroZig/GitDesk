@@ -261,3 +261,13 @@ pub fn mergeLabel(comptime Field: type) Cases(Field) {
         .mergeOrSquash = "Merge strategy",
     };
 }
+
+/// The fields of Push Branch, as Tower's dialog has them: the remote, the branch on it that
+/// receives the local one, and Force Push.
+pub fn pushBranchLabel(comptime Field: type) Cases(Field) {
+    return .{
+        .remote = "Remote",
+        .branch = "Branch on the remote",
+        .force = "Force push",
+    };
+}

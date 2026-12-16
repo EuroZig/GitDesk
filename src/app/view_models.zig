@@ -75,6 +75,7 @@ pub fn of(
         .BranchContextMenu => .{
             .parents = parentItems(a, app, params.branch),
             .gitFlowFinish = gitFlowFinishItem(a, app, params.branch),
+            .pushBranch = texts.pushBranchItem(a, app.shared.language, params.branch),
         },
         .RemoteContextMenu => .{ .fetch = texts.fetchRemote(a, app.shared.language, params.remote) },
         // A menu of several commits selected holds no item of the one commit's tags or author
@@ -191,6 +192,11 @@ fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core
         .checkoutSelected = texts.checkOut(a, app.shared.language, shownName(a, app)),
         .parentBranches = if (app.st().tip == .branch) parentItems(a, app, app.st().branch) else &.{},
         .gitFlowFinish = if (app.st().tip == .branch) gitFlowFinishItem(a, app, app.st().branch) else null,
+        .pushBranch = texts.pushBranchItem(
+            a,
+            app.shared.language,
+            if (app.st().tip == .detached) null else app.st().branch,
+        ),
         .remotes = remoteNames(a, app),
         .back = Window.trailHelp(a, app, .back),
         .forward = Window.trailHelp(a, app, .forward),
@@ -243,7 +249,7 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
     return .{
         .action = action,
         .busy = busy != null,
-        .title = texts.remoteButton(a, in, action, busy, fetchedRemote(running) orelse remoteName(app)),
+        .title = texts.remoteButton(a, in, action, busy, calledRemote(running) orelse remoteName(app)),
         .fetched = if (s.remote) fetched else null,
         // With no remote there is nothing to push to: Add remote counts nothing.
         .badge = if (s.remote) texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind) else null,
@@ -515,9 +521,14 @@ fn remoteName(app: *const Window) ?[]const u8 {
     return if (s.remote) s.remoteName else null;
 }
 
-/// The remote a fetch of one remote that runs fetches, by its name; null while none runs.
-fn fetchedRemote(running: []const core.Running) ?[]const u8 {
-    for (running) |*call| if (call.call(.@"Op.FetchRemote")) |fetch| return fetch.params.remote;
+/// The remote a call that runs names, by its name: the one a fetch of one remote fetches, the one
+/// Push Branch pushes to, and the one a fetch after it was rejected fetches; null while none runs.
+fn calledRemote(running: []const core.Running) ?[]const u8 {
+    for (running) |*call| {
+        if (call.call(.@"Op.FetchRemote")) |fetch| return fetch.params.remote;
+        if (call.call(.@"Op.PushBranch")) |push| if (push.request) |request| return request.to.remote;
+        if (call.call(.@"Op.Fetch")) |fetch| if (fetch.request) |request| if (request.remote) |remote| return remote;
+    }
     return null;
 }
 

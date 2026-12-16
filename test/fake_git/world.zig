@@ -1436,6 +1436,26 @@ pub const World = struct {
             };
             return .{ .bytes = shas.items };
         }
+        // Push Branch picks a remote of the repository, or one gone since its pop-up was drawn, and
+        // names a branch on it: a local branch's name, one the remote has, a name git takes
+        // cleaned, and none.
+        if (place == .form and place.form == .PushBranchDialog) {
+            if (eql(field, "remote")) {
+                var names: std.ArrayList([]const u8) = .empty;
+                for (repo.git.remotes.items) |link| try names.append(a, link.name);
+                try names.append(a, "gone");
+                return .{ .bytes = names.items };
+            }
+            if (eql(field, "branch")) {
+                var names: std.ArrayList([]const u8) = .empty;
+                try names.appendSlice(a, try refNames(a, repo.git.branches.items));
+                for (repo.git.remotes.items) |link| for (link.tracking.items) |ref| {
+                    if (!has(names.items, ref.name)) try names.append(a, ref.name);
+                };
+                try names.appendSlice(a, &.{ "my feature", "" });
+                return .{ .bytes = names.items };
+            }
+        }
         // A remote's branch is named by its remote and the name the remote gives it, as the last
         // fetch saw them (ADR 0215).
         if (eql(field, "remote")) {

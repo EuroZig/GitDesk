@@ -40,8 +40,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
     const request: M.OpRequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made: a fetch, on no
         // branch too. Sync Issues talks to the remote a fetch uses.
-        .@"Op.Fetch", .@"Op.SyncIssues" => .{
+        .@"Op.SyncIssues" => .{
             .branch = if (app.st().tip == .detached) null else dupe(a, app.st().branch),
+        },
+        // The Fetch of the dialog that says a Push Branch was rejected fetches the remote it
+        // pushed to.
+        .@"Op.Fetch" => .{
+            .branch = if (app.st().tip == .detached) null else dupe(a, app.st().branch),
+            .remote = if (call.view == .PushRejectedDialog)
+                if (app.branch_pushed.get()) |pushed| dupe(a, pushed.to.remote) else null
+            else
+                null,
         },
         .@"Op.Pull",
         .@"Op.StashAndPull",
@@ -50,6 +59,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.PublishBranch",
         => .{
             .branch = dupe(a, app.st().branch),
+        },
+
+        // The branch of the menu, else the current one, to the remote and the branch on it the
+        // dialog picked, that name cleaned as the form says it is.
+        .@"Op.PushBranch" => pushed: {
+            const v = formValues(.PushBranchDialog, app);
+            break :pushed .{
+                .branch = dupe(a, p.branch orelse app.st().branch),
+                .to = .{ .remote = text(a, v.remote), .branch = forms.sanitizeRef(a, v.branch orelse "") },
+                .kind = if (v.force orelse false) .force else .plain,
+            };
         },
 
         // ---- the app and its repositories ----

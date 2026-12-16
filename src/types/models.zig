@@ -369,6 +369,9 @@ pub const Chrome = struct {
     /// “login”…"; null where it is of no kind of git-flow's
     /// (docs/adr/0300-branches-follow-a-workflow.md).
     gitFlowFinish: ?[]const u8 = null,
+    /// Branch › Push Branch (`branch.push.open`), which names the branch checked out: "Push Branch
+    /// main…", or "Push Branch…" on no branch.
+    pushBranch: []const u8 = "",
     /// The items of Repository › Remotes: the remotes of the repository open, by their names, in
     /// the status's order, each of which `remote.rename.open`, `remote.editUrl.open` and
     /// `remote.remove.open` carry; empty while it has none, and while none is open.
@@ -824,6 +827,9 @@ pub const BranchMenuModel = struct {
     /// Its item Finish of git-flow, which names the branch: "Finish Feature “login”…"; null for a
     /// branch of no kind of git-flow's (docs/adr/0300-branches-follow-a-workflow.md).
     gitFlowFinish: ?[]const u8 = null,
+    /// Its item Push Branch, which names the branch, as Tower's menu of a branch does: "Push Branch
+    /// feature/login…" (`branch.push.open`).
+    pushBranch: []const u8 = "",
 };
 
 /// An item of the submenu Parent Branch: None, then each local branch the branch can be stacked
@@ -1654,6 +1660,9 @@ pub const FormDialogModel = struct {
     /// The branches its field `branch` offers to pick from, where the form has one: those of
     /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
     branches: ?[]const []const u8 = null,
+    /// The remotes its field `remote` offers to pick from, by their names in the status's order:
+    /// those of the repository, of `PushBranchDialog`. Null for a dialog that offers none.
+    remotes: ?[]const []const u8 = null,
     /// Of the clone dialog, the line under its Local Path that names the folder the clone makes,
     /// from the URL and the Local Path as typed: "Clones into /Users/ada/Documents/GitDesk/engine".
     /// Null while either field holds nothing or the URL names no folder, and for another dialog.

@@ -579,6 +579,25 @@ pub const MergeOrSquash = enum {
     }
 };
 
+/// Where Push Branch sends a local branch: a remote of the repository, picked from a pop-up of
+/// them, the name of the branch on it, typed, and whether it goes by force with lease. The dialog
+/// opens with the upstream's remote, else the one Push uses, and the upstream's branch where it is
+/// on that remote, else the branch's own name, as Tower's dialog proposes them.
+pub const PushBranchFields = struct {
+    remote: ?[]const u8 = null,
+    branch: ?[]const u8 = null,
+    force: ?bool = null,
+
+    pub const initial: PushBranchFields = .{ .remote = "", .branch = "", .force = false };
+
+    pub fn label(field: std.meta.FieldEnum(PushBranchFields), language: Language) []const u8 {
+        const Field = std.meta.FieldEnum(PushBranchFields);
+        return switch (language) {
+            inline else => |in| words.word(Field, words.in(in).types.forms.pushBranchLabel(Field), field),
+        };
+    }
+};
+
 pub const MergeFields = struct {
     branch: ?[]const u8 = null,
     mergeOrSquash: ?MergeOrSquash = null,

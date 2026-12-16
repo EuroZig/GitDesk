@@ -11,6 +11,7 @@ pub fn de(comptime Area: type) Area {
         .will_be_created_as = "Wird als {[name]s} erstellt",
         .will_be_renamed_as = "Wird in {[name]s} umbenannt",
         .will_be_added_as = "Wird als {[name]s} hinzugefügt",
+        .will_be_pushed_as = "Wird als {[name]s} gepusht",
 
         .group_exists = "Eine Gruppe namens {[name]s} existiert bereits",
         .branch_exists = "Ein Branch namens {[name]s} existiert bereits",
@@ -53,6 +54,9 @@ pub fn de(comptime Area: type) Area {
         .choose_branch = "Wähle einen Branch",
         .branch_gone = "Den Branch {[branch]s} gibt es nicht mehr",
         .already_on = "Schon auf {[branch]s}",
+
+        .choose_remote = "Wähle ein Remote",
+        .remote_gone = "Das Remote {[remote]s} gibt es nicht mehr",
 
         .other_home = "Gib den ganzen Pfad ein: GitDesk liest ~ nur als deinen Benutzerordner",
         .no_home = "Gib den ganzen Pfad ein: GitDesk kennt deinen Benutzerordner nicht",

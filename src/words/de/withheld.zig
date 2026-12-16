@@ -30,6 +30,7 @@ pub fn de(comptime Area: type) Area {
         .up_to_date_push = "Der Branch ist auf dem neuesten Stand: Es gibt nichts zu pushen",
         .behind_push = "Das Remote hat Commits, die der Branch nicht hat: Pulle sie zuerst",
         .diverged_push = "Der Branch und sein Remote haben sich auseinanderentwickelt: Pulle zuerst",
+        .no_remote_to_push_to = "Das Repository hat kein Remote zum Pushen",
 
         .no_changes_to_stash = "Es gibt keine Änderungen zum Stashen",
         .stash_needs_branch = "Änderungen werden auf einem Branch mit einem Commit gestasht: Checke zuerst einen aus",

@@ -11,13 +11,14 @@ const head_moves = @import("head_moves.zig");
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
 pub const operations: []const uim.def.Operation = &.{
-    // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
-    // first page of the branch the history shows again after their status, where it is not
-    // checked out (docs/adr/index.md#0215). Those that list `Git.Refs` move a ref, and read every
-    // ref again where the area Refs shows them. A fetch, a pull and a push that went through, the
-    // background's fetch too, sync the issues with their remote, and read them again last; a sync
-    // that fails leaves the fetch, the pull or the push done, and a notice says why the issues were
-    // not synced, as a failed fetch says why.
+    // git fetch the tracking remote; from the dialog that says a Push Branch was rejected, the remote
+    // it pushed to, which syncs no issues, as a fetch of one remote syncs none. This and the other
+    // operations that list `Git.Log` read the first page of the branch the history shows again
+    // after their status, where it is not checked out (docs/adr/index.md#0215). Those that list
+    // `Git.Refs` move a ref, and read every ref again where the area Refs shows them. A fetch, a
+    // pull and a push that went through, the background's fetch too, sync the issues with their
+    // remote, and read them again last; a sync that fails leaves the fetch, the pull or the push
+    // done, and a notice says why the issues were not synced, as a failed fetch says why.
     .{
         .name = .@"Op.Fetch",
         .effects = &.{
@@ -28,7 +29,7 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .mode = .detached,
         .cancellable = true,
-        .request = t.HeadBranch,
+        .request = t.FetchOf,
         .keeps_of = kept.Of,
         .subject = true,
     },
@@ -152,6 +153,28 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git push of a branch to the remote and the branch on it the dialog Push Branch picked, with
+    // the tags that wait, which it takes as any push does (ADR 0253); by force with lease where the
+    // dialog says so. It syncs no issues: their remote is the one Push pushes to, as a fetch of
+    // one remote syncs none.
+    .{
+        .name = .@"Op.PushBranch",
+        .effects = &.{
+            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Refs",
+        },
+        .asks = asked_by_git,
+        .then = .back,
+        .errors = &.{
+            .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
+        },
+        .mode = .detached,
+        .cancellable = true,
+        .params = t.MaybeBranch,
+        .request = t.PushBranchRequest,
         .keeps_of = kept.Of,
         .subject = true,
     },

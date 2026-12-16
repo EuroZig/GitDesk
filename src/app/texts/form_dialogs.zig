@@ -32,6 +32,7 @@ pub fn formDialog(language: Language, comptime view: M.View) struct { []const u8
         .AddRemoteDialog => .{ .add_remote, .add_remote },
         .AddSubmoduleDialog => .{ .add_submodule, .add_submodule },
         .RenameRemoteDialog => .{ .rename_remote, .rename },
+        .PushBranchDialog => .{ .push_branch, .push_button },
         .EditRemoteUrlDialog => .{ .edit_remote_url, .save },
         .CreateTagDialog => .{ .create_a_tag, .create_tag },
         .SquashDialog => .{ .squash_commits, .squash_commits },
@@ -44,6 +45,23 @@ pub fn formDialog(language: Language, comptime view: M.View) struct { []const u8
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
     };
     return .{ plain(language, title), plain(language, button) };
+}
+
+/// The title of Push Branch, which names the branch, as Tower's item does: "Push Branch main".
+pub fn pushBranch(a: Allocator, language: Language, branch: []const u8) []const u8 {
+    return say(a, language, .push_named_branch, .{ .branch = branch });
+}
+
+/// The item of a menu that opens Push Branch for `branch`: "Push Branch main…"; "Push Branch…" for
+/// none.
+pub fn pushBranchItem(a: Allocator, language: Language, branch: ?[]const u8) []const u8 {
+    const named = branch orelse return plain(language, .push_branch_ellipsis);
+    return say(a, language, .push_branch_item, .{ .branch = named });
+}
+
+/// What Push Branch does to a branch without an upstream: it tracks the branch it is pushed to.
+pub fn pushTracks(a: Allocator, language: Language, branch: []const u8) []const u8 {
+    return say(a, language, .push_tracks, .{ .branch = branch });
 }
 
 /// Which commit's message the dialog edits, by its name, and what saving it writes again: the

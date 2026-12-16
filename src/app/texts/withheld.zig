@@ -64,6 +64,18 @@ pub fn pushWithheld(language: Language, reason: t.PushWithheld) []const u8 {
     });
 }
 
+/// Why Push Branch… is not offered.
+pub fn pushBranchWithheld(language: Language, reason: t.PushBranchWithheld) []const u8 {
+    return plain(language, switch (reason) {
+        .noRepository => .no_repository_open,
+        .noRemote => .no_remote_to_push_to,
+        .busy => .remote_busy,
+        .rebasing => .rebase_waits,
+        .detached => .detached_push,
+        .unborn => .no_commits_yet,
+    });
+}
+
 /// Why Stash All Changes is not offered, with the operation that waits and the number of files
 /// still `conflicted`.
 pub fn stashWithheld(

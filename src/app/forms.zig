@@ -596,6 +596,23 @@ fn check(
             }
         },
         .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, .will_be_renamed_as),
+        // A remote of the repository, and the name of a branch on it, taken as git takes a
+        // branch's name, which the remote may not have yet.
+        .PushBranchDialog => {
+            const remote = trimmed(v.remote);
+            if (remote.len == 0) {
+                errors.remote = plain(in, .choose_remote);
+            } else if (remoteOf(facts.remotes, remote) == null) {
+                errors.remote = say(a, in, .remote_gone, .{ .remote = remote });
+            }
+            const typed = trimmed(v.branch);
+            const clean = sanitizeRef(a, typed);
+            if (clean.len == 0) {
+                errors.branch = plain(in, .required);
+            } else if (!std.mem.eql(u8, clean, typed)) {
+                hints.branch = say(a, in, .will_be_pushed_as, .{ .name = clean });
+            }
+        },
         .EditRemoteUrlDialog => errors.url = required(in, v.url),
         // A tool is named, as the pop-ups list it by its name; its commands say what git hands them
         // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
@@ -860,6 +877,26 @@ fn remoteName(
 pub fn remoteOf(remotes: []const t.RemoteInfo, name: []const u8) ?t.RemoteInfo {
     for (remotes) |remote| if (std.mem.eql(u8, remote.name, name)) return remote;
     return null;
+}
+
+/// The remote Push Branch proposes for the local branch `branch`: the remote of its upstream, the
+/// one its config names; else the one a publish of it uses, as the status names the current
+/// branch's (`Status.remoteName`): `origin`, else the first there is. Null without a remote.
+pub fn pushRemoteOf(s: t.Status, branch: []const u8) ?[]const u8 {
+    for (s.remotes) |remote| if (contains(remote.trackedBy, branch)) return remote.name;
+    if (std.mem.eql(u8, branch, s.branch)) if (s.remoteName) |name| if (remoteOf(s.remotes, name) != null) return name;
+    if (remoteOf(s.remotes, "origin")) |origin| return origin.name;
+    return if (s.remotes.len != 0) s.remotes[0].name else null;
+}
+
+/// The branch on `remote` Push Branch proposes to push the local branch `branch` to: the branch of
+/// its upstream where that is on `remote`, whatever its name, else the branch's own name.
+pub fn pushedToOf(s: t.Status, branch: []const u8, remote: []const u8) []const u8 {
+    for (s.remoteBranches) |known| {
+        const tracked = known.trackedBy orelse continue;
+        if (std.mem.eql(u8, tracked, branch) and std.mem.eql(u8, known.remote, remote)) return known.branch;
+    }
+    return branch;
 }
 
 /// The error of the branch `picked` of a dialog that lists every branch but `on`, the one whose

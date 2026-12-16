@@ -27,7 +27,7 @@ pub fn remoteButton(
         .@"Op.Fetch", .@"Op.FetchRemote" => named(a, language, .fetching_remote, .fetching, remote),
         .@"Op.FetchAllRemotes" => plain(language, .fetching_all_remotes),
         .@"Op.Pull", .@"Op.StashAndPull" => named(a, language, .pulling_remote, .pulling, remote),
-        .@"Op.Push", .@"Op.ForcePush" => named(a, language, .pushing_to_remote, .pushing_to, remote),
+        .@"Op.Push", .@"Op.ForcePush", .@"Op.PushBranch" => named(a, language, .pushing_to_remote, .pushing_to, remote),
         .@"Op.PublishBranch", .@"Op.SaveRepositorySettings" => plain(language, .publishing_branch),
         .@"Op.CloneRepository" => plain(language, .cloning_a_repository),
         else => plain(language, .working),

@@ -567,12 +567,32 @@ pub const PushKind = enum {
 pub const PushRequest = struct {
     branch: []const u8,
     kind: PushKind,
+    /// The remote and the branch on it that receive the branch, as the person picked them in the
+    /// dialog Push Branch, by force with lease where `kind` says so; a branch without an upstream
+    /// tracks the branch pushed to, and one with an upstream keeps it, as Tower's dialog pushes.
+    /// Null for the branch's own remote and its upstream's branch, as Push and Publish push it.
+    to: ?PushTarget = null,
     /// The tags made in GitDesk that wait for the push, which it names after the branch, whatever
     /// their commit and their kind
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     tags: []const []const u8 = &.{},
     /// git may ask the person (`FetchRequest.mayAsk`).
     mayAsk: bool = false,
+};
+
+/// Where a push the person aimed goes: a remote of the repository, by its name, and the name of
+/// the branch on it, which may be none yet.
+pub const PushTarget = struct {
+    remote: []const u8,
+    branch: []const u8,
+};
+
+/// The request of Push Branch: the local branch, the remote and the branch on it that receive it,
+/// and whether it goes by force with lease.
+pub const PushBranchRequest = struct {
+    branch: []const u8,
+    to: PushTarget,
+    kind: PushKind,
 };
 
 /// What `Git.Fetch` and `Git.Pull` fetch: the remote of `branch`, or where HEAD is on no branch,

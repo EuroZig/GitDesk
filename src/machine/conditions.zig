@@ -322,6 +322,28 @@ pub fn Of(comptime M: type) type {
             };
         }
 
+        /// Push Branch… needs a remote, no call of the remote that runs, as Push, and a local branch
+        /// with a commit: a row's menu names one, and the Branch menu the current branch, which
+        /// HEAD is on with a commit. Over the menu of a remote's branch it acts on no local branch.
+        pub fn canPushBranch(
+            view: View,
+            remoteStatus: t.RemoteStatus,
+            tip: t.Tip,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.PushBranchWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            switch (remoteStatus) {
+                .noRemote => return .{ .no = .noRemote },
+                .busy => return .{ .no = .busy },
+                else => {},
+            }
+            if (view == .RemoteBranchContextMenu) return .{ .no = .detached };
+            if (view == .BranchContextMenu) return .yes;
+            if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.PushBranchWithheld, off) };
+            return .yes;
+        }
+
         /// HEAD is on a branch without a commit: the remote's button fetches, as GitHub Desktop's
         /// does.
         pub fn tipUnborn(tip: t.Tip) bool {

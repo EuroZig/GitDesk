@@ -194,8 +194,12 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // ---- the remote ----
         // A fetch that went through syncs the issues with its remote too.
         .@"Op.Fetch" => &.{
-            .{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } },
-            issuesSynced(op, call, may_ask),
+            .{ .@"Git.Fetch" = .{
+                .branch = r.branch,
+                .remotes = if (r.remote) |remote| .{ .named = remote } else .ofBranch,
+                .mayAsk = may_ask,
+            } },
+            if (r.remote == null) issuesSynced(op, call, may_ask) else null,
         },
         // A fetch of one remote, and of every one, which sync no issues.
         .@"Op.FetchRemote" => &.{
@@ -231,6 +235,17 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             pushOf(op, call, .plain, may_ask),
             tagsSaved(op, kept),
             issuesSynced(op, call, may_ask),
+        },
+        // To the remote and the branch on it the dialog picked, with the tags that wait.
+        .@"Op.PushBranch" => &.{
+            .{ .@"Git.Push" = .{
+                .branch = r.branch,
+                .kind = r.kind,
+                .to = r.to,
+                .tags = kept.tags_waiting,
+                .mayAsk = may_ask,
+            } },
+            tagsSaved(op, kept),
         },
         .@"Op.AddRemote", .@"Op.EditRemoteUrl" => &.{.{ .@"Git.SetRemote" = r }},
         .@"Op.RenameRemote" => &.{.{ .@"Git.RenameRemote" = r }},

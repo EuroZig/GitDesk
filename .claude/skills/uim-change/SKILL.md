@@ -57,7 +57,9 @@ checked out at `~/repos/dvui`. What it lacks may be built there:
   tests and GitDesk's checks pass. The step of GitDesk that needs it takes the new commit in
   `build.zig.zon`: its URL in the fork, and its hash.
 - **The branch is rebased** on the `main` of `upstream`, david-vanderson/dvui, at the start of
-  each milestone that changes dvui, and at no other time. It is then pushed with
-  `--force-with-lease`.
+  each milestone that changes dvui, and at no other time. Before it, the branch's tip is tagged
+  `gitdesk-<date>`, as `gitdesk-2026-12-16`, and the tag pushed to `origin`, so that the commits
+  older releases of GitDesk depend on can still be fetched. The tag is never moved or deleted.
+  The rebased branch is then pushed with `--force-with-lease`.
 - **A pull request** that offers a change to dvui is opened only when the user asks, and nothing
   is pushed to `upstream`.

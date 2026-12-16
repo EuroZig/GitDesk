@@ -276,6 +276,9 @@ keyboard.
   the selection, not as its marks
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
+- [ ] With VoiceOver on: the row of a milestone that waits for another reads its hourglass as
+  "Waits for" and the milestones it waits for, and the help shown as the pointer rests on the
+  row says it under the milestone's name; the smoke test reads both but hears and sees neither
 - [ ] With VoiceOver on: View › Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog
   in Sidebar say whether they are checked, and Show Milestones in Sidebar that it is dimmed
   while the Issues are hidden; the smoke test reads the checkmarks of a copy of the menu

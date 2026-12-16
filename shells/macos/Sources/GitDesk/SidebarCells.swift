@@ -41,10 +41,13 @@ class IconCell: NSTableCellView {
 }
 
 /// A row of the sidebar: the area's symbol, in the accent color, its title, and its badge; or a
-/// milestone's, with how many of its issues are done as its badge.
+/// milestone's, with how many of its issues are done as its badge and, where it waits for another,
+/// an hourglass before the badge in secondary color, which VoiceOver reads as the core's words of
+/// what it waits for.
 final class AreaCell: IconCell {
     static let id = NSUserInterfaceItemIdentifier("area")
     private let badge = NSTextField(labelWithString: "")
+    private let waits = symbol("hourglass", size: NSFont.smallSystemFontSize)
 
     init() {
         super.init(frame: .zero)
@@ -57,9 +60,17 @@ final class AreaCell: IconCell {
         badge.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         badge.setContentHuggingPriority(.required, for: .horizontal)
         badge.setContentCompressionResistancePriority(.required, for: .horizontal)
+        waits.setAccessibilityElement(true)
+        waits.setAccessibilityRole(.image)
+        // The mark and the badge, a hidden one taking no room.
+        let end = NSStackView(views: [waits, badge])
+        end.orientation = .horizontal
+        end.spacing = 4
+        end.setContentHuggingPriority(.required, for: .horizontal)
+        end.setContentCompressionResistancePriority(.required, for: .horizontal)
         imageView = image
         textField = title
-        for part in [image, title, badge] {
+        for part in [image, title, end] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
@@ -69,9 +80,9 @@ final class AreaCell: IconCell {
             image.widthAnchor.constraint(equalToConstant: 20),
             title.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 6),
             title.centerYAnchor.constraint(equalTo: centerYAnchor),
-            badge.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 6),
-            badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            badge.centerYAnchor.constraint(equalTo: centerYAnchor),
+            end.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 6),
+            end.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            end.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
 
@@ -80,11 +91,17 @@ final class AreaCell: IconCell {
         fatalError("not used")
     }
 
-    func show(title: String, badge said: String?, symbol: SidebarIcon, help: String, identifier: String) {
+    /// Shows the row; `waits` is what a milestone waits for, in the core's words, whose mark is
+    /// `<identifier>.waits`.
+    func show(title: String, badge said: String?, symbol: SidebarIcon, help: String, waits waitsFor: String? = nil,
+              identifier: String) {
         icon = symbol
         textField?.stringValue = title
         badge.stringValue = said ?? ""
         badge.isHidden = said == nil
+        waits.isHidden = waitsFor == nil
+        waits.setAccessibilityLabel(waitsFor)
+        waits.setAccessibilityIdentifier("\(identifier).waits")
         toolTip = help
         setAccessibilityIdentifier(identifier)
         badge.setAccessibilityIdentifier("\(identifier).badge")

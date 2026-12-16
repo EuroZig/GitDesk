@@ -78,6 +78,7 @@ pub fn de(comptime Machine: type) Machine {
         .show_blame = "Blame einblenden",
         .issues = issues,
         .milestones = "Meilensteine",
+        .waits_for = "Wartet auf",
         .search_issues = "Suchen",
         .search_issues_item = "Issues durchsuchen",
         .label = "Label",

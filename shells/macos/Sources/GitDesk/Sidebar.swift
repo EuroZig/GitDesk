@@ -7,7 +7,9 @@ import CGitDesk
 /// The sidebar: a row for each area of the repository the model of the main view lists, with its
 /// symbol, its title and its badge; then the group Milestones while the model lists milestones,
 /// each with how many of its issues are done, a click sending `milestone.select`, the one whose
-/// issues are shown selected (docs/adr/0286-issues-are-an-area-of-the-window.md); then the group
+/// issues are shown selected (docs/adr/0286-issues-are-an-area-of-the-window.md), one that waits
+/// for another marked so, and a right click opening its menu Waits For, which the shell makes and
+/// whose items send `milestone.waitFor` and `milestone.stopWaiting`; then the group
 /// Pinned while the model lists branches pinned, each a row titled by its whole name, as a row of
 /// Branches is otherwise (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md); then the
 /// group Branches, the local branches as the core's
@@ -192,13 +194,34 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let id: String
         let name: String
         let progress: String
+        /// The open milestones it waits for, in the core's words; nil where it waits for none.
+        let waitsFor: String?
+        /// The items of its submenu Waits For: the milestones it waits for, checked, and those it
+        /// can wait for.
+        let waitOptions: [WaitOption]
         let selected: Bool
 
         init(_ item: gd_MilestoneItem) {
             id = text(item.id)
             name = text(item.name)
             progress = text(item.progress)
+            waitsFor = optional(item.has_waitsFor, item.waitsFor)
+            waitOptions = list(item.waitOptions, item.waitOptions_len).map(WaitOption.init)
             selected = item.selected != 0
+        }
+    }
+
+    /// An item of a milestone's submenu Waits For, of `gd_MilestoneOption`: checked where the
+    /// milestone waits for it.
+    private struct WaitOption {
+        let id: String
+        let name: String
+        let checked: Bool
+
+        init(_ option: gd_MilestoneOption) {
+            id = text(option.id)
+            name = text(option.name)
+            checked = option.selected != 0
         }
     }
 
@@ -276,13 +299,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// The outline, which says which row a right click is on.
+    /// The outline, which says which row a right click is on, and opens the menu of the shell's own
+    /// that the row has, if any.
     private final class Outline: NSOutlineView {
-        var asked: (Int) -> Void = { _ in }
+        var asked: (Int) -> NSMenu? = { _ in nil }
 
         override func menu(for event: NSEvent) -> NSMenu? {
             asked(row(at: convert(event.locationInWindow, from: nil)))
-            return nil
         }
 
         // In a driven session a row opens and closes without the animation that slides the rows
@@ -645,10 +668,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             return cell
         }
         if let entry = milestone(of: item) {
-            // Its name, and how many of its issues are done as its badge.
+            // Its name, and how many of its issues are done as its badge; where it waits for another,
+            // the mark of it before the badge, and what it waits for under its name in its help.
             let cell = outline.makeView(withIdentifier: AreaCell.id, owner: nil) as? AreaCell ?? AreaCell()
-            cell.show(title: entry.name, badge: entry.progress, symbol: .milestone, help: entry.name,
-                      identifier: "sidebar.milestone:\(entry.id)")
+            cell.show(title: entry.name, badge: entry.progress, symbol: .milestone,
+                      help: [entry.name, entry.waitsFor].compactMap { $0 }.joined(separator: "\n"),
+                      waits: entry.waitsFor, identifier: "sidebar.milestone:\(entry.id)")
             return cell
         }
         if let entry = worktree(of: item) {
@@ -797,15 +822,16 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     /// A right click on a branch, a remote, a worktree or a submodule asks for its menu, which opens
-    /// where the pointer is.
-    private func contextMenu(_ row: Int) {
-        guard row >= 0 else { return }
+    /// where the pointer is; on a milestone it opens the milestone's menu, which the shell makes.
+    private func contextMenu(_ row: Int) -> NSMenu? {
+        guard row >= 0 else { return nil }
         let item = outline.item(atRow: row)
+        if let picked = milestone(of: item) { return milestoneMenu(picked) }
         if let picked = worktree(of: item) {
             if shown?.can(GD_ACTION_worktree_contextMenu) == true {
                 core.send(picked.path, gd_send_worktree_contextMenu)
             }
-            return
+            return nil
         }
         if let picked = submodule(of: item) {
             if shown?.can(GD_ACTION_submodule_contextMenu) == true {
@@ -813,15 +839,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                     gd_Submodule(submodule: $0(picked.path), submoduleFolder: $0(picked.folder))
                 }
             }
-            return
+            return nil
         }
         if let picked = entry(of: item), picked.kind == GD_BranchRowKind_remote, let remote = picked.remote {
             if shown?.can(GD_ACTION_remote_contextMenu) == true {
                 core.send(remote, gd_send_remote_contextMenu)
             }
-            return
+            return nil
         }
-        guard let picked = entry(of: item), let branch = picked.branch else { return }
+        guard let picked = entry(of: item), let branch = picked.branch else { return nil }
         if let remote = picked.remote {
             if shown?.can(GD_ACTION_remoteBranch_contextMenu) == true {
                 core.send(gd_send_remoteBranch_contextMenu) {
@@ -831,6 +857,42 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         } else if shown?.can(GD_ACTION_branch_contextMenu) == true {
             core.send(branch, gd_send_branch_contextMenu)
         }
+        return nil
+    }
+
+    /// The menu of a milestone's row: the submenu Waits For, `menu.waitsFor`, of the milestones it
+    /// waits for, checked, and those it can wait for, as Parent Branch marks the parent taken; a
+    /// pick of one checked sends `milestone.stopWaiting`, of another `milestone.waitFor`, each with
+    /// the milestone and the one picked. An item whose action the event doesn't offer is absent, as
+    /// a context menu hides what doesn't apply; the menu is none where no item is left.
+    private func milestoneMenu(_ milestone: MilestoneEntry) -> NSMenu? {
+        guard let shown else { return nil }
+        let submenu = NSMenu(title: text(GD_TEXT_waits_for))
+        submenu.autoenablesItems = false
+        for option in milestone.waitOptions {
+            let action = option.checked ? GD_ACTION_milestone_stopWaiting : GD_ACTION_milestone_waitFor
+            guard shown.can(action) else { continue }
+            let core = core
+            let run = MenuRun {
+                core.send(option.checked ? gd_send_milestone_stopWaiting : gd_send_milestone_waitFor) {
+                    gd_MilestoneWaitChoice(milestone: $0(milestone.id), waitsFor: $0(option.id))
+                }
+            }
+            let item = NSMenuItem(title: option.name, action: #selector(MenuRun.picked(_:)), keyEquivalent: "")
+            item.target = run
+            item.representedObject = run
+            item.state = option.checked ? .on : .off
+            item.identifier = NSUserInterfaceItemIdentifier("menu.waitsFor:\(option.id)")
+            submenu.addItem(item)
+        }
+        guard !submenu.items.isEmpty else { return nil }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let waits = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
+        waits.identifier = NSUserInterfaceItemIdentifier("menu.waitsFor")
+        waits.submenu = submenu
+        menu.addItem(waits)
+        return CardMenu.tracked(menu)
     }
 
     // ---- commits dropped on a branch: the history's drag cherry-picks them onto it ----

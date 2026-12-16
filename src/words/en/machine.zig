@@ -118,6 +118,9 @@ show_blame: []const u8,
 // (`IssuesModel.placeholder`).
 issues: []const u8,
 milestones: []const u8,
+// The submenu of a milestone's menu in the sidebar of the milestones it waits for, checked, and those
+// it can wait for (`MilestoneItem.waitOptions`).
+waits_for: []const u8,
 search_issues: []const u8,
 // The item of Edit › Find that takes the focus to the search field of the issues.
 search_issues_item: []const u8,
@@ -747,6 +750,7 @@ pub const en: Machine = .{
     .show_blame = "Show Blame",
     .issues = "Issues",
     .milestones = "Milestones",
+    .waits_for = "Waits For",
     .search_issues = "Search",
     .search_issues_item = "Search Issues",
     .label = "Label",

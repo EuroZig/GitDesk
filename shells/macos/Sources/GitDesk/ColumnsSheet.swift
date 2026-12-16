@@ -361,9 +361,11 @@ final class ColumnsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     }
 }
 
-/// What an item of a row's menu runs.
+/// What an item of a row's menu of the shell's own runs: of a row of this sheet, or of a
+/// milestone's row in the sidebar. The item holds it as its `representedObject`, as its target is
+/// held weakly.
 @MainActor
-private final class MenuRun: NSObject {
+final class MenuRun: NSObject {
     private let run: () -> Void
     init(_ run: @escaping () -> Void) {
         self.run = run

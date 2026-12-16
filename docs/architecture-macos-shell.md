@@ -244,6 +244,13 @@ Why: [ADR 0045](adr/index.md#0045).
   draws the rows of `Sidebar.milestones`, which it reads in every event as it reads the areas,
   each with the milestone's `progress` as its badge; a click on one sends `milestone.select`
   with its id, and the one the model marks `selected` is selected in place of the row Issues.
+  A row whose `waitsFor` is there has an hourglass before its badge, labelled by those words,
+  which its help shows under its name. Its menu is the shell's own, which the outline returns
+  from `menu(for:)` as the core has no view of it: the submenu Waits For (`GD_TEXT_waits_for`)
+  of the row's `waitOptions`, each sending `milestone.stopWaiting` where it is checked and
+  `milestone.waitFor` otherwise, with the milestone and the option's id
+  (`gd_MilestoneWaitChoice`), and run by a `MenuRun`; `CardMenu.tracked` makes it known to the UI
+  script while it is open.
   The area Issues (`IssuesScreen.swift`, `IssueDetail.swift`,
   [ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)) draws the `IssuesModel`: its search
   field sends `issues.search` as the changes' filter sends its text, Open and Closed, a segmented

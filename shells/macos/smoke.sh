@@ -163,7 +163,11 @@
 #                        `git issue`; the line of the issues not pushed to a local remote, Sync
 #                        Issues read back from a second clone, and a title changed in both that
 #                        can't be merged; and a repository with none, light and dark
-#   issue-authors        the pop-up of the issues' authors: each address once by name, its address
+#   milestone-waits      Waits For of a milestone's menu in the sidebar: the others offered, none
+#                        that waits for it, a pick that makes it wait, its row's mark and help light
+#                        and dark, the one it waits for checked and a pick that stops it, each read
+#                        back from the milestone's ref
+#   issue-authors       the pop-up of the issues' authors: each address once by name, its address
 #                        under it, two of one name, light and dark; an author picked, by name and
 #                        by item, alone and with a label, and All Authors
 #   hidden-issues        View's checked items of the sidebar's parts: the Issues hidden over a
@@ -480,8 +484,8 @@ file-history
 commit-links history-references
 issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
-review-branches worktrees submodules submodule-changes issues issue-authors hidden-issues issue-board issue-workflow
-issue-columns issue-mirrors
+review-branches worktrees submodules submodule-changes issues milestone-waits issue-authors hidden-issues issue-board
+issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -805,6 +809,9 @@ layout() {
     sed -i '' "s/\"$was\"/\"$1\"/" "$tmp/state/state.json"
     grep -q "\"$1\"" "$tmp/state/state.json"
 }
+
+# The whole id of the milestone named $1 of `git issue`, which names its row of the sidebar.
+milestone_id() { git issue milestone show "$1" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p'; }
 
 # The lines of a UI script that take a snapshot of the window light, $1, and dark, $2, and leave
 # it light. A script has it as `$(light_and_dark $out/a-light $out/b-dark)`.
@@ -4028,8 +4035,6 @@ list="$(git issue create -l todo --parent "$parent" "Draw the list" | created)"
 detail="$(git issue create -l todo -l core --parent "$parent" --blocked-by "$list" "Draw the detail" | created)"
 git issue close "$sidebar" > /dev/null
 writing="$(git issue create -l gap --milestone-id "2 Writing" "Write an issue from the app" | created)"
-# A milestone's row is named by its whole id.
-milestone_id() { git issue milestone show "$1" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p'; }
 reading_id="$(milestone_id "1 Reading")"
 writing_id="$(milestone_id "2 Writing")"
 test -n "$reading_id" && test -n "$writing_id"
@@ -4399,6 +4404,62 @@ click issue.new
 expect dialog.title New Issue
 click dialog.cancel
 gone dialog.title
+quit
+SCRIPT
+session
+}
+
+# ---- a milestone of the sidebar made to wait for another, and to stop ----
+part_milestone_waits() {
+begin milestone-waits
+numbers_repo
+# Three milestones `git issue` wrote, each with an issue, none waiting for another.
+for name in "1 Reading" "2 Writing" "3 Shipping"; do
+    git issue milestone create "$name" > /dev/null
+    git issue create --milestone-id "$name" "An issue of $name" > /dev/null
+done
+reading_id="$(milestone_id "1 Reading")"
+writing_id="$(milestone_id "2 Writing")"
+shipping_id="$(milestone_id "3 Shipping")"
+test -n "$reading_id" && test -n "$writing_id" && test -n "$shipping_id"
+open_repo
+# What a milestone waits for, as the last write of git-native-issuez says it.
+blockers="git log -1 --format='%(trailers:key=X-Blocked-By,valueonly)' refs/milestones"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+wait sidebar.milestone:$writing_id
+gone sidebar.milestone:$writing_id.waits
+help sidebar.milestone:$writing_id 2 Writing
+# The menu of 2 Writing: Waits For, a submenu of the others, none checked; a pick makes it wait.
+rightclick sidebar.milestone:$writing_id
+item menu.waitsFor Waits For
+menu 1
+item menu.waitsFor:$reading_id 1 Reading
+unchecked menu.waitsFor:$reading_id
+unchecked menu.waitsFor:$shipping_id
+noitem menu.waitsFor:$writing_id
+snapshot $out/milestone-waits-1-menu
+pick menu.waitsFor:$reading_id
+holds test "\$($blockers/$writing_id)" = $reading_id
+# Its row marks it, and its help and the mark say what it waits for.
+wait sidebar.milestone:$writing_id.waits
+label sidebar.milestone:$writing_id.waits Waits for 1 Reading
+help sidebar.milestone:$writing_id Waits for 1 Reading
+gone sidebar.milestone:$reading_id.waits
+$(light_and_dark $out/milestone-waits-2-waiting $out/milestone-waits-2-waiting-dark)
+# 1 Reading can't wait for 2 Writing, which waits for it.
+rightclick sidebar.milestone:$reading_id
+item menu.waitsFor:$shipping_id 3 Shipping
+noitem menu.waitsFor:$writing_id
+closemenu
+# 2 Writing's menu has 1 Reading checked; a pick stops the wait.
+rightclick sidebar.milestone:$writing_id
+checked menu.waitsFor:$reading_id
+unchecked menu.waitsFor:$shipping_id
+pick menu.waitsFor:$reading_id
+holds test -z "\$($blockers/$writing_id)"
+gone sidebar.milestone:$writing_id.waits
+help sidebar.milestone:$writing_id 2 Writing
 quit
 SCRIPT
 session

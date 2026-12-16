@@ -205,7 +205,11 @@ area shown is selected, and selecting a row shows its area. Under the areas, the
 "Milestones" lists the open milestones of the repository's issues, each with a signpost, its
 name and how many of its issues are done ("1/3") as its count; selecting one shows its issues
 alone, its row selected in place of Issues
-([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Issues, the group Milestones,
+([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). A milestone that waits for an open
+one has the symbol `hourglass` just before its count, in the count's secondary color, as a
+volume's eject button marks a row of Finder's sidebar at its trailing end and not by a color; its
+help says under its name what it waits for, in the core's words ("Waits for 1 Reading"), and
+VoiceOver reads the hourglass by the same words. Issues, the group Milestones,
 Reflog and Refs are listed while View shows them, Refs hidden to begin with
 ([The menu bar](#the-menu-bar)). Under it, the group "Pinned",
 shown while the repository has a branch pinned, lists the branches the person pinned, flat, each
@@ -2114,7 +2118,13 @@ File Path and Copy Relative File Path, then Reveal in Finder, Open in Editor, Op
 Show File History, each as the File menu has it. A ref of the area Refs has a menu of one group,
 from its row: Copy Ref Name, which copies its full name, and Copy SHA, absent where the ref points
 at nothing; neither is in a menu of the menu bar, as the refs' rows lead elsewhere and keep no
-selection of the core's. The list of repositories of the toolbar is a menu too, whose
+selection of the core's. A milestone of the sidebar has a menu of one item, from its row, which
+the shell makes from the row's model: the submenu Waits For, one level deep, of the milestones it
+waits for, checked, and the open ones it can wait for, none that waits for it in turn, as Parent
+Branch marks the parent taken; a pick of one unchecked makes the milestone wait for it, of one
+checked stops the wait. The menu is absent where the submenu would be empty. It is in no menu of
+the menu bar: Issue acts on the issue selected, not on the milestone shown. The list of
+repositories of the toolbar is a menu too, whose
 rows have no menu
 ([ADR 0223](../adr/index.md#0223)).
 

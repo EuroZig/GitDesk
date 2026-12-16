@@ -681,9 +681,12 @@ pub const Maker = struct {
     /// The windows About and Keyboard Shortcuts start with their view and offer only to close it,
     /// and an app action acts in no window: no call of them runs, so no close of them waits for one.
     /// A commit's menu shares its conditions with the menu bar
-    /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md): it opens on one commit and
-    /// only while no commit is being moved, and no move starts under it, so the reasons the menu
-    /// bar gives for no commit selected and for a move are never the menu's.
+    /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md): it opens only while no commit
+    /// is being moved, and no move starts under it, so the reasons the menu bar gives for a move are
+    /// never the menu's. Those for no commit selected are, where the menu is of one of several
+    /// commits selected (test/journey_history.zig, "a commit's menu offers the items of one commit
+    /// alone while one is selected"), but that of Save as Patch…, which acts on the selection and
+    /// reads the menu's own commit, which it always has.
     /// The machine's relations rule out the reasons of HEAD off a branch in Stashed Changes, and
     /// that of no change in the menu of a changed file, which are no points
     /// (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md). The menu of a file
@@ -695,22 +698,14 @@ pub const Maker = struct {
     /// stash or of a tree, which has nothing to be compared with (test/journey_menu_bar.zig, "compare").
     pub const never = [_]S.Point{
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCherryPick = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCherryPick = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitHasTag = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitHasTag = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsHead = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotPushed = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotPushed = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canEditMessage = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canEditMessage = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCommitFixup = .moving } } },
-        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCommitFixup = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canAutosquash = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canSquashSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotMerge = .moving } } },

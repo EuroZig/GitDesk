@@ -1297,6 +1297,9 @@ test "a commit's menu offers the items of one commit alone while one is selected
     try expectEqual(.notHead, (try j.withheld(.@"commit.amend")).?.reason.commitIsHead);
     try expectEqual(.notOne, (try j.withheld(.@"commit.cherryPick")).?.reason.canCherryPick);
     try expectEqual(.notOne, (try j.withheld(.@"commit.revert")).?.reason.oneCommitOfCurrentSelected);
+    // The reasons of no commit selected, as the menu bar gives them (test/gitdesk_world.zig, `never`).
+    try expectEqual(.notOne, (try j.withheld(.@"commit.createTag")).?.reason.oneCommitSelected);
+    try expectEqual(.notOne, (try j.withheld(.@"commit.checkout")).?.reason.commitIsNotHead);
     for ([_]M.Action{
         .@"commit.editMessage", .@"commit.createFixup", .@"commit.createSquash", .@"commit.createBranch",
         .@"commit.createTag",   .@"commit.viewFiles",   .@"commit.exportZip",    .@"commit.copySha",

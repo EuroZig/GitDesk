@@ -690,16 +690,17 @@ core, a library with a C ABI that a shell links, is further along than the shell
   a branch's row or a remote branch's shows its history, on a tag's its commit, and a ref's menu
   has Copy Ref Name and Copy SHA ([decisions](docs/decisions.md));
   under the areas, in groups that open and close by their headers, the local branches as a tree
-  of folders that open and close, the one checked out with a checkmark for its symbol, with
-  their marks, the default one and those not published among them, in a repository with a
-  remote ([ADR 0192](docs/adr/index.md#0192)), and "Fully merged" and "Stale" against the default
-  branch, which Branch › Review Branches… lists to delete those picked, as Tower's Branches
-  Review ([decisions](docs/decisions.md)), and "Behind parent" where the branch it is stacked
-  on, not the default one, has commits it lacks: New Branch… stacks the new branch on the branch
-  checked out, kept in git's config, Parent Branch of a row's menu and of the Branch menu changes
-  it, a rename or a deletion in GitDesk keeps the stack, and Restack of a row's menu, of the bar
-  over the history of a branch behind its parent and of the Branch menu brings the branch and
-  those under it onto their parents, each with its own commits alone, in one rebase
+  of folders that open and close, the one checked out with a checkmark for its symbol and a dark,
+  rounded background, as Mail's active mailbox has, with their marks, the default one and those
+  not published among them, in a repository with a remote ([ADR 0192](docs/adr/index.md#0192)),
+  and "Fully merged" and "Stale" against the default branch, which Branch › Review Branches…
+  lists to delete those picked, as Tower's Branches Review ([decisions](docs/decisions.md)), and
+  "Behind parent" where the branch it is stacked on, not the default one, has commits it lacks:
+  New Branch… stacks the new branch on the branch checked out, kept in git's config, Parent
+  Branch of a row's menu and of the Branch menu changes it, a rename or a deletion in GitDesk
+  keeps the stack, and Restack of a row's menu, of the bar over the history of a branch behind
+  its parent and of the Branch menu brings the branch and those under it onto their parents,
+  each with its own commits alone, in one rebase
   ([ADR 0299](docs/adr/0299-a-branch-is-stacked-on-its-parent.md)), and Branch › Git-Flow sets
   up git-flow in git-flow's own keys of git's config, as `git flow init` writes them, starts
   a feature, a bugfix, a release or a hotfix from its base, stacked on it, and finishes one, there

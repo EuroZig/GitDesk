@@ -43,6 +43,10 @@ in dark mode. What was done once says so.
 - [ ] The graph of the history with Increase Contrast on, light and dark: each lane's colour
   told apart from the others and from the list's background (docs/ux/macos-conventions.md,
   "The graph of a history"), for the reason the item above gives
+- [ ] The background of the branch checked out in the sidebar with Increase Contrast on, light
+  and dark: a border of the label color around it, told apart from the selection on another row
+  (docs/ux/macos-conventions.md, "Sidebars and split views"), for the reason the first of these
+  items gives
 - [ ] The group of worktrees in the sidebar and its "+" button, which shows with the group's
   disclosure control while the pointer is over the header, just before it, and both go as the
   pointer leaves; the smoke test's snapshots show neither, as no pointer is over a header

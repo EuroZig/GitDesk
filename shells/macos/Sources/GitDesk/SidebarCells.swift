@@ -1,5 +1,5 @@
 // The rows of the sidebar: an area, the header of a group, and a branch, a remote, a folder, a
-// worktree or a submodule.
+// worktree or a submodule; and the row view of a branch, which draws the current one's background.
 
 import AppKit
 import CGitDesk
@@ -201,6 +201,68 @@ final class GroupCell: NSTableCellView {
     /// Enables the button while `shown` offers its action.
     func enable(_ shown: Shown) {
         add.enable(shown)
+    }
+}
+
+/// The row of a branch, a remote or a folder, which draws the background of the branch checked out:
+/// a dark rectangle of the selection's shape, as Mail draws around its active mailbox. The
+/// selection alone is drawn on the row selected, as one background.
+final class SidebarRowView: NSTableRowView {
+    /// The selection of AppKit's sidebar style: 10 points in from each side of the row, its corners
+    /// of 8 points.
+    static let inset: CGFloat = 10
+    static let radius: CGFloat = 8
+
+    private let background = CurrentBackground()
+    private var current = false
+
+    init() {
+        super.init(frame: .zero)
+        background.isHidden = true
+        addSubview(background, positioned: .below, relativeTo: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Draws the background where the row is `current`, its identifier `<identifier>.background`.
+    func show(current checkedOut: Bool, identifier: String) {
+        current = checkedOut
+        background.setAccessibilityIdentifier("\(identifier).background")
+        place()
+    }
+
+    override var isSelected: Bool {
+        didSet { place() }
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        place()
+    }
+
+    private func place() {
+        background.frame = bounds.insetBy(dx: SidebarRowView.inset, dy: 0)
+        background.isHidden = !current || isSelected
+    }
+
+    /// The system's tertiary label color, darker than the gray of a selection without the focus in
+    /// the light appearance and lighter in the dark; with Increase Contrast, a border of the label
+    /// color around it.
+    private final class CurrentBackground: NSView {
+        override func draw(_: NSRect) {
+            let radius = SidebarRowView.radius
+            NSColor.tertiaryLabelColor.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+            guard NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return }
+            NSColor.labelColor.setStroke()
+            let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5,
+                                      yRadius: radius - 0.5)
+            border.lineWidth = 1
+            border.stroke()
+        }
     }
 }
 

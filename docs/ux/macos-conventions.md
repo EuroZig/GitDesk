@@ -179,6 +179,15 @@ does, and are no entry of the overflow menu. View › Back ⌘[ and Forward ⌘]
 - **A sidebar's rows have familiar symbols,** SF Symbols where one fits; Finder and Mail give a
   folder the symbol `folder`. The pages don't say what marks a row at its trailing end; Mail has
   a mailbox's count there in secondary text, and Finder a volume's eject button.
+- The pages don't say how a sidebar marks the row of what is in effect, apart from the row
+  selected. Mail draws a dark, rounded background around its active mailbox, of the selection's
+  shape and not its colour, so that the mailbox is found at a glance in a long list. In AppKit's
+  sidebar style the selection is a rounded rectangle 10 points in from each side of the row, its
+  corners of 8 points, in the accent color while the outline has the focus and in gray
+  otherwise; AppKit draws no other background of a row there. Color is never the only sign of a
+  state ([Color](https://developer.apple.com/design/human-interface-guidelines/color)), and with
+  Increase Contrast a shape filled in gray has a border too
+  ([Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)).
 
 GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
@@ -230,16 +239,21 @@ tooltip is the core's "Add Worktree…": the square button, within the view it a
 with the control while the pointer is over the header, as Mail's Add Mailbox is, and there for
 VoiceOver all the while; Repository › Add Worktree… does the same. A branch's row and a
 folder's have GitDesk's icon of a branch and the symbol `folder`, in the accent color as the
-areas' are. The list is content: the changed files, the commits, the stashes or the entries of
-the reflog, with the detail beside it, the diff, or the details of the commit or of the stash
-selected over its files and diff, a split view of its own (`SplitView`). The stashes are every
-stash of the repository, newest first, as `git stash list` has them, as Tower lists them in its
-view Stashes: a row has the stash's message over its branch and when it was made, and the
-branch's own stash, the one Stash All Changes made, is marked "This branch" at the trailing end
-of its message, as a commit's tags are; one row is selected, as a commit is. The stash's details
-are as a commit's: its message as their headline, its branch and when it was made under it, and
-under them Restore, the prominent button, after Discard, at the trailing end of a row that
-starts with what Restore does
+areas' are. The row of the branch checked out, in Branches or in Pinned, has the checkmark in its
+symbol's place, as VoiceOver says, "Current branch", and a dark, rounded background of the
+selection's shape, as Mail's active mailbox has: the system's tertiary label color, darker than
+the gray of a selection without the focus in the light appearance and lighter in the dark, with a
+border of the label color with Increase Contrast. Where that row is the one selected, the
+selection alone is drawn, as one background. The list is content: the changed files, the
+commits, the stashes or the entries of the reflog, with the detail beside it, the diff, or the
+details of the commit or of the stash selected over its files and diff, a split view of its own
+(`SplitView`). The stashes are every stash of the repository, newest first, as `git stash list`
+has them, as Tower lists them in its view Stashes: a row has the stash's message over its branch
+and when it was made, and the branch's own stash, the one Stash All Changes made, is marked
+"This branch" at the trailing end of its message, as a commit's tags are; one row is selected, as
+a commit is. The stash's details are as a commit's: its message as their headline, its branch
+and when it was made under it, and under them Restore, the prominent button, after Discard, at
+the trailing end of a row that starts with what Restore does
 ([ADR 0309](../adr/0309-every-stash-of-the-repository-is-listed.md)). The sidebar is 180 to
 280 points wide, 200 to begin with; the list 260 to 480 (240 in the history, the reflog and
 Stashed Changes), 320 to begin with; the detail at least 360 (520 in the history, 420 in the

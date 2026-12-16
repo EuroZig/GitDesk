@@ -591,6 +591,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         (rowView.view(atColumn: 0) as? GroupCell)?.stand(before: Sidebar.disclosure(of: rowView))
     }
 
+    /// The row of a branch, a remote or a folder draws the background of the branch checked out,
+    /// which the model names by `current`.
+    func outlineView(_: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        guard let entry = entry(of: item) else { return nil }
+        let row = SidebarRowView()
+        row.show(current: entry.current, identifier: "sidebar.\(entry.id)")
+        return row
+    }
+
     /// The control of a row that opens and closes it, which AppKit makes: a group's in the sidebar
     /// style, a triangle otherwise.
     static func disclosure(of rowView: NSTableRowView) -> NSButton? {

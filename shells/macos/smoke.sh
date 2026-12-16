@@ -3150,10 +3150,10 @@ begin branches
 history_repo
 open_repo
 # Branches with slashes, in folders of the tree: the folders start closed and open by a click,
-# the branch checked out is marked, a row's marks give way in a narrow sidebar, and selecting a
-# branch shows its history, titled by it, until History is selected again. The changed file comes
-# along each checkout: by a double click, by
-# the row's menu, by ⇧⌘K and by Branch › Check Out, the last back to main.
+# the branch checked out is marked, by a checkmark and a background, a row's marks give way in a
+# narrow sidebar, and selecting a branch shows its history, titled by it, until History is
+# selected again. The changed file comes along each checkout: by a double click, by the row's
+# menu, by ⇧⌘K and by Branch › Check Out, the last back to main.
 git branch -q feature/a HEAD~2
 git branch -q feature/b/c HEAD~1
 git branch -q release-next HEAD~3
@@ -3164,6 +3164,9 @@ wait sidebar.refs/heads/main.current
 gone sidebar.refs/heads/main.symbol
 wait sidebar.refs/heads/release-next.symbol
 gone sidebar.refs/heads/release-next.current
+# The branch checked out has a dark background, and it alone.
+wait sidebar.refs/heads/main.background
+gone sidebar.refs/heads/release-next.background
 # The group closes and opens by its header's disclosure control, light and dark.
 appearance light
 snapshot $out/8q-sidebar-open-light
@@ -3213,8 +3216,14 @@ expect history.title feature/a
 expect commit:$(git rev-parse feature/a) Commit 58
 gone commit:$(git rev-parse HEAD)
 wait sidebar.refs/heads/main.current
+# The branch selected is told apart from the branch checked out, which keeps its background.
+wait sidebar.refs/heads/main.background
+gone sidebar.refs/heads/feature/a.background
 menubartitle menubar.branch.checkoutSelected Check Out feature/a
 snapshot $out/8i-window-history-branch-1100
+appearance dark
+snapshot $out/8i-window-history-branch-1100-dark
+appearance light
 select sidebar.history
 rowselected sidebar.history
 rowunselected sidebar.refs/heads/feature/a
@@ -3233,6 +3242,10 @@ gone dialog.title
 wait sidebar.refs/heads/feature/a.current
 gone sidebar.refs/heads/main.current
 expect history.title feature/a
+# The background goes with the checkout; on the row selected the selection alone is drawn.
+rowselected sidebar.refs/heads/feature/a
+gone sidebar.refs/heads/feature/a.background
+gone sidebar.refs/heads/main.background
 # The row's menu checks its branch out; the default branch's has no Delete….
 rightclick sidebar.refs/heads/main
 item menu.checkOut Check Out
@@ -3250,6 +3263,8 @@ gone dialog.title
 wait sidebar.refs/heads/main.current
 select sidebar.changes
 expect changes.branchLabel Branch: main
+wait sidebar.refs/heads/main.background
+gone sidebar.refs/heads/feature/a.background
 rightclick sidebar.refs/heads/feature/b/c
 item menu.deleteBranch Delete
 menu 10
@@ -3265,9 +3280,12 @@ click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/feature/b/c.current
 rowselected sidebar.refs/heads/feature/b/c
+gone sidebar.refs/heads/feature/b/c.background
 expect history.title feature/b/c
 click sidebar.refs/heads/main
 expect history.title main
+wait sidebar.refs/heads/feature/b/c.background
+gone sidebar.refs/heads/main.background
 menubar menubar.branch.checkoutSelected
 expect dialog.title Switch Branch
 click choice:1
@@ -3275,6 +3293,7 @@ click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/main.current
 rowselected sidebar.refs/heads/main
+gone sidebar.refs/heads/main.background
 quit
 SCRIPT
 session
@@ -5118,6 +5137,7 @@ cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 wait sidebar.refs/heads/review.symbol
 wait sidebar.worktree:$tmp/review
+wait sidebar.refs/heads/main.background
 snapshot $out/${size#*:}
 quit
 SCRIPT

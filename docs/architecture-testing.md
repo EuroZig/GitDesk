@@ -274,12 +274,14 @@ The levels are the library's. GitDesk's tests at each level:
   - Waits: the UI script waits for what it checks, never for a time. A check, such as `expect`,
     or `holds`, which runs a shell command, tries again until it holds, and a command that acts
     on a view until the view is there, enabled and not covered, a click also until no sheet and
-    no popover the app closed is still closing, each for 15 seconds before it
-    fails with what it waited for. A command that acts settles before the next runs: the main run
-    loop is about to wait, and the core answered it, or answered nothing for a tenth of a second,
-    and runs none of the calls it began but those that ask the person or wait for the shell. The
-    settling waits 2 seconds at most and goes on, the next check finding what came. `idle` is a
-    check: it waits for those calls alone to end, tries again for 15 seconds and then fails. A
+    no popover the app closed is still closing, and a click on a row of a table and the first
+    click of a double click until one and a half times the system's double-click interval passed
+    since the click before, which a table would count as one more of the same clicks, each for
+    15 seconds before it fails with what it waited for. A command that acts settles before the
+    next runs: the main run loop is about to wait, and the core answered it, or answered nothing
+    for a tenth of a second, and runs none of the calls it began but those that ask the person or
+    wait for the shell. The settling waits 2 seconds at most and goes on, the next check finding
+    what came. `idle` is a check: it waits for those calls alone to end, tries again for 15 seconds and then fails. A
     snapshot is taken once two pictures in a row are the same, or after 2 seconds; it fails
     where `screencapture` writes nothing in 10 seconds, or its tries take more than 30. A shell
     command of `run` or `holds` runs beside the main thread, which looks whether it ended every

@@ -30,7 +30,8 @@
 //                        the system gives it, is in front of every window of this app on screen,
 //                        at any level, a completion's list among them
 //   disabled <id>        until a control with this accessibility identifier is there and disabled
-//   click <id>           a mouse click in the middle of the view, once it is there
+//   click <id>           a mouse click in the middle of the view, once it is there; on a row of a
+//                        table, once the click before is too far back to count with it
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   disclose <id>        the click of the control that opens and closes the row of an outline that
 //                        holds the view, such as a group's header, which AppKit shows only while
@@ -1670,16 +1671,18 @@ final class UIScript {
             }
             // The second click of a double click comes once the core answered the first (`settled`),
             // as a hand's comes a moment after it: what the first sent is drawn by then.
-            // The first comes once the time in which the system counts clicks together has passed
-            // since the click before it, and half of it again: a table counts a click within about
-            // that time as one more of the same clicks, whatever the event says, and takes the
-            // third for no double click.
-            if command[0] == "doubleclick" {
+            // The first, and a click on a row of a table, comes once the time in which the system
+            // counts clicks together has passed since the click before it, and half of it again: a
+            // table counts a click within about that time as one more of the same clicks, whatever
+            // the event says, and takes the third for no double click, and the second on another
+            // row for no click that selects it.
+            let inTable = sequence(first: view, next: \.superview).contains { $0 is NSTableView }
+            if command[0] == "doubleclick" || command[0] == "click" && inTable {
                 if Self.now - lastClick <= 1.5 * NSEvent.doubleClickInterval {
                     return retry("\(argument) is clicked a moment after another click")
                 }
-                commands.insert(["secondclick", argument], at: 1)
             }
+            if command[0] == "doubleclick" { commands.insert(["secondclick", argument], at: 1) }
             lastClick = Self.now
             for (type, count) in clicks {
                 guard let event = NSEvent.mouseEvent(

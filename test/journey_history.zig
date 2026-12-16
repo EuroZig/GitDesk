@@ -1465,6 +1465,13 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     try expectEqualStrings("v1", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
     try j.expectStack(&.{.HistoryView});
+    // And its SHA.
+    j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2c3d4e5f6", .path = "app.js", .from = 2, .to = 2 });
+    j.send(.@"commit.copySha", {});
+    const copied = (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text;
+    try expectEqualStrings("b2c3d4e5f6", copied);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try j.expectStack(&.{.HistoryView});
 
     // The menu is of rows of the diff shown: of its commit and its file, up to its last row.
     const gone = [_]t.CommitLines{

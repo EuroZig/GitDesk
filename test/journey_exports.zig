@@ -128,4 +128,14 @@ test "a file that can't be written shows the error, titled by what failed" {
     try j.fail(.@"Op.ExportArchive", .{ .name = .@"Git.Failed", .cause = "fatal: could not create archive file" });
     try j.expectView(.ErrorDialog);
     try expectEqualStrings("Couldn't Export the Files", (try j.modelOf(.ErrorDialog)).title);
+    j.send(.@"dialog.cancel", {});
+
+    // So does a patch.
+    j.send(.@"commit.contextMenu", .{ .sha = sha_b });
+    j.send(.@"commit.savePatch", {});
+    try j.answer(.@"Op.SavePatch", .{ .@"External.SaveAs" = .{ .path = "/nowhere/b.patch" } });
+    _ = try j.step(.@"Op.SavePatch", .@"Git.FormatPatch");
+    try j.fail(.@"Op.SavePatch", .{ .name = .@"Git.Failed", .cause = "fatal: could not open '/nowhere/b.patch'" });
+    try j.expectView(.ErrorDialog);
+    try expectEqualStrings("Couldn't Save the Patch", (try j.modelOf(.ErrorDialog)).title);
 }

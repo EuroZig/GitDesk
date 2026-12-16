@@ -213,7 +213,23 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     // A rebase that starts under the menu of a commit's lines leaves it open.
     j.notify(.{ .status = j.status(.{ .changes = &.{}, .tip = .detached, .branch = "", .operation = .rebase }) });
     try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
-    j.send(.dismiss, {});
+    // So does a merge stopped at a conflict, on the branch: the menu says why the changes are not
+    // stashed, saved as a patch or a patch applied, and opens the conflicts.
+    j.notify(.{ .status = j.status(.{
+        .operation = .merge,
+        .conflicts = journey.app_js_conflicted,
+        .stashes = journey.main_stash,
+    }) });
+    try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
+    const R = M.Reason;
+    try expectReasons(j, &.{
+        R{ .changesOnBranch = .conflicted }, R{ .changesPatchable = .conflicted },
+        R{ .patchApplicable = .conflicted }, R{ .checkedStashable = .conflicted },
+    });
+    j.send(.@"conflicts.view", {});
+    try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
     j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
 
     // The stashed changes.

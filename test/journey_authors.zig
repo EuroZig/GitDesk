@@ -275,7 +275,7 @@ test "a refresh after HEAD moved outside reads the stash, the authors and their 
         .sha = "5a5a5a5a",
         .files = journey.app_js_modified,
     } });
-    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Authors" = read });
+    try j.answerTwice(.@"Op.RefreshStatus", .{ .@"Git.Authors" = read });
     try expectEqualStrings("grace@example.com", (try j.step(.@"Op.RefreshStatus", .@"Git.AuthorWeeks")).email);
     try j.answerTwice(.@"Op.RefreshStatus", .{ .@"Git.AuthorWeeks" = hers });
     try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .stashes = stashes[0..1] }));

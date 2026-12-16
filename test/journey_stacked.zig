@@ -217,6 +217,41 @@ test "the history's bar restacks the current branch, warning of the force push a
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Restack", .@"Git.StashPop", .@"Git.Status" });
 }
 
+test "a restack over changes that stops at a conflict keeps the stash, and shows the conflicts" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const on_ui = j.status(.{
+        .branches = branches,
+        .branch = "feature/ui",
+        .published = &.{ "main", "feature/api" },
+        .branchTips = behind_tips,
+        .branchCounts = behind_counts,
+    });
+    j.notify(.{ .status = on_ui });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"branch.restack", {});
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    // The rebase stops: the restore is not run, and the stash stays on git's stack.
+    const stopped = j.status(.{
+        .branches = branches,
+        .branch = "feature/ui",
+        .published = &.{ "main", "feature/api" },
+        .branchTips = behind_tips,
+        .branchCounts = behind_counts,
+        .changes = &.{},
+        .stashes = &.{journey.stashOf("feature/ui", true)},
+        .operation = .rebase,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndRestack", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Restack", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
+    try expect(j.state().repo.hasStash);
+}
+
 test "a row is marked behind its parent where the status counts commits of the parent it lacks" {
     const j = try Journey.start(.{});
     defer j.destroy();

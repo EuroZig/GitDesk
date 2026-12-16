@@ -439,6 +439,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.CommentOnIssue" => return Window.commentRequest(a, app),
         .@"Op.CloseIssue" => return Window.stateRequest(a, op, app, .closed),
         .@"Op.ReopenIssue" => return Window.stateRequest(a, op, app, .open),
+        .@"Op.EditMilestone" => return Window.milestoneEdit(a, app, call),
         // A row of the dialog Edit Columns is one of its list, and the states it holds are written.
         .@"Op.EditColumns" => return app.columnsEditable(call),
         .@"Op.EditWorkflowStates" => Window.workflowStatesEdit(a, app),

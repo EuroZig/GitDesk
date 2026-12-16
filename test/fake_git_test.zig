@@ -1357,6 +1357,34 @@ test "milestones that wait for others read the same: in their order, with those 
     const real = try s.call(.@"Git.Issues", repo, {});
     try expect(real.milestones[2].blocked);
     try expectSameIssues(real, try f.call(.@"Git.Issues", {}));
+
+    // Polish made to wait for Launch, and Launch to stop waiting for Pipeline, write the same; a
+    // loop is refused by both.
+    const kept = (try f.call(.@"Git.Issues", {})).milestones;
+    const edits = [_][2]t.MilestoneEdit{
+        .{
+            .{ .milestone = real.milestones[3].id, .blockedBy = .{ .add = &.{real.milestones[2].id} } },
+            .{ .milestone = kept[3].id, .blockedBy = .{ .add = &.{kept[2].id} } },
+        },
+        .{
+            .{ .milestone = real.milestones[2].id, .blockedBy = .{ .remove = &.{real.milestones[1].id} } },
+            .{ .milestone = kept[2].id, .blockedBy = .{ .remove = &.{kept[1].id} } },
+        },
+    };
+    for (edits) |both| {
+        try s.call(.@"Git.EditMilestone", repo, both[0]);
+        try f.call(.@"Git.EditMilestone", both[1]);
+        try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+    }
+    const said = try s.expectFailure(.@"Git.EditMilestone", repo, .{
+        .milestone = real.milestones[2].id,
+        .blockedBy = .{ .add = &.{real.milestones[3].id} },
+    });
+    try f.fails(.@"Git.EditMilestone", .{
+        .milestone = kept[2].id,
+        .blockedBy = .{ .add = &.{kept[3].id} },
+    });
+    try std.testing.expectEqualStrings(said, f.world.cause);
 }
 
 test "a sync of the issues pushes them the same, leaving none to push, and needs a remote" {

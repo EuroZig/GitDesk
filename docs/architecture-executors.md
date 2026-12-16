@@ -74,7 +74,8 @@ Why: [ADR 0042](adr/index.md#0042).
     - the issues the repository keeps: `Git.Issues`, which reads them and its milestones,
       `Git.IssueCommits`, which lists the commits of HEAD's history its `Fixed-By` names and
       whose message holds its id or its number (`git rev-list --grep`), `Git.CreateIssue`
-      and `Git.EditIssue`, which write one, `Git.EditWorkflowStates`, which writes the
+      and `Git.EditIssue`, which write one, `Git.EditMilestone`, which writes the milestones a
+      milestone waits for, `Git.EditWorkflowStates`, which writes the
       workflow states to `.gitissuez` and moves the issues of a state renamed, and
       `Git.EditMirrors`, which writes its mirrors and this clone's trust in them
       ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md))
@@ -1081,6 +1082,11 @@ Why: [ADR 0042](adr/index.md#0042).
   stop. Where git names no one,
   the failure is `Git.Failed` with what git said, as a commit's is; what the library refuses is
   `Git.Failed` with its words ("the milestone is completed; reopen it first").
+  `Git.EditMilestone` writes a `MilestoneEdit`, the milestones a milestone waits for given and
+  taken away, by their ids, in one commit, as `git issue milestone edit --blocked-by` and
+  `--unblock` write them (`gitdesk_issues.editMilestone`, the library's `Catalog.edit`); the
+  library refuses one given that is not there, is the milestone itself, or waits for it, itself or
+  through those it waits for, and the failure is `Git.Failed` with its words.
   `Git.EditWorkflowStates` writes a `WorkflowStatesEdit`, the workflow states in their order and
   the states renamed, as git-native-issuez's terminal UI writes them
   (`gitdesk_issues.editWorkflowStates`): `[issue] workflowStates` of the work tree's `.gitissuez`,

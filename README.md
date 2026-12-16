@@ -252,11 +252,13 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and again by every refresh: the row Issues counts the open ones from the start, the open
   milestones are listed under the areas as `git issue milestone ls` lists them, each after those
   it waits for, with how many of their issues are done, and one shows
-  its issues alone; the list of the area Issues has a search, Open or Closed, a label and an
-  author, picked among the people who wrote the issues, each e-mail address once, nests a
-  sub-issue under its parent with how many of a parent's sub-issues are done, marks an issue
-  an open one blocks, and says under it how many issues are not pushed to the remote; the
-  toolbar's List | Board and View lay the issues out instead as a board, which the window keeps
+  its issues alone; the core offers a milestone to wait for another open one that doesn't wait
+  for it, and to stop waiting, as git-native-issuez's terminal UI does; the list of the area
+  Issues has a search, Open or Closed, a label and an author, picked among the people who wrote
+  the issues, each e-mail address once, nests a sub-issue under its parent with how many of a
+  parent's sub-issues are done, marks an issue an open one blocks, and says under it how many
+  issues are not pushed to the remote; the toolbar's List | Board and View lay the issues out
+  instead as a board, which the window keeps
   when GitDesk quits and starts again and the repository's next window takes after a close, a column per workflow
   state and done work, each with its count and its cards in the person's order, the same filter
   picking them, a card selected by a click or the arrow keys showing its issue beside the board,

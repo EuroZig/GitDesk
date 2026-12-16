@@ -970,13 +970,15 @@ pub const World = struct {
         if (one(d, 4) and repo.operation == null and repo.conflicts.items.len == 0) {
             try world.writeFile(repo, if (d.boolean()) repo_file.too_long_file else repo_file.not_utf8_file);
         }
-        // One repository in two keeps issues, with ids drawn from the seed. Drawn apart, as the
-        // programs are.
+        // One repository in two keeps issues, with ids drawn from the seed, and one of those in two
+        // milestones that wait for others, so that a milestone has others to wait for. Drawn apart,
+        // as the programs are.
         var issues_prng: std.Random.DefaultPrng = .init(world.seed ^ 0xa54ff53a5f1d36f1);
         if (one(issues_prng.random(), 2)) {
             const store = try issues_file.empty(a, world.seed);
             var sim = try issues_file.open(a, store);
             try issues_file.writeExample(@import("issuez").GitSim, a, &sim);
+            if (one(issues_prng.random(), 2)) try issues_file.writeWaiting(@import("issuez").GitSim, a, &sim);
             try sim.commit();
             repo.git.issues = store;
         }
@@ -1316,8 +1318,8 @@ pub const World = struct {
             return .{ .bytes = texts.items };
         }
         // An issue and a milestone are of those the window read, and one of none; the milestone,
-        // the parent and the blockers of an issue too, the card a card of the board lands before,
-        // and a field of a form that names none.
+        // the parent and the blockers of an issue too, the milestone a milestone waits for, the card
+        // a card of the board lands before, and a field of a form that names none.
         const reading: ?*const Window = if (window) |id| world.core.windows.get(id) else world.model();
         const issues_read = (if (reading) |picked| picked.issues.get() else null) orelse t.Issues{};
         // A column of the board is one of a workflow state, done work's after them, or one past it.
@@ -1348,7 +1350,7 @@ pub const World = struct {
         }
         const names_issue = eql(field, "issue") or eql(field, "parent") or eql(field, "blockedBy") or
             eql(field, "before");
-        if (names_issue or eql(field, "milestone")) {
+        if (names_issue or eql(field, "milestone") or eql(field, "waitsFor")) {
             var ids: std.ArrayList([]const u8) = .empty;
             if (names_issue) {
                 for (issues_read.issues) |issue| try ids.append(a, issue.id);
@@ -2541,6 +2543,32 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
                 sidebar.milestones[milestones].waitsFor,
                 milestone.blocked,
             });
+        // Its menu checks each milestone it waits for, and offers no other but an open one, not
+        // itself.
+        if (milestones < sidebar.milestones.len) {
+            var checked: usize = 0;
+            for (sidebar.milestones[milestones].waitOptions) |option| {
+                const waits = for (milestone.blockedBy) |id| {
+                    if (eql(id, option.id)) break true;
+                } else false;
+                const open = for (read.milestones) |other| {
+                    if (eql(other.id, option.id)) break other.status == .open;
+                } else false;
+                checked += @intFromBool(option.selected);
+                if (option.selected != waits or (!waits and (!open or eql(option.id, milestone.id))))
+                    try problems.add("the menu of the milestone {s} offers {s}, checked: {}", .{
+                        milestone.name,
+                        option.name,
+                        option.selected,
+                    });
+            }
+            if (checked != milestone.blockedBy.len)
+                try problems.add("the menu of the milestone {s} checks {d} of the {d} it waits for", .{
+                    milestone.name,
+                    checked,
+                    milestone.blockedBy.len,
+                });
+        }
         milestones += 1;
     };
     if (sidebar.milestones.len != milestones)

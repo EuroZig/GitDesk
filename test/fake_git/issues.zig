@@ -78,6 +78,14 @@ pub fn edit(a: Allocator, store: *Store, request: t.IssueEdit, who: t.Author, he
     try sim.commit();
 }
 
+/// Writes the change `request` of a milestone of `store`, by `who` at its time, as the executor of
+/// `Git.EditMilestone` does, with the same function.
+pub fn editMilestone(a: Allocator, store: *Store, request: t.MilestoneEdit, who: t.Author) !void {
+    var sim = try writer(a, store, who);
+    try gitdesk_issues.editMilestone(GitSim, a, &sim, request);
+    try sim.commit();
+}
+
 /// Writes the workflow states of `request` to the `.gitissuez` `store` holds, and moves the issues
 /// of a state renamed, by `who` at its time, as the executor of `Git.EditWorkflowStates` does, with
 /// the same function: null where it wrote them, else why it wrote nothing.

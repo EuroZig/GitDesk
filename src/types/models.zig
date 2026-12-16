@@ -280,6 +280,12 @@ pub const MilestoneItem = struct {
     /// names of the open ones, in words, which the row's help shows: "Waits for Pipeline"; null
     /// where it waits for none.
     waitsFor: ?[]const u8,
+    /// The items Waits For of its menu, in the order of `Issues.milestones`: each milestone it waits
+    /// for, checked, which `milestone.stopWaiting` makes it stop waiting for, and each open one it
+    /// could wait for, which `milestone.waitFor` makes it wait for: not itself, and none that waits
+    /// for it, through those it waits for, as git-native-issuez's terminal UI offers them. Empty
+    /// where there is none of either.
+    waitOptions: []const MilestoneOption = &.{},
     /// The list of issues shows this milestone's alone.
     selected: bool,
 };
@@ -1293,11 +1299,12 @@ pub const IssueMatch = struct {
     picked: bool = false,
 };
 
-/// A milestone an issue can be put in, as a menu of milestones offers it: an open one.
+/// A milestone as a menu of milestones offers it: an open one an issue can be put in, or one a
+/// milestone of the sidebar waits for or can wait for (`MilestoneItem.waitOptions`).
 pub const MilestoneOption = struct {
     id: []const u8,
     name: []const u8,
-    /// The issue is in it: the item is checked.
+    /// The issue is in it, or the milestone of the sidebar waits for it: the item is checked.
     selected: bool = false,
 };
 

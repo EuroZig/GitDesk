@@ -282,7 +282,9 @@ fn sidebarKey(rows: t.Sidebar) u64 {
     uim.typed.hash(&h, .{ rows.repository, rows.pinnedBranches, rows.branches, rows.remoteBranches, rows.worktrees });
     uim.typed.hash(&h, rows.submodules);
     uim.typed.hash(&h, rows.milestones.len);
-    for (rows.milestones) |item| uim.typed.hash(&h, .{ item.id, item.name, item.done, item.total, item.waitsFor });
+    for (rows.milestones) |item| {
+        uim.typed.hash(&h, .{ item.id, item.name, item.done, item.total, item.waitsFor, item.waitOptions });
+    }
     for (rows.sections) |item| uim.typed.hash(&h, .{ item.section, item.shown });
     return h.final();
 }

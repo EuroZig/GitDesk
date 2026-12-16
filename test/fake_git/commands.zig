@@ -1123,7 +1123,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // The issues are kept apart from the working tree, the index and the refs a status reads. A
         // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
         // does: no tag, no branch of a remote and no time of a fetch changes.
-        .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.SyncIssues" => true,
+        .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.EditMilestone", .@"Git.SyncIssues" => true,
         .@"Git.IssueCommits" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
@@ -1507,8 +1507,9 @@ pub fn leaveWork(
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Git.SigningKeys" => {},
         .@"Git.Issues", .@"Git.IssueCommits" => {},
-        // The library writes an issue in one transaction of its refs: none, or all of it.
-        .@"Git.CreateIssue", .@"Git.EditIssue" => if (random.boolean()) {
+        // The library writes an issue or a milestone in one transaction of its refs: none, or all of
+        // it.
+        .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.EditMilestone" => if (random.boolean()) {
             _ = world.run(a, effect, request, subject) catch |e| switch (e) {
                 error.Failed, error.Rejected => {},
                 else => |other| return other,
@@ -2437,6 +2438,20 @@ fn perform(
                 error.VersionMismatch => return world.failAs(.@"Issue.Changed", "{s}", .{
                     @import("issuez").errors.describe(e).?,
                 }),
+                else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+            };
+        },
+        // The milestones a milestone waits for; or refused in the library's words, with nothing
+        // written.
+        .@"Git.EditMilestone" => {
+            const repo = try world.subjectRepo(subject);
+            const store = try world.issuesAt(a, repo);
+            issues_file.editMilestone(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.IdentityUnknown => {
+                    try world.identified(repo);
+                    unreachable;
+                },
                 else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
         },

@@ -603,3 +603,14 @@ pub const Milestone = struct {
     /// One of `blockedBy` is open, which `git issue milestone complete` refuses it for.
     blocked: bool = false,
 };
+
+/// A change of a milestone `Git.EditMilestone` writes, by whom git's identity names, now: the
+/// milestones it waits for given and taken away, by their ids, as `git issue milestone edit
+/// --blocked-by` and `--unblock` write them, so that those another gave or took meanwhile stay as
+/// they are. One given is of `Issues.milestones`, not the milestone itself, and doesn't wait for it
+/// through those it waits for; else the library refuses the change, and writes nothing.
+pub const MilestoneEdit = struct {
+    /// The id of the milestone, one of `Issues.milestones`.
+    milestone: []const u8,
+    blockedBy: Additions,
+};

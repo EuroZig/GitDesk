@@ -132,6 +132,18 @@ pub fn edit(comptime B: type, arena: Allocator, backend: *B, request: t.IssueEdi
     }
 }
 
+/// Writes the change `request` of a milestone of the repository `backend` writes to, by whom git's
+/// identity names, now: the milestones it waits for given and taken away, as `git issue milestone
+/// edit --blocked-by` and `--unblock` write them, which the library refuses for one that is not
+/// there, is the milestone itself, or waits for it.
+pub fn editMilestone(comptime B: type, arena: Allocator, backend: *B, request: t.MilestoneEdit) !void {
+    const h = try issuez.open(B, arena, backend);
+    _ = try h.milestones().edit(arena, request.milestone, .{
+        .add_blocked_by = request.blockedBy.add,
+        .remove_blocked_by = request.blockedBy.remove,
+    }, .{});
+}
+
 /// Writes the workflow states of `request` to `[issue] workflowStates` of the work tree's
 /// `.gitissuez` of the repository `backend` writes to, keeping its comments and order, and unset
 /// where they are the defaults, as git-native-issuez's terminal UI writes them; then moves, in one

@@ -178,6 +178,18 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
+    // Make a milestone of the sidebar wait for another, or stop waiting for it; then read the issues
+    // again, whether the write failed or not. A milestone the issues read hold none of, or one the
+    // menu doesn't offer, does nothing, and says nothing.
+    .{
+        .name = .@"Op.EditMilestone",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .request = t.MilestoneEdit,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .effects = &.{ .@"Git.EditMilestone", .@"Git.Issues", .@"Git.Refs" },
+    },
     // Add a row to the list of the dialog Edit Columns, remove one or move one; a row the list has
     // not, or a move where it is, does nothing, and says nothing.
     .{

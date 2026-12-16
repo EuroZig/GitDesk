@@ -49,6 +49,15 @@ pub fn edit(work: *Work, request: t.IssueEdit) !void {
         failed(work, e, git.lastStderr(), .write);
 }
 
+/// A change of a milestone of the repository of the call's subject, by whom git's identity names
+/// (`t.MilestoneEdit`): the milestones it waits for.
+pub fn editMilestone(work: *Work, request: t.MilestoneEdit) !void {
+    var git = try open(work, .write);
+    defer git.close();
+    return gitdesk_issues.editMilestone(GitProcess, work.arena, &git, request) catch |e|
+        failed(work, e, git.lastStderr(), .write);
+}
+
 /// The workflow states of the work tree's `.gitissuez` of the repository of the call's subject, and
 /// the issues of a state renamed moved to its new name, by whom git's identity names
 /// (`t.WorkflowStatesEdit`). What it refuses, it refuses before it writes anything, with the error

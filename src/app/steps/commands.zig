@@ -161,6 +161,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.CloseIssue",
         .@"Op.ReopenIssue",
         => &.{ .{ .@"Git.EditIssue" = r }, .@"Git.Issues" },
+        .@"Op.EditMilestone" => &.{ .{ .@"Git.EditMilestone" = r }, .@"Git.Issues" },
         // The writes of `.gitissuez`, a file of the working tree: its status follows, and the issues
         // are read after it (`issuesAgain` of steps.zig).
         .@"Op.EditWorkflowStates" => &.{.{ .@"Git.EditWorkflowStates" = r }},

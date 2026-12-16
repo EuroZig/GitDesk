@@ -1009,6 +1009,21 @@ pub const machine: uim.Machine = .{
             .when = .milestonesShown,
             .payload = t.MilestoneChoice,
         },
+        // The items Waits For of the menu of a milestone of the sidebar (`MilestoneItem.waitOptions`):
+        // it waits for the milestone picked, or stops waiting for it, as git-native-issuez's terminal
+        // UI makes it (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        .{
+            .name = .@"milestone.waitFor",
+            .do = .to(.@"Op.EditMilestone"),
+            .when = .milestonesShown,
+            .payload = t.MilestoneWaitChoice,
+        },
+        .{
+            .name = .@"milestone.stopWaiting",
+            .do = .to(.@"Op.EditMilestone"),
+            .when = .milestonesShown,
+            .payload = t.MilestoneWaitChoice,
+        },
         // View › Show Issues in Sidebar, Show Milestones in Sidebar, Show Reflog in Sidebar and
         // Show Refs in Sidebar, each checked while its part is shown: it hides the part, or shows
         // it again, in every window, and the settings keep it. Milestones are shown or hidden while
@@ -1826,6 +1841,8 @@ pub const machine: uim.Machine = .{
         // Each write is by whom git's identity names, and the issues are read again after it.
         .{ .name = .@"Git.CreateIssue", .request = t.NewIssue, .result = t.CreatedIssue },
         .{ .name = .@"Git.EditIssue", .request = t.IssueEdit },
+        // The milestones a milestone waits for, as `git issue milestone edit` writes them.
+        .{ .name = .@"Git.EditMilestone", .request = t.MilestoneEdit },
         // The workflow states of the work tree's `.gitissuez`, and the issues of a state renamed.
         .{ .name = .@"Git.EditWorkflowStates", .request = t.WorkflowStatesEdit },
         // The mirrors of the work tree's `.gitissuez`, as `git issue mirror add` and `remove` write

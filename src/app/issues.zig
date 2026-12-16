@@ -589,6 +589,67 @@ pub fn stateRequest(a: Allocator, comptime op: M.Operation, app: *const Window, 
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = .{ .state = to } }) };
 }
 
+// ---- what a milestone waits for ----
+
+/// The request of `Op.EditMilestone`: the milestone of the sidebar `call` names waits for the
+/// other it names, or stops waiting for it, where its menu offers that (`waitOptions`); else it
+/// fails with `Input.Invalid`, whose route is quiet.
+pub fn milestoneEdit(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.EditMilestone"),
+) Rt.Prepared(.@"Op.EditMilestone") {
+    const op = .@"Op.EditMilestone";
+    const choice, const waits = switch (call.action) {
+        .@"milestone.waitFor" => |choice| .{ choice, true },
+        .@"milestone.stopWaiting" => |choice| .{ choice, false },
+    };
+    const read = app.issues.get() orelse return invalid(op, "no issues are read");
+    const milestone = forms.openMilestone(read, choice.milestone) orelse return invalid(op, "no such open milestone");
+    const offered = for (waitOptions(a, read.milestones, milestone)) |option| {
+        if (eql(option.id, choice.waitsFor)) break option;
+    } else return invalid(op, "the menu of the milestone offers no such milestone");
+    if (offered.selected == waits) return invalid(op, if (waits)
+        "the milestone waits for it already"
+    else
+        "the milestone doesn't wait for it");
+    const other: []const []const u8 = &.{offered.id};
+    const blockers: t.Additions = if (waits) .{ .add = other } else .{ .remove = other };
+    return .{ .request = uim.typed.clone(a, t.MilestoneEdit{ .milestone = milestone.id, .blockedBy = blockers }) };
+}
+
+/// The items Waits For of the menu of `milestone`, of `milestones`, in their order: each it waits
+/// for, checked, and each open one it can wait for, as git-native-issuez's terminal UI offers them:
+/// not itself, and none that waits for it, itself or through those it waits for, which the library
+/// refuses as a loop.
+fn waitOptions(a: Allocator, milestones: []const t.Milestone, milestone: t.Milestone) []const t.MilestoneOption {
+    var out: std.ArrayList(t.MilestoneOption) = .empty;
+    for (milestones) |other| {
+        const waits = forms.contains(milestone.blockedBy, other.id);
+        const offered = waits or (other.status == .open and !eql(other.id, milestone.id) and
+            !waitsThrough(a, milestones, other, milestone.id));
+        if (offered) must(out.append(a, .{ .id = other.id, .name = other.name, .selected = waits }));
+    }
+    return out.items;
+}
+
+/// Whether `from` of `milestones` waits for the milestone `target`, itself or through those it
+/// waits for, each once.
+fn waitsThrough(a: Allocator, milestones: []const t.Milestone, from: t.Milestone, target: []const u8) bool {
+    const seen = must(a.alloc(bool, milestones.len));
+    @memset(seen, false);
+    var stack: std.ArrayList(t.Milestone) = .empty;
+    must(stack.append(a, from));
+    while (stack.pop()) |m| for (m.blockedBy) |id| {
+        if (eql(id, target)) return true;
+        for (milestones, seen) |next, *was| if (!was.* and eql(next.id, id)) {
+            was.* = true;
+            must(stack.append(a, next));
+        };
+    };
+    return false;
+}
+
 /// A comment was written: the field "Add a comment" is empty again, and says nothing.
 pub fn commented(app: *Window) void {
     forgetComment(app);
@@ -1289,6 +1350,7 @@ pub fn milestoneItems(a: Allocator, app: *const Window, shown: bool) []const t.M
             .total = milestone.total,
             .progress = texts.progress(a, milestone.done, milestone.total),
             .waitsFor = waitsFor(a, app, read.milestones, milestone),
+            .waitOptions = waitOptions(a, read.milestones, milestone),
             .selected = core.optionalEql(selected, milestone.id),
         }));
     }

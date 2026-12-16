@@ -13,7 +13,8 @@
 //! The issues a repository keeps under `refs/issues/` are drawn too: each pair starts with those
 //! of the fake's example, written into both, with its milestones; a step reads them,
 //! writes an issue or a change of one (its title, description, labels, milestone, parent,
-//! blockers, a comment, a close or a reopen), or syncs them with the remote. A write names the
+//! blockers, a comment, a close or a reopen) or of a milestone (those it waits for), or syncs them
+//! with the remote. A write names the
 //! issues and milestones each side read before it by their places in the order of the titles and
 //! names, which are the same on both sides, and its result is the issues each side reads after it.
 //!
@@ -134,6 +135,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     // Taken by a case alone: drawn, the seeds part at differences of other effects first.
     .{ .@"Git.SetParent", 0 },
     .{ .@"Git.Restack", 0 },
+    .{ .@"Git.EditMilestone", 0 },
     .{ .@"Git.SetUpGitFlow", 0 },
     .{ .@"Git.FinishGitFlowBranch", 0 },
 };
@@ -571,6 +573,15 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
                 // Closed by the commit HEAD names, as a commit whose message closes it closes it.
                 else => if (s.c % 3 == 2) .closedByHead else .{ .state = if (s.c % 2 == 0) .closed else .open },
             },
+        },
+        // A milestone made to wait for another, or to stop, each by its place among them: itself, one
+        // that waits for it and none at all the library refuses.
+        .@"Git.EditMilestone" => .{
+            .milestone = view.milestone(s.a) orelse return null,
+            .blockedBy = if (s.b % 2 == 0)
+                .{ .add = try onlyId(a, view.milestone(s.c)) }
+            else
+                .{ .remove = try onlyId(a, view.milestone(s.c)) },
         },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 2))) },
         // A stash by its place among them, newest first, which names the same one on both sides.
@@ -1327,7 +1338,7 @@ const Pair = struct {
                 fake_view.diff = try pair.fakeDiff(a, fake_view, step);
                 real_view.diff = try pair.realDiff(a, real_view, step);
             }
-            if (effect == .@"Git.CreateIssue" or effect == .@"Git.EditIssue") {
+            if (effect == .@"Git.CreateIssue" or effect == .@"Git.EditIssue" or effect == .@"Git.EditMilestone") {
                 fake_view.issues = try byTitle(a, try pair.fakeIssues(a));
                 real_view.issues = try byTitle(a, try pair.realIssues());
             }
@@ -1350,7 +1361,11 @@ const Pair = struct {
                     real_ended.result = try std.mem.concat(a, u8, &.{ real_ended.result, "\nthere:\n", real_there });
                 },
                 // What a write or a sync of the issues left: the issues as each side reads them.
-                .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.SyncIssues" => if (fake_ended == .result and
+                .@"Git.CreateIssue",
+                .@"Git.EditIssue",
+                .@"Git.EditMilestone",
+                .@"Git.SyncIssues",
+                => if (fake_ended == .result and
                     real_ended == .result)
                 {
                     const fake_kept, const real_kept = try pair.issuesSaid(a);
@@ -2078,6 +2093,15 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.Diff", .a = 99, .b = 141, .c = 166, .fork = .merge },
         .{ .effect = .@"Git.ResetMixed", .a = 202, .b = 83, .c = 48, .fork = .revert },
         .{ .effect = .@"Git.Commit", .a = 212, .b = 194, .c = 19, .fork = .revert },
+    },
+    // Milestone 1.0 waits for 0.9; 0.9 waiting for 1.0 in turn and 1.0 for itself are refused;
+    // 1.0 stops waiting, and stopping again is refused.
+    &.{
+        .{ .effect = .@"Git.EditMilestone", .a = 1, .b = 0, .c = 2 },
+        .{ .effect = .@"Git.EditMilestone", .a = 2, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.EditMilestone", .a = 1, .b = 2, .c = 4 },
+        .{ .effect = .@"Git.EditMilestone", .a = 1, .b = 1, .c = 5 },
+        .{ .effect = .@"Git.EditMilestone", .a = 1, .b = 1, .c = 5 },
     },
 };
 

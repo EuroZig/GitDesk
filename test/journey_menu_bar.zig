@@ -1,6 +1,7 @@
 //! Journeys: the menu bar's items of a stack, of git-flow, of the files checked, of the file
-//! selected, of the repository open and Back and Forward act from every view of a repository that accepts the global
-//! actions, the menus and the popovers among them, and say there why they are not offered
+//! selected, of the repository open, Back and Forward, and the items of a milestone's menu in the
+//! sidebar act from every view of a repository that accepts the global actions, the menus and the
+//! popovers among them, and say there why they are not offered
 //! (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
 
 const std = @import("std");
@@ -387,6 +388,26 @@ test "Push says why not in every view of a repository whose branch is behind its
             try expectEqual(M.reasonOf(.canPush, .behind), held.reason);
         }
     }.act);
+}
+
+/// The items Waits For of a milestone's menu in the sidebar, which is beside every view: offered,
+/// and, with no milestone read, refused in the message that sends them, quietly.
+fn waitForMilestone(j: *Journey, view: M.View) !void {
+    const choice: t.MilestoneWaitChoice = .{ .milestone = "m1", .waitsFor = "m2" };
+    inline for (.{ .@"milestone.waitFor", .@"milestone.stopWaiting" }) |action| {
+        if (!try j.can(action)) {
+            std.debug.print("{t} is not offered in {t}\n", .{ action, view });
+            return error.TestExpectedOffered;
+        }
+        j.send(action, choice);
+        try expectEqual(0, j.unresolved());
+    }
+}
+
+test "The items Waits For of a milestone's menu act from every view of a repository" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try tour(j, behind, waitForMilestone);
 }
 
 const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };

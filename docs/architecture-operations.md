@@ -346,6 +346,12 @@ none crosses as JSON text.
   another edited it since, the write fails as `Issue.Changed`, worded for the person, and the
   read after it makes the edit expect the description as it is now, which the detail shows, the
   field keeping the text typed.
+  `Op.EditMilestone`, which the items Waits For of the menu of a milestone of the sidebar start
+  (`milestone.waitFor`, `milestone.stopWaiting`), makes it wait for another, or stop, the same
+  way (`Git.EditMilestone`): the row offers each milestone it waits for, checked, and each open
+  one it can wait for, not itself and none that waits for it, itself or through others, as
+  git-native-issuez's terminal UI offers them (`MilestoneItem.waitOptions`), and `prepare` fails
+  what the row doesn't offer with `Input.Invalid`, whose route is quiet.
   `Op.CommentOnIssue` writes the comment the form holds, which it needs, and empties the field
   once done; `Op.CloseIssue` and `Op.ReopenIssue` write the state, each offered where the
   library would write it (`canCloseIssue`, `canReopenIssue`, reading `WindowState.issues`). A

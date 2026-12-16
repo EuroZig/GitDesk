@@ -325,6 +325,14 @@ pub const MilestoneChoice = struct {
     milestone: []const u8,
 };
 
+/// A milestone of the sidebar and one of the items Waits For of its menu, both by their ids
+/// (`MilestoneItem.waitOptions`): `milestone.waitFor` makes the first wait for the other, and
+/// `milestone.stopWaiting` makes it stop.
+pub const MilestoneWaitChoice = struct {
+    milestone: []const u8,
+    waitsFor: []const u8,
+};
+
 /// The text of the issues' search field, which `issues.search` sets; empty for none.
 pub const IssueSearch = struct {
     search: []const u8,

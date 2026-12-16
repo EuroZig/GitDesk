@@ -7601,6 +7601,36 @@ test "a milestone that waits for others is read after them, blocked while one of
     try expect(!polish.blocked);
 }
 
+test "a milestone is made to wait for another and stops, and one that waits for it is refused" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.writeIssuesWith(repo, @import("fake_git/issues.zig").writeWaiting);
+    const before = try s.call(.@"Git.Issues", repo, {});
+    const design, const pipeline, const launch, const polish = before.milestones[0..4].*;
+    // Polish waits for Launch too, which waits for Pipeline: it is listed after Launch, blocked.
+    try s.call(.@"Git.EditMilestone", repo, .{ .milestone = polish.id, .blockedBy = .{ .add = &.{launch.id} } });
+    const waiting = try s.call(.@"Git.Issues", repo, {});
+    try expectEqualStrings(polish.id, waiting.milestones[3].id);
+    try expectStrings(&.{ design.id, launch.id }, waiting.milestones[3].blockedBy);
+    try expect(waiting.milestones[3].blocked);
+    // Pipeline can't wait for Polish, which waits for it through Launch, nor for itself: nothing is
+    // written, and the library says why.
+    const loop: t.MilestoneEdit = .{ .milestone = pipeline.id, .blockedBy = .{ .add = &.{polish.id} } };
+    try expect((try s.expectFailure(.@"Git.EditMilestone", repo, loop)).len != 0);
+    const itself: t.MilestoneEdit = .{ .milestone = pipeline.id, .blockedBy = .{ .add = &.{pipeline.id} } };
+    try expect((try s.expectFailure(.@"Git.EditMilestone", repo, itself)).len != 0);
+    try expectEqual(0, (try s.call(.@"Git.Issues", repo, {})).milestones[1].blockedBy.len);
+    // Launch stops waiting for Pipeline: Design alone is left, which is completed.
+    try s.call(.@"Git.EditMilestone", repo, .{ .milestone = launch.id, .blockedBy = .{ .remove = &.{pipeline.id} } });
+    const after = try s.call(.@"Git.Issues", repo, {});
+    for (after.milestones) |m| if (std.mem.eql(u8, m.id, launch.id)) {
+        try expectStrings(&.{design.id}, m.blockedBy);
+        try expect(!m.blocked);
+    };
+}
+
 test "the issues are read with their forge ids, by the mirrors of the work tree's .gitissuez" {
     const s = try Sandbox.create();
     defer s.destroy();

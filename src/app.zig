@@ -620,6 +620,7 @@ pub const Window = struct {
     pub const issuesLive = area_issues.live;
     pub const commentRequest = area_issues.commentRequest;
     pub const stateRequest = area_issues.stateRequest;
+    pub const milestoneEdit = area_issues.milestoneEdit;
     pub const commented = area_issues.commented;
     pub const descriptionReread = area_issues.descriptionReread;
     pub const filterIssues = area_issues.filterIssues;

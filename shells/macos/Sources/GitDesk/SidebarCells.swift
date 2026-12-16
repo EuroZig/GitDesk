@@ -256,7 +256,9 @@ final class SidebarRowView: NSTableRowView {
             let radius = SidebarRowView.radius
             NSColor.tertiaryLabelColor.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
-            guard NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return }
+            let contrast: [NSAppearance.Name] = [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
+            guard let match = effectiveAppearance.bestMatch(from: contrast + [.aqua, .darkAqua]),
+                  contrast.contains(match) else { return }
             NSColor.labelColor.setStroke()
             let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5,
                                       yRadius: radius - 0.5)

@@ -284,7 +284,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   file or the commit, each issue it names a link that
   selects it, and the commits related to it: the one its Fixed-By names and those whose message
   names it, each a link that selects it in the History. New Issue opens a sheet of a title, a
-  description, labels, a milestone, a parent and the issues that block it, which the core
+  description, labels, the branches and tags it is about, a milestone, a parent and the issues
+  that block it, which the core
   checks; the issue it writes, as git's identity names, is selected once the issues are read
   again; the detail's title and description are edited in place, the description, like New
   Issue's and a comment, as rich text that shows its headings, emphasis, lists, tasks, quotes,
@@ -296,8 +297,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and aligned from the Format menu and a cell's context menu, a table inserted, and copied as rows
   of cells separated by tabs, text copied and pasted within the editor keeping its links, styles
   and, across paragraphs, their blocks, and what
-  else it doesn't know as its source, its labels, milestone, parent and blockers changed as they are
-  picked, a parent and a blocker found by typing some characters of a title or an id, the
+  else it doesn't know as its source, its labels, the branches and tags it is about, milestone,
+  parent and blockers changed as they are picked, a branch or a tag found by typing some
+  characters of its name among those the window read, one the repository has none of dimmed and
+  saying so, and a parent and a blocker by typing some characters of a title or an id, the
   closest first, a comment written and the issue closed or reopened, where git-native-issuez
   would, each written and read again; a commit made in the commit form whose message says
   Closes, Fixes or Resolves right before an open issue's reference (`Closes #40`,

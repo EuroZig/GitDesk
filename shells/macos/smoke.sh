@@ -163,10 +163,14 @@
 #                        `git issue`; the line of the issues not pushed to a local remote, Sync
 #                        Issues read back from a second clone, and a title changed in both that
 #                        can't be merged; and a repository with none, light and dark
-#   milestone-waits      Waits For of a milestone's menu in the sidebar: the others offered, none
+#   milestone-waits     Waits For of a milestone's menu in the sidebar: the others offered, none
 #                        that waits for it, a pick that makes it wait, its row's mark and help light
 #                        and dark, the one it waits for checked and a pick that stops it, each read
 #                        back from the milestone's ref
+#   issue-refs          the branches and tags an issue is about: one the repository has none of
+#                        dimmed with its help; the picker of the detail, light and dark, a branch
+#                        and a tag given and the missing one taken away, none matching; New Issue's
+#                        field; each read back as the window opens again
 #   issue-authors       the pop-up of the issues' authors: each address once by name, its address
 #                        under it, two of one name, light and dark; an author picked, by name and
 #                        by item, alone and with a label, and All Authors
@@ -484,8 +488,8 @@ file-history
 commit-links history-references
 issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
-review-branches worktrees submodules submodule-changes issues milestone-waits issue-authors hidden-issues issue-board
-issue-workflow issue-columns issue-mirrors
+review-branches worktrees submodules submodule-changes issues milestone-waits issue-refs issue-authors hidden-issues
+issue-board issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -4460,6 +4464,104 @@ pick menu.waitsFor:$reading_id
 holds test -z "\$($blockers/$writing_id)"
 gone sidebar.milestone:$writing_id.waits
 help sidebar.milestone:$writing_id 2 Writing
+quit
+SCRIPT
+session
+}
+
+# ---- the branches and tags an issue is about ----
+part_issue_refs() {
+begin issue-refs
+numbers_repo
+git branch feature/rows
+git tag v1.0
+# An issue about a branch the repository has none of, as git-native-issuez writes one.
+created() { sed -n 's/^Created issue //p'; }
+issue="$(git issue create -l todo "Draw the rows" | created)"
+git issue edit "$issue" --ref gone-branch > /dev/null
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+# The history loaded, whose commits name the tag.
+select sidebar.history
+rows history.commits 2
+select sidebar.issues
+rows issues.list 1
+select issue:$issue
+rowselected issue:$issue
+# The branch it is about is drawn dimmed, as the repository has none of it, and says so.
+expect issue.refs.label Branches and tags
+expect issue.ref:gone-branch gone-branch
+help issue.ref:gone-branch No branch or tag of this name is in the repository
+help issue.refs.pick Branches and tags
+# The picker lists the branches, then the tag, then the one it has none of, checked, and stays
+# open as each pick is written.
+click issue.refs.pick
+focused issue.refs.search
+rows issue.refs.matches 4
+wait issue.refs.match:main
+wait issue.refs.match:v1.0
+wait issue.refs.match:gone-branch.checked
+help issue.refs.match:gone-branch No branch or tag of this name is in the repository
+$(light_and_dark $out/issue-refs-1-picker $out/issue-refs-1-picker-dark)
+type issue.refs.search rows
+rows issue.refs.matches 1
+click issue.refs.match:feature/rows
+expect issue.ref:feature/rows feature/rows
+wait issue.refs.match:feature/rows.checked
+focused issue.refs.search
+type issue.refs.search v1
+rows issue.refs.matches 1
+key return
+expect issue.ref:v1.0 v1.0
+wait issue.refs.match:v1.0.checked
+# One taken away.
+type issue.refs.search gone
+click issue.refs.match:gone-branch
+gone issue.ref:gone-branch
+expect issue.ref:feature/rows feature/rows
+type issue.refs.search zzz
+rows issue.refs.matches 0
+expect issue.refs.empty No branch or tag matches
+key escape
+gone issue.refs.search
+$(light_and_dark $out/issue-refs-2-detail $out/issue-refs-2-detail-dark)
+# New Issue: the field picks them the same way, each pick an edit of the sheet.
+click toolbar.newIssue
+expect dialog.title New Issue
+is field:refs None
+type field:title Write the tags
+click field:refs
+focused field:refs.search
+rows field:refs.matches 3
+click field:refs.match:main
+wait field:refs.match:main.checked
+is field:refs main
+$(light_and_dark $out/issue-refs-3-sheet $out/issue-refs-3-sheet-dark)
+key escape
+gone field:refs.search
+click dialog.submit
+gone dialog.title
+expect issue.title Write the tags
+expect issue.ref:main main
+quit
+SCRIPT
+session
+# What the app wrote, read again as the window opens.
+new="$(git issue ls -f oneline | sed -n 's/^\([^ ]*\) .*Write the tags$/\1/p')"
+test -n "$new"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+rows issues.list 2
+select issue:$issue
+rowselected issue:$issue
+expect issue.ref:feature/rows feature/rows
+expect issue.ref:v1.0 v1.0
+gone issue.ref:gone-branch
+select issue:$new
+rowselected issue:$new
+expect issue.ref:main main
 quit
 SCRIPT
 session

@@ -553,6 +553,19 @@ extension Core {
         }
     }
 
+    /// `issue.refs`: the branches and tags the issue selected is to be about, by their names, in
+    /// their order.
+    func send(refs names: [String]) {
+        guard case let (window, revision)? = shown else { return }
+        CText.lend { text in
+            let pointers: [UnsafePointer<CChar>?] = names.map { text($0) }
+            pointers.withUnsafeBufferPointer { buffer in
+                var payload = gd_IssueRefs(refs: buffer.baseAddress, refs_len: buffer.count)
+                _ = gd_send_issue_refs(core, window, revision, &payload)
+            }
+        }
+    }
+
     /// `issue.blockedBy`: the issues that are to block the issue selected, by their ids.
     func send(blockers ids: [String]) {
         guard case let (window, revision)? = shown else { return }

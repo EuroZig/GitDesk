@@ -412,18 +412,24 @@ Why: [ADR 0045](adr/index.md#0045).
   in a pull-down button of their picks (`PickButton`), the labels of the list's `labels` and the
   detail's `milestones`, those in effect checked, after None (`GD_TEXT_none`) for Milestone; a
   pick sends `issue.labels` with those then checked, `issue.milestone` with the one picked or
-  none. Parent and Blocked by end in a button (`PopoverButton`) that opens the picker that finds
-  an issue by typing (`IssuePicker`, `IssuePicker.swift`): a transient popover below the button,
+  none. Branches and tags (`GD_TEXT_issue_refs`) draws the detail's `refs` as capsules, one with
+  `missing` dimmed with it as its help. It, Parent and Blocked by end in a button
+  (`PopoverButton`) that opens the picker that finds a value by typing (`IssuePicker`,
+  `IssuePicker.swift`), of an `IssuePicker.Model` read out of a `gd_RefPicker` or a
+  `gd_IssuePicker`: a transient popover below the button,
   above it for the last field of a sheet (`SheetWindow.isLast`), as tall as its rows up to
   eight and fitted again with each event, of a search field,
-  whose text is the form's `parentSearch` or `blockedBySearch`, sent as an edit at each keystroke
-  and shown as a `FormField` shows its value, over a table of the model's `parentPicker` or
-  `blockerPicker`, None first where it says so, the matches each checked where `picked`, and its
+  whose text is the form's `refsSearch`, `parentSearch` or `blockedBySearch`, sent as an edit at
+  each keystroke and shown as a `FormField` shows its value, over a table of the model's
+  `refPicker`, `parentPicker` or `blockerPicker`, None first where it says so, the matches each
+  checked where `picked`, a branch or a tag with the symbol of its `kind` and one of no kind
+  dimmed, and its
   `empty` in their place; ↓ and ↑ move the selection from the field, Return or a click picks, a
-  pick sends `issue.parent` with the one picked or none and closes the popover, or
-  `issue.blockedBy` with the blockers the detail shows and the one picked added or taken away,
-  and leaves it open. The two pickers and their buttons are made once and shown apart from the
-  page, so what is typed doesn't lay the page out again. The detail's popover is positioned on
+  pick sends `issue.parent` with the one picked or none and closes the popover, or `issue.refs`
+  or `issue.blockedBy` with the names or the blockers the detail shows and the one picked added
+  or taken away, and leaves it open. The three pickers and their buttons are made once and shown
+  apart from the page, so what is typed doesn't lay the page out again. The detail's popover is
+  positioned on
   the pane, below the rows of its field and with its arrow at the button, and shown there again
   after a pick lays the page out, so it stays open and moves down with a row added. Under the
   comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
@@ -438,11 +444,12 @@ Why: [ADR 0045](adr/index.md#0045).
   window's notice, which the detail draws over itself. `NewIssueSheet` draws the `NewIssueModel`
   of `NewIssueDialog` with the
   rows of its form: Labels a pull-down button, titled by those picked or None, New Labels a token
-  field, Milestone a pop-up button after None, and Parent and Blocked by a `PopoverButton` each,
-  titled by the model's `parent` and `blockedBy` or None, which opens the `IssuePicker` of the
-  model's `parentPicker` and `blockerPicker` as the detail's do; each pick an edit of the form, a
-  list of places or ids by `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`, and what is
-  typed an edit of `parentSearch` or `blockedBySearch`.
+  field, Milestone a pop-up button after None, and Branches and tags, Parent and Blocked by a
+  `PopoverButton` each, titled by the model's `refs`, `parent` and `blockedBy` or None, which
+  opens the `IssuePicker` of the model's `refPicker`, `parentPicker` and `blockerPicker` as the
+  detail's do; each pick an edit of the form, a list of places, names or ids by
+  `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`, and what is typed an edit of
+  `refsSearch`, `parentSearch` or `blockedBySearch`.
   The area Authors (`AuthorsScreen.swift`) draws the `AuthorsModel`: its search field sends
   `authors.search` as the history's does, and its rows, read with `gd_slice` from the list
   `authors` 2000 at a time and again only where `rowsKey` differs, send `author.select` with the

@@ -1,5 +1,6 @@
-// The popover that finds an issue by typing some characters of its title or of its short id, for
-// Parent and Blocked by, in the sheet New Issue and in the detail of an issue
+// The popover that finds a value of an issue's field by typing some characters of it: an issue by
+// its title or its short id, for Parent and Blocked by, and a branch or a tag by its name, for
+// Branches and tags, in the sheet New Issue and in the detail of an issue
 // (docs/ux/macos-conventions.md, "An issue found by typing"): a search field over the list of the
 // core's matches, the closest first. The core matches and orders; the shell sends what is typed
 // as an edit of the form and what is picked.
@@ -47,26 +48,37 @@ final class PopoverButton: NSPopUpButton {
     }
 }
 
-/// A field's picker of issues: what opens it, its popover, the search field and the list.
+/// A field's picker of issues, or of branches and tags: what opens it, its popover, the search
+/// field and the list.
 @MainActor
 final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate,
     NSPopoverDelegate {
-    /// How many issues the field holds: a pick of one sets it and closes the popover, a pick of
+    /// How many values the field holds: a pick of one sets it and closes the popover, a pick of
     /// several adds or takes away that one and leaves it open.
     enum Holds {
         case one, several
     }
 
-    /// An issue the list shows, read out of the event.
+    /// A value the list shows, read out of the event: an issue, or a branch or a tag.
     struct Match: Equatable {
+        /// What a pick hands on, and what names its row: an issue's id and short id, a branch's or
+        /// a tag's name.
         let id: String
-        let shortId: String
+        let key: String
         let title: String
-        let state: gd_IssueState
+        /// An issue's short id, in monospaced secondary text before its title.
+        var code: String?
+        /// The symbol before it and what it says, nil for a mark that says nothing the title
+        /// doesn't; nil for none.
+        var mark: String?
+        var markLabel: String?
+        /// The repository has none of it: the title dimmed, as an item that is unavailable, with
+        /// what the core says of it as its help.
+        var missing: String?
         let picked: Bool
     }
 
-    /// What the list shows, read out of `gd_IssuePicker`.
+    /// What the list shows, read out of `gd_IssuePicker` or `gd_RefPicker`.
     struct Model: Equatable {
         var matches: [Match] = []
         var none = false
@@ -76,10 +88,29 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
         init(_ picker: gd_IssuePicker) {
             matches = list(picker.matches, picker.matches_len).map {
-                Match(id: text($0.id), shortId: text($0.shortId), title: text($0.title), state: $0.state,
-                      picked: $0.picked != 0)
+                let state = text(gd_IssueState_text(language, $0.state))
+                return Match(id: text($0.id), key: text($0.shortId), title: text($0.title), code: text($0.shortId),
+                             mark: $0.state == GD_IssueState_open ? "circle" : "checkmark.circle", markLabel: state,
+                             picked: $0.picked != 0)
             }
             none = picker.none != 0
+            empty = optional(picker.has_empty, picker.empty)
+        }
+
+        /// The branches and tags of `picker`, each the repository has none of with its help of
+        /// `missing`, by its name, as the field's values say it.
+        init(_ picker: gd_RefPicker, missing: [String: String]) {
+            matches = list(picker.matches, picker.matches_len).map {
+                let name = text($0.name)
+                let mark: String? = switch optional($0.has_kind, $0.kind) {
+                case GD_RefKind_branch?: "arrow.triangle.branch"
+                case GD_RefKind_remoteBranch?: "cloud"
+                case GD_RefKind_tag?: "tag"
+                default: nil
+                }
+                return Match(id: name, key: name, title: name, mark: mark,
+                             missing: $0.has_kind == 0 ? missing[name] ?? "" : nil, picked: $0.picked != 0)
+            }
             empty = optional(picker.has_empty, picker.empty)
         }
     }
@@ -89,14 +120,14 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     private let holds: Holds
     /// The name its views are identified by: `<name>.search`, `<name>.matches`, `<name>.empty`,
-    /// a row `<name>.match:<short id>` and `<name>.match.none`, its checkmark `….checked`.
+    /// a row `<name>.match:<key>` and `<name>.match.none`, its checkmark `….checked`.
     private let name: String
     private let search = NSSearchField()
     private let table = NSTableView()
     private let empty = label()
     private let popover = NSPopover()
     private var model = Model()
-    /// What is typed, sent as an edit; and the issue picked, by its id, or nil for None.
+    /// What is typed, sent as an edit; and the value picked, by its id, or nil for None.
     private let typed: (String) -> Void
     private let picked: (String?) -> Void
     /// The text of the search sent last, or the core's.
@@ -195,10 +226,9 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     /// Shows what the core matched of `search`, the text it holds, which the field shows where the
     /// event includes every edit sent (`current`) and the field is not typed into.
-    func show(_ picker: gd_IssuePicker, search value: String, current: Bool) {
+    func show(_ next: Model, search value: String, current: Bool) {
         if current, search.currentEditor() == nil, search.stringValue != value { search.stringValue = value }
         if current { sent = value }
-        let next = Model(picker)
         guard next != model else { return }
         model = next
         table.reloadData()
@@ -286,8 +316,8 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row index: Int) -> NSView? {
         let match = match(at: index)
-        let id = match.map(\.shortId).map { shortId in "\(name).match:\(shortId)" } ?? "\(name).match.none"
-        // None is checked while the field holds no issue the list shows.
+        let id = match.map(\.key).map { key in "\(name).match:\(key)" } ?? "\(name).match.none"
+        // None is checked while the field holds no value the list shows.
         let checked = match?.picked ?? !model.matches.contains(where: \.picked)
         let check = symbol("checkmark", size: 11, weight: .semibold, color: .labelColor)
         check.alphaValue = checked ? 1 : 0
@@ -299,17 +329,30 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
         title.setAccessibilityIdentifier(id)
         var parts: [NSView] = [check]
         if let match {
-            let state = text(gd_IssueState_text(language, match.state))
-            let mark = symbol(match.state == GD_IssueState_open ? "circle" : "checkmark.circle", size: 11)
-            mark.setAccessibilityElement(true)
-            mark.setAccessibilityLabel(state)
-            mark.toolTip = state
-            let shortId = NSTextField(labelWithString: match.shortId)
-            shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-            shortId.textColor = .secondaryLabelColor
-            shortId.setContentHuggingPriority(.required, for: .horizontal)
-            shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
-            parts += [mark, shortId]
+            // The mark keeps its place where a value has none, so the titles stand in one line.
+            let mark = symbol(match.mark ?? "circle", size: 11)
+            mark.alphaValue = match.mark == nil ? 0 : 1
+            mark.setAccessibilityElement(match.markLabel != nil)
+            if let said = match.markLabel {
+                mark.setAccessibilityLabel(said)
+                mark.toolTip = said
+            }
+            parts.append(mark)
+            if let code = match.code {
+                let shortId = NSTextField(labelWithString: code)
+                shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+                shortId.textColor = .secondaryLabelColor
+                shortId.setContentHuggingPriority(.required, for: .horizontal)
+                shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
+                parts.append(shortId)
+            }
+            if let missing = match.missing {
+                title.textColor = .disabledControlTextColor
+                if !missing.isEmpty {
+                    title.toolTip = missing
+                    title.setAccessibilityHelp(missing)
+                }
+            }
         }
         parts.append(title)
         let line = row(parts, spacing: 6)

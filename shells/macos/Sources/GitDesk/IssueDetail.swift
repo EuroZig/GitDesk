@@ -8,9 +8,10 @@ import CGitDesk
 
 /// The issue selected, in a view that scrolls: its title, with Edit; a line of its short id, Open
 /// or Closed, its workflow state with the menu that moves it (`issue.move`), its author and its
-/// date; its fields in a grid, Labels, Milestone, Parent, Blocked by and Blocks, an issue named
-/// there a link that sends `issue.select`, Labels and Milestone with the menu that picks their
-/// values, Parent and Blocked by with the picker that finds an issue by typing (`IssuePicker`), and
+/// date; its fields in a grid, Labels, Branches and tags, Milestone, Parent, Blocked by and Blocks,
+/// an issue named there a link that sends `issue.select`, Labels and Milestone with the menu that
+/// picks their values, Branches and tags, Parent and Blocked by with the picker that finds a branch
+/// or a tag, or an issue, by typing (`IssuePicker`), and
 /// Commits, the commits related to it, each summary a link that sends `issue.commit.select`; its
 /// description, under its heading with Edit, and
 /// its comments, each read as it was written (`RichTextReader`), its text selectable and its links
@@ -42,10 +43,20 @@ final class IssueDetailView {
     private var readers: [RichTextReader] = []
     /// The menus of the fields drawn, each with the action it sends.
     private var pickers: [(PickButton, gd_action_id)] = []
-    /// Parent's and Blocked by's buttons and the pickers of issues they open, made once: a pick
-    /// draws the page again, and the popover stays open under its button.
+    /// The buttons of Branches and tags, Parent and Blocked by and the pickers they open, made once:
+    /// a pick draws the page again, and the popover stays open under its button.
+    private let refButton = PopoverButton(identifier: "issue.refs.pick", image: "chevron.down")
     private let parentButton = PopoverButton(identifier: "issue.parent.pick", image: "chevron.down")
     private let blockerButton = PopoverButton(identifier: "issue.blockedBy.pick", image: "chevron.down")
+    private lazy var refPicker = IssuePicker(
+        name: "issue.refs", label: text(GD_TEXT_issue_refs),
+        placeholder: text(gd_IssueForm_placeholder(language, GD_IssueForm_refsSearch)), holds: .several,
+        typed: { [core] in core.edit(GD_FORM_IssueForm, $0, gd_edit_IssueForm_refsSearch) },
+        picked: { [unowned self] name in
+            guard let name else { return }
+            let refs = drawn?.refs.map(\.name) ?? []
+            core.send(refs: refs.contains(name) ? refs.filter { $0 != name } : refs + [name])
+        })
     private lazy var parentPicker = IssuePicker(
         name: "issue.parent", label: text(GD_TEXT_parent_issue),
         placeholder: text(gd_IssueForm_placeholder(language, GD_IssueForm_parentSearch)), holds: .one,
@@ -240,11 +251,13 @@ final class IssueDetailView {
             placeholderView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        for (button, title) in [(parentButton, text(GD_TEXT_parent_issue)), (blockerButton, text(GD_TEXT_blocked_by))] {
+        for (button, title) in [(refButton, text(GD_TEXT_issue_refs)), (parentButton, text(GD_TEXT_parent_issue)),
+                                (blockerButton, text(GD_TEXT_blocked_by))] {
             button.setAccessibilityLabel(title)
             button.ownHelp = title
         }
         // Positioned on the pane, which stays as a pick lays the page out again.
+        refButton.opens = { [unowned self] in openPicker(refPicker, refButton) }
         parentButton.opens = { [unowned self] in openPicker(parentPicker, parentButton) }
         blockerButton.opens = { [unowned self] in openPicker(blockerPicker, blockerButton) }
         keys()
@@ -342,6 +355,7 @@ final class IssueDetailView {
             }
         }
         for (picker, action) in pickers { picker.enable(action, in: shown) }
+        refButton.enable(GD_ACTION_issue_refs, in: shown)
         parentButton.enable(GD_ACTION_issue_parent, in: shown)
         blockerButton.enable(GD_ACTION_issue_blockedBy, in: shown)
         guard let details, let issue = optional(model.has_issue, model.issue) else { return completing.show(nil) }
@@ -395,19 +409,23 @@ final class IssueDetailView {
         }
     }
 
-    /// What the pickers of Parent and Blocked by list, of `issue`, and the text of their search
-    /// fields, the form's; a picker open stays under its button where the page was `redrawn`.
+    /// What the pickers of Branches and tags, Parent and Blocked by list, of `issue`, and the text
+    /// of their search fields, the form's; a picker open stays under its button where the page was
+    /// `redrawn`.
     private func showPickers(_ issue: gd_IssueDetails, of shown: Shown, redrawn: Bool) {
         let fields = gd_form_IssueForm(shown.window)?.pointee
         let current = shown.form.map(core.includesEdits) ?? true
-        parentPicker.show(issue.parentPicker, search: fields.flatMap { optional($0.has_parentSearch,
-                                                                                 $0.parentSearch) } ?? "",
+        refPicker.show(.init(issue.refPicker, missing: AboutRef.missing(drawn?.refs ?? [])),
+                       search: fields.flatMap { optional($0.has_refsSearch, $0.refsSearch) } ?? "", current: current)
+        parentPicker.show(.init(issue.parentPicker), search: fields.flatMap { optional($0.has_parentSearch,
+                                                                                       $0.parentSearch) } ?? "",
                           current: current)
-        blockerPicker.show(issue.blockerPicker, search: fields.flatMap { optional($0.has_blockedBySearch,
-                                                                                   $0.blockedBySearch) } ?? "",
+        blockerPicker.show(.init(issue.blockerPicker), search: fields.flatMap { optional($0.has_blockedBySearch,
+                                                                                         $0.blockedBySearch) } ?? "",
                            current: current)
         guard redrawn else { return }
         view.layoutSubtreeIfNeeded()
+        if refPicker.isOpen { openPicker(refPicker, refButton) }
         if parentPicker.isOpen { openPicker(parentPicker, parentButton) }
         if blockerPicker.isOpen { openPicker(blockerPicker, blockerButton) }
     }
@@ -521,6 +539,19 @@ final class IssueDetailView {
             })
         }
         fields.append(("labels", text(GD_TEXT_labels), [labels, labelPicker]))
+        // The branches and tags it is about, as its labels are, one the repository has none of
+        // dimmed, as an item that is unavailable, with what the core says of it as its help; their
+        // picker finds them by typing.
+        let refs = row(issue.refs.map { ref in
+            let badge = Badge(ref.name, tint: ref.missing == nil ? .systemGray : .disabledControlTextColor)
+            badge.text.setAccessibilityIdentifier("issue.ref:\(ref.name)")
+            if let missing = ref.missing {
+                badge.text.toolTip = missing
+                badge.text.setAccessibilityHelp(missing)
+            }
+            return badge
+        }, spacing: 4)
+        fields.append(("refs", text(GD_TEXT_issue_refs), [refs, refButton]))
         var milestone: [NSView] = []
         if let name = issue.milestone {
             let label = NSTextField(labelWithString: name)
@@ -550,13 +581,15 @@ final class IssueDetailView {
         if !issue.commits.isEmpty {
             fields.append(("commits", text(GD_TEXT_issue_commits), [column(issue.commits.map(commitRow), spacing: 4)]))
         }
+        // The capsules of the labels and of the branches and tags have no baseline.
+        let capsules: Set = ["labels", "refs"]
         let grid = NSGridView(views: fields.map { field in
             let label = NSTextField(labelWithString: field.1)
             label.textColor = .secondaryLabelColor
             label.setAccessibilityIdentifier("issue.\(field.0).label")
             let value = row(field.2, spacing: 6)
-            // The capsules of the labels have no baseline: their chevron stands at their middle.
-            value.alignment = field.0 == "labels" ? .centerY : .firstBaseline
+            // A row of capsules has its chevron at their middle.
+            value.alignment = capsules.contains(field.0) ? .centerY : .firstBaseline
             return [label, value]
         })
         grid.rowSpacing = 8
@@ -564,9 +597,11 @@ final class IssueDetailView {
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).xPlacement = .leading
         grid.rowAlignment = .firstBaseline
-        // The capsules of the labels have no baseline: their row is centered.
-        grid.row(at: 0).rowAlignment = .none
-        grid.row(at: 0).yPlacement = .center
+        // A row of capsules is centered.
+        for (place, field) in fields.enumerated() where capsules.contains(field.0) {
+            grid.row(at: place).rowAlignment = .none
+            grid.row(at: place).yPlacement = .center
+        }
         let fieldsLine = leading([grid], spacing: 0)
         page.setCustomSpacing(16, after: line)
         page.addArrangedSubview(fieldsLine)
@@ -825,9 +860,28 @@ private struct Comment: Equatable {
     let text: [RichBlock]
 }
 
+/// A branch or a tag an issue is about, read out of `gd_AboutRefItem`: its name, and what the core
+/// says of it where the repository has none of it.
+struct AboutRef: Equatable {
+    let name: String
+    let missing: String?
+
+    init(_ item: gd_AboutRefItem) {
+        name = text(item.name)
+        missing = optional(item.has_missing, item.missing)
+    }
+
+    /// What the core says of each of `refs` the repository has none of, by its name.
+    static func missing(_ refs: [AboutRef]) -> [String: String] {
+        let said = refs.compactMap { ref in ref.missing.map { (ref.name, $0) } }
+        return Dictionary(said, uniquingKeysWith: { first, _ in first })
+    }
+}
+
 /// What the detail draws of `gd_IssueDetails`, read out of the event, its labels by their names,
-/// and what the menus of its workflow state, Labels and Milestone offer; the pickers of Parent and Blocked by are
-/// shown apart, so what is typed in them doesn't draw the page again.
+/// and what the menus of its workflow state, Labels and Milestone offer; the pickers of Branches
+/// and tags, Parent and Blocked by are shown apart, so what is typed in them doesn't draw the page
+/// again.
 private struct Details: Equatable {
     let id: String
     let shortId: String
@@ -838,6 +892,7 @@ private struct Details: Equatable {
     let author: String
     let date: String
     let labels: [String]
+    let refs: [AboutRef]
     let milestone: String?
     let parent: Link?
     let blockedBy: [Link]
@@ -875,6 +930,7 @@ private struct Details: Equatable {
         date = text(issue.date)
         let places = list(issue.labels, issue.labels_len).map { Int($0) }
         labels = places.compactMap { $0 < names.count ? names[$0] : nil }
+        refs = list(issue.refs, issue.refs_len).map(AboutRef.init)
         milestone = optional(issue.has_milestone, issue.milestone)
         parent = optional(issue.has_parent, issue.parent).map(Link.init)
         blockedBy = list(issue.blockedBy, issue.blockedBy_len).map(Link.init)

@@ -878,7 +878,9 @@ tinted capsule, its
 workflow state with the menu that moves it ([below](#picking-the-values-of-a-field)), its author
 and its date, each a separate label in secondary text, as the
 commit's details have theirs; then its fields in a grid, each label at the trailing side of a
-column in secondary text, its value beside it: Labels as capsules, the milestone's name, and
+column in secondary text, its value beside it: Labels as capsules, Branches and tags as capsules
+too, one the repository has none of dimmed, as an item that is unavailable, with the core's help
+that says so, the milestone's name, and
 Parent, Blocked by and Blocks, an issue each to a line, its short id and its title, the title a
 link: a borderless button drawn in the system's link color, which sends `issue.select`, with a
 mark of Open or Closed before it whose label and help are `IssueState.text`. A field that is
@@ -1259,12 +1261,13 @@ text holds its marks.
 - The pages don't say whether a pick in a detail is written at once. GitHub's page of an issue
   writes each pick of its sidebar's menus of labels, milestone and assignees as it is made.
 
-GitDesk: in the detail, Labels, Milestone, Parent and Blocked by each have, at the trailing end of
-their value, a small borderless image button (`chevron.down`), whose accessibility label and help
-are the field's title. Labels and Milestone open a menu of what the core lists, in its order:
-Labels checks those in effect, and a pick adds or takes away that one; Milestone starts with None,
-then its choices, the one in effect checked, and a pick sets it. Parent and Blocked by open the
-popover that finds an issue by typing ([below](#an-issue-found-by-typing)). The workflow state in
+GitDesk: in the detail, Labels, Branches and tags, Milestone, Parent and Blocked by each have, at
+the trailing end of their value, a small borderless image button (`chevron.down`), whose
+accessibility label and help are the field's title. Labels and Milestone open a menu of what the
+core lists, in its order: Labels checks those in effect, and a pick adds or takes away that one;
+Milestone starts with None, then its choices, the one in effect checked, and a pick sets it.
+Branches and tags, of which a repository may have hundreds, Parent and Blocked by open the
+popover that finds a value by typing ([below](#an-issue-found-by-typing)). The workflow state in
 the line under the title has the same button after its name, titled Move to: its menu lists the
 board's columns, in the board's order, the one the issue is in checked, and a column it can't go
 to dimmed, as a card's Move to has them ([A board of cards](#a-board-of-cards)); a pick moves it
@@ -1274,8 +1277,9 @@ the core withholds is dimmed. In the sheet New Issue, the fields are a form's
 ([Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)):
 Labels a pull-down button over the labels the issues have, titled by those checked or None; New
 Labels a token field, a token at a comma or Return, each a label of its own; Milestone a pop-up
-button, None by default; Parent and Blocked by buttons drawn as a pop-up button, titled by the
-issues picked or None, which open the popover that finds an issue. Each picker is as wide as the
+button, None by default; Branches and tags, Parent and Blocked by buttons drawn as a pop-up
+button, titled by the names or the issues picked or None, which open the popover that finds a
+branch or a tag, or an issue. Each picker is as wide as the
 form's text fields, so their edges stand in one line, and a title longer than it is cut at its
 end. Each pick is an edit of the form, which the core checks as it checks a typed field, its
 error under the field.
@@ -1327,6 +1331,13 @@ stays open, its checkmarks what the core then holds. While nothing matches, the 
 the core's sentence in secondary text, "No issue matches". Escape and a click outside close it;
 the text typed stays, the core's, and is selected when it opens again, so typing replaces it.
 While the core withholds the field's pick, the button is dimmed and opens nothing.
+
+Branches and tags are found in a popover of the same make, as several are picked: its search
+field has the core's placeholder "Search by name", and each row, after its checkmark, the symbol
+of what the name is, `arrow.triangle.branch` for a branch, `cloud` for a remote's, `tag` for a
+tag, and the name; one the repository has none of, which the field holds, has no symbol and its
+name dimmed, as an item that is unavailable, with the core's help that says so. While nothing
+matches the list says "No branch or tag matches".
 
 ## A word completed as it is typed
 

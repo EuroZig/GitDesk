@@ -207,6 +207,7 @@
 //                        as a word removed (struck through over red), a line break removed
 //                        (over red, unstruck, in the diff's own font), added (over green), or none
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
+//   windowwidth <points>  until the main window is this wide once laid out
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
 //                        drag of its divider does
 //   title <text>         until the main window's title is this text
@@ -1771,6 +1772,11 @@ final class UIScript {
             let asked = NSSize(width: width, height: window.frame.height)
             let size = window.delegate?.windowWillResize?(window, to: asked) ?? asked
             window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+        case "windowwidth":
+            // The window is as wide as asked, once laid out: no constraint of its content narrows it.
+            guard let window = mainWindow, let width = Double(argument) else { fail("no window, or no width") }
+            window.layoutIfNeeded()
+            if window.frame.width != width { return retry("the window is \(window.frame.width) wide, not \(width)") }
         case "sidebarwidth":
             guard let split = mainWindow?.contentViewController as? WindowContent, let width = Double(argument)
             else { fail("no split view, or no width") }

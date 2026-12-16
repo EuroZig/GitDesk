@@ -446,8 +446,10 @@ final class IssueBoard {
             before = columnView.trailingAnchor
             if index == columnViews.count - 1 {
                 placing.append(document.trailingAnchor.constraint(greaterThanOrEqualTo: before, constant: Self.spacing))
+                // Below the split views' holding priorities and the window's: a board wider than its
+                // columns fills its width, and narrows neither its pane nor the window.
                 let snug = document.trailingAnchor.constraint(equalTo: before, constant: Self.spacing)
-                snug.priority = .defaultHigh
+                snug.priority = .init(200)
                 placing.append(snug)
             }
         }

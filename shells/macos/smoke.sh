@@ -4841,6 +4841,11 @@ axselected card:$board
 menubartitle menubar.issues.detail.toggle Show Issue Details
 help issues.detail.toggle Show Issue Details
 $(light_and_dark $out/issue-board-12-detail-hidden $out/issue-board-12-detail-hidden-dark)
+# The board alone, wider than its columns, keeps the width of the window.
+width 2200
+windowwidth 2200
+width 1100
+windowwidth 1100
 click issues.detail.toggle
 expect issue.title Draw the board
 help issues.detail.toggle Hide Issue Details

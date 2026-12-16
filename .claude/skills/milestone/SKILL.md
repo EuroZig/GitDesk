@@ -122,10 +122,12 @@ cd <scratch>/smoke; tools/slot.sh smoke zig build smoke > <scratch>/smoke.log 2>
   fails at once, saying that user has no session or its runner is not installed (status 67
   or 78), or the slot exits with 69, the screen being locked, that is the user's to mend:
   say so and stop.
-- `smoke: <part> passed in …` and `smoke: the part <part> failed; the run is in …` name each
-  part's result; the folder of a part that failed holds the UI script's snapshot of the
-  failure. A part that fails with `screencapture … wrote nothing` is run again alone once
-  before it is taken for a failure of the code.
+- `smoke: <part> passed in …` and `smoke: <part> failed in …` name each part's result, and
+  the run goes on after a part that failed; its last line names every part that failed and
+  the command that runs those alone, `zig build smoke -- <part> …`. The folder of a part that
+  failed holds the UI script's snapshot of the failure. Those that failed with
+  `screencapture … wrote nothing` are run again alone, together, once, before they are taken
+  for a failure of the code.
 
 ## The daily run of CI
 

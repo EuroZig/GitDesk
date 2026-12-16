@@ -255,7 +255,13 @@ The levels are the library's. GitDesk's tests at each level:
     from nothing, in a folder of its own: it builds its repository with git and the script's
     shared functions, finishes the onboarding and adds the repository in a first session, and
     sets the saved state it needs, such as the diffs' layout. So each part passes alone and in
-    any order, and a whole run is each part alone. The snapshots of every part land in the run's
+    any order, and a whole run is each part alone. A part runs in a process group of its own,
+    which is ended after it, so that what it started, a session among them, has ended before the
+    next part starts. A part that fails keeps its folder and the run goes on with the next; at
+    its end the run names every part that failed and the command that runs those alone, and ends
+    with 1. A part disturbed by another app runs again, three times at most (above); another
+    GitDesk that runs, or an interrupt, ends the run at once, naming the parts that failed before
+    it. The snapshots of every part land in the run's
     folder, by the same names whichever parts run, and the script prints the time each part took.
     `snapshot <name>` writes the window as `<name>.png` and what is over it as
     `<name>.sheet.png`, `<name>.menu.png` and the like, and fails where it has no picture at

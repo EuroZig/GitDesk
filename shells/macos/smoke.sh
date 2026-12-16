@@ -478,7 +478,11 @@
 # and that of this script, finds its global config, with no system config. It builds what it
 # needs with the functions below (numbers_repo, open_repo and the others), and starts the app on
 # it, so it passes alone and in any order; a whole run is each part alone, one after the other.
-# A part runs in a subshell, which ends with it. A new part is written so, and named in `parts`.
+# A part runs in a subshell and a process group of its own, which end with it. A part that fails
+# keeps its folder, and the run goes on with the next; at its end the run names every part that
+# failed and the command that runs those alone, and ends with 1. A part disturbed by another app
+# runs again, three times at most; another GitDesk that runs, or an interrupt, ends the run at
+# once (at the end). A new part is written so, and named in `parts`.
 #
 # The script drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of
 # each step in the folder it prints, by the same names whichever parts run: `snapshot <name>`
@@ -11043,33 +11047,79 @@ if [ -n "$drive" ]; then
     exit 0
 fi
 
-# Each part chosen, in a subshell of its own, which a failure ends, and the run with it. The ERR
-# trap reaches the part's functions (-E) and says the command that failed; the run's end says the
-# part. A part whose session failed after another app was made active (the UI script's exit code
-# $disturbed) runs again from nothing, three times at most: the app that took the activation
-# closed a popover or a menu, and the part failed by that and not by the app.
+# Each part chosen, in a subshell of its own, which a failure ends, and in a process group of its
+# own, which is ended after it: what the part started and left, a session among them, ends before
+# the next part starts, so that a part that failed leaves no GitDesk that `alone` refuses the next
+# for. The ERR trap reaches the part's functions (-E) and says the command that failed. A part that
+# failed keeps its folder, and the run goes on with the next; its end names each part that failed
+# and the command that runs those alone, and ends with 1. A part whose session failed after
+# another app was made active (the UI script's exit code $disturbed) runs again from nothing,
+# three times at most: the app that took the activation closed a popover or a menu, and the part
+# failed by that and not by the app. What no part can pass with ends the run at once, with the
+# parts that failed before it: another GitDesk that runs (`alone`), and an interrupt, which ends
+# the part's group first.
 disturbed=86
+failures= group=
 set -E
-trap '[ $? -eq 0 ] || echo "smoke: the part $part failed; the run is in $out" >&2' EXIT
+
+# The process group of the part that ran, ended: asked to end, and killed where something of it
+# still runs after 5 seconds, then waited for, 5 seconds at most.
+end_group() {
+    [ -n "$group" ] || return 0
+    kill -TERM -- "-$group" 2> /dev/null || true
+    for signal in KILL -; do
+        tries=0
+        while pgrep -g "$group" > /dev/null && [ "$tries" -lt 50 ]; do
+            tries=$((tries + 1))
+            sleep 0.1
+        done
+        [ "$signal" = - ] || kill -"$signal" -- "-$group" 2> /dev/null || true
+    done
+    group=
+}
+
+# The parts that failed, and the command that runs them alone.
+name_failures() {
+    [ -n "$failures" ] || return 0
+    echo "smoke: the parts that failed:$failures; the run is in $out; they run alone by" \
+        "zig build smoke --$failures" >&2
+}
+
+trap 'end_group; exit 130' INT
+trap 'end_group; exit 143' TERM
+trap 'end_group; exit 129' HUP
+trap 'status=$?; end_group; [ "$status" -eq 0 ] || [ -z "${part:-}" ] ||
+    { echo "smoke: the run ended at the part $part; the run is in $out" >&2; name_failures; }' EXIT
 for part in $chosen; do
     started=$(date +%s)
     attempt=1
     while :; do
         alone
-        # The subshell is not the left side of a `||`, where bash would not end it at a failure.
-        set +e
+        set -m
         (
             set -e
             trap 'failed $? "$BASH_COMMAND"' ERR
             "part_$(echo "$part" | tr - _)"
-        )
-        status=$?
-        set -e
-        [ "$status" -ne 0 ] || break
-        [ "$status" -eq "$disturbed" ] && [ "$attempt" -lt 3 ] || exit "$status"
+        ) &
+        group=$!
+        set +m
+        status=0
+        wait "$group" || status=$?
+        end_group
+        [ "$status" -eq "$disturbed" ] && [ "$attempt" -lt 3 ] || break
         echo "smoke: $part was disturbed by another app; it runs again" >&2
         attempt=$((attempt + 1))
     done
-    echo "smoke: $part passed in $(($(date +%s) - started)) s"
+    if [ "$status" -eq 0 ]; then
+        echo "smoke: $part passed in $(($(date +%s) - started)) s"
+    else
+        echo "smoke: $part failed in $(($(date +%s) - started)) s, with exit code $status; it is in $out/$part" >&2
+        failures="$failures $part"
+    fi
 done
+part=
+if [ -n "$failures" ]; then
+    name_failures
+    exit 1
+fi
 echo "ok: $out"

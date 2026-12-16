@@ -48,6 +48,16 @@ zam ~/repos/uim --only src -o zig-out/map/uim.html --tangle-report=zig-out/map/u
 
 The shell of Windows and Linux is drawn with [dvui](https://github.com/david-vanderson/dvui)
 ([ADR 0290](../../../docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md)),
-checked out at `~/repos/dvui`. What it lacks may be built there: a change is committed in the
-checkout, tried against GitDesk, and offered to dvui as a pull request, which is opened only
-when the user asks.
+checked out at `~/repos/dvui`. What it lacks may be built there:
+
+- **A change** is committed on the branch `gitdesk` of the fork,
+  [brodo/dvui](https://github.com/brodo/dvui), the checkout's remote `origin`, and tried
+  against GitDesk before it is pushed, with `--fork=/Users/brodo/repos/dvui`.
+- **It is pushed, unasked,** to that branch alone, by the session that made it, once dvui's own
+  tests and GitDesk's checks pass. The step of GitDesk that needs it takes the new commit in
+  `build.zig.zon`: its URL in the fork, and its hash.
+- **The branch is rebased** on the `main` of `upstream`, david-vanderson/dvui, at the start of
+  each milestone that changes dvui, and at no other time. It is then pushed with
+  `--force-with-lease`.
+- **A pull request** that offers a change to dvui is opened only when the user asks, and nothing
+  is pushed to `upstream`.

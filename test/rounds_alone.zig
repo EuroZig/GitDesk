@@ -15,9 +15,14 @@ const never = @import("gitdesk_world.zig").Maker.never;
 // A point a step adds to the machine is reached by a journey, or named in the maker's `never`
 // with its reason. The test runner runs the tests in their order, and test/journeys_test.zig
 // imports this file last, so the journeys before this test added their points as they ran; it
-// runs those after it itself, so each journey runs once whatever the order.
+// runs those after it itself, so each journey runs once whatever the order. A binary that holds
+// no journey skips it: the exploration of the day's imports none, and compiles this test only
+// for the list of points its own test holds to the rounds.
 test "each point of the machine is reached by a journey, settled, or one the rounds alone reach" {
     const tests = @import("builtin").test_functions;
+    for (tests) |test_fn| {
+        if (journey.isJourney(test_fn.name)) break;
+    } else return error.SkipZigTest;
     const own = for (tests, 0..) |test_fn, i| {
         if (std.mem.endsWith(u8, test_fn.name, "rounds_alone.test.each point of the machine is reached by a " ++
             "journey, settled, or one the rounds alone reach")) break i;

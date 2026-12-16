@@ -643,7 +643,8 @@ fails on a point that no journey reached, the maker's `never` doesn't name and t
 points the rounds alone reach in that file doesn't hold, naming each as a Zig literal. The list
 only shrinks: the fast tests fail on an entry a journey reaches, the `never` names or the machine
 no longer has, and the exploration of `zig build test-sim` on one no round reached
-([architecture-simulation.md](architecture-simulation.md)).
+([architecture-simulation.md](architecture-simulation.md)). A binary that holds no journey, as
+that of `zig build test-sim-daily`, skips that test.
 
 A place the exploration comes to only by a rare conjunction of choices is a script of
 `test/scripts.zig`, its steps named by what they are, which the exploration goes on from beside

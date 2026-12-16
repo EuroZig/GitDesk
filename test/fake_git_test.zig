@@ -1327,7 +1327,10 @@ test "the issues a repository keeps read the same, none and the example, with th
     try sim.commit();
     f.repo.git.issues = store;
     const without_remote = try s.call(.@"Git.Issues", repo, {});
-    try expectSameIssues(without_remote, try f.call(.@"Git.Issues", {}));
+    const faked = try f.call(.@"Git.Issues", {});
+    try expectSameIssues(without_remote, faked);
+    // Each written at the times of the commits of its author, each changed last at the same time.
+    for (without_remote.issues, faked.issues) |x, y| try expectEqual(x.updated, y.updated);
     // Without a remote, none is counted as not pushed; with one, each of them.
     try expectEqual(0, without_remote.notPushed);
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
@@ -1705,6 +1708,7 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
             .{ y.id, y.shortId, y.title, y.state, y.labels, y.refs, y.parent, y.blockedBy, y.workflow, y.description },
         );
         try std.testing.expectEqualDeep(x.author, y.author);
+        try expectEqual(x.priority, y.priority);
         try std.testing.expectEqualDeep(x.comments, y.comments);
         try std.testing.expectEqualDeep(strings.milestone(real, x.milestone), strings.milestone(faked, y.milestone));
     }

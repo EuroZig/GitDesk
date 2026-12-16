@@ -26,6 +26,16 @@ pub fn issuesLayoutText(comptime Layout: type) Cases(Layout) {
     };
 }
 
+pub fn issueCriterionText(comptime Criterion: type) Cases(Criterion) {
+    return .{
+        .created = "Erstellungsdatum",
+        .updated = "Änderungsdatum",
+        .priority = "Priorität",
+        .state = "Status",
+        .rank = "Manuell",
+    };
+}
+
 pub fn issuesLayoutItem(comptime Layout: type) Cases(Layout) {
     return .{
         .list = "Als Liste zeigen",

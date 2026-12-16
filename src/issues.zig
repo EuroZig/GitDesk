@@ -551,6 +551,8 @@ fn issuesOf(
             .workflow = if (projection.workflow(i)) |state| @intCast(states.getIndex(state).?) else null,
             .rank = issue.rank,
             .author = authorOf(issue.author),
+            .updated = if (issue.commit_count > 1) issue.updated else null,
+            .priority = if (issue.priority) |level| priorityOf(level) else null,
             .assignees = try assigneesOf(arena, issue),
             .description = issue.description,
             .descriptionEdits = editsOf(issue.description_history),
@@ -641,6 +643,15 @@ fn editsOf(revisions: []const issuez.model.issue.Revision) u32 {
     var edits: u32 = 0;
     for (revisions) |r| edits += @intFromBool(r.kind == .edit);
     return edits;
+}
+
+fn priorityOf(level: issuez.format.core.Priority) t.IssuePriority {
+    return switch (level) {
+        .low => .low,
+        .medium => .medium,
+        .high => .high,
+        .critical => .critical,
+    };
 }
 
 fn authorOf(who: issuez.Signature) t.Author {

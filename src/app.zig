@@ -1730,6 +1730,7 @@ test {
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");
     _ = area_files;
+    _ = area_issues;
     _ = trail_of_places;
     _ = @import("app/lfs.zig");
     _ = @import("app/log.zig");

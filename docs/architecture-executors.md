@@ -1038,7 +1038,9 @@ Why: [ADR 0042](adr/index.md#0042).
   git's config, which overrides `[issue] workflowStates` of `.gitissuez`, which overrides
   git-native-issuez's defaults (`backlog,ready,in-progress,review`). Its rank is its `X-Rank`,
   its place in the order the person gave its column, as `git issue ls --sort rank` orders them:
-  those with a key by key, then those without, oldest first; its milestone, its parent and its blockers are ids: the
+  those with a key by key, then those without, oldest first; its priority, one of the four
+  levels or none, and when it last changed, the time of the newest commit of its history, none
+  where that is the one it was written with; its milestone, its parent and its blockers are ids: the
   milestone its own or its parent's, the parent one that is there and makes no cycle, the
   blockers those that are there. The branches and tags it is about are in their order (`X-Refs`,
   `AboutRef`), each with whether the repository has a branch or a tag of that name as the issues

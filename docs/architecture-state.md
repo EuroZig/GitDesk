@@ -419,7 +419,12 @@ The library's rule, applied to GitDesk:
     read, each e-mail address once, named by the newest of their issues, by their names; the
     action names one by its place among them (`issues.author`). A sub-issue's row follows its
     parent's where the list shows the parent; which parents are open, as folders, the shell
-    keeps, as it keeps the sidebar's folders. The area lays the issues out as that list or as a
+    keeps, as it keeps the sidebar's folders. The rows at the top, and the sub-issues of each
+    parent among themselves, are in an order (`t.IssueOrder`) of a criterion of
+    `git issue ls --sort` (`t.IssueCriterion`), in its direction, and a second for the issues
+    equal by it, by which the times are equal on a day where the window is; two equal by both
+    are in the order of their ids. The list's is the newest made first. The area lays the issues
+    out as that list or as a
     board (`IssuesArea.layout`, `issues.layout`), a choice of the window kept while it is open,
     whatever working tree it opens, and saved with the window at a quit. Beside the board, the
     detail of the issue selected is hidden and shown again (`IssuesArea.detail_hidden`,

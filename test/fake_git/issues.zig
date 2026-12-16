@@ -191,9 +191,10 @@ pub const example_ids = [_][]const u8{
 
 /// Writes, through the library over `backend`, two milestones and five issues of each kind
 /// `Git.Issues` tells apart: with labels, a branch and a tag it is about, a milestone and a comment; a
-/// sub-issue blocked by a closed one; one in a workflow state git's config names no longer; and one
-/// done in a state of its own. Each is written by Ada or Grace at the time of the commits of theirs, so that a
-/// repository of the fake and one of git read the same, but for the ids of the milestones.
+/// sub-issue blocked by a closed one; one with a priority, in a workflow state git's config names no
+/// longer; and one done in a state of its own. Each is written by Ada or Grace at the time of the
+/// commits of theirs, so that a repository of the fake and one of git read the same, but for the ids
+/// of the milestones.
 pub fn writeExample(comptime B: type, a: Allocator, backend: *B) !void {
     const h = try issuez.open(B, a, backend);
     const repo = h.repo;
@@ -235,6 +236,7 @@ pub fn writeExample(comptime B: type, a: Allocator, backend: *B) !void {
         .title = "A milestone shows its progress",
         .milestone = .{ .link = .{ .id = next.id } },
         .workflow = "review",
+        .priority = .high,
         .author = grace,
     }, .{});
     _ = try repo.create(a, .{ .id = ids[4], .title = "Issues sync by themselves", .author = ada }, .{});

@@ -19,6 +19,8 @@ const plain = @import("gitdesk_machine").words.plain;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
 const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794843000, .offset = -300 };
+/// Grace as she wrote her issues of the example, in the second Ada wrote hers.
+const grace_writing: t.Author = .{ .name = grace.name, .email = grace.email, .time = ada.time, .offset = grace.offset };
 
 const parent_id = "a1000000-0000-4000-8000-000000000001";
 const sub_id = "a2000000-0000-4000-8000-000000000002";
@@ -28,9 +30,9 @@ const closed_id = "a5000000-0000-4000-8000-000000000005";
 const next_id = "m1000000-0000-4000-8000-000000000001";
 const old_id = "m0000000-0000-4000-8000-000000000000";
 
-/// The issues of the journeys, newest first: an open parent in the milestone 1.0 with two
-/// sub-issues, one open and blocked by an open issue, one closed; the blocker; and a closed issue
-/// of 1.0. The labels are `bug` and `ui`, by their places.
+/// The issues of the journeys, newest first, all written in one second and so by their ids: an open
+/// parent in the milestone 1.0 with two sub-issues, one open and blocked by an open issue, one
+/// closed; the blocker; and a closed issue of 1.0. The labels are `bug` and `ui`, by their places.
 const example: t.Issues = .{
     .issues = &.{
         .{
@@ -55,7 +57,7 @@ const example: t.Issues = .{
             .parent = parent_id,
             .blockedBy = &.{blocker_id},
             .workflow = 0,
-            .author = grace,
+            .author = grace_writing,
         },
         .{
             .id = done_sub_id,
@@ -80,7 +82,7 @@ const example: t.Issues = .{
             .title = "A milestone shows its progress",
             .state = .closed,
             .milestone = next_id,
-            .author = grace,
+            .author = grace_writing,
         },
     },
     .milestones = &.{
@@ -861,7 +863,8 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
         .milestone = next_id,
         .parent = parent_id,
         .blockedBy = &.{blocker_id},
-        .author = ada,
+        // Written after the issues of the example, it is the newest.
+        .author = .{ .name = ada.name, .email = ada.email, .time = grace.time, .offset = ada.offset },
         .description = "As tokens.",
     };
     try j.answer(.@"Op.CreateIssue", .{ .@"Git.Issues" = try withNew(j, example, made) });

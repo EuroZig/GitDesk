@@ -314,6 +314,53 @@ pub const IssuesLayout = enum {
     }
 };
 
+/// What the list of the issues is sorted by, as `git issue ls --sort` sorts them, each in its
+/// natural order, which `IssueSorting.reversed` turns around.
+pub const IssueCriterion = enum {
+    /// When it was written (`Issue.author`): the newest first.
+    created,
+    /// When it last changed (`Issue.updated`): the newest first.
+    updated,
+    /// Its priority (`Issue.priority`): the highest first, and those with none last.
+    priority,
+    /// Its state: open work first, by its workflow state in the order of `Issues.workflowStates`,
+    /// then done work.
+    state,
+    /// The person's order (`Issue.rank`), as the board has it.
+    rank,
+
+    /// Its words, as a control names what the list is sorted by: "Date Created", "Manual".
+    pub fn text(criterion: IssueCriterion, language: Language) []const u8 {
+        const Criterion = IssueCriterion;
+        return switch (language) {
+            inline else => |in| {
+                const cases = comptime words.in(in).types.issues.issueCriterionText(Criterion);
+                return words.word(Criterion, cases, criterion);
+            },
+        };
+    }
+};
+
+/// A criterion of the order of the list, in its natural order or reversed.
+pub const IssueSorting = struct {
+    criterion: IssueCriterion,
+    reversed: bool = false,
+};
+
+/// The order of the list of the issues: by one criterion, and the issues equal by it by a second,
+/// never the first's, as the views of git-native-issuez's terminal UI sort them (`sort`, `reverse`,
+/// `then`, `thenReverse`). With a second, the times of `created` and `updated` are equal on the
+/// same day where the window is, so it orders the issues of a day. Two issues equal by both are in
+/// the order of their ids, as `git issue ls` lists them.
+pub const IssueOrder = struct {
+    first: IssueSorting = .{ .criterion = .created },
+    then: ?IssueSorting = null,
+};
+
+/// An issue's priority, as git-native-issuez reads its field `Priority`: one of four levels, the
+/// lowest first.
+pub const IssuePriority = enum { low, medium, high, critical };
+
 pub const Issue = struct {
     /// The id git-native-issuez gave it, whole: a UUID.
     id: []const u8,
@@ -357,6 +404,11 @@ pub const Issue = struct {
     rank: ?[]const u8 = null,
     /// Who wrote it, and when.
     author: Author,
+    /// When it last changed: the time of the newest commit of its history, in seconds since
+    /// 1970-01-01 00:00 UTC; null where that is the one it was written with, at `author.time`.
+    updated: ?i64 = null,
+    /// Its priority; null for none, and for a value that is none of the four levels.
+    priority: ?IssuePriority = null,
     /// The e-mail addresses of the people it is assigned to, in their order, as git-native-issuez
     /// names them (`X-Assignees`).
     assignees: []const []const u8 = &.{},

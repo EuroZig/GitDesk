@@ -28,6 +28,18 @@ pub fn issuesLayoutText(comptime Layout: type) Cases(Layout) {
     };
 }
 
+/// What the list of the issues is sorted by, as a control names it, as Notes and Reminders name
+/// their sorts.
+pub fn issueCriterionText(comptime Criterion: type) Cases(Criterion) {
+    return .{
+        .created = "Date Created",
+        .updated = "Date Updated",
+        .priority = "Priority",
+        .state = "State",
+        .rank = "Manual",
+    };
+}
+
 /// The title of a layout's item of View.
 pub fn issuesLayoutItem(comptime Layout: type) Cases(Layout) {
     return .{

@@ -963,20 +963,20 @@ fn boardOf(a: Allocator, read: t.Issues) []std.ArrayList(u32) {
 }
 
 /// The order of `git issue ls --sort rank` (`Issue.rank`), of the issues of `read` at `x` and `y`:
-/// those with a key first, by their keys' bytes, then those without, the oldest made first; by id
-/// where two are the same.
+/// `rankOrder`, and by id where two are the same.
 fn rankLess(read: t.Issues, x: u32, y: u32) bool {
     const one = read.issues[x];
     const other = read.issues[y];
-    const by: std.math.Order = if (one.rank != null and other.rank != null)
-        std.mem.order(u8, one.rank.?, other.rank.?)
-    else if (one.rank != null)
-        .lt
-    else if (other.rank != null)
-        .gt
-    else
-        std.math.order(one.author.time, other.author.time);
-    return (if (by != .eq) by else std.mem.order(u8, one.id, other.id)) == .lt;
+    return (rankOrder(one, other).differ() orelse std.mem.order(u8, one.id, other.id)) == .lt;
+}
+
+/// `.lt` where `one` comes first in the person's order: those with a key first, by their keys'
+/// bytes, then those without, the oldest made first.
+fn rankOrder(one: t.Issue, other: t.Issue) std.math.Order {
+    if (one.rank != null and other.rank != null) return std.mem.order(u8, one.rank.?, other.rank.?);
+    if (one.rank != null) return .lt;
+    if (other.rank != null) return .gt;
+    return std.math.order(one.author.time, other.author.time);
 }
 
 /// The moves of the calls of `running` that write one, put on `columns`, the board of `read`, in
@@ -1390,9 +1390,10 @@ const SubIssues = struct {
     }
 };
 
-/// The rows of the issues the list shows, of `read`: each issue at the top in the order read, and
-/// after it the rows of its sub-issues the list shows, in that order too, a level deeper. An issue
-/// whose parent the list doesn't show is at the top.
+/// The order of the list of the issues: the newest made first, as they are read.
+const list_order: t.IssueOrder = .{};
+
+/// The rows of the issues the list shows, of `read`, in `list_order`, as `rowsOf` places them.
 fn issueRows(
     a: Allocator,
     app: *const Window,
@@ -1400,10 +1401,50 @@ fn issueRows(
     index: *const Index,
     sub_issues: SubIssues,
 ) []const t.IssueRow {
-    const count = read.issues.len;
-    const shown = must(a.alloc(bool, count));
+    const shown = must(a.alloc(bool, read.issues.len));
     const filter: Filter = .of(app);
     for (shown, read.issues) |*s, issue| s.* = filter.shows(issue);
+    const places = rowsOf(a, read, index, shown, .{ .order = list_order, .utc_offset = app.shared.utc_offset });
+    const rows = must(a.alloc(t.IssueRow, places.len));
+    const selected = app.issues_area.selected.get();
+    for (rows, places) |*row, at| {
+        const issue = read.issues[at.place];
+        row.* = .{
+            .id = issue.id,
+            .shortId = issue.shortId,
+            .forgeIds = texts.forgeIds(a, issue.forgeIds),
+            .title = issue.title,
+            .state = issue.state,
+            .labels = issue.labels,
+            .parent = at.parent,
+            .depth = at.depth,
+            .folder = at.folder,
+            .subIssuesDone = sub_issues.done[at.place],
+            .subIssuesTotal = sub_issues.total[at.place],
+            .progress = sub_issues.progress(a, at.place),
+            .blocked = blocked(read, index, issue),
+            .selected = core.optionalEql(selected, issue.id),
+        };
+    }
+    return rows;
+}
+
+/// An issue the list shows, where its row is.
+const Listed = struct {
+    /// Its place in the issues read.
+    place: u32,
+    /// The row of its parent; null for one at the top.
+    parent: ?u32,
+    depth: u32,
+    /// Whether rows of its sub-issues follow it.
+    folder: bool,
+};
+
+/// Where the list puts the issues of `read` it shows, by their places: each issue at the top in
+/// `sorting`'s order, and after it its sub-issues the list shows, a level deeper, in that order
+/// too. An issue whose parent the list doesn't show is at the top.
+fn rowsOf(a: Allocator, read: t.Issues, index: *const Index, shown: []const bool, sorting: Sorting) []const Listed {
+    const count = read.issues.len;
     // Of each issue, the sub-issues the list shows, which follow its row.
     const under = must(a.alloc(std.ArrayList(u32), count));
     @memset(under, .empty);
@@ -1414,6 +1455,8 @@ fn issueRows(
         const listed_under = if (parent) |p| (if (shown[p]) p else null) else null;
         if (listed_under) |p| must(under[p].append(a, @intCast(i))) else must(top.append(a, @intCast(i)));
     }
+    sorting.sort(read, top.items);
+    for (under) |sub_issues| sorting.sort(read, sub_issues.items);
     // Depth first, each issue once, which a parent that is no ancestor of itself keeps so.
     const Visit = struct { place: u32, parent: ?u32, depth: u32 };
     var stack: std.ArrayList(Visit) = .empty;
@@ -1421,34 +1464,86 @@ fn issueRows(
     while (it.next()) |place| must(stack.append(a, .{ .place = place, .parent = null, .depth = 0 }));
     const seen = must(a.alloc(bool, count));
     @memset(seen, false);
-    var rows: std.ArrayList(t.IssueRow) = .empty;
-    const selected = app.issues_area.selected.get();
+    var out: std.ArrayList(Listed) = .empty;
     while (stack.pop()) |visit| {
         if (seen[visit.place]) continue;
         seen[visit.place] = true;
-        const issue = read.issues[visit.place];
-        const row: u32 = @intCast(rows.items.len);
-        must(rows.append(a, .{
-            .id = issue.id,
-            .shortId = issue.shortId,
-            .forgeIds = texts.forgeIds(a, issue.forgeIds),
-            .title = issue.title,
-            .state = issue.state,
-            .labels = issue.labels,
+        const row: u32 = @intCast(out.items.len);
+        must(out.append(a, .{
+            .place = visit.place,
             .parent = visit.parent,
             .depth = visit.depth,
             .folder = under[visit.place].items.len != 0,
-            .subIssuesDone = sub_issues.done[visit.place],
-            .subIssuesTotal = sub_issues.total[visit.place],
-            .progress = sub_issues.progress(a, visit.place),
-            .blocked = blocked(read, index, issue),
-            .selected = core.optionalEql(selected, issue.id),
         }));
         var sub = std.mem.reverseIterator(under[visit.place].items);
         while (sub.next()) |place| must(stack.append(a, .{ .place = place, .parent = row, .depth = visit.depth + 1 }));
     }
-    return rows.items;
+    return out.items;
 }
+
+/// An order of the issues read, where the window is: `utc_offset` seconds east of UTC, where a
+/// day starts.
+const Sorting = struct {
+    order: t.IssueOrder,
+    utc_offset: i32,
+
+    /// Sorts `places`, of issues of `read`, in the order.
+    fn sort(sorting: Sorting, read: t.Issues, places: []u32) void {
+        std.mem.sort(u32, places, Of{ .sorting = sorting, .read = read }, Of.lessThan);
+    }
+
+    const Of = struct {
+        sorting: Sorting,
+        read: t.Issues,
+
+        fn lessThan(of: Of, x: u32, y: u32) bool {
+            return of.sorting.compare(of.read.issues[x], of.read.issues[y]) == .lt;
+        }
+    };
+
+    /// `.lt` where `one` comes first: by the first criterion, then by the second, then by the ids.
+    fn compare(sorting: Sorting, one: t.Issue, other: t.Issue) std.math.Order {
+        const order = sorting.order;
+        const by_day = order.then != null;
+        if (sorting.by(order.first, one, other, by_day).differ()) |first| return first;
+        if (order.then) |then| if (sorting.by(then, one, other, false).differ()) |second| return second;
+        return std.mem.order(u8, one.id, other.id);
+    }
+
+    /// `.lt` where `one` comes first by `criterion`, in its direction, the times by the day where
+    /// `by_day`.
+    fn by(sorting: Sorting, criterion: t.IssueSorting, one: t.Issue, other: t.Issue, by_day: bool) std.math.Order {
+        const natural: std.math.Order = switch (criterion.criterion) {
+            .created => sorting.newer(one.author.time, other.author.time, by_day),
+            .updated => sorting.newer(updatedOf(one), updatedOf(other), by_day),
+            .priority => std.math.order(levelOf(other), levelOf(one)),
+            .state => std.math.order(@intFromBool(one.state == .closed), @intFromBool(other.state == .closed))
+                .differ() orelse std.math.order(one.workflow orelse 0, other.workflow orelse 0),
+            .rank => rankOrder(one, other),
+        };
+        return if (criterion.reversed) natural.invert() else natural;
+    }
+
+    /// `.lt` where the time `one` is after `other`, or its day where `by_day`.
+    fn newer(sorting: Sorting, one: i64, other: i64, by_day: bool) std.math.Order {
+        if (!by_day) return std.math.order(other, one);
+        return std.math.order(sorting.dayOf(other), sorting.dayOf(one));
+    }
+
+    /// The day of the time `at` where the window is, counted from 1970-01-01.
+    fn dayOf(sorting: Sorting, at: i64) i64 {
+        return @divFloor(at +| sorting.utc_offset, std.time.s_per_day);
+    }
+
+    fn updatedOf(issue: t.Issue) i64 {
+        return issue.updated orelse issue.author.time;
+    }
+
+    /// Its priority's level, from 1 for low; 0 for none.
+    fn levelOf(issue: t.Issue) u8 {
+        return if (issue.priority) |priority| @as(u8, @backingInt(priority)) + 1 else 0;
+    }
+};
 
 /// The detail of the issue of `read` at `place`, the issue selected.
 fn details(
@@ -1530,4 +1625,159 @@ fn details(
 
 fn linkOf(issue: t.Issue) t.IssueLink {
     return .{ .id = issue.id, .shortId = issue.shortId, .title = issue.title, .state = issue.state };
+}
+
+const testing = std.testing;
+
+/// An issue of the tests, open in the first workflow state, made at `time`.
+fn testIssue(id: []const u8, time: i64) t.Issue {
+    const ada: t.Author = .{ .name = "Ada", .email = "ada@example.com", .time = time };
+    return .{ .id = id, .shortId = id, .title = id, .state = .open, .workflow = 0, .author = ada };
+}
+
+/// The ids of `issues` in the order of `order`, `utc_offset` seconds east of UTC.
+fn sortedIds(a: Allocator, issues: []const t.Issue, order: t.IssueOrder, utc_offset: i32) ![]const []const u8 {
+    const places = try a.alloc(u32, issues.len);
+    for (places, 0..) |*place, i| place.* = @intCast(i);
+    const sorting: Sorting = .{ .order = order, .utc_offset = utc_offset };
+    sorting.sort(.{ .issues = issues }, places);
+    const ids = try a.alloc([]const u8, issues.len);
+    for (ids, places) |*id, place| id.* = issues[place].id;
+    return ids;
+}
+
+fn expectIds(expected: []const []const u8, actual: []const []const u8) !void {
+    try testing.expectEqual(expected.len, actual.len);
+    for (expected, actual) |one, other| try testing.expectEqualStrings(one, other);
+}
+
+test "the list is in the order read: the newest made first, by id where two were made in the same second" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const issues = [_]t.Issue{ testIssue("a", 10), testIssue("b", 30), testIssue("d", 20), testIssue("c", 20) };
+    try expectIds(&.{ "b", "c", "d", "a" }, try sortedIds(a, &issues, list_order, 0));
+    // Reversed, the oldest first; two made in the same second stay in the order of their ids.
+    const oldest: t.IssueOrder = .{ .first = .{ .criterion = .created, .reversed = true } };
+    try expectIds(&.{ "a", "c", "d", "b" }, try sortedIds(a, &issues, oldest, 0));
+}
+
+test "each criterion sorts in its natural order, and reversed in the other" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var issues = [_]t.Issue{ testIssue("a", 10), testIssue("b", 30), testIssue("c", 20), testIssue("d", 15) };
+    const Case = struct { criterion: t.IssueCriterion, natural: [4][]const u8 };
+    // An issue changed since it was written at its last change, the others when they were written.
+    issues[0].updated = 50;
+    issues[2].updated = 40;
+    // The highest priority first, none last.
+    issues[0].priority = .critical;
+    issues[2].priority = .low;
+    issues[3].priority = .high;
+    // Open work by its workflow state, done work last.
+    issues[0].workflow = 2;
+    issues[1].state = .closed;
+    issues[1].workflow = null;
+    issues[3].workflow = 1;
+    // The person's order: those with a key by it, then the others, the oldest first.
+    issues[0].rank = "b";
+    issues[2].rank = "a";
+    const cases = [_]Case{
+        .{ .criterion = .updated, .natural = .{ "a", "c", "b", "d" } },
+        .{ .criterion = .priority, .natural = .{ "a", "d", "c", "b" } },
+        .{ .criterion = .state, .natural = .{ "c", "d", "a", "b" } },
+        .{ .criterion = .rank, .natural = .{ "c", "a", "d", "b" } },
+    };
+    for (cases) |case| {
+        try expectIds(&case.natural, try sortedIds(a, &issues, .{ .first = .{ .criterion = case.criterion } }, 0));
+        var reversed = case.natural;
+        std.mem.reverse([]const u8, &reversed);
+        const back: t.IssueOrder = .{ .first = .{ .criterion = case.criterion, .reversed = true } };
+        try expectIds(&reversed, try sortedIds(a, &issues, back, 0));
+    }
+}
+
+test "a second criterion orders the issues equal by the first, the times by the day where the window is" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const day = std.time.s_per_day;
+    var issues = [_]t.Issue{
+        testIssue("a", 2 * day + 100),
+        testIssue("b", 2 * day + 5000),
+        testIssue("c", 2 * day + 50),
+        testIssue("d", 3 * day + 1000),
+    };
+    issues[0].priority = .low;
+    issues[2].priority = .critical;
+    const by_priority: t.IssueOrder = .{ .first = .{ .criterion = .created }, .then = .{ .criterion = .priority } };
+    // The newest day first, and its issues the highest priority first.
+    try expectIds(&.{ "d", "c", "a", "b" }, try sortedIds(a, &issues, by_priority, 0));
+    // Without one, by the second.
+    try expectIds(&.{ "d", "b", "a", "c" }, try sortedIds(a, &issues, list_order, 0));
+    // Each in its own direction.
+    const lowest: t.IssueOrder = .{
+        .first = .{ .criterion = .created },
+        .then = .{ .criterion = .priority, .reversed = true },
+    };
+    try expectIds(&.{ "d", "b", "a", "c" }, try sortedIds(a, &issues, lowest, 0));
+    // Where the window is 200 seconds behind UTC, `a` and `c` were made the day before.
+    try expectIds(&.{ "d", "b", "c", "a" }, try sortedIds(a, &issues, by_priority, -200));
+}
+
+test "two issues equal by both criteria are in the order of their ids, whatever the directions" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const issues = [_]t.Issue{ testIssue("b", 10), testIssue("a", 10) };
+    for ([_]bool{ false, true }) |first| for ([_]bool{ false, true }) |then| {
+        const order: t.IssueOrder = .{
+            .first = .{ .criterion = .priority, .reversed = first },
+            .then = .{ .criterion = .updated, .reversed = then },
+        };
+        try expectIds(&.{ "a", "b" }, try sortedIds(a, &issues, order, 0));
+    };
+}
+
+test "sub-issues follow their parent sorted among themselves, and are at the top where it is not shown" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var issues = [_]t.Issue{
+        testIssue("p1", 10),
+        testIssue("s1", 30),
+        testIssue("s2", 20),
+        testIssue("p2", 40),
+        testIssue("s3", 50),
+    };
+    for ([_]usize{ 1, 2, 4 }) |sub| issues[sub].parent = "p1";
+    issues[2].priority = .high;
+    const read: t.Issues = .{ .issues = &issues };
+    const index = indexOf(a, read);
+    // The list shows each but `s3`.
+    var shown = [_]bool{ true, true, true, true, false };
+    const newest: Sorting = .{ .order = list_order, .utc_offset = 0 };
+    const rows = rowsOf(a, read, &index, &shown, newest);
+    const expected: []const Listed = &.{
+        .{ .place = 3, .parent = null, .depth = 0, .folder = false },
+        .{ .place = 0, .parent = null, .depth = 0, .folder = true },
+        .{ .place = 1, .parent = 1, .depth = 1, .folder = false },
+        .{ .place = 2, .parent = 1, .depth = 1, .folder = false },
+    };
+    try testing.expectEqualDeep(expected, rows);
+    // By priority, `p1` and `p2` by their ids, and `s2` before `s1`.
+    const highest: Sorting = .{ .order = .{ .first = .{ .criterion = .priority } }, .utc_offset = 0 };
+    const by_priority = rowsOf(a, read, &index, &shown, highest);
+    try testing.expectEqualSlices(u32, &.{ 0, 2, 1, 3 }, &.{
+        by_priority[0].place,
+        by_priority[1].place,
+        by_priority[2].place,
+        by_priority[3].place,
+    });
+    // Their parent hidden, the sub-issues are among the others at the top.
+    shown[0] = false;
+    const alone = rowsOf(a, read, &index, &shown, newest);
+    try testing.expectEqualSlices(u32, &.{ 3, 1, 2 }, &.{ alone[0].place, alone[1].place, alone[2].place });
+    for (alone) |row| try testing.expectEqual(0, row.depth);
 }

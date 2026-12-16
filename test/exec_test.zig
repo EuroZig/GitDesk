@@ -7950,6 +7950,42 @@ test "an issue's rank is read as git-native-issuez writes it, and none where it 
     try expectEqual(null, (try issueIn(read, ids[1])).rank);
 }
 
+test "an issue's priority is read where it is one of the four levels, and when it last changed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    // Written in one commit, with its priority, it changed last as it was written; one closed after
+    // it was written changed then.
+    const before = try s.call(.@"Git.Issues", repo, {});
+    const written = try issueIn(before, ids[3]);
+    try expectEqual(.high, written.priority.?);
+    try expectEqual(null, written.updated);
+    try expectEqual(null, (try issueIn(before, ids[1])).priority);
+    try expect((try issueIn(before, ids[2])).updated != null);
+    // A commit of the issue's history whose trailer sets its priority, as `git issue edit --priority`
+    // writes.
+    for ([_][2][]const u8{ .{ ids[3], "critical" }, .{ ids[1], "urgent" } }) |each| {
+        const ref = try s.arena().print("refs/issues/{s}", .{each[0]});
+        const tree = try s.revParse("work", try s.arena().print("{s}^{{tree}}", .{ref}));
+        const trailer = try s.arena().print("Priority: {s}", .{each[1]});
+        const commit = std.mem.trim(u8, try s.git("work", &.{
+            "commit-tree", tree, "-p", ref, "-m", "Priority", "-m", trailer,
+        }), " \r\n");
+        _ = try s.git("work", &.{ "update-ref", ref, commit });
+    }
+    const read = try s.call(.@"Git.Issues", repo, {});
+    const changed = try issueIn(read, ids[3]);
+    try expectEqual(.critical, changed.priority.?);
+    // Its time is that of the commit.
+    const tip = try s.arena().print("refs/issues/{s}", .{ids[3]});
+    const time = std.mem.trim(u8, try s.git("work", &.{ "log", "-1", "--format=%at", tip }), " \r\n");
+    try expectEqual(try std.fmt.parseInt(i64, time, 10), changed.updated.?);
+    // A value that is none of the four levels is no priority.
+    try expectEqual(null, (try issueIn(read, ids[1])).priority);
+}
+
 test "an issue moved in its column is placed before or after another, or last, with keys where it needs them" {
     const s = try Sandbox.create();
     defer s.destroy();

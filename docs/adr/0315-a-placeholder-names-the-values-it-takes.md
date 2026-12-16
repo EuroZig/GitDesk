@@ -11,7 +11,7 @@ they write.
 (*Commit Templates*) names no placeholder and no values for one. Xcode, whose form a placeholder
 has, has no values either.
 
-**What is recommended.** A placeholder may have a list of values.
+**What is decided.** A placeholder may have a list of values.
 
 1. *Filling in.* When a placeholder with values is selected, by the pick of the template, Tab or a
    click, its values open in a list under it, the list the form completes words with. The arrows

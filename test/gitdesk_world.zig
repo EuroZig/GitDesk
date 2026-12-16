@@ -216,6 +216,9 @@ pub const Core = struct {
         // 1d4a815 too: the submenu Parent Branch of a branch's menu, an item of every other local
         // branch it can be stacked on, with no range.
         .BranchContextMenu,
+        // 1d4a815 too: the list of the branches to compare with, every branch but the current its
+        // filter keeps, with no range, built with each event of any window while it is open.
+        .CompareListFoldout,
         // 3c445a8 "The area Issues and the sheet New Issue build every issue with each event": a
         // row of every issue the filter shows, and every label, milestone and issue the sheet can
         // pick, with no range.

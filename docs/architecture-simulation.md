@@ -779,8 +779,9 @@ from the calls the simulator hands it.
   check held may be the rows that changed in them and 16 more, as many as a dialog shows of its
   own (`Core.workOf`). The views whose models hold more, built again with each event though
   nothing in them changed, are left out, each with the issue that says why (`Core.unbound`):
-  the history, the changes and the stash, the dialogs that pick a branch and the sheet Review
-  Branches, which list every branch, and the area Issues and the sheet New Issue, which list
+  the history, the changes and the stash, the dialogs that pick a branch, the sheet Review
+  Branches, the menu of a branch and the list of the branches to compare with, which list every
+  branch, and the area Issues and the sheet New Issue, which list
   every issue, and the settings, the menu of templates and the sheet Custom Tools, which list
   every template and every tool the person added. The view models built are not held to those
   that changed: the runtime builds every view model of every window with each event.

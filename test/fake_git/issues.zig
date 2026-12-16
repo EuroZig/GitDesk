@@ -225,6 +225,20 @@ pub fn writeExample(comptime B: type, a: Allocator, backend: *B) !void {
     try backend.configAdd("issue.workflowStates", "backlog,ready,in-progress");
 }
 
+/// Writes, through the library over `backend`, four milestones by Ada, which `git issue milestone
+/// ls` lists Design, Pipeline, Launch, Polish: Design completed; Launch waiting for Pipeline, which
+/// is open and blocks it, and Design, and so after Pipeline, whose name is after its own; and
+/// Polish waiting for Design alone, which blocks it no more.
+pub fn writeWaiting(comptime B: type, a: Allocator, backend: *B) !void {
+    const catalog = (try issuez.open(B, a, backend)).milestones();
+    const ada = signature(repo_file.author);
+    const design = try catalog.create(a, .{ .name = "Design", .author = ada, .status = .completed }, .{});
+    const pipeline = try catalog.create(a, .{ .name = "Pipeline", .author = ada }, .{});
+    const launch: []const []const u8 = &.{ pipeline.id, design.id };
+    _ = try catalog.create(a, .{ .name = "Launch", .author = ada, .blocked_by = launch }, .{});
+    _ = try catalog.create(a, .{ .name = "Polish", .author = ada, .blocked_by = &.{design.id} }, .{});
+}
+
 fn signature(who: t.Author) issuez.Signature {
     return .{ .name = who.name, .email = who.email, .time = who.time, .tz_offset_minutes = who.offset };
 }

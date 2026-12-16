@@ -27,6 +27,8 @@ pub fn de(comptime Area: type) Area {
             .other = "{[count]d} Issues konnten nicht von selbst gemergt werden: Löse sie mit git issue",
         },
 
+        .milestone_waits_for = "Wartet auf {[names]s}",
+
         .mirror_unnamed = "Ein Spiegel hat keinen Namen",
         .mirror_name_invalid = "{[name]s} ist kein Name eines Spiegels: ein Buchstabe, dann Buchstaben, " ++
             "Ziffern und -, höchstens 64",

@@ -403,7 +403,8 @@ The library's rule, applied to GitDesk:
   - Owner: core (`Window.issues`, a `t.Issues` as `Git.Issues` read it, and
     `Window.issues_area`, `src/app/issues.zig`), not saved, and gone when another working tree
     opens
-  - Why: The sidebar counts the open issues and lists the open milestones from them, and the list
+  - Why: The sidebar counts the open issues and lists the open milestones from them, each after
+    those it waits for and with the open ones that block it named in its help, and the list
     and the detail are the core's ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)).
     They are read as a window opens a working tree, after its status, and again by every
     refresh, last, the area shown or not (`Op.ReadIssues`, `Op.RefreshStatus`): the row counts

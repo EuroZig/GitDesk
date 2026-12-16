@@ -836,7 +836,8 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
 }
 
 /// The issues read, in words the two sides must agree on: the counts of those not pushed and not
-/// merged, the labels and the workflow states, the milestones by their names, and each issue by its
+/// merged, the labels and the workflow states, the milestones by their names, each with whether it
+/// is blocked and those it waits for by their names, and each issue by its
 /// title, in the order of the titles, which a sequence makes each its own: its state, labels,
 /// milestone by its name, parent and blockers by their titles, workflow state, author, description
 /// with how often it was edited, and its comments. No id, which git-native-issuez draws at random
@@ -859,7 +860,11 @@ fn describeIssues(w: *std.Io.Writer, a: Allocator, read: t.Issues) !void {
     try w.writeAll("\nworkflow states:");
     for (read.workflowStates) |state| try w.print(" {s}", .{state});
     try w.writeAll("\nmilestones:");
-    for (read.milestones) |m| try w.print(" {s} ({t}, {d} of {d}),", .{ m.name, m.status, m.done, m.total });
+    for (read.milestones) |m| {
+        try w.print(" {s} ({t}, {d} of {d}, blocked {}, waits for", .{ m.name, m.status, m.done, m.total, m.blocked });
+        for (m.blockedBy) |id| try w.print(" {?s}", .{names.milestone(read, id)});
+        try w.writeAll("),");
+    }
     try w.writeByte('\n');
     for ((try byTitle(a, read)).issues) |issue| {
         try w.print("  {s}: {t}, labels", .{ issue.title, issue.state });

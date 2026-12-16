@@ -394,7 +394,9 @@ fn editOf(change: t.IssueChange, head: ?[]const u8) issuez.EditSpec {
 }
 
 /// What `projection` holds of the issues that are not deleted, and of `milestones`, in the machine's
-/// types, with the issues' ids on the forges of `mirrors`.
+/// types, with the issues' ids on the forges of `mirrors`. `milestones` are as the library lists
+/// them (`Catalog.list`), in the order of `git issue milestone ls`, each with whether an open one
+/// of those it waits for blocks it.
 fn issuesOf(
     arena: Allocator,
     projection: *const Projection,
@@ -450,11 +452,15 @@ fn issuesOf(
         };
     }
 
-    const sorted = try arena.dupe(LibraryMilestone, milestones);
-    std.mem.sort(LibraryMilestone, sorted, {}, milestoneLess);
-    const out_milestones = try arena.alloc(t.Milestone, sorted.len);
-    for (out_milestones, sorted) |*out, m| {
+    // In the order the library lists them, which is `git issue milestone ls`'s.
+    const out_milestones = try arena.alloc(t.Milestone, milestones.len);
+    for (out_milestones, milestones) |*out, m| {
         const progress = try projection.milestoneProgress(arena, m.id);
+        // Of those it waits for, those that are there.
+        var blockers: std.ArrayList([]const u8) = .empty;
+        for (m.blocked_by) |id| {
+            if (issuez.milestone.findIn(milestones, id) != null) try blockers.append(arena, id);
+        }
         out.* = .{
             .id = m.id,
             .name = m.name,
@@ -465,6 +471,8 @@ fn issuesOf(
             },
             .done = progress.closed,
             .total = progress.total,
+            .blockedBy = blockers.items,
+            .blocked = m.blocked,
         };
     }
     return .{
@@ -495,15 +503,6 @@ fn lessThan(_: void, a: []const u8, b: []const u8) bool {
 fn newestFirst(all: []const LibraryIssue, a: u32, b: u32) bool {
     if (all[a].created != all[b].created) return all[a].created > all[b].created;
     return std.mem.lessThan(u8, all[a].id, all[b].id);
-}
-
-/// By name, and by id where two have the same.
-fn milestoneLess(_: void, a: LibraryMilestone, b: LibraryMilestone) bool {
-    return switch (std.mem.order(u8, a.name, b.name)) {
-        .lt => true,
-        .gt => false,
-        .eq => std.mem.lessThan(u8, a.id, b.id),
-    };
 }
 
 /// The id of the parent the projection found for issue `i`: one that is there, makes no cycle and

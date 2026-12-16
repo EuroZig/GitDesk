@@ -1338,6 +1338,24 @@ test "the issues a repository keeps read the same, none and the example, with th
     try expectEqual(fake_issues.example_ids.len, with_remote.notPushed);
 }
 
+test "milestones that wait for others read the same: in their order, with those they wait for" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    const fake_issues = @import("fake_git/issues.zig");
+    try s.writeIssuesWith(repo, fake_issues.writeWaiting);
+    const store = try fake_issues.empty(f.arena(), 0x286);
+    var sim = try fake_issues.open(f.arena(), store);
+    try fake_issues.writeWaiting(@import("issuez").GitSim, f.arena(), &sim);
+    try sim.commit();
+    f.repo.git.issues = store;
+    const real = try s.call(.@"Git.Issues", repo, {});
+    try expect(real.milestones[2].blocked);
+    try expectSameIssues(real, try f.call(.@"Git.Issues", {}));
+}
+
 test "a sync of the issues pushes them the same, leaving none to push, and needs a remote" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -1673,7 +1691,12 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     try expectEqual(real.milestones.len, faked.milestones.len);
     for (real.milestones, faked.milestones) |x, y| {
         try std.testing.expectEqualStrings(x.name, y.name);
-        try expectEqual(.{ x.status, x.done, x.total }, .{ y.status, y.done, y.total });
+        try expectEqual(.{ x.status, x.done, x.total, x.blocked }, .{ y.status, y.done, y.total, y.blocked });
+        // Those it waits for, by their names, as the ids of milestones differ.
+        try expectEqual(x.blockedBy.len, y.blockedBy.len);
+        for (x.blockedBy, y.blockedBy) |a, b| {
+            try std.testing.expectEqualDeep(strings.milestone(real, a), strings.milestone(faked, b));
+        }
     }
     try expectEqual(real.issues.len, faked.issues.len);
     for (real.issues, faked.issues) |x, y| {

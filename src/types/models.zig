@@ -244,8 +244,9 @@ pub const Sidebar = struct {
     /// Tower's sidebar lists them (docs/decisions.md).
     submodules: []const SubmoduleItem = &.{},
     /// The group Milestones (`texts.milestones`) under the areas: the open milestones of the
-    /// repository open, by their names, once its issues were read; empty before, and while none is
-    /// open (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    /// repository open, as `git issue milestone ls` lists them, each after those it waits for
+    /// (`Issues.milestones`), once its issues were read; empty before, and while none is open
+    /// (docs/adr/0286-issues-are-an-area-of-the-window.md).
     milestones: []const MilestoneItem = &.{},
     /// The parts of the sidebar View shows or hides, each with whether it is shown, which checks
     /// its item there; empty while no repository is open (docs/decisions.md).
@@ -275,6 +276,10 @@ pub const MilestoneItem = struct {
     done: u32,
     total: u32,
     progress: []const u8,
+    /// What it waits for, where an open milestone it waits for blocks it (`Milestone.blocked`): the
+    /// names of the open ones, in words, which the row's help shows: "Waits for Pipeline"; null
+    /// where it waits for none.
+    waitsFor: ?[]const u8,
     /// The list of issues shows this milestone's alone.
     selected: bool,
 };
@@ -1311,7 +1316,8 @@ pub const NewIssueModel = struct {
     /// The labels the issues have, by their names, those of the field `labels` checked; the field
     /// names them by their places here.
     labels: []const LabelItem = &.{},
-    /// The open milestones, by their names, the one of the field `milestone` checked.
+    /// The open milestones, in the order of `Issues.milestones`, the one of the field `milestone`
+    /// checked.
     milestones: []const MilestoneOption = &.{},
     /// The issue of the field `parent`, and those of `blockedBy`, in the field's order, as the
     /// buttons that open their pickers name them; one the issues read hold none of is left out.

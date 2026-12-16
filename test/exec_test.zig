@@ -7551,6 +7551,31 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     _ = try s.expectError(.@"Git.Issues", .@"Repository.Missing", try s.path("plain"), {});
 }
 
+test "a milestone that waits for others is read after them, blocked while one of them is open" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.writeIssuesWith(repo, @import("fake_git/issues.zig").writeWaiting);
+    const read = try s.call(.@"Git.Issues", repo, {});
+    // As `git issue milestone ls` lists them: by their names, each after those it waits for.
+    var names: [4][]const u8 = undefined;
+    try expectEqual(names.len, read.milestones.len);
+    for (&names, read.milestones) |*name, m| name.* = m.name;
+    try expectStrings(&.{ "Design", "Pipeline", "Launch", "Polish" }, &names);
+    const design, const pipeline, const launch, const polish = read.milestones[0..4].*;
+    for ([_]t.Milestone{ design, pipeline }) |m| {
+        try expectEqual(0, m.blockedBy.len);
+        try expect(!m.blocked);
+    }
+    // Launch waits for Pipeline, which is open, and Design, as they were given.
+    try expectStrings(&.{ pipeline.id, design.id }, launch.blockedBy);
+    try expect(launch.blocked);
+    // Polish waits for Design alone, which is completed.
+    try expectStrings(&.{design.id}, polish.blockedBy);
+    try expect(!polish.blocked);
+}
+
 test "the issues are read with their forge ids, by the mirrors of the work tree's .gitissuez" {
     const s = try Sandbox.create();
     defer s.destroy();

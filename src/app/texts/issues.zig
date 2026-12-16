@@ -64,6 +64,12 @@ pub fn progress(a: Allocator, done: u32, total: u32) []const u8 {
     return must(a.print("{d}/{d}", .{ done, total }));
 }
 
+/// What a milestone waits for, by the `names` of the open milestones it waits for: "Waits for
+/// Pipeline", "Waits for Look and Pipeline".
+pub fn waitsFor(a: Allocator, language: Language, names: []const []const u8) []const u8 {
+    return say(a, language, .milestone_waits_for, .{ .names = listed(a, language, names) });
+}
+
 /// An issue's ids on the forges, as `git issue show` lists them: "gh#40, codeberg#7"; null for none.
 pub fn forgeIds(a: Allocator, ids: []const t.ForgeId) ?[]const u8 {
     if (ids.len == 0) return null;

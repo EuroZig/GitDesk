@@ -16,7 +16,8 @@ pub const Issues = struct {
     /// Every issue that is not deleted, newest first, and by its id where two were made in the
     /// same second, as `git issue ls` lists them.
     issues: []const Issue = &.{},
-    /// Every milestone, by its name.
+    /// Every milestone, as `git issue milestone ls` lists them: by its due date, those with none
+    /// last, then by its name, and each after those it waits for (`Milestone.blockedBy`).
     milestones: []const Milestone = &.{},
     /// The labels the issues have, by their names, each once.
     labels: []const []const u8 = &.{},
@@ -531,4 +532,9 @@ pub const Milestone = struct {
     /// how many are done, and how many there are.
     done: u32,
     total: u32,
+    /// The milestones it waits for, which are to be reached first, by their ids: those of
+    /// `Issues.milestones`, as `git issue milestone edit --blocked-by` gave them.
+    blockedBy: []const []const u8 = &.{},
+    /// One of `blockedBy` is open, which `git issue milestone complete` refuses it for.
+    blocked: bool = false,
 };

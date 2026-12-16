@@ -260,6 +260,51 @@ test "a milestone shows its issues alone, and Issues every one" {
     try expect(!all.milestones[0].selected and issuesRow(all).selected);
 }
 
+test "a milestone that waits for another is listed after it, and says what it waits for" {
+    // As the read lists them: 1.0 after Pipeline and 0.9, which it waits for, Pipeline open.
+    const pipeline_id = "m2000000-0000-4000-8000-000000000002";
+    const waits_for: []const []const u8 = &.{ pipeline_id, old_id };
+    var milestones = [_]t.Milestone{
+        example.milestones[0],
+        .{ .id = pipeline_id, .name = "Pipeline", .status = .open, .done = 0, .total = 0 },
+        .{
+            .id = next_id,
+            .name = "1.0",
+            .status = .open,
+            .done = 2,
+            .total = 4,
+            .blockedBy = waits_for,
+            .blocked = true,
+        },
+    };
+    const first = milestones;
+    var waiting = example;
+    waiting.milestones = &first;
+    const j = try Journey.start(.{ .issues = waiting });
+    defer j.destroy();
+    const rows = (try j.modelOf(.ChangesView)).chrome.sidebar.milestones;
+    try expectEqual(2, rows.len);
+    try expectEqualStrings("Pipeline", rows[0].name);
+    try expectEqual(null, rows[0].waitsFor);
+    // Of those it waits for, the open one alone.
+    try expectEqualStrings("1.0", rows[1].name);
+    try expectEqualStrings("Waits for Pipeline", rows[1].waitsFor.?);
+
+    // A refresh reads Pipeline completed: 1.0 waits no more, and its row says so.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    var reached = waiting;
+    milestones[1].status = .completed;
+    milestones[2].blocked = false;
+    reached.milestones = &milestones;
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = reached });
+    try expectEqual(0, j.unresolved());
+    const after = (try j.modelOf(.ChangesView)).chrome.sidebar.milestones;
+    try expectEqual(1, after.len);
+    try expectEqualStrings("1.0", after[0].name);
+    try expectEqual(null, after[0].waitsFor);
+}
+
 /// Whether the sidebar of the changes checks the item of View that shows `section`.
 fn checked(sidebar: t.Sidebar, section: t.SidebarSection) bool {
     for (sidebar.sections) |item| if (item.section == section) return item.shown;

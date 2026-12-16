@@ -2519,7 +2519,8 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
         try problems.add("the sidebar has {d} areas, and {d} stashes", .{ sidebar.areas.len, fresh.stashes.len });
 
     // The row Issues counts the open issues the core read, and the group Milestones lists the open
-    // milestones of them, by their names (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // milestones of them, in the order the read lists them, each after those it waits for, saying
+    // what it waits for where one of them blocks it (docs/adr/0286-issues-are-an-area-of-the-window.md).
     const read = app.issues.get() orelse t.Issues{};
     var open_issues: usize = 0;
     for (read.issues) |issue| open_issues += @intFromBool(issue.state == .open);
@@ -2533,7 +2534,13 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     var milestones: usize = 0;
     if (listed) for (read.milestones) |milestone| if (milestone.status == .open) {
         if (milestones >= sidebar.milestones.len or !eql(sidebar.milestones[milestones].id, milestone.id))
-            try problems.add("the sidebar doesn't list the milestone {s} in its place", .{milestone.name});
+            try problems.add("the sidebar doesn't list the milestone {s} in its place", .{milestone.name})
+        else if ((sidebar.milestones[milestones].waitsFor != null) != milestone.blocked)
+            try problems.add("the sidebar's row of the milestone {s} says {?s}, and it is blocked: {}", .{
+                milestone.name,
+                sidebar.milestones[milestones].waitsFor,
+                milestone.blocked,
+            });
         milestones += 1;
     };
     if (sidebar.milestones.len != milestones)

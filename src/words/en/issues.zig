@@ -30,6 +30,10 @@ issues_not_pushed: Plural,
 /// How many issues git-native-issuez could not merge by itself, and what resolves them.
 issues_unmerged: Plural,
 
+/// What a milestone waits for, as the help of its row of the sidebar says it: the names of the open
+/// milestones it waits for, listed.
+milestone_waits_for: []const u8,
+
 /// The name of a workflow state + adds to the dialog Edit Columns, which its row starts with, and
 /// the same with a number where a row has it.
 new_state: []const u8,
@@ -86,6 +90,8 @@ pub const en: @This() = .{
         .one = "{[count]d} issue could not be merged by itself: resolve it with git issue",
         .other = "{[count]d} issues could not be merged by themselves: resolve them with git issue",
     },
+
+    .milestone_waits_for = "Waits for {[names]s}",
 
     .new_state = "new-state",
     .new_state_numbered = "new-state-{[number]d}",

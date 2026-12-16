@@ -153,6 +153,7 @@ pub const nonePickable = issues.nonePickable;
 pub const notPushed = issues.notPushed;
 pub const unmerged = issues.unmerged;
 pub const progress = issues.progress;
+pub const waitsFor = issues.waitsFor;
 pub const forgeIds = issues.forgeIds;
 pub const assignee = issues.assignee;
 pub const newState = issues.newState;

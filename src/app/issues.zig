@@ -1273,9 +1273,9 @@ fn indexOf(a: Allocator, read: t.Issues) Index {
 
 // ---- the view models ----
 
-/// The open milestones of the issues read as the sidebar's group Milestones lists them, by their
-/// names, the one whose issues the area shows selected where `shown`, the area being the main
-/// view shown.
+/// The open milestones of the issues read as the sidebar's group Milestones lists them, in their
+/// order, each after those it waits for, the one whose issues the area shows selected where
+/// `shown`, the area being the main view shown.
 pub fn milestoneItems(a: Allocator, app: *const Window, shown: bool) []const t.MilestoneItem {
     const read = app.issues.get() orelse return &.{};
     const selected: ?[]const u8 = if (!shown) null else if (shownMilestone(app)) |m| m.id else null;
@@ -1288,10 +1288,23 @@ pub fn milestoneItems(a: Allocator, app: *const Window, shown: bool) []const t.M
             .done = milestone.done,
             .total = milestone.total,
             .progress = texts.progress(a, milestone.done, milestone.total),
+            .waitsFor = waitsFor(a, app, read.milestones, milestone),
             .selected = core.optionalEql(selected, milestone.id),
         }));
     }
     return items.items;
+}
+
+/// What `milestone` of `milestones` waits for, in words, where it is blocked: the open ones of
+/// those it waits for, by their names; null where none blocks it.
+fn waitsFor(a: Allocator, app: *const Window, milestones: []const t.Milestone, milestone: t.Milestone) ?[]const u8 {
+    if (!milestone.blocked) return null;
+    var names: std.ArrayList([]const u8) = .empty;
+    for (milestone.blockedBy) |id| for (milestones) |other| {
+        if (eql(other.id, id) and other.status == .open) must(names.append(a, other.name));
+    };
+    if (names.items.len == 0) return null;
+    return texts.waitsFor(a, app.shared.language, names.items);
 }
 
 /// The view model of the area, framed by `chrome`.

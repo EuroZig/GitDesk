@@ -446,7 +446,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   for a call that can ask alone
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md)), a branch pushed to a
   remote and a branch on it the person picks in the dialog Push Branch, by force with lease
-  where its box says so, which the core offers and the macOS shell does not draw yet, making,
+  where its box says so, from a branch's menu and the Branch menu, making,
   switching, renaming and deleting a branch, a switch that brings changes git refuses to carry
   stashing, switching and restoring them, as GitHub Desktop does, checking out a commit,
   merging, rebasing, cherry-picking, onto a branch the cherry-pick dialog makes for it too,

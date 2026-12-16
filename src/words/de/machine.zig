@@ -183,6 +183,7 @@ pub fn de(comptime Machine: type) Machine {
         .start_release_ellipsis = "Release beginnen\u{a0}…",
         .start_hotfix_ellipsis = "Hotfix beginnen\u{a0}…",
         .finish_branch_ellipsis = "Branch abschließen\u{a0}…",
+        .push_branch_ellipsis = "Branch pushen\u{2026}",
 
         .current_repository_help = "Zu einem anderen Repository wechseln oder eines hinzufügen",
         .remote_menu_help = "Weitere Aktionen des Remotes",

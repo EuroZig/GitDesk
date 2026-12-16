@@ -88,12 +88,11 @@ rename_keeps_remote: []const u8,
 rename_remote_follows: []const u8,
 
 /// Push Branch, as Tower's menu of a branch names it: the title of its dialog, which names the
-/// branch; the item of a menu that opens it, and that item where it names no branch; and what a
-/// push does to a branch without an upstream.
+/// branch; the item of a menu that opens it, which the machine's `push_branch_ellipsis` words
+/// where it names no branch; and what a push does to a branch without an upstream.
 push_branch: []const u8,
 push_named_branch: []const u8,
 push_branch_item: []const u8,
-push_branch_ellipsis: []const u8,
 push_tracks: []const u8,
 remote_url_of: []const u8,
 tag_at: []const u8,
@@ -221,7 +220,6 @@ pub const en: @This() = .{
     .push_branch = "Push Branch",
     .push_named_branch = "Push Branch {[branch]s}",
     .push_branch_item = "Push Branch {[branch]s}\u{2026}",
-    .push_branch_ellipsis = "Push Branch\u{2026}",
     .push_tracks = "{[branch]s} has no upstream: it tracks the branch it is pushed to.",
     .remote_url_of = "The URL {[remote]s} is fetched from and pushed to.",
     .tag_at = "The tag will be added to {[commit]s}.",

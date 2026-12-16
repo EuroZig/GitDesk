@@ -2140,7 +2140,8 @@ menu bar, as their rows and lines have no selection, nor is a commit's Export �
 ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
 New Worktree…; Rename…, Copy Branch Name, Pin, or Unpin for a branch pinned, the submenu Parent
-Branch, Restack, where a branch of its stack is not on its parent's tip, and Export as ZIP…;
+Branch, Restack, where a branch of its stack is not on its parent's tip, Push Branch {name}…,
+absent while the repository has no remote, and Export as ZIP…;
 Delete…, absent
 for the default branch. Check Out
 is absent for the branch checked out. Parent Branch, a submenu one level deep as the guidelines
@@ -2286,7 +2287,13 @@ does; Update from {default} ⇧⌘U names the default branch as they word it, an
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
 Name, after Rename…, copies the current branch's name, as a branch's menu copies its own; the
 submenu Parent Branch, after Review Branches…, and Restack after it, dimmed where a branch's menu
-leaves it out, are a branch's menu's for the current branch. The submenu Git-Flow, after Restack,
+leaves it out, are a branch's menu's for the current branch, and so is Push Branch {name}… after
+Restack, which names the branch checked out, "Push Branch…" dimmed on none, and opens the sheet
+Push Branch {name}: Remote, a pop-up button of the repository's remotes, as a flat list of
+exclusive choices; Branch on the remote, a text field, with the core's "Will be pushed as …" under
+it where git takes the name otherwise; and Force push, a checkbox, as one option on or off; with
+the core's explanation under them for a branch with no upstream, and Cancel and Push, the default
+button, as Tower's dialog has them. The submenu Git-Flow, after Push Branch,
 always lists Set Up Git-Flow…, Edit Git-Flow… and, after a separator, Start Feature…, Start
 Bugfix…, Start Release… and Start Hotfix…, and after another, the Finish of the branch checked
 out, without keys: Set Up is dimmed once the repository is set up for git-flow, the others until

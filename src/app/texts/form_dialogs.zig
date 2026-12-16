@@ -55,7 +55,7 @@ pub fn pushBranch(a: Allocator, language: Language, branch: []const u8) []const 
 /// The item of a menu that opens Push Branch for `branch`: "Push Branch main…"; "Push Branch…" for
 /// none.
 pub fn pushBranchItem(a: Allocator, language: Language, branch: ?[]const u8) []const u8 {
-    const named = branch orelse return plain(language, .push_branch_ellipsis);
+    const named = branch orelse return M.texts.of(language).push_branch_ellipsis;
     return say(a, language, .push_branch_item, .{ .branch = named });
 }
 

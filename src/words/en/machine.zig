@@ -274,6 +274,9 @@ start_bugfix_ellipsis: []const u8,
 start_release_ellipsis: []const u8,
 start_hotfix_ellipsis: []const u8,
 finish_branch_ellipsis: []const u8,
+// Branch › Push Branch…, where no main view's model names the branch checked out; the models word
+// it "Push Branch main…".
+push_branch_ellipsis: []const u8,
 
 // The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the button of
 // the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`). The help of
@@ -855,6 +858,7 @@ pub const en: Machine = .{
     .start_release_ellipsis = "Start Release\u{2026}",
     .start_hotfix_ellipsis = "Start Hotfix\u{2026}",
     .finish_branch_ellipsis = "Finish Branch\u{2026}",
+    .push_branch_ellipsis = "Push Branch\u{2026}",
 
     .current_repository_help = "Switch to another repository, or add one",
     .remote_menu_help = "More actions of the remote",

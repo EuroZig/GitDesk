@@ -341,6 +341,40 @@ enum FormFields {
             })
         }
 
+        /// A text field whose value is one of the names the model lists, `names`: a popup of them, in
+        /// their order, the one the field holds selected and none while it holds another. Picking
+        /// one sends its name as an edit. Its item of a name is `field:<name>:<the name>`.
+        func named(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
+                   value: KeyPath<Fields, UnsafePointer<CChar>?>, names: @escaping (Shown) -> [String],
+                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
+            let (id, core) = (self.id, self.core)
+            let popup = PopupButton(titles: [], identifier: "field:\(name)")
+            popup.controlSize = .large
+            popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+            var drawn: [String] = []
+            popup.picked = { index in
+                guard index >= 0, index < drawn.count else { return }
+                core.edit(id, drawn[index], edit)
+            }
+            return row(name, field, control: popup, show: { shown, current in
+                let given = names(shown)
+                if given != drawn || popup.numberOfItems != given.count {
+                    drawn = given
+                    popup.removeAllItems()
+                    // Items made one by one: a popup given titles keeps one item of a title.
+                    for each in given {
+                        let item = NSMenuItem(title: each, action: nil, keyEquivalent: "")
+                        item.identifier = .init("field:\(name):\(each)")
+                        popup.menu?.addItem(item)
+                    }
+                }
+                guard current else { return }
+                let fields = self.fields(shown.window)?.pointee
+                let held = fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) }
+                popup.selectItem(at: held.flatMap { drawn.firstIndex(of: $0) } ?? -1)
+            })
+        }
+
         /// Several of the picks the model lists, `picks`, those of the field checked: a pull-down
         /// button titled by the names of those checked, or None. A pick checks or unchecks its
         /// item, and `edit` sends those then checked, in the model's order, as the field's edit.
@@ -737,6 +771,22 @@ enum FormFields {
                          fields: gd_form_RenameBranchDialog)
             return [f.text("name", GD_RenameBranchDialog_name, has: \.has_name, value: \.name,
                            edit: gd_edit_RenameBranchDialog_name)]
+        // Push Branch: the remote, of the repository's, the branch on it, whose hint says the name
+        // pushed where git takes it otherwise, and Force push.
+        case GD_FORM_PushBranchDialog:
+            let f = Form(id: form, core: core, label: gd_PushBranchDialog_label, error: gd_PushBranchDialog_error,
+                         hint: gd_PushBranchDialog_hint, fields: gd_form_PushBranchDialog)
+            return [
+                f.named("remote", GD_PushBranchDialog_remote, has: \.has_remote, value: \.remote, names: { shown in
+                    guard let model = gd_model_PushBranchDialog(shown.top)?.pointee, model.has_remotes != 0
+                    else { return [] }
+                    return list(model.remotes, model.remotes_len).map { text($0) }
+                }, edit: gd_edit_PushBranchDialog_remote),
+                f.text("branch", GD_PushBranchDialog_branch, has: \.has_branch, value: \.branch,
+                       edit: gd_edit_PushBranchDialog_branch),
+                f.flag("force", GD_PushBranchDialog_force, has: \.has_force, value: \.force,
+                       edit: gd_edit_PushBranchDialog_force),
+            ]
         case GD_FORM_AddSubmoduleDialog:
             let f = Form(id: form, core: core, label: gd_AddSubmoduleDialog_label,
                          error: gd_AddSubmoduleDialog_error, hint: gd_AddSubmoduleDialog_hint,

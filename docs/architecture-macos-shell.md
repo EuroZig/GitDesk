@@ -202,7 +202,12 @@ Why: [ADR 0045](adr/index.md#0045).
   `Chrome.gitFlowFinish`, and from a branch's menu where `BranchMenuModel.gitFlowFinish` names
   one; the sheets of the setup, of a Start and of a Finish are forms (`Forms.swift`), the name of
   a Start after `FormDialogModel.namePrefix`, the tag's fields of a Finish shown while
-  `FormDialogModel.finishTags` is true. The sidebar reads the
+  `FormDialogModel.finishTags` is true. Push Branch… of a branch's menu, titled by
+  `BranchMenuModel.pushBranch`, and of Branch, titled by `Chrome.pushBranch` and
+  `GD_TEXT_push_branch_ellipsis` while no main view words it, sends `branch.push.open`; its sheet
+  is a form, its remote a popup of `FormDialogModel.remotes` whose pick is an edit of the field's
+  text (`FormFields.Form.named`), the branch on the remote a text field and Force push a checkbox.
+  The sidebar reads the
   rows of its groups,
   and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of the rows
   drawn; it reads the areas, which are few, in every event, as which one is selected is not in the

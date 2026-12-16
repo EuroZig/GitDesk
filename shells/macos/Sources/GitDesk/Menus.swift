@@ -361,6 +361,12 @@ enum Menus {
             open.add(text(GD_TEXT_restack), id: "menu.restack", action: GD_ACTION_branch_restack, in: shown) {
                 core.send(gd_send_branch_restack)
             }
+            // The branch pushed to a remote and a branch on it picked in a sheet, which names the
+            // branch, as Tower's has it.
+            if let model = gd_model_BranchContextMenu(top)?.pointee {
+                open.add(text(model.pushBranch), id: "menu.pushBranch", action: GD_ACTION_branch_push_open,
+                         in: shown) { core.send(gd_send_branch_push_open) }
+            }
             // Of a branch of a kind of git-flow's, its Finish, which names it, as Tower's has it.
             if let finish = gd_model_BranchContextMenu(top).flatMap({
                 optional($0.pointee.has_gitFlowFinish, $0.pointee.gitFlowFinish)
@@ -888,6 +894,9 @@ enum MainMenu {
     /// Branch › Git-Flow › Finish, whose title the models of the main views give.
     private static var gitFlowFinish: NSMenuItem?
 
+    /// Branch › Push Branch, whose title the models of the main views give.
+    private static var pushBranch: NSMenuItem?
+
     /// View › Hide Blame or Show Blame, whose title the model of the area Files gives.
     private static var blameToggle: NSMenuItem?
 
@@ -903,6 +912,7 @@ enum MainMenu {
         updateFromDefault?.title = model?.updateFromDefault ?? text(GD_TEXT_update_from_default_branch)
         checkOut?.title = model?.checkoutSelected ?? text(GD_TEXT_check_out)
         gitFlowFinish?.title = model?.gitFlowFinish ?? text(GD_TEXT_finish_branch_ellipsis)
+        pushBranch?.title = model?.pushBranch ?? text(GD_TEXT_push_branch_ellipsis)
         // The items for what is selected: the changes word the one that ignores the extension of
         // the file selected, the history Reorder, Squash and the one that deletes tags (ADR 0259).
         let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
@@ -1545,6 +1555,11 @@ enum MainMenu {
         parentBranch = parentItem
         branch.addItem(parentItem)
         branch.addItem(item(text(GD_TEXT_restack), GD_ACTION_branch_restack, gd_send_branch_restack))
+        // A branch's menu's Push Branch… for the branch checked out, which the model names.
+        let pushBranchItem = item(text(GD_TEXT_push_branch_ellipsis), GD_ACTION_branch_push_open,
+                                  gd_send_branch_push_open)
+        pushBranch = pushBranchItem
+        branch.addItem(pushBranchItem)
         // Git-Flow, a submenu: its setup, a branch of each kind started, and the branch checked out
         // finished, which the model names, each item dimmed where the repository's setup doesn't
         // offer it (docs/adr/0300-branches-follow-a-workflow.md).

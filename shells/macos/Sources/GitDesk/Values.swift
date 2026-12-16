@@ -171,6 +171,8 @@ struct RepositoryModel {
     /// Branch › Git-Flow's Finish of the branch checked out, which names it; nil for a branch of
     /// no kind of git-flow's.
     let gitFlowFinish: String?
+    /// Branch › Push Branch, which names the branch checked out: "Push Branch main…".
+    let pushBranch: String
     /// The items of Repository › Remotes: the remotes by their names.
     let remotes: [String]
     /// The help of the toolbar's Back and Forward, with the place each goes to: "Back to History".
@@ -195,6 +197,7 @@ struct RepositoryModel {
         checkoutSelected = text(chrome.checkoutSelected)
         parentBranches = list(chrome.parentBranches, chrome.parentBranches_len).map(ParentPick.init)
         gitFlowFinish = optional(chrome.has_gitFlowFinish, chrome.gitFlowFinish)
+        pushBranch = text(chrome.pushBranch)
         remotes = list(chrome.remotes, chrome.remotes_len).map(text)
         back = text(chrome.back)
         forward = text(chrome.forward)

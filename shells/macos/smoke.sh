@@ -358,6 +358,10 @@
 #   remotes              a remote added by the button of the sidebar's group, fetched, renamed and
 #                        its URL edited from its menu, fetched again by Repository › Fetch All
 #                        Remotes, and origin removed, naming the branches that track it
+#   push-to             Push Branch… of the Branch menu and of a branch's menu: its sheet, light
+#                        and dark, a branch with no upstream pushed to a second remote under
+#                        another name, its hint, and the upstream it then tracks, read back with
+#                        git; a push rejected, its dialog naming the branch, and Force push
 #   patch-files          Branch › Create Patch… writing the changes included to the file the UI
 #                        script picks in the save panel, and Apply Patch… applying it from the file
 #                        picked in the open panel, refused once applied, cancelled, and a commit's
@@ -499,7 +503,7 @@ sidebar-size compare compare-overflow compare-again back-forward merge-preview s
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs ignore-folder
-diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
+diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
 git-asks login-shell quit-at-start drive"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
@@ -8387,12 +8391,13 @@ sidebarwidth 280
 expect sidebar.refs/heads/main.default Default
 gone sidebar.refs/heads/main.notPublished
 sidebarwidth 200
-# Check Out and Check Out in New Worktree…, Rename…, Copy Branch Name, Pin, Parent Branch and Export
-# as ZIP…: no Delete… for the default branch.
+# Check Out and Check Out in New Worktree…, Rename…, Copy Branch Name, Pin, Parent Branch, Push
+# Branch main… and Export as ZIP…: no Delete… for the default branch.
 rightclick sidebar.refs/heads/main
-menu 8
+menu 9
 item menu.checkOut Check Out
 item menu.renameBranch Rename
+item menu.pushBranch Push Branch main…
 closemenu
 # Branch › Rebase Current Branch, by its shortcut: the upstream holds "Add new", which the rebase
 # writes again, so it asks first, with the box that turns Settings › Prompts › Force pushing off.
@@ -9255,6 +9260,87 @@ quit
 SCRIPT
 session
 test -z "$(git remote)"
+}
+
+# ---- Push Branch: a branch pushed to a remote and a branch on it picked in its sheet ----
+part_push_to() {
+begin push-to
+published_repo
+git init -q --bare "$tmp/fork.git"
+git remote add fork "$tmp/fork.git"
+git branch topic main
+open_repo
+# Branch › Push Branch names feature, checked out, and proposes origin, its upstream's remote, and
+# feature. topic's menu opens the sheet for topic, which has no upstream: origin and its own name
+# are proposed, and the explanation says it tracks the branch it is pushed to. It is pushed to the
+# second remote, fork, under another name, whose hint says the name git takes; the sheet opens
+# again with its upstream there. Moved back, a push is rejected, the dialog naming topic, and
+# Force push pushes it.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/remotes/fork/
+menubartitle menubar.branch.push.open Push Branch feature…
+menubar menubar.branch.push.open
+expect dialog.title Push Branch feature
+is field:remote origin
+is field:branch feature
+gone dialog.explanation
+click dialog.cancel
+gone dialog.title
+rightclick sidebar.refs/heads/topic
+item menu.pushBranch Push Branch topic…
+pick menu.pushBranch
+expect dialog.title Push Branch topic
+options field:remote 2
+option field:remote fork
+option field:remote origin
+is field:remote origin
+is field:branch topic
+expect dialog.explanation topic has no upstream: it tracks the branch it is pushed to.
+is dialog.submit Push
+choose field:remote fork
+is field:remote fork
+is field:branch topic
+type field:branch shared/new topic
+expect field:branch.hint Will be pushed as shared/new-topic
+$(light_and_dark $out/push-to-1-sheet $out/push-to-2-sheet-dark)
+type field:branch shared/topic
+gone field:branch.hint
+click dialog.submit
+gone dialog.title
+holds test "\$(git -C $tmp/fork.git rev-parse shared/topic)" = "\$(git -C $tmp/repo rev-parse topic)"
+holds test "\$(git -C $tmp/repo rev-parse --abbrev-ref topic@{upstream})" = fork/shared/topic
+rightclick sidebar.refs/heads/topic
+pick menu.pushBranch
+expect dialog.title Push Branch topic
+is field:remote fork
+is field:branch shared/topic
+gone dialog.explanation
+click dialog.cancel
+gone dialog.title
+run git -C $tmp/repo branch -f topic main~1
+rightclick sidebar.refs/heads/topic
+pick menu.pushBranch
+expect dialog.title Push Branch topic
+is field:branch shared/topic
+click dialog.submit
+expect dialog.message The remote has commits that topic doesn't have.
+click dialog.cancel
+gone dialog.title
+rightclick sidebar.refs/heads/topic
+pick menu.pushBranch
+expect dialog.title Push Branch topic
+click field:force
+state field:force on
+snapshot $out/push-to-3-force
+click dialog.submit
+gone dialog.title
+holds test "\$(git -C $tmp/fork.git rev-parse shared/topic)" = "\$(git -C $tmp/repo rev-parse main~1)"
+quit
+SCRIPT
+session
+test "$(git rev-parse --abbrev-ref topic@{upstream})" = fork/shared/topic
+test "$(git -C "$tmp/fork.git" rev-parse shared/topic)" = "$(git rev-parse main~1)"
+test -z "$(git -C "$tmp/fork.git" branch --list topic)"
 }
 
 # ---- copying, Update from main, the shortcuts and the help ----

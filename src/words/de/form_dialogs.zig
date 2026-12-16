@@ -68,7 +68,6 @@ pub fn de(comptime Area: type) Area {
         .push_branch = "Branch pushen",
         .push_named_branch = "Branch {[branch]s} pushen",
         .push_branch_item = "Branch {[branch]s} pushen\u{2026}",
-        .push_branch_ellipsis = "Branch pushen\u{2026}",
         .push_tracks = "{[branch]s} hat keinen Upstream: Er verfolgt den Branch, zu dem er gepusht wird.",
         .remote_url_of = "Die URL, von der {[remote]s} abgerufen und zu der gepusht wird.",
         .tag_at = "Das Tag wird zu {[commit]s} hinzugefügt.",

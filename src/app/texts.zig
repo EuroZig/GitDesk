@@ -150,6 +150,7 @@ pub const goesTo = history.goesTo;
 pub const issueCount = issues.issueCount;
 pub const noneShown = issues.noneShown;
 pub const nonePickable = issues.nonePickable;
+pub const noRefPickable = issues.noRefPickable;
 pub const notPushed = issues.notPushed;
 pub const unmerged = issues.unmerged;
 pub const progress = issues.progress;

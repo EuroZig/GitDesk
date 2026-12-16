@@ -96,9 +96,11 @@ pub fn newIssueLabel(comptime Field: type) Cases(Field) {
         .description = "Beschreibung",
         .labels = "Labels",
         .newLabels = "Neue Labels",
+        .refs = "Branches und Tags",
         .milestone = "Meilenstein",
         .parent = "Übergeordnet",
         .blockedBy = "Blockiert durch",
+        .refsSearch = "Branches und Tags",
         .parentSearch = "Übergeordnet",
         .blockedBySearch = "Blockiert durch",
     };
@@ -110,9 +112,11 @@ pub fn newIssuePlaceholder(comptime Field: type) Cases(Field) {
         .description = "",
         .labels = "",
         .newLabels = "",
+        .refs = "",
         .milestone = "",
         .parent = "",
         .blockedBy = "",
+        .refsSearch = search_ref_placeholder,
         .parentSearch = search_issue_placeholder,
         .blockedBySearch = search_issue_placeholder,
     };
@@ -123,6 +127,7 @@ pub fn issueLabel(comptime Field: type) Cases(Field) {
         .title = "Titel",
         .description = "Beschreibung",
         .comment = "Kommentar",
+        .refsSearch = "Branches und Tags",
         .parentSearch = "Übergeordnet",
         .blockedBySearch = "Blockiert durch",
     };
@@ -133,12 +138,15 @@ pub fn issuePlaceholder(comptime Field: type) Cases(Field) {
         .title = "",
         .description = "",
         .comment = "Kommentar hinzufügen",
+        .refsSearch = search_ref_placeholder,
         .parentSearch = search_issue_placeholder,
         .blockedBySearch = search_issue_placeholder,
     };
 }
 
 const search_issue_placeholder = "Nach Titel oder ID suchen";
+
+const search_ref_placeholder = "Nach Name suchen";
 
 pub fn editColumnsLabel(comptime Field: type) Cases(Field) {
     return .{ .columns = "Spalten" };

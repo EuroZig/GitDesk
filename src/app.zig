@@ -1127,6 +1127,7 @@ pub const Window = struct {
     pub const onRefused = form_hooks.onRefused;
     const touchAll = form_hooks.touchAll;
     pub const validate = form_hooks.validate;
+    pub const facts = form_hooks.facts;
     const submits = form_hooks.submits;
     const recheck = form_hooks.recheck;
     pub const onOpen = form_hooks.onOpen;

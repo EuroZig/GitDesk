@@ -1254,10 +1254,50 @@ pub const IssueDetails = struct {
     /// that is done or under one that is where it is open, that match the form's `parentSearch`
     /// (`issue.parent`); and the issues that can block it, none it blocks, itself or through
     /// others, that match `blockedBySearch` (`issue.blockedBy`). Its labels are picked of
-    /// `IssuesModel.labels` (`issue.labels`).
+    /// `IssuesModel.labels` (`issue.labels`), and the branches and tags it is about of those that
+    /// match `refsSearch` (`issue.refs`).
     milestones: []const MilestoneOption = &.{},
+    refPicker: RefPicker,
     parentPicker: IssuePicker,
     blockerPicker: IssuePicker,
+};
+
+/// A field that picks the branches and tags an issue is about by some characters of a name typed
+/// in its search field, a field of the form of its view: the repository's that match what is
+/// typed, the closest first, which a pick adds and takes away. The repository's are those the
+/// window read: the local branches and the remotes' of the status, and the tags of the commits
+/// loaded and of the refs the area Refs read. A name with a comma is not offered: git-native-issuez
+/// refuses it among several, and reads it back alone as the names between its commas.
+pub const RefPicker = struct {
+    /// The names it can take whose characters hold those typed in their order, the closest first, as
+    /// a field that finds an issue ranks a title (`IssuePicker.matches`); every one, while nothing is
+    /// typed: the local branches in the status's order, then the remotes' branches, then the tags,
+    /// those of the commits loaded newest first, then the names picked the repository has none of.
+    /// One picked is named as the field holds it: a name the issue gives as its whole ref,
+    /// `refs/tags/v1`, is that ref's row.
+    matches: []const RefMatch = &.{},
+    /// What the list says while it lists nothing: "No branch or tag matches" where something is
+    /// typed, else "No branch or tag can be picked"; null while it lists one.
+    empty: ?[]const u8 = null,
+};
+
+/// A branch or a tag a field that picks them lists.
+pub const RefMatch = struct {
+    /// As git takes it: `main`, `origin/main`, `v1.0`; as the field holds it where it is picked.
+    name: []const u8,
+    /// What the repository has of that name; null for a name picked it has none of.
+    kind: ?RefKind = null,
+    /// The field holds it: the row is checked.
+    picked: bool = false,
+};
+
+/// What a name an issue is about names in the repository.
+pub const RefKind = enum {
+    /// A local branch.
+    branch,
+    /// A branch of a remote, as its last fetch saw it: `origin/main`.
+    remoteBranch,
+    tag,
 };
 
 /// A branch or a tag the issue selected is about, as the detail shows it.
@@ -1338,13 +1378,18 @@ pub const NewIssueModel = struct {
     /// The open milestones, in the order of `Issues.milestones`, the one of the field `milestone`
     /// checked.
     milestones: []const MilestoneOption = &.{},
+    /// The branches and tags of the field `refs`, in its order, as the button that opens their
+    /// picker names them, each the repository has none of with the help that says so.
+    refs: []const AboutRefItem = &.{},
     /// The issue of the field `parent`, and those of `blockedBy`, in the field's order, as the
     /// buttons that open their pickers name them; one the issues read hold none of is left out.
     parent: ?IssueLink = null,
     blockedBy: []const IssueLink = &.{},
-    /// The issues it can be a sub-issue of, the open ones under no issue that is done, which an
-    /// open issue can't be under, that match the field `parentSearch`; and those that can block
-    /// it, every one, that match `blockedBySearch`.
+    /// The branches and tags it can be about that match the field `refsSearch`; the issues it can be
+    /// a sub-issue of, the open ones under no issue that is done, which an open issue can't be
+    /// under, that match `parentSearch`; and those that can block it, every one, that match
+    /// `blockedBySearch`.
+    refPicker: RefPicker,
     parentPicker: IssuePicker,
     blockerPicker: IssuePicker,
     /// The list under the caret of the field `description`, of what completes the word being typed

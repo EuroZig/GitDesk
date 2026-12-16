@@ -13,6 +13,8 @@ pub fn de(comptime Area: type) Area {
 
         .no_issue_matches = "Kein Issue passt",
         .no_issue_pickable = "Kein Issue kann ausgewählt werden",
+        .no_about_ref_matches = "Kein Branch und kein Tag passt",
+        .no_about_ref_pickable = "Kein Branch und kein Tag kann ausgewählt werden",
 
         .description_changed = "Die Beschreibung hat sich geändert, seit du begonnen hast, sie zu bearbeiten. " ++
             "Sie wird gezeigt, wie sie jetzt ist, und dein Text bleibt im Feld: Sichere ihn, um sie damit zu " ++

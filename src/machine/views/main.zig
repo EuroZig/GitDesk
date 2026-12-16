@@ -634,8 +634,10 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.text.edit", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
             .{ .name = .@"issue.text.save", .do = .to(.@"Op.EditIssue"), .payload = t.IssueTextChoice },
             .{ .name = .@"issue.text.cancel", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
-            // The detail's fields, each written as it is picked.
+            // The detail's fields, each written as it is picked; the branches and tags it is about,
+            // of the repository's (`IssueDetails.refPicker`).
             .{ .name = .@"issue.labels", .do = .to(.@"Op.EditIssue"), .payload = t.IssueLabels },
+            .{ .name = .@"issue.refs", .do = .to(.@"Op.EditIssue"), .payload = t.IssueRefs },
             .{ .name = .@"issue.milestone", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMilestone },
             .{ .name = .@"issue.parent", .do = .to(.@"Op.EditIssue"), .payload = t.IssueParent },
             .{ .name = .@"issue.blockedBy", .do = .to(.@"Op.EditIssue"), .payload = t.IssueBlockers },

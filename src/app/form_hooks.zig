@@ -21,7 +21,8 @@ const eql = core.eql;
 /// The model of the window whose forms they are.
 const Window = core.Window;
 
-fn facts(app: *const Window) forms.Facts {
+/// What the validators read of the window's model.
+pub fn facts(app: *const Window) forms.Facts {
     const s = app.st();
     return .{
         .language = app.shared.language,
@@ -48,6 +49,8 @@ fn facts(app: *const Window) forms.Facts {
         .group = app.shared.group,
         .counts = s.branchCounts,
         .issues = app.issues.get() orelse .{},
+        .remoteBranches = s.remoteBranches,
+        .refs = if (app.refs.read.get()) |read| read.refs else &.{},
         .unrelated = if (app.merge_preview.get()) |preview|
             (if (preview.merge) |merge| (if (merge == .unrelated) preview.branch else null) else null)
         else

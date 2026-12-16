@@ -38,8 +38,9 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // The sheet New Issue: a title, a description, its labels, milestone, parent and the issues
-    // that block it. The issue made is selected
+    // The sheet New Issue: a title, a description, its labels, the branches and tags it is about,
+    // picked of the repository's, its milestone, parent and the issues that block it. The issue
+    // made is selected
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .NewIssueDialog,

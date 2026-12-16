@@ -304,6 +304,12 @@ pub const IssueLabels = struct {
     newLabels: []const []const u8 = &.{},
 };
 
+/// The branches and tags the issue selected is to be about (`issue.refs`), by their names as
+/// `IssueDetails.refPicker` offers them, in their order.
+pub const IssueRefs = struct {
+    refs: []const []const u8 = &.{},
+};
+
 /// The milestone the issue selected is to be in (`issue.milestone`): an open one, by its id; null
 /// for none.
 pub const IssueMilestone = struct {

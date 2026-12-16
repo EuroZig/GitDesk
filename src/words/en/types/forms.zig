@@ -99,9 +99,11 @@ pub fn newIssueLabel(comptime Field: type) Cases(Field) {
         .description = "Description",
         .labels = "Labels",
         .newLabels = "New Labels",
+        .refs = "Branches and tags",
         .milestone = "Milestone",
         .parent = "Parent",
         .blockedBy = "Blocked by",
+        .refsSearch = "Branches and tags",
         .parentSearch = "Parent",
         .blockedBySearch = "Blocked by",
     };
@@ -114,9 +116,11 @@ pub fn newIssuePlaceholder(comptime Field: type) Cases(Field) {
         .description = "",
         .labels = "",
         .newLabels = "",
+        .refs = "",
         .milestone = "",
         .parent = "",
         .blockedBy = "",
+        .refsSearch = search_ref_placeholder,
         .parentSearch = search_issue_placeholder,
         .blockedBySearch = search_issue_placeholder,
     };
@@ -127,6 +131,7 @@ pub fn issueLabel(comptime Field: type) Cases(Field) {
         .title = "Title",
         .description = "Description",
         .comment = "Comment",
+        .refsSearch = "Branches and tags",
         .parentSearch = "Parent",
         .blockedBySearch = "Blocked by",
     };
@@ -138,6 +143,7 @@ pub fn issuePlaceholder(comptime Field: type) Cases(Field) {
         .title = "",
         .description = "",
         .comment = "Add a comment",
+        .refsSearch = search_ref_placeholder,
         .parentSearch = search_issue_placeholder,
         .blockedBySearch = search_issue_placeholder,
     };
@@ -146,6 +152,9 @@ pub fn issuePlaceholder(comptime Field: type) Cases(Field) {
 /// The placeholder of a search field that finds an issue by some characters of its title or of its
 /// short id.
 const search_issue_placeholder = "Search by title or ID";
+
+/// The placeholder of a search field that finds a branch or a tag by some characters of its name.
+const search_ref_placeholder = "Search by name";
 
 pub fn editColumnsLabel(comptime Field: type) Cases(Field) {
     return .{ .columns = "Columns" };

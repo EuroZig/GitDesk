@@ -114,6 +114,7 @@ pub fn create(comptime B: type, arena: Allocator, backend: *B, request: t.NewIss
         .title = request.title,
         .body = request.description,
         .labels = request.labels,
+        .refs = request.refs,
         .milestone = if (request.milestone) |id| issuez.MilestoneEdit.linked(id) else null,
         .parent = request.parent,
         .blocked_by = request.blockedBy,
@@ -493,6 +494,7 @@ fn editOf(change: t.IssueChange, head: ?[]const u8) issuez.EditSpec {
         .title => |title| .{ .title = title },
         .description => |edit_of| .{ .description = edit_of.text, .expect_edits = edit_of.edits },
         .labels => |labels| .{ .add_labels = labels.add, .remove_labels = labels.remove },
+        .refs => |refs| .{ .add_refs = refs.add, .remove_refs = refs.remove },
         .milestone => |milestone| .{ .milestone = if (milestone.id) |id|
             issuez.MilestoneEdit.linked(id)
         else

@@ -481,13 +481,17 @@ pub const IssueComment = struct {
     text: []const u8,
 };
 
-/// An issue `Git.CreateIssue` writes, by whom git's identity names, now: its labels by their names,
-/// the milestone, the parent and the issues that block it by their ids.
+/// An issue `Git.CreateIssue` writes, by whom git's identity names, now: its labels and the branches
+/// and tags it is about by their names, the milestone, the parent and the issues that block it by
+/// their ids.
 pub const NewIssue = struct {
     title: []const u8,
     /// The text under the title; empty for none.
     description: []const u8 = "",
     labels: []const []const u8 = &.{},
+    /// The branches and tags it is about, in their order, each as git takes a ref's name and with
+    /// no comma, which git-native-issuez refuses among several and reads back split alone.
+    refs: []const []const u8 = &.{},
     /// An open milestone of `Issues.milestones`; null for none, and its parent's for a sub-issue.
     milestone: ?[]const u8 = null,
     parent: ?[]const u8 = null,
@@ -507,8 +511,8 @@ pub const IssueEdit = struct {
     change: IssueChange,
 };
 
-/// What a change of an issue changes. Labels and blockers are given and taken away, so that
-/// those another gave or took meanwhile stay as they are.
+/// What a change of an issue changes. Labels, the branches and tags it is about and blockers are
+/// given and taken away, so that those another gave or took meanwhile stay as they are.
 pub const IssueChange = union(enum) {
     /// Its title, one line.
     title: []const u8,
@@ -516,6 +520,9 @@ pub const IssueChange = union(enum) {
     description: DescriptionEdit,
     /// Labels, by their names.
     labels: Additions,
+    /// The branches and tags it is about, by their names: those given after those it is about, in
+    /// their order. None given has a comma, as `NewIssue.refs` has none.
+    refs: Additions,
     /// An open milestone; none for none, not even its parent's.
     milestone: MaybeId,
     /// The issue it is a sub-issue of; none for none.

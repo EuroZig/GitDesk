@@ -7799,6 +7799,7 @@ test "a new issue is written by git's identity, with its labels, milestone, pare
         .title = "Rows show their labels",
         .description = "As tokens.",
         .labels = &.{ "design", "ui" },
+        .refs = &.{ "feature/labels", "refs/tags/v1.1" },
         .milestone = next.id,
         .parent = ids[0],
         .blockedBy = &.{ids[3]},
@@ -7813,6 +7814,9 @@ test "a new issue is written by git's identity, with its labels, milestone, pare
     try expectEqualStrings("As tokens.", issue.description);
     try expectStrings(&.{ "bug", "design", "ui" }, read.labels);
     try expectEqualSlices(u32, &.{ 1, 2 }, issue.labels);
+    try expectEqual(2, issue.refs.len);
+    try expectEqualStrings("feature/labels", issue.refs[0].name);
+    try expectEqualStrings("refs/tags/v1.1", issue.refs[1].name);
     try expectEqualStrings(next.id, issue.milestone.?);
     try expectEqualStrings(ids[0], issue.parent.?);
     try expectStrings(&.{ids[3]}, issue.blockedBy);
@@ -7827,6 +7831,10 @@ test "a new issue is written by git's identity, with its labels, milestone, pare
     } else return error.TestExpectedIssue;
     try expectEqual(null, plain_read.milestone);
     try expectEqual(0, plain_read.labels.len);
+    try expectEqual(0, plain_read.refs.len);
+    // Of several names, the library refuses one with a comma.
+    const several = try s.expectFailure(.@"Git.CreateIssue", repo, .{ .title = "Two", .refs = &.{ "main", "a,b" } });
+    try expect(std.mem.startsWith(u8, several, "invalid value"));
 
     // What the library refuses it words: a milestone that is done takes no issue.
     const done = before.milestones[0].id;
@@ -7851,6 +7859,8 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
         .{ .title = "Every issue is a row" },
         .{ .description = .{ .text = "Rows.\n\nNested.", .edits = 0 } },
         .{ .labels = .{ .add = &.{"design"} } },
+        .{ .refs = .{ .add = &.{ "feature/rows", "v1.0", "main" } } },
+        .{ .refs = .{ .add = &.{"v2.0"}, .remove = &.{"v1.0"} } },
         .{ .milestone = .{} },
         .{ .parent = .{} },
         .{ .blockedBy = .{ .add = &.{ids[4]}, .remove = &.{ids[2]} } },
@@ -7865,6 +7875,10 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
     // `ui` it had stays beside `design`.
     try expectStrings(&.{ "bug", "design", "ui" }, read.labels);
     try expectEqualSlices(u32, &.{ 1, 2 }, issue.labels);
+    // Those given come after those it is about, and one taken away goes.
+    try expectEqual(3, issue.refs.len);
+    const kept = [_][]const u8{ "feature/rows", "main", "v2.0" };
+    for (issue.refs, kept) |ref, name| try expectEqualStrings(name, ref.name);
     // No milestone, not even its parent's, which it is no sub-issue of any more.
     try expectEqual(null, issue.milestone);
     try expectEqual(null, issue.parent);

@@ -94,6 +94,10 @@ under_itself: []const u8,
 open_under_closed: []const u8,
 blocks_itself: []const u8,
 waits_for_this: []const u8,
+/// A branch or a tag an issue is to be about that the repository has none of, and a name with a
+/// comma, which git-native-issuez refuses among several and reads back split alone.
+no_such_ref: []const u8,
+ref_no_comma: []const u8,
 
 pub const en: @This() = .{
     .required = "Required",
@@ -161,4 +165,6 @@ pub const en: @This() = .{
     .open_under_closed = "An open issue can't be under a closed one",
     .blocks_itself = "Can't block itself",
     .waits_for_this = "It waits for this issue",
+    .no_such_ref = "No such branch or tag",
+    .ref_no_comma = "A name with a comma can't be written",
 };

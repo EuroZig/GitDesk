@@ -42,6 +42,11 @@ pub fn nonePickable(language: Language, typed: bool) []const u8 {
     return plain(language, if (typed) .no_issue_matches else .no_issue_pickable);
 }
 
+/// The same of a field that picks the branches and tags an issue is about.
+pub fn noRefPickable(language: Language, typed: bool) []const u8 {
+    return plain(language, if (typed) .no_about_ref_matches else .no_about_ref_pickable);
+}
+
 /// How many issues are not pushed, as the line under the list says it: "1 issue not pushed",
 /// "3 issues not pushed".
 pub fn notPushed(a: Allocator, language: Language, issues: u32) []const u8 {

@@ -1465,6 +1465,7 @@ test "a new issue is written the same, but for its id and when, and with no iden
         .title = "Rows show their labels",
         .description = "As tokens.\n\nOne per label.",
         .labels = &.{ "design", "ui" },
+        .refs = &.{ "feature/labels", "refs/tags/v9" },
         .milestone = milestoneNamed(before_real, "1.0"),
         .parent = ids[0],
         .blockedBy = &.{ids[3]},
@@ -1489,6 +1490,8 @@ test "a new issue is written the same, but for its id and when, and with no iden
         try std.testing.expectEqual(0, made.comments.len);
     }
     try expectEqualDeepLabels(real_new.labels, fake_new.labels);
+    try std.testing.expectEqualDeep(real_new.refs, fake_new.refs);
+    try expectEqual(2, real_new.refs.len);
     const real_now = try s.call(.@"Git.Issues", repo, {});
     const fake_now = try f.call(.@"Git.Issues", {});
     try expectSameStrings(&.{ "bug", "design", "ui" }, real_now.labels);
@@ -1521,6 +1524,8 @@ test "a change of an issue is written the same: its title, description, labels, 
         .{ .title = "Every issue is a row" },
         .{ .description = .{ .text = "Rows.\n\nNested.", .edits = 0 } },
         .{ .labels = .{ .add = &.{"design"}, .remove = &.{"bug"} } },
+        .{ .refs = .{ .add = &.{ "feature/rows", "refs/tags/v9" } } },
+        .{ .refs = .{ .add = &.{"v2"}, .remove = &.{"feature/rows"} } },
         .{ .milestone = .{} },
         .{ .parent = .{ .id = ids[3] } },
         .{ .blockedBy = .{ .add = &.{ids[4]}, .remove = &.{ids[2]} } },
@@ -1538,6 +1543,7 @@ test "a change of an issue is written the same: its title, description, labels, 
         try std.testing.expectEqualStrings("Every issue is a row", issue.title);
         try std.testing.expectEqualStrings(ids[3], issue.parent.?);
         try std.testing.expectEqual(1, issue.blockedBy.len);
+        try std.testing.expectEqual(2, issue.refs.len);
     };
     // What the library refuses is refused on both sides alike: an issue that blocks itself.
     const loop: t.IssueEdit = .{ .issue = ids[1], .change = .{ .blockedBy = .{ .add = &.{ids[1]} } } };

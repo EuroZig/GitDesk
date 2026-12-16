@@ -1145,6 +1145,151 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     try expectEqual(0, j.unresolved());
 }
 
+/// The names the matches of `picker` give, and those of them the field holds.
+fn refNames(j: *Journey, picker: t.RefPicker) ![2][]const []const u8 {
+    var all: std.ArrayList([]const u8) = .empty;
+    var picked: std.ArrayList([]const u8) = .empty;
+    for (picker.matches) |match| {
+        try all.append(j.arena.allocator(), match.name);
+        if (match.picked) try picked.append(j.arena.allocator(), match.name);
+    }
+    return .{ all.items, picked.items };
+}
+
+/// The example's issues with the open sub-issue about the branch `feature-x`, the tag `v1.0` by its
+/// whole ref, and a name the repository has none of.
+const about_refs: t.Issues = .{
+    .issues = &.{
+        example.issues[0],
+        about: {
+            var sub = example.issues[1];
+            sub.refs = &.{
+                .{ .name = "feature-x", .there = true },
+                .{ .name = "refs/tags/v1.0", .there = true },
+                .{ .name = "old-idea" },
+            };
+            break :about sub;
+        },
+        example.issues[2],
+        example.issues[3],
+        example.issues[4],
+    },
+    .milestones = example.milestones,
+    .labels = example.labels,
+    .workflowStates = example.workflowStates,
+};
+
+/// The tags are those of the commits loaded: a refresh whose status loads tagged ones, `v1.0` on
+/// HEAD and `v0.9` and `a,b` before it, and whose issues are `read`.
+fn loadTags(j: *Journey, read: t.Issues) !void {
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .commits = &.{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{"v1.0"} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{ "v0.9", "a,b" } },
+    } }) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = read });
+}
+
+test "the branches and tags an issue is about are picked of the repository's, and given and taken away" {
+    const j = try shownWith(about_refs);
+    defer j.destroy();
+    try loadTags(j, about_refs);
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+
+    // The local branches, the remotes', the tags, then a name it is about the repository has none
+    // of; those it is about by the names it gives, and no name with a comma.
+    var detail = (try issues(j)).issue.?;
+    var names = try refNames(j, detail.refPicker);
+    try expectEqualDeep(@as([]const []const u8, &.{
+        "main", "feature-x", "origin/feature-x", "origin/main", "refs/tags/v1.0",
+        "v0.9", "old-idea",
+    }), names[0]);
+    try expectEqualDeep(@as([]const []const u8, &.{ "feature-x", "refs/tags/v1.0", "old-idea" }), names[1]);
+    try expectEqual(t.RefKind.remoteBranch, detail.refPicker.matches[3].kind.?);
+    try expectEqual(t.RefKind.tag, detail.refPicker.matches[4].kind.?);
+    try expectEqual(null, detail.refPicker.matches[6].kind);
+    try expectEqual(null, detail.refPicker.empty);
+    // Some characters of a name narrow them, the closest first; none that matches says so.
+    j.edit(.{ .IssueForm = .{ .refsSearch = " origin " } });
+    names = try refNames(j, (try issues(j)).issue.?.refPicker);
+    try expectEqualDeep(@as([]const []const u8, &.{ "origin/feature-x", "origin/main" }), names[0]);
+    j.edit(.{ .IssueForm = .{ .refsSearch = "zzz" } });
+    detail = (try issues(j)).issue.?;
+    try expectEqual(0, detail.refPicker.matches.len);
+    try expectEqualStrings("No branch or tag matches", detail.refPicker.empty.?);
+
+    // Given and taken away by their names: one it keeps stays, the others go, the new ones come
+    // after it in their order.
+    j.send(.@"issue.refs", .{ .refs = &.{ "feature-x", "origin/main", "v0.9" } });
+    const refs = (try change(j)).refs;
+    try expectEqualDeep(@as([]const []const u8, &.{ "origin/main", "v0.9" }), refs.add);
+    try expectEqualDeep(@as([]const []const u8, &.{ "refs/tags/v1.0", "old-idea" }), refs.remove);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = about_refs });
+    // A name it is about stays, though the repository has none of it.
+    j.send(.@"issue.refs", .{ .refs = &.{"old-idea"} });
+    try expectEqual(2, (try change(j)).refs.remove.len);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = about_refs });
+
+    // What can't be written does nothing, and says nothing: a name the repository has none of, a
+    // name with a comma, alone or not, and no change at all.
+    j.send(.@"issue.refs", .{ .refs = &.{ "feature-x", "nope" } });
+    j.send(.@"issue.refs", .{ .refs = &.{ "feature-x", "a,b" } });
+    j.send(.@"issue.refs", .{ .refs = &.{"a,b"} });
+    j.send(.@"issue.refs", .{ .refs = &.{ "old-idea", "refs/tags/v1.0", "feature-x" } });
+    try expectEqual(0, j.unresolved());
+
+    // An issue about none is offered every one, and another issue selected empties the search.
+    j.send(.@"issue.select", .{ .issue = blocker_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(null, (try j.form(.IssueForm)).fields.refsSearch);
+    names = try refNames(j, (try issues(j)).issue.?.refPicker);
+    try expectEqualDeep(@as([]const []const u8, &.{
+        "main", "feature-x", "origin/feature-x", "origin/main", "v1.0", "v0.9",
+    }), names[0]);
+    try expectEqual(0, names[1].len);
+    j.send(.@"issue.refs", .{ .refs = &.{"v1.0"} });
+    try expectEqualDeep(@as([]const []const u8, &.{"v1.0"}), (try change(j)).refs.add);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = about_refs });
+    try expectEqual(0, j.unresolved());
+}
+
+test "a new issue is about the branches and tags its sheet picks of the repository's" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    try loadTags(j, example);
+    j.send(.@"issue.new.open", {});
+    var sheet = try j.modelOf(.NewIssueDialog);
+    try expectEqual(0, sheet.refs.len);
+    try expectEqualDeep(@as([]const []const u8, &.{
+        "main", "feature-x", "origin/feature-x", "origin/main", "v1.0", "v0.9",
+    }), (try refNames(j, sheet.refPicker))[0]);
+    // A name the repository has none of, and a name with a comma, are refused.
+    j.edit(.{ .NewIssueDialog = .{ .title = "Rows", .refs = &.{"nope"} } });
+    try expectEqualStrings("No such branch or tag", (try j.form(.NewIssueDialog)).errors.refs.?);
+    j.edit(.{ .NewIssueDialog = .{ .refs = &.{"a,b"} } });
+    try expectEqualStrings("A name with a comma can't be written", (try j.form(.NewIssueDialog)).errors.refs.?);
+    // Those picked are named for the button that opens the picker, and checked in it.
+    j.edit(.{ .NewIssueDialog = .{ .refs = &.{ "origin/main", "main", "origin/main" }, .refsSearch = "main" } });
+    try expect((try j.form(.NewIssueDialog)).valid());
+    sheet = try j.modelOf(.NewIssueDialog);
+    try expectEqual(2, sheet.refs.len);
+    try expectEqualStrings("origin/main", sheet.refs[0].name);
+    try expectEqual(null, sheet.refs[0].missing);
+    const names = try refNames(j, sheet.refPicker);
+    try expectEqualDeep(@as([]const []const u8, &.{ "main", "origin/main" }), names[0]);
+    try expectEqualDeep(@as([]const []const u8, &.{ "main", "origin/main" }), names[1]);
+    // Written in the field's order, each once.
+    j.send(.@"dialog.submit", {});
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ "origin/main", "main" }),
+        (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue".refs,
+    );
+}
+
 /// The workflow state the detail of the issue selected offers by `name`.
 fn workflowOption(j: *Journey, name: []const u8) !t.WorkflowOption {
     for ((try issues(j)).issue.?.workflowStates) |option| if (std.mem.eql(u8, option.name, name)) return option;

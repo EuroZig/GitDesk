@@ -533,6 +533,15 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
             for (issue.labels) |place| must(had.put(a, read.labels[place], {}));
             break :labels .{ .labels = additions(a, had.keys(), wanted.keys()) };
         },
+        .@"issue.refs" => |picked| refs: {
+            var wanted: Names = .empty;
+            for (picked.refs) |name| must(wanted.put(a, name, {}));
+            const had = aboutNames(a, issue.refs);
+            // One it is about already stays, whatever the repository has of it.
+            if (forms.refsError(app.shared.language, refsKnown(a, app), wanted.keys(), had)) |why|
+                return invalid(op, why);
+            break :refs .{ .refs = additions(a, had, wanted.keys()) };
+        },
         .@"issue.milestone" => |picked| .{ .milestone = .{ .id = if (forms.idOf(picked.milestone)) |id| id: {
             if (forms.openMilestone(read, id) == null) {
                 return invalid(op, plain(app.shared.language, .not_open_milestone));
@@ -557,7 +566,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
         .@"issue.move" => unreachable,
     };
     switch (change) {
-        .labels, .blockedBy => |both| if (both.add.len == 0 and both.remove.len == 0)
+        .labels, .refs, .blockedBy => |both| if (both.add.len == 0 and both.remove.len == 0)
             return invalid(op, "nothing changes"),
         else => {},
     }
@@ -663,9 +672,11 @@ fn forgetComment(app: *Window) void {
     app.touched.getPtr(.IssueForm).unset(@backingInt(M.FieldOf(.IssueForm).comment));
 }
 
-/// The search fields that find the parent and the blockers of the issue selected hold nothing.
+/// The search fields that find the branches and tags, the parent and the blockers of the issue
+/// selected hold nothing.
 fn forgetSearches(app: *Window) void {
     var values = app.forms.get(.IssueForm) orelse return;
+    values.refsSearch = null;
     values.parentSearch = null;
     values.blockedBySearch = null;
     app.forms.set(.IssueForm, values);
@@ -785,6 +796,7 @@ pub fn newIssue(a: Allocator, app: *const Window) t.NewIssue {
         .title = forms.trimmed(v.title),
         .description = written(a, v.description, ""),
         .labels = labels.keys(),
+        .refs = pickedRefs(a, v),
         .milestone = forms.idOf(v.milestone),
         .parent = forms.idOf(v.parent),
         .blockedBy = blockers.keys(),
@@ -820,13 +832,19 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     var blocked_links: std.ArrayList(t.IssueLink) = .empty;
     for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place|
         must(blocked_links.append(a, linkOf(read.issues[place])));
+    const known = refsKnown(a, app);
+    const refs = pickedRefs(a, v);
+    const about = must(a.alloc(t.AboutRef, refs.len));
+    for (about, refs) |*ref, name| ref.* = .{ .name = name, .there = forms.refNamed(known, name) != null };
     return .{
         .title = app.words().new_issue,
         .primary = app.words().create_issue,
         .labels = labels,
         .milestones = milestones.items,
+        .refs = texts.aboutRefs(a, app.shared.language, about),
         .parent = if (parent) |id| if (forms.issueIndex(read, id)) |at| linkOf(read.issues[at]) else null else null,
         .blockedBy = blocked_links.items,
+        .refPicker = refPicker(a, app.shared.language, known, refs, v.refsSearch),
         .parentPicker = picker(a, app.shared.language, parents.items, v.parentSearch, .one),
         .blockerPicker = picker(a, app.shared.language, blockers, v.blockedBySearch, .several),
         .completion = Window.completion(a, app, .NewIssueDialog),
@@ -883,6 +901,83 @@ fn picker(
         .matches = listed,
         .none = none,
         .empty = if (listed.len == 0 and !none) texts.nonePickable(language, text.len != 0) else null,
+    };
+}
+
+/// The branches and tags of the repository open the window read, which an issue can be about.
+fn refsKnown(a: Allocator, app: *const Window) []const forms.KnownRef {
+    return forms.knownRefs(a, app.facts());
+}
+
+/// The names of the branches and tags `refs`, in their order.
+fn aboutNames(a: Allocator, refs: []const t.AboutRef) []const []const u8 {
+    const names = must(a.alloc([]const u8, refs.len));
+    for (names, refs) |*name, ref| name.* = ref.name;
+    return names;
+}
+
+/// The branches and tags the field `refs` of the sheet New Issue holds, each once, in its order,
+/// without the white space around them; a blank one is none.
+fn pickedRefs(a: Allocator, v: t.NewIssueFields) []const []const u8 {
+    var names: Names = .empty;
+    for (v.refs orelse &.{}) |name| {
+        const ref = forms.trimmed(name);
+        if (ref.len != 0) must(names.put(a, ref, {}));
+    }
+    return names.keys();
+}
+
+/// The field that picks the branches and tags an issue is about, of the repository's `known`, which
+/// holds `picked`, by what is `typed` in its search field: those that match it, the closest first,
+/// as `t.RefPicker` says.
+fn refPicker(
+    a: Allocator,
+    language: t.Language,
+    known: []const forms.KnownRef,
+    picked: []const []const u8,
+    typed: ?[]const u8,
+) t.RefPicker {
+    // Which name of the field names each branch or tag; the others it holds are rows of their own.
+    const holder = must(a.alloc(?usize, known.len));
+    @memset(holder, null);
+    var others: std.ArrayList(t.RefMatch) = .empty;
+    for (picked, 0..) |name, i| {
+        const place = forms.refNamed(known, name) orelse {
+            must(others.append(a, .{ .name = name, .picked = true }));
+            continue;
+        };
+        if (holder[place] == null) holder[place] = i else must(others.append(a, .{
+            .name = name,
+            .kind = known[place].kind,
+            .picked = true,
+        }));
+    }
+    var candidates: std.ArrayList(t.RefMatch) = .empty;
+    for (known, holder) |ref, held| if (held) |i| {
+        must(candidates.append(a, .{ .name = picked[i], .kind = ref.kind, .picked = true }));
+    } else if (forms.refWritable(ref.name)) {
+        must(candidates.append(a, .{ .name = ref.name, .kind = ref.kind }));
+    };
+    must(candidates.appendSlice(a, others.items));
+    const text = forms.trimmed(typed);
+    const Ranked = struct {
+        score: fuzzy.Score,
+        match: t.RefMatch,
+
+        fn closer(_: void, x: @This(), y: @This()) bool {
+            return x.score.closer(y.score);
+        }
+    };
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (candidates.items) |match| if (fuzzy.score(match.name, text)) |score|
+        must(ranked.append(a, .{ .score = score, .match = match }));
+    // Stable: those as close as each other stay in the list's order.
+    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
+    const listed = must(a.alloc(t.RefMatch, ranked.items.len));
+    for (listed, ranked.items) |*match, r| match.* = r.match;
+    return .{
+        .matches = listed,
+        .empty = if (listed.len == 0) texts.noRefPickable(language, text.len != 0) else null,
     };
 }
 
@@ -1680,6 +1775,13 @@ fn details(
         else
             null,
         .milestones = milestones.items,
+        .refPicker = refPicker(
+            a,
+            app.shared.language,
+            refsKnown(a, app),
+            aboutNames(a, issue.refs),
+            searched.refsSearch,
+        ),
         .parentPicker = picker(a, app.shared.language, parents.items, searched.parentSearch, .one),
         .blockerPicker = picker(a, app.shared.language, blockers.items, searched.blockedBySearch, .several),
     };

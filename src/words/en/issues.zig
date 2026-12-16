@@ -20,6 +20,9 @@ no_closed_issues: []const u8,
 /// is typed, else that the field can take none.
 no_issue_matches: []const u8,
 no_issue_pickable: []const u8,
+/// The same of a field that picks the branches and tags an issue is about.
+no_about_ref_matches: []const u8,
+no_about_ref_pickable: []const u8,
 
 /// Why a write of the description failed, which another edited since the person began, and what
 /// the detail says over it then.
@@ -84,6 +87,8 @@ pub const en: @This() = .{
 
     .no_issue_matches = "No issue matches",
     .no_issue_pickable = "No issue can be picked",
+    .no_about_ref_matches = "No branch or tag matches",
+    .no_about_ref_pickable = "No branch or tag can be picked",
 
     .description_changed = "The description changed since you began editing it. " ++
         "It is shown as it is now, and your text stays in the field: save it to write it over that.",

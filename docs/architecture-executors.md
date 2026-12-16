@@ -1062,13 +1062,15 @@ Why: [ADR 0042](adr/index.md#0042).
   `Repository.Missing`, and what the library refuses `Git.Failed` with its words ("the issues of
   … can't be read: issue data is damaged").
   The writes go through the same library and module, each by whom git's identity names, now, as
-  the library reads it (`git var`): `Git.CreateIssue` writes a `NewIssue`, its labels by their
-  names, its milestone, parent and blockers by their ids, and answers the id the library gave it
+  the library reads it (`git var`): `Git.CreateIssue` writes a `NewIssue`, its labels and the
+  branches and tags it is about by their names, its milestone, parent and blockers by their ids,
+  and answers the id the library gave it
   (`gitdesk_issues.create`, which turns the request into the library's spec, once, for the
   executor and the fake git); `Git.EditIssue` writes an `IssueEdit`, one change of an issue:
   its title, its description, which the library writes only where it was edited as many times
   as the request says (`expect_edits`, each issue read with `Issue.descriptionEdits`) and else
-  fails as `Issue.Changed`, the labels and the blockers it gives and takes away, its
+  fails as `Issue.Changed`, the labels, the branches and tags it is about (`add_refs` after those
+  it is about, `remove_refs`) and the blockers it gives and takes away, its
   milestone and parent, none for none, a milestone of none not even the parent's, a comment, or
   its state, closed or open again, or closed with the commit HEAD names as its `Fixed-By`
   (`closedByHead`, after a commit whose message closes it; the executor reads HEAD's sha with

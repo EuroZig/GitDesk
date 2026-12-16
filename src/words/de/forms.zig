@@ -68,5 +68,7 @@ pub fn de(comptime Area: type) Area {
         .open_under_closed = "Ein offenes Issue kann nicht unter einem geschlossenen sein",
         .blocks_itself = "Kann sich nicht selbst blockieren",
         .waits_for_this = "Es wartet auf dieses Issue",
+        .no_such_ref = "Kein solcher Branch und kein solches Tag",
+        .ref_no_comma = "Ein Name mit Komma kann nicht geschrieben werden",
     };
 }

@@ -245,19 +245,23 @@ pub const AliasFields = struct {
 /// The fields of the sheet that writes a new issue
 /// (docs/adr/0286-issues-are-an-area-of-the-window.md). A label the issues read have is its place
 /// in `NewIssueModel.labels`, which a read of the issues while the sheet is open keeps on its
-/// label; a new one is its name. The milestone, the parent and the issues that block it are their
-/// ids; an empty milestone or parent is none. `parentSearch` and `blockedBySearch` are what is
-/// typed in the search fields that find a parent and a blocker (`NewIssueModel.parentPicker`,
-/// `blockerPicker`). The description is a document, which Create Issue writes as Markdown
+/// label; a new one is its name. The branches and tags it is about are their names, in their order,
+/// as `NewIssueModel.refPicker` offers them. The milestone, the parent and the issues that block it
+/// are their ids; an empty milestone or parent is none. `refsSearch`, `parentSearch` and
+/// `blockedBySearch` are what is typed in the search fields that find a branch or a tag, a parent
+/// and a blocker (`NewIssueModel.refPicker`, `parentPicker`, `blockerPicker`). The description is a
+/// document, which Create Issue writes as Markdown
 /// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
 pub const NewIssueFields = struct {
     title: ?[]const u8 = null,
     description: ?Document = null,
     labels: ?[]const u32 = null,
     newLabels: ?[]const []const u8 = null,
+    refs: ?[]const []const u8 = null,
     milestone: ?[]const u8 = null,
     parent: ?[]const u8 = null,
     blockedBy: ?[]const []const u8 = null,
+    refsSearch: ?[]const u8 = null,
     parentSearch: ?[]const u8 = null,
     blockedBySearch: ?[]const u8 = null,
 
@@ -266,9 +270,11 @@ pub const NewIssueFields = struct {
         .description = .{},
         .labels = &.{},
         .newLabels = &.{},
+        .refs = &.{},
         .milestone = "",
         .parent = "",
         .blockedBy = &.{},
+        .refsSearch = "",
         .parentSearch = "",
         .blockedBySearch = "",
     };
@@ -292,9 +298,10 @@ pub const NewIssueFields = struct {
 /// The fields of the detail of the issue selected, in the area Issues: its title and its
 /// description while each is edited, null while it is not (`issue.text.edit`), and the comment
 /// "Add a comment", which `issue.comment` writes and which is needed for it
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md). `parentSearch` and `blockedBySearch` are
-/// what is typed in the search fields that find its parent and its blockers
-/// (`IssueDetails.parentPicker`, `blockerPicker`); another issue selected empties them.
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md). `refsSearch`, `parentSearch` and
+/// `blockedBySearch` are what is typed in the search fields that find the branches and tags it is
+/// about, its parent and its blockers (`IssueDetails.refPicker`, `parentPicker`, `blockerPicker`);
+/// another issue selected empties them.
 ///
 /// The description and the comment are documents
 /// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md): the description as it is
@@ -306,6 +313,7 @@ pub const IssueFields = struct {
     title: ?[]const u8 = null,
     description: ?Document = null,
     comment: ?Document = null,
+    refsSearch: ?[]const u8 = null,
     parentSearch: ?[]const u8 = null,
     blockedBySearch: ?[]const u8 = null,
 

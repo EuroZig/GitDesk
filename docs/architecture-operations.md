@@ -334,14 +334,22 @@ none crosses as JSON text.
   `files.blame.select` of a commit the blame of the file the area Files shows names, shows the
   History with the commit selected and reads its diff, after a page of a search of the history
   by its sha (`Git.Log`) where the commits loaded don't hold it. `Op.CreateIssue`, the submit of the sheet New
-  Issue, blocks the window: its request is the issue the sheet holds, its labels by their names,
+  Issue, blocks the window: its request is the issue the sheet holds, its labels and the branches
+  and tags it is about by their names,
   and it writes it (`Git.CreateIssue`), selects the issue made, and reads the issues again
   (`Git.Issues`), which ends it. `Op.EditIssue` writes a change of the issue selected the same
   way (`Git.EditIssue`): a title or a description the form `IssueForm` holds, which
   `Op.EditIssueText`, reading nothing, begins and ends, or a field the detail picked; `prepare`
-  turns labels and blockers into what is given and taken away, and fails a title that is not
-  valid with `Form.Invalid`, which its field shows, and what the issues read hold none of, or
-  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. A
+  turns labels, branches and tags and blockers into what is given and taken away, and fails a
+  title that is not
+  valid with `Form.Invalid`, which its field shows, and what the issues read hold none of, a
+  branch or a tag the window read none of that the issue is not about already, a name with a
+  comma, which git-native-issuez refuses among several and reads back alone as the names between
+  its commas, or
+  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. The
+  branches and tags offered (`RefPicker`), in the detail and in the sheet, are those the window
+  read: the local branches and the remotes' of the status, and the tags of the commits loaded and
+  of the refs the area Refs read (`forms.knownRefs`). A
   description is written with the count of its edits the person read as the edit began; where
   another edited it since, the write fails as `Issue.Changed`, worded for the person, and the
   read after it makes the edit expect the description as it is now, which the detail shows, the

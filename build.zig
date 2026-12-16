@@ -569,11 +569,15 @@ pub fn build(b: *std.Build) void {
             .include_extensions = &.{".zig"},
         });
     }
-    // The files of markdownz's module `markdown`, the parser, and none of its renderers'.
+    // The files of markdownz's modules `markdown`, the parser, and `markdown-document`, as
+    // `markdownz-document/`, and none of its renderers'.
     const markdownz_src = modules.markdownz_dep.path("src");
     for ([_][]const u8{ "Parser.zig", "Blocks.zig", "Inlines.zig", "Characters.zig", "tables.zig" }) |name| {
         _ = layers_dir.addCopyFile(markdownz_src.path(b, name), b.fmt("markdownz/{s}", .{name}));
     }
+    _ = layers_dir.addCopyDirectory(markdownz_src.path(b, "document"), "markdownz-document", .{
+        .include_extensions = &.{".zig"},
+    });
     const layers_paths = b.addOptions();
     layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
     const layers_tests = b.addTest(.{
@@ -925,12 +929,13 @@ fn addModules(
         .imports = &.{.{ .name = "uim", .module = uim }},
     });
 
-    // The parser of Markdown, markdownz's module `markdown`, which `src/markdown/` alone imports
-    // (docs/adr/0311-markdownz-reads-an-issues-text.md).
+    // Markdown read into a document and written again, markdownz's module `markdown-document` on
+    // its parser, which `src/markdown/` alone imports, as `markdownz`
+    // (docs/adr/0313-markdownz-holds-the-document-and-its-writer.md).
     const markdownz_dep = b.dependency("markdown", .{ .target = target, .optimize = optimize });
-    const markdownz = markdownz_dep.module("markdown");
+    const markdownz = markdownz_dep.module("markdown-document");
 
-    // Markdown read into a document of the machine's types, which the app core alone imports
+    // markdownz's document copied into the machine's and back, which the app core alone imports
     // (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
     const markdown = b.createModule(.{
         .root_source_file = b.path("src/markdown/markdown.zig"),

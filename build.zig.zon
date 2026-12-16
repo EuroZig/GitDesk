@@ -11,13 +11,15 @@
             .hash = "uim-0.0.0-wFQ-VoU6RQCP2WdWEQwQOBIGVTtuMjMenCEX-y5wn3vo",
         },
         .nightwatch = .{ .path = "third_party/nightwatch" },
-        // The parser of Markdown an issue's text is read with, its module `markdown`: a commit of
-        // the branch `gitdesk` of GitDesk's fork of markdownz
-        // (docs/adr/0311-markdownz-reads-an-issues-text.md). As a dependency it builds the parser
-        // alone. A change to it is tried here with `zig build <step> --fork=<its checkout>`.
+        // markdownz, https://github.com/EuroZig/markdownz: its module `markdown-document` reads an
+        // issue's text into a document and writes the document as Markdown again, on its parser,
+        // the module `markdown` (docs/adr/0311-markdownz-reads-an-issues-text.md,
+        // docs/adr/0313-markdownz-holds-the-document-and-its-writer.md). A commit of its branch
+        // `gitdesk`, of which GitDesk builds these two modules alone. A change to it is tried here with
+        // `zig build <step> --fork=<its checkout>`.
         .markdown = .{
-            .url = "https://github.com/brodo/markdownz/archive/3023dbcff83f9175b77a2db97f5f1c0d1cb98b0c.tar.gz",
-            .hash = "markdown-0.1.0-B0nUV6VPBwDWV_nIH3KQmFDeMgHW7k2D3XSo0gBrmyXv",
+            .url = "https://github.com/EuroZig/markdownz/archive/1dda4f1e5d359ca400d39d070d365db03def658b.tar.gz",
+            .hash = "markdown-0.1.0-B0nUV5c3CgA5wZ0UfIG7EvplsKa__8MHQ0Ez9hqvHgn9",
         },
         // The issues a repository keeps under refs/issues/, which the executors read through its
         // module `issuez` (docs/adr/0286-issues-are-an-area-of-the-window.md): the commit of its

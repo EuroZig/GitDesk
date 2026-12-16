@@ -64,15 +64,16 @@ Beside these documents:
   and its steps (`outside.zig`, `arrival.zig`),
   and the request builders, the steps of each operation, view models and forms
 - [src/markdown/](../src/markdown/): Markdown read into a document of blocks and styled runs, the
-  machine's `Document`, from the nodes of markdownz, a package that reads it as CommonMark and
-  GitHub's extensions ([ADR 0311](adr/0311-markdownz-reads-an-issues-text.md)): what the editor
-  of an issue's text knows, a table as its cells, a block's inlines as runs (`runs.zig`), the
-  rest, and what the reading is not sure GitHub reads so (`unsure.zig`), an opaque block of its
-  source; and a document written back,
-  each block and each table as its source where it is as read and in the editor's one spelling
-  where not, the text read again to check it
-  (`write.zig`); pure, and imported by the app core alone
-  ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md))
+  machine's `Document`, and the document written back, by markdownz's module
+  `markdown-document`, a package that reads it as CommonMark and GitHub's extensions
+  ([ADR 0311](adr/0311-markdownz-reads-an-issues-text.md),
+  [ADR 0313](adr/0313-markdownz-holds-the-document-and-its-writer.md)): what the editor of an
+  issue's text knows, a table as its cells, a block's inlines as runs, the rest, and what the
+  reading is not sure GitHub reads so, an opaque block of its source; and each block and each
+  table written as its source where it is as read and in the editor's one spelling where not,
+  the text read again to check it. `markdown.zig` copies markdownz's document into the
+  machine's and back, a run's reference none one way and dropped the other; pure, and imported
+  by the app core alone ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md))
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
 - [src/syntax/](../src/syntax/): The tokeniser of TextMate grammars, on Oniguruma, which the

@@ -15,12 +15,12 @@ pub const Layer = enum {
     machine,
     /// The pure app core.
     app,
-    /// Markdown read into a document, `src/markdown/`, which only the app core imports: pure, and
-    /// of the machine's types and markdownz's nodes alone.
+    /// markdownz's document copied into the machine's and back, `src/markdown/`, which only the
+    /// app core imports: pure, and of the machine's types and markdownz's document alone.
     markdown,
-    /// markdownz's parser, its module `markdown`, a package `src/markdown/` alone imports, listed
-    /// so that a path through it is followed. It is pure.
-    markdown_parser,
+    /// markdownz's modules `markdown-document` and `markdown`, its parser, a package
+    /// `src/markdown/` alone imports, listed so that a path through it is followed. It is pure.
+    markdownz,
     /// A test of a module that checks the module's files by type, from inside it.
     checks,
     /// The executors, which run git.
@@ -86,16 +86,17 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
         .io = .none,
         .refused = &outside_the_app,
     },
-    // The parser of Markdown (docs/adr/0311-markdownz-reads-an-issues-text.md).
+    // markdownz's document (docs/adr/0313-markdownz-holds-the-document-and-its-writer.md).
     .markdown = .{
         .imports = &.{.markdown},
         .modules = &.{ "gitdesk_machine", "markdownz" },
         .io = .none,
         .refused = &.{"gitdesk_machine.M"},
     },
-    .markdown_parser = .{
-        .imports = &.{.markdown_parser},
-        .modules = &.{"markdownz"},
+    // The document imports the parser as `markdown`.
+    .markdownz = .{
+        .imports = &.{.markdownz},
+        .modules = &.{ "markdownz", "markdown" },
         .io = .none,
     },
     .checks = .{

@@ -2,8 +2,9 @@
 //! (tools/layers.zig). The build copies the `.zig` files of `src/`, of
 //! `askpass/`, of `debug/`, of the library's `src/`, as `uim/`, of the file watcher's, as
 //! `nightwatch/`, of git-native-issuez's module, as `issuez/`, and of
-//! markdownz's parser, as `markdownz/`, beside this file, so `@embedFile` reads them and
-//! the check reads their folders by the path `sources` gives it. It checks the
+//! markdownz's parser and its document, as `markdownz/` and `markdownz-document/`, beside this
+//! file, so `@embedFile` reads them and the check reads their folders by the path `sources`
+//! gives it. It checks the
 //! machine by type, whose root makes its namespaces public; the app core checks
 //! its own files by type, from `src/app_types_test.zig` (ADR 0197), which this
 //! file checks imports every file of `app/`.
@@ -78,10 +79,16 @@ const folders = [_]check.Folder{
     },
     .{ .dir = "issuez", .path = "issuez", .layer = .issues, .root = .{ .module = "issuez", .path = "root.zig" } },
     .{
+        .dir = "markdownz-document",
+        .path = "markdownz-document",
+        .layer = .markdownz,
+        .root = .{ .module = "markdownz", .path = "document.zig" },
+    },
+    .{
         .dir = "markdownz",
         .path = "markdownz",
-        .layer = .markdown_parser,
-        .root = .{ .module = "markdownz", .path = "Parser.zig" },
+        .layer = .markdownz,
+        .root = .{ .module = "markdown", .path = "Parser.zig" },
     },
 };
 

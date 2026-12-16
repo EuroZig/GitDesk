@@ -650,10 +650,9 @@ script that a change of the machine or of the fake git left behind fails the tes
 scripts, which names the step it can't take and what was shown instead, as a journey fails.
 
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
-journeys, the reading of Markdown on the examples of CommonMark's specification and GitHub's,
-its tables' among them (`src/markdown/read_test.zig`) and its writing, each example written back unchanged, edited and
-anew, with documents made at random from a fixed seed (`src/markdown/write_test.zig`), the
-layers, the executors' parsers, the tokeniser and its comparison with vscode-textmate, the
+journeys, the copy of markdownz's document into the machine's and back (`src/markdown/`, whose
+reading and writing markdownz's own `zig build test` tests), the layers, the executors' parsers,
+the tokeniser and its comparison with vscode-textmate, the
 check of the grammars' notices and the scripts: seeds 2 and 3, 25000 messages each, in Debug,
 held to the invariants alone, each round in English or German by its seed
 ([architecture-simulation.md](architecture-simulation.md), "Payloads and invariants"), and each

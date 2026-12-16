@@ -12,8 +12,10 @@ shell only draws views and reports what the user does:
   ([ADR 0290](docs/adr/0290-the-windows-and-the-linux-shell-are-one-shell-on-dvui.md))
 
 Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issuez), a Zig library,
-and their text is read by [markdownz](https://github.com/StaffinityAI/markdownz), a parser of
-Markdown in Zig, of which GitDesk builds a fork ([ADR 0311](docs/adr/0311-markdownz-reads-an-issues-text.md)).
+and their text is read and written again by [markdownz](https://github.com/EuroZig/markdownz), a
+library of Markdown in Zig, its branch `gitdesk`
+([ADR 0311](docs/adr/0311-markdownz-reads-an-issues-text.md),
+[ADR 0313](docs/adr/0313-markdownz-holds-the-document-and-its-writer.md)).
 
 ## How it works
 

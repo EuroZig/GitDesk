@@ -135,12 +135,13 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## markdownz
 
-A parser of Markdown, which GitDesk's core reads the text of an issue and of a comment with.
-<https://github.com/StaffinityAI/markdownz>
+A library of Markdown, which GitDesk's core reads the text of an issue and of a comment with, and
+writes it again with.
+<https://github.com/EuroZig/markdownz>
 
-GitDesk is built with the commit `3023dbcff83f9175b77a2db97f5f1c0d1cb98b0c` of the branch
-`gitdesk` of GitDesk's fork, <https://github.com/brodo/markdownz>, which reads blocks and inlines
-as CommonMark 0.31.2 with GitHub's extensions, and compiles its parser alone into the app.
+GitDesk is built with the commit `1dda4f1e5d359ca400d39d070d365db03def658b` of its branch
+`gitdesk`, which reads blocks and inlines as CommonMark 0.31.2 with GitHub's extensions, and
+compiles its parser and its module `markdown-document` alone into the app.
 
 ```
 MIT License

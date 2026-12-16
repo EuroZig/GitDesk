@@ -2382,7 +2382,7 @@ fn perform(
             const repo = try world.subjectRepo(subject);
             const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
             try issues_file.holdConfig(world.w(), store, try world.workingText(a, repo, issues_file.config_file));
-            const read = issues_file.read(a, store, world.issuesRemote(repo)) catch |e| switch (e) {
+            const read = issues_file.read(a, store, world.issuesRemote(repo), repo.git) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return world.fail("the issues of {s} can't be read: {s}", .{
                     repo.path,

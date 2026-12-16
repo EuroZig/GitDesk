@@ -18,6 +18,8 @@ pub fn de(comptime Area: type) Area {
             "Sie wird gezeigt, wie sie jetzt ist, und dein Text bleibt im Feld: Sichere ihn, um sie damit zu " ++
             "überschreiben.",
 
+        .about_ref_missing = "Kein Branch und kein Tag dieses Namens ist im Repository",
+
         .issues_not_pushed = .{
             .one = "{[count]d} Issue nicht gepusht",
             .other = "{[count]d} Issues nicht gepusht",

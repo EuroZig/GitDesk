@@ -334,6 +334,9 @@ pub const Issue = struct {
     state: IssueState,
     /// Its labels, each by its place in `Issues.labels`, in the order of the names.
     labels: []const u32 = &.{},
+    /// The branches and tags it is about, in their order, as git-native-issuez keeps them
+    /// (`X-Refs`, which a writer before its 0.9 wrote as the one `X-Ref`).
+    refs: []const AboutRef = &.{},
     /// The id of its milestone, one of `Issues.milestones`: its own, else its parent's, which a
     /// sub-issue is in unless it names another or none. Null for none, one that is not there, and
     /// one given up (`retired`).
@@ -398,6 +401,16 @@ pub const IssueCommits = struct {
     /// issue's prefix whatever the case of its letters, or `#` and one of its numbers with no digit
     /// after it.
     commits: []const CommitInfo = &.{},
+};
+
+/// A branch or a tag an issue is about, as git-native-issuez names it: a name git takes for a ref
+/// (`main`, `feature/rows`, `refs/tags/v1`).
+pub const AboutRef = struct {
+    name: []const u8,
+    /// The repository had a branch or a tag of that name as the issues were read: a branch of its
+    /// own, or of a remote's as its last fetch saw it (`origin/main` and `main` name
+    /// `refs/remotes/origin/main`), or a tag; a name of `refs/` is that ref.
+    there: bool = false,
 };
 
 /// An issue's id on a forge a mirror of `.gitissuez` names: `gh#40`.

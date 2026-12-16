@@ -1386,7 +1386,7 @@ test "a sync of the issues pushes them the same, leaving none to push, and needs
     // The remote keeps each of them.
     const listed = try s.git("", &.{ "ls-remote", try s.path("origin.git"), "refs/issues/*" });
     const kept = f.world.remoteAt("/fake/origin.git").?.issues.?;
-    const remote_read = try fake_issues.read(f.arena(), kept, null);
+    const remote_read = try fake_issues.read(f.arena(), kept, null, null);
     try expectEqual(std.mem.count(u8, listed, "refs/issues/"), remote_read.issues.len);
 }
 
@@ -1701,8 +1701,8 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     try expectEqual(real.issues.len, faked.issues.len);
     for (real.issues, faked.issues) |x, y| {
         try std.testing.expectEqualDeep(
-            .{ x.id, x.shortId, x.title, x.state, x.labels, x.parent, x.blockedBy, x.workflow, x.description },
-            .{ y.id, y.shortId, y.title, y.state, y.labels, y.parent, y.blockedBy, y.workflow, y.description },
+            .{ x.id, x.shortId, x.title, x.state, x.labels, x.refs, x.parent, x.blockedBy, x.workflow, x.description },
+            .{ y.id, y.shortId, y.title, y.state, y.labels, y.refs, y.parent, y.blockedBy, y.workflow, y.description },
         );
         try std.testing.expectEqualDeep(x.author, y.author);
         try std.testing.expectEqualDeep(x.comments, y.comments);

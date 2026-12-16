@@ -1507,6 +1507,7 @@ fn details(
         .author = issue.author.name,
         .date = texts.when(a, app.shared.language, issue.author, app.shared.now),
         .labels = issue.labels,
+        .refs = texts.aboutRefs(a, app.shared.language, issue.refs),
         .milestone = milestone,
         .parent = if (issue.parent) |id| if (index.get(id)) |at| linkOf(read.issues[at]) else null else null,
         .blockedBy = blocked_by.items,

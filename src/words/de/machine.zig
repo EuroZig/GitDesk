@@ -111,6 +111,7 @@ pub fn de(comptime Machine: type) Machine {
         .forge_gitea = "Gitea",
         .forge_github = "GitHub Enterprise",
         .labels = "Labels",
+        .issue_refs = "Branches und Tags",
         .milestone = "Meilenstein",
         .parent_issue = "Übergeordnet",
         .blocked_by = "Blockiert durch",

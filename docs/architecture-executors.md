@@ -1040,13 +1040,19 @@ Why: [ADR 0042](adr/index.md#0042).
   its place in the order the person gave its column, as `git issue ls --sort rank` orders them:
   those with a key by key, then those without, oldest first; its milestone, its parent and its blockers are ids: the
   milestone its own or its parent's, the parent one that is there and makes no cycle, the
-  blockers those that are there. Its comments are those written as text, as the library's front
-  end shows each, and not a change of a field or of the state alone. The milestones are in the
-  order `git issue milestone ls` lists them, as the library does (`Catalog.list`): by their due
-  dates, those with none last, then by their names, and each after those it waits for. A milestone
-  has how many of the issues in it that have no sub-issue are done, and how many there are, the
-  milestones it waits for, those that are there, by their ids, and whether an open one of them
-  blocks it. How many issues are
+  blockers those that are there. The branches and tags it is about are in their order (`X-Refs`,
+  `AboutRef`), each with whether the repository has a branch or a tag of that name as the issues
+  are read: a local branch, a remote's branch by its name there (`main`) or with the remote's
+  (`origin/main`), a tag, or the ref a name of `refs/` is, which the library's listing of
+  `refs/heads/`, `refs/tags/` and `refs/remotes/` tells, three commands of git for the read where
+  an issue is about any and none where none is (`refsThere`); the fake git hands its branches,
+  tags and remotes' branches to `GitSim` as refs for it. Its comments are those written as text,
+  as the library's front end shows each, and not a change of a field or of the state alone. The
+  milestones are in the order `git issue milestone ls` lists them, as the library does
+  (`Catalog.list`): by their due dates, those with none last, then by their names, and each after
+  those it waits for. A milestone has how many of the issues in it that have no sub-issue are
+  done, and how many there are, the milestones it waits for, those that are there, by their ids,
+  and whether an open one of them blocks it. How many issues are
   not pushed is what the library's status (`git issue status`) counts against the remote a fetch
   of the current branch uses, which the executor finds as a fetch does: none without a remote. A
   failure of git is `Git.Failed` with what git said, a folder with no repository

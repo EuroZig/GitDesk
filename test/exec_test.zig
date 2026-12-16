@@ -7515,6 +7515,12 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectEqual(1, list.comments.len);
     try expectEqualStrings("Grace Hopper", list.comments[0].author.name);
     try expectEqualStrings("Seen in the second window too.\n\nAnd in the first.", list.comments[0].text);
+    // The branch and the tag it is about, in their order, neither of which the repository has.
+    try expectEqual(2, list.refs.len);
+    try expectEqualStrings("feature/rows", list.refs[0].name);
+    try expect(!list.refs[0].there);
+    try expectEqualStrings("refs/tags/v1.0", list.refs[1].name);
+    try expect(!list.refs[1].there);
 
     const rows = read.issues[3];
     try expectEqualStrings(ids[0], rows.parent.?);
@@ -7537,6 +7543,25 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     _ = try s.git("work", &.{ "remote", "add", "origin", try s.path("origin.git") });
     try expectEqual(ids.len, (try s.call(.@"Git.Issues", repo, {})).notPushed);
+    // A branch of the name is one it has, and so are a tag of it and a remote's branch of it, as
+    // its last fetch saw it; a name of `refs/` is that ref.
+    const named = struct {
+        fn there(sandbox_of: *Sandbox, path: []const u8, at: usize) !bool {
+            return (try sandbox_of.call(.@"Git.Issues", path, {})).issues[0].refs[at].there;
+        }
+    };
+    _ = try s.git("work", &.{ "branch", "feature/rows" });
+    try expect(try named.there(s, repo, 0));
+    _ = try s.git("work", &.{ "branch", "-D", "feature/rows" });
+    try expect(!try named.there(s, repo, 0));
+    _ = try s.git("work", &.{ "tag", "feature/rows" });
+    try expect(try named.there(s, repo, 0));
+    _ = try s.git("work", &.{ "tag", "-d", "feature/rows" });
+    _ = try s.git("work", &.{ "update-ref", "refs/remotes/origin/feature/rows", "HEAD" });
+    try expect(try named.there(s, repo, 0));
+    try expect(!try named.there(s, repo, 1));
+    _ = try s.git("work", &.{ "tag", "v1.0" });
+    try expect(try named.there(s, repo, 1));
 
     // A linked worktree reads the issues of its repository.
     _ = try s.git("work", &.{ "worktree", "add", "--quiet", "--detach", try s.path("linked") });

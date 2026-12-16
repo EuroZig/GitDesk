@@ -37,10 +37,26 @@ pub fn open(a: Allocator, store: *Store) !GitSim {
 }
 
 /// The issues and milestones of `store`, as the executor of `Git.Issues` answers them, with how
-/// many are not pushed to `remote`, by its name.
-pub fn read(a: Allocator, store: *Store, remote: ?[]const u8) !t.Issues {
+/// many are not pushed to `remote`, by its name, and which of the branches and tags they are about
+/// `git` has, the folder `.git` of the repository whose issues `store` keeps; null for none.
+pub fn read(a: Allocator, store: *Store, remote: ?[]const u8, git: ?*const repo_file.GitDir) !t.Issues {
     var sim = try open(a, store);
+    // The library lists the repository's branches and tags as refs beside its issues, as it lists
+    // them in git; the commits they name it doesn't read.
+    if (git) |dir| {
+        const none: issuez.Oid = .{ .object_format = store.format, .bytes = @splat(0) };
+        for (dir.branches.items) |b| try sim.refs.put(a, try refName(a, "refs/heads/", b.name), none);
+        for (dir.tags.items) |tag| try sim.refs.put(a, try refName(a, "refs/tags/", tag.name), none);
+        for (dir.remotes.items) |link| for (link.tracking.items) |b| {
+            try sim.refs.put(a, try std.fmt.allocPrint(a, "refs/remotes/{s}/{s}", .{ link.name, b.name }), none);
+        };
+    }
     return gitdesk_issues.read(GitSim, a, &sim, remote);
+}
+
+/// The whole name of the ref `name` under `prefix`.
+fn refName(a: Allocator, prefix: []const u8, name: []const u8) ![]const u8 {
+    return std.mem.concat(a, u8, &.{ prefix, name });
 }
 
 /// Writes `request` as a new issue of `store`, by `who` at its time, as the executor of
@@ -174,9 +190,9 @@ pub const example_ids = [_][]const u8{
 };
 
 /// Writes, through the library over `backend`, two milestones and five issues of each kind
-/// `Git.Issues` tells apart: with labels, a milestone and a comment; a sub-issue blocked by a
-/// closed one; one in a workflow state git's config names no longer; and one done in a state of
-/// its own. Each is written by Ada or Grace at the time of the commits of theirs, so that a
+/// `Git.Issues` tells apart: with labels, a branch and a tag it is about, a milestone and a comment; a
+/// sub-issue blocked by a closed one; one in a workflow state git's config names no longer; and one
+/// done in a state of its own. Each is written by Ada or Grace at the time of the commits of theirs, so that a
 /// repository of the fake and one of git read the same, but for the ids of the milestones.
 pub fn writeExample(comptime B: type, a: Allocator, backend: *B) !void {
     const h = try issuez.open(B, a, backend);
@@ -198,6 +214,8 @@ pub fn writeExample(comptime B: type, a: Allocator, backend: *B) !void {
         .title = "The list shows every issue",
         .body = "Each row is an issue.\n\nA sub-issue is a row under its parent.",
         .labels = &.{ "ui", "bug" },
+        .ref = "feature/rows",
+        .refs = &.{"refs/tags/v1.0"},
         .milestone = .{ .link = .{ .id = next.id } },
         .workflow = "in-progress",
         .author = ada,

@@ -1,6 +1,7 @@
 //! The words of the area Issues: how many issues the list shows, what it says while it shows
-//! none, what a field that finds an issue says while it lists none, how many are not pushed or
-//! could not be merged, and how many of a milestone's issues or of an issue's sub-issues are done
+//! none, what a field that finds an issue says while it lists none, a branch or a tag an issue is
+//! about that the repository has none of, how many are not pushed or could not be merged, and how
+//! many of a milestone's issues or of an issue's sub-issues are done
 //! (docs/adr/0286-issues-are-an-area-of-the-window.md). Their words in each language are in
 //! `src/words/en/issues.zig`.
 
@@ -76,6 +77,17 @@ pub fn forgeIds(a: Allocator, ids: []const t.ForgeId) ?[]const u8 {
     const each = must(a.alloc([]const u8, ids.len));
     for (each, ids) |*text, id| text.* = must(a.print("{s}#{d}", .{ id.label, id.number }));
     return must(std.mem.join(a, ", ", each));
+}
+
+/// The branches and tags an issue is about, as its detail shows them: each that the repository has
+/// none of with the help that says so.
+pub fn aboutRefs(a: Allocator, language: Language, refs: []const t.AboutRef) []const t.AboutRefItem {
+    const items = must(a.alloc(t.AboutRefItem, refs.len));
+    for (items, refs) |*item, ref| item.* = .{
+        .name = ref.name,
+        .missing = if (ref.there) null else plain(language, .about_ref_missing),
+    };
+    return items;
 }
 
 /// The name of a workflow state + adds to the dialog Edit Columns, which its row starts with: the
@@ -197,6 +209,20 @@ test "an issue's forge ids are listed by their labels" {
         .{ .mirror = "github", .label = "gh", .number = 40 },
         .{ .mirror = "codeberg", .label = "codeberg", .number = 7 },
     }).?);
+}
+
+test "a branch or a tag an issue is about says where the repository has none of it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const items = aboutRefs(arena.allocator(), .english, &.{
+        .{ .name = "main", .there = true },
+        .{ .name = "refs/tags/v1" },
+    });
+    try std.testing.expectEqual(2, items.len);
+    try std.testing.expectEqualStrings("main", items[0].name);
+    try std.testing.expectEqual(null, items[0].missing);
+    try std.testing.expectEqualStrings("refs/tags/v1", items[1].name);
+    try std.testing.expectEqualStrings("No branch or tag of this name is in the repository", items[1].missing.?);
 }
 
 test "the list counts its issues by what it shows" {

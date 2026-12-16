@@ -1189,7 +1189,7 @@ pub const IssueCommitItem = struct {
 };
 
 /// The issue selected, as the detail shows it. The titles of its fields are the machine's texts:
-/// `labels`, `milestone`, `parent_issue`, `blocked_by` and `blocks`.
+/// `labels`, `issue_refs`, `milestone`, `parent_issue`, `blocked_by` and `blocks`.
 pub const IssueDetails = struct {
     id: []const u8,
     shortId: []const u8,
@@ -1212,6 +1212,8 @@ pub const IssueDetails = struct {
     date: []const u8,
     /// Its labels, by their places in `IssuesModel.labels`.
     labels: []const u32 = &.{},
+    /// The branches and tags it is about, in their order, which a shell draws after its labels.
+    refs: []const AboutRefItem = &.{},
     /// The name of its milestone; null for none.
     milestone: ?[]const u8 = null,
     parent: ?IssueLink = null,
@@ -1250,6 +1252,16 @@ pub const IssueDetails = struct {
     milestones: []const MilestoneOption = &.{},
     parentPicker: IssuePicker,
     blockerPicker: IssuePicker,
+};
+
+/// A branch or a tag the issue selected is about, as the detail shows it.
+pub const AboutRefItem = struct {
+    /// As the issue names it: `main`, `refs/tags/v1`.
+    name: []const u8,
+    /// The repository has no branch or tag of that name, as the issues were read
+    /// (`AboutRef.there`): what its help says, "No branch or tag of this name is in the
+    /// repository", and the shell draws it dimmed; null where it has one.
+    missing: ?[]const u8 = null,
 };
 
 /// A field that finds an issue by some characters of its title or of its short id, typed in its

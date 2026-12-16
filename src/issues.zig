@@ -27,7 +27,8 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     // where there is no such file, or it can't be read, as `git issue` reads it.
     const config = issuez.repo_config.load(B, arena, backend) catch null;
     const mirrors = if (config) |c| c.mirrors else &.{};
-    var out = try issuesOf(arena, &projection, milestones, mirrors);
+    const there = try refsThere(B, arena, backend, projection.issues);
+    var out = try issuesOf(arena, &projection, milestones, mirrors, &there);
     out.logins = if (config) |c| try loginsOf(arena, c, out.issues) else &.{};
     out.mirrors = try mirrorsOf(B, arena, backend, mirrors);
     out.workflowSource = try sourceOf(B, arena, backend, config);
@@ -44,6 +45,38 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
         }
     }
     out.unmerged = @intCast(unmerged.count());
+    return out;
+}
+
+/// The names the repository `backend` reads has a branch or a tag of, which an issue of `issues`
+/// may be about (`t.AboutRef.there`): each branch, tag and remote's branch by its whole name
+/// (`refs/heads/main`), and by the name git takes for it (`main`, `v1`, `origin/main`), a remote's
+/// branch by its name on the remote too (`main`). None where no issue is about one, which lists no
+/// ref.
+fn refsThere(comptime B: type, arena: Allocator, backend: *B, issues: []const LibraryIssue) !Names {
+    var there: Names = .empty;
+    for (issues) |issue| {
+        if (!issue.deleted and issue.refs.len != 0) break;
+    } else return there;
+    for ([_][]const u8{ "refs/heads/", "refs/tags/", "refs/remotes/" }) |prefix| {
+        const remotes = std.mem.eql(u8, prefix, "refs/remotes/");
+        for (try backend.listRefs(arena, prefix)) |ref| {
+            const short = ref.name[prefix.len..];
+            // A remote's HEAD names its default branch, and is no branch.
+            if (remotes and std.mem.endsWith(u8, short, "/HEAD")) continue;
+            try there.put(arena, ref.name, {});
+            try there.put(arena, short, {});
+            // `origin/main` is the remote's `main`.
+            if (remotes) if (std.mem.findScalar(u8, short, '/')) |at| try there.put(arena, short[at + 1 ..], {});
+        }
+    }
+    return there;
+}
+
+/// The branches and tags of `refs`, an issue's, in their order, each with whether `there` names it.
+fn aboutRefsOf(arena: Allocator, refs: []const []const u8, there: *const Names) ![]const t.AboutRef {
+    const out = try arena.alloc(t.AboutRef, refs.len);
+    for (out, refs) |*about, name| about.* = .{ .name = name, .there = there.contains(name) };
     return out;
 }
 
@@ -465,14 +498,16 @@ fn editOf(change: t.IssueChange, head: ?[]const u8) issuez.EditSpec {
 }
 
 /// What `projection` holds of the issues that are not deleted, and of `milestones`, in the machine's
-/// types, with the issues' ids on the forges of `mirrors`. `milestones` are as the library lists
-/// them (`Catalog.list`), in the order of `git issue milestone ls`, each with whether an open one
-/// of those it waits for blocks it.
+/// types, with the issues' ids on the forges of `mirrors`, and the branches and tags they are about
+/// with whether `there` names them. `milestones` are as the library lists them (`Catalog.list`), in
+/// the order of `git issue milestone ls`, each with whether an open one of those it waits for
+/// blocks it.
 fn issuesOf(
     arena: Allocator,
     projection: *const Projection,
     milestones: []const LibraryMilestone,
     mirrors: []const Mirror,
+    there: *const Names,
 ) !t.Issues {
     const all = projection.issues;
     var kept: std.ArrayList(u32) = .empty;
@@ -509,6 +544,7 @@ fn issuesOf(
             .title = issue.title,
             .state = if (projection.isDone(i)) .closed else .open,
             .labels = own,
+            .refs = try aboutRefsOf(arena, issue.refs, there),
             .milestone = projection.milestone[i],
             .parent = parentOf(projection, i),
             .blockedBy = blockers.items,

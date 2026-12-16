@@ -2638,7 +2638,7 @@ fn checkIssuesView(
     };
     const a = problems.arena;
     const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
-    const kept = try issues_file.read(a, store, world.issuesRemote(repo));
+    const kept = try issues_file.read(a, store, world.issuesRemote(repo), repo.git);
     const answered = for (repo.git.issues_answered.items) |was| {
         if (uim.typed.eql(read, was)) break true;
     } else false;
@@ -2672,6 +2672,15 @@ fn checkIssuesView(
     try checkBoard(app, model, read, shown, problems);
     if (model.issue) |detail| if (!eql(detail.id, app.issues_area.selected.get() orelse ""))
         try problems.add("the detail shows {s}, which is not the issue selected", .{detail.shortId});
+    // The detail names the branches and tags its issue is about, in their order, and says so of
+    // each the repository had none of as the issues were read.
+    if (model.issue) |detail| if (app.issueOf(detail.id)) |issue| {
+        const same = detail.refs.len == issue.refs.len and for (detail.refs, issue.refs) |item, ref| {
+            if (!eql(item.name, ref.name) or (item.missing == null) != ref.there) break false;
+        } else true;
+        if (!same)
+            try problems.add("the detail of {s} names other branches and tags than its issue", .{detail.shortId});
+    };
     // The line under the list counts what the issues read say is not pushed, while the status
     // names a remote.
     const unpushed: u32 = if (app.st().remote) read.notPushed else 0;

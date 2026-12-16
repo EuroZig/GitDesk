@@ -463,7 +463,11 @@ Why: [ADR 0045](adr/index.md#0045).
   (`Shown.drawing`, [ADR 0279](adr/0279-each-open-view-says-what-it-offers.md)); a
   sheet for a dialog, an `NSMenu` for the menu of a changed file, each drawn from its entry
   (`gd_top`, `gd_model_<View>`), and a sheet under a menu or a popover stays open, drawn from its
-  entry, with the menu or the popover over it. A click on a control of the view under a popover
+  entry, with the menu or the popover over it. A sheet an item of a menu asks for while the menu
+  still tracks, as the UI script's `pick` and a menu's own choice (`Menus.Open.choose`) send the
+  item's action, opens once the menu has ended its tracking: a sheet that begins while a menu
+  tracks keeps the menu open, and no cancel of its tracking ends it
+  (`Shell.showSheet`). A click on a control of the view under a popover
   goes through, as the platform lets it: the popover closes and the action is sent, which the
   core takes there, closing the popover first; the dismiss the popover's close sends waits until
   the click's mouse goes up, and the core refuses it as stale where the click's action closed

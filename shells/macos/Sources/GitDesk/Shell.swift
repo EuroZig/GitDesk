@@ -75,6 +75,8 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
     /// The items of the menu of `menuView`, which a menu that follows what is typed into it draws
     /// again from each event.
     private var menuItems: Menus.Open?
+    /// A sheet waits for the menu that tracks to end (`showSheet`).
+    private var sheetWaits = false
 
     init(core: Core) {
         self.core = core
@@ -120,6 +122,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
     func close() {
         closeSheet()
         closePopover()
+        sheetWaits = false
         openedMenu?.cancelTracking()
         window.delegate = nil
         window.close()
@@ -186,9 +189,16 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         busy.show(shown, over: sheet?.sheet.window.contentView ?? content.view)
     }
 
-    /// Shows the sheet of the dialog `dialog` draws, opening it where another or none is open.
+    /// Shows the sheet of the dialog `dialog` draws, opening it where another or none is open. A
+    /// sheet opens once a menu that still tracks has ended, as one of its items asked for it while
+    /// it tracked: a sheet that begins then keeps the menu open, whose tracking no cancel ends
+    /// (`openMenu` draws the event again).
     private func showSheet(_ dialog: Shown) {
         if sheet?.view != dialog.view {
+            if openedMenu != nil {
+                sheetWaits = true
+                return
+            }
             closeSheet()
             let next = Dialogs.make(dialog, core: core)
             sheet = (dialog.view, next)
@@ -316,6 +326,11 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
             }
             // The action of a chosen item has run by now. A view the core has left needs no dismiss.
             if !menu.chosen, self.shown?.view == view { self.core.send(gd_send_dismiss) }
+            // The sheet the chosen item asked for while the menu tracked opens now.
+            if self.sheetWaits, self.openedMenu == nil, let shown = self.shown {
+                self.sheetWaits = false
+                self.draw(shown)
+            }
         }
     }
 

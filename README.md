@@ -904,6 +904,11 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   each push to `main`; `.github/actions/zig-packages` fetches Zig's packages for
   them, through a cache kept between runs
 
+## License
+
+GitDesk is open source under the [MIT license](LICENSE). What it ships of others has their
+licenses, which [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) names.
+
 ## Building and testing
 
 It needs Zig 0.17.1, and `git` on the `PATH` for the tests that run it; without git they are

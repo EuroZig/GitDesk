@@ -44,11 +44,11 @@ What is to be done and the gaps that are known are issues of `git issue`
 under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 
 - **An issue has `todo` or `gap`, and the label of its area:** `core`, `executors`,
-  `macos-shell`, `tui`, `uim`, `tests`, `debug`. A todo may have one more: `fix` for what is broken,
-  `decided` for an ADR that is decided and not built, `worked-out` for a proposal worked out
-  and built as recommended, `conventions` for the macOS shell against its conventions,
-  `friction` for where the library got in the way. An issue that waits for a choice of the
-  user has `needs-decision`, until the choice is made.
+  `macos-shell`, `dvui-shell` (with what it needs of dvui), `tui`, `uim`, `tests`, `debug`. A
+  todo may have one more: `fix` for what is broken, `decided` for an ADR that is decided and
+  not built, `worked-out` for a proposal worked out and built as recommended, `conventions` for
+  the macOS shell against its conventions, `friction` for where the library got in the way.
+  An issue that waits for a choice of the user has `needs-decision`, until the choice is made.
 - **A todo is in a milestone, and the open milestones are done in this order:** Further
   features, Debug tools, Issues and Markdown, Linux, Terminal, Windows. A milestone's name holds no number:
   a new one is put in its place in this line. A gap has none.

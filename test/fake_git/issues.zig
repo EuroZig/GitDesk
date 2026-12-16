@@ -37,8 +37,8 @@ pub fn open(a: Allocator, store: *Store) !GitSim {
 }
 
 /// The issues and milestones of `store`, as the executor of `Git.Issues` answers them, with how
-/// many are not pushed to `remote`, by its name, and which of the branches and tags they are about
-/// `git` has, the folder `.git` of the repository whose issues `store` keeps; null for none.
+/// many are not pushed to `remote`, by its name, and the branches and tags of `git`, the folder
+/// `.git` of the repository whose issues `store` keeps, which they may be about; null for none.
 pub fn read(a: Allocator, store: *Store, remote: ?[]const u8, git: ?*const repo_file.GitDir) !t.Issues {
     var sim = try open(a, store);
     // The library lists the repository's branches and tags as refs beside its issues, as it lists

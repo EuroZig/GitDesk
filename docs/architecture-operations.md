@@ -347,9 +347,8 @@ none crosses as JSON text.
   comma, which git-native-issuez refuses among several and reads back alone as the names between
   its commas, or
   no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. The
-  branches and tags offered (`RefPicker`), in the detail and in the sheet, are those the window
-  read: the local branches and the remotes' of the status, and the tags of the commits loaded and
-  of the refs the area Refs read (`forms.knownRefs`). A
+  branches and tags offered (`RefPicker`), in the detail and in the sheet, are those the issues
+  were read with (`Issues.refs`): every local branch, remote's branch and tag of the repository. A
   description is written with the count of its edits the person read as the edit began; where
   another edited it since, the write fails as `Issue.Changed`, worded for the person, and the
   read after it makes the edit expect the description as it is now, which the detail shows, the

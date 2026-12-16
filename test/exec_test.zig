@@ -7562,6 +7562,29 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expect(!try named.there(s, repo, 1));
     _ = try s.git("work", &.{ "tag", "v1.0" });
     try expect(try named.there(s, repo, 1));
+    // The read lists every branch and tag an issue can be about, the local branches, the remotes'
+    // and the tags, each name once, of its first kind; a remote's HEAD is none.
+    _ = try s.git("work", &.{ "branch", "twin" });
+    _ = try s.git("work", &.{ "tag", "twin" });
+    _ = try s.git("work", &.{ "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/feature/rows" });
+    const known = (try s.call(.@"Git.Issues", repo, {})).refs;
+    const placed = struct {
+        fn of(refs: []const t.KnownRef, name: []const u8) !struct { usize, t.RefKind } {
+            for (refs, 0..) |ref, i| if (std.mem.eql(u8, ref.name, name)) return .{ i, ref.kind };
+            return error.TestExpectedRef;
+        }
+    };
+    const twin = try placed.of(known, "twin");
+    const remote = try placed.of(known, "origin/feature/rows");
+    const tag = try placed.of(known, "v1.0");
+    try expectEqual(t.RefKind.branch, twin[1]);
+    try expectEqual(t.RefKind.remoteBranch, remote[1]);
+    try expectEqual(t.RefKind.tag, tag[1]);
+    try expect(twin[0] < remote[0] and remote[0] < tag[0]);
+    for (known) |ref| try expect(!std.mem.eql(u8, ref.name, "origin/HEAD"));
+    var twins: usize = 0;
+    for (known) |ref| twins += @intFromBool(std.mem.eql(u8, ref.name, "twin"));
+    try expectEqual(1, twins);
 
     // A linked worktree reads the issues of its repository.
     _ = try s.git("work", &.{ "worktree", "add", "--quiet", "--detach", try s.path("linked") });

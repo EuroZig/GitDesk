@@ -13,6 +13,7 @@ const IssuesLayout = issues.IssuesLayout;
 const IssueCriterion = issues.IssueCriterion;
 const IssueOrder = issues.IssueOrder;
 const MirrorForge = issues.MirrorForge;
+const RefKind = issues.RefKind;
 const Document = @import("documents.zig").Document;
 const ReferenceKind = @import("documents.zig").ReferenceKind;
 const CommitInfo = status.CommitInfo;
@@ -1288,14 +1289,14 @@ pub const IssueDetails = struct {
 /// A field that picks the branches and tags an issue is about by some characters of a name typed
 /// in its search field, a field of the form of its view: the repository's that match what is
 /// typed, the closest first, which a pick adds and takes away. The repository's are those the
-/// window read: the local branches and the remotes' of the status, and the tags of the commits
-/// loaded and of the refs the area Refs read. A name with a comma is not offered: git-native-issuez
-/// refuses it among several, and reads it back alone as the names between its commas.
+/// issues were read with (`Issues.refs`): every local branch, remote's branch and tag. A name with
+/// a comma is not offered: git-native-issuez refuses it among several, and reads it back alone as
+/// the names between its commas.
 pub const RefPicker = struct {
     /// The names it can take whose characters hold those typed in their order, the closest first, as
     /// a field that finds an issue ranks a title (`IssuePicker.matches`); every one, while nothing is
-    /// typed: the local branches in the status's order, then the remotes' branches, then the tags,
-    /// those of the commits loaded newest first, then the names picked the repository has none of.
+    /// typed: the local branches, then the remotes' branches, then the tags, each by its name, then
+    /// the names picked the repository has none of.
     /// One picked is named as the field holds it: a name the issue gives as its whole ref,
     /// `refs/tags/v1`, is that ref's row.
     matches: []const RefMatch = &.{},
@@ -1312,15 +1313,6 @@ pub const RefMatch = struct {
     kind: ?RefKind = null,
     /// The field holds it: the row is checked.
     picked: bool = false,
-};
-
-/// What a name an issue is about names in the repository.
-pub const RefKind = enum {
-    /// A local branch.
-    branch,
-    /// A branch of a remote, as its last fetch saw it: `origin/main`.
-    remoteBranch,
-    tag,
 };
 
 /// A branch or a tag the issue selected is about, as the detail shows it.

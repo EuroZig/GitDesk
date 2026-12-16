@@ -587,7 +587,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
             for (picked.refs) |name| must(wanted.put(a, name, {}));
             const had = aboutNames(a, issue.refs);
             // One it is about already stays, whatever the repository has of it.
-            if (forms.refsError(app.shared.language, refsKnown(a, app), wanted.keys(), had)) |why|
+            if (forms.refsError(app.shared.language, read.refs, wanted.keys(), had)) |why|
                 return invalid(op, why);
             break :refs .{ .refs = additions(a, had, wanted.keys()) };
         },
@@ -887,10 +887,9 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     var blocked_links: std.ArrayList(t.IssueLink) = .empty;
     for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place|
         must(blocked_links.append(a, linkOf(read.issues[place])));
-    const known = refsKnown(a, app);
     const refs = pickedRefs(a, v);
     const about = must(a.alloc(t.AboutRef, refs.len));
-    for (about, refs) |*ref, name| ref.* = .{ .name = name, .there = forms.refNamed(known, name) != null };
+    for (about, refs) |*ref, name| ref.* = .{ .name = name, .there = forms.refNamed(read.refs, name) != null };
     return .{
         .title = app.words().new_issue,
         .primary = app.words().create_issue,
@@ -899,7 +898,7 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         .refs = texts.aboutRefs(a, app.shared.language, about),
         .parent = if (parent) |id| if (forms.issueIndex(read, id)) |at| linkOf(read.issues[at]) else null else null,
         .blockedBy = blocked_links.items,
-        .refPicker = refPicker(a, app.shared.language, known, refs, v.refsSearch),
+        .refPicker = refPicker(a, app.shared.language, read.refs, refs, v.refsSearch),
         .parentPicker = picker(a, app.shared.language, parents.items, v.parentSearch, .one),
         .blockerPicker = picker(a, app.shared.language, blockers, v.blockedBySearch, .several),
         .completion = Window.completion(a, app, .NewIssueDialog),
@@ -959,11 +958,6 @@ fn picker(
     };
 }
 
-/// The branches and tags of the repository open the window read, which an issue can be about.
-fn refsKnown(a: Allocator, app: *const Window) []const forms.KnownRef {
-    return forms.knownRefs(a, app.facts());
-}
-
 /// The names of the branches and tags `refs`, in their order.
 fn aboutNames(a: Allocator, refs: []const t.AboutRef) []const []const u8 {
     const names = must(a.alloc([]const u8, refs.len));
@@ -988,7 +982,7 @@ fn pickedRefs(a: Allocator, v: t.NewIssueFields) []const []const u8 {
 fn refPicker(
     a: Allocator,
     language: t.Language,
-    known: []const forms.KnownRef,
+    known: []const t.KnownRef,
     picked: []const []const u8,
     typed: ?[]const u8,
 ) t.RefPicker {
@@ -1859,7 +1853,7 @@ fn details(
         .refPicker = refPicker(
             a,
             app.shared.language,
-            refsKnown(a, app),
+            read.refs,
             aboutNames(a, issue.refs),
             searched.refsSearch,
         ),

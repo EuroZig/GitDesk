@@ -27,8 +27,9 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     // where there is no such file, or it can't be read, as `git issue` reads it.
     const config = issuez.repo_config.load(B, arena, backend) catch null;
     const mirrors = if (config) |c| c.mirrors else &.{};
-    const there = try refsThere(B, arena, backend, projection.issues);
-    var out = try issuesOf(arena, &projection, milestones, mirrors, &there);
+    const refs = try refsOf(B, arena, backend);
+    var out = try issuesOf(arena, &projection, milestones, mirrors, &refs.there);
+    out.refs = refs.known;
     out.logins = if (config) |c| try loginsOf(arena, c, out.issues) else &.{};
     out.mirrors = try mirrorsOf(B, arena, backend, mirrors);
     out.workflowSource = try sourceOf(B, arena, backend, config);
@@ -48,29 +49,37 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     return out;
 }
 
-/// The names the repository `backend` reads has a branch or a tag of, which an issue of `issues`
-/// may be about (`t.AboutRef.there`): each branch, tag and remote's branch by its whole name
-/// (`refs/heads/main`), and by the name git takes for it (`main`, `v1`, `origin/main`), a remote's
-/// branch by its name on the remote too (`main`). None where no issue is about one, which lists no
-/// ref.
-fn refsThere(comptime B: type, arena: Allocator, backend: *B, issues: []const LibraryIssue) !Names {
+/// The branches and tags of the repository `backend` reads, as `t.Issues.refs` lists them, and the
+/// names an issue may be about that it has a branch or a tag of (`t.AboutRef.there`): each by its
+/// whole name (`refs/heads/main`) and by the name git takes for it (`main`, `v1`, `origin/main`), a
+/// remote's branch by its name on the remote too (`main`). Three commands of git, the library's
+/// listing of `refs/heads/`, `refs/remotes/` and `refs/tags/`.
+fn refsOf(comptime B: type, arena: Allocator, backend: *B) !struct { known: []const t.KnownRef, there: Names } {
+    var known: std.StringArrayHashMapUnmanaged(t.RefKind) = .empty;
     var there: Names = .empty;
-    for (issues) |issue| {
-        if (!issue.deleted and issue.refs.len != 0) break;
-    } else return there;
-    for ([_][]const u8{ "refs/heads/", "refs/tags/", "refs/remotes/" }) |prefix| {
-        const remotes = std.mem.eql(u8, prefix, "refs/remotes/");
+    const kinds = [_]struct { []const u8, t.RefKind }{
+        .{ "refs/heads/", .branch },
+        .{ "refs/remotes/", .remoteBranch },
+        .{ "refs/tags/", .tag },
+    };
+    for (kinds) |pair| {
+        const prefix, const kind = pair;
         for (try backend.listRefs(arena, prefix)) |ref| {
             const short = ref.name[prefix.len..];
             // A remote's HEAD names its default branch, and is no branch.
-            if (remotes and std.mem.endsWith(u8, short, "/HEAD")) continue;
+            if (kind == .remoteBranch and std.mem.endsWith(u8, short, "/HEAD")) continue;
+            _ = try known.getOrPutValue(arena, short, kind);
             try there.put(arena, ref.name, {});
             try there.put(arena, short, {});
             // `origin/main` is the remote's `main`.
-            if (remotes) if (std.mem.findScalar(u8, short, '/')) |at| try there.put(arena, short[at + 1 ..], {});
+            if (kind == .remoteBranch) if (std.mem.findScalar(u8, short, '/')) |at| {
+                try there.put(arena, short[at + 1 ..], {});
+            };
         }
     }
-    return there;
+    const out = try arena.alloc(t.KnownRef, known.count());
+    for (out, known.keys(), known.values()) |*ref, name, kind| ref.* = .{ .name = name, .kind = kind };
+    return .{ .known = out, .there = there };
 }
 
 /// The branches and tags of `refs`, an issue's, in their order, each with whether `there` names it.

@@ -91,6 +91,15 @@ const example: t.Issues = .{
     },
     .labels = &.{ "bug", "ui" },
     .workflowStates = &.{ "backlog", "in-progress" },
+    .refs = &.{
+        .{ .name = "feature-x", .kind = .branch },
+        .{ .name = "main", .kind = .branch },
+        .{ .name = "origin/feature-x", .kind = .remoteBranch },
+        .{ .name = "origin/main", .kind = .remoteBranch },
+        .{ .name = "a,b", .kind = .tag },
+        .{ .name = "v0.9", .kind = .tag },
+        .{ .name = "v1.0", .kind = .tag },
+    },
 };
 
 /// The model of the area Issues shown.
@@ -1177,23 +1186,12 @@ const about_refs: t.Issues = .{
     .milestones = example.milestones,
     .labels = example.labels,
     .workflowStates = example.workflowStates,
+    .refs = example.refs,
 };
-
-/// The tags are those of the commits loaded: a refresh whose status loads tagged ones, `v1.0` on
-/// HEAD and `v0.9` and `a,b` before it, and whose issues are `read`.
-fn loadTags(j: *Journey, read: t.Issues) !void {
-    j.send(.@"app.activated", {});
-    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .commits = &.{
-        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{"v1.0"} },
-        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{ "v0.9", "a,b" } },
-    } }) });
-    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = read });
-}
 
 test "the branches and tags an issue is about are picked of the repository's, and given and taken away" {
     const j = try shownWith(about_refs);
     defer j.destroy();
-    try loadTags(j, about_refs);
     j.send(.@"issue.select", .{ .issue = sub_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
 
@@ -1202,8 +1200,8 @@ test "the branches and tags an issue is about are picked of the repository's, an
     var detail = (try issues(j)).issue.?;
     var names = try refNames(j, detail.refPicker);
     try expectEqualDeep(@as([]const []const u8, &.{
-        "main", "feature-x", "origin/feature-x", "origin/main", "refs/tags/v1.0",
-        "v0.9", "old-idea",
+        "feature-x",      "main",     "origin/feature-x", "origin/main", "v0.9",
+        "refs/tags/v1.0", "old-idea",
     }), names[0]);
     try expectEqualDeep(@as([]const []const u8, &.{ "feature-x", "refs/tags/v1.0", "old-idea" }), names[1]);
     try expectEqual(t.RefKind.remoteBranch, detail.refPicker.matches[3].kind.?);
@@ -1247,7 +1245,7 @@ test "the branches and tags an issue is about are picked of the repository's, an
     try expectEqual(null, (try j.form(.IssueForm)).fields.refsSearch);
     names = try refNames(j, (try issues(j)).issue.?.refPicker);
     try expectEqualDeep(@as([]const []const u8, &.{
-        "main", "feature-x", "origin/feature-x", "origin/main", "v1.0", "v0.9",
+        "feature-x", "main", "origin/feature-x", "origin/main", "v0.9", "v1.0",
     }), names[0]);
     try expectEqual(0, names[1].len);
     j.send(.@"issue.refs", .{ .refs = &.{"v1.0"} });
@@ -1260,12 +1258,11 @@ test "the branches and tags an issue is about are picked of the repository's, an
 test "a new issue is about the branches and tags its sheet picks of the repository's" {
     const j = try shownWith(example);
     defer j.destroy();
-    try loadTags(j, example);
     j.send(.@"issue.new.open", {});
     var sheet = try j.modelOf(.NewIssueDialog);
     try expectEqual(0, sheet.refs.len);
     try expectEqualDeep(@as([]const []const u8, &.{
-        "main", "feature-x", "origin/feature-x", "origin/main", "v1.0", "v0.9",
+        "feature-x", "main", "origin/feature-x", "origin/main", "v0.9", "v1.0",
     }), (try refNames(j, sheet.refPicker))[0]);
     // A name the repository has none of, and a name with a comma, are refused.
     j.edit(.{ .NewIssueDialog = .{ .title = "Rows", .refs = &.{"nope"} } });
@@ -1288,6 +1285,40 @@ test "a new issue is about the branches and tags its sheet picks of the reposito
         @as([]const []const u8, &.{ "origin/main", "main" }),
         (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue".refs,
     );
+}
+
+test "a tag on a commit that is not loaded is picked, as the issues are read with every tag" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    // The commits loaded are HEAD's alone, tagged `v1.0`; `v0.9` is on an older one.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .commits = &.{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{"v1.0"} },
+    } }) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = example });
+    j.send(.@"issue.select", .{ .issue = blocker_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    j.edit(.{ .IssueForm = .{ .refsSearch = "v0.9" } });
+    const matches = (try issues(j)).issue.?.refPicker.matches;
+    try expectEqual(1, matches.len);
+    try expectEqualStrings("v0.9", matches[0].name);
+    try expectEqual(t.RefKind.tag, matches[0].kind.?);
+    j.send(.@"issue.refs", .{ .refs = &.{"v0.9"} });
+    try expectEqualDeep(@as([]const []const u8, &.{"v0.9"}), (try change(j)).refs.add);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+
+    // Issues read after the tag was deleted offer it no more, and a pick of it does nothing.
+    var kept: std.ArrayList(t.KnownRef) = .empty;
+    for (example.refs) |ref| if (!std.mem.eql(u8, ref.name, "v0.9")) try kept.append(j.arena.allocator(), ref);
+    var untagged = example;
+    untagged.refs = kept.items;
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = untagged });
+    try expectEqual(0, (try issues(j)).issue.?.refPicker.matches.len);
+    j.send(.@"issue.refs", .{ .refs = &.{"v0.9"} });
+    try expectEqual(0, j.unresolved());
 }
 
 /// The workflow state the detail of the issue selected offers by `name`.

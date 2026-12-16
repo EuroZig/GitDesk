@@ -1373,6 +1373,31 @@ test "the issues a repository keeps read the same, none and the example, with th
     const with_remote = try s.call(.@"Git.Issues", repo, {});
     try expectSameIssues(with_remote, try f.call(.@"Git.Issues", {}));
     try expectEqual(fake_issues.example_ids.len, with_remote.notPushed);
+
+    // The branches and tags an issue can be about are listed the same, the fake's first commit
+    // made in the sandbox too: those of the example's first issue, its branch and its tag by its
+    // whole ref, are there on both sides.
+    try s.commitFile("work", "a.txt", "a\n", "Initial commit");
+    for ([_][]const u8{ "feature/rows", "twin" }) |name| {
+        try s.call(.@"Git.Branch", repo, .{ .name = name, .from = null });
+        try f.call(.@"Git.Branch", .{ .name = name, .from = null });
+    }
+    for ([_][]const u8{ "v1.0", "twin" }) |name| {
+        try s.call(.@"Git.Tag", repo, .{ .name = name, .sha = try revParse(s, "HEAD") });
+        try f.call(.@"Git.Tag", .{ .name = name, .sha = f.head(0) });
+    }
+    const real_refs = try s.call(.@"Git.Issues", repo, {});
+    const fake_refs = try f.call(.@"Git.Issues", {});
+    try expectSameIssues(real_refs, fake_refs);
+    try std.testing.expectEqualDeep(real_refs.refs, fake_refs.refs);
+    const want = [_]t.KnownRef{
+        .{ .name = "feature/rows", .kind = .branch },
+        .{ .name = "main", .kind = .branch },
+        .{ .name = "twin", .kind = .branch },
+        .{ .name = "v1.0", .kind = .tag },
+    };
+    try std.testing.expectEqualDeep(@as([]const t.KnownRef, &want), fake_refs.refs);
+    try expect(fake_refs.issues[0].refs[0].there and fake_refs.issues[0].refs[1].there);
 }
 
 test "milestones that wait for others read the same: in their order, with those they wait for" {

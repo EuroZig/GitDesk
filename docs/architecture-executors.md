@@ -1047,10 +1047,13 @@ Why: [ADR 0042](adr/index.md#0042).
   `AboutRef`), each with whether the repository has a branch or a tag of that name as the issues
   are read: a local branch, a remote's branch by its name there (`main`) or with the remote's
   (`origin/main`), a tag, or the ref a name of `refs/` is, which the library's listing of
-  `refs/heads/`, `refs/tags/` and `refs/remotes/` tells, three commands of git for the read where
-  an issue is about any and none where none is (`refsThere`); the fake git hands its branches,
-  tags and remotes' branches to `GitSim` as refs for it. Its comments are those written as text,
-  as the library's front end shows each, and not a change of a field or of the state alone. The
+  `refs/heads/`, `refs/remotes/` and `refs/tags/` tells, three commands of git with each read
+  (`refsOf`). The same listing is the read's branches and tags an issue can be about
+  (`Issues.refs`): the local branches, the remotes' (`origin/main`) and the tags, by their names
+  in the order of their refs, a name once, of its first kind, and a remote's `HEAD` none. The fake
+  git hands its branches, tags and remotes' branches to `GitSim` as refs for it. Its comments are
+  those written as text, as the library's front end shows each, and not a change of a field or of
+  the state alone. The
   milestones are in the order `git issue milestone ls` lists them, as the library does
   (`Catalog.list`): by their due dates, those with none last, then by their names, and each after
   those it waits for. A milestone has how many of the issues in it that have no sub-issue are

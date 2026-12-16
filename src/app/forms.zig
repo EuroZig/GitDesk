@@ -69,13 +69,9 @@ pub const Facts = struct {
     group: ?u32 = null,
     /// The local branches the status counted against HEAD (`Status.branchCounts`).
     counts: []const t.BranchCount = &.{},
-    /// The issues and milestones of the working tree open, as they were read last; none before.
+    /// The issues and milestones of the working tree open, as they were read last, with the
+    /// branches and tags an issue can be about (`t.Issues.refs`); none before.
     issues: t.Issues = .{},
-    /// The branches of the remotes, as the status lists them, and every ref the area Refs read
-    /// last, none where it read none: with `branches` and the tags of `commits`, the branches and
-    /// tags an issue can be about (`knownRefs`).
-    remoteBranches: []const t.RemoteBranchInfo = &.{},
-    refs: []const t.Ref = &.{},
     /// The branch the dialog of a merge picked that git found no commit in common with HEAD, which
     /// it refuses to merge.
     unrelated: ?[]const u8 = null,
@@ -496,7 +492,7 @@ fn check(
             errors.email = emailError(in, v.email);
         },
         .CreateAliasDialog => errors.alias = required(in, v.alias),
-        .NewIssueDialog => newIssue(a, in, facts.issues, knownRefs(a, facts), v, errors),
+        .NewIssueDialog => newIssue(a, in, facts.issues, v, errors),
         // The executor's refusal of the first row it refuses.
         .EditColumnsDialog => {
             const rows = v.columns orelse &.{};
@@ -1066,15 +1062,8 @@ pub fn contains(list: []const []const u8, item: []const u8) bool {
 // tag the repository has none of is not offered, nor taken where an issue is not about it already.
 
 /// What the fields of the sheet New Issue say of `v`, of the issues `read` and the branches and tags
-/// `known` of the repository.
-fn newIssue(
-    a: Allocator,
-    language: Language,
-    read: t.Issues,
-    known: []const KnownRef,
-    v: t.NewIssueFields,
-    errors: anytype,
-) void {
+/// of the repository they were read with.
+fn newIssue(a: Allocator, language: Language, read: t.Issues, v: t.NewIssueFields, errors: anytype) void {
     errors.title = titleError(language, v.title);
     for (v.labels orelse &.{}) |place| if (place >= read.labels.len) {
         errors.labels = plain(language, .no_such_label);
@@ -1092,49 +1081,19 @@ fn newIssue(
         errors.blockedBy = why;
         break;
     };
-    errors.refs = refsError(language, known, v.refs orelse &.{}, &.{});
+    errors.refs = refsError(language, read.refs, v.refs orelse &.{}, &.{});
 }
-
-/// A branch or a tag of the repository, which an issue can be about: by the name git takes for it.
-pub const KnownRef = struct {
-    name: []const u8,
-    kind: t.RefKind,
-};
-
-/// The branches and tags of the repository the window read, each name once, the first kind of it,
-/// in `a`: the local branches of the status in its order, then the remotes' branches as
-/// `<remote>/<branch>`, then the tags of `commits`, the newest first, then those of `refs`, every
-/// ref the area Refs read, that the commits have none of.
-pub fn knownRefs(a: Allocator, facts: Facts) []const KnownRef {
-    var names: std.StringArrayHashMapUnmanaged(t.RefKind) = .empty;
-    for (facts.branches) |branch| _ = must(names.getOrPutValue(a, branch, .branch));
-    for (facts.remoteBranches) |remote| {
-        const name = must(std.fmt.allocPrint(a, "{s}/{s}", .{ remote.remote, remote.branch }));
-        _ = must(names.getOrPutValue(a, name, .remoteBranch));
-    }
-    for (facts.commits) |commit| for (commit.tags) |tag| {
-        _ = must(names.getOrPutValue(a, tag, .tag));
-    };
-    for (facts.refs) |ref| if (std.mem.startsWith(u8, ref.name, tags_prefix)) {
-        _ = must(names.getOrPutValue(a, ref.name[tags_prefix.len..], .tag));
-    };
-    const known = must(a.alloc(KnownRef, names.count()));
-    for (known, names.keys(), names.values()) |*ref, name, kind| ref.* = .{ .name = name, .kind = kind };
-    return known;
-}
-
-const tags_prefix = "refs/tags/";
 
 /// The place in `known` of the branch or the tag `name` names, as an issue gives it: one of that
 /// name, else one whose whole ref it is (`refs/heads/main`, `refs/remotes/origin/main`,
 /// `refs/tags/v1`); null for none.
-pub fn refNamed(known: []const KnownRef, name: []const u8) ?usize {
+pub fn refNamed(known: []const t.KnownRef, name: []const u8) ?usize {
     for (known, 0..) |ref, i| if (std.mem.eql(u8, ref.name, name)) return i;
     for (known, 0..) |ref, i| {
         const prefix = switch (ref.kind) {
             .branch => "refs/heads/",
             .remoteBranch => "refs/remotes/",
-            .tag => tags_prefix,
+            .tag => "refs/tags/",
         };
         if (std.mem.startsWith(u8, name, prefix) and std.mem.eql(u8, name[prefix.len..], ref.name)) return i;
     }
@@ -1152,7 +1111,7 @@ pub fn refWritable(name: []const u8) bool {
 /// of.
 pub fn refsError(
     language: Language,
-    known: []const KnownRef,
+    known: []const t.KnownRef,
     names: []const []const u8,
     kept: []const []const u8,
 ) ?[]const u8 {
@@ -1243,24 +1202,14 @@ const no_facts: Facts = .{
     .commits = &.{},
 };
 
-test "an issue can be about the branches and tags the window read, each name once, and none with a comma" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var facts = no_facts;
-    facts.remoteBranches = &.{.{ .remote = "origin", .branch = "main" }};
-    facts.commits = &.{.{ .sha = "b2", .summary = "", .pushed = true, .tags = &.{ "v2", "feature-x" } }};
-    facts.refs = &.{ .{ .name = "refs/heads/main" }, .{ .name = "refs/tags/v1" }, .{ .name = "refs/tags/v2" } };
-    const known = knownRefs(a, facts);
-    // A tag of a branch's name is the branch.
-    const want = [_]KnownRef{
+test "an issue can be about the branches and tags of the repository, by name or whole ref, none with a comma" {
+    const known: []const t.KnownRef = &.{
         .{ .name = "main", .kind = .branch },
         .{ .name = "feature-x", .kind = .branch },
         .{ .name = "origin/main", .kind = .remoteBranch },
         .{ .name = "v2", .kind = .tag },
         .{ .name = "v1", .kind = .tag },
     };
-    try std.testing.expectEqualDeep(@as([]const KnownRef, &want), known);
     // By its name, else by its whole ref.
     try std.testing.expectEqual(2, refNamed(known, "origin/main").?);
     try std.testing.expectEqual(2, refNamed(known, "refs/remotes/origin/main").?);

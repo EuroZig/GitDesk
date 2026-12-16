@@ -46,6 +46,10 @@ pub const Issues = struct {
     /// The mirrors of the work tree's `.gitissuez`, the forges the issues are mirrored to, in the
     /// order the file names them; none without the file.
     mirrors: []const IssueMirror = &.{},
+    /// The branches and tags of the repository as the issues were read, which an issue can be
+    /// about: the local branches, then the remotes' branches (`origin/main`), then the tags, each
+    /// by its name, and each name once, of the first kind it is. A remote's `HEAD` is none.
+    refs: []const KnownRef = &.{},
 };
 
 /// A mirror of `.gitissuez`, `[mirror "<name>"]`: a forge the issues are mirrored to.
@@ -485,6 +489,22 @@ pub const AboutRef = struct {
     /// own, or of a remote's as its last fetch saw it (`origin/main` and `main` name
     /// `refs/remotes/origin/main`), or a tag; a name of `refs/` is that ref.
     there: bool = false,
+};
+
+/// A branch or a tag of the repository, which an issue can be about: by the name git takes for it.
+pub const KnownRef = struct {
+    /// `main`, `origin/main`, `v1.0`.
+    name: []const u8,
+    kind: RefKind,
+};
+
+/// What a name an issue is about names in the repository.
+pub const RefKind = enum {
+    /// A local branch.
+    branch,
+    /// A branch of a remote, as its last fetch saw it: `origin/main`.
+    remoteBranch,
+    tag,
 };
 
 /// An issue's id on a forge a mirror of `.gitissuez` names: `gh#40`.

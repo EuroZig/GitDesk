@@ -8053,6 +8053,10 @@ test "workflow states are written to .gitissuez, its comments kept, read back wi
     try expectEqual(4, read.configuredStates);
     try expectStrings(&defaults, read.workflowStates);
 
+    // The defaults make no file only to unset what it doesn't set.
+    try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &defaults });
+    try expect(!try s.exists("work/.gitissuez"));
+
     // A list of its own is set in the file, whose comments and other keys stay.
     const file = "# Shared by everyone.\n[issue]\n\t# What counts as done.\n\tdoneStates = wontfix\n";
     try s.write("work/.gitissuez", file);
@@ -8280,6 +8284,61 @@ test "mirrors are added, changed and removed as git issue mirror add and remove 
     _ = try s.git("work", &.{ "config", "--unset", "issue.mirror.github.trusted" });
     try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{github} });
     try expectEqualStrings("", try trustedMirrors(s));
+}
+
+test "a mirror's alias renamed renames the mirrors settings that named it by its old alias" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const file =
+        \\[mirrors]
+        \\    default = gh
+        \\    commitNumbers = gh
+        \\[mirror "codeberg"]
+        \\    url = forgejo:acme/app
+        \\[mirror "github"]
+        \\    url = github:acme/app
+        \\    alias = gh
+        \\
+    ;
+    try s.write("work/.gitissuez", file);
+    const codeberg: t.MirrorRow = .{ .name = "codeberg", .address = "forgejo:acme/app" };
+    var github: t.MirrorRow = .{ .name = "github", .address = "github:acme/app", .alias = "gh", .isDefault = true };
+
+    // The same list writes nothing: the default named by its alias stays so.
+    try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{ codeberg, github } });
+    try expectEqualStrings(file, try s.read("work/.gitissuez"));
+
+    // As the terminal UI sets an alias: `default` and `commitNumbers` follow it.
+    github.alias = "hub";
+    try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{ codeberg, github } });
+    try expectEqualStrings(
+        \\[mirrors]
+        \\    default = hub
+        \\    commitNumbers = hub
+        \\[mirror "codeberg"]
+        \\    url = forgejo:acme/app
+        \\[mirror "github"]
+        \\    url = github:acme/app
+        \\    alias = hub
+        \\
+    , try s.read("work/.gitissuez"));
+
+    // With none, they name it by its name.
+    github.alias = "";
+    try s.call(.@"Git.EditMirrors", repo, .{ .mirrors = &.{ codeberg, github } });
+    try expectEqualStrings(
+        \\[mirrors]
+        \\    default = github
+        \\    commitNumbers = github
+        \\[mirror "codeberg"]
+        \\    url = forgejo:acme/app
+        \\[mirror "github"]
+        \\    url = github:acme/app
+        \\
+    , try s.read("work/.gitissuez"));
+    const mirrors = (try s.call(.@"Git.Issues", repo, {})).mirrors;
+    try expect(mirrors[1].isDefault);
 }
 
 test "an edit of the mirrors is refused, and writes nothing, for each reason of its own" {

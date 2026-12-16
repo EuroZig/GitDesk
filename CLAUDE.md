@@ -33,7 +33,7 @@ Load the skill before the work it names: each holds rules that are not repeated 
   checked out at `~/repos/uim`, which GitDesk depends on as `uim` in `build.zig.zon`, or to
   dvui, checked out at `~/repos/dvui`, which draws the shell of Windows and Linux
 - `milestone`: when a milestone starts or ends, before a push, and for the full suite on the
-  rented server and the runs of CI
+  rented server, the whole smoke test and the daily run of CI
 - `adr`: before a proposal or an ADR is written, accepted or superseded
 - `git-issue`: before an issue is read, created or changed
 
@@ -105,7 +105,8 @@ area is in sections, which a Grep for `^## ` names with their lines.
 ## Commands
 
 Zig 0.17.1. A step is done when its checks pass, and a milestone when the full
-runs for its commit of `main` do: the full suite on the rented server and the smoke test of CI.
+runs for its commit of `main` do: the full suite on the rented server and the whole smoke test
+on this Mac.
 That commit is then tagged with the next release, `v0.1.0` for the first and the minor number
 one more for each next, and the tag pushed (skill `milestone`).
 

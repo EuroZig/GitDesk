@@ -243,7 +243,7 @@ The levels are the library's. GitDesk's tests at each level:
     line that says what to do (the top of `smoke.sh` lists them; `zig build` reports it as
     "process exited with code N"); it never falls back to this display.
     `zig build smoke -Dsmoke-display` runs the parts on this display, for a person who asks for
-    it and for the job of CI, whose runner has no second user
+    it
   - Parts: the script is in named parts, a feature each, such as `split`, `hunk-controls` or
     `history`; the comment at its top says what each drives, and `shells/macos/smoke.sh --list`
     names them. `zig build smoke` runs them all, one after the other, and
@@ -293,14 +293,14 @@ The levels are the library's. GitDesk's tests at each level:
     (`hung.sample.log`) and the screen (`hung-screen.png`) in the part's folder, and ends it.
     A UI script the app can't read as UTF-8 ends it at once with exit code 1, and says so: the
     script names a variable in braces where a character outside ASCII follows it, which the
-    bash of macOS reads as part of the name in a locale of UTF-8, as a hosted runner's is
-  - Trace: with `GITDESK_UI_TRACE=1`, which the job of `.github/workflows/smoke-test.yml`
-    sets, the UI script writes each command it starts to stderr, once, with the seconds since
-    the app started (`ui trace: 1.52 s: click welcome.finish`), and a timer of its own, off the
-    main thread, names a command it has been at for 30 seconds, and again every 30, with what
-    is to run its next step and whether what a command that acts caused is settling
-  - Size: the parts hold on a display of 1024 by 768 points with the Dock shown, as a hosted
-    runner of GitHub has, where the window is 677 points tall: a part scrolls the diff to a row
+    bash of macOS reads as part of the name in a locale of UTF-8
+  - Trace: with `GITDESK_UI_TRACE=1`, the UI script writes each command it starts to stderr,
+    once, with the seconds since the app started (`ui trace: 1.52 s: click welcome.finish`),
+    and a timer of its own, off the main thread, names a command it has been at for 30
+    seconds, and again every 30, with what is to run its next step and whether what a command
+    that acts caused is settling
+  - Size: the parts hold on a display of 1024 by 768 points with the Dock shown, where
+    the window is 677 points tall: a part scrolls the diff to a row
     near its end before it clicks it
 
 ## Shell: a driven session
@@ -579,9 +579,10 @@ script fetches `zig-out/histories/`, the histories of the rounds that failed, in
 `histories/` of its folder of output. The server is Linux on x86-64, so the suite runs there
 on another system and another processor than a step's checks on the Mac: undefined memory a
 Mac reads as zero is Debug's marker there. uim's repository runs its suite in a job of GitHub
-Actions; uim takes no package. The full suite and the smoke test's job below are where the full
-runs happen: a milestone ends when they pass for its commit of `main`, and a Mac runs a step's
-checks alone (`CLAUDE.md`, "Commands").
+Actions; uim takes no package. The full suite and the whole smoke test, which this Mac runs in
+the second user's session (`zig build smoke`, above), are where the full runs happen: a
+milestone ends when they pass for its commit of `main`, and a Mac runs a step's checks alone
+(`CLAUDE.md`, "Commands").
 
 `tools/cloud-run.sh` runs a command on such a server, `zig build test` or
 `zig build test-git`: Debian 13, with git of the version this Mac's tests
@@ -590,32 +591,11 @@ that the tests of Git LFS and of ssh run there too. The command runs as a user t
 root, so that the disk refuses a test what it refuses a person. A test against git gives each
 repository it commits in an identity of its own: Linux makes none up from the host's name.
 
-The job `.github/workflows/smoke-test.yml` runs the smoke test of the macOS shell on each push
-to `main`, and by hand from the Actions page, where it takes the parts to run, on GitHub's
-hosted runner `xcode-27`, on Apple silicon: the shell is built with the SDK of macOS 27, which
-the runner `macos-26` lacks. A newer push cancels the run of the same branch that is still
-going. It prints what the runner has first, the versions, the display, the session and the app
-in front, and the screen. It builds the app once, then runs each part as a
-`zig build smoke -Dsmoke-display -- <part>` of its own, on the runner's display, with no slot and
-with the trace on, so that a part that
-fails ends no other: the whole takes some 40 minutes, a part is ended after 7, and an app a part
-left is ended after it. The job is green only where every part passed. Its artifact
-`smoke-test`, kept 30 days whether the run passed or failed, holds each part's log as
-`<part>.log`, and beside it, in `<part>/`, all else the part left: the window's snapshots, the
-UI script, the sessions' logs, the window where a session failed (`script.failed.png`), what a
-session that hung left, and the same of a run that was disturbed, in
-`<part>/<part>.disturbed-<n>/`; the parts' repositories are left out. So it holds the snapshots
-of every part for the commit of `main`. The
-job's summary says each part's outcome and time, and of each part that failed the lines of the
-UI script and of `smoke.sh` that say why, and `tools/slot.sh smoke zig build smoke -- <part>`,
-which runs it alone on a Mac.
-
-The daily job and the smoke test's fetch through `.github/actions/zig-packages`, which keeps
-Zig's packages between runs in a cache of GitHub Actions: the archives of Zig's global cache,
-`p/`, from which Zig unpacks a package into `zig-pkg/` without a server. Its key is the
-runner's platform, Zig's version and the hash of `build.zig.zon` and
-`third_party/*/build.zig.zon`, which name each package by hash; the jobs on macOS share it,
-and the daily one, whose build takes no lazy package of the Mac's, has its own. The step
+The daily job fetches through `.github/actions/zig-packages`, which keeps Zig's packages
+between runs in a cache of GitHub Actions: the archives of Zig's global cache, `p/`, from which
+Zig unpacks a package into `zig-pkg/` without a server. Its key is the runner's platform, Zig's
+version and the hash of `build.zig.zon` and `third_party/*/build.zig.zon`, which name each
+package by hash. The step
 restores the cache, runs `zig build --fetch` and `zig build -l`, which configures the build and
 so fetches the lazy packages it takes, and where the key was not found saves the archives of the
 packages the build took at once, before a test can fail. A key that changed restores the cache

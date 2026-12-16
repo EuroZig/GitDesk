@@ -902,9 +902,9 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   real git, and what git and ssh ask a program for credentials, and the executors asking
   through the askpass helper
 - `build.zig`: Builds and tests GitDesk's Zig side
-- `.github/workflows/`: The jobs of GitHub Actions: the daily simulation, and the smoke test on
-  each push to `main`; `.github/actions/zig-packages` fetches Zig's packages for
-  them, through a cache kept between runs
+- `.github/workflows/`: The job of GitHub Actions: the daily simulation;
+  `.github/actions/zig-packages` fetches Zig's packages for it, through a cache kept between
+  runs
 
 ## License
 
@@ -1018,10 +1018,7 @@ back here. Where it has no session, or the runner is not installed, `zig build s
 once and says what to do. `zig build smoke -Dsmoke-display` runs the parts on your own display
 instead, where the app takes the focus and needs the display awake.
 A failure names the part, the command of `smoke.sh` that failed and the folder of the part, and
-a failed session the command of its UI script and why, with a PNG of the window. A job of GitHub
-Actions runs it on each push to `main` (`.github/workflows/smoke-test.yml`), on a Mac GitHub
-hosts, a part at a time; its summary names each part that failed with the command that runs it
-alone, and its artifact `smoke-test` holds the snapshots and the logs of each part.
+a failed session the command of its UI script and why, with a PNG of the window.
 
 When `GITDESK_RECORD` names a file, GitDesk records the session there, a line as each message
 is done, so a session that crashes leaves every message but the last

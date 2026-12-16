@@ -487,10 +487,9 @@ pub fn build(b: *std.Build) void {
         // for a password with the program it is handed, and runs the parts named after `--`, or
         // all of them: `zig build smoke -- history`. It runs them in the session of a second
         // user, by the runner `smoke-runner` stages, so that the app takes no focus here; on this
-        // display where `-Dsmoke-display` asks for it, as the job of CI does, whose runner has no
-        // second user. A build option and not an argument of the script's: the slot's script,
-        // which wakes the display for such a run alone, finds it among the arguments of
-        // `zig build`, and `zig build --help` names it.
+        // display where `-Dsmoke-display` asks for it. A build option and not an argument of the
+        // script's: the slot's script, which wakes the display for such a run alone, finds it
+        // among the arguments of `zig build`, and `zig build --help` names it.
         const smoke_display = b.option(
             bool,
             "smoke-display",

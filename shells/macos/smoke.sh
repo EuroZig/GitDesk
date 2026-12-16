@@ -223,7 +223,7 @@
 #                        the list over it in one press with the focus in its filter, which takes
 #                        what is typed, and Return picking a branch
 #   compare-overflow     the toolbar's button of the comparison beside a long repository's name in
-#                        a window 1024 points wide, as on CI's screen, given way to the overflow
+#                        a window 1024 points wide, as on the smallest screen, given way to the overflow
 #                        menu in a narrow window, and back as it widens; Compare to Branch there
 #                        leaving the list closed
 #   compare-again        the toolbar's button of the comparison drawn, its title and its chevron,
@@ -457,7 +457,7 @@
 # On this display the app takes the focus from whoever works at the Mac, and a key typed meanwhile
 # fails a part. So `zig build smoke` hands the run to a second user logged in by fast user
 # switching, `gitdesk-smoke` or the one `-Dsmoke-user` names, and `zig build smoke
-# -Dsmoke-display` runs it here, as the job of CI does, whose runner has no second user. The
+# -Dsmoke-display` runs it here, for a person who asks for it. The
 # runner is tools/smoke-runner.sh, a LaunchAgent of that user, which `zig build smoke-runner`
 # stages in /Users/Shared/GitDesk/<user>, the folder named after the user, and that user installs
 # once. This script hands it the app, http-remote, itself and what it reads of the repository in a
@@ -628,8 +628,8 @@ if [ -n "$runner" ]; then
     # may end it while it waits to open the pipe, which says nothing then.
     sed -l "s|$job/run|$back|g" 2> /dev/null < "$job/output" 3>&- &
     reader=$!
-    # The wait's bounds: the job taken in 30 seconds, and the run ended in 7 minutes a part, as
-    # the job of CI ends a part, or a driven session in 3 hours. The watch is a process group of
+    # The wait's bounds: the job taken in 30 seconds, and the run ended in 7 minutes a part, or a
+    # driven session in 3 hours. The watch is a process group of
     # its own, which ends whole.
     bound=$((420 * $(echo $chosen | wc -w)))
     [ -z "$drive" ] || bound=10800
@@ -5466,7 +5466,8 @@ rows changes.files 1
 width 1024
 gone sidebar.worktrees
 # The button that compares is an item of the toolbar while the History is shown, and in no other
-# area; the search field alone heads the history's list. The window is as wide as on CI's screen.
+# area; the search field alone heads the history's list. The window is as wide as on the smallest
+# screen.
 gone toolbar.compare
 snapshot $out/9d-compare-toolbar-changes
 # Branch › Compare to Branch, given in the Changes, shows the History and opens the list over it in
@@ -5597,7 +5598,7 @@ part_compare_overflow() {
 begin compare-overflow
 # A repository whose name fills the repository's button, a branch compared whose name fills the
 # button of the comparison, cut in its middle, and a remote's button that says when it fetched and
-# counts a commit to push: in a window as wide as on CI's screen, 1024 points, the button of the
+# counts a commit to push: in a window as wide as the smallest screen, 1024 points, the button of the
 # comparison stays beside them; as the window narrows it gives way to the overflow menu first,
 # while the repository and the remote's button stay; it comes back as the window widens.
 long="$tmp/the-repository-with-a-long-name"
@@ -5711,7 +5712,7 @@ open_repo
 # The toolbar's Back and Forward, beside the sidebar, and View's Back ⌘[ and Forward ⌘]: dimmed in
 # the first place shown, each its help the place it goes to. The Changes, the History and the
 # Issues, back by the toolbar and by ⌘[ to the Changes, forward by ⌘] to the Issues, where Back is
-# enabled and Forward not, light and dark, in a window as wide as on CI's screen; in a narrow window
+# enabled and Forward not, light and dark, in a window as wide as the smallest screen; in a narrow window
 # they stay.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1

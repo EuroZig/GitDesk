@@ -828,6 +828,44 @@ Desktop's "Sorry, I can't find that branch". Return picks the first branch shown
 has a text, and Escape closes the menu. Each window keeps the filter's text while the menu is
 closed.
 
+## A list sorted by the person
+
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Menus](https://developer.apple.com/design/human-interface-guidelines/menus),
+[Pull-down buttons](https://developer.apple.com/design/human-interface-guidelines/pull-down-buttons),
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)
+
+- **A table of columns is sorted by a click on a column's heading,** where that helps, and a
+  click on the heading it is sorted by already sorts it the other way.
+- **A term that more than two items of a group repeat is a submenu,** the Menus page's own
+  example being one Sort By of Date, Score and Time; submenus are used sparingly, one level deep
+  at most, and a submenu stays available while its items are not.
+- **Related items are a group between separators;** a checkmark marks an attribute in effect.
+- **A pull-down button offers items directly related to what it is for,** three at least, and
+  can be a symbol of SF Symbols; its menu has a title only where that adds meaning.
+- **View holds the options of how a window's content is shown,** as Finder's Sort By.
+- The pages don't say how a list of one column without headings is sorted, nor how a second
+  criterion is chosen.
+
+GitDesk: the list of the area Issues, a milestone's too, is one column without headings, so its
+order is chosen from a menu, in View as Sort Issues By, after Show as List and Show as Board, and
+at the list as a pull-down button of the symbol `arrow.up.arrow.down` at the trailing end of the
+list's header, after the count, borderless and in secondary colour, with the core's "Sort Issues
+By" as its tooltip and its VoiceOver label, as Mail has its sort at the top of its list. Both menus
+have the same items, the button's under the section header Sort Issues By: the criteria to sort by
+first, Date Created, Date Updated, Priority, State and Manual, the one in effect checked; after a
+separator its two directions, worded by it as Reminders words its sorts, "Newest First" and
+"Oldest First", "Highest First" and "Lowest First", the one in effect checked; after a separator
+the section header Then By, over None, checked while there is no second criterion, and the
+criteria but the first's, the one in effect checked; and after a separator the two directions of
+the second, while there is one, as their words name it. The second is a section of the menu and no
+submenu of it, as a submenu is one level deep. An item sends its choice and is enabled while the
+event offers it, the reason it is not as its help; the window shows the list sorted at once. The
+board is in the person's order: it has no button, and View's submenu stays, as a submenu stays
+available, with every criterion and None dimmed and none checked, without the directions, which
+name a criterion in effect. The order is the window's, kept and saved as the layout is, and none
+of it has a key.
+
 ## A status line under a list
 
 [Windows](https://developer.apple.com/design/human-interface-guidelines/windows),
@@ -2211,9 +2249,10 @@ Sidebar, Show Reflog in Sidebar and Show Refs in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
 Graph, Sort Commits by Date, Sort Commits by Topology, Show Everyone's Commits; Show as List, Show
 as Board, checked as
-the issues are laid out; Hide Issue Details or Show Issue Details ⌥⌘0, as the board shows the
-detail, enabled while the board is shown ([A board of cards](#a-board-of-cards)); Hide Blame or
-Show Blame, as the area Files shows it, enabled while the
+the issues are laid out; Sort Issues By, the order of the list of issues
+([A list sorted by the person](#a-list-sorted-by-the-person)); Hide Issue Details or Show Issue
+Details ⌥⌘0, as the board shows the detail, enabled while the board is shown
+([A board of cards](#a-board-of-cards)); Hide Blame or Show Blame, as the area Files shows it, enabled while the
 area is shown ([A file beside the commits of its lines](#a-file-beside-the-commits-of-its-lines));
 View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Squash Commits…, Edit

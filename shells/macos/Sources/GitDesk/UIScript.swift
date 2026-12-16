@@ -123,6 +123,8 @@
 //                        of the diff's text, a side of it
 //   taller <id>          until the view is taller than its scroll view shows, which scrolls
 //   rows <id> <count>    until the table, or the diff's text, has this many rows
+//   order <id> <ids>     until the rows of the table that hold the views of these identifiers,
+//                        a space between, are in this order, top first
 //   selected <id> <count>  until the table has this many rows selected
 //   scroll <id> <row>    the table, or the diff's text, shows this row, or its last for `end`
 //   reveal <id>          until the view with this identifier is shown: the row of a table or an
@@ -1332,6 +1334,12 @@ final class UIScript {
             let view = find(argument)
             let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1
             if rows != Int(rest) { return retry("\(argument) has \(rows) rows, not \(rest)") }
+        case "order":
+            guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
+            let rows = rest.split(separator: " ").map { id in find(String(id)).map(table.row(for:)) ?? -1 }
+            if rows.contains(-1) || rows != rows.sorted() || Set(rows).count != rows.count {
+                return retry("the rows of \(rest) in \(argument) are \(rows)")
+            }
         case "selected":
             let selected = (find(argument) as? NSTableView)?.selectedRowIndexes.count ?? -1
             if selected != Int(rest) { return retry("\(argument) has \(selected) rows selected, not \(rest)") }
@@ -1526,13 +1534,14 @@ final class UIScript {
         case "menubarmenu":
             // A copy of the menu, or of a submenu of one, as one without the menu bar over it can
             // pop up; its items keep their actions and targets, and are enabled as the menu bar's are.
-            // A menu of the menu bar comes before a submenu of the same title.
+            // A menu of the menu bar comes before a submenu of the same title, which may hold spaces.
+            let title = rest.isEmpty ? argument : "\(argument) \(rest)"
             func named(_ menu: NSMenu?) -> NSMenu? {
                 let subs = menu?.items.compactMap(\.submenu) ?? []
-                return subs.first { $0.title == argument } ?? subs.lazy.compactMap(named).first
+                return subs.first { $0.title == title } ?? subs.lazy.compactMap(named).first
             }
             guard let menu = named(NSApp.mainMenu), let open = menu.copy() as? NSMenu
-            else { fail("the menu bar has no menu \(argument)") }
+            else { fail("the menu bar has no menu \(title)") }
             menuBarMenu = open
             // In the key window, the settings or About too, else the main one; with no window, at
             // the top left of the screen's visible frame.

@@ -923,6 +923,63 @@ enum MainMenu {
         renderParents(model?.parentBranches ?? [])
         renderRemotes(model?.remotes ?? [])
         renderMoves(shown.map(moveTargets) ?? [])
+        renderSort(main.flatMap { gd_model_IssuesView($0) }?.pointee)
+    }
+
+    /// View › Sort Issues By, its items those of the order of the issues' model (`IssueSortMenu`):
+    /// always a submenu, as one stays available while its items are not, each item enabled while the
+    /// event offers what it sends. Its items are made again only where they changed, and not while a
+    /// menu tracks: an item validated then renders the menu bar with the key window's event or none,
+    /// in turn, and a submenu made again each time stalls the window server on Darwin 27.2. They
+    /// are made once the last menu has ended tracking.
+    private static var sortItem: NSMenuItem?
+    /// The tags of the entries of the four actions of the order.
+    private static var sortTags: [(action: gd_action_id, tag: Int)] = []
+    private static var sortShown: [IssueSortMenu.Item]?
+    /// The menus that track, and the items of the order that wait for them to end.
+    private static var tracking: Set<ObjectIdentifier> = []
+    private static var sortWaits: [IssueSortMenu.Item]?
+
+    private static func renderSort(_ model: gd_IssuesModel?) {
+        let items = IssueSortMenu.items(model, titled: false)
+        guard tracking.isEmpty else {
+            sortWaits = items
+            return
+        }
+        showSort(items)
+    }
+
+    /// Follows the menus that track, and makes the order's items that waited once none does.
+    private static func followTracking() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { note in
+            // The queue is the main one, where the menu tracks.
+            let menu = (note.object as? NSMenu).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated { if let menu { tracking.insert(menu) } }
+        }
+        center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { note in
+            let menu = (note.object as? NSMenu).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                if let menu { tracking.remove(menu) }
+                guard tracking.isEmpty, let waiting = sortWaits else { return }
+                sortWaits = nil
+                showSort(waiting)
+            }
+        }
+    }
+
+    private static func showSort(_ items: [IssueSortMenu.Item]) {
+        guard let sortItem, items != sortShown else { return }
+        sortShown = items
+        let submenu = NSMenu(title: text(GD_TEXT_sort_issues_by))
+        IssueSortMenu.add(items, to: submenu, prefix: "menubar.") { sort in
+            let item = NSMenuItem(title: "", action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
+            item.target = sortItem.target
+            item.tag = sortTags.first { $0.action == sort.action }?.tag ?? 0
+            item.representedObject = IssueSortPick(sort)
+            return item
+        }
+        sortItem.submenu = submenu
     }
 
     /// Issue › Move to, its items the columns for the issue selected (`moveTargets`); with none, the item
@@ -1349,6 +1406,23 @@ enum MainMenu {
                              id: "\(text(gd_action_name(GD_ACTION_issues_layout))).\(name)", key: "",
                              modifiers: .command))
         }
+        // The order of the list of issues, as Finder's View has Sort By: a submenu of the criteria
+        // and their directions, each item sending what it holds, and no key
+        // (docs/ux/macos-conventions.md, "A list sorted by the person").
+        sortTags = [GD_ACTION_issues_sort, GD_ACTION_issues_sort_reversed, GD_ACTION_issues_sort_then,
+                    GD_ACTION_issues_sort_then_reversed].map { action in
+            entries.append(Entry(action: action, send: { _ in }, pick: { core, item in
+                (item.representedObject as? IssueSortPick)?.sort.send(core)
+            }))
+            return (action, entries.count)
+        }
+        let sortMenuItem = NSMenuItem(title: text(GD_TEXT_sort_issues_by), action: nil, keyEquivalent: "")
+        sortMenuItem.target = windows
+        sortMenuItem.identifier = NSUserInterfaceItemIdentifier("menubar.issues.sort")
+        sortItem = sortMenuItem
+        followTracking()
+        renderSort(nil)
+        view.addItem(sortMenuItem)
         view.addItem(item(text(GD_TEXT_edit_columns_item), GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
         // The detail beside the board, hidden and shown again, its title the issues' model's,
         // enabled while the board is shown; ⌥⌘0, Xcode's key of its inspectors, as a pane that can

@@ -257,7 +257,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   Issues has a search, Open or Closed, a label and an author, picked among the people who wrote
   the issues, each e-mail address once, nests a sub-issue under its parent with how many of a
   parent's sub-issues are done, marks an issue an open one blocks, and says under it how many
-  issues are not pushed to the remote; the toolbar's List | Board and View lay the issues out
+  issues are not pushed to the remote; it is sorted, a milestone's too, by date created or
+  updated, priority, state or the person's order, and the issues equal by that by a second, each
+  either way, chosen from View › Sort Issues By and the button of the list's header, an order the
+  window keeps as it keeps its layout; the toolbar's List | Board and View lay the issues out
   instead as a board, which the window keeps
   when GitDesk quits and starts again and the repository's next window takes after a close, a column per workflow
   state and done work, each with its count and its cards in the person's order, the same filter

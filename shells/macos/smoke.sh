@@ -189,6 +189,11 @@
 #                        against `git issue ls --sort rank`, drops refused without a line, the
 #                        line of a drag held, Move to from a card's menu and Move Up and Move
 #                        Down from the menu Issue and its key
+#   issue-order          the order of the issues' list from its pull-down button and View › Sort
+#                        Issues By, light and dark: by priority, then by state, the second
+#                        reversed, against the rows' order; a milestone's list in the same order,
+#                        its first reversed; the items dimmed and unchecked on the board; the order
+#                        kept across a launch, and None taking the second away
 #   issue-workflow       the workflow state of the issue the list has selected: the detail's pop-up,
 #                        its state checked, light and dark, closed and open, a pick read back with
 #                        `git issue ls`, and Issue › Move to for it
@@ -489,7 +494,7 @@ commit-links history-references
 issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues milestone-waits issue-refs issue-authors hidden-issues
-issue-board issue-workflow issue-columns issue-mirrors
+issue-board issue-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -4946,6 +4951,125 @@ click card:$board
 axselected card:$board
 expect issue.title Draw the board
 $(light_and_dark $out/issue-board-8-many-selected $out/issue-board-8-many-selected-dark)
+quit
+SCRIPT
+session
+}
+
+# ---- the order of the issues' list ----
+part_issue_order() {
+begin issue-order
+numbers_repo
+created() { sed -n 's/^Created issue //p'; }
+# Six issues, each told apart by its priority and then its workflow state: two high, one in
+# progress and one in the backlog, and two of the milestone 1 Release.
+git issue milestone create "1 Release" > /dev/null
+fix="$(git issue create -p high --workflow in-progress "Fix the parser" | created)"
+docs="$(git issue create -p low --workflow backlog "Write the docs" | created)"
+draw="$(git issue create -p high --workflow backlog "Draw the list" | created)"
+plan="$(git issue create "Plan the release" | created)"
+tag="$(git issue create -p medium --milestone-id "1 Release" "Tag the release" | created)"
+sign="$(git issue create -p critical --milestone-id "1 Release" "Sign the build" | created)"
+release_id="$(git issue milestone show "1 Release" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p')"
+test -n "$fix" && test -n "$docs" && test -n "$draw" && test -n "$plan" && test -n "$tag" && test -n "$sign"
+test -n "$release_id"
+open_repo
+# The list's pull-down button and View › Sort Issues By: the newest first to begin with, no second
+# criterion, and Then By without the first's.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+rows issues.list 6
+help issues.sort Sort Issues By
+label issues.sort Sort Issues By
+popupmenu issues.sort
+checked issues.sort:created
+item issues.sort.natural Newest First
+checked issues.sort.natural
+item issues.sort.reversed Oldest First
+unchecked issues.sort.reversed
+checked issues.sort.then.none
+noitem issues.sort.then:created
+item issues.sort.then:priority Priority
+noitem issues.sort.then.natural
+snapshot $out/issue-order-1-menu
+closemenu
+appearance dark
+popupmenu issues.sort
+snapshot $out/issue-order-1-menu-dark
+closemenu
+appearance light
+# By priority, the highest first, the issue with none last; the list's own menu.
+popupmenu issues.sort
+pick issues.sort:priority
+order issues.list issue:$sign issue:$draw issue:$tag issue:$docs issue:$plan
+order issues.list issue:$sign issue:$fix issue:$tag
+# Then by state from View: open work in its workflow states' order, the backlog before work in
+# progress; then the second reversed from the list's menu, which words it by the state.
+menubar menubar.issues.sort.then:state
+order issues.list issue:$sign issue:$draw issue:$fix issue:$tag issue:$docs issue:$plan
+popupmenu issues.sort
+checked issues.sort:priority
+item issues.sort.natural Highest First
+checked issues.sort.then:state
+noitem issues.sort.then:priority
+item issues.sort.then.reversed Done First
+pick issues.sort.then.reversed
+order issues.list issue:$sign issue:$fix issue:$draw issue:$tag issue:$docs issue:$plan
+menubarmenu Sort Issues By
+checked menubar.issues.sort:priority
+checked menubar.issues.sort.natural
+checked menubar.issues.sort.then:state
+checked menubar.issues.sort.then.reversed
+unchecked menubar.issues.sort.then.natural
+snapshot $out/issue-order-2-view-menu
+closemenu
+$(light_and_dark $out/issue-order-3-list $out/issue-order-3-list-dark)
+# A milestone's issues in the same order; its first criterion reversed from View, the lowest first.
+select sidebar.milestone:$release_id
+is issues.title 1 Release
+rows issues.list 2
+order issues.list issue:$sign issue:$tag
+menubar menubar.issues.sort.reversed
+order issues.list issue:$tag issue:$sign
+# The board is in the person's order: View's items are dimmed and none is checked, the submenu
+# still there, and the list's button is gone with the list.
+choose issues.layout Board
+wait issues.board
+gone issues.sort
+menubartitle menubar.issues.sort Sort Issues By
+menubardisabled menubar.issues.sort:priority
+menubardisabled menubar.issues.sort.then.none
+menubarmenu Sort Issues By
+unchecked menubar.issues.sort:priority
+noitem menubar.issues.sort.reversed
+closemenu
+choose issues.layout List
+wait issues.list
+order issues.list issue:$tag issue:$sign
+quit
+SCRIPT
+session
+grep -q '"order"' "$tmp/state/state.json"
+# Opened again, the window sorts the list as it was: the lowest priority first, then done work
+# first; None takes the second criterion away.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+rows issues.list 6
+order issues.list issue:$docs issue:$tag issue:$fix issue:$draw issue:$sign
+popupmenu issues.sort
+checked issues.sort:priority
+checked issues.sort.reversed
+item issues.sort.reversed Lowest First
+checked issues.sort.then:state
+checked issues.sort.then.reversed
+pick issues.sort.then.none
+popupmenu issues.sort
+checked issues.sort.then.none
+noitem issues.sort.then.reversed
+closemenu
+order issues.list issue:$docs issue:$tag issue:$sign
 quit
 SCRIPT
 session

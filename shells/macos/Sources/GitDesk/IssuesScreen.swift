@@ -1,7 +1,8 @@
 // `IssuesView`: the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md),
 // laid out as a list or as a board, as the model says (docs/ux/macos-conventions.md, "A board of
 // cards"). The list: a search field, Open and Closed, the pop-ups of the labels and of the authors,
-// and under a header that names what it lists and counts it, the issues as an outline, a sub-issue under its parent;
+// and under a header that names what it lists, counts it and holds the control of its order
+// (`IssueSortButton`), the issues as an outline, a sub-issue under its parent;
 // beside it the issue selected (`IssueDetailView`). The board (`IssueBoard`): the same filter and
 // header over a column per workflow state and done work, beside the sidebar, the issue of the card
 // selected in a pane at its trailing side, which the button at the end of the filter's row hides and
@@ -325,6 +326,9 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     private let editColumns: ActionButton?
     /// The board's button that hides the detail beside it and shows it again; none over the list.
     private let detailToggle: ActionButton?
+    /// The list's control of its order, at the header's trailing end; none over the board, which is
+    /// in the person's order.
+    private let sort: IssueSortButton?
     /// The bars over the issues, the header under them, and the status under the issues.
     let bars: [NSView]
     let header: NSView
@@ -346,7 +350,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             line.widthAnchor.constraint(equalTo: status.widthAnchor, constant: -2 * Metrics.inset).isActive = true
         }
         status.setCustomSpacing(8, after: rule)
-        header = paneHeader([title, count])
+        sort = wide ? nil : IssueSortButton(core: core)
+        header = paneHeader([title, count] + (sort.map { [$0] } ?? []))
         let insets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         if wide {
             // The search as wide as a column of the board, the filter after it; on a narrow board
@@ -451,6 +456,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         showAuthors(authors.map { Author(name: text($0.name), email: text($0.email)) },
                     picked: authors.firstIndex { $0.selected != 0 })
         authorMenu.enable(GD_ACTION_issues_author, in: shown)
+        sort?.render(model, of: shown)
         editColumns?.enable(shown)
         if let detailToggle {
             let said = text(model.detailToggle)
@@ -558,6 +564,215 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         let choice = index == 0 ? gd_IssueAuthorChoice(has_issueAuthor: 0, issueAuthor: 0)
             : gd_IssueAuthorChoice(has_issueAuthor: 1, issueAuthor: UInt32(index - 1))
         core.send(choice, gd_send_issues_author)
+    }
+}
+
+/// What an item of the menu of the list's order sends: the first criterion, its direction, the
+/// second, nil for none, and its direction.
+enum IssueSort: Equatable {
+    case first(gd_IssueCriterion)
+    case firstReversed(Bool)
+    case then(gd_IssueCriterion?)
+    case thenReversed(Bool)
+
+    var action: gd_action_id {
+        switch self {
+        case .first: GD_ACTION_issues_sort
+        case .firstReversed: GD_ACTION_issues_sort_reversed
+        case .then: GD_ACTION_issues_sort_then
+        case .thenReversed: GD_ACTION_issues_sort_then_reversed
+        }
+    }
+
+    @MainActor
+    func send(_ core: Core) {
+        switch self {
+        case let .first(criterion):
+            core.send(gd_IssueCriterionChoice(criterion: criterion), gd_send_issues_sort)
+        case let .firstReversed(reversed):
+            core.send(gd_IssueDirection(reversed: reversed ? 1 : 0), gd_send_issues_sort_reversed)
+        case let .then(criterion):
+            core.send(gd_IssueThenChoice(has_criterion: criterion == nil ? 0 : 1,
+                                         criterion: criterion ?? GD_IssueCriterion_created),
+                      gd_send_issues_sort_then)
+        case let .thenReversed(reversed):
+            core.send(gd_IssueDirection(reversed: reversed ? 1 : 0), gd_send_issues_sort_then_reversed)
+        }
+    }
+}
+
+/// What an item of a menu of the list's order holds.
+final class IssueSortPick: NSObject {
+    let sort: IssueSort
+
+    init(_ sort: IssueSort) {
+        self.sort = sort
+    }
+}
+
+/// The menu of the list's order, View › Sort Issues By and the list's pull-down button
+/// (docs/ux/macos-conventions.md, "A list sorted by the person"): the criteria to sort by first,
+/// the one in effect checked; after a separator the two directions of that criterion, worded by
+/// it, the one in effect checked; then, under the header Then By, None and the criteria but the
+/// first's, and the two directions of the second while there is one. Items are named under
+/// `issues.sort`: `issues.sort:priority`, `issues.sort.reversed`, `issues.sort.then.none`,
+/// `issues.sort.then:state`, `issues.sort.then.natural`.
+@MainActor
+enum IssueSortMenu {
+    struct Item: Equatable {
+        enum Kind: Equatable {
+            case pick(IssueSort)
+            case header
+            case separator
+        }
+
+        let kind: Kind
+        var id = ""
+        var title = ""
+        var checked = false
+    }
+
+    /// Every criterion, as the header has its cases, with its name in its item's identifier.
+    private static let criteria: [(gd_IssueCriterion, String)] = [
+        (GD_IssueCriterion_created, "created"), (GD_IssueCriterion_updated, "updated"),
+        (GD_IssueCriterion_priority, "priority"), (GD_IssueCriterion_state, "state"),
+        (GD_IssueCriterion_rank, "rank"),
+    ]
+
+    private static func name(_ criterion: gd_IssueCriterion) -> String {
+        criteria.first { $0.0 == criterion }?.1 ?? ""
+    }
+
+    /// The items of the order of `model`, while it lists the criteria, as it does for the list;
+    /// else, on the board or with no issues shown, every criterion and None, none checked and
+    /// each dimmed by its action, without the directions, which name a criterion in effect. With
+    /// `titled`, the header Sort Issues By first, where the menu has no title of its own.
+    static func items(_ model: gd_IssuesModel?, titled: Bool) -> [Item] {
+        var items = titled ? [Item(kind: .header, title: text(GD_TEXT_sort_issues_by))] : []
+        let sortBy = model.map { Array(list($0.sortBy, $0.sortBy_len)) } ?? []
+        let thenBy = model.map { Array(list($0.thenBy, $0.thenBy_len)) } ?? []
+        let order = sortBy.isEmpty ? nil : model?.order
+        func pick(_ sort: IssueSort, _ id: String, _ title: String, _ checked: Bool) -> Item {
+            Item(kind: .pick(sort), id: id, title: title, checked: checked)
+        }
+        func criterion(_ criterion: gd_IssueCriterion, checked: Bool, then: Bool) -> Item {
+            let named = name(criterion)
+            let title = text(gd_IssueCriterion_text(language, criterion))
+            return then ? pick(.then(criterion), "issues.sort.then:\(named)", title, checked)
+                : pick(.first(criterion), "issues.sort:\(named)", title, checked)
+        }
+        func directions(_ sorting: gd_IssueSorting, then: Bool) -> [Item] {
+            let reversed = sorting.reversed != 0
+            let natural = text(gd_IssueCriterion_natural(language, sorting.criterion))
+            let turned = text(gd_IssueCriterion_reversed(language, sorting.criterion))
+            return [
+                Item(kind: .separator),
+                then ? pick(.thenReversed(false), "issues.sort.then.natural", natural, !reversed)
+                    : pick(.firstReversed(false), "issues.sort.natural", natural, !reversed),
+                then ? pick(.thenReversed(true), "issues.sort.then.reversed", turned, reversed)
+                    : pick(.firstReversed(true), "issues.sort.reversed", turned, reversed),
+            ]
+        }
+        if let order {
+            items += sortBy.map { criterion($0.criterion, checked: $0.selected != 0, then: false) }
+            items += directions(order.first, then: false)
+        } else {
+            items += criteria.map { criterion($0.0, checked: false, then: false) }
+        }
+        items.append(Item(kind: .separator))
+        items.append(Item(kind: .header, title: text(GD_TEXT_then_by)))
+        items.append(pick(.then(nil), "issues.sort.then.none", text(GD_TEXT_none),
+                          order.map { $0.has_then == 0 } ?? false))
+        if let order {
+            items += thenBy.map { criterion($0.criterion, checked: $0.selected != 0, then: true) }
+            if order.has_then != 0 { items += directions(order.then, then: true) }
+        } else {
+            items += criteria.map { criterion($0.0, checked: false, then: true) }
+        }
+        return items
+    }
+
+    /// Adds `items` to `menu`, each pick made by `make` from what it sends and named after
+    /// `prefix`.
+    static func add(_ items: [Item], to menu: NSMenu, prefix: String, make: (IssueSort) -> NSMenuItem) {
+        for item in items {
+            switch item.kind {
+            case .separator:
+                menu.addItem(.separator())
+            case .header:
+                menu.addItem(.sectionHeader(title: item.title))
+            case let .pick(sort):
+                let made = make(sort)
+                made.title = item.title
+                made.state = item.checked ? .on : .off
+                made.identifier = NSUserInterfaceItemIdentifier("\(prefix)\(item.id)")
+                menu.addItem(made)
+            }
+        }
+    }
+}
+
+/// The list's control of its order: a borderless pull-down button of a symbol at the trailing end
+/// of the list's header, whose tooltip and VoiceOver label are the core's "Sort Issues By", and
+/// whose menu is View › Sort Issues By's under that title. An item the event withholds is dimmed,
+/// its reason its help. A choice sends what its item holds, and the next event says what is checked.
+final class IssueSortButton: NSPopUpButton {
+    private let core: Core
+    private var shown: Shown?
+    private var drawn: [IssueSortMenu.Item]?
+
+    init(core: Core) {
+        self.core = core
+        super.init(frame: .zero, pullsDown: true)
+        let title = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        title.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        menu?.addItem(title)
+        isBordered = false
+        (cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
+        imagePosition = .imageOnly
+        contentTintColor = .secondaryLabelColor
+        autoenablesItems = false
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        toolTip = text(GD_TEXT_sort_issues_by)
+        setAccessibilityLabel(text(GD_TEXT_sort_issues_by))
+        setAccessibilityIdentifier("issues.sort")
+        target = self
+        action = #selector(chose)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    func render(_ model: gd_IssuesModel, of shown: Shown) {
+        self.shown = shown
+        let items = IssueSortMenu.items(model, titled: true)
+        if items != drawn {
+            drawn = items
+            while numberOfItems > 1 { removeItem(at: 1) }
+            if let menu {
+                IssueSortMenu.add(items, to: menu, prefix: "") { sort in
+                    let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+                    item.representedObject = IssueSortPick(sort)
+                    return item
+                }
+            }
+        }
+        for item in itemArray {
+            guard let pick = item.representedObject as? IssueSortPick else { continue }
+            item.isEnabled = shown.can(pick.sort.action)
+            item.explain(pick.sort.action, in: shown)
+        }
+        isEnabled = model.sortBy_len > 0 && shown.can(GD_ACTION_issues_sort)
+    }
+
+    @objc private func chose() {
+        guard let pick = selectedItem?.representedObject as? IssueSortPick,
+              shown?.can(pick.sort.action) == true else { return }
+        pick.sort.send(core)
     }
 }
 

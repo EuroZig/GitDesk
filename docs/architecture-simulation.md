@@ -289,11 +289,12 @@ from the calls the simulator hands it.
   ([ADR 0247](adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   refusals over tracked changes, a commit or a reset that ends what waits, a continue that
   skips a commit that brings nothing. It refuses what git refuses: a merge, a pull, a
-  cherry-pick, a revert and a stash pop that would overwrite a change of the working tree, a
-  commit with nothing added that is not allowed to be empty, does not amend and ends no merge,
-  and a commit, a tag or a command that writes commits while neither the repository's config
-  nor git's global one names someone by a name and an email, as git with `user.useConfigOnly`
-  asks (one session in six starts without an identity). Giving
+  cherry-pick, a revert and a stash pop that would overwrite a change of the working tree, the
+  abort of a rebase that would overwrite an untracked file, a commit with nothing added that is
+  not allowed to be empty, does not amend and ends no merge, and a commit, a tag or a command
+  that writes commits while neither the repository's config nor git's global one names someone
+  by a name and an email, as git with `user.useConfigOnly` asks (one session in six starts
+  without an identity). Giving
   up what waits keeps the changes that were never added and have nothing to do with it. It
   keeps git's graph: a commit names its parents and holds its files, each with a number for its
   content, whose text is what someone wrote, or what the fake makes up of the number, twenty to
@@ -303,8 +304,9 @@ from the calls the simulator hands it.
   ahead and behind, and which commits are pushed are read from the graph, the log newest first
   and of one time in the order it reached them. A merge fast-forwards or makes a commit of two
   parents, a pull merges what it fetched, a rebase writes the branch's commits again on the
-  other branch, a pick or a revert is empty where the branch has its changes, a comparison
-  lists the commits each branch has that the other hasn't, and a switch or a checkout carries
+  other branch, also one the branch has by a merge, which it leaves out, a pick or a revert is
+  empty where the branch has its changes, a comparison lists the commits each branch has that
+  the other hasn't, and a switch or a checkout carries
   the changes of files the two commits hold alike and refuses one of a file they differ in. A
   push the remote's branch has commits for is refused, by force where the last fetch saw
   another commit there, and takes the tags of its commits along, and those it names whatever
@@ -602,10 +604,11 @@ from the calls the simulator hands it.
   sessions through a host speak English. In a German session, `EnglishAlone` of
   `test/gitdesk_invariants.zig` reads each text of each open view, its view model but a filter
   or a search it shows back as the person typed it, and why its actions are withheld, what each
-  call in flight is doing and the app's error, after every event: it holds no word English's texts have and German's lack, of the tables of the
-  areas, the machine's texts and the words of the cases, but where a value the world made holds
-  it. Those values are the literals of the source of the fake git, the world and its scripts,
-  split at the places of a format and at each `/` and line break, but those of a test, of a
+  call in flight is doing and the app's error, after every event: it holds no word English's
+  texts have and German's lack, of the tables of the areas, the machine's texts and the words of
+  the cases, but where a value the world made holds it. Those values are the literals of the
+  source of the fake git, the world and its scripts, split at the places of a format and at
+  each `/` and line break, but those of a test, of a
   problem the world names and of a field's name it compares; what uim's simulator types; the
   documents the app ships; and the names of the machine's errors. A word is let be where such a
   part is, whole words at its ends, where it is a part of a name (`Path.Missing`, `my-trunk`,

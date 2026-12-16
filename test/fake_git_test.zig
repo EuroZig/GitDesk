@@ -811,6 +811,40 @@ test "a merge, a pick, a revert, a rebase, a reorder and a stash pop stop at a c
     }
 }
 
+test "a rebase onto a branch HEAD merged picks the commits but the merge, and stops at a conflict, as git does" {
+    // HEAD has the branch, by a merge: git's rebase is no fast-forward then, and writes the
+    // branch's commits again onto it, leaving the merge out (`can_fast_forward` of git's
+    // builtin/rebase.c).
+    for ([_]bool{ false, true }) |conflicts| {
+        errdefer std.debug.print("conflicts: {}\n", .{conflicts});
+        const s = try Sandbox.create();
+        defer s.destroy();
+        var b = try Both.init(s);
+        defer b.deinit();
+        const a = s.arena();
+        try b.commit("f.txt", try twelve(a, "2"), "Base");
+        try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+        try b.commit("f.txt", try twelve(a, "theirs"), "Theirs");
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+        if (conflicts) try b.commit("f.txt", try twelve(a, "ours"), "Ours") else try b.commit("g.txt", "g\n", "Add g");
+        try expect(try b.run(.@"Git.Merge", .{ .branch = "topic", .strategy = .merge }) != conflicts);
+        if (conflicts) {
+            try expect(try b.run(.@"Git.Add", .{ .paths = &.{"f.txt"} }));
+            try expect(try b.run(.@"Git.Continue", {}));
+        }
+        try b.commit("h.txt", "h\n", "Add h");
+        try b.agree();
+        try expect(try b.run(.@"Git.Rebase", .{ .branch = "topic" }) != conflicts);
+        try b.agree();
+        if (conflicts) {
+            try expect(try b.run(.@"Git.Add", .{ .paths = &.{"f.txt"} }));
+            try expect(try b.run(.@"Git.Continue", {}));
+            try b.agree();
+        }
+    }
+}
+
 /// Gives both sides a `prepare-commit-msg` hook that refuses a message holding `word`, or none. It
 /// reads the message without git's comments, which name the commits around it in a rebase.
 fn hookOf(b: *Both, word: ?[]const u8) !void {

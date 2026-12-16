@@ -129,13 +129,13 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.CreateIssue", 2 },
     .{ .@"Git.EditIssue", 4 },
     .{ .@"Git.SyncIssues", 1 },
+    .{ .@"Git.EditMilestone", 1 },
     .{ .@"Git.Reword", 1 },
     .{ .@"Git.SetLocalSigning", 1 },
     .{ .@"Git.SetSshKey", 1 },
     // Taken by a case alone: drawn, the seeds part at differences of other effects first.
     .{ .@"Git.SetParent", 0 },
     .{ .@"Git.Restack", 0 },
-    .{ .@"Git.EditMilestone", 0 },
     .{ .@"Git.SetUpGitFlow", 0 },
     .{ .@"Git.FinishGitFlowBranch", 0 },
 };
@@ -2102,6 +2102,22 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.EditMilestone", .a = 1, .b = 2, .c = 4 },
         .{ .effect = .@"Git.EditMilestone", .a = 1, .b = 1, .c = 5 },
         .{ .effect = .@"Git.EditMilestone", .a = 1, .b = 1, .c = 5 },
+    },
+    // A rebase onto a branch HEAD has merged: the history from it to HEAD holds the merge, so the
+    // rebase is no fast-forward, and picks the branch's commits but the merge, the first of which
+    // conflicts.
+    &.{
+        .{ .effect = .@"Git.RepositorySettings", .a = 66, .b = 195, .c = 185, .fork = .merge },
+        .{ .effect = .@"Git.Add", .a = 8, .b = 215, .c = 179 },
+        .{ .effect = .@"Git.ResetHard", .a = 167, .b = 41, .c = 40, .fork = .revert },
+        .{ .effect = .@"Git.Rebase", .a = 126, .b = 225, .c = 87 },
+    },
+    // A rebase waits at a file its commit adds, which the index no longer holds: its abort would
+    // write over the untracked file, and git refuses it.
+    &.{
+        .{ .effect = .@"Git.Squash", .a = 44, .b = 241, .c = 228, .fork = .reorder },
+        .{ .effect = .@"Git.ResetIndex", .a = 5, .b = 110, .c = 91 },
+        .{ .effect = .@"Git.Abort", .a = 244, .b = 16, .c = 238 },
     },
 };
 

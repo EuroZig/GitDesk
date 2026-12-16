@@ -912,7 +912,9 @@ pub fn rebaseOnto(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, br
 /// rebase does: HEAD goes to `onto`, naming no branch, and the commits the branch has that `onto`
 /// lacks are picked onto it, oldest first, but merges and those whose changes it has; one may stop
 /// at a conflict, and the rebase waits with the rest. Once each is picked, the branch names the
-/// last, and is checked out. A branch that has no commit of its own is set to `onto`.
+/// last, and is checked out. A branch that has no commit of its own is set to `onto`. A branch
+/// that has `onto` is up to date where no merge is on the way from its tip to `onto`, and else
+/// picked onto it all the same (`can_fast_forward` of git's builtin/rebase.c).
 pub fn rebaseOntoCommit(
     world: *World,
     a: Allocator,
@@ -923,7 +925,7 @@ pub fn rebaseOntoCommit(
 ) Error!void {
     const ours = tipOf(repo) orelse return world.fail("fatal: invalid upstream '{s}'", .{named});
     // Up to date, though another git holds the lock of the index.
-    if (try world.isAncestor(a, onto, ours)) return;
+    if (try world.isAncestor(a, onto, ours) and linearTo(world, onto, ours)) return;
     try world.indexFree(a, repo);
     if (try world.isAncestor(a, ours, onto)) return world.moveTo(a, repo, onto, "rebase");
     try world.identified(repo);
@@ -949,6 +951,17 @@ pub fn rebaseOntoCommit(
     }
     try repo.todo.appendSlice(world.w(), picks.items);
     return runTodo(world, a, repo, .rebase, effect, false);
+}
+
+/// Whether the first parents from the commit `tip` reach `base` without passing a merge, as
+/// `is_linear_history` of git's builtin/rebase.c walks them.
+fn linearTo(world: *const World, base: []const u8, tip: []const u8) bool {
+    var at = world.commitOf(tip);
+    while (at) |c| : (at = world.commitOf(c.parents[0])) {
+        if (eql(c.sha, base) or c.parents.len == 0) return true;
+        if (c.merge()) return false;
+    }
+    return true;
 }
 
 /// Fails while `repo` has changes of files git tracks, in the index or beyond it, as a rebase
@@ -3565,6 +3578,7 @@ fn perform(
                 return endOperation(repo);
             };
             try world.indexFree(a, repo);
+            if (repo.operation == .rebase) if (repo.orig_head) |orig| try untrackedKept(world, repo, orig);
             // Else the reset of the index removes that too (`clean_index` of git's builtin/am.c),
             // but the sequencer of a pick or a revert with commits left, which waits then.
             if (repo.operation == .am) repo.after_am = sequenceOnly(repo.after_am);
@@ -4721,6 +4735,21 @@ pub fn abandon(world: *World, repo: *Repo) !void {
     }
     if (operation == .merge) return;
     if (orig) |commit| if (!eql(commit, tipOf(repo) orelse "")) try world.setTip(repo, commit);
+}
+
+/// Fails where the abort of a rebase of `repo` would write over an untracked file: git's hard
+/// reset back to the commit `orig` the rebase began at keeps each untracked file that commit has,
+/// refuses, and the rebase waits as it did (`reset_head` of git's reset.c protects them).
+fn untrackedKept(world: *World, repo: *const Repo, orig: []const u8) Failed!void {
+    const tree = (world.commitOf(orig) orelse return).tree;
+    for (repo.changes.items) |change| {
+        if (change.kind != .new or world.inIndex(repo, change.path) or blobIn(tree, change.path) == null) continue;
+        return world.fail(
+            "error: The following untracked working tree files would be overwritten by reset:\n\t{s}\n" ++
+                "Please move or remove them before you reset.\nAborting\nfatal: could not move back to {s}",
+            .{ change.path, orig },
+        );
+    }
 }
 
 /// The changes of `repo` go to the stash, named as `named` says, and the index and the working

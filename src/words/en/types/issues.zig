@@ -40,6 +40,29 @@ pub fn issueCriterionText(comptime Criterion: type) Cases(Criterion) {
     };
 }
 
+/// The direction of a criterion of the list's order, its natural order, as Reminders names the
+/// directions of its sorts by what comes first.
+pub fn issueCriterionNatural(comptime Criterion: type) Cases(Criterion) {
+    return .{
+        .created = "Newest First",
+        .updated = "Newest First",
+        .priority = "Highest First",
+        .state = "Open First",
+        .rank = "Top First",
+    };
+}
+
+/// The direction of a criterion of the list's order, reversed.
+pub fn issueCriterionReversed(comptime Criterion: type) Cases(Criterion) {
+    return .{
+        .created = "Oldest First",
+        .updated = "Oldest First",
+        .priority = "Lowest First",
+        .state = "Done First",
+        .rank = "Bottom First",
+    };
+}
+
 /// The title of a layout's item of View.
 pub fn issuesLayoutItem(comptime Layout: type) Cases(Layout) {
     return .{

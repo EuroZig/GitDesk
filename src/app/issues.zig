@@ -20,6 +20,7 @@ const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
+const Always = uim.Always;
 const eql = core.eql;
 /// The model of the window whose issues they are.
 const Window = core.Window;
@@ -63,8 +64,12 @@ pub const IssuesArea = struct {
     /// Whether the detail of the issue selected is hidden beside the board: a choice of the
     /// window kept and saved as the layout is. The list shows its detail whatever it is.
     detail_hidden: bool = false,
+    /// The order of the list, a milestone's too: a choice of the window kept and saved as the
+    /// layout is, the newest made first until the person chooses another. Its second criterion is
+    /// never its first's.
+    order: t.IssueOrder = .{},
 
-    /// Everything but the layout and the detail hidden starts again.
+    /// Everything but the layout, the detail hidden and the order starts again.
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
         area.state = .open;
@@ -86,7 +91,33 @@ pub const IssuesArea = struct {
 
     /// How the window of `repository` lays out its issues, as a quit and a close keep it.
     pub fn keptAs(area: *const IssuesArea, repository: []const u8) t.WindowIssuesLayout {
-        return .{ .repository = repository, .layout = area.layout, .detailHidden = area.detail_hidden };
+        return .{
+            .repository = repository,
+            .layout = area.layout,
+            .detailHidden = area.detail_hidden,
+            .order = area.order,
+        };
+    }
+
+    /// The list is sorted first by `criterion`, in the direction the first criterion had; a second
+    /// that is `criterion` goes, as a second is never the first's.
+    fn sortBy(area: *IssuesArea, criterion: t.IssueCriterion) void {
+        area.order.first.criterion = criterion;
+        if (area.order.then) |then| if (then.criterion == criterion) {
+            area.order.then = null;
+        };
+    }
+
+    /// The issues equal by the first criterion are sorted by `criterion`, in the direction the
+    /// second had; none for none. `prepare` refused the first's.
+    fn thenBy(area: *IssuesArea, criterion: ?t.IssueCriterion) void {
+        const by = criterion orelse {
+            area.order.then = null;
+            return;
+        };
+        Always.at(.second_criterion_never_the_first, by != area.order.first.criterion);
+        const reversed = if (area.order.then) |then| then.reversed else false;
+        area.order.then = .{ .criterion = by, .reversed = reversed };
     }
 };
 
@@ -178,9 +209,15 @@ pub fn commitsRequest(
     const issue = switch (call.action) {
         .@"issue.select", .@"issue.open" => |choice| issueOf(app, choice.issue),
         .@"commit.link.issue" => |choice| linkedIssue(a, app, choice),
-        .@"issues.search", .@"issues.state", .@"issues.label", .@"issues.author" => {
-            return invalid(op, "the filter shows no detail again");
-        },
+        .@"issues.search",
+        .@"issues.state",
+        .@"issues.label",
+        .@"issues.author",
+        .@"issues.sort",
+        .@"issues.sort.reversed",
+        .@"issues.sort.then",
+        .@"issues.sort.then.reversed",
+        => return invalid(op, "the filter shows no detail again"),
         .@"issues.detail.toggle", .@"issues.layout" => shown: {
             const selected = selectedIssue(app) orelse return invalid(op, "no issue is selected");
             if (area.commits.get()) |held| if (eql(held.issue, selected.id))
@@ -360,8 +397,9 @@ pub fn pickIssue(app: *Window, action: M.CallAction(.@"Op.SelectIssue")) void {
     }
 }
 
-/// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have, and an
-/// author one in their authors.
+/// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have, an
+/// author one in their authors, and the list's second criterion is none or another than its
+/// first.
 pub fn filterable(
     a: Allocator,
     app: *const Window,
@@ -375,7 +413,18 @@ pub fn filterable(
         .@"issues.author" => |choice| if (choice.issueAuthor) |place| {
             if (place >= authorsOf(a, read).len) return invalid(.@"Op.FilterIssues", "no issue has such an author");
         },
-        .@"issues.search", .@"issues.state", .@"issues.layout", .@"issues.detail.toggle" => {},
+        .@"issues.sort.then" => |choice| if (choice.criterion) |criterion| {
+            if (criterion == app.issues_area.order.first.criterion)
+                return invalid(.@"Op.FilterIssues", "the list is sorted by it first");
+        },
+        .@"issues.search",
+        .@"issues.state",
+        .@"issues.layout",
+        .@"issues.detail.toggle",
+        .@"issues.sort",
+        .@"issues.sort.reversed",
+        .@"issues.sort.then.reversed",
+        => {},
     }
     return .{ .request = {} };
 }
@@ -684,12 +733,18 @@ fn forgetSearches(app: *Window) void {
 
 /// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
 /// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
-/// finds them; and what Edit Columns reads, where the workflow states come from.
+/// finds them; what Edit Columns reads, where the workflow states come from; and what the control
+/// of the list's order reads, whether the list is shown and sorted by a second criterion.
 pub fn live(app: *const Window) t.IssuesLive {
-    const read = app.issues.get() orelse return .{};
-    const source: t.IssuesLive = .{ .workflowSource = read.workflowSource };
+    const area = &app.issues_area;
+    const listed = area.layout == .list;
+    const ordered: t.IssuesLive = .{ .listed = listed, .sortedThen = listed and area.order.then != null };
+    const read = app.issues.get() orelse return ordered;
+    var source = ordered;
+    source.workflowSource = read.workflowSource;
     const issue = selectedIssue(app) orelse return source;
-    var out: t.IssuesLive = .{ .selected = issue.state, .workflowSource = read.workflowSource };
+    var out = source;
+    out.selected = issue.state;
     // Above it: a loop someone else made ends.
     var up = issue.parent;
     var steps: usize = 0;
@@ -996,11 +1051,18 @@ fn lessThan(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.lessThan(u8, x, y);
 }
 
-/// The search text, which issues the list shows, the label, the author, the layout, or whether the
-/// detail beside the board is hidden, as `action` sets it.
+/// The search text, which issues the list shows, the label, the author, the layout, whether the
+/// detail beside the board is hidden, or the list's order, as `action` sets it.
 pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) void {
     const area = &app.issues_area;
     switch (action) {
+        .@"issues.sort" => |choice| area.sortBy(choice.criterion),
+        .@"issues.sort.reversed" => |direction| area.order.first.reversed = direction.reversed,
+        .@"issues.sort.then" => |choice| area.thenBy(choice.criterion),
+        // The condition `issuesSortedThen` held: there is a second.
+        .@"issues.sort.then.reversed" => |direction| if (area.order.then) |*then| {
+            then.reversed = direction.reversed;
+        },
         .@"issues.search" => |typed| {
             const text = std.mem.trim(u8, typed.search, " \t\n");
             if (text.len == 0) area.search.clear() else area.search.set(app.gpa, text);
@@ -1476,9 +1538,15 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .layout = area.layout,
         .detailHidden = area.detail_hidden,
         .detailToggle = if (area.detail_hidden) app.words().show_issue_details else app.words().hide_issue_details,
+        .order = area.order,
         .rowsLabel = "",
         .completionHelp = Window.completionHelp(a, app.shared.language, .IssueForm),
     };
+    if (area.layout == .list) {
+        out.sortBy = criterionItems(a, area.order.first.criterion, null);
+        const then = if (area.order.then) |then| then.criterion else null;
+        out.thenBy = criterionItems(a, then, area.order.first.criterion);
+    }
     const read = app.issues.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowIssues") != null or r.call(.@"Op.ReadIssues") != null or
             r.call(.@"Op.ReadArrivedIssues") != null)
@@ -1547,10 +1615,22 @@ const SubIssues = struct {
     }
 };
 
-/// The order of the list of the issues: the newest made first, as they are read.
-const list_order: t.IssueOrder = .{};
+/// The items of the criteria of the list's order, each but `without`, in their order, `selected`
+/// the one selected.
+fn criterionItems(
+    a: Allocator,
+    selected: ?t.IssueCriterion,
+    without: ?t.IssueCriterion,
+) []const t.IssueCriterionItem {
+    var items: std.ArrayList(t.IssueCriterionItem) = .empty;
+    for (std.enums.values(t.IssueCriterion)) |criterion| {
+        if (criterion == without) continue;
+        must(items.append(a, .{ .criterion = criterion, .selected = criterion == selected }));
+    }
+    return items.items;
+}
 
-/// The rows of the issues the list shows, of `read`, in `list_order`, as `rowsOf` places them.
+/// The rows of the issues the list shows, of `read`, in the area's order, as `rowsOf` places them.
 fn issueRows(
     a: Allocator,
     app: *const Window,
@@ -1561,7 +1641,8 @@ fn issueRows(
     const shown = must(a.alloc(bool, read.issues.len));
     const filter: Filter = .of(app);
     for (shown, read.issues) |*s, issue| s.* = filter.shows(issue);
-    const places = rowsOf(a, read, index, shown, .{ .order = list_order, .utc_offset = app.shared.utc_offset });
+    const sorting: Sorting = .{ .order = app.issues_area.order, .utc_offset = app.shared.utc_offset };
+    const places = rowsOf(a, read, index, shown, sorting);
     const rows = must(a.alloc(t.IssueRow, places.len));
     const selected = app.issues_area.selected.get();
     for (rows, places) |*row, at| {
@@ -1792,6 +1873,9 @@ fn linkOf(issue: t.Issue) t.IssueLink {
 }
 
 const testing = std.testing;
+
+/// The order of the list a window starts with: the newest made first, as they are read.
+const list_order: t.IssueOrder = .{};
 
 /// An issue of the tests, open in the first workflow state, made at `time`.
 fn testIssue(id: []const u8, time: i64) t.Issue {

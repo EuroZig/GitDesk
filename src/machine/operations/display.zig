@@ -129,10 +129,11 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },
     },
     // Set the search text of the issues, which of them the list shows, Open or Closed, the label
-    // they have or the person who wrote them, lay them out as a list or as a board, or hide the
-    // detail beside the board and show it again, which reads the commits of the issue selected
-    // where the detail shows it again; a label or an author the issues read have none of filters
-    // nothing, and says nothing.
+    // they have or the person who wrote them, lay them out as a list or as a board, sort the list,
+    // or hide the detail beside the board and show it again, which reads the commits of the issue
+    // selected where the detail shows it again; a label or an author the issues read have none of
+    // filters nothing, and a second criterion that is the first's sorts by nothing, and says
+    // nothing.
     .{
         .name = .@"Op.FilterIssues",
         .then = .to(.@"Op.ReadIssueCommits"),

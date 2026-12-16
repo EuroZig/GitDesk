@@ -223,10 +223,12 @@ The library's rule, applied to GitDesk:
     that start records once it opens. The start opens them again (`.openEach`), those of the
     repositories the list holds; a file of the GitDesk of one window names its current repository,
     whose window opens. With them the quit saves how the Issues of each are laid out, of those
-    laid out as the board or with the detail beside the board hidden, as `issuesLayouts`, each
-    the repository, its layout and whether the detail is hidden (`t.WindowIssuesLayout`), which
-    saved state without the key reads as none, and an entry without `detailHidden` as the detail
-    shown: the start keeps
+    laid out as the board, with the detail beside the board hidden or with the list in another
+    order than the newest first, as `issuesLayouts`, each the repository, its layout, whether the
+    detail is hidden and the list's order (`t.WindowIssuesLayout`), which saved state without the
+    key reads as none, an entry without `detailHidden` as the detail shown, one without `order`
+    as the newest first, and one whose second criterion is its first's as none
+    (`Store.read`): the start keeps
     those of the windows it opens in `Shared.issues_layouts`, and the window of each takes its
     own as it opens (`App.onOpenWindow`), once; a window the file names none of shows the list.
     A window that closes puts its layout there for its repository (`App.onCloseWindow`), so the
@@ -423,7 +425,14 @@ The library's rule, applied to GitDesk:
     parent among themselves, are in an order (`t.IssueOrder`) of a criterion of
     `git issue ls --sort` (`t.IssueCriterion`), in its direction, and a second for the issues
     equal by it, by which the times are equal on a day where the window is; two equal by both
-    are in the order of their ids. The list's is the newest made first. The area lays the issues
+    are in the order of their ids. The list's, a milestone's too, is a choice of the window,
+    the newest made first until the person chooses another (`IssuesArea.order`): a criterion
+    (`issues.sort`), which keeps its direction and takes the place of a second that was it, a
+    second, none or one but the first's (`issues.sort.then`), and the direction of each
+    (`issues.sort.reversed`, `issues.sort.then.reversed`), the second's while there is one
+    (`issuesSortedThen`); its control lists the criteria of each (`IssuesModel.sortBy`,
+    `thenBy`), and is the list's alone (`issuesListed`), the board being in the person's order.
+    It is kept and saved as the layout is. The area lays the issues
     out as that list or as a
     board (`IssuesArea.layout`, `issues.layout`), a choice of the window kept while it is open,
     whatever working tree it opens, and saved with the window at a quit. Beside the board, the

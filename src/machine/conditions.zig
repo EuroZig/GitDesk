@@ -1034,6 +1034,16 @@ pub fn Of(comptime M: type) type {
             return if (workflowSource == null) .{ .no = .unread } else .yes;
         }
 
+        /// The issues are laid out as the list, whose order the person chooses.
+        pub fn issuesListed(listed: bool) bool {
+            return listed;
+        }
+
+        /// The list's order has a second criterion, whose direction can be chosen.
+        pub fn issuesSortedThen(sortedThen: bool) bool {
+            return sortedThen;
+        }
+
         /// The issue selected is closed, and no issue above it is.
         pub fn canReopenIssue(selected: ?t.IssueState, closedAbove: bool) uim.Holds(t.ReopenIssueWithheld) {
             const state = selected orelse return .{ .no = .noIssue };

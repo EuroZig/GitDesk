@@ -36,6 +36,26 @@ pub fn issueCriterionText(comptime Criterion: type) Cases(Criterion) {
     };
 }
 
+pub fn issueCriterionNatural(comptime Criterion: type) Cases(Criterion) {
+    return .{
+        .created = "Neueste zuerst",
+        .updated = "Neueste zuerst",
+        .priority = "Höchste zuerst",
+        .state = "Offene zuerst",
+        .rank = "Oben zuerst",
+    };
+}
+
+pub fn issueCriterionReversed(comptime Criterion: type) Cases(Criterion) {
+    return .{
+        .created = "Älteste zuerst",
+        .updated = "Älteste zuerst",
+        .priority = "Niedrigste zuerst",
+        .state = "Erledigte zuerst",
+        .rank = "Unten zuerst",
+    };
+}
+
 pub fn issuesLayoutItem(comptime Layout: type) Cases(Layout) {
     return .{
         .list = "Als Liste zeigen",

@@ -38,9 +38,10 @@ pub const Saved = struct {
     /// The repositories open in windows at the last quit, the one in front last; null in a file
     /// that has none, which a quit has not written yet.
     windows: ?[]const []const u8 = null,
-    /// How the Issues of those windows were laid out, of those laid out as the board or with the
-    /// detail hidden; a file without them lays out every window's as the list, and an entry
-    /// without `detailHidden` shows the detail.
+    /// How the Issues of those windows were laid out, of those laid out as the board, with the
+    /// detail hidden or with the list in another order than the newest first; a file without them
+    /// lays out every window's as the list, an entry without `detailHidden` shows the detail, and
+    /// one without `order` sorts the list the newest first.
     issuesLayouts: []const t.WindowIssuesLayout = &.{},
     /// The repository that is current in a file of the GitDesk of one window, which names no
     /// windows: its window opens. GitDesk reads it and never writes it (`Store.write`).
@@ -153,6 +154,7 @@ pub const Store = struct {
         // the one it names first.
         saved.repositories = try withoutDoubles(arena, saved.repositories);
         saved.repositoryGroups = try groupsOfKnown(arena, &saved);
+        saved.issuesLayouts = try sortedOnce(arena, saved.issuesLayouts);
         saved.diff = shown(saved.diff);
         if (saved.settings.commitTemplates) |list| saved.settings.commitTemplates = try withStarterOfNow(arena, list);
         return saved;
@@ -184,6 +186,16 @@ pub const Store = struct {
         store.text = text;
     }
 };
+
+/// The layouts of `layouts`, each list sorted by its first criterion once: GitDesk writes no
+/// second that is the first's, and one a file edited by hand names is none.
+fn sortedOnce(arena: Allocator, layouts: []const t.WindowIssuesLayout) Allocator.Error![]const t.WindowIssuesLayout {
+    const out = try arena.dupe(t.WindowIssuesLayout, layouts);
+    for (out) |*kept| if (kept.order.then) |then| if (then.criterion == kept.order.first.criterion) {
+        kept.order.then = null;
+    };
+    return out;
+}
 
 /// The diff settings `settings` as the file holds them: the layout Words as `unified` with
 /// `words`, which a GitDesk without Words reads as the unified layout
@@ -513,7 +525,7 @@ test "a quit saves how the Issues of its windows are laid out, and a file withou
     });
     // Written and read back under `issuesLayouts`, the layout by its name.
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
-    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\",\"detailHidden\":false}]";
+    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\",\"detailHidden\":false,";
     try expect(std.mem.find(u8, written, kept) != null);
     const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
     try expectEqual(1, back.issuesLayouts.len);
@@ -535,7 +547,7 @@ test "a quit saves the detail beside the board hidden, and a file without it sho
         .issuesLayouts = &.{.{ .repository = "/r/one", .layout = .board, .detailHidden = true }},
     });
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
-    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\",\"detailHidden\":true}]";
+    const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\",\"detailHidden\":true,";
     try expect(std.mem.find(u8, written, kept) != null);
     const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
     try expect(back.issuesLayouts[0].detailHidden);
@@ -545,6 +557,37 @@ test "a quit saves the detail beside the board hidden, and a file without it sho
     try expectEqual(1, read.issuesLayouts.len);
     try expectEqual(t.IssuesLayout.board, read.issuesLayouts[0].layout);
     try expect(!read.issuesLayouts[0].detailHidden);
+}
+
+test "a quit saves the order of the list of issues, and a file without it sorts the newest first" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const order: t.IssueOrder = .{
+        .first = .{ .criterion = .priority },
+        .then = .{ .criterion = .updated, .reversed = true },
+    };
+    var saved: Saved = .{};
+    try saveWindows(&saved, arena, .{
+        .windows = &.{"/r/one"},
+        .issuesLayouts = &.{.{ .repository = "/r/one", .layout = .list, .order = order }},
+    });
+    // Written and read back under `order`, each criterion by its name.
+    const options: std.json.Stringify.Options = .{ .emit_null_optional_fields = false };
+    const written = try std.json.Stringify.valueAlloc(arena, saved, options);
+    const kept = "\"order\":{\"first\":{\"criterion\":\"priority\",\"reversed\":false}," ++
+        "\"then\":{\"criterion\":\"updated\",\"reversed\":true}}";
+    try expect(std.mem.find(u8, written, kept) != null);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
+    try expectEqual(order, back.issuesLayouts[0].order);
+    // A file of a GitDesk that saved no order: the newest first.
+    const older = "{\"windows\":[\"/r/one\"],\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\"}]}";
+    const read = try std.json.parseFromSliceLeaky(Saved, arena, older, read_options);
+    try expectEqual(t.IssueOrder{}, read.issuesLayouts[0].order);
+    // One edited by hand whose second criterion is its first's sorts by the first alone.
+    const twice: t.IssueOrder = .{ .first = .{ .criterion = .state }, .then = .{ .criterion = .state } };
+    const once = try sortedOnce(arena, &.{.{ .repository = "/r/one", .layout = .list, .order = twice }});
+    try expectEqual(t.IssueOrder{ .first = .{ .criterion = .state } }, once[0].order);
 }
 
 test "a file without settings has the defaults, and one with some has the rest by default" {

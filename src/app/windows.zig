@@ -145,7 +145,8 @@ pub const App = struct {
     /// The repositories open in windows, the window acted in last last: what a quit saves. A
     /// window that shows none names the one it opens, which its start records once it opens, and
     /// the one it can't find while GitDesk knows it. With them, how the Issues of each are laid
-    /// out, of those laid out as the board or with the detail hidden.
+    /// out, of those laid out as the board, with the detail hidden or sorted otherwise than the
+    /// newest first.
     pub fn openWindows(app: *const App, a: Allocator) t.OpenWindows {
         const open = must(a.dupe(*Window, app.windows.values()));
         std.mem.sort(*Window, open, {}, struct {
@@ -334,11 +335,12 @@ pub const App = struct {
             .Repository => |params| if (params.repository) |repository| {
                 w.opened_for.set(app.gpa, repository);
                 w.opening = true;
-                // The window a start opens again lays out its Issues as at the quit, and one of a
-                // repository whose window closed as that one did, once.
+                // The window a start opens again lays out and sorts its Issues as at the quit, and
+                // one of a repository whose window closed as that one did, once.
                 for (app.shared.issues_layouts.get() orelse &.{}) |kept| if (eql(kept.repository, repository)) {
                     w.issues_area.layout = kept.layout;
                     w.issues_area.detail_hidden = kept.detailHidden;
+                    w.issues_area.order = kept.order;
                     app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, null);
                     break;
                 };

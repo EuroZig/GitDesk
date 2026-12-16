@@ -92,6 +92,8 @@ pub fn de(comptime Machine: type) Machine {
         .no_cards = "Keine Issues",
         .hide_issue_details = "Details des Issues ausblenden",
         .show_issue_details = "Details des Issues einblenden",
+        .sort_issues_by = "Issues sortieren nach",
+        .then_by = "Dann nach",
         .edit_columns_item = "Spalten bearbeiten\u{a0}…",
         .edit_columns = "Spalten bearbeiten",
         .save_columns = "Sichern",

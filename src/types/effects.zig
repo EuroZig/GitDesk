@@ -172,7 +172,8 @@ pub const SavedState = struct {
     /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     windows: []const []const u8 = &.{},
     /// How the Issues of each of those windows were laid out at the last quit, of those laid out
-    /// as the board or with the detail hidden: a window without one shows the list.
+    /// as the board, with the detail hidden or with the list in another order than its default: a
+    /// window without one shows the list in that order.
     issuesLayouts: []const WindowIssuesLayout = &.{},
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
@@ -280,22 +281,26 @@ pub const ForgetRepository = struct {
 /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
 pub const OpenWindows = struct {
     windows: []const []const u8,
-    /// How the Issues of those windows are laid out, of those laid out as the board or with the
-    /// detail hidden.
+    /// How the Issues of those windows are laid out, of those laid out as the board, with the
+    /// detail hidden or with the list in another order than its default.
     issuesLayouts: []const WindowIssuesLayout = &.{},
 };
 
-/// How the Issues of the window of the repository `repository` are laid out, and whether the
-/// detail beside the board is hidden, which the window shows again when a start opens it. A file
-/// without `detailHidden` shows the detail.
+/// How the Issues of the window of the repository `repository` are laid out, whether the detail
+/// beside the board is hidden, and the order of the list, which the window shows again when a
+/// start opens it. A file without `detailHidden` shows the detail, and one without `order` sorts
+/// the list by its default, the newest made first.
 pub const WindowIssuesLayout = struct {
     repository: []const u8,
     layout: issues.IssuesLayout,
     detailHidden: bool = false,
+    /// Its second criterion is never the first's.
+    order: issues.IssueOrder = .{},
 
-    /// Whether it is what a window shows of none: the list, and the detail shown.
+    /// Whether it is what a window shows of none: the list in its default order, and the detail
+    /// shown.
     pub fn isDefault(kept: WindowIssuesLayout) bool {
-        return kept.layout == .list and !kept.detailHidden;
+        return kept.layout == .list and !kept.detailHidden and std.meta.eql(kept.order, issues.IssueOrder{});
     }
 };
 

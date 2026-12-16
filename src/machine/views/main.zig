@@ -621,6 +621,33 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.layout", .do = .to(.@"Op.FilterIssues"), .payload = t.IssuesLayoutChoice },
             // View's Hide Issue Details and Show Issue Details, and the button over the board.
             .{ .name = .@"issues.detail.toggle", .do = .to(.@"Op.FilterIssues") },
+            // The order of the list, View's Sort Issues By and the list's: the first criterion, the
+            // second, none or one but the first's, and the direction of each. The board is in the
+            // person's order, and offers none.
+            .{
+                .name = .@"issues.sort",
+                .do = .to(.@"Op.FilterIssues"),
+                .when = .issuesListed,
+                .payload = t.IssueCriterionChoice,
+            },
+            .{
+                .name = .@"issues.sort.reversed",
+                .do = .to(.@"Op.FilterIssues"),
+                .when = .issuesListed,
+                .payload = t.IssueDirection,
+            },
+            .{
+                .name = .@"issues.sort.then",
+                .do = .to(.@"Op.FilterIssues"),
+                .when = .issuesListed,
+                .payload = t.IssueThenChoice,
+            },
+            .{
+                .name = .@"issues.sort.then.reversed",
+                .do = .to(.@"Op.FilterIssues"),
+                .when = .issuesSortedThen,
+                .payload = t.IssueDirection,
+            },
             // The toolbar's New Issue, and the button of "No issues yet".
             .{ .name = .@"issue.new.open", .do = .to(.NewIssueDialog) },
             // The board's Edit Columns…, and View's: the workflow states the settings name.

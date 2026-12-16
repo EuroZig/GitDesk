@@ -335,8 +335,14 @@ pub const TrailPlace = enum {
 };
 
 /// What the area Issues says of the issue selected, which Close Issue and Reopen Issue read
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md).
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md), and of the list's order, which its
+/// control reads.
 pub const IssuesLive = struct {
+    /// The issues are laid out as the list, which is in an order the person chooses; the board is
+    /// in theirs.
+    listed: bool = false,
+    /// The list's order has a second criterion, while the issues are laid out as the list.
+    sortedThen: bool = false,
     /// Open or closed; null while no issue the issues read hold is selected.
     selected: ?IssueState = null,
     /// A sub-issue of it, or of one under it, is open: git-native-issuez closes it not.

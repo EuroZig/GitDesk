@@ -339,6 +339,28 @@ pub const IssueCriterion = enum {
             },
         };
     }
+
+    /// The words of its natural order, as a control names that direction: "Newest First".
+    pub fn natural(criterion: IssueCriterion, language: Language) []const u8 {
+        const Criterion = IssueCriterion;
+        return switch (language) {
+            inline else => |in| {
+                const cases = comptime words.in(in).types.issues.issueCriterionNatural(Criterion);
+                return words.word(Criterion, cases, criterion);
+            },
+        };
+    }
+
+    /// The words of its order reversed (`IssueSorting.reversed`): "Oldest First".
+    pub fn reversed(criterion: IssueCriterion, language: Language) []const u8 {
+        const Criterion = IssueCriterion;
+        return switch (language) {
+            inline else => |in| {
+                const cases = comptime words.in(in).types.issues.issueCriterionReversed(Criterion);
+                return words.word(Criterion, cases, criterion);
+            },
+        };
+    }
 };
 
 /// A criterion of the order of the list, in its natural order or reversed.

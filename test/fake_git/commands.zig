@@ -2013,6 +2013,7 @@ fn perform(
                 .repository = try world.keep(kept.repository),
                 .layout = kept.layout,
                 .detailHidden = kept.detailHidden,
+                .order = kept.order,
             });
         },
         // Without an alias, the state holds none of the repository.

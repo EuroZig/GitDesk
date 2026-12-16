@@ -10,6 +10,8 @@ const state = @import("state.zig");
 const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
 const IssuesLayout = issues.IssuesLayout;
+const IssueCriterion = issues.IssueCriterion;
+const IssueOrder = issues.IssueOrder;
 const MirrorForge = issues.MirrorForge;
 const Document = @import("documents.zig").Document;
 const ReferenceKind = @import("documents.zig").ReferenceKind;
@@ -1013,6 +1015,19 @@ pub const IssuesModel = struct {
     /// The title of View's item that sends `issues.detail.toggle`, and the help of the board's
     /// button that does: "Hide Issue Details", "Show Issue Details" while it is hidden.
     detailToggle: []const u8,
+    /// The order of the list's rows, a milestone's too, among the top ones and each parent's
+    /// sub-issues among themselves: a choice of the window, kept and saved as the layout is. Its
+    /// control checks the direction of each criterion, worded by `IssueCriterion.natural` and
+    /// `IssueCriterion.reversed`, which `issues.sort.reversed` and `issues.sort.then.reversed`
+    /// change, the second's while there is one.
+    order: IssueOrder = .{},
+    /// The criteria the list is sorted by first, each, in their order, the one it is selected:
+    /// `issues.sort` sends one. None on the board, which is in the person's order.
+    sortBy: []const IssueCriterionItem = &.{},
+    /// The criteria the issues equal by the first are sorted by, each but the first's, the one
+    /// they are selected: `issues.sort.then` sends one. Before them, `texts.none` sends it with
+    /// none, and is checked while there is no second. None on the board.
+    thenBy: []const IssueCriterionItem = &.{},
     /// The items of the menu Label (`texts.label`), the labels the issues have, by their names;
     /// a row names its labels by their places here. Its first item, `texts.all_labels`, sends
     /// `issues.label` with none, and is checked while no label is.
@@ -1054,6 +1069,14 @@ pub const IssuesModel = struct {
     /// where the repository has none, else "No issue selected" (`texts.no_issue_selected`); null
     /// while one is, and while the issues are not read.
     placeholder: ?[]const u8 = null,
+};
+
+/// A criterion the control of the list's order offers (`IssuesModel.sortBy`,
+/// `IssuesModel.thenBy`), worded by `IssueCriterion.text`.
+pub const IssueCriterionItem = struct {
+    criterion: IssueCriterion,
+    /// The list is sorted by it there: the item is checked.
+    selected: bool,
 };
 
 /// A label as the menu Label lists it.

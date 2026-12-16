@@ -12,6 +12,7 @@ const CommitOrder = @import("status.zig").CommitOrder;
 const GitFlowKind = @import("status.zig").GitFlowKind;
 const IssueState = issues.IssueState;
 const IssuesLayout = issues.IssuesLayout;
+const IssueCriterion = issues.IssueCriterion;
 
 pub const Path = struct {
     path: []const u8,
@@ -363,6 +364,24 @@ pub const IssueStateChoice = struct {
 /// How the area Issues lays out the issues (`issues.layout`): as a list, or as a board.
 pub const IssuesLayoutChoice = struct {
     issuesLayout: IssuesLayout,
+};
+
+/// What the list of issues is sorted by first (`issues.sort`), in the direction it was; a second
+/// criterion that is this one goes.
+pub const IssueCriterionChoice = struct {
+    criterion: IssueCriterion,
+};
+
+/// What the issues equal by the first criterion are sorted by (`issues.sort.then`): one but the
+/// first's; null for none.
+pub const IssueThenChoice = struct {
+    criterion: ?IssueCriterion = null,
+};
+
+/// The direction of a criterion of the list's order (`issues.sort.reversed`,
+/// `issues.sort.then.reversed`): its natural order, or reversed.
+pub const IssueDirection = struct {
+    reversed: bool,
 };
 
 /// A card of the board moved (`issue.move`), or the issue selected by its workflow state's pop-up

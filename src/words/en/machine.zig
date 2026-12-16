@@ -139,6 +139,10 @@ no_cards: []const u8,
 // and the help of the board's button that does (`IssuesModel.detailToggle`).
 hide_issue_details: []const u8,
 show_issue_details: []const u8,
+// The control of the order of the list of issues, in View and at the list: its criteria first
+// (`IssuesModel.sortBy`), and its second (`IssuesModel.thenBy`), whose first item is `none`.
+sort_issues_by: []const u8,
+then_by: []const u8,
 // View › Edit Columns… and the board's button that opens the dialog Edit Columns, its title, and
 // the button that writes the workflow states it holds (`EditColumnsModel`), and what + and − under
 // its list do, their help.
@@ -757,6 +761,8 @@ pub const en: Machine = .{
     .no_cards = "No issues",
     .hide_issue_details = "Hide Issue Details",
     .show_issue_details = "Show Issue Details",
+    .sort_issues_by = "Sort Issues By",
+    .then_by = "Then By",
     .edit_columns_item = "Edit Columns…",
     .edit_columns = "Edit Columns",
     .save_columns = "Save",

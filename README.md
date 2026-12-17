@@ -808,7 +808,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
   the settings and About are windows of their own, the settings a pane each for Integrations,
-  Git, Prompts, Templates, GitDesk's commit templates, and Repositories, the groups of the
+  Git, Appearance, the diff's tab size and absolute dates, Prompts, Templates, GitDesk's commit
+  templates, and Repositories, the groups of the
   repositories, under a toolbar, which open at the
   pane shown last and apply each change at once, with no Save and no Cancel
   ([ADR 0260](docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)),

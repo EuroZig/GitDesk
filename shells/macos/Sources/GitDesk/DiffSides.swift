@@ -145,7 +145,6 @@ final class DiffTextView: NSTextView, RowText {
         // Its lines set its size (`DiffLines.fit`): sizing itself would lay all of them out.
         isHorizontallyResizable = false
         isVerticallyResizable = false
-        typingAttributes = DiffLines.attributes
         autoresizingMask = []
     }
 

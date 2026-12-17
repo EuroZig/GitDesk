@@ -780,9 +780,9 @@ Why: [ADR 0045](adr/index.md#0045).
   in a sheet (`ShippedTextSheet`): the files at the repository's root, which the build hands
   the machine as modules it embeds (`src/shipped.zig`), as it hands it the version. It has no
   Close, as the system's About panel has none, and no check for updates
-  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the five
-  panes their `FormDialogModel` lists for it, Integrations, Git, Prompts, Templates and
-  Repositories, named by
+  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the six
+  panes their `FormDialogModel` lists for it, Integrations, Git, Appearance, Prompts, Templates
+  and Repositories, named by
   `gd_SettingsPane_text`
   ([ADR 0175](adr/index.md#0175)). `SettingsPanel` (`Settings.swift`) draws them in the
   window of the settings: a toolbar of the system's style of a settings window with a button
@@ -802,6 +802,10 @@ Why: [ADR 0045](adr/index.md#0045).
   sends `settings.apply`; its Done, the default button, ends the editing of a field and sends
   `dialog.cancel`, as Escape does
   ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)).
+  Appearance has the popup `tabSize`, of the cases of `gd_TabSize`, and the box `absoluteDates`.
+  The diff's text and a file's lines in Files take their tab stops from the `tabSize` of
+  `DiffView` and of `FileView`, in columns of their font (`DiffLines.paragraph`): another size
+  lays out the lines shown anew, with no rows read again. The times are worded by the core.
   Templates, wider than the others, has a `NameList`, the names of GitDesk's commit templates
   the model lists (`templates`) with the row of `selectedTemplate` selected, a row selected by the
   person sending `settings.template.select`, and + and − under it, `settings.template.add` and

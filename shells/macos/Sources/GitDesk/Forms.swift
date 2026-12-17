@@ -1024,7 +1024,8 @@ enum FormFields {
     /// The rows of each pane of the settings, by the pane, each control applying its field as it
     /// changes, a text field as it is left (ADR 0260): Integrations, the editor and the terminal of
     /// the choices the model lists (ADR 0207); Git, the identity of git's global config and the
-    /// branch a new repository starts on, with the button that opens the file; Prompts, a box per
+    /// branch a new repository starts on, with the button that opens the file; Appearance, the
+    /// pop-up of the diff's tab size and the box of absolute dates; Prompts, a box per
     /// prompt under a label of its own, and what a branch switch does with the changes; Templates,
     /// the list of the commit templates beside the name and the message of the one selected;
     /// Repositories, the list of the groups beside the name of the one selected and the
@@ -1177,6 +1178,14 @@ enum FormFields {
                        edit: gd_edit_AppSettingsDialog_allowedSigners),
                 button(text(GD_TEXT_edit_git_config), identifier: "settings.editGitConfig",
                        action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
+            ],
+            GD_SettingsPane_appearance: [
+                f.choice("tabSize", GD_AppSettingsDialog_tabSize, title: gd_TabSize_text, has: \.has_tabSize,
+                         value: \.tabSize, applies: GD_SettingsField_tabSize,
+                         edit: gd_edit_AppSettingsDialog_tabSize),
+                f.flag("absoluteDates", GD_AppSettingsDialog_absoluteDates, has: \.has_absoluteDates,
+                       value: \.absoluteDates, applies: GD_SettingsField_absoluteDates,
+                       edit: gd_edit_AppSettingsDialog_absoluteDates),
             ],
             GD_SettingsPane_prompts: [
                 group([confirmations] + prompts),

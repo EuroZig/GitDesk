@@ -245,7 +245,11 @@
 #                        does and the default branch name for new repositories in git's global
 #                        config, an email that is none not written, a change that fails to save,
 #                        and the settings kept with the pane shown last
-#   new-repository       the Repository menu's items, File › Clone Repository… cancelled, the
+#   appearance           the settings' pane Appearance, light and dark: the diff's tab size picked,
+#                        which the tabs of the diff and of a file's lines in Files take at once, and
+#                        absolute dates, which the history's bylines take at once; both kept at
+#                        the next start, and set back
+#   new-repository      the Repository menu's items, File › Clone Repository… cancelled, the
 #                        dialogs that create and add a repository opening a known one, the path
 #                        carried from the one that adds to the one that creates, and a repository
 #                        created with a .gitignore and a license and removed to the Trash of a
@@ -508,7 +512,7 @@ issue-commits reflog files blame files-at-commit authors refs branches branch-fo
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues milestone-waits issue-refs issue-authors hidden-issues
 issue-board issue-order issue-workflow issue-columns issue-mirrors
-sidebar-size compare compare-overflow compare-again back-forward merge-preview settings new-repository
+sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs ignore-folder
@@ -5924,9 +5928,9 @@ rightclick file:numbers.txt
 pick menu.discard
 rows changes.files 1
 gone dialog.title
-# The settings: a pane each for Integrations, Git, Prompts, Templates and Repositories, switched by
-# the toolbar,
-# which marks the one shown and titles the window; a first start shows Integrations. Each change
+# The settings: a pane each for Integrations, Git, Appearance, Prompts, Templates and Repositories,
+# switched by the toolbar, which marks the one shown and titles the window; a first start shows
+# Integrations. Each change
 # applies at once, a text field's once it is left, and nothing saves or cancels (ADR 0260).
 appearance light
 key cmd+,
@@ -6035,6 +6039,94 @@ SCRIPT
 session
 grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
 grep -Eq '"pane": ?"git"' "$tmp/state/state.json"
+}
+
+# ---- the settings' pane Appearance ----
+part_appearance() {
+begin appearance
+identity
+git init -q -b main .
+# tabs.txt, of "a<tab>b", "<tab>c" and "<tab><tab>d", committed three hours ago, at $stamp, as $sha;
+# and "<tab>e" added to it.
+stamp="$(date -v-3H '+%Y-%m-%d %H:%M')"
+printf 'a\tb\n\tc\n\t\td\n' > tabs.txt
+git add tabs.txt
+GIT_AUTHOR_DATE="$stamp:00" GIT_COMMITTER_DATE="$stamp:00" git commit -qm "Add tabs"
+sha="$(git rev-parse HEAD)"
+printf '\te\n' >> tabs.txt
+open_repo
+# The history says how long ago the commit was, and a tab of the diff reaches the next stop of 4
+# columns. The diff's lines, from 0: the hunk's header, "a<tab>b", "<tab>c", "<tab><tab>d" and
+# "+<tab>e". The pane Appearance changes both at once, with no new rows of the diff.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+expect byline:$sha Ada Lovelace · 3 hours ago
+select sidebar.changes
+rows changes.files 1
+click file:tabs.txt
+textcolumn diff.text 1:2 4
+textcolumn diff.text 3:2 8
+textcolumn diff.text 4:1 4
+key cmd+,
+toolbar settings.pane.appearance
+keytitle Appearance
+toolbarselected settings.pane.appearance
+expect field:tabSize 4 (default)
+options field:tabSize 9
+expect field:absoluteDates Prefer absolute dates over relative
+state field:absoluteDates off
+$(light_and_dark $out/appearance-1-settings $out/appearance-2-settings-dark)
+choose field:tabSize 8
+holds grep -Eq '"tabSize": ?8' $tmp/state/state.json
+click field:absoluteDates
+state field:absoluteDates on
+holds grep -Eq '"absoluteDates": ?true' $tmp/state/state.json
+key cmd+w
+gone field:tabSize
+textcolumn diff.text 1:2 8
+textcolumn diff.text 3:2 16
+snapshot $out/appearance-3-diff
+select sidebar.history
+expect byline:$sha Ada Lovelace · $stamp
+# A file's lines in Files, HEAD's: "a<tab>b", "<tab>c" and "<tab><tab>d".
+select sidebar.files
+wait files.tree
+select treeFile:tabs.txt
+textcolumn files.lines 0:2 8
+textcolumn files.lines 1:1 8
+textcolumn files.lines 2:2 16
+snapshot $out/appearance-4-file
+quit
+SCRIPT
+session
+# The next start keeps both, and the pane sets them back at once.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+expect byline:$sha Ada Lovelace · $stamp
+select sidebar.changes
+rows changes.files 1
+click file:tabs.txt
+textcolumn diff.text 1:2 8
+key cmd+,
+keytitle Appearance
+expect field:tabSize 8
+state field:absoluteDates on
+choose field:tabSize 2
+click field:absoluteDates
+state field:absoluteDates off
+key cmd+w
+gone field:tabSize
+textcolumn diff.text 1:2 2
+textcolumn diff.text 3:2 4
+select sidebar.history
+expect byline:$sha Ada Lovelace · 3 hours ago
+quit
+SCRIPT
+session
+grep -Eq '"tabSize": ?2' "$tmp/state/state.json"
+grep -Eq '"absoluteDates": ?false' "$tmp/state/state.json"
 }
 
 # ---- a new repository, and removing it to the Trash ----

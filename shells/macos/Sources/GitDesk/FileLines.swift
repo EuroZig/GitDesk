@@ -13,6 +13,19 @@ final class FileLinesView {
     let gutter: FileGutter
     /// How wide the widest line laid out is.
     private var widest: CGFloat = 0
+    /// How many columns a tab of the lines is wide, as the file says: the lines shown are laid out
+    /// anew at another.
+    var tabSize = 0 {
+        didSet {
+            guard tabSize != oldValue, let storage = text.textStorage else { return }
+            text.typingAttributes = DiffLines.attributes(tabSize: tabSize)
+            guard storage.length > 0 else { return }
+            storage.addAttribute(.paragraphStyle, value: DiffLines.paragraph(tabSize: tabSize),
+                                 range: NSRange(location: 0, length: storage.length))
+            widest = 0
+            fit()
+        }
+    }
 
     init() {
         let storage = NSTextStorage()
@@ -48,21 +61,24 @@ final class FileLinesView {
         text.widened = { [weak self] in self?.laidOut() }
     }
 
-    /// Shows `lines`, nothing of them selected; where only their gutter changed, as the commits of
-    /// the lines are read after them, what is selected stays.
+    /// Shows `lines`, nothing of them selected, their tabs at the tab size; where only their gutter
+    /// changed, as the commits of the lines are read after them, what is selected stays.
     func show(_ lines: [FilesScreen.FileLine]) {
         let joined = NSMutableAttributedString()
-        let newline = NSAttributedString(string: "\n", attributes: DiffLines.attributes)
+        let newline = NSAttributedString(string: "\n", attributes: DiffLines.attributes(tabSize: tabSize))
         for (index, line) in lines.enumerated() {
             if index > 0 { joined.append(newline) }
             joined.append(line.text)
         }
+        joined.addAttribute(.paragraphStyle, value: DiffLines.paragraph(tabSize: tabSize),
+                            range: NSRange(location: 0, length: joined.length))
         gutter.lines = lines
         if let storage = text.textStorage, storage.isEqual(to: joined) {
             gutter.place()
             return
         }
         text.textStorage?.setAttributedString(joined)
+        text.typingAttributes = DiffLines.attributes(tabSize: tabSize)
         text.setSelectedRange(NSRange(location: 0, length: 0))
         widest = 0
         fit()
@@ -123,7 +139,6 @@ final class FileTextView: NSTextView, RowText {
         textContainerInset = NSSize(width: DiffLines.pad, height: 0)
         isHorizontallyResizable = false
         isVerticallyResizable = false
-        typingAttributes = DiffLines.attributes
         autoresizingMask = []
         setAccessibilityIdentifier("files.lines")
     }

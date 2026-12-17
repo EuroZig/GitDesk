@@ -2459,8 +2459,8 @@ holds it; the explanation keeps its own width. The blank slate shows no notice
 GitDesk: App › Settings… ⌘, opens the settings in a window of their own, which comes forward
 where it is open, with its close button alone, minimize and zoom dimmed
 ([ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)). Its toolbar,
-in the system's style of a settings window, has a button per pane, Integrations, Git, Prompts,
-Templates and Repositories, each with its symbol and its name, the one of the pane shown
+in the system's style of a settings window, has a button per pane, Integrations, Git, Appearance,
+Prompts, Templates and Repositories, each with its symbol and its name, the one of the pane shown
 selected; it can't be customized or hidden. Integrations holds pop-up buttons of the External
 editor and the Terminal, each "Default" first, and of the Diff tool and the Merge tool, each
 "None" first, then the tools found installed, then those the person added. Under them the button
@@ -2478,7 +2478,14 @@ each key found by its name with its kind and what tells it apart as the item's s
 field Allowed signers file, a path with Choose…, an open panel of files alone with Choose, a sheet
 of the window, whose pick applies at once as a field left does, and which an emptied field unsets;
 the repository's settings have the same four under Name and Email, dimmed, Choose… too, as they
-are while the global config is picked (docs/decisions.md). What the sidebar shows is no setting of a pane:
+are while the global config is picked (docs/decisions.md). Appearance, under the symbol of the
+system's own pane Appearance, holds the pop-up button Diff tab size, of 1 to 12 columns with "4
+(default)" selected at first, and under it the box Prefer absolute dates over relative; a tab of a
+diff's lines and of a file's lines in Files reaches the next stop of that many columns of their
+font, and every time a view says by how long ago it was says its date and time where the box is
+ticked, each the moment it changes, in the windows beside the settings too (docs/decisions.md). The
+light and the dark appearance are the system's, and the formats of dates and numbers too: the pane
+has none of them. What the sidebar shows is no setting of a pane:
 View's checked items show and hide its parts ([The menu bar](#the-menu-bar)). Templates is a
 list of the commit templates beside the Name and the Message of the one selected, and
 Repositories a list of the groups of the

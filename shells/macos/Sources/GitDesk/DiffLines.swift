@@ -88,13 +88,24 @@ final class DiffLines: NSView {
     private static let addedWord: [NSAttributedString.Key: Any] = [
         .backgroundColor: addedPart, .foregroundColor: NSColor.labelColor,
     ]
-    /// The attributes of the text: its font, its colour and a line as tall as a row.
-    static let attributes: [NSAttributedString.Key: Any] = {
+    /// How wide a column of the text's font is, a character's width.
+    static let column = (" " as NSString).size(withAttributes: [.font: font]).width
+
+    /// The attributes of the text: its font, its colour and its lines (`paragraph`).
+    static func attributes(tabSize: Int) -> [NSAttributedString.Key: Any] {
+        [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph(tabSize: tabSize)]
+    }
+
+    /// A line as tall as a row, whose tab stops are `tabSize` columns apart, as the settings' Diff tab
+    /// size has it (docs/decisions.md).
+    static func paragraph(tabSize: Int) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = rowHeight
         style.maximumLineHeight = rowHeight
-        return [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]
-    }()
+        style.tabStops = []
+        style.defaultTabInterval = CGFloat(max(1, tabSize)) * column
+        return style
+    }
 
     /// The event whose rows are shown, and what the rows past its first were read from.
     private var shown: Shown?
@@ -120,6 +131,8 @@ final class DiffLines: NSView {
     /// hidden below it.
     private var end: Line?
     private var lineCount: UInt32 = 0
+    /// How many columns a tab of the text is wide, as the diff says.
+    private var tabSize = 0
     /// Whether the event offers to grow a hunk; each header says which controls it has.
     private var canExpand = false
     /// The layout shown: unified, split, or Words, whose rows are those of `diffWords`.
@@ -242,12 +255,23 @@ final class DiffLines: NSView {
         lineCount = diff?.lines.total ?? 0
         canExpand = shown.can(GD_ACTION_diff_expand)
         shownLayout = layout
+        let tabs = diff.map { Int($0.tabSize) } ?? tabSize
+        let retabbed = tabs != tabSize
+        tabSize = tabs
         // Rows made of the same as those shown are the same: they are read again only where the
         // core says they may differ.
         let key = diff.map { (rows: $0.rowsKey, layout: layout) }
         let same = !restart && key != nil && key?.rows == rowsShown?.rows && key?.layout == rowsShown?.layout
         rowsShown = key
-        guard !same else { return redraw() }
+        guard !same else {
+            if retabbed { showTabs() }
+            return redraw()
+        }
+        // A text of the same lines is made again where its tabs are of another size.
+        if retabbed {
+            oldMade = DiffText()
+            newMade = DiffText()
+        }
         readRows(diff)
         if restart {
             path = shownPath
@@ -371,8 +395,9 @@ final class DiffLines: NSView {
         starts.append(at)
         // As wide as the longest line in characters of the font to begin with; as wide as the widest
         // line once it is laid out.
-        side.widest = CGFloat(longest) * DiffLines.sign / 2
-        let styled = NSMutableAttributedString(string: texts.joined(separator: "\n"), attributes: DiffLines.attributes)
+        side.widest = CGFloat(longest) * DiffLines.column
+        let attributes = DiffLines.attributes(tabSize: tabSize)
+        let styled = NSMutableAttributedString(string: texts.joined(separator: "\n"), attributes: attributes)
         for (index, shownLine) in shownLines.enumerated() {
             guard let shownLine else { continue }
             if shownLine.kind == GD_DiffRowKind_hunk {
@@ -408,9 +433,25 @@ final class DiffLines: NSView {
         }
         side.text.applying = true
         side.text.textStorage?.setAttributedString(styled)
+        side.text.typingAttributes = attributes
         side.text.applying = false
         fit(side)
         return shownLines
+    }
+
+    /// The text of each side keeps its lines, and draws their tabs at the tab size: it is laid out
+    /// anew, and widens again as it is.
+    private func showTabs() {
+        let style = DiffLines.paragraph(tabSize: tabSize)
+        for side in [old, new] {
+            guard let storage = side.text.textStorage, storage.length > 0 else { continue }
+            side.text.applying = true
+            storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
+            side.text.typingAttributes = DiffLines.attributes(tabSize: tabSize)
+            side.text.applying = false
+            side.widest = 0
+            fit(side)
+        }
     }
 
     /// The text of `side`, as its lines are made of.

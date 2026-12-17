@@ -313,6 +313,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         blameToggle.title = text(model.blameItem)
         if let shown { blameToggle.enable(shown) }
         lines.gutter.blame = model.blame != 0
+        lines.tabSize = Int(file.tabSize)
         guard file.rowsKey != linesShown else { return }
         let firstShown = linesShown == nil
         linesShown = file.rowsKey
@@ -338,13 +339,16 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         lines.show(read)
     }
 
-    /// A line of the core's, its text coloured by its language.
+    /// A line of the core's, its text coloured by its language; the lines take their paragraph
+    /// style, of the tab size, as they are shown (`FileLinesView.show`).
     private static func line(_ row: gd_FileLineRow) -> FileLine {
         let bytes = row.text.map {
             UnsafeBufferPointer(start: UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self), count: strlen($0))
         } ?? UnsafeBufferPointer(start: nil, count: 0)
         let string = String(decoding: bytes, as: UTF8.self)
-        let attributed = NSMutableAttributedString(string: string, attributes: DiffLines.attributes)
+        let attributed = NSMutableAttributedString(string: string, attributes: [
+            .font: DiffLines.font, .foregroundColor: NSColor.labelColor,
+        ])
         for part in list(row.syntax, row.syntax_len) {
             let start = Int(part.span.start)
             let end = Int(part.span.end)

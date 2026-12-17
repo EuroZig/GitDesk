@@ -206,6 +206,9 @@
 //   textmark <id> <row>:<n> <mark>  until the character n of the row of the diff's text is marked
 //                        as a word removed (struck through over red), a line break removed
 //                        (over red, unstruck, in the diff's own font), added (over green), or none
+//   textcolumn <id> <line>:<n> <column>  until the character n of the line, from 0, of the text view
+//                        with this identifier starts this many columns of its font after the line's
+//                        start, as it is laid out: after a tab, at the next tab stop
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
 //   windowwidth <points>  until the main window is this wide once laid out
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
@@ -1847,6 +1850,33 @@ final class UIScript {
             let line = number >= 1 && number <= shownLines.count ? shownLines[number - 1] : nil
             if line != wanted {
                 return retry("line \(number) of \(argument) is \"\(line ?? "none")\", not \"\(wanted)\"")
+            }
+        case "textcolumn":
+            // Where a character of a line of a text view starts, in columns of its font, as laid out.
+            let parts = rest.split(separator: " ").map(String.init)
+            let place = parts.first?.split(separator: ":").compactMap { Int($0) } ?? []
+            guard parts.count == 2, place.count == 2, let wanted = Int(parts[1]) else {
+                fail("textcolumn needs a line with its character and a column")
+            }
+            guard let view = find(argument) as? NSTextView, let layout = view.layoutManager,
+                  let container = view.textContainer, let storage = view.textStorage
+            else { return retry("no text \(argument)") }
+            let string = storage.string as NSString
+            var start = 0
+            for _ in 0 ..< place[0] {
+                let found = string.range(of: "\n", range: NSRange(location: start, length: string.length - start))
+                guard found.location != NSNotFound else { return retry("\(argument) has no line \(place[0])") }
+                start = NSMaxRange(found)
+            }
+            let location = start + place[1]
+            guard location < string.length, string.character(at: location) != 0x0A,
+                  let font = storage.attribute(.font, at: location, effectiveRange: nil) as? NSFont
+            else { return retry("\(argument) shows no character \(parts[0])") }
+            let glyph = layout.glyphIndexForCharacter(at: location)
+            let x = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).minX
+            let columns = Int((x / (" " as NSString).size(withAttributes: [.font: font]).width).rounded())
+            if columns != wanted {
+                return retry("\(parts[0]) of \(argument) starts at column \(columns), not \(wanted)")
             }
         case "textfind", "textafter", "typeat":
             // The first place of a text in a text view, selected or with the caret after it; or a

@@ -19,6 +19,7 @@ const gitdesk_world = @import("gitdesk_world.zig");
 const S = world_file.S;
 const Rt = S.Rt;
 const M = @import("gitdesk_app").M;
+const t = @import("gitdesk_app").t;
 const words = @import("gitdesk_machine").words;
 
 /// The window of the fake git's first repository, where `shown` shows it.
@@ -117,6 +118,53 @@ const alias_and_diff: []const S.Step = &.{
     .settle,
     .{ .send = .{ .action = .@"changes.file.select", .payload = .{ .Path = .{ .path = "app.js" } } } },
     .settle,
+};
+
+/// How many columns a tab is wide in the script of the pane Appearance, other than the default 4.
+const tab_size: t.TabSize = .eight;
+
+/// The diff of `app.js` is shown with `tab_size`.
+fn diffWithTabSize(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
+    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const model = (w.top() orelse return "the first repository's window shows no view").modelOf(.ChangesView) orelse
+        return "the first repository's window doesn't show its changes";
+    const diff = switch (model.diff) {
+        .lines => |lines| lines,
+        else => |area| return try std.fmt.allocPrint(a, "the diff area shows {t}", .{area}),
+    };
+    if (diff.tabSize != tab_size.columns())
+        return try std.fmt.allocPrint(a, "a tab of the diff is {d} columns wide", .{diff.tabSize});
+    return null;
+}
+
+/// The pane Appearance applied a tab size other than the default and times said by their dates,
+/// and the diff of a changed file is shown with that tab size.
+const appearance_and_diff: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .send = .{ .action = .@"app.settings.open" } },
+    .settle,
+    .{ .edit = .{
+        .fields = .{ .AppSettingsDialog = .{ .tabSize = tab_size, .absoluteDates = true } },
+        .window = .Settings,
+    } },
+    .{ .send = .{
+        .action = .@"settings.apply",
+        .payload = .{ .SettingsApply = .{ .field = .tabSize } },
+        .window = .Settings,
+    } },
+    .settle,
+    .{ .send = .{
+        .action = .@"settings.apply",
+        .payload = .{ .SettingsApply = .{ .field = .absoluteDates } },
+        .window = .Settings,
+    } },
+    .settle,
+    .{ .send = .{ .action = .@"window.close", .window = .Settings } },
+    .settle,
+    .{ .send = .{ .action = .@"changes.file.select", .payload = .{ .Path = .{ .path = "app.js" } } } },
+    .settle,
+    .{ .check = .{ .what = "the diff of app.js is shown with the tab size applied", .problem = diffWithTabSize } },
 };
 
 /// Lines of the diff of a changed file are picked to commit, and the message is written: the
@@ -533,6 +581,10 @@ pub const all = [_]S.Script{
         .steps = first_remote_and_config,
     },
     .{ .name = "the repository has an alias, and a diff of a change is shown", .steps = alias_and_diff },
+    .{
+        .name = "the settings apply a tab size and absolute dates, and a diff of a change is shown",
+        .steps = appearance_and_diff,
+    },
     .{ .name = "the history compares a branch to rebase onto, over changes", .steps = compare_rebase },
     .{ .name = "the menu of a commit of the history is open", .steps = commit_menu },
     .{ .name = "lines of a changed file are picked to commit", .steps = lines_to_commit },

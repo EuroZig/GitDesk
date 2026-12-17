@@ -921,6 +921,16 @@ pub const World = struct {
         };
         if (one(s, 8)) repo.local_signing = .{};
         if (one(s, 8)) world.signing_keys = .{};
+        // The pane Appearance of the last session: a tab size other than the default, and times
+        // said by their dates, each in one world in three. Drawn apart, as the programs are.
+        var appearance_prng: std.Random.DefaultPrng = .init(world.seed ^ 0x1f83d9abfb41bd6b);
+        const ap = appearance_prng.random();
+        if (one(ap, 3)) {
+            const sizes = comptime std.enums.values(t.TabSize);
+            const drawn = sizes[ap.uintLessThan(usize, sizes.len - 1)];
+            world.settings.tabSize = if (drawn == t.TabSize.default) sizes[sizes.len - 1] else drawn;
+        }
+        if (one(ap, 3)) world.settings.absoluteDates = true;
         // Now and then a cause that lasts is on from the start.
         if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
         // The repository was given an alias in a session before, as one in four users have: the

@@ -64,7 +64,8 @@ repository settings about to remove the remote, and opened again to give the rep
 first remote, whose push asks where a round aims it at a question, and given it with a name and
 email of the repository's own config, the config set as the shell and the push held, so a report
 late for the config comes; an alias set while the diff
-of a change is shown, whose menus offer to remove it; the history comparing `feature-x` to
+of a change is shown, whose menus offer to remove it; a tab size other than 4 and times said by
+their dates applied in the settings before the diff of a change is shown; the history comparing `feature-x` to
 rebase onto, over changes; the menu of a commit open, the prompt to check one out turned off;
 a line of a changed file picked to commit, which the commit applies first; and that commit sent,
 the apply ended as the shell and the commit itself held, so the call waits at it where a report
@@ -439,7 +440,9 @@ from the calls the simulator hands it.
   name an editor installed or one that is gone, and a terminal: an open with a program that is
   not installed fails with `Program.Missing`, and the settings' form picks among the programs
   installed and the one gone
-  ([ADR 0207](adr/index.md#0207)). Drawn apart as well is one of something, which tells a count
+  ([ADR 0207](adr/index.md#0207)). The saved state of one world in three, drawn apart, holds a
+  diff's tab size other than 4, and of one in three says times by their dates. Drawn apart as
+  well is one of something, which tells a count
   of one from none and from many: the repository has a branch `x`, whose name has one character,
   or only one of its changed files, and the other repository, of one commit and one branch, has a
   tag `v0.1` on that commit and a new file `TODO` of one line. Drawn apart too are the

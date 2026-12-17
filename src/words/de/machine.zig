@@ -348,6 +348,8 @@ pub fn de(comptime Machine: type) Machine {
         .show_confirmation_before = "Einen Bestätigungsdialog zeigen beim",
         .add_template = "Vorlage hinzufügen",
         .remove_template = "Vorlage entfernen",
+        .add_value = "Wert hinzufügen",
+        .remove_value = "Wert entfernen",
         .add_group = "Gruppe hinzufügen",
         .remove_group = "Gruppe entfernen",
         .group_repositories = "Repositorys",

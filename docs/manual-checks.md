@@ -284,6 +284,10 @@ keyboard.
   a click on the summary's type pill opens the list; the chevron of the pill is drawn in the
   name's color, white on the accent color while the pill is selected, light and dark; the smoke
   test reads what the list tells VoiceOver but hears none of it
+- [ ] The values of a placeholder in the settings' pane Templates: a real drag of a value moves it
+  where the table draws its line, the row's menu moves and removes it, ⌥⌘↑ and ⌥⌘↓ move the row
+  selected, and with VoiceOver on the list reads as Values, + and − as Add Value and Remove Value,
+  and its note while no pill is selected
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
 - [ ] With VoiceOver on: the row of a milestone that waits for another reads its hourglass as

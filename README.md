@@ -218,10 +218,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   placeholder may name the values it takes, each behind a `|`, `<#type|feat|fix#>`, as the
   starter's type names the eleven types: its pill has a chevron, and the core lists them while it
   is selected, in the list under the pill, narrowed by what is typed in its place, and a value
-  picked by the arrows and Return or a click fills it in and selects the next placeholder; the
-  core edits the values of the placeholder selected in the settings' Message, added, renamed,
-  moved and removed, each writing the Message again, a value that would end the placeholder
-  refused with its reason; a saved starter whose type has no values is read as the starter, in
+  picked by the arrows and Return or a click fills it in and selects the next placeholder; a
+  pill clicked in the settings' Message lists its values under it, added with +, renamed in
+  place, moved by a drag, the row's menu or ⌥⌘↑ and ⌥⌘↓, and removed with −, each writing the
+  Message again, a value that would end the placeholder refused with its reason under the list;
+  a saved starter whose type has no values is read as the starter, in
   each language
   ([ADR 0315](docs/adr/0315-a-placeholder-names-the-values-it-takes.md)). The summary
   and the description complete a word as it is typed, in a list under the caret that the core

@@ -33,10 +33,12 @@
 #                        in the description and ⇧Tab back, the first typed over, Tab to the
 #                        second, typed over, ⌘Z that brings it back, and the commit of the message
 #                        typed
-#   placeholder-values   the values of the starter's type listed under its pill as a pick selects
-#                        it, light and dark, and told to VoiceOver; Tab on to the next pill and ⇧Tab
-#                        back, a value clicked, one narrowed by typing and taken by Return, a pill
-#                        without values clicked, and the commit of the type picked
+#   placeholder-values   the values of the starter's type in the settings, dimmed until its pill is
+#                        clicked, light and dark, a value added, renamed, refused, given back by
+#                        Escape and dragged first; listed under its pill as a pick selects it,
+#                        light and dark, and told to VoiceOver; Tab on to the next pill and ⇧Tab
+#                        back, the value added clicked, one narrowed by typing and taken by Return,
+#                        a pill without values clicked, and the commit of the type picked
 #   split               a diff side by side, as the saved state says, a removed line beside the
 #                        added one and a run of more removed lines than added, light and dark, a
 #                        line of the new side left out from its gutter, and lines of the new side
@@ -1525,42 +1527,94 @@ part_placeholder_values() {
 begin placeholder-values
 numbers_repo
 open_repo
-# The starter, Conventional Commits, whose type names its values: a pick selects the type, a pill
-# with a chevron, whose values open in a list under it, feat and fix first, which VoiceOver is told,
+# The settings' pane Templates: the values under the starter's Message are empty and dimmed with
+# the core's note until a click on the type's pill lists its eleven; + adds "value" last, selected
+# and edited, renamed wip with Return; renamed feat it is refused under the list, and Escape gives
+# wip back; a drag moves it first, and the Message is saved with it. A click on the scope's pill,
+# which has no values, lists none, and a click in the Message's text dims the list again.
+# The starter in the commit form, whose type names its values: a pick selects the type, a pill
+# with a chevron, whose values open in a list under it, wip and feat first, which VoiceOver is told,
 # and ↓ the row it selects. Tab goes on to the scope, which has none, and ⇧Tab back to the type,
-# which lists them again, as Escape closes it; a click on docs puts it in the type's place and
-# selects the scope. Picked again, the type is typed over, `fi` narrowing the list to fix, which
-# Return puts in its place. The scope and the description are typed; a click on the body's pill in
-# the description lists nothing, and the message typed there commits (ADR 0315).
+# which lists them again, as Escape closes it; a click on wip, the value added, puts it in the
+# type's place and selects the scope. Picked again, the type is typed over, `fi` narrowing the list
+# to fix, which Return puts in its place. The scope and the description are typed; a click on the
+# body's pill in the description lists nothing, and the message typed there commits (ADR 0315).
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
+key cmd+,
+toolbar settings.pane.templates
+expect field:templateName Conventional Commits
+rows settings.values 0
+expect settings.values.note Select a placeholder in the message to edit its values.
+disabled settings.value.add
+disabled settings.value.remove
+textclick field:templateText <#type
+rows settings.values 11
+is settings.value:0 feat
+is settings.value:1 fix
+gone settings.values.note
+disabled settings.value.remove
+$(light_and_dark $out/placeholder-values-4-settings $out/placeholder-values-4-settings-dark)
+click settings.value.add
+rows settings.values 12
+is settings.value:11 value
+rowselected settings.value:11
+focused settings.value:11
+type settings.value:11 wip
+key return
+focused settings.values
+is settings.value:11 wip
+holds grep -q 'test|wip#>' $tmp/state/state.json
+key return
+focused settings.value:11
+type settings.value:11 feat
+expect field:templateValue.error The placeholder has the value feat already
+snapshot $out/placeholder-values-5-refused
+key escape
+is settings.value:11 wip
+gone field:templateValue.error
+drop settings.value:11 0
+is settings.value:0 wip
+is settings.value:1 feat
+rowselected settings.value:0
+holds grep -q 'type|wip|feat|fix' $tmp/state/state.json
+snapshot $out/placeholder-values-6-moved
+textclick field:templateText <#optional scope
+rows settings.values 0
+gone settings.values.note
+disabled settings.value.remove
+textclick field:templateText ):
+rows settings.values 0
+expect settings.values.note Select a placeholder
+key cmd+w
+gone field:templateName
 click commit.templates
 item commitTemplate:0 Conventional Commits
 pick commitTemplate:0
-expect commit.summary <#type|feat|fix|build|
+expect commit.summary <#type|wip|feat|fix|
 focused commit.summary
-rows completion.list 11
-announced completion.list feat, fix, build
+rows completion.list 12
+announced completion.list wip, feat, fix
 $(light_and_dark $out/placeholder-values-1-listed $out/placeholder-values-1-listed-dark)
 key down
-announced completion.list fix
+announced completion.list feat
 key tab
 focused commit.summary
 gone completion.list
 key shift+tab
-rows completion.list 11
+rows completion.list 12
 key escape
 gone completion.list
 key tab
 key shift+tab
-rows completion.list 11
-click completion:docs
-is commit.summary docs(<#optional scope#>): <#description#>
+rows completion.list 12
+click completion:wip
+is commit.summary wip(<#optional scope#>): <#description#>
 gone completion.list
 focused commit.summary
 click commit.templates
 pick commitTemplate:0
-rows completion.list 11
+rows completion.list 12
 key f
 key i
 rows completion.list 1

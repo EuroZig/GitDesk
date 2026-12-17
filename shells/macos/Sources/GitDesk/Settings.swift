@@ -254,8 +254,8 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var applying = false
 
     /// `ending` runs before + and − send their action: it ends the editing of a field beside the
-    /// list, which applies it to what it shows first.
-    init(core: Core, kind: Kind, ending: @escaping () -> Void = {}) {
+    /// list, which applies it to what it shows first. `height` is the list's with its buttons.
+    init(core: Core, kind: Kind, height: CGFloat = NameList.height, ending: @escaping () -> Void = {}) {
         self.core = core
         self.kind = kind
         add = ActionButton("", identifier: "settings.\(kind.one).add", stands: kind.add.action) {
@@ -298,7 +298,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             button.width(24)
             button.height(22)
         }
-        scroll.height(NameList.height - 22)
+        scroll.height(height - 22)
         for part in view.subviews { part.widthAnchor.constraint(equalToConstant: NameList.width).isActive = true }
         view.width(NameList.width)
     }
@@ -368,6 +368,410 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
               let dropped = info.draggingPasteboard.string(forType: drop.type) else { return false }
         drop.send(core, dropped, UInt32(row))
         return true
+    }
+}
+
+/// The values of the placeholder selected in the Message of the pane Templates, under it, as a list
+/// renamed in place and reordered: labelled as a form's field, a table of a value a row in a
+/// bordered box, + and − joined under it, and the refusal of the value typed under them, as a form's
+/// field has its error. The placeholder and the value selected are the model's. While no
+/// placeholder is selected the list is empty and dimmed, its label too, the model's note in its
+/// middle. A row selected selects its value, which a click on it, a double click, Return or Tab
+/// edits in place, each keystroke sent as `templateValue` and applied once the edit ends; Escape
+/// gives back the value it had. + adds a value, which is selected and edited, − removes the one
+/// selected, and a drag, the row's menu or ⌥⌘↑ and ⌥⌘↓ move one
+/// (docs/ux/macos-conventions.md, "A list renamed in place and reordered";
+/// docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+@MainActor
+final class PlaceholderValueList: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    /// What a drag of a row carries: its place in the list.
+    nonisolated static let dragged = NSPasteboard.PasteboardType("org.gitdesk.placeholder-value")
+    private static let rowHeight: CGFloat = 24
+    /// How many rows the list shows without scrolling.
+    static let shownRows: CGFloat = 4
+    /// How tall the list is with its label and its buttons, without the refusal under them.
+    static let height: CGFloat = 17 + 6 + shownRows * rowHeight + 2 + 22
+
+    let view: NSView
+    private let core: Core
+    private let title: NSTextField
+    private let table = ColumnsTable()
+    private let scroll = NSScrollView()
+    private let note = label(size: NSFont.smallSystemFontSize)
+    private let add: ActionButton
+    private let remove: ActionButton
+    private let refusal = errorLabel(identifier: "field:templateValue.error")
+    /// The values the table shows, in their order, the one selected as the form holds it.
+    private var values: [String] = []
+    /// The placeholder and the value the model selects.
+    private var placeholder: Int?
+    private var selected: Int?
+    private var shown: Shown?
+    /// The selection of the table is being set from an event, not by the person.
+    private var applying = false
+    /// What a change sent waits for of an event: the row to select once `ready` holds of the values,
+    /// and whether it is then edited.
+    private var pending: (row: Int, edits: Bool, ready: ([String]) -> Bool)?
+    /// The value of the row being edited as its editing began, which Escape gives back.
+    private var before: String?
+
+    init(core: Core) {
+        self.core = core
+        title = label(text(gd_AppSettingsDialog_label(language, GD_AppSettingsDialog_templateValue)))
+        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        add = ActionButton("", identifier: "settings.value.add", stands: GD_ACTION_settings_value_add) {}
+        remove = ActionButton("", identifier: "settings.value.remove", stands: GD_ACTION_settings_value_remove) {}
+        let buttons = row([add, remove, NSView()], spacing: 0)
+        let list = column([scroll, buttons], spacing: 0)
+        for part in [scroll, buttons] { part.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
+        let stack = column([title, list, refusal], spacing: 4)
+        stack.setCustomSpacing(6, after: title)
+        for part in [list, refusal] { part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        view = stack
+        super.init()
+        add.run = { [unowned self] in addValue() }
+        remove.run = { [unowned self] in removeValue() }
+        for (button, image, words) in [(add, NSImage.addTemplateName, text(GD_TEXT_add_value)),
+                                       (remove, NSImage.removeTemplateName, text(GD_TEXT_remove_value))] {
+            button.bezelStyle = .smallSquare
+            button.image = NSImage(named: image)
+            button.imagePosition = .imageOnly
+            button.setAccessibilityLabel(words)
+            button.help = words
+            button.width(24)
+            button.height(22)
+        }
+        let valueColumn = NSTableColumn(identifier: .init("value"))
+        valueColumn.resizingMask = .autoresizingMask
+        table.addTableColumn(valueColumn)
+        table.headerView = nil
+        table.style = .plain
+        table.rowHeight = Self.rowHeight
+        table.allowsEmptySelection = true
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityIdentifier("settings.values")
+        table.setAccessibilityLabel(title.stringValue)
+        table.registerForDraggedTypes([Self.dragged])
+        table.draggingDestinationFeedbackStyle = .regular
+        table.setDraggingSourceOperationMask(.move, forLocal: true)
+        table.moved = { [unowned self] up in moveValue(table.selectedRow, up: up) }
+        table.menuOf = { [unowned self] in menu(of: $0) }
+        table.tabbed = { [unowned self] in editSelected() }
+        // The settings have no default button: Return edits the value selected, as Finder's renames.
+        table.returned = { [unowned self] in _ = editSelected() }
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .bezelBorder
+        scroll.height(Self.shownRows * Self.rowHeight + 2)
+        // The note while no placeholder is selected, in the middle of the empty list.
+        note.textColor = .tertiaryLabelColor
+        note.alignment = .center
+        note.maximumNumberOfLines = 0
+        note.setAccessibilityIdentifier("settings.values.note")
+        note.translatesAutoresizingMaskIntoConstraints = false
+        list.addSubview(note)
+        NSLayoutConstraint.activate([
+            note.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            note.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            note.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -24),
+        ])
+    }
+
+    func render(_ shown: Shown, current: Bool) {
+        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        self.shown = shown
+        placeholder = optional(model.has_selectedPlaceholder, model.selectedPlaceholder).map(Int.init)
+        selected = optional(model.has_selectedValue, model.selectedValue).map(Int.init)
+        let named = model.has_templatePlaceholders != 0
+            ? list(model.templatePlaceholders, model.templatePlaceholders_len) : list(nil, 0)
+        var given = placeholder.flatMap { named.indices.contains($0) ? named[$0] : nil }
+            .map { list($0.values, $0.values_len).map { text($0) } } ?? []
+        // The value selected as the form holds it, renamed and not applied, or refused.
+        if current, let selected, given.indices.contains(selected),
+           let fields = gd_form_AppSettingsDialog(shown.window)?.pointee,
+           let typed = optional(fields.has_templateValue, fields.templateValue) {
+            given[selected] = typed
+        }
+        show(given)
+        let said = optional(model.has_valuesNote, model.valuesNote)
+        note.stringValue = said ?? ""
+        note.isHidden = said == nil
+        title.textColor = said == nil ? .labelColor : .disabledControlTextColor
+        table.isEnabled = placeholder != nil
+        add.enable(shown)
+        remove.enable(shown)
+        refusal.stringValue = text(gd_AppSettingsDialog_error(shown.formEntry, GD_AppSettingsDialog_templateValue))
+        refusal.isHidden = refusal.stringValue.isEmpty
+    }
+
+    /// Shows the values `given`: the row being edited keeps its field, the others are drawn again
+    /// where they changed; then the row the model selects is selected, and the row a change waited
+    /// for is edited.
+    private func show(_ given: [String]) {
+        let edited = editedField.map { table.row(for: $0) } ?? -1
+        let others = { (rows: [String]) in rows.enumerated().filter { $0.offset != edited }.map(\.element) }
+        if edited >= 0, given.count == values.count, others(given) == others(values) {
+            values = given
+        } else if given != values {
+            values = given
+            table.reloadData()
+        }
+        applying = true
+        if let selected, values.indices.contains(selected) {
+            if table.selectedRow != selected { table.selectRowIndexes([selected], byExtendingSelection: false) }
+        } else if table.selectedRow >= 0 {
+            table.deselectAll(nil)
+        }
+        applying = false
+        // The list has the focus after a change of its values, the value added edited.
+        if let wait = pending, wait.row < values.count, wait.ready(values) {
+            pending = nil
+            table.window?.makeFirstResponder(table)
+            table.scrollRowToVisible(wait.row)
+            if wait.edits { table.editColumn(0, row: wait.row, with: nil, select: true) }
+        }
+    }
+
+    /// What the Message's selection selects: the pill selected alone, or none, sent where it is
+    /// not the model's already.
+    func messageSelected(_ place: Int?) {
+        guard place != placeholder else { return }
+        placeholder = place
+        core.send(gd_PlaceholderChoice(has_placeholder: place != nil ? 1 : 0, placeholder: UInt32(place ?? 0)),
+                  gd_send_settings_placeholder_select)
+    }
+
+    // ---- what the person does ----
+
+    /// + adds a value last, after the Message being edited is applied, which is selected and edited
+    /// once the event has it.
+    private func addValue() {
+        table.window?.makeFirstResponder(table)
+        let count = values.count
+        pending = (count, true, { $0.count == count + 1 })
+        core.send(gd_send_settings_value_add)
+    }
+
+    /// − removes the value selected, the list keeping the focus; the model selects the next, else
+    /// the one before.
+    private func removeValue() {
+        table.window?.makeFirstResponder(table)
+        core.send(gd_send_settings_value_remove)
+    }
+
+    /// Moves the value `place` one up or down, as Move Up and Move Down do.
+    private func moveValue(_ place: Int, up: Bool) {
+        guard values.indices.contains(place) else { return }
+        if up {
+            guard place > 0 else { return }
+            move(place, before: place - 1)
+        } else {
+            guard place < values.count - 1 else { return }
+            move(place, before: place + 2)
+        }
+    }
+
+    /// Moves the value `place` to the gap before the row `before`, or under the last row where it is
+    /// their count; it stays selected where it lands.
+    private func move(_ place: Int, before: Int) {
+        guard shown?.can(GD_ACTION_settings_value_move) == true, values.indices.contains(place),
+              before >= 0, before <= values.count, before != place, before != place + 1 else { return }
+        // A value being edited is applied first.
+        table.window?.makeFirstResponder(table)
+        let lands = before > place ? before - 1 : before
+        let value = values[place]
+        pending = (lands, false, { $0.indices.contains(lands) && $0[lands] == value })
+        let move = gd_ValueMove(value: UInt32(place), has_beforeValue: before < values.count ? 1 : 0,
+                                beforeValue: UInt32(before < values.count ? before : 0))
+        core.send(move, gd_send_settings_value_move)
+    }
+
+    /// The field of the value being edited, whose delegate the field editor is; none while no value
+    /// is.
+    private var editedField: NSTextField? {
+        guard let field = (table.window?.firstResponder as? NSTextView)?.delegate as? NSTextField,
+              field.isDescendant(of: table) else { return nil }
+        return field
+    }
+
+    /// The value selected is edited; false where none is.
+    private func editSelected() -> Bool {
+        let place = table.selectedRow
+        guard values.indices.contains(place) else { return false }
+        table.scrollRowToVisible(place)
+        table.editColumn(0, row: place, with: nil, select: true)
+        return true
+    }
+
+    /// Selects the value `place` in the core.
+    private func select(_ place: Int) {
+        selected = place
+        core.send(gd_ValueChoice(value: UInt32(place)), gd_send_settings_value_select)
+    }
+
+    /// The value typed is sent as the one selected: a row edited before the model selects it is
+    /// selected first. Its first change keeps what it held, for Escape.
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField else { return }
+        let place = table.row(for: field)
+        guard values.indices.contains(place) else { return }
+        if before == nil { before = values[place] }
+        if place != selected { select(place) }
+        values[place] = field.stringValue
+        core.edit(GD_FORM_AppSettingsDialog, field.stringValue, gd_edit_AppSettingsDialog_templateValue)
+    }
+
+    /// The edit ended applies the value, as a field of a pane left does.
+    func controlTextDidEndEditing(_: Notification) {
+        before = nil
+        core.send(gd_SettingsApply(field: GD_SettingsField_templateValue), gd_send_settings_apply)
+    }
+
+    /// In a value: Escape gives back the value it had as its editing began, and Return ends the
+    /// edit, each back to the list; Tab ends it and goes on to what follows the list, Shift-Tab back
+    /// to the list.
+    func control(_ control: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard let field = control as? NSTextField else { return false }
+        switch selector {
+        case #selector(NSResponder.cancelOperation(_:)):
+            if let before, field.stringValue != before {
+                field.stringValue = before
+                core.edit(GD_FORM_AppSettingsDialog, before, gd_edit_AppSettingsDialog_templateValue)
+            }
+            table.window?.makeFirstResponder(table)
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertBacktab(_:)):
+            table.window?.makeFirstResponder(table)
+        case #selector(NSResponder.insertTab(_:)):
+            table.window?.makeFirstResponder(table)
+            table.window?.selectKeyView(following: table)
+        default:
+            return false
+        }
+        return true
+    }
+
+    // ---- the table ----
+
+    func numberOfRows(in _: NSTableView) -> Int {
+        values.count
+    }
+
+    func tableView(_ table: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
+        let id = NSUserInterfaceItemIdentifier("value")
+        let cell = table.makeView(withIdentifier: id, owner: nil) as? ValueCell ?? {
+            let made = ValueCell()
+            made.identifier = id
+            made.value.delegate = self
+            return made
+        }()
+        cell.show(values[row], place: row)
+        return cell
+    }
+
+    /// A row the person selects selects its value in the core.
+    func tableViewSelectionDidChange(_: Notification) {
+        guard !applying, table.selectedRow >= 0, table.selectedRow != selected else { return }
+        select(table.selectedRow)
+    }
+
+    func tableView(_: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard shown?.can(GD_ACTION_settings_value_move) == true else { return nil }
+        let item = NSPasteboardItem()
+        item.setString(String(row), forType: Self.dragged)
+        return item
+    }
+
+    /// The row dragged of this list, by its place.
+    private func dragged(_ info: NSDraggingInfo) -> Int? {
+        guard (info.draggingSource as? NSTableView) === table,
+              let said = info.draggingPasteboard.string(forType: Self.dragged), let place = Int(said),
+              values.indices.contains(place) else { return nil }
+        return place
+    }
+
+    /// A row is dropped between two rows, over the first or under the last, where it moves.
+    func tableView(_ table: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
+        guard let place = dragged(info), shown?.can(GD_ACTION_settings_value_move) == true else { return [] }
+        if operation == .on { table.setDropRow(row, dropOperation: .above) }
+        return row == place || row == place + 1 ? [] : .move
+    }
+
+    func tableView(_: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+                   dropOperation _: NSTableView.DropOperation) -> Bool {
+        guard let place = dragged(info), row != place, row != place + 1 else { return false }
+        move(place, before: row)
+        return true
+    }
+
+    /// Move Up, Move Down and Remove Value, of the row at `place`, each there where it applies, as
+    /// a context menu hides what doesn't; none where none applies. Remove Value selects the row
+    /// first, as − removes the value selected.
+    private func menu(of place: Int) -> NSMenu? {
+        guard let shown, values.indices.contains(place) else { return nil }
+        let menu = NSMenu()
+        func item(_ title: String, _ id: String, _ run: @escaping () -> Void) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: #selector(MenuRun.picked(_:)), keyEquivalent: "")
+            let runner = MenuRun(run)
+            item.target = runner
+            item.representedObject = runner
+            item.identifier = .init(id)
+            return item
+        }
+        if shown.can(GD_ACTION_settings_value_move) {
+            if place > 0 {
+                menu.addItem(item(text(GD_TEXT_move_up), "settings.value.move.up") { [unowned self] in
+                    moveValue(place, up: true)
+                })
+            }
+            if place < values.count - 1 {
+                menu.addItem(item(text(GD_TEXT_move_down), "settings.value.move.down") { [unowned self] in
+                    moveValue(place, up: false)
+                })
+            }
+        }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(item(text(GD_TEXT_remove_value), "settings.value.menu.remove") { [unowned self] in
+            if place != selected { select(place) }
+            removeValue()
+        })
+        return CardMenu.tracked(menu)
+    }
+}
+
+/// A row of the values: the value, edited in place.
+private final class ValueCell: NSTableCellView {
+    let value = NSTextField(string: "")
+
+    init() {
+        super.init(frame: .zero)
+        value.isBordered = false
+        value.drawsBackground = false
+        value.isEditable = true
+        value.focusRingType = .none
+        value.lineBreakMode = .byTruncatingTail
+        value.cell?.isScrollable = true
+        value.cell?.wraps = false
+        value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        textField = value
+        let line = row([value], spacing: 4)
+        line.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 6)
+        line.alignment = .centerY
+        line.pin(to: self)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows `shown` as the row at `place`.
+    func show(_ shown: String, place: Int) {
+        if value.stringValue != shown { value.stringValue = shown }
+        value.setAccessibilityIdentifier("settings.value:\(place)")
+        setAccessibilityIdentifier("settings.valueRow:\(place)")
     }
 }
 

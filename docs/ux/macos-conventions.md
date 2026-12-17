@@ -459,7 +459,10 @@ GitDesk: the settings' pane Templates (`Settings.swift`, `NameList`) is a list o
 templates by name, + and − under it, beside the Name and the Message of the one selected, which
 apply as each is left ([Settings](#settings)); under the Message, as a form's hint under its
 field, the core's line on how a template is read: its first line is the summary, a line that
-starts with # is left out, and text in angle brackets is a placeholder. The first template is
+starts with # is left out, and text in angle brackets is a placeholder; under it the values of the
+placeholder selected in the Message
+([A list renamed in place and reordered](#a-list-renamed-in-place-and-reordered)), the Message
+136 points high and the list of the templates as tall as the column beside it. The first template is
 selected as the pane opens. A new installation has one, Conventional Commits. + adds "New
 Template", or "New Template 2" and on where that name is taken, and selects it; − removes the
 template selected and selects the next, else the one before; with none selected the fields are
@@ -554,6 +557,33 @@ list names one state at least. A row dragged within the table moves where the ta
 line, and stays selected. The drag's second way is the row's context menu, Move Up, Move Down and
 the list's Remove, and ⌥⌘↑ and ⌥⌘↓ on the row selected, the keys of the board's Move Up and Move
 Down. With no name edited, Escape cancels and Return saves.
+
+The settings' pane Templates has, under the Message and its hint, the values of the placeholder
+selected in it ([A placeholder in a text](#a-placeholder-in-a-text);
+[ADR 0315](../adr/0315-a-placeholder-names-the-values-it-takes.md)), drawn as Edit Columns draws
+its states, as a form's field: the label Values over a bordered table of one column without a
+header, four rows of 24 points high, a value a row in the system's font, + and − joined under it,
+and under them in red the refusal of the value typed, as a form's field has its error under it. A
+pill of the Message clicked, or reached by an arrow, selects its placeholder, whose values the
+list shows; any other selection in the Message, a caret or text typed, selects none. The list
+keeps its placeholder when the focus leaves the Message, so that its values can be edited. While
+no placeholder is selected the list is empty and dimmed, as the fields of a template are while
+none is: its label in the dimmed text's color, + and − dimmed, and in the middle of the table, in
+the tertiary label's color, the core's note that a placeholder of the message is to be selected,
+where an empty table would say nothing; the pages leave the look of a list with nothing to list,
+and a centred line of dimmed text is what the system's lists show while empty. A row selected
+selects its value. A click on the row selected, a double click, Return or Tab from the list edits
+it in place, Return as Finder's renames, as the settings have no default button; each keystroke
+is sent. In a value, Escape gives back what it held and Return ends the edit, each back to the
+list; Tab ends it and goes on to the next control, Shift-Tab back to the list. A value whose edit
+ends applies, as a field of a pane left does: the Message is written again with it, and a value
+refused stays as typed in its row, its refusal under the list, and saves nothing. + adds the
+core's "value" last, selected and being edited, after the Message being edited is applied; −
+removes the value selected, the core selecting the next, else the one before, dimmed while none
+is selected. A row dragged within the table moves where the table draws its line, and stays
+selected; the drag's second way is the row's context menu, Move Up, Move Down and Remove Value,
+and ⌥⌘↑ and ⌥⌘↓ on the row selected, as Edit Columns has them. + and − have the help and the
+VoiceOver label Add Value and Remove Value.
 
 ## A list whose rows nest
 
@@ -1302,7 +1332,10 @@ summary the description's first, whose values open in turn; Tab and ⇧Tab go on
 previous pill as they do without the list, and Escape, a click elsewhere and the field left close
 it. What is typed replaces the pill and narrows the list to the values it matches; a text none of
 them matches closes the list and stays. As the focus stays in the field, VoiceOver is told the
-values as the list opens, and the row selected as ↓ and ↑ move.
+values as the list opens, and the row selected as ↓ and ↑ move. In the settings' Message, a pill
+selected alone by a click or an arrow selects its placeholder for the list of its values under the
+Message, where they are added, renamed, moved and removed
+([A list renamed in place and reordered](#a-list-renamed-in-place-and-reordered)).
 
 ## Picking the values of a field
 
@@ -2584,8 +2617,8 @@ ticked, each the moment it changes, in the windows beside the settings too (docs
 light and the dark appearance are the system's, and the formats of dates and numbers too: the pane
 has none of them. What the sidebar shows is no setting of a pane:
 View's checked items show and hide its parts ([The menu bar](#the-menu-bar)). Templates is a
-list of the commit templates beside the Name and the Message of the one selected, and
-Repositories a list of the groups of the
+list of the commit templates beside the Name and the Message of the one selected, with the
+Values of the placeholder selected in the Message under it, and Repositories a list of the groups of the
 repositories beside the Name of the one selected and the repositories, each with its group
 ([A list that people add to](#a-list-that-people-add-to)), each 640 points wide where the other
 panes are 480, so that the fields keep a form's width beside the list. The window is titled by

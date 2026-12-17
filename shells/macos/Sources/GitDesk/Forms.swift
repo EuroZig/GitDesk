@@ -225,11 +225,14 @@ enum FormFields {
 
         /// A text of several lines: of code, such as patterns of files, in a monospaced font, or of
         /// prose, such as a commit's description, in the system's. `editable` and `applies` are a
-        /// text field's. One with `placeholders` draws those the model names in its text as pills.
+        /// text field's. One with `placeholders` draws those the model names in its text as pills,
+        /// and tells `selection` of each selection that settles in it with the focus: the place of
+        /// the pill selected alone, or nil.
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true, height: CGFloat = 112,
                    editable: ((Shown) -> Bool)? = nil, applies: gd_SettingsField? = nil,
                    placeholders: ((Shown) -> UnsafeBufferPointer<gd_Placeholder>)? = nil,
+                   selection: @escaping (Int?) -> Void = { _ in },
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             // Drawn as the text fields of the form are, which stand over and under it.
@@ -243,6 +246,7 @@ enum FormFields {
             input.text.font = monospaced
                 ? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
                 : .systemFont(ofSize: NSFont.systemFontSize)
+            input.text.selectionSettled = selection
             input.view.height(height)
             return row(name, field, control: input.view, named: input.text) { shown, current in
                 let fields = self.fields(shown.window)?.pointee
@@ -1095,14 +1099,21 @@ enum FormFields {
         let confirmations = Row(view: before, render: { _, _ in })
         // Templates: the list of GitDesk's commit templates with + and − under it, and beside it
         // the name and the message of the one selected, which can't be edited while none is
-        // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+        // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md), and under the message the
+        // values of the placeholder selected in it, a pill clicked
+        // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
         let selected: (Shown) -> Bool = { model($0).map { $0.has_selectedTemplate != 0 } ?? false }
-        let templateList = NameList(core: core, kind: .templates)
+        // The message gives the values under it part of the height it has in the other panes; the
+        // list of the templates ends where the values do.
+        let messageHeight: CGFloat = 136
+        let templateList = NameList(core: core, kind: .templates, height: NameList.height
+            + (messageHeight - (NameList.height - 112)) + PlaceholderValueList.height)
         let templateName = f.text("templateName", GD_AppSettingsDialog_templateName, has: \.has_templateName,
                                   value: \.templateName, editable: selected, applies: GD_SettingsField_templateName,
                                   edit: gd_edit_AppSettingsDialog_templateName)
+        let values = PlaceholderValueList(core: core)
         let templateText = f.lines("templateText", GD_AppSettingsDialog_templateText, has: \.has_templateText,
-                                   value: \.templateText, monospaced: false, height: NameList.height - 112,
+                                   value: \.templateText, monospaced: false, height: messageHeight,
                                    editable: selected, applies: GD_SettingsField_templateText,
                                    placeholders: { shown in
                                        guard let model = model(shown), model.has_templatePlaceholders != 0 else {
@@ -1110,8 +1121,10 @@ enum FormFields {
                                        }
                                        return list(model.templatePlaceholders, model.templatePlaceholders_len)
                                    },
+                                   selection: { values.messageSelected($0) },
                                    edit: gd_edit_AppSettingsDialog_templateText)
-        let templateFields = group([templateName, templateText])
+        let templateValues = Row(view: values.view, render: { values.render($0, current: $1) })
+        let templateFields = group([templateName, templateText, templateValues])
         let templatePane = row([templateList.view, templateFields.view], spacing: 16)
         templatePane.alignment = .top
         templatePane.distribution = .fill

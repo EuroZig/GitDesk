@@ -593,6 +593,11 @@ show_confirmation_before: []const u8,
 // help (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
 add_template: []const u8,
 remove_template: []const u8,
+// The buttons + and − under the list of the values of the placeholder selected in the Message, and
+// the item of a value's context menu that removes it
+// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+add_value: []const u8,
+remove_value: []const u8,
 // The pane Repositories: + and − under the list of the groups, the label of the repositories, and
 // the item of a repository's pop-up button that puts it in no group
 // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
@@ -1043,6 +1048,8 @@ pub const en: Machine = .{
     .show_confirmation_before = "Show a confirmation dialog before",
     .add_template = "Add Template",
     .remove_template = "Remove Template",
+    .add_value = "Add Value",
+    .remove_value = "Remove Value",
     .add_group = "Add Group",
     .remove_group = "Remove Group",
     .group_repositories = "Repositories",

@@ -272,13 +272,22 @@ class PillTextView: NSTextView {
     /// What the text does when a pill alone becomes selected in it while it has the focus, by a
     /// click, an arrow or Tab: the pill's place among its pills.
     var pillSelected: (Int) -> Void = { _ in }
+    /// What the text does each time its selection settles while it has the focus: the place among
+    /// its pills of the one selected alone, or nil for any other selection, a caret or text typed.
+    var selectionSettled: (Int?) -> Void = { _ in }
     /// The range of the pill last reported selected, while it stays so.
     private var reported: NSRange?
 
-    /// Reports the pill selected alone, where one newly is.
+    /// Reports the selection as it settles, and the pill selected alone, where one newly is.
     private func reportSelectedPill() {
         let range = selectedRange()
-        guard window?.firstResponder === self, let place = pills.firstIndex(where: { $0.range == range }) else {
+        guard window?.firstResponder === self else {
+            reported = nil
+            return
+        }
+        let selected = pills.firstIndex(where: { $0.range == range })
+        selectionSettled(selected)
+        guard let place = selected else {
             reported = nil
             return
         }

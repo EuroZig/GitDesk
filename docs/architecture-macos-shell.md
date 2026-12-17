@@ -561,7 +561,18 @@ Why: [ADR 0045](adr/index.md#0045).
   sending `commitTemplate.pick` with the item's `pick`, a separator, and *Edit Templates…*, which
   sends `commitTemplates.edit`. Before a pick the shell registers on the window's undo manager
   an undo that sends `edit` with the summary and the description the form held, so ⌘Z brings
-  them back ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The
+  them back ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). Beside it a
+  button sends `commit.coAuthors.toggle`, and the model's `coAuthors` is the field Co-Authors over
+  the commit button while it is not null (`CoAuthorsField.swift`,
+  [conventions](ux/macos-conventions.md#the-co-authors-of-a-commit)): an `NSTokenField` whose
+  tokens are its `people`, each a `CoAuthorToken`, set anew where the event's differ from the
+  tokens the field shows, what is typed after them kept. Each keystroke sends
+  `commit.coAuthors.type` with the text after the tokens, read of the field editor, whose
+  attachments are the tokens; a token gone from the field sends `commit.coAuthors.remove` with
+  its place, the last first; Return and a comma send `commit.coAuthors.take`. The field's own
+  `CompletionList`, which `picks`, draws `offered` under the text, and a row picked sends
+  `commit.coAuthors.pick` with its place; the text a pick or a take was sent for goes from the
+  field with the event that adds its co-author. The
   placeholders the model names, `summaryPlaceholders` and `descriptionPlaceholders`, are drawn
   as pills (`Placeholders.swift`, [the conventions](ux/macos-conventions.md#a-placeholder-in-a-text)):
   each span of UTF-8 is turned into the field's UTF-16 range and set as an attribute of its

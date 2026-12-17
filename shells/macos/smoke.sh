@@ -24,6 +24,10 @@
 #                        Templates and one removed, the menu of the button Templates under the
 #                        description with git's template first, a pick that replaces the message
 #                        and ⌘Z that brings it back, and Edit Templates…
+#   co-authors           the field Co-Authors shown by its button beside Templates: the people of
+#                        the history listed for what is typed, light and dark, one picked by Return,
+#                        Escape, a name with an e-mail taken whole, the last token deleted, and a
+#                        commit whose trailers name the co-authors, who stay; the field hidden again
 #   placeholders         a template's placeholders drawn as pills in the settings' Message, light
 #                        and dark; a pick that selects the first in the summary, Tab to the second
 #                        in the description and ⇧Tab back, the first typed over, Tab to the
@@ -520,8 +524,8 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session german lines commit-options commit-template commit-templates placeholders placeholder-values split
-hunk-controls
+parts="first-session german lines commit-options commit-template commit-templates co-authors placeholders
+placeholder-values split hunk-controls
 diff-settings file-marks several-files
 under-popovers text-selection find diff-colors words images diff-warnings history history-search history-author
 history-graph
@@ -1306,7 +1310,8 @@ git config --global commit.template '~/.gitmessage'
 open_repo
 # The settings' pane Templates: a new installation has the starter, selected, with the Message's
 # help under it; + adds a template, selected, whose name and message apply once left; − removes
-# the one selected (ADR 0292).
+# the one selected (ADR 0292). The starter's type names its values (ADR 0315).
+types='feat|fix|build|chore|ci|docs|perf|refactor|revert|style|test'
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 is commit.summary Add:
@@ -1316,7 +1321,7 @@ keytitle Templates
 toolbarselected settings.pane.templates
 rows settings.templates 1
 expect field:templateName Conventional Commits
-expect field:templateText <#type#>(<#optional scope#>): <#description#>
+expect field:templateText <#type|$types#>(<#optional scope#>): <#description#>
 expect field:templateText.hint The first line is the summary.
 expect field:templateText.hint Type <#name#> for what is yours to replace.
 $(light_and_dark $out/5f-settings-templates $out/5g-settings-templates-dark)
@@ -1373,6 +1378,72 @@ quit
 SCRIPT
 session
 grep -Eq '"name": ?"Docs"' "$tmp/state/state.json"
+}
+
+# ---- the co-authors of a commit ----
+part_co_authors() {
+begin co-authors
+numbers_repo
+# Two more people in the history, whom the field offers.
+echo grace > grace.txt
+git add grace.txt
+git commit -qm "Add grace" --author "Grace Hopper <grace@example.com>"
+echo alan > alan.txt
+git add alan.txt
+git commit -qm "Add alan" --author "Alan Turing <alan@example.com>"
+open_repo
+# The button beside Templates shows the field Co-Authors, which takes the focus; what is typed lists
+# the people of the history, a row picked by Return is a token, Escape closes the list, a name with
+# an e-mail typed whole is taken by Return, and Delete takes the last token out. The commit names
+# the co-authors in its trailers, who stay; the button hides the field again.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+help commit.coAuthors.toggle Add Co-Authors
+label commit.coAuthors.toggle Add Co-Authors
+gone commit.coAuthors
+click commit.coAuthors.toggle
+focused commit.coAuthors
+help commit.coAuthors.toggle Remove Co-Authors
+label commit.coAuthors.toggle Remove Co-Authors
+label commit.coAuthors Co-Authors
+typeat commit.coAuthors gra
+rows completion.list 1
+key return
+gone completion.list
+is commit.coAuthors Grace Hopper
+typeat commit.coAuthors ala
+rows completion.list 1
+$(light_and_dark $out/co-authors-1-offered $out/co-authors-1-offered-dark)
+key escape
+gone completion.list
+key delete
+key delete
+key delete
+is commit.coAuthors Grace Hopper
+typeat commit.coAuthors Katherine Johnson <katherine@example.com>
+gone completion.list
+key return
+is commit.coAuthors Grace Hopper,Katherine Johnson
+typeat commit.coAuthors ala
+rows completion.list 1
+key return
+is commit.coAuthors Grace Hopper,Katherine Johnson,Alan Turing
+$(light_and_dark $out/co-authors-2-tokens $out/co-authors-2-tokens-dark)
+key delete
+is commit.coAuthors Grace Hopper,Katherine Johnson
+type commit.summary Add new
+wait commit.submit
+click commit.submit
+expect commit.last Committed: Add new
+is commit.coAuthors Grace Hopper,Katherine Johnson
+click commit.coAuthors.toggle
+gone commit.coAuthors
+help commit.coAuthors.toggle Add Co-Authors
+quit
+SCRIPT
+session
+test "$(git log -1 --format='%(trailers:key=Co-authored-by,valueonly,separator=%x2C)')" = \
+    "Grace Hopper <grace@example.com>,Katherine Johnson <katherine@example.com>"
 }
 
 # ---- the placeholders of a template ----

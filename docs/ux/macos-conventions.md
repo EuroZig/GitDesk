@@ -1483,6 +1483,48 @@ for them, and "… \ a file or @ a person" by an issue's text, is the line's
 tooltip, its label for VoiceOver, which reads the line as one element, and the help VoiceOver
 reads of each field.
 
+## The co-authors of a commit
+
+[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields),
+[Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **A token field turns what is typed into tokens,** at a comma by default and at Return where
+  the app adds it, each token drawn on a rounded shape and selected, moved past and deleted as a
+  whole; it may suggest as people type, a suggestion picked becoming a token, as Mail's address
+  fields do.
+- **A text field's placeholder disappears as people type,** so a label of its own says what the
+  field is for.
+- **An icon button needs a label for VoiceOver and help,** which say what a click does.
+- The pages don't say where a field of people stands in a form, nor how a button shows the field
+  it shows. GitHub Desktop has a button of a person and a plus in the bar under the commit's
+  description, Add Co-Authors, which shows a field Co-Authors under the description and over the
+  commit button, is tinted while it shows, and then says Remove Co-Authors; the field takes the
+  focus as it shows, lists matches under what is typed, a token for each co-author picked, and
+  Backspace deletes the token before the caret.
+
+GitDesk: the button stands beside Templates under the description, a small glass button of the
+symbol `person.badge.plus` alone, whose help and label for VoiceOver are the core's "Add
+Co-Authors", and "Remove Co-Authors" while the field shows, when it is tinted in the accent
+colour, as GitHub Desktop's. A click shows the field in a row of its own over the commit button,
+and it takes the focus; the second click hides it, and the core lets go of its people. The row is
+the label Co-Authors in secondary text and an `NSTokenField` beside it, as wide as the form, one
+line that scrolls sideways where its tokens are more, with the core's placeholder "Name or
+e-mail", and named Co-Authors to VoiceOver. A token is a co-author of the core's, rounded, with
+their name, which VoiceOver reads; the field moves past a token and deletes it whole as a token
+field does, and a token deleted, by Delete after it or once selected, is a co-author no longer. A
+token is not edited in place, as it stands for a person, not for a text. What is typed after the
+tokens lists under it the people of the history and the issues the core finds, in the completion
+list of the commit form ([A word completed as it is typed](#a-word-completed-as-it-is-typed)),
+each row their name and their e-mail, the closest first and selected: ↓ and ↑ move the
+selection, Return, Tab and a click pick a row, which becomes a token, and Escape closes the list
+until the text changes. While no list shows, Return and a comma take what is typed, which the
+core makes a co-author where it is a name with an e-mail, `Grace Hopper <grace@example.com>`,
+as GitHub Desktop has none such; a comma that takes nothing lets go of the text, as does leaving
+the field, where a token field would make a token of it. The tokens stay after a commit, as the
+core keeps them.
+
 ## A comment field under a text
 
 [Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),

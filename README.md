@@ -235,8 +235,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   end with a `Co-Authored-By` trailer for each, as `git commit --trailer` adds it; an amend and an
   undo open with the co-authors the commit's trailers name, out of its description, and keep
   those there were where it names none, as leaving amend mode keeps them
-  ([decisions](docs/decisions.md)). It
-  words a commit's time, and when the repository was last fetched, by how long before the time
+  ([decisions](docs/decisions.md)). The macOS shell shows the field by the button of a person
+  beside Templates, a token field over the commit button, a token for each co-author, which
+  Delete takes out, and the people found listed under what is typed, a row picked by Return, Tab
+  or a click. It  words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew
   each minute; and a new repository's license names this year, of that time in the shell's
   time zone, which the person may type over

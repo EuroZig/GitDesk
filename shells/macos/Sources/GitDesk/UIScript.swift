@@ -158,7 +158,9 @@
 //                        which takes the focus
 //   textafter <id> <text>  puts the caret after it there
 //   textclick <id> <text>  a mouse click in the middle of it there
-//   typeat <id> <text>   the text typed at the caret of the text view, as the keyboard types it
+//   typeat <id> <text>   the text typed at the caret of the text view, as the keyboard types it; in a
+//                        text field, such as a token field, after what it holds where it takes the
+//                        focus
 //   richstyle <id> <styles> <text>  until the first place of the text in the rich text editor, or in
 //                        a text read drawn as it draws one, else in a cell of a table drawn in it,
 //                        has each of the styles, separated by commas, `UIScript.richStyles` names,
@@ -1900,9 +1902,21 @@ final class UIScript {
             }
         case "textfind", "textafter", "typeat", "textclick":
             // The first place of a text in a text view, selected or with the caret after it; or a
-            // text typed at the caret, as the keyboard types it.
-            guard let text = find(argument) as? NSTextView else { return retry("no text \(argument)") }
+            // text typed at the caret, as the keyboard types it: in a text field, such as a token
+            // field, after what it holds where it takes the focus.
             let wanted = rest.replacingOccurrences(of: "\\n", with: "\n")
+            if command[0] == "typeat", let field = find(argument) as? NSTextField {
+                if field.currentEditor() == nil, field.window?.makeFirstResponder(field) == true,
+                   let editor = field.currentEditor() as? NSTextView {
+                    editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+                }
+                guard let editor = field.currentEditor() as? NSTextView else {
+                    return retry("\(argument) is not edited")
+                }
+                editor.insertText(wanted, replacementRange: editor.selectedRange())
+                break
+            }
+            guard let text = find(argument) as? NSTextView else { return retry("no text \(argument)") }
             if command[0] == "typeat" {
                 text.window?.makeFirstResponder(text)
                 text.insertText(wanted, replacementRange: text.selectedRange())

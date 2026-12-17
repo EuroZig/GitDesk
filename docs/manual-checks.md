@@ -60,6 +60,10 @@ in dark mode. What was done once says so.
   keyboard of another layout too: a click on a row inserts it, a click elsewhere and ← → close
   it, it opens above the line near the screen's bottom, and VoiceOver reads its rows; in New
   Issue's description it stands over the sheet, and Escape closes it before the sheet
+- [ ] The field Co-Authors typed into by hand and with VoiceOver: a click on a row of its list
+  adds the person, ← and → move past the tokens, Delete after a token and on one selected takes
+  it out, VoiceOver reads the field as Co-Authors and each token by its name, and more tokens
+  than the field is wide scroll it sideways
 - [ ] The toolbar's items in the overflow menu as the window narrows, and a list or the diff
   settings opened from an item there (they open where the pointer is)
 - [ ] The toolbar's repository button with VoiceOver: it says "Current Repository" and the name

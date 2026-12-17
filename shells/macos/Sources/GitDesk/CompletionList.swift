@@ -4,7 +4,9 @@
 // description, an issue's description and comment, and New Issue's description
 // (docs/ux/macos-conventions.md, "A word completed as it is typed"). In the commit form it lists
 // the values of the placeholder selected, under its pill, and a value picked is the core's to put
-// in its place (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+// in its place (docs/adr/0315-a-placeholder-names-the-values-it-takes.md). The field Co-Authors of
+// the commit form lists the people the core offers under what is typed in it, a row picked a
+// co-author (`CoAuthorsField`, docs/ux/macos-conventions.md, "The co-authors of a commit").
 
 import AppKit
 import CGitDesk
@@ -165,8 +167,9 @@ final class CompletingFields {
 /// focus: ↓ and ↑ move its selection, Return and Tab insert the row selected, a click the row
 /// clicked, and Escape closes it, as Xcode's completion list does. A list of a placeholder's values
 /// leaves Tab to the field, which selects the next placeholder, and hands the value picked to
-/// `picked`. VoiceOver is told the values as their list opens and the row selected as it moves,
-/// as the focus stays in the field.
+/// `picked`, as does a list that `picks`, of the people the field Co-Authors offers. VoiceOver is
+/// told the values as their list opens and the row selected as it moves, as the focus stays in the
+/// field.
 @MainActor
 final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// A row: the symbol of its kind, what it inserts and its title or summary, whether a space
@@ -199,8 +202,11 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     private var shownSelection = NSRange()
     /// The list was closed by Escape, or by a caret moved without typing.
     var dismissed: () -> Void = {}
-    /// A row of a value was picked, by its place.
+    /// A row of a value, or of a list that `picks`, was picked, by its place.
     var picked: (Int) -> Void = { _ in }
+    /// The rows are picked, not inserted: what a pick does is the core's, as a co-author picked in
+    /// the field Co-Authors.
+    var picks = false
     /// What the list told VoiceOver last, which the UI script reads.
     private(set) static var announced = ""
 
@@ -373,11 +379,12 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     /// The word, its trigger with it, replaced by what the row inserts and a space where the core
     /// says, as GitHub Desktop inserts one: an edit of the field as typing is, which the field sends.
     /// What is code is a code span in a rich text editor where it takes styles, the space after it
-    /// not. A value is the core's to put in place of its placeholder, which `picked` is told.
+    /// not. A value is the core's to put in place of its placeholder, and so is a row of a list that
+    /// `picks`, which `picked` is told.
     private func insert(_ row: Int) {
         guard rows.indices.contains(row), let editor else { return }
         let shown = rows[row]
-        if shown.kind == GD_CompletionKind_value {
+        if picks || shown.kind == GD_CompletionKind_value {
             close()
             return picked(row)
         }

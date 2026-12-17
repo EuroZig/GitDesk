@@ -70,6 +70,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The button under the description that opens the menu of the commit templates, a symbol of a
     /// document and its name (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     private let templates: ActionButton
+    /// The button beside Templates that shows the field Co-Authors and hides it, tinted while it
+    /// shows, as GitHub Desktop's, and the field, over the commit button.
+    private let coAuthorsToggle: ActionButton
+    private let coAuthors: CoAuthorsField
     /// What amend mode amends, over the form, and the button that leaves the mode.
     private let amending = NSTextField(labelWithString: "")
     private let cancelAmend: ActionButton
@@ -101,6 +105,13 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         templates = ActionButton(text(GD_TEXT_commit_templates), identifier: "commit.templates",
                                  stands: GD_ACTION_commitTemplates_open) {
             core.send(gd_send_commitTemplates_open)
+        }
+        let coAuthors = CoAuthorsField(core: core)
+        self.coAuthors = coAuthors
+        coAuthorsToggle = ActionButton("", identifier: "commit.coAuthors.toggle",
+                                       stands: GD_ACTION_commit_coAuthors_toggle) {
+            coAuthors.focusOnShow = coAuthors.view.isHidden
+            core.send(gd_send_commit_coAuthors_toggle)
         }
         filterOptions = ActionButton("", identifier: "changes.filterOptions", stands: GD_ACTION_changesFilter_open) {
             core.send(gd_send_changesFilter_open)
@@ -203,6 +214,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         templates.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
         templates.imagePosition = .imageLeading
         templates.help = text(GD_TEXT_commit_templates_help)
+        coAuthorsToggle.bezelStyle = .glass
+        coAuthorsToggle.controlSize = .small
+        coAuthorsToggle.imagePosition = .imageOnly
+        showCoAuthorsToggle(shown: false)
         for button in [undo, cancelAmend] {
             button.bezelStyle = .glass
             button.controlSize = .small
@@ -252,12 +267,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         for box in [summaryBox, descriptionBox] {
             for part in box.arrangedSubviews { part.widthAnchor.constraint(equalTo: box.widthAnchor).isActive = true }
         }
-        // The button of the templates at the leading edge under the description, as a toolbar of
-        // the field, and in the room it leaves, at the trailing end, the prefixes the fields complete.
+        // The buttons of the templates and of the co-authors at the leading edge under the
+        // description, as a toolbar of the field, and in the room they leave, at the trailing end,
+        // the prefixes the fields complete; the field Co-Authors over the commit button.
         let help = completing.helpLine(identifier: "commit.completionHelp", trailing: true)
-        let templatesRow = row([templates, help], spacing: 8)
+        let templatesRow = row([templates, coAuthorsToggle, help], spacing: 8)
+        templatesRow.setCustomSpacing(4, after: templates)
         templatesRow.alignment = .centerY
-        let formBox = column([amendRow, summaryBox, descriptionBox, templatesRow, commitRow, lastRow], spacing: 8)
+        let formBox = column([amendRow, summaryBox, descriptionBox, templatesRow, coAuthors.view, commitRow, lastRow],
+                             spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
         }
@@ -376,6 +394,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commit.enable(shown)
         commitOptions.enable(shown)
         templates.enable(shown)
+        coAuthorsToggle.enable(shown)
+        showCoAuthorsToggle(shown: model.has_coAuthors != 0)
+        coAuthors.render(optional(model.has_coAuthors, model.coAuthors), in: shown)
         showCommitOptions(optional(model.commitOptions.has_label, model.commitOptions.label))
         let amends = optional(model.has_amending, model.amending)
         amending.stringValue = amends ?? ""
@@ -493,6 +514,22 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commitOptions.imagePosition = label == nil ? .imageOnly : .imageLeading
         commitOptions.contentTintColor = label == nil ? nil : .controlAccentColor
     }
+
+    /// The button of the co-authors says what a click does, Add Co-Authors or Remove Co-Authors, in
+    /// its help and to VoiceOver, and is tinted while the field shows, as GitHub Desktop's.
+    private func showCoAuthorsToggle(shown: Bool) {
+        let says = text(shown ? GD_TEXT_remove_co_authors : GD_TEXT_add_co_authors)
+        coAuthorsToggle.help = says
+        coAuthorsToggle.setAccessibilityLabel(says)
+        let image = shown ? ChangesScreen.coAuthorsOn : ChangesScreen.coAuthorsOff
+        if coAuthorsToggle.image !== image { coAuthorsToggle.image = image }
+    }
+
+    /// The symbol of the button of the co-authors while the field shows, in the accent colour, which
+    /// a glass button draws a symbol alone in where its tint has none, and while it is hidden.
+    private static let coAuthorsOff = NSImage(systemSymbolName: "person.badge.plus", accessibilityDescription: nil)
+    private static let coAuthorsOn = coAuthorsOff?.withSymbolConfiguration(
+        NSImage.SymbolConfiguration(paletteColors: [.controlAccentColor]))
 
     private static func optionsSymbol(_ name: String) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: text(GD_TEXT_filter_options_help))

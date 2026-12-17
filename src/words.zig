@@ -61,7 +61,10 @@ pub const Words = words: {
 };
 
 /// A text of the app core, by its field of `Words`.
-pub const Id = std.meta.FieldEnum(Words);
+pub const Id = id: {
+    @setEvalBranchQuota(@typeInfo(Words).@"struct".field_names.len * 4);
+    break :id std.meta.FieldEnum(Words);
+};
 
 pub const Plural = @import("words/plural.zig").Plural;
 pub const category = @import("words/plural.zig").category;

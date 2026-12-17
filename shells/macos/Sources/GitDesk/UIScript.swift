@@ -241,8 +241,8 @@
 //                        the path, or cancels it where the path is `cancel`, in place of a person;
 //                        it fails where the panel proposed another name, its spaces as dashes in
 //                        <name>
-//   openfile <title> <path>  until an open panel of a file the core reads is open, and answers the
-//                        first opened with the file at the path, or cancels it where the path is
+//   openfile <title> <path>  until an open panel of a file or a folder the core reads is open, and
+//                        answers the first opened with the one at the path, or cancels it where the path is
 //                        `cancel`; it fails where the panel has another title, its spaces as
 //                        dashes in <title>
 //   browser <address>    until an address of the web is asked to open, which no browser opens under

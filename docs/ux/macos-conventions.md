@@ -2522,11 +2522,16 @@ holds it; the explanation keeps its own width. The blank slate shows no notice
 ([Notices](#notices)).
 
 The window whose repository can't be found (`MissingRepositoryScreen`) is laid out so, without
-the symbol, 420 points wide: the core's title, where it was last seen in secondary text, and Remove
-and Check Again, large, the last prominent. Where git refused the repository as another user's,
-the title says it is potentially unsafe, the secondary text why and what trusting it does, and
-Trust Repository follows Check Again; then no button is prominent, so people read before they
-trust a folder that may run its files, as an alert has no default button to make people read.
+the symbol: the core's title, and where it was last seen in secondary text, wrapped at 420 points;
+under them Remove, Check Again, Clone Again and Locate…, large, in a row as wide as their titles
+in every language, Locate… last and prominent, as GitHub Desktop makes it the view's default
+button. Locate… ends with an ellipsis, as it opens a panel (see [Open panels](#open-panels));
+Clone Again shows while the core offers it, where the saved state keeps the URL the repository was
+cloned from, and clones it with the progress over the window that a clone of the dialog has. Where
+git refused the repository as another user's, the title says it is potentially unsafe, the
+secondary text why and what trusting it does, and Remove, Check Again and Trust Repository follow,
+without Locate… and Clone Again; then no button is prominent, so people read before they trust a
+folder that may run its files, as an alert has no default button to make people read.
 
 ## Settings
 
@@ -2777,7 +2782,11 @@ with the application chosen; Cancel opens nothing, and nothing says so. Branch �
 opens the platform's open panel of a file the core reads (`FilePicker` in `Effects.swift`), titled
 Apply Patch, with Apply, where one file of the extension patch, diff or mbox can be picked; a sheet
 of the repository's window, or a window of its own where that window has a sheet. Apply applies
-the patch; Cancel applies nothing, and nothing says so.
+the patch; Cancel applies nothing, and nothing says so. Locate… of the window whose repository
+can't be found opens the same panel for a folder (`FilePicker`), titled Locate “engine” by the
+repository's name, with Locate, where one folder alone can be picked, in the folder the panel
+showed last, as GitHub Desktop's open dialog of a directory does. Locate opens the repository
+there, or says why the folder holds none it can take; Cancel changes nothing, and nothing says so.
 
 ## Save panels
 

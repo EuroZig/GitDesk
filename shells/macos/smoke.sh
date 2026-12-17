@@ -445,7 +445,11 @@
 #                        repository it refuses, light and dark, trusted by Trust Repository, and
 #                        the dialog that adds one, light and dark, which offers Trust Repository
 #                        while its path is the one refused, and adds it then
-#   git-asks          git's questions through the askpass helper of the bundle, over HTTP and
+#   missing              the window of a repository whose folder moved, light and dark, Locate…
+#                        cancelled, refused a folder of no repository and given the folder it
+#                        moved to, which opens it; then its folder deleted, and Clone Again, which
+#                        clones it from the URL kept with the clone's progress, and opens it
+#   git-asks         git's questions through the askpass helper of the bundle, over HTTP and
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
 #   login-shell          the app started without PWD, as from the Dock: a fetch over ssh by the
@@ -542,7 +546,7 @@ issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
-trust git-asks login-shell quit-at-start drive"
+trust missing git-asks login-shell quit-at-start drive"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
@@ -11193,6 +11197,77 @@ SCRIPT
 PATH="$tmp/bin:$PATH" session
 test "$(git config --global --get-all safe.directory)" = "$tmp/repo
 $tmp/other"
+}
+
+# ---- a repository whose folder is gone ----
+part_missing() {
+begin missing
+published_repo
+open_repo
+# The saved state keeps the URL of origin, as the status of the session read it.
+grep -q "$tmp/remote.git" "$tmp/state/state.json"
+# The sessions run in the part's folder, as the repository's goes.
+cd "$tmp"
+mv "$tmp/repo" "$tmp/moved"
+mkdir "$tmp/empty"
+# The window whose repository moved offers Locate… and Clone Again. A cancel of the panel changes
+# nothing; a folder of no repository is refused; the folder it moved to opens it there.
+cat > "$tmp/script" <<SCRIPT
+wait missing.title
+expect missing.title Can't find “repo”
+expect missing.details It was last seen at $tmp/repo.
+wait missing.remove
+wait missing.checkAgain
+expect missing.cloneAgain Clone Again
+expect missing.locate Locate…
+gone missing.trust
+$(light_and_dark $out/31x-missing $out/31y-missing-dark)
+click missing.locate
+openfile Locate-“repo” cancel
+idle
+gone dialog.title
+wait missing.locate
+click missing.locate
+openfile Locate-“repo” $tmp/empty
+expect dialog.title Couldn't Locate the Repository
+snapshot $out/31z-missing-refused
+click dialog.submit
+gone dialog.title
+click missing.locate
+openfile Locate-“repo” $tmp/moved
+gone missing.title
+wait changes.filesLabel
+expect toolbar.repository moved
+quit
+SCRIPT
+session
+grep -q "$tmp/moved" "$tmp/state/state.json"
+# Deleted, it is cloned again from the URL kept into the folder it was in, with the clone's
+# progress over the window, which a hook holds until the snapshot is taken, and opened.
+rm -rf "$tmp/moved"
+mkdir "$tmp/hooks"
+printf '#!/bin/sh\nfor i in $(seq 300); do [ -e %s ] && exit 0; sleep 0.1; done\n' "$tmp/go" \
+    > "$tmp/hooks/post-checkout"
+chmod +x "$tmp/hooks/post-checkout"
+cat > "$tmp/script" <<SCRIPT
+wait missing.title
+expect missing.title Can't find “moved”
+wait missing.cloneAgain
+run git config --global core.hooksPath $tmp/hooks
+click missing.cloneAgain
+wait busy.cancel
+expect busy.doing Cloning
+snapshot $out/31z-missing-clone-again
+run touch $tmp/go
+gone busy
+run git config --global --unset core.hooksPath
+gone missing.title
+wait changes.filesLabel
+expect toolbar.repository moved
+quit
+SCRIPT
+session
+test "$(git -C "$tmp/moved" rev-parse HEAD)" = "$main"
 }
 
 part_git_asks() {

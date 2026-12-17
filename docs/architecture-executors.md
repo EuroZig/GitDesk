@@ -90,7 +90,7 @@ Why: [ADR 0042](adr/index.md#0042).
     platform's save panel, which proposes the name the core gives, with the panel's title and
     button in the core's words, and answers the path picked, or fails as `Cancelled`,
     `External.PickFile`, the platform's open panel of a file the call reads, answered as the save
-    panel is, and
+    panel is, `External.PickFolder`, the same of a folder, and
     `Folder.Trash`, which moves a repository's folder to the trash of the platform
     ([ADR 0122](adr/index.md#0122))
   - Runs in: the shell, over the C ABI

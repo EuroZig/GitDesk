@@ -227,10 +227,11 @@ final class StartErrorScreen: Screen {
     }
 }
 
-/// The window's repository can't be found: what the model says of it, and Remove and Check Again.
-/// Where git refused it as another user's, what trusting it does under why, and Trust Repository
-/// after them, while it is offered; then no button is prominent, so people read before they trust
-/// it (docs/ux/macos-conventions.md, "A blank slate").
+/// The window's repository can't be found: what the model says of it, and Remove, Check Again,
+/// Clone Again and Locate…, the last two while they are offered, Locate… prominent. Where git
+/// refused it as another user's, what trusting it does under why, and Trust Repository after Check
+/// Again, while it is offered; then no button is prominent, so people read before they trust it
+/// (docs/ux/macos-conventions.md, "A blank slate").
 final class MissingRepositoryScreen: Screen {
     private static let width: CGFloat = 420
     let view: NSView
@@ -240,6 +241,8 @@ final class MissingRepositoryScreen: Screen {
     private let trustText = label()
     private let remove: ActionButton
     private let again: ActionButton
+    private let cloneAgain: ActionButton
+    private let locate: ActionButton
     private let trust: ActionButton
 
     init(core: Core) {
@@ -250,6 +253,15 @@ final class MissingRepositoryScreen: Screen {
                              stands: GD_ACTION_missing_checkAgain) {
             core.send(gd_send_missing_checkAgain)
         }
+        cloneAgain = ActionButton(text(GD_TEXT_clone_again), identifier: "missing.cloneAgain",
+                                  stands: GD_ACTION_missing_cloneAgain) {
+            core.send(gd_send_missing_cloneAgain)
+        }
+        locate = ActionButton(text(GD_TEXT_locate_ellipsis), identifier: "missing.locate",
+                              stands: GD_ACTION_missing_locate) {
+            core.send(gd_send_missing_locate)
+        }
+        locate.tintProminence = .primary
         trust = ActionButton(text(GD_TEXT_trust_repository), identifier: "missing.trust",
                              stands: GD_ACTION_missing_trust) {
             core.send(gd_send_missing_trust)
@@ -264,11 +276,15 @@ final class MissingRepositoryScreen: Screen {
         title.setAccessibilityIdentifier("missing.title")
         details.setAccessibilityIdentifier("missing.details")
         trustText.setAccessibilityIdentifier("missing.trustText")
-        for button in [remove, again, trust] { button.controlSize = .large }
-        let stack = column([title, details, trustText, row([remove, again, trust])], spacing: 16)
+        for button in [remove, again, cloneAgain, locate, trust] { button.controlSize = .large }
+        let stack = column([title, details, trustText, row([remove, again, cloneAgain, locate, trust])],
+                           spacing: 16)
         stack.alignment = .centerX
         stack.setCustomSpacing(8, after: details)
-        view = centered(stack, width: Self.width)
+        // As wide as the row of its buttons, which stay whole in every language, and no narrower
+        // than the texts' readable width.
+        stack.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.width).isActive = true
+        view = centered(stack)
     }
 
     func render(_ shown: Shown) {
@@ -278,11 +294,10 @@ final class MissingRepositoryScreen: Screen {
         let said = model.flatMap { optional($0.has_trust, $0.trust) }
         trustText.stringValue = said ?? ""
         trustText.isHidden = said == nil
-        remove.enable(shown)
-        again.enable(shown)
+        for button in [remove, again, cloneAgain, locate, trust] { button.enable(shown) }
+        cloneAgain.isHidden = !shown.can(GD_ACTION_missing_cloneAgain)
+        locate.isHidden = !shown.can(GD_ACTION_missing_locate)
         trust.isHidden = !shown.can(GD_ACTION_missing_trust)
-        trust.enable(shown)
-        again.tintProminence = trust.isHidden ? .primary : .automatic
     }
 }
 

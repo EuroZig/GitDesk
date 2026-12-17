@@ -1,5 +1,5 @@
 // The shell effects: what the core asks the platform to do, such as opening a file, copying a
-// text, asking where a file is saved or which file is read, or moving a removed repository's
+// text, asking where a file is saved or which file or folder is read, or moving a removed repository's
 // folder to the Trash. An
 // effect this shell doesn't implement fails; none is left without an answer. A failure is an error
 // of the machine and what the platform said, if anything: the core words it (ADR 0065).
@@ -48,6 +48,15 @@ enum Effects {
                 CText.lend { text in
                     var result = gd_Path(path: text(url.path))
                     core.finish(effect, result: &result, gd_resolve_External_PickFile)
+                }
+            }
+        }
+        if let request = gd_effect_External_PickFolder(effect.c)?.pointee {
+            return FilePicker.pick(request) { url in
+                guard let url else { return core.fail(effect, Failure(error: GD_ERROR_Cancelled)) }
+                CText.lend { text in
+                    var result = gd_Path(path: text(url.path))
+                    core.finish(effect, result: &result, gd_resolve_External_PickFolder)
                 }
             }
         }
@@ -338,10 +347,10 @@ enum SavePanel {
     }
 }
 
-/// The file a call reads: the platform's open panel, with the title and the button the core words,
-/// where one file of the type the request names can be picked, a patch of the extension patch, diff
-/// or mbox, opened as `beginPanel` opens it. A UI script answers it in place of a person, the first
-/// opened first (`answer`).
+/// The file or the folder a call reads: the platform's open panel, with the title and the button
+/// the core words, where one file of the type the request names can be picked, a patch of the
+/// extension patch, diff or mbox, or one folder alone, opened as `beginPanel` opens it. A UI script
+/// answers it in place of a person, the first opened first (`answer`).
 @MainActor
 enum FilePicker {
     private static let open = OpenPanels()
@@ -357,6 +366,18 @@ enum FilePicker {
         panel.allowsMultipleSelection = false
         let extensions = request.kind == GD_SavedFile_zip ? ["zip"] : ["patch", "diff", "mbox"]
         panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+        open.begin(panel, says: panel.title ?? "", picked)
+    }
+
+    /// Opens the panel of a folder `request` asks for, and calls `picked` on the main thread with
+    /// the folder picked in it, or nil where it is cancelled.
+    static func pick(_ request: gd_PickFolder, _ picked: @escaping (URL?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.title = text(request.title)
+        panel.prompt = text(request.prompt)
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
         open.begin(panel, says: panel.title ?? "", picked)
     }
 

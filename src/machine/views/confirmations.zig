@@ -175,6 +175,20 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // A commit takes files over 100 MiB that Git LFS doesn't store, which the error it holds names:
+    // Commit Anyway makes the commit it asked before, and Cancel leaves the form as it was, as
+    // GitHub Desktop's `OversizedFiles` asks (docs/decisions.md).
+    .{
+        .name = .ConfirmCommitLargeFilesDialog,
+        .kind = .dialog,
+        .params = t.LargeFilesParams,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"CommitAnyway.Route") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // † Reset the branch to the (unpushed) commit of the menu it was opened from.
     .{
         .name = .ConfirmResetToCommitDialog,

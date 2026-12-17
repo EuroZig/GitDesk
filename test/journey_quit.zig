@@ -305,6 +305,7 @@ test "a quit during a commit waits for git, and reads no status after it" {
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     _ = try j.step(.@"Op.Commit", .@"Git.Commit");
@@ -314,7 +315,7 @@ test "a quit during a commit waits for git, and reads no status after it" {
     try expectQuitting(j, &.{.@"Op.Commit"}, &.{"Committing\u{2026}"});
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"State.Windows" });
+    try j.expectSteps(&.{ .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"State.Windows" });
 }
 
 test "a quit during a pull waits for it and for a read beside it, each with its words" {

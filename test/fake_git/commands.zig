@@ -2640,6 +2640,20 @@ fn perform(
                 try world.writeText(repo, ".gitattributes", text);
             }
         },
+        // Of the files asked for, the fake's one over any size, `large_file`, where the working
+        // tree has it and Git LFS doesn't store it.
+        .@"Git.LargeFiles" => {
+            const repo = try world.subjectRepo(subject);
+            const attributes = try world.workingText(a, repo, ".gitattributes") orelse "";
+            const patterns = try repo_file.lfsPatternsOf(a, attributes);
+            var large: std.ArrayList([]const u8) = .empty;
+            for (request.paths) |path| {
+                if (!eql(path, repo_file.large_file) or repo_file.storedInLfs(patterns, path)) continue;
+                if (try world.workingText(a, repo, path) == null) continue;
+                try large.append(a, try a.dupe(u8, path));
+            }
+            return .{ .paths = large.items };
+        },
         // A conflicted file is resolved as the working tree has it, its entry the last commit's.
         .@"Git.ResetIndex" => {
             const repo = try world.subjectRepo(subject);

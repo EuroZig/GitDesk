@@ -327,13 +327,14 @@ test "a commit made while the refs were read reads them again, and one before it
     j.asked.clearRetainingCapacity();
     j.send(.@"commit.submit", {});
     try j.finishWith(.@"Op.Commit", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
 
     j.send(.@"area.select", .{ .area = .refs });
     try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = read });
     j.send(.@"area.select", .{ .area = .changes });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update notes" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
     j.asked.clearRetainingCapacity();
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
@@ -454,6 +455,7 @@ test "a report of the refs that comes once the call read on is refused as stale"
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update notes" } });
     j.send(.@"commit.submit", {});
     const id = try j.idOf(.@"Op.Commit");
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });

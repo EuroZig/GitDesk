@@ -419,6 +419,42 @@ pub fn resetIndex(work: *Work, path: ?[]const u8) !void {
     _ = try r.out(args.items);
 }
 
+/// The files of `request.paths` over `request.over` bytes in the working tree that Git LFS doesn't
+/// store: those to which `git check-attr` gives no `filter` of `lfs`, as GitHub Desktop's
+/// `getLargeFilePaths` and `filesNotTrackedByLFS` find them (docs/decisions.md). A file not there,
+/// a link and a folder are none of them. Only the files over the size are named to git, as
+/// arguments: few are.
+pub fn largeFiles(work: *Work, request: t.LargeFilesRequest) !t.Paths {
+    try work.inSubject();
+    const a = work.arena;
+    var over: std.ArrayList([]const u8) = .empty;
+    for (request.paths) |path| {
+        const on_disk = try std.fs.path.join(a, &.{ work.repository.?, path });
+        const stat = Io.Dir.cwd().statFile(work.io, on_disk, .{ .follow_symlinks = false }) catch continue;
+        if (stat.kind == .file and stat.size > request.over) try over.append(a, path);
+    }
+    if (over.items.len == 0) return .{ .paths = &.{} };
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &.{ "check-attr", "-z", "filter", "--" });
+    try args.appendSlice(a, over.items);
+    // `<path> NUL filter NUL <value> NUL` for each path asked.
+    var fields = std.mem.splitScalar(u8, try work.run.out(args.items), 0);
+    var stored: std.ArrayList([]const u8) = .empty;
+    while (fields.next()) |path| {
+        _ = fields.next() orelse break;
+        const value = fields.next() orelse break;
+        if (std.mem.eql(u8, value, "lfs")) try stored.append(a, path);
+    }
+    var large: std.ArrayList([]const u8) = .empty;
+    for (over.items) |path| {
+        const in_lfs = for (stored.items) |s| {
+            if (std.mem.eql(u8, s, path)) break true;
+        } else false;
+        if (!in_lfs) try large.append(a, path);
+    }
+    return .{ .paths = large.items };
+}
+
 /// Adds the files of `paths` to the index as they are in the working tree, deleted ones too.
 ///
 /// git reads the paths from a file, so their number is not held to what the system takes as the

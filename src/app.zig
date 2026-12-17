@@ -127,6 +127,10 @@ pub const minute: uim.Every = uim.Every.minutes(1).atOnce();
 /// older one (docs/adr/index.md#0162).
 pub const oldest_git: t.Version = .{ .major = 2, .minor = 38, .patch = 0 };
 
+/// The size a commit asks before it takes a file over, which Git LFS doesn't store: 100 MiB, the
+/// most GitHub takes of a file, as GitHub Desktop's `ReceiveLimit` (docs/decisions.md).
+pub const large_file_size: u64 = 100 * 1024 * 1024;
+
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
     .version = 0,

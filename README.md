@@ -498,6 +498,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   macOS app, which git runs where the person has none, its filters handed to git where git's
   config has none, so it works with no setup and in an app opened from the Finder
   ([ADR 0301](docs/adr/0301-git-lfs-is-shipped-with-the-app.md)),
+  a commit, an amend, a fixup or a squash that takes files over 100 MiB Git LFS doesn't store
+  asking first, naming them, after the question on the files the filter hides, as GitHub
+  Desktop does, which the macOS shell draws as any confirmation, without its list of files
+  ([decisions](docs/decisions.md)),
   making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
   Desktop does

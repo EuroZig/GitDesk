@@ -73,6 +73,14 @@ commit_hidden_changes: []const u8,
 commit_hidden_message: Plural,
 commit_hidden_button: []const u8,
 
+/// A commit that takes files over 100 MiB that Git LFS doesn't store, as GitHub Desktop's
+/// `OversizedFiles` asks, naming no host (docs/decisions.md); and why it failed, which no dialog
+/// shows.
+large_files: []const u8,
+large_files_message: Plural,
+large_files_button: []const u8,
+large_files_cause: Plural,
+
 /// Resetting a branch to a commit; to the commit of an entry of the reflog, which keeps the changes
 /// of the working tree, as Tower's Reset of an entry does (docs/decisions.md).
 reset_to_commit: []const u8,
@@ -255,6 +263,21 @@ pub const en: @This() = .{
             "Commit them all to {[branch]s}?",
     },
     .commit_hidden_button = "Commit",
+
+    .large_files = "Files Too Large",
+    .large_files_message = .{
+        .one = "This file is over 100 MiB, and Git LFS doesn't store it. A host that limits the size of " ++
+            "files refuses a push of a commit that holds it. Leave it out of the commit, or track it " ++
+            "with Git LFS.",
+        .other = "These {[count]d} files are over 100 MiB, and Git LFS doesn't store them. A host that " ++
+            "limits the size of files refuses a push of a commit that holds them. Leave them out of the " ++
+            "commit, or track them with Git LFS.",
+    },
+    .large_files_button = "Commit Anyway",
+    .large_files_cause = .{
+        .one = "{[files]s} is over 100 MiB, and Git LFS doesn't store it",
+        .other = "{[files]s} are over 100 MiB, and Git LFS doesn't store them",
+    },
 
     .reset_to_commit = "Reset to Commit",
     .reset_to_commit_message = "Reset {[branch]s} to {[commit]s}? The commits after it are undone, and their " ++

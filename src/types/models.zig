@@ -1916,6 +1916,9 @@ pub const ConfirmModel = struct {
     /// for one that has no setting
     /// (docs/adr/index.md#0119).
     dontShowAgain: ?DontShowAgain = null,
+    /// The files the confirmation lists under its message, by their paths in the working tree:
+    /// those over 100 MiB of `ConfirmCommitLargeFilesDialog`; none for any other.
+    files: []const []const u8 = &.{},
 };
 
 /// The box of a confirmation that turns its prompt off once the dialog is confirmed.

@@ -173,6 +173,19 @@ pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view)
     };
 }
 
+/// The question before a commit that takes files over 100 MiB that Git LFS doesn't store: those
+/// the error it holds came with, which it lists.
+pub fn largeFiles(a: Allocator, held: M.ErrorHeld(.ConfirmCommitLargeFilesDialog), app: *const Window) t.ConfirmModel {
+    const files: []const []const u8 = if (held.data) |data| switch (data) {
+        .@"Commit.LargeFiles" => |large| large.paths,
+        else => &.{},
+    } else &.{};
+    return .{
+        .confirmation = texts.confirmation(a, app.shared.language, .{ .commitLarge = files.len }),
+        .files = files,
+    };
+}
+
 /// The setting of Settings › Prompts that turns the confirmation `view` off; null for a view that
 /// is no such confirmation.
 pub fn promptOf(view: M.View) ?t.Prompt {

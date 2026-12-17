@@ -172,11 +172,12 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
     },
     // The changes included committed as a `fixup!` or a `squash!` of the commit of the menu, else
-    // of the one commit selected, as `Op.Commit` commits them; a squash takes the commit form's
-    // message where it has a summary (docs/decisions.md).
+    // of the one commit selected, as `Op.Commit` commits them, asking before it takes files over
+    // 100 MiB; a squash takes the commit form's message where it has a summary (docs/decisions.md).
     .{
         .name = .@"Op.CommitFixup",
         .effects = head_moves.effects(&.{
+            .@"Git.LargeFiles",
             .@"Git.ResetIndex",
             .@"Git.Add",
             .@"Git.Apply",
@@ -185,7 +186,8 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .back,
-        .params = t.Commit,
+        .errors = &.{.{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeFixup.Route"), .quiet = true }},
+        .params = t.FixupParams,
         .request = t.CommitRequest,
         .keeps_of = kept.Of,
         .subject = true,

@@ -304,9 +304,14 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         => &.{.{ .@"Git.Log" = r }},
         // The index is set back to the last commit, the files are added to it, and the lines of
         // those included in part; while the status names an operation, the index holds its result
-        // and is kept. A `fixup!` or a `squash!` is committed so too.
+        // and is kept. A `fixup!` or a `squash!` is committed so too. The sizes of the files it
+        // takes are read first, but where Commit Anyway answered the question on them.
         .@"Op.Commit", .@"Op.AmendCommit", .@"Op.CommitFixup" => &.{
             off,
+            if (!r.largeFilesConfirmed and r.paths.len + r.lines.len != 0)
+                .{ .@"Git.LargeFiles" = .{ .paths = &.{}, .over = core.large_file_size } }
+            else
+                null,
             if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
             if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
             if (r.lines.len != 0) .{ .@"Git.Apply" = .{ .files = r.lines, .action = .stage } } else null,
@@ -474,6 +479,14 @@ fn made(comptime op: M.Operation, call: Rt.StepCall(op), s: M.Next(op)) M.Next(o
         },
         .@"Op.DiscardChanges" => if (command_asked == .@"Git.Apply") {
             command_asked.@"Git.Apply".files = must(call.keep.dupe(t.FilePatch, &.{call.request.lines}));
+        },
+        // The files a commit takes whole, then those it takes lines of.
+        .@"Op.Commit", .@"Op.AmendCommit", .@"Op.CommitFixup" => if (command_asked == .@"Git.LargeFiles") {
+            const r = call.request;
+            const paths = must(call.keep.alloc([]const u8, r.paths.len + r.lines.len));
+            @memcpy(paths[0..r.paths.len], r.paths);
+            for (paths[r.paths.len..], r.lines) |*path, file| path.* = file.path;
+            command_asked.@"Git.LargeFiles".paths = paths;
         },
         else => {},
     }

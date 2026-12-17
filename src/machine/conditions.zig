@@ -1486,6 +1486,22 @@ pub fn Of(comptime M: type) type {
             return stashFor == .editMessage;
         }
 
+        /// The question on the files the filter hides is on top: the one on files over 100 MiB
+        /// that follows it takes its place.
+        pub fn filterAsked(view: ?View) bool {
+            return view == .ConfirmCommitFilteredChangesDialog;
+        }
+
+        /// The question on files over 100 MiB was asked before an amend, or before a fixup or a
+        /// squash.
+        pub fn largeFilesOfAmend(commitKind: t.CommitKind) bool {
+            return commitKind == .amend;
+        }
+
+        pub fn largeFilesOfFixup(commitKind: t.CommitKind) bool {
+            return commitKind == .fixup;
+        }
+
         /// The dialog that stashes the changes first was opened for an autosquash.
         pub fn stashesForAutosquash(stashFor: t.StashFor) bool {
             return stashFor == .autosquash;

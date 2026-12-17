@@ -1774,6 +1774,7 @@ fn committed(j: *Journey, summary: []const u8, description: []const u8) !t.Commi
     j.edit(.{ .CommitMessageForm = .{ .summary = summary, .description = description } });
     j.send(.@"commit.submit", {});
     const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
@@ -1813,8 +1814,8 @@ test "a commit whose message says Closes, Fixes or Resolves before an issue clos
     // The issues are read again, last: the count of the sidebar follows.
     try j.answer(.@"Op.Commit", .{ .@"Git.Issues" = try closing(j, read, &.{ parent_id, sub_id }) });
     try j.expectSteps(&.{
-        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Commit", .@"Git.EditIssue", .@"Git.EditIssue",
-        .@"Git.Status",     .@"Git.Issues",
+        .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Commit", .@"Git.EditIssue",
+        .@"Git.EditIssue",  .@"Git.Status",     .@"Git.Issues",
     });
     try expectEqual(0, j.unresolved());
     try expectEqual(null, (try j.shown()).@"error");
@@ -1832,7 +1833,7 @@ test "a commit that only mentions an issue, or closes one that is closed, closes
         try expectEqual(0, request.closes.len);
         try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
         try expectEqual(0, j.unresolved());
-        try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+        try j.expectSteps(&.{ .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
         try expectEqual(null, (try j.shown()).@"error");
     }
 }

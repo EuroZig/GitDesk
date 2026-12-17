@@ -1153,6 +1153,14 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "Some of the 2 files this commit includes are hidden by the filter. Commit them all to main?",
             "Commit",
         }, false) },
+        // The files come with the error it holds, none here.
+        .{ .ConfirmCommitLargeFilesDialog, asks(.ConfirmCommitLargeFilesDialog, .{ .commitKind = .commit }, .{
+            "Files Too Large",
+            "These 0 files are over 100 MiB, and Git LFS doesn't store them. A host that limits the size of " ++
+                "files refuses a push of a commit that holds them. Leave them out of the commit, or track them " ++
+                "with Git LFS.",
+            "Commit Anyway",
+        }, true) },
         .{ .ConfirmResetToCommitDialog, asks(.ConfirmResetToCommitDialog, .{ .sha = "a1" }, .{
             "Reset to Commit",
             "Reset main to a1 \u{201c}Initial commit\u{201d}? The commits after it are undone, and their changes " ++

@@ -883,6 +883,12 @@ pub const Journey = struct {
         j.resolve(id, .{ .result = result });
     }
 
+    /// The newest call of `op`, a commit, an amend or a fixup, read the sizes of the files it takes
+    /// first: none is over 100 MiB.
+    pub fn noLargeFiles(j: *Journey, op: M.Operation) !void {
+        try j.answer(op, .{ .@"Git.LargeFiles" = .{ .paths = &.{} } });
+    }
+
     /// The step the newest call of `op` waits for ends with `result`, and its report comes again
     /// once the call went on, as an executor's may: the second is refused as stale. The call must
     /// go on to a step after it.
@@ -977,6 +983,9 @@ pub const Journey = struct {
                     // The files of a stash selected anew after a command, which has none.
                 else if (effect == .@"Git.StashEntryFiles")
                     .{ .@"Git.StashEntryFiles" = .{ .sha = (try j.step(op, effect)).sha } }
+                    // A commit takes no file over 100 MiB.
+                else if (effect == .@"Git.LargeFiles")
+                    .{ .@"Git.LargeFiles" = .{ .paths = &.{} } }
                 else {
                     std.debug.print("{t} has a result: answer it\n", .{effect});
                     return error.TestStepHasAResult;

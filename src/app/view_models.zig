@@ -43,6 +43,7 @@ pub fn of(
     const shown: ?[]const u8 = if (comptime view == .ErrorDialog) held.cause else null;
     var model: Model = switch (view) {
         .ErrorDialog => .{ .title = texts.errorTitle(app.shared.language, held.op), .message = held.cause },
+        .ConfirmCommitLargeFilesDialog => dialogs.largeFiles(a, held, app),
         // What Install Command Line Tool… did (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
         .CommandLineToolInstalledDialog => installed: {
             const did = app.tool_installed.get() orelse t.ToolInstalled{ .installed = false };

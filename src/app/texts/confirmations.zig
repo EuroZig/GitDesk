@@ -47,6 +47,9 @@ pub const Asked = union(enum) {
     removeRemote: struct { remote: []const u8, trackedBy: []const []const u8 },
     /// A commit of `files` included files to `branch`, some of which the filter hides.
     commitHidden: struct { files: usize, branch: []const u8 },
+    /// A commit that takes files over 100 MiB that Git LFS doesn't store: how many, which the
+    /// dialog lists.
+    commitLarge: usize,
     /// The branch that is reset, and the commit it is reset to, by its name.
     resetToCommit: struct { branch: []const u8, commit: []const u8 },
     /// The branch that is reset to the commit of an entry of the reflog, null for a detached HEAD,
@@ -210,6 +213,13 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
             .message = say(a, in, .commit_hidden_message, .{ .count = count(commit.files), .branch = commit.branch }),
             .primary = plain(in, .commit_hidden_button),
             .destructive = false,
+        },
+        // GitHub Desktop's `OversizedFiles`, which names no host here (docs/decisions.md).
+        .commitLarge => |files| .{
+            .title = plain(in, .large_files),
+            .message = say(a, in, .large_files_message, .{ .count = count(files) }),
+            .primary = plain(in, .large_files_button),
+            .destructive = true,
         },
         .resetToCommit => |reset| .{
             .title = plain(in, .reset_to_commit),
@@ -383,6 +393,15 @@ pub fn inTheWay(a: Allocator, language: Language, refused: Refused, paths: []con
     return say(a, language, .in_the_way, .{ .what = what, .files = filesNamed(a, language, paths) });
 }
 
+/// Why a commit failed before it changed anything, as the cause of `Commit.LargeFiles`, whose
+/// question no error dialog shows: `paths`, over 100 MiB, which Git LFS doesn't store.
+pub fn largeFiles(a: Allocator, language: Language, paths: []const []const u8) []const u8 {
+    return say(a, language, .large_files_cause, .{
+        .count = count(paths.len),
+        .files = filesNamed(a, language, paths),
+    });
+}
+
 /// The dialog that confirms aborting `operation`. The conflicts a command left that is over have
 /// nothing to abort, as where nothing waits: the dialog says so where an outside change left them
 /// while it is open
@@ -422,6 +441,8 @@ test "a confirmation's title and button are in title case, but a title that is a
         .{ .removeRemote = .{ .remote = "fork", .trackedBy = &.{} } },
         .{ .removeRemote = .{ .remote = "fork", .trackedBy = &.{ "main", "topic" } } },
         .{ .commitHidden = .{ .files = 2, .branch = "main" } },
+        .{ .commitLarge = 1 },
+        .{ .commitLarge = 2 },
         .{ .resetToCommit = .{ .branch = "main", .commit = "a1" } },
         .{ .resetToEntry = .{ .branch = "main", .commit = "a1" } },
         .{ .resetToEntry = .{ .branch = null, .commit = "a1" } },

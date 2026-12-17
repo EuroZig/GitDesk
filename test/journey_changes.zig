@@ -6,6 +6,7 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
+const M = journey.M;
 const linesOf = journey.linesOf;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -1095,7 +1096,10 @@ test "leaving a file out needs no request and shapes the commit" {
     try expect(!request.allowEmpty and request.options.len == 0);
     try expectEqualStrings("Committing\u{2026}", (try j.busy()).?); // the words of the busy overlay
 
-    // Committing asks for Git.ResetIndex, then Git.Add {paths}, then Git.Commit {message}, then Git.Status.
+    // Committing asks for Git.LargeFiles {paths}, Git.ResetIndex, then Git.Add {paths}, then Git.Commit
+    // {message}, then Git.Status.
+    try expectEqualStrings("app.js", (try j.step(.@"Op.Commit", .@"Git.LargeFiles")).paths[0]);
+    try j.noLargeFiles(.@"Op.Commit");
     try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).path); // the whole index
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     const add = try j.step(.@"Op.Commit", .@"Git.Add");
@@ -1113,7 +1117,7 @@ test "leaving a file out needs no request and shapes the commit" {
         .changes = &.{.{ .path = "notes.txt", .kind = .untracked }},
         .commits = &.{.{ .sha = "c3", .summary = "Update app.js", .pushed = false, .tags = &.{} }},
     }) });
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
     const after = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?); // the form is cleared
     try expectEqualStrings("Committed: Update app.js", after.lastCommit.?); // the words of the label
@@ -1338,6 +1342,7 @@ test "a commit is made with each option of the menu, and git is told of those on
     }
     try expectEqualStrings("3 options", (try j.shown()).top().view_model.ChangesView.commitOptions.label.?);
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     const message = try j.step(.@"Op.Commit", .@"Git.Commit");
@@ -1358,6 +1363,178 @@ test "a commit that takes a file the filter hides asks first, and takes it" {
     try expectEqual(2, (try j.request(.@"Op.Commit")).request.@"Op.Commit".paths.len);
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     try j.expectStack(&.{.ChangesView});
+}
+
+/// The newest call of `op` read the sizes of the files it takes: `paths` are over 100 MiB.
+fn largeFiles(j: *Journey, op: M.Operation, paths: []const []const u8) !void {
+    try j.answer(op, .{ .@"Git.LargeFiles" = .{ .paths = paths } });
+}
+
+test "a commit that takes a file over 100 MiB asks first, and Commit Anyway commits it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Add the footage" } });
+    j.send(.@"commit.submit", {});
+    const sized = try j.step(.@"Op.Commit", .@"Git.LargeFiles");
+    try expectEqual(@as(u64, 100 * 1024 * 1024), sized.over);
+    try expectEqual(2, sized.paths.len);
+    try largeFiles(j, .@"Op.Commit", &.{"app.js"});
+    // Nothing was changed, and the question names the file; it shows no error.
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitLargeFilesDialog });
+    const shown = try j.shown();
+    try expectEqual(null, shown.@"error");
+    const model = shown.top().view_model.ConfirmCommitLargeFilesDialog;
+    try expectEqualStrings("Files Too Large", model.confirmation.title);
+    const said = "This file is over 100 MiB, and Git LFS doesn't store it. A host that limits the size of files " ++
+        "refuses a push of a commit that holds it. Leave it out of the commit, or track it with Git LFS.";
+    try expectEqualStrings(said, model.confirmation.message);
+    try expectEqualStrings("Commit Anyway", model.confirmation.primary);
+    try expect(model.confirmation.destructive);
+    try expectEqual(1, model.files.len);
+    try expectEqualStrings("app.js", model.files[0]);
+    try expectEqual(null, model.dontShowAgain);
+
+    // Commit Anyway commits it, reading no sizes again.
+    j.send(.@"dialog.submit", {});
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    try expect(request.largeFilesConfirmed);
+    try expectEqualStrings("Add the footage", request.summary);
+    _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+}
+
+test "the question on files over 100 MiB cancelled leaves the form as it was, and asks again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Add the footage", .description = "Shot today." } });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    j.send(.@"commit.submit", {});
+    try largeFiles(j, .@"Op.Commit", &.{"app.js"});
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(0, j.unresolved());
+    const form = try j.form(.CommitMessageForm);
+    try expectEqualStrings("Add the footage", form.fields.summary.?);
+    try expectEqualStrings("Shot today.", form.fields.description.?);
+    // The next commit reads the sizes again, of the files it takes.
+    j.send(.@"commit.submit", {});
+    try expect(!(try j.request(.@"Op.Commit")).request.@"Op.Commit".largeFilesConfirmed);
+    const sized = try j.step(.@"Op.Commit", .@"Git.LargeFiles");
+    try expectEqual(1, sized.paths.len);
+    try expectEqualStrings("app.js", sized.paths[0]);
+}
+
+test "the question on files over 100 MiB takes the place of the one on files the filter hides" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"changes.filter", .{ .filter = "app" }); // notes.txt is hidden, and included
+    j.send(.@"commit.submit", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
+    j.send(.@"dialog.submit", {});
+    try largeFiles(j, .@"Op.Commit", &.{ "app.js", "notes.txt" });
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitLargeFilesDialog });
+    const model = (try j.shown()).top().view_model.ConfirmCommitLargeFilesDialog;
+    try expectEqual(2, model.files.len);
+    try expect(std.mem.startsWith(u8, model.confirmation.message, "These 2 files are over 100 MiB"));
+    j.send(.@"dialog.submit", {});
+    try expect((try j.request(.@"Op.Commit")).request.@"Op.Commit".largeFilesConfirmed);
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "an amend that takes a file over 100 MiB asks first, and Commit Anyway amends" {
+    const j = try amendingHead(amended);
+    defer j.destroy();
+    j.send(.@"commit.submit", {});
+    try largeFiles(j, .@"Op.AmendCommit", &.{"notes.txt"});
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitLargeFilesDialog });
+    j.send(.@"dialog.submit", {});
+    const amend = (try j.request(.@"Op.AmendCommit")).request.@"Op.AmendCommit";
+    try expect(amend.largeFilesConfirmed);
+    try j.finishWith(.@"Op.AmendCommit", j.status(.{ .ahead = 1, .changes = &.{}, .commits = &.{amended} }));
+    try j.expectStack(&.{.ChangesView});
+    try expect(!j.state().repo.amending);
+}
+
+test "a fixup and a squash that take a file over 100 MiB ask first, and Commit Anyway makes them" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .forcePushing = false } } });
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    for ([_]t.FixupKind{ .fixup, .squash }) |how| {
+        j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+        switch (how) {
+            .fixup => j.send(.@"commit.createFixup", {}),
+            .squash => j.send(.@"commit.createSquash", {}),
+        }
+        try largeFiles(j, .@"Op.CommitFixup", &.{"app.js"});
+        try j.expectStack(&.{ .HistoryView, .ConfirmCommitLargeFilesDialog });
+        j.send(.@"dialog.submit", {});
+        const fixup = (try j.request(.@"Op.CommitFixup")).request.@"Op.CommitFixup";
+        try expect(fixup.largeFilesConfirmed);
+        try expectEqual(how, fixup.fixup.?.how);
+        try expectEqualStrings("a1", fixup.fixup.?.sha);
+        _ = try j.step(.@"Op.CommitFixup", .@"Git.ResetIndex");
+        try j.finishWith(.@"Op.CommitFixup", j.status(.{ .ahead = 1 }));
+        try j.expectStack(&.{.HistoryView});
+    }
+}
+
+test "a read of the sizes that fails ends the commit with its error, and leaves the index alone" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", {});
+    // Its report that comes again once the commit went on is stale.
+    try j.answerTwice(.@"Op.Commit", .{ .@"Git.LargeFiles" = .{ .paths = &.{} } });
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
+    j.notify(.{ .status = j.status(.{}) });
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.asked.clearRetainingCapacity();
+    j.send(.@"commit.submit", {});
+    try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "git check-attr failed" });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectSteps(&.{ .@"Git.LargeFiles", .@"Git.Status" });
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqualStrings("git check-attr failed", (try j.shown()).@"error".?.cause);
+    try expectEqualStrings("Update", j.app.forms.get(.CommitMessageForm).?.summary.?);
+}
+
+/// The app's actions, which every view takes.
+const of_the_app = [_]M.Action{
+    .@"window.close",
+    .@"app.quit",
+    .@"app.settings.open",
+    .@"app.about.open",
+    .@"window.new",
+    .@"help.open",
+    .@"app.error.dismiss",
+    .@"app.keyboardShortcuts.open",
+    .@"app.log.open",
+    .@"app.openRequest",
+    .@"app.openFolder",
+    .@"app.activated",
+};
+
+test "the question on files over 100 MiB takes the app's actions" {
+    inline for (of_the_app) |action| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.edit(.{ .CommitMessageForm = .{ .summary = "Add the footage" } });
+        j.send(.@"commit.submit", {});
+        try largeFiles(j, .@"Op.Commit", &.{"app.js"});
+        try j.expectStack(&.{ .ChangesView, .ConfirmCommitLargeFilesDialog });
+        try expect(try j.can(action));
+        j.send(action, switch (action) {
+            .@"help.open" => .{ .topic = .userGuides },
+            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
+            .@"app.openFolder" => .{ .path = journey.demo },
+            else => {},
+        });
+    }
 }
 
 test "a commit asks nothing where the filter hides only files it leaves out" {
@@ -1441,13 +1618,14 @@ test "a commit that learns of a conflict between its commands asks for no more, 
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
     const conflicted = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     j.notify(.{ .status = conflicted }); // what a status read beside it says
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     _ = try j.step(.@"Op.Commit", .@"Git.Status"); // neither Git.Add nor Git.Commit
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = conflicted });
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Status" });
     try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
 }
 
@@ -2264,6 +2442,7 @@ test "a failed step is followed by the status it left, and then the operation fa
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     // A hook refuses the commit: the index is set back before the status is read, and holds
@@ -2272,7 +2451,9 @@ test "a failed step is followed by the status it left, and then the operation fa
     try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).path);
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.ResetIndex", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.ResetIndex", .@"Git.Status",
+    });
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
     try expectEqualStrings("the hook said no", (try j.shown()).@"error".?.cause);
@@ -2284,13 +2465,16 @@ test "an index that can't be set back after a failed commit ends the call with t
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" });
     // Setting the index back fails too: the status is still read, and the error is the commit's.
     try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the index can't be written" });
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.ResetIndex", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.ResetIndex", .@"Git.Status",
+    });
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
     try expectEqualStrings("the hook said no", (try j.shown()).@"error".?.cause);
@@ -2595,6 +2779,12 @@ test "a commit adds the files included whole, then applies the lines of one incl
     try expectEqualStrings("notes.txt", request.paths[0]);
     try expectEqual(1, request.lines.len);
     try expectEqualStrings("app.js", request.lines[0].path);
+    // The sizes are read of the files taken whole, then of those taken in part.
+    const sized = try j.step(.@"Op.Commit", .@"Git.LargeFiles");
+    try expectEqual(2, sized.paths.len);
+    try expectEqualStrings("notes.txt", sized.paths[0]);
+    try expectEqualStrings("app.js", sized.paths[1]);
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     const patch = try j.step(.@"Op.Commit", .@"Git.Apply");
@@ -2615,9 +2805,9 @@ test "a commit adds the files included whole, then applies the lines of one incl
         .commits = &.{.{ .sha = "c3", .summary = "Part of app.js", .pushed = false, .tags = &.{} }},
     }) });
     try j.expectSteps(&.{
-        .@"Git.Diff",       .@"Git.Status", .@"Git.Diff",  .@"Git.Status",
-        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Apply", .@"Git.Commit",
-        .@"Git.Status",
+        .@"Git.Diff",       .@"Git.Status",     .@"Git.Diff", .@"Git.Status",
+        .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add",  .@"Git.Apply",
+        .@"Git.Commit",     .@"Git.Status",
     });
     try expectEqual(.all, try inclusionOf(j, "app.js")); // what is left is included whole
 }
@@ -2648,6 +2838,7 @@ test "an amend takes picked lines too, and a failed apply sets the index back" {
     try expectEqual(0, request.paths.len);
     try expectEqual(1, request.lines[0].hunks.len); // the second hunk alone
     try expectEqual(1, request.options.len);
+    try j.noLargeFiles(.@"Op.AmendCommit");
     try j.answer(.@"Op.AmendCommit", .{ .@"Git.ResetIndex" = {} });
     // git refuses the patch: the last commit changed since the diff was read.
     try j.fail(.@"Op.AmendCommit", .{ .name = .@"Git.Failed", .cause = "error: app.js: patch does not apply" });
@@ -2655,7 +2846,7 @@ test "an amend takes picked lines too, and a failed apply sets the index back" {
     try j.answer(.@"Op.AmendCommit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.AmendCommit", .{ .@"Git.Status" = j.status(one_file) });
     try j.expectSteps(&.{
-        .@"Git.Diff",  .@"Git.Status",     .@"Git.ResetIndex",
+        .@"Git.Diff",  .@"Git.Status",     .@"Git.LargeFiles", .@"Git.ResetIndex",
         .@"Git.Apply", .@"Git.ResetIndex", .@"Git.Status",
     });
     try expectEqualStrings("error: app.js: patch does not apply", (try j.shown()).@"error".?.cause);

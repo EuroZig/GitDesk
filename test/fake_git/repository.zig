@@ -637,6 +637,7 @@ pub const odd_files = [_][]const u8{
         "until-it-is-far-longer-than-a-row-of-the-app-could-show.txt",
     "readme.md",
     "logo.png",
+    large_file,
     "empty.txt",
     "run.sh",
     "link",
@@ -652,6 +653,10 @@ pub const too_long_file = "dist/bundle.min.js";
 /// A file of text in Latin-1, each line of which has a byte that is not UTF-8.
 pub const not_utf8_file = "legacy-latin1.txt";
 
+/// A binary file over 100 MiB, as the fake sizes it, whatever it holds: a commit that takes it asks
+/// first, where Git LFS doesn't store it (`storedInLfs`).
+pub const large_file = "footage.mov";
+
 /// What a file of `odd_files` is beside text: a binary, whose diff says so and has no lines; an
 /// empty one, and one whose mode changed, whose diff has no lines; a symbolic link, whose diff has
 /// the one line of its target; a submodule, whose diff has the line of the commit it was at and
@@ -662,6 +667,7 @@ pub const Special = enum { binary, empty, mode, link, submodule, tooLong, notUtf
 pub fn specialOf(path: []const u8) ?Special {
     const named = [_]struct { []const u8, Special }{
         .{ "logo.png", .binary },
+        .{ large_file, .binary },
         .{ "empty.txt", .empty },
         .{ "run.sh", .mode },
         .{ "link", .link },
@@ -1052,6 +1058,18 @@ pub fn lfsPatternOf(line: []const u8) ?[]const u8 {
     if (pattern[0] == '#') return null;
     while (words.next()) |word| if (eql(word, "filter=lfs")) return pattern;
     return null;
+}
+
+/// Git LFS stores the file at `path` by one of `patterns`: one that names it, or its extension, as
+/// those GitDesk tracks do (`Git.LfsTrack`).
+pub fn storedInLfs(patterns: []const []const u8, path: []const u8) bool {
+    const name = path[(std.mem.findScalarLast(u8, path, '/') orelse 0)..];
+    const dot = std.mem.findScalarLast(u8, name, '.');
+    for (patterns) |pattern| {
+        if (eql(pattern, path)) return true;
+        if (dot) |from| if (pattern.len > 1 and pattern[0] == '*' and eql(pattern[1..], name[from..])) return true;
+    }
+    return false;
 }
 
 /// Every branch of `repo` with a commit, in the order the status names them, with when its tip was

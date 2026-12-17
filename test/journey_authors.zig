@@ -385,6 +385,7 @@ test "a commit by a new author lists them, the author selected staying, and a re
     j.send(.@"area.select", .{ .area = .changes });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Add the list" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });

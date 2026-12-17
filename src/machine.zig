@@ -179,7 +179,8 @@ pub const machine: uim.Machine = .{
     // (docs/adr/index.md#0162); `Pull.ChangesInTheWay`: a pull fetched, and merged nothing, as
     // changes of the working tree are in the way of its merge (`t.RemoteEnd.inTheWay`);
     // `Revert.ChangesInTheWay`, `CherryPick.ChangesInTheWay`: git refused a revert or a cherry-pick
-    // over changes in its way (`t.PickEnd.inTheWay`).
+    // over changes in its way (`t.PickEnd.inTheWay`); `Commit.LargeFiles`: a commit takes files
+    // over 100 MiB that Git LFS doesn't store, which it comes with (`Git.LargeFiles`).
     .core_errors = &.{
         .@"Form.Invalid",
         .@"Input.Invalid",
@@ -189,6 +190,7 @@ pub const machine: uim.Machine = .{
         .@"Pull.ChangesInTheWay",
         .@"Revert.ChangesInTheWay",
         .@"CherryPick.ChangesInTheWay",
+        .@"Commit.LargeFiles",
     },
     // `Git.TooOld` comes with the git found: its program and its version.
     // `Repository.OtherOwner`: git refuses the repository, as another user owns its folder and
@@ -196,9 +198,11 @@ pub const machine: uim.Machine = .{
     // repository as git names it, which trusting it adds, as GitHub Desktop does
     // (docs/decisions.md). An executor finds it by what git does with the folder trusted, not by
     // git's words: `Git.TopLevel` and `Git.Status` fail with it.
+    // `Commit.LargeFiles` comes with the files over 100 MiB.
     .error_data = &.{
         .{ .name = .@"Git.TooOld", .type = t.GitVersion },
         .{ .name = .@"Repository.OtherOwner", .type = t.Path },
+        .{ .name = .@"Commit.LargeFiles", .type = t.Paths },
     },
     // What the model says of the commit or the worktree a view names, which the app core answers
     // for the param of the top view: a remote holds the commit, a tag points at it, it is HEAD, a
@@ -834,6 +838,11 @@ pub const machine: uim.Machine = .{
             .window(.@"filter.hidesIncluded"),
             .state(.@"settings.prompts.committingHiddenChanges"),
         } },
+        // The question on files over 100 MiB follows the one on the files the filter hides, in its
+        // place; and the commit it asked before.
+        .{ .name = .filterAsked, .reads = &.{.view} },
+        .{ .name = .largeFilesOfAmend, .reads = &.{.param(.commitKind)} },
+        .{ .name = .largeFilesOfFixup, .reads = &.{.param(.commitKind)} },
         .{ .name = .changesShow, .reads = &.{ .window(.@"repo.hasChanges"), .window(.@"filter.hidesEveryFile") } },
         .{ .name = .filterHidesEveryFile, .reads = &.{.window(.@"filter.hidesEveryFile")} },
         .{ .name = .filterOptionOn, .reads = &.{.window(.@"filter.optionOn")} },
@@ -1387,6 +1396,35 @@ pub const machine: uim.Machine = .{
             .{ .when = .amending, .do = .to(.@"Op.AmendCommit") },
             .{ .when = .commitHidesChangesAndPromptIsOn, .do = .to(.ConfirmCommitFilteredChangesDialog) },
         }, .otherwise = .to(.@"Op.Commit") },
+        // A commit, an amend, a fixup or a squash that takes files over 100 MiB Git LFS doesn't
+        // store asks first, as GitHub Desktop asks after the question on the files the filter
+        // hides, in its place (docs/decisions.md). Commit Anyway makes the commit it asked before.
+        .{
+            .name = .@"LargeCommit.Route",
+            .cases = &.{.{
+                .when = .filterAsked,
+                .do = .replace(.ConfirmCommitLargeFilesDialog),
+                .params = .of(.{ .commitKind = .commit }),
+            }},
+            .otherwise = .to(.ConfirmCommitLargeFilesDialog),
+            .otherwise_params = .of(.{ .commitKind = .commit }),
+        },
+        .{
+            .name = .@"LargeAmend.Route",
+            .cases = &.{},
+            .otherwise = .to(.ConfirmCommitLargeFilesDialog),
+            .otherwise_params = .of(.{ .commitKind = .amend }),
+        },
+        .{
+            .name = .@"LargeFixup.Route",
+            .cases = &.{},
+            .otherwise = .to(.ConfirmCommitLargeFilesDialog),
+            .otherwise_params = .of(.{ .commitKind = .fixup }),
+        },
+        .{ .name = .@"CommitAnyway.Route", .cases = &.{
+            .{ .when = .largeFilesOfAmend, .do = .to(.@"Op.AmendCommit") },
+            .{ .when = .largeFilesOfFixup, .do = .to(.@"Op.CommitFixup") },
+        }, .otherwise = .to(.@"Op.Commit") },
         // The dialog that creates a branch: opened from the cherry-pick dialog, it makes the branch
         // and picks that dialog's commit onto it, as GitHub Desktop's
         // `startCherryPickWithBranchName` does (docs/decisions.md); else it makes the branch, which
@@ -1763,6 +1801,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"File.AppendLine", .request = t.FileLine },
         // A pattern of `.gitattributes` tracked with Git LFS, or untracked.
         .{ .name = .@"Git.LfsTrack", .request = t.LfsTrackRequest },
+        // The files of those a commit takes that are over a size in the working tree, which Git
+        // LFS doesn't store.
+        .{ .name = .@"Git.LargeFiles", .request = t.LargeFilesRequest, .result = t.Paths },
         .{ .name = .@"Git.ResetIndex", .request = t.MaybePath },
         .{ .name = .@"Git.Add", .request = t.Paths },
         .{ .name = .@"Git.Apply", .request = t.Patch },

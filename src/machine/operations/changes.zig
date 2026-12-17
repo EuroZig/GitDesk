@@ -55,11 +55,14 @@ pub const operations: []const uim.def.Operation = &.{
     // included whole, then the lines of those included in part. A command that fails sets
     // the index back before the status is read (ADR 0113). The open issues its message closes, by a
     // closing word before each, are closed after it with it as their `Fixed-By`, and the issues are
-    // read again after the status (docs/decisions.md).
+    // read again after the status (docs/decisions.md). Files over 100 MiB it takes that Git LFS
+    // doesn't store fail it before any change, with `Commit.LargeFiles`, which asks first; Commit
+    // Anyway reads no sizes again.
     .{
         .name = .@"Op.Commit",
         .effects = head_moves.effects(&.{
             .@"State.PromptOff",
+            .@"Git.LargeFiles",
             .@"Git.ResetIndex",
             .@"Git.Add",
             .@"Git.Apply",
@@ -72,18 +75,28 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         // A message that is not valid any more is found only once the confirmation about the
         // changes the filter hides is confirmed: it closes over the message (ADR 0093).
-        .errors = &.{.{ .name = .@"Form.Invalid", .do = .back }},
+        .errors = &.{
+            .{ .name = .@"Form.Invalid", .do = .back },
+            .{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeCommit.Route"), .quiet = true },
+        },
         .request = t.CommitRequest,
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // git commit --amend.
+    // git commit --amend, which asks before it takes files over 100 MiB as a commit does.
     .{
         .name = .@"Op.AmendCommit",
         .effects = head_moves.effects(&.{
-            .@"Git.ResetIndex", .@"Git.Add", .@"Git.Apply", .@"Git.Commit", .@"Git.Status", .@"Git.Compare",
+            .@"Git.LargeFiles",
+            .@"Git.ResetIndex",
+            .@"Git.Add",
+            .@"Git.Apply",
+            .@"Git.Commit",
+            .@"Git.Status",
+            .@"Git.Compare",
         }),
         .then = .back,
+        .errors = &.{.{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeAmend.Route"), .quiet = true }},
         .request = t.CommitRequest,
         .keeps_of = kept.Of,
         .subject = true,

@@ -706,6 +706,31 @@ pub const MaybeSha = struct {
     sha: ?[]const u8 = null,
 };
 
+/// How a commit made of the changes is folded into an older one by an autosquash: its changes
+/// alone (`fixup!`, the older commit's message kept), or its changes and its message (`squash!`).
+pub const FixupKind = enum { fixup, squash };
+
+/// The params of `Op.CommitFixup`: the commit of the menu, else the one commit selected, and how the
+/// changes are folded into it, which Create Fixup Commit and Create Squash Commit set; both of
+/// `ConfirmCommitLargeFilesDialog` where it asked before the commit.
+pub const FixupParams = struct {
+    sha: ?[]const u8 = null,
+    fixup: ?FixupKind = null,
+};
+
+/// The commit a question on files over 100 MiB asked before: of the changes included, an amend of
+/// the last commit, or a `fixup!` or a `squash!` of an older one (`Op.Commit`, `Op.AmendCommit`,
+/// `Op.CommitFixup`).
+pub const CommitKind = enum { commit, amend, fixup };
+
+/// The params of `ConfirmCommitLargeFilesDialog`: the commit it asked before, which Commit Anyway
+/// makes, with the commit a fixup or a squash is folded into and how.
+pub const LargeFilesParams = struct {
+    commitKind: CommitKind,
+    sha: ?[]const u8 = null,
+    fixup: ?FixupKind = null,
+};
+
 /// The commit a new branch starts at.
 pub const StartPoint = struct {
     startPoint: []const u8,

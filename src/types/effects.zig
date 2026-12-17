@@ -509,6 +509,17 @@ pub const CommitRequest = struct {
     /// Op.Commit: the ids of the open issues its message closes, by a closing word before a link
     /// of each, each closed once the commit is made, with it as its `Fixed-By`.
     closes: []const []const u8 = &.{},
+    /// The question on the files over 100 MiB it takes was answered with Commit Anyway: their
+    /// sizes are not read again (`Git.LargeFiles`).
+    largeFilesConfirmed: bool = false,
+};
+
+/// What `Git.LargeFiles` reads: the files a commit takes, whole or in part, of which it names those
+/// over `over` bytes in the working tree that Git LFS doesn't store, by the attribute `filter` git
+/// gives them. A file not there, as one deleted, is none of them.
+pub const LargeFilesRequest = struct {
+    paths: []const []const u8,
+    over: u64,
 };
 
 /// What `Git.Commit` commits: the index, with this message.
@@ -1085,9 +1096,7 @@ pub const SquashRequest = struct {
     description: []const u8,
 };
 
-/// How a commit made of the changes is folded into an older one by an autosquash: its changes
-/// alone (`fixup!`, the older commit's message kept), or its changes and its message (`squash!`).
-pub const FixupKind = enum { fixup, squash };
+const FixupKind = params.FixupKind;
 
 /// The older commit a commit made of the changes is folded into, and how: its summary is the older
 /// commit's after `fixup! ` or `squash! `, as `git commit --fixup` and `--squash` write it.

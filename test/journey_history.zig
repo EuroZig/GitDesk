@@ -993,6 +993,7 @@ test "a commit and a refresh read the comparison again, and a call without one r
     j.send(.@"area.select", .{ .area = .changes });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
@@ -2060,6 +2061,7 @@ test "a commit's menu commits the changes checked as its fixup or its squash, an
     try expectEqualStrings("a1", fixup.fixup.?.sha);
     try expectEqualStrings("", fixup.summary);
     try expectEqualStrings("app.js", fixup.paths[0]);
+    try j.noLargeFiles(.@"Op.CommitFixup");
     try j.answer(.@"Op.CommitFixup", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.CommitFixup", .{ .@"Git.Add" = {} });
     try expectEqualStrings("a1", (try j.step(.@"Op.CommitFixup", .@"Git.Commit")).fixup.?.sha);
@@ -2102,8 +2104,8 @@ test "a commit's menu commits the changes checked as its fixup or its squash, an
     try expectEqualStrings("Folding in the fixup commits\u{2026}", (try j.busy()).?);
     try j.finishWith(.@"Op.Autosquash", j.status(.{ .totalCommits = 2, .changes = no_changes }));
     try j.expectSteps(&.{
-        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Commit", .@"Git.Status",
-        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Commit", .@"Git.Status",
+        .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status",
+        .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status",
         .@"Git.Autosquash", .@"Git.Status",
     });
     try expectEqual(0, j.unresolved());
@@ -4172,13 +4174,14 @@ test "a commit made while the reflog was read reads it again, and one before it 
     j.asked.clearRetainingCapacity();
     j.send(.@"commit.submit", {});
     try j.finishWith(.@"Op.Commit", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.LargeFiles", .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
 
     j.send(.@"area.select", .{ .area = .reflog });
     try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
     j.send(.@"area.select", .{ .area = .changes });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update notes" } });
     j.send(.@"commit.submit", {});
+    try j.noLargeFiles(.@"Op.Commit");
     _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
     j.asked.clearRetainingCapacity();
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });

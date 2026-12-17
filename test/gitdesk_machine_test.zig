@@ -302,27 +302,29 @@ test "every effect has the types of its executor, every operation lists effects,
         try std.testing.expectEqual(effects.len, @typeInfo(U).@"union".field_names.len);
     const ops = @typeInfo(g.Operation).@"enum".field_names;
     try std.testing.expectEqual(ops.len, @typeInfo(g.OpRequest).@"union".field_names.len);
-    // A commit turns its prompt off if its confirmation says so, and asks for the effects of its
-    // git commands, the closes of the issues its message closes, the status after them, the
-    // comparison shown, the issues, and what a move of HEAD changed.
+    // A commit turns its prompt off if its confirmation says so, reads the sizes of its files, and
+    // asks for the effects of its git commands, the closes of the issues its message closes, the
+    // status after them, the comparison shown, the issues, and what a move of HEAD changed.
     try std.testing.expectEqualSlices(
         []const u8,
         &.{
-            "State.PromptOff", "Git.ResetIndex",      "Git.Add",    "Git.Apply",
-            "Git.Commit",      "Git.EditIssue",       "Git.Status", "Git.Compare",
-            "Git.Issues",      "Git.Log",             "Git.Reflog", "Git.Refs",
-            "Git.Files",       "Git.FileContent",     "Git.Blame",  "Git.Authors",
-            "Git.AuthorWeeks", "Git.StashEntryFiles",
+            "State.PromptOff", "Git.LargeFiles",  "Git.ResetIndex",      "Git.Add",
+            "Git.Apply",       "Git.Commit",      "Git.EditIssue",       "Git.Status",
+            "Git.Compare",     "Git.Issues",      "Git.Log",             "Git.Reflog",
+            "Git.Refs",        "Git.Files",       "Git.FileContent",     "Git.Blame",
+            "Git.Authors",     "Git.AuthorWeeks", "Git.StashEntryFiles",
         },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );
     try std.testing.expectEqual(types.CommitMessage, @FieldType(g.Next(.@"Op.Commit"), "Git.Commit"));
     try std.testing.expectEqual(types.Status, @FieldType(@FieldType(g.Last(.@"Op.Commit"), "Git.Status"), "result"));
-    // Two errors carry data, the git too old the start found (ADR 0162) and the folder git refuses as
-    // another user's; of a failed step, the app core reads the status it left.
-    try std.testing.expectEqual(2, @typeInfo(g.DataError).@"enum".field_names.len);
+    // Three errors carry data, the git too old the start found (ADR 0162), the folder git refuses as
+    // another user's and the files over 100 MiB a commit takes; of a failed step, the app core reads
+    // the status it left.
+    try std.testing.expectEqual(3, @typeInfo(g.DataError).@"enum".field_names.len);
     try std.testing.expectEqual(types.GitVersion, g.DataOf(.@"Git.TooOld"));
     try std.testing.expectEqual(types.Path, g.DataOf(.@"Repository.OtherOwner"));
+    try std.testing.expectEqual(types.Paths, g.DataOf(.@"Commit.LargeFiles"));
     inline for (@typeInfo(types).@"struct".decl_names) |name| {
         if (@TypeOf(@field(types, name)) == type) _ = @sizeOf(@field(types, name));
     }

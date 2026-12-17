@@ -83,6 +83,21 @@ pub fn de(comptime Area: type) Area {
         },
         .commit_hidden_button = "Committen",
 
+        .large_files = "Dateien zu groß",
+        .large_files_message = .{
+            .one = "Diese Datei ist größer als 100 MiB, und Git LFS speichert sie nicht. Ein Host, der die " ++
+                "Größe von Dateien begrenzt, weist einen Push eines Commits zurück, der sie enthält. Lass sie " ++
+                "aus dem Commit heraus, oder verfolge sie mit Git LFS.",
+            .other = "Diese {[count]d} Dateien sind größer als 100 MiB, und Git LFS speichert sie nicht. Ein " ++
+                "Host, der die Größe von Dateien begrenzt, weist einen Push eines Commits zurück, der sie " ++
+                "enthält. Lass sie aus dem Commit heraus, oder verfolge sie mit Git LFS.",
+        },
+        .large_files_button = "Trotzdem committen",
+        .large_files_cause = .{
+            .one = "{[files]s} ist größer als 100 MiB, und Git LFS speichert sie nicht",
+            .other = "{[files]s} sind größer als 100 MiB, und Git LFS speichert sie nicht",
+        },
+
         .reset_to_commit = "Auf Commit zurücksetzen",
         .reset_to_commit_message = "{[branch]s} auf {[commit]s} zurücksetzen? Die Commits danach werden " ++
             "widerrufen, und ihre Änderungen bleiben in deinen Dateien.",

@@ -508,22 +508,21 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .untrack = lfs.tracked(app.st().lfsPatterns, pattern),
             };
         },
-        .@"Op.Commit" => closing(a, app, commit(a, app)),
-        .@"Op.AmendCommit" => commit(a, app),
+        // Commit Anyway of the question on files over 100 MiB takes them as they are.
+        .@"Op.Commit" => closing(a, app, commit(a, app, call.view == .ConfirmCommitLargeFilesDialog)),
+        .@"Op.AmendCommit" => commit(a, app, call.view == .ConfirmCommitLargeFilesDialog),
         // The changes included, as a commit of them takes them, folded into the commit named: a
         // squash with the form's message where it has a summary, a fixup with none of its own.
         .@"Op.CommitFixup" => fixup: {
-            if (!app.rewritable(p.sha)) return invalid(op, "the commit can't be written again");
-            const how: t.FixupKind = switch (call.action) {
-                .@"commit.createFixup" => .fixup,
-                .@"commit.createSquash" => .squash,
-            };
-            var request = commit(a, app);
+            const sha = p.sha orelse return invalid(op, "no commit is named");
+            const how = p.fixup orelse return invalid(op, "no fixup or squash is named");
+            if (!app.rewritable(sha)) return invalid(op, "the commit can't be written again");
+            var request = commit(a, app, call.view == .ConfirmCommitLargeFilesDialog);
             if (how == .fixup or forms.trimmed(request.summary).len == 0) {
                 request.summary = "";
                 request.description = "";
             }
-            request.fixup = .{ .how = how, .sha = dupe(a, p.sha) };
+            request.fixup = .{ .how = how, .sha = dupe(a, sha) };
             break :fixup request;
         },
         // The `fixup!` and `squash!` commits of the loaded commits of the current branch, each
@@ -1463,7 +1462,7 @@ fn checkedPaths(a: Allocator, app: *const Window) ?[]const []const u8 {
 /// A commit, or the amended last commit, from the commit form and the files that are included:
 /// whole, or the patch of their lines that are. While an operation waits, the index holds its
 /// result and is kept, and no lines are picked: a file is included whole.
-fn commit(a: Allocator, app: *const Window) t.CommitRequest {
+fn commit(a: Allocator, app: *const Window, large_files_confirmed: bool) t.CommitRequest {
     const message = app.forms.get(.CommitMessageForm).?;
     var options: std.ArrayList(t.CommitFlag) = .empty;
     if (app.commit_options.contains(.bypassHooks)) must(options.append(a, .bypassHooks));
@@ -1480,6 +1479,7 @@ fn commit(a: Allocator, app: *const Window) t.CommitRequest {
         .allowEmpty = app.commit_options.contains(.allowEmpty),
         .options = options.items,
         .keepIndex = keep_index,
+        .largeFilesConfirmed = large_files_confirmed,
     };
 }
 

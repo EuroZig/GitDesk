@@ -10353,6 +10353,38 @@ test "a file and an extension are tracked with Git LFS, and untracked" {
     try expectEqualStrings("*.psd is not tracked with Git LFS", cause);
 }
 
+/// Makes the file `sub` of the sandbox `size` bytes of zeroes long, sparse, which takes no room on
+/// the disk.
+fn writeSparse(s: *Sandbox, sub: []const u8, size: u64) !void {
+    try s.write(sub, "");
+    var file = try std.Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
+    defer file.close(s.io);
+    try file.setLength(s.io, size);
+}
+
+test "a commit's files over a large size are named, but those Git LFS stores and those not there" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // Git LFS stores the videos: `git check-attr` gives them its filter, with no git-lfs.
+    try s.commitFile("work", ".gitattributes", "*.mov filter=lfs diff=lfs merge=lfs -text\n", "Store videos");
+    const over = 100 * 1024 * 1024;
+    try writeSparse(s, "work/footage/raw take.mp4", over + 1);
+    try writeSparse(s, "work/footage/cut.mov", over + 1);
+    try writeSparse(s, "work/exactly.bin", over); // not over it
+    try s.write("work/notes.txt", "notes\n");
+    const asked: t.LargeFilesRequest = .{
+        .paths = &.{ "notes.txt", "footage/raw take.mp4", "footage/cut.mov", "exactly.bin", "gone.bin" },
+        .over = over,
+    };
+    const large = try s.call(.@"Git.LargeFiles", repo, asked);
+    try expectEqual(1, large.paths.len);
+    try expectEqualStrings("footage/raw take.mp4", large.paths[0]);
+    // None over the size: git is asked nothing.
+    const none = try s.call(.@"Git.LargeFiles", repo, .{ .paths = &.{"notes.txt"}, .over = over });
+    try expectEqual(0, none.paths.len);
+}
+
 test "a clone that stores files with Git LFS gets its hooks, and its files where git's config has no filter of it" {
     const s = try Sandbox.create();
     defer s.destroy();

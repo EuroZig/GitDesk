@@ -1558,7 +1558,11 @@ kept with its saved state
 
 Others: `ConfirmDeleteTagDialog`†, `ConfirmResetToCommitDialog`†, `ConfirmDiscardAllChangesDialog`
 (Branch › Discard All Changes…), `ConfirmRemoveRemoteDialog` (GitDesk's, which GitHub Desktop
-lacks).
+lacks), and `ConfirmCommitLargeFilesDialog`, GitHub Desktop's `OversizedFiles`: "Files Too Large",
+asked before a commit, an amend, a fixup or a squash that takes files over 100 MiB that Git LFS
+doesn't store, which its `files` lists under the message, with Commit Anyway, a destructive
+button. It follows the question on the files the filter hides, in its place, and Cancel leaves
+the form as it was ([decisions](../decisions.md)).
 
 ### 8.5 `AppSettingsDialog` (⌘,)
 

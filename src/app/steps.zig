@@ -700,6 +700,13 @@ fn succeeded(
     if (comptime effect == .@"Git.Version") {
         if (tooOld(op, app.shared.language, call, result)) |err| return .{ .fail = err };
     }
+    // A commit takes files over 100 MiB that Git LFS doesn't store: it fails before it changed
+    // anything, with the files, and its error route asks first (docs/decisions.md).
+    if (comptime effect == .@"Git.LargeFiles") if (result.paths.len != 0) {
+        const kept_paths = uim.typed.clone(call.keep, result);
+        const failure: M.Failure = .{ .@"Commit.LargeFiles" = kept_paths };
+        return .{ .fail = .of(failure, texts.largeFiles(call.keep, app.shared.language, kept_paths.paths)) };
+    };
     if (effect == .@"Git.Status") {
         // The status read is of the first of the working trees left that may open.
         if (comptime looksAmongCandidates(op)) {
@@ -753,7 +760,7 @@ fn succeeded(
     if (refusal(app, op, call)) |why| {
         Sometimes.at(.refused_between_commands, true);
         kept.failure = .{ .name = .@"Git.Failed", .cause = why };
-        if (kept.taken > 1) if (indexSetBack(op, call)) |reset| return reset;
+        if (filledIndex(op, call)) if (indexSetBack(op, call)) |reset| return reset;
         return status(app, op, call) orelse .{ .fail = kept.failure.? };
     }
     if (comptime writesIssues(op)) if (next_command == .@"Git.Issues") return issuesAfterWrite(app, op, call);
@@ -929,6 +936,15 @@ fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepositor
 fn names(saved: ?t.OpenRepository, open: t.OpenRepository) bool {
     const named = saved orelse return false;
     return eql(named.repository, open.repository) and core.optionalEql(named.worktree, open.worktree);
+}
+
+/// Whether the command a call of `op` took last filled the index: a commit's `Git.Add` or
+/// `Git.Apply`, after which a refusal sets it back.
+fn filledIndex(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
+    if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit" and op != .@"Op.CommitFixup") return false;
+    if (call.kept.taken == 0) return false;
+    const last = command(op, call, call.kept.taken - 1) orelse return false;
+    return last == .@"Git.Add" or last == .@"Git.Apply";
 }
 
 /// The step that sets the index back to the last commit after a command of a commit failed, or
@@ -1477,7 +1493,10 @@ fn stepFailed(
         .cause = keep(op, call, err.cause),
         .data = err.data,
     };
-    if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
+    // The sizes of the files, read before the index is touched, leave nothing in it to set back.
+    if (effect != .@"Git.ResetIndex" and effect != .@"Git.LargeFiles") {
+        if (indexSetBack(op, call)) |reset| return reset;
+    }
     return status(app, op, call) orelse .{ .fail = kept.failure.? };
 }
 

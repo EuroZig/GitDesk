@@ -102,6 +102,7 @@ pub const leaveOrBring = confirmations.leaveOrBring;
 pub const moveToTrash = confirmations.moveToTrash;
 pub const moveToTrashHere = confirmations.moveToTrashHere;
 pub const inTheWay = confirmations.inTheWay;
+pub const largeFiles = confirmations.largeFiles;
 pub const Refused = confirmations.Refused;
 
 pub const signIn = questions.signIn;

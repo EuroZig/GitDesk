@@ -27,6 +27,7 @@ pub fn formDialog(language: Language, comptime view: M.View) struct { []const u8
         .RepositorySettingsDialog => .{ .repository_settings, .save },
         .CreateAliasDialog => .{ .create_alias, .create_alias },
         .AddWorktreeDialog => .{ .add_worktree, .create_worktree },
+        .RenameWorktreeDialog => .{ .rename_worktree, .rename },
         .CreateBranchDialog => .{ .create_a_branch, .create_branch },
         .RenameBranchDialog => .{ .rename_branch, .rename },
         .AddRemoteDialog => .{ .add_remote, .add_remote },

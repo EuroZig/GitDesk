@@ -38,6 +38,7 @@ fn facts(app: *const Window) forms.Facts {
         .remotes = s.remotes,
         .submodules = s.submodules,
         .editedRemote = app.edited_remote.get(),
+        .renamedWorktree = app.renamed_worktree.get(),
         .startPrefix = if (app.git_flow_start) |kind|
             (if (s.gitFlow) |flow| flow.prefixes.of(kind) else null)
         else
@@ -305,6 +306,11 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
             app.edited_remote.set(app.gpa, params.remote);
             app.forms.edit(.RenameRemoteDialog, .{ .name = params.remote });
         },
+        // The name of its folder, as GitHub Desktop's dialog opens with it.
+        .RenameWorktreeDialog => {
+            app.renamed_worktree.set(app.gpa, params.worktree);
+            app.forms.edit(.RenameWorktreeDialog, .{ .name = forms.lastPart(params.worktree) });
+        },
         .EditRemoteUrlDialog => {
             app.edited_remote.set(app.gpa, params.remote);
             const remote = forms.remoteOf(app.st().remotes, params.remote);
@@ -352,6 +358,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         .BranchContextMenu => app.menu_branch.clear(),
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
         .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),
+        .RenameWorktreeDialog => app.renamed_worktree.clear(),
         .PushBranchDialog => app.pushed_branch.clear(),
         .EditMirrorsDialog => app.mirrors_refused.clear(),
         .GitFlowStartDialog => app.git_flow_start = null,

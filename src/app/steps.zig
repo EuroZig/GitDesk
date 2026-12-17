@@ -922,6 +922,11 @@ fn opening(comptime op: M.Operation, call: Rt.StepCall(op), read: t.Status) ?t.O
         .@"Op.RemoveRepository" => return call.kept.candidates[0],
         .@"Op.OpenWindow", .@"Op.SwitchRepository" => call.kept.candidates[0],
         .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request,
+        // The worktree the window shows, renamed, opens at its new folder.
+        .@"Op.RenameWorktree" => .{
+            .repository = call.request.keptOpenBy orelse return null,
+            .worktree = call.request.path,
+        },
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
@@ -1747,6 +1752,8 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
         => if (kept.top) |top| .{ .repository = top } else null,
         .@"Op.CloneRepository" => .{ .repository = call.request.path },
         .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request,
+        // The working tree the window shows, at its new folder where it was the one moved.
+        .@"Op.RenameWorktree" => listedOf(app, app.workTree() orelse return null),
         else => if ((call.subject orelse return null).repository) |tree| listedOf(app, tree) else null,
     };
     const of = read orelse return null;

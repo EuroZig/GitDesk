@@ -782,6 +782,15 @@ pub fn dropWorktree(world: *World, main: *Repo, path: []const u8) void {
     };
 }
 
+/// The linked worktree at `from` of `main` is at `to`, with its folder.
+pub fn moveWorktree(world: *World, main: *Repo, from: []const u8, to: []const u8) !void {
+    const kept = try world.keep(to);
+    for (main.worktrees.items) |*path| if (eql(path.*, from)) {
+        path.* = kept;
+    };
+    if (world.find(from)) |linked| linked.path = kept;
+}
+
 /// The main worktree of `repo`: itself, or the one a linked worktree belongs to.
 pub fn mainOf(repo: *Repo) *Repo {
     return repo.main orelse repo;

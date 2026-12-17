@@ -867,6 +867,34 @@ pub const Shared = struct {
         shared.setDraft(work_tree, work_tree, .{});
     }
 
+    /// The worktree whose folder was `from` is at `to`: a repository that keeps it open keeps it
+    /// there, and its draft is there.
+    pub fn worktreeMoved(shared: *Shared, from: []const u8, to: []const u8) void {
+        movedIn(t.RepositoryWorktree, shared.gpa, &shared.open_worktrees, "worktree", from, to);
+        movedIn(KeptDraft, shared.gpa, &shared.drafts, "work_tree", from, to);
+        // The draft went along.
+        Always.at(.draft_moved_with_its_worktree, shared.draftOf(from) == null);
+    }
+
+    /// The items of the list `held` whose field `field` is `from` have it `to`.
+    fn movedIn(
+        comptime Item: type,
+        gpa: Allocator,
+        held: *Held([]const Item),
+        comptime field: []const u8,
+        from: []const u8,
+        to: []const u8,
+    ) void {
+        var moved: std.ArrayList(Item) = .empty;
+        defer moved.deinit(gpa);
+        for (held.get() orelse return) |item| {
+            var kept = item;
+            if (eql(@field(item, field), from)) @field(kept, field) = to;
+            must(moved.append(gpa, kept));
+        }
+        held.set(gpa, moved.items);
+    }
+
     /// The working trees of `repository`, its own folder among them, have no draft from now on:
     /// it left the list.
     pub fn dropDraftsOf(shared: *Shared, repository: []const u8) void {

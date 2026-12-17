@@ -2637,6 +2637,18 @@ fn perform(
                 return world.fail("fatal: '{s}' is not a working tree", .{request.worktree});
             world.dropWorktree(main, request.worktree);
         },
+        // A linked worktree is moved from any worktree of the repository, the one the call is in
+        // too, to a folder that is not there, which the executor refuses before git is asked.
+        .@"Git.WorktreeMove" => {
+            const main = mainOf(try world.subjectRepo(subject));
+            if (eql(request.worktree, main.path))
+                return world.fail("fatal: '{s}' is a main working tree", .{request.worktree});
+            if (!has(main.worktrees.items, request.worktree))
+                return world.fail("fatal: '{s}' is not a working tree", .{request.worktree});
+            if (world.find(request.path) != null or world.leftAt(request.path) != null)
+                return world.refuse("{s} is there already, and the worktree is not moved into it", .{request.path});
+            try world.moveWorktree(main, request.worktree, request.path);
+        },
         // A submodule the working tree records is cloned where it is not, and checks out the
         // commit recorded; a path that is none updates nothing, as git does.
         .@"Git.SubmoduleUpdate" => {

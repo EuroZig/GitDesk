@@ -224,6 +224,9 @@ pub const machine: uim.Machine = .{
         // tells it, an older commit as a reorder of it does.
         .{ .name = .messageEditRewritesPushed, .of = .param(.sha), .type = bool },
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
+        // Why the worktree is not renamed: it is the main one, or a repository the list holds; null
+        // where it is renamed (`t.WorktreeRenameWithheld`).
+        .{ .name = .worktreeRenameWithheld, .of = .param(.worktree), .type = ?t.WorktreeRenameWithheld },
         // The worktree is the one open (docs/adr/index.md#0225).
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
         // The submodule is one the status of the working tree open lists as initialized: its folder
@@ -647,6 +650,12 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.operation"),
         }, .why = t.MergeComparedWithheld },
         .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
+        // Rename… of a worktree's menu, as GitHub Desktop's: of a linked one alone.
+        .{
+            .name = .worktreeRenamable,
+            .reads = &.{.projection(.worktreeRenameWithheld)},
+            .why = t.WorktreeRenameWithheld,
+        },
         // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
@@ -990,6 +999,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .EditColumnsDialog, .type = t.EditColumnsFields },
         .{ .name = .EditMirrorsDialog, .type = t.EditMirrorsFields },
         .{ .name = .AddWorktreeDialog, .type = t.WorktreeFields },
+        .{ .name = .RenameWorktreeDialog, .type = t.NameFields },
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },
         .{ .name = .AddRemoteDialog, .type = t.NewRemoteFields },
@@ -1962,6 +1972,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.SetSshKey", .request = t.SshKeyRequest },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
+        // `git worktree move` of a linked worktree to a folder that is not there.
+        .{ .name = .@"Git.WorktreeMove", .request = t.MoveWorktreeRequest },
         // `git submodule update --init --recursive` of one submodule, which may clone it.
         .{
             .name = .@"Git.SubmoduleUpdate",

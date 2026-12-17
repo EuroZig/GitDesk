@@ -962,6 +962,12 @@ pub fn Of(comptime M: type) type {
             return removable;
         }
 
+        /// The worktree of a row's menu is renamed: neither the main one nor a repository the list
+        /// holds.
+        pub fn worktreeRenamable(withheld: ?t.WorktreeRenameWithheld) uim.Holds(t.WorktreeRenameWithheld) {
+            return if (withheld) |why| .{ .no = why } else .yes;
+        }
+
         /// The submodule of a row or of its menu is initialized: Open in New Window is offered.
         pub fn submoduleInitialized(initialized: bool) bool {
             return initialized;

@@ -116,6 +116,13 @@ pub fn recountTagsWaiting(app: *Window, repository: []const u8) void {
     holdStatus(app, held);
 }
 
+/// The worktree open moved to `to`: the status held, of the folder it left, is of `to`.
+pub fn movedTo(app: *Window, to: []const u8) void {
+    var held = app.status.get() orelse return;
+    held.repository = to;
+    holdStatus(app, held);
+}
+
 /// The status held is a copy of `status` from now on, and its index points into it: the one
 /// place that sets the status.
 fn holdStatus(app: *Window, status: t.Status) void {

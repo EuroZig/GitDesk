@@ -56,8 +56,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 89 views, 153 operations,
-  107 effects, 30 forms, three background tasks (`AutoFetch`, `ReadChanges` and `ReadHeadFiles`,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 90 views, 154 operations,
+  108 effects, 31 forms, three background tasks (`AutoFetch`, `ReadChanges` and `ReadHeadFiles`,
   which showing the area Issues starts beside the read of the issues) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
@@ -270,7 +270,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([decisions](docs/decisions.md)),
   and the worktrees while the repository has more than one, whose row switches to its worktree
   and opens its menu, Switch to Worktree its first item
-  ([ADR 0225](docs/adr/index.md#0225));
+  ([ADR 0225](docs/adr/index.md#0225)), then Rename…, withheld on the main worktree, whose
+  dialog moves a linked one's folder to the name typed beside it, the one open too, whose window
+  goes on there with its draft ([decisions](docs/decisions.md));
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/index.md#0222)), over which Compare to Branch opens the list of the
   branches to compare with in the same press, from any area, its filter focused
@@ -500,7 +502,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0210](docs/adr/index.md#0210)), a rebase, a reorder and a squash that warn of the force
   push they will require where the upstream holds a commit they write again, and an amend where a
   remote holds HEAD, as GitHub Desktop does, each warning with its box "Do not show this message
-  again", listing, adding and removing worktrees, stashing on the current branch, whose stash
+  again", listing, adding, moving and removing worktrees, stashing on the current branch, whose stash
   GitHub Desktop's marker names in its message and a new one overwrites once asked, which a
   renamed branch takes along
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),

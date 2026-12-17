@@ -2517,6 +2517,47 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
     try expectEqual(1, (try f.status()).worktrees.len);
 }
 
+test "a linked worktree is moved from the one it is in, and neither the main one nor into a folder there" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    const moved = try s.path("trees/renamed");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.world.makeBranch(f.repo, "topic");
+    const fake_tree = "/fake/trees/topic";
+    const fake_moved = "/fake/trees/renamed";
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
+
+    // The main one is not moved, nor a linked one into a folder that is there.
+    _ = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = repo, .path = moved });
+    try f.fails(.@"Git.WorktreeMove", .{ .worktree = f.path, .path = fake_moved });
+    _ = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = tree, .path = repo });
+    try f.fails(.@"Git.WorktreeMove", .{ .worktree = fake_tree, .path = f.path });
+    // Moved from itself, its status is read at its new folder, which the list names.
+    try s.call(.@"Git.WorktreeMove", tree, .{ .worktree = tree, .path = moved });
+    _ = try f.world.perform(f.arena(), .@"Git.WorktreeMove", fake_tree, .{ .worktree = fake_tree, .path = fake_moved });
+    const real = try s.status(moved);
+    const faked = try f.world.perform(f.arena(), .@"Git.Status", fake_moved, sandbox.readIn(fake_moved));
+    for ([_]t.Status{ real, faked }) |listed| {
+        try expectEqual(2, listed.worktrees.len);
+        try std.testing.expectEqualStrings("topic", listed.branch);
+        try std.testing.expectEqualStrings(listed.repository.?, listed.worktrees[1].path);
+    }
+    // Its old folder is not there.
+    const missing: M.Error = .@"Repository.Missing";
+    _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(tree));
+    try std.testing.expectError(
+        error.Failed,
+        f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
+    );
+    try expectEqual(missing, f.world.failed_with);
+}
+
 test "worktrees share commits, branches and the stash, and a branch another has checked out stays" {
     const s = try Sandbox.create();
     defer s.destroy();

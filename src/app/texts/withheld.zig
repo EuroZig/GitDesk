@@ -220,6 +220,14 @@ pub fn renameBranchWithheld(language: Language, reason: t.RenameBranchWithheld) 
     });
 }
 
+/// Why Rename… of a worktree's menu is not offered.
+pub fn worktreeRenameWithheld(language: Language, reason: t.WorktreeRenameWithheld) []const u8 {
+    return plain(language, switch (reason) {
+        .main => .main_worktree_unrenamable,
+        .listed => .listed_worktree_unrenamable,
+    });
+}
+
 /// Why Delete… of the current branch is not offered.
 pub fn deleteBranchWithheld(language: Language, reason: t.DeleteBranchWithheld) []const u8 {
     return plain(language, switch (reason) {

@@ -434,8 +434,9 @@ current_branch: []const u8,
 current_worktree: []const u8,
 
 // The worktrees: the marks of a row of the sidebar (`WorktreeItem.locked`, `WorktreeItem.prunable`).
-// The button of the group that adds one is `add_worktree_ellipsis` (`worktree.new.open`), and the
-// item of a row's menu that removes it `remove_ellipsis` (`worktree.remove`); the item that shows
+// The button of the group that adds one is `add_worktree_ellipsis` (`worktree.new.open`), the item
+// of a row's menu that renames it `rename_ellipsis` (`worktree.rename.open`), and the one that
+// removes it `remove_ellipsis` (`worktree.remove`); the item that shows
 // its folder names the platform's file manager (`worktree.showInFinder`).
 locked: []const u8,
 folder_missing: []const u8,

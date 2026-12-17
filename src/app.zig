@@ -319,6 +319,8 @@ pub const Window = struct {
     menu_remote_branch: Held(t.RemoteBranch) = .{},
     /// The remote the open RenameRemoteDialog or EditRemoteUrlDialog is of: a new name is another.
     edited_remote: Held([]const u8) = .{},
+    /// The worktree the open RenameWorktreeDialog renames: its new name is another, beside it.
+    renamed_worktree: Held([]const u8) = .{},
     /// The local branch the open PushBranchDialog pushes: the branch on the remote it proposes
     /// follows the remote picked.
     pushed_branch: Held([]const u8) = .{},
@@ -504,6 +506,7 @@ pub const Window = struct {
         app.menu_branch.clear();
         app.menu_remote_branch.clear();
         app.edited_remote.clear();
+        app.renamed_worktree.clear();
         app.pushed_branch.clear();
         app.branch_pushed.clear();
         app.mirrors_refused.clear();
@@ -751,6 +754,23 @@ pub const Window = struct {
         if (app.workTree()) |open| if (eql(open, path)) return false;
         for (app.st().worktrees) |listed| if (eql(listed.path, path)) return !listed.main;
         return false;
+    }
+
+    /// Why the worktree at `path` is not renamed: git moves no main worktree, and one the list holds
+    /// as a repository would leave the list naming a folder that is gone. Null where it is renamed,
+    /// the one open too: its window goes on at its new folder.
+    pub fn worktreeRenameWithheld(app: *const Window, path: []const u8) ?t.WorktreeRenameWithheld {
+        for (app.st().worktrees) |listed| if (listed.main and eql(listed.path, path)) return .main;
+        return if (forms.contains(app.repositoryList(), path)) .listed else null;
+    }
+
+    /// The worktree whose folder was `from` is at `to`: the window that shows it goes on there, with
+    /// the status it holds of it, which the next read replaces.
+    pub fn worktreeMoved(app: *Window, from: []const u8, to: []const u8) void {
+        const shown = app.worktree.get() orelse return;
+        if (!eql(shown, from)) return;
+        app.worktree.set(app.gpa, to);
+        taken_status.movedTo(app, to);
     }
 
     /// Whether the submodule at `path`, relative to the top of the working tree, is one the status
@@ -1108,6 +1128,7 @@ pub const Window = struct {
             .dropRewritesUpstream => app.dropRewritesUpstream(argument),
             .messageEditRewritesPushed => app.messageEditRewritesPushed(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
+            .worktreeRenameWithheld => app.worktreeRenameWithheld(argument),
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
             .submoduleIsInitialized => app.submoduleInitialized(argument),
             .branchIsPinned => forms.contains(app.pinnedBranches(), argument),
@@ -1540,6 +1561,7 @@ pub const Window = struct {
             .canEditColumns => texts.editColumnsWithheld(in, reason),
             .canEditMirrors => texts.editMirrorsWithheld(in, reason),
             .canRenameBranch => texts.renameBranchWithheld(in, reason),
+            .worktreeRenamable => texts.worktreeRenameWithheld(in, reason),
             .canDeleteBranch => texts.deleteBranchWithheld(in, reason),
             .canRestack => texts.restackWithheld(a, in, reason, waiting),
             .onBranchWithCommit, .canRebaseBranch => texts.mergeWithheld(a, in, reason, action, waiting),
@@ -1662,9 +1684,9 @@ pub fn isRemoteCall(call: *const Running) bool {
     };
 }
 
-/// Operations that change which repository is current. They make it current
-/// before its status is taken, and their outcome is never dropped for the
-/// repository it was made for.
+/// Operations that change which repository is current, or where its worktree open is. They make it
+/// current before its status is taken, and their outcome is never dropped for the
+/// repository it was made for: a rename of the worktree open reads its status at its new folder.
 pub fn isRepositoryOp(op: M.Operation) bool {
     return switch (op) {
         .@"Op.LoadAppState",
@@ -1677,6 +1699,7 @@ pub fn isRepositoryOp(op: M.Operation) bool {
         .@"Op.SwitchWorktree",
         .@"Op.ArriveInWorktree",
         .@"Op.RemoveRepository",
+        .@"Op.RenameWorktree",
         => true,
         else => false,
     };

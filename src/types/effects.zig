@@ -1111,6 +1111,22 @@ pub const AddWorktreeRequest = struct {
     branch: []const u8,
 };
 
+/// What `Git.WorktreeMove` moves: the linked worktree whose folder is `worktree`, to the folder
+/// `path`, which is not there yet.
+pub const MoveWorktreeRequest = struct {
+    worktree: []const u8,
+    path: []const u8,
+};
+
+/// What `Op.RenameWorktree` does: it moves the worktree `worktree` to `path`, the folder of its new
+/// name beside where it was. Where the window of the call shows it, `keptOpenBy` is the window's
+/// repository, which opens it there and the saved state names it there; null where it shows another.
+pub const RenameWorktreeRequest = struct {
+    worktree: []const u8,
+    path: []const u8,
+    keptOpenBy: ?[]const u8 = null,
+};
+
 pub const RenameBranchRequest = struct {
     branch: []const u8,
     /// Its new name.

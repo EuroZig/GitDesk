@@ -56,6 +56,9 @@ pub fn de(comptime Area: type) Area {
         .detached_delete = "HEAD ist losgelöst: Checke einen Branch aus, um ihn zu löschen",
         .default_undeletable = "Der Standard-Branch kann nicht gelöscht werden",
 
+        .main_worktree_unrenamable = "Der Haupt-Worktree kann nicht umbenannt werden",
+        .listed_worktree_unrenamable = "GitDesk führt diesen Worktree als eigenes Repository",
+
         .stacked_on_none = "Der Branch ist auf keinen anderen gestapelt: Wähle zuerst seinen übergeordneten " ++
             "unter „Übergeordneter Branch“",
         .stack_in_worktree = "Ein Branch des Stapels ist in einem anderen Worktree ausgecheckt",

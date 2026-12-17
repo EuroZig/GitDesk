@@ -53,6 +53,8 @@ pub const Facts = struct {
     submodules: []const t.SubmoduleInfo = &.{},
     /// The remote the dialog open renames or edits the URL of; null for none.
     editedRemote: ?[]const u8 = null,
+    /// The worktree the dialog open renames, by its folder; null for none.
+    renamedWorktree: ?[]const u8 = null,
     /// git-flow's prefix of the kind the open Start makes, before the name it is given; null for
     /// none (docs/adr/0300-branches-follow-a-workflow.md).
     startPrefix: ?[]const u8 = null,
@@ -659,6 +661,7 @@ fn check(
             }
         },
         .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, .will_be_renamed_as),
+        .RenameWorktreeDialog => worktreeName(a, facts, v.name, &errors.name, &hints.name),
         // A remote of the repository, and the name of a branch on it, taken as git takes a
         // branch's name, which the remote may not have yet.
         .PushBranchDialog => {
@@ -1142,6 +1145,38 @@ fn remoteName(
     } else if (!std.mem.eql(u8, clean, typed)) {
         hint.* = say(a, in, cleaned, .{ .name = clean });
     }
+}
+
+/// The new name of the worktree a rename moves: it is required, the name of one folder, and
+/// another than the one it has; and no worktree of the repository and no repository the list holds
+/// is at the folder of that name beside it, which git would move the worktree into. The hint says
+/// where it moves.
+fn worktreeName(a: Allocator, facts: Facts, raw: ?[]const u8, error_: *?[]const u8, hint: *?[]const u8) void {
+    const in = facts.language;
+    const name = trimmed(raw);
+    const was = facts.renamedWorktree orelse "";
+    const no_folder = std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..");
+    if (name.len == 0) {
+        error_.* = plain(in, .required);
+    } else if (std.mem.findScalar(u8, name, '/') != null or no_folder) {
+        error_.* = plain(in, .one_folder_name);
+    } else if (std.mem.eql(u8, name, lastPart(was))) {
+        error_.* = plain(in, .enter_new_name);
+    } else {
+        const at = renamedTo(a, was, name);
+        for (facts.worktrees) |worktree| if (std.mem.eql(u8, worktree.path, at)) {
+            error_.* = say(a, in, .holds_worktree, .{ .path = at });
+            return;
+        };
+        error_.* = taken(a, facts, at);
+        if (error_.* == null) hint.* = say(a, in, .moved_to, .{ .path = at });
+    }
+}
+
+/// The folder the worktree at `worktree` moves to, renamed `name`: the folder of that name beside
+/// it.
+pub fn renamedTo(a: Allocator, worktree: []const u8, name: []const u8) []const u8 {
+    return inFolder(a, null, folderOf(worktree), trimmed(name));
 }
 
 /// The remote named `name` among `remotes`; null where none is.

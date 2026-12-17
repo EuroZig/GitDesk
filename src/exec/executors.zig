@@ -187,6 +187,7 @@ pub const routed = [_]M.Effect{
     // Worktrees.
     .@"Git.WorktreeAdd",
     .@"Git.WorktreeRemove",
+    .@"Git.WorktreeMove",
     // Submodules.
     .@"Git.SubmoduleUpdate",
     .@"Git.SubmoduleAdd",
@@ -550,6 +551,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.ApplyPatch" => patch_files.apply(work, request.path),
         .@"Git.WorktreeAdd" => worktrees.add(work, request),
         .@"Git.WorktreeRemove" => worktrees.remove(work, request),
+        .@"Git.WorktreeMove" => worktrees.move(work, request),
         .@"Git.SubmoduleUpdate" => ended(submodules.update(work, request)),
         .@"Git.SubmoduleAdd" => ended(submodules.add(work, request)),
         .@"Git.SubmoduleRemove" => submodules.remove(work, request),

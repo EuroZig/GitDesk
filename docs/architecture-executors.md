@@ -62,7 +62,7 @@ Why: [ADR 0042](adr/index.md#0042).
       `Git.ApplyPatch`, a patch applied to the working tree with `git apply`, or, one of
       `git format-patch`, as its commits with `git am`, given up with `git am --abort` where it
       stops
-    - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
+    - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`, `Git.WorktreeMove`
     - the remotes: `Git.SetRemote` for the URL of a remote by its name, which adds one that is
       not there, `Git.RenameRemote`, `Git.RemoveRemote`, `Git.Fetch`, `Git.Pull`, `Git.Push`
       (plain, forced or publishing a branch)
@@ -887,9 +887,12 @@ Why: [ADR 0042](adr/index.md#0042).
 - **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
   branch of that name if only a remote has it, and refuses one another worktree has checked out.
   Removing one deletes its folder with any changes in it; the main worktree and the one that is
-  open are not removed. A worktree opens in place of the repository's folder: the app core makes
-  it the working tree the calls act on, as a switch of repositories does, and saves it with the
-  repository ([ADR 0115](adr/index.md#0115)).
+  open are not removed. Moving a linked one (`Git.WorktreeMove`, `git worktree move`) takes its
+  folder to one that is not there, which the executor checks first, as git would move it into a
+  folder that is; git refuses the main worktree and a locked one, in its words. The one the call
+  is in moves too, and the calls after it run in its new folder. A worktree opens in place of
+  the repository's folder: the app core makes it the working tree the calls act on, as a switch
+  of repositories does, and saves it with the repository ([ADR 0115](adr/index.md#0115)).
 - **The stash and tags.** A stash is of the branch it was made on, as GitHub Desktop marks it:
   `Git.StashPush` runs `git stash push --include-untracked -m '!!GitHub_Desktop<branch>'`, and
   an entry of git's stack is a branch's where its message ends with that marker; one without it,

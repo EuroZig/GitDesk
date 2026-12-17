@@ -47,6 +47,11 @@ not_a_year: []const u8,
 created_at: []const u8,
 repository_known: []const u8,
 holds_repository: []const u8,
+/// The new name of a worktree renamed: the folder of that name beside it, which another worktree
+/// is, where it moves, and a name that is no folder's.
+holds_worktree: []const u8,
+moved_to: []const u8,
+one_folder_name: []const u8,
 /// What the source of a clone says where it names no folder the clone could make.
 names_no_folder: []const u8,
 /// A URL that was there and is emptied removes the remote (ADR 0121).
@@ -143,6 +148,9 @@ pub const en: @This() = .{
     .created_at = "The repository will be created at {[path]s}",
     .repository_known = "GitDesk has this repository already",
     .holds_repository = "{[path]s} already holds a repository",
+    .holds_worktree = "{[path]s} is a worktree already",
+    .moved_to = "The worktree will be moved to {[path]s}",
+    .one_folder_name = "Must be the name of one folder, without /",
     .names_no_folder = "Names no folder to clone into",
     .saving_removes_remote = "Saving removes the remote origin",
 

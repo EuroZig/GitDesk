@@ -426,6 +426,7 @@ pub const World = struct {
     pub const linkFor = repo_file.linkFor;
     pub const addWorktree = repo_file.addWorktree;
     pub const dropWorktree = repo_file.dropWorktree;
+    pub const moveWorktree = repo_file.moveWorktree;
     pub const checkedOutAt = repo_file.checkedOutAt;
     pub const rebasedAt = repo_file.rebasedAt;
     pub const add = repo_file.add;

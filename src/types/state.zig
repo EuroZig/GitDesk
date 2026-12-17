@@ -106,6 +106,11 @@ pub const CreateBranchWithheld = enum { noRepository, rebasing, unborn };
 /// Why renaming the current branch is not offered: the condition `canRenameBranch`.
 pub const RenameBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultPublished };
 
+/// Why renaming the worktree of a row's menu is not offered: the condition `worktreeRenamable`,
+/// of the projection `worktreeRenameWithheld`. git moves no main worktree, and the folder of a
+/// repository the list holds would leave the list naming a folder that is gone.
+pub const WorktreeRenameWithheld = enum { main, listed };
+
 /// Why deleting the current branch is not offered: the condition `canDeleteBranch`.
 pub const DeleteBranchWithheld = enum { noRepository, rebasing, detached, unborn, defaultBranch };
 

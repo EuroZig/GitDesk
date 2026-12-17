@@ -1331,6 +1331,7 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{ .RepositorySettingsDialog, "Repository Settings", "Save" },
         .{ .CreateAliasDialog, "Create Alias", "Create Alias" },
         .{ .AddWorktreeDialog, "Add Worktree", "Create Worktree" },
+        .{ .RenameWorktreeDialog, "Rename Worktree", "Rename" },
         .{ .CreateBranchDialog, "Create a Branch", "Create Branch" },
         .{ .RenameBranchDialog, "Rename Branch", "Rename main" },
         .{ .CreateTagDialog, "Create a Tag", "Create Tag" },

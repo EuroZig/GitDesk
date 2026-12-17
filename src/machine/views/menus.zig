@@ -139,6 +139,9 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             // Switch to Worktree, as a double click on the row (ADR 0225).
             .{ .name = .@"worktree.switch", .do = .to(.@"Op.SwitchWorktree"), .when = .worktreeNotOpen },
+            // Rename… moves the folder of a linked worktree to a name of its own beside it, the one
+            // open too, as GitHub Desktop's menu does (docs/decisions.md).
+            .{ .name = .@"worktree.rename.open", .do = .to(.RenameWorktreeDialog), .when = .worktreeRenamable },
             // Neither the main worktree nor the one that is open is removed
             // (docs/adr/index.md#0117).
             .{ .name = .@"worktree.remove", .do = .to(.@"Prompt.RemoveWorktree"), .when = .worktreeRemovable },

@@ -14,6 +14,7 @@ pub fn de(comptime Area: type) Area {
         .create_alias = "Alias erstellen",
         .add_worktree = "Worktree hinzufügen",
         .create_worktree = "Worktree erstellen",
+        .rename_worktree = "Worktree umbenennen",
         .create_a_branch = "Branch erstellen",
         .create_branch = "Branch erstellen",
         .rename_branch = "Branch umbenennen",

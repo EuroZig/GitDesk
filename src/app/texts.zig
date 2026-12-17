@@ -86,6 +86,7 @@ pub const editColumnsWithheld = withheld.editColumnsWithheld;
 pub const editMirrorsWithheld = withheld.editMirrorsWithheld;
 pub const reopenIssueWithheld = withheld.reopenIssueWithheld;
 pub const renameBranchWithheld = withheld.renameBranchWithheld;
+pub const worktreeRenameWithheld = withheld.worktreeRenameWithheld;
 pub const deleteBranchWithheld = withheld.deleteBranchWithheld;
 pub const restackWithheld = withheld.restackWithheld;
 pub const mergeWithheld = withheld.mergeWithheld;

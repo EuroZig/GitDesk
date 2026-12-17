@@ -1,8 +1,9 @@
-//! The executors of worktrees: adding one that checks out a branch, and
-//! removing one. Each runs in the working tree of the call's subject, which
-//! may be the main one or a linked one, and fails with what git said: a
+//! The executors of worktrees: adding one that checks out a branch, moving
+//! one, and removing one. Each runs in the working tree of the call's subject,
+//! which may be the main one or a linked one, and fails with what git said: a
 //! folder that isn't empty, a branch that is checked out elsewhere or not
-//! there, a folder that is no worktree of the repository. A path and a name
+//! there, a folder that is no worktree of the repository, a worktree that is
+//! main or locked. A path and a name
 //! are given to git after `--`, so none is read as an option.
 
 const std = @import("std");
@@ -16,6 +17,20 @@ const t = shared.t;
 pub fn add(work: *Work, request: t.AddWorktreeRequest) !void {
     try work.inSubject();
     _ = try work.run.out(&.{ "worktree", "add", "--quiet", "--", request.path, request.branch });
+}
+
+/// Moves the linked worktree whose folder is `request.worktree` to the folder
+/// `request.path`, which is not there: git would move it into a folder that
+/// is, so one that is there is refused before git is asked. git refuses a main
+/// worktree and a locked one, in its words. The worktree the call is in may
+/// be moved: git runs in it, and the calls after it run in the new folder.
+pub fn move(work: *Work, request: t.MoveWorktreeRequest) !void {
+    try work.inSubject();
+    const r = &work.run;
+    if (std.Io.Dir.cwd().access(work.io, request.path, .{})) |_| {
+        return r.fail("{s} is there already, and the worktree is not moved into it", .{request.path});
+    } else |_| {}
+    _ = try r.out(&.{ "worktree", "move", "--", request.worktree, request.path });
 }
 
 /// Removes the worktree whose folder is `request.worktree`, with any changes

@@ -111,6 +111,20 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // The name of a linked worktree, which opens as the last part of its folder: the folder moves
+    // to that name beside where it is (params: worktree).
+    .{
+        .name = .RenameWorktreeDialog,
+        .kind = .dialog,
+        .form = .RenameWorktreeDialog,
+        .params = t.Worktree,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameWorktree"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // New branch from the current branch (or from a commit). The core sanitizes the name. Opened
     // from the cherry-pick dialog, it picks that dialog's commit onto the branch it makes.
     .{

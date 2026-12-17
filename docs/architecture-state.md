@@ -597,7 +597,8 @@ The library's rule, applied to GitDesk:
     mode and the field Co-Authors hidden, is none. A commit or an amend empties the message and
     ends amend mode of the working tree it was made in, and keeps its co-authors, also where its
     window closed while it ran; a worktree removed, and a repository removed from the list, take
-    the drafts of their working trees with them. Amend
+    the drafts of their working trees with them, and a worktree renamed takes its draft to its new
+    folder, where the window that shows it goes on (`Shared.worktreeMoved`). Amend
     mode amends HEAD as the status said when it began, and lasts while each status taken names
     that commit HEAD and no conflict waits (`Window.endAmendOffHead`, from `takeStatus`), as
     GitHub Desktop keeps `commitToAmend` ([decisions](decisions.md)): a commit, a checkout or a

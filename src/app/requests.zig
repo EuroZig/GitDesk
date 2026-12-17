@@ -192,6 +192,18 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :worktree uim.typed.clone(a, outside.worktreeOf(found));
         },
         .@"Op.RemoveWorktree" => .{ .worktree = dupe(a, p.worktree) },
+        // The folder of the name typed beside the worktree's; the window's repository keeps it open
+        // there where the window shows it.
+        .@"Op.RenameWorktree" => renamed: {
+            const current = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
+            const name = formValues(.RenameWorktreeDialog, app).name orelse "";
+            const shown = if (app.worktree.get()) |open| std.mem.eql(u8, open, p.worktree) else false;
+            break :renamed .{
+                .worktree = dupe(a, p.worktree),
+                .path = forms.renamedTo(a, p.worktree, name),
+                .keptOpenBy = if (shown) dupe(a, current) else null,
+            };
+        },
         .@"Op.UpdateSubmodule" => .{ .path = dupe(a, p.submodule) },
         .@"Op.RemoveSubmodule" => .{ .path = dupe(a, p.submodule) },
         .@"Op.AddSubmodule" => submodule: {

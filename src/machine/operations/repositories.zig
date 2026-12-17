@@ -203,6 +203,19 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // git worktree move of a linked worktree to the folder of its new name, as GitHub Desktop's
+    // Rename… moves it. The repository that keeps it open keeps it at its new folder, which the
+    // saved state names, and a window that shows it goes on there, with its draft; the window of
+    // the call reads its status there (docs/decisions.md).
+    .{
+        .name = .@"Op.RenameWorktree",
+        .effects = &.{ .@"Git.WorktreeMove", .@"State.Open", .@"Git.Status" },
+        .then = .back,
+        .params = t.Worktree,
+        .request = t.RenameWorktreeRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // git submodule update --init --recursive of one submodule, which may clone it and ask as a
     // fetch does (docs/decisions.md).
     .{

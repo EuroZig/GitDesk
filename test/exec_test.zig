@@ -8756,6 +8756,42 @@ test "a worktree is added with a branch checked out, and removed with its change
     try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
 }
 
+test "a worktree is moved to a folder that is not there, with its changes, and git refuses a locked one" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    try s.write("trees/topic/a.txt", "changed\n");
+
+    // A folder that is there is refused before git is asked, which would move the worktree into it.
+    try s.write("trees/full/keep.txt", "keep\n");
+    const full = try s.path("trees/full");
+    const there = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = tree, .path = full });
+    try expect(std.mem.find(u8, there, "is there already") != null);
+    try expect(try s.exists("trees/topic/a.txt"));
+    // git moves no main worktree, and a locked one in its words.
+    const main = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = repo, .path = try s.path("moved") });
+    try expect(std.mem.find(u8, main, "main working tree") != null);
+    _ = try s.git("work", &.{ "worktree", "lock", tree });
+    const elsewhere = try s.path("trees/x");
+    const locked = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = tree, .path = elsewhere });
+    try expect(std.mem.find(u8, locked, "locked") != null);
+    _ = try s.git("work", &.{ "worktree", "unlock", tree });
+
+    // Moved from within itself, it keeps its changes and its branch, and git lists it there.
+    const moved = try s.path("trees/renamed");
+    try s.call(.@"Git.WorktreeMove", tree, .{ .worktree = tree, .path = moved });
+    try expect(!try s.exists("trees/topic"));
+    try expectEqualStrings("changed\n", try s.read("trees/renamed/a.txt"));
+    const status = try s.status(moved);
+    try expectEqualStrings("topic", status.branch);
+    try expectEqual(1, status.changes.len);
+    try expectEqualStrings(moved, status.worktrees[1].path);
+}
+
 test "a repository listed through a link names its main worktree as the list does, read in a linked one" {
     // A link to a folder needs rights of its own on Windows.
     if (builtin.os.tag == .windows) return error.SkipZigTest;

@@ -494,6 +494,14 @@ pub const App = struct {
     ) M.Next(op) {
         const w = app.of(call.window);
         app.logStep(a, op, call, last);
+        // A worktree moved: every window that shows it goes on at its new folder, before the call's
+        // own reads its status there.
+        if (comptime op == .@"Op.RenameWorktree") if (last) |ended| switch (ended) {
+            .@"Git.WorktreeMove" => |how| if (how == .result) {
+                app.worktreeMoved(call.request.worktree, call.request.path);
+            },
+            else => {},
+        };
         const before = app.settingsShown(a);
         const asked = w.step(a, op, call, last);
         if (asked == .done) app.shared.logged(.operation, texts.log.done(a, app.shared.language, op));
@@ -504,6 +512,14 @@ pub const App = struct {
         if (comptime op == .@"Op.RemoveWorktree") if (asked == .done) app.shared.dropDraft(call.request.worktree);
         app.shareDraft(w);
         return asked;
+    }
+
+    /// The worktree whose folder was `from` is at `to`, in what every window shares and in each
+    /// window that shows it.
+    fn worktreeMoved(app: *App, from: []const u8, to: []const u8) void {
+        app.shared.worktreeMoved(from, to);
+        for (app.windows.values()) |w| w.worktreeMoved(from, to);
+        app.none.worktreeMoved(from, to);
     }
 
     /// The log takes what a step of a call tells of: the first, the call that started, after the

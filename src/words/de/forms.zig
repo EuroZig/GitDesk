@@ -35,6 +35,9 @@ pub fn de(comptime Area: type) Area {
         .created_at = "Das Repository wird unter {[path]s} erstellt",
         .repository_known = "GitDesk hat dieses Repository schon",
         .holds_repository = "{[path]s} enthält schon ein Repository",
+        .holds_worktree = "{[path]s} ist schon ein Worktree",
+        .moved_to = "Der Worktree wird nach {[path]s} verschoben",
+        .one_folder_name = "Muss der Name eines Ordners sein, ohne /",
         .names_no_folder = "Nennt keinen Ordner, in den geklont wird",
         .saving_removes_remote = "Beim Sichern wird das Remote origin entfernt",
 

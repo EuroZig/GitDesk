@@ -2,7 +2,8 @@
 //! repository; one opens in place of the repository's folder, which keeps it
 //! open across a switch and a restart; one that is gone gives way to the
 //! repository's own folder; a worktree is added with a branch no other has
-//! checked out, and removed if it is linked and not the one open
+//! checked out, removed if it is linked and not the one open, and renamed if
+//! it is linked, the one open going on at its new folder
 //! (docs/adr/index.md#0115).
 
 const std = @import("std");
@@ -439,6 +440,177 @@ test "a linked worktree is removed at once where Settings › Prompts asks nothi
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
     try j.expectStack(&.{.ChangesView});
     try expectEqual(0, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees.len);
+}
+
+// ---- a worktree renamed ----
+
+/// The worktrees of `demo` once `review` was renamed `renamed`.
+const renamed = "/r/renamed";
+const after_rename = [_]t.WorktreeInfo{
+    worktrees[0],
+    .{ .path = renamed, .branch = "feature-x", .head = "f1" },
+    worktrees[2],
+};
+
+test "a linked worktree is renamed by its menu to a folder beside it, the main one not" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    // git moves no main worktree, which the item says.
+    j.send(.@"worktree.contextMenu", .{ .worktree = journey.demo });
+    try expectEqual(.main, (try j.withheld(.@"worktree.rename.open")).?.reason.worktreeRenamable);
+    try expectEqualStrings("The main worktree can't be renamed", (try j.withheld(.@"worktree.rename.open")).?.why);
+    j.send(.dismiss, {});
+
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.rename.open", {});
+    try j.expectStack(&.{ .ChangesView, .RenameWorktreeDialog });
+    const model = (try j.shown()).top().view_model.RenameWorktreeDialog;
+    try expectEqualStrings("Rename Worktree", model.title);
+    // It opens with the name of its folder, which is to be another.
+    try expectEqualStrings("demo-review", (try j.form(.RenameWorktreeDialog)).fields.name.?);
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "demo-revie" } });
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "demo-review" } });
+    try expectEqualStrings("Enter a new name", (try j.form(.RenameWorktreeDialog)).errors.name.?);
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "" } });
+    try expectEqualStrings("Required", (try j.form(.RenameWorktreeDialog)).errors.name.?);
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "trees/review" } });
+    const path = try j.form(.RenameWorktreeDialog);
+    try expectEqualStrings("Must be the name of one folder, without /", path.errors.name.?);
+    // A folder another worktree is, which git would move it into, is refused.
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "demo" } });
+    try expectEqualStrings("/r/demo is a worktree already", (try j.form(.RenameWorktreeDialog)).errors.name.?);
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = " renamed " } });
+    const checked = try j.form(.RenameWorktreeDialog);
+    try expect(checked.valid());
+    try expectEqualStrings("The worktree will be moved to /r/renamed", checked.hints.name.?);
+
+    j.send(.@"dialog.submit", {});
+    const request = try j.request(.@"Op.RenameWorktree");
+    const moved = request.request.@"Op.RenameWorktree";
+    try expectEqualStrings(review, moved.worktree);
+    try expectEqualStrings(renamed, moved.path);
+    // The window shows another: the saved state is left as it is.
+    try expectEqual(null, moved.keptOpenBy);
+    const move = try j.step(.@"Op.RenameWorktree", .@"Git.WorktreeMove");
+    try expectEqualStrings(renamed, move.path);
+    // Its report that comes again once the call went on is stale.
+    try j.answerTwice(.@"Op.RenameWorktree", .{ .@"Git.WorktreeMove" = {} });
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"Git.Status" = j.status(.{ .worktrees = &after_rename }) });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings(renamed, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees[1].path);
+}
+
+/// The app's actions, which every view takes.
+const of_the_app = [_]journey.M.Action{
+    .@"window.close",
+    .@"app.quit",
+    .@"app.settings.open",
+    .@"app.about.open",
+    .@"window.new",
+    .@"help.open",
+    .@"app.error.dismiss",
+    .@"app.keyboardShortcuts.open",
+    .@"app.log.open",
+    .@"app.openRequest",
+    .@"app.openFolder",
+    .@"app.activated",
+};
+
+test "the dialog Rename Worktree is cancelled, and takes the app's actions" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.rename.open", {});
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(0, j.unresolved());
+    inline for (of_the_app) |action| {
+        const k = try withWorktrees();
+        defer k.destroy();
+        k.send(.@"worktree.contextMenu", .{ .worktree = review });
+        k.send(.@"worktree.rename.open", {});
+        try k.expectStack(&.{ .ChangesView, .RenameWorktreeDialog });
+        try expect(try k.can(action));
+        k.send(action, switch (action) {
+            .@"help.open" => .{ .topic = .userGuides },
+            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
+            .@"app.openFolder" => .{ .path = journey.demo },
+            else => {},
+        });
+    }
+}
+
+test "a worktree the list holds as a repository of its own is not renamed" {
+    const j = try Journey.start(.{ .repositories = &.{ journey.demo, review } });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .worktrees = &worktrees }) });
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    const withheld = (try j.withheld(.@"worktree.rename.open")).?;
+    try expectEqual(.listed, withheld.reason.worktreeRenamable);
+    try expectEqualStrings("GitDesk lists this worktree as a repository of its own", withheld.why);
+}
+
+test "the worktree open is renamed, and its window goes on at its new folder with its draft" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Review" } });
+
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    try expectEqual(null, try j.withheld(.@"worktree.rename.open"));
+    j.send(.@"worktree.rename.open", {});
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "renamed" } });
+    j.send(.@"dialog.submit", {});
+    const request = try j.request(.@"Op.RenameWorktree");
+    // git runs in the worktree it moves; the repository keeps it open.
+    try expectEqualStrings(review, request.subject.?.repository.?);
+    try expectEqualStrings(journey.demo, request.request.@"Op.RenameWorktree".keptOpenBy.?);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"Git.WorktreeMove" = {} });
+    // The window goes on there at once, reads it there, and the saved state names it there.
+    try expectEqualStrings(renamed, j.app.workTree().?);
+    const read = try j.step(.@"Op.RenameWorktree", .@"Git.Status");
+    try expectEqualStrings(renamed, read.worktree);
+    try expectEqualStrings(journey.demo, read.repository);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"Git.Status" = j.status(.{
+        .repository = renamed,
+        .branch = "feature-x",
+        .changes = &.{},
+        .worktrees = &after_rename,
+    }) });
+    const saved = try j.step(.@"Op.RenameWorktree", .@"State.Open");
+    try expectEqualStrings(journey.demo, saved.repository);
+    try expectEqualStrings(renamed, saved.worktree.?);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"State.Open" = {} });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("feature-x", j.app.st().branch);
+    try expectEqualStrings(renamed, j.app.openWorktreeOf(journey.demo).?);
+    // Its draft went with it.
+    try expectEqualStrings("Review", (try j.form(.CommitMessageForm)).fields.summary.?);
+    try expectEqualStrings("Review", j.core.shared.draftOf(renamed).?.summary);
+    try expectEqual(null, j.core.shared.draftOf(review));
+}
+
+test "a worktree git refuses to move, as it is locked, is said in git's words and stays open" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.rename.open", {});
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "renamed" } });
+    j.send(.@"dialog.submit", {});
+    const refused = "fatal: cannot move a locked working tree;\nuse 'move -f -f' to override or unlock first";
+    try j.fail(.@"Op.RenameWorktree", .{ .name = .@"Git.Failed", .cause = refused });
+    // The status is read where it still is.
+    try expectEqualStrings(review, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"Git.Status" = reviewStatus(j) });
+    try j.expectStack(&.{ .ChangesView, .RenameWorktreeDialog, .ErrorDialog });
+    try expectEqualStrings("Couldn't Rename the Worktree", (try j.shown()).top().view_model.ErrorDialog.title);
+    try expect(std.mem.find(u8, (try j.shown()).@"error".?.cause, "cannot move a locked working tree") != null);
+    try expectEqualStrings(review, j.app.workTree().?);
+    try expectEqualStrings(review, j.app.openWorktreeOf(journey.demo).?);
 }
 
 // ---- the commit form of a worktree ----

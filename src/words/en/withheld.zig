@@ -67,6 +67,11 @@ default_published: []const u8,
 detached_delete: []const u8,
 default_undeletable: []const u8,
 
+/// Rename… of a worktree's menu: git moves no main worktree, and the list would name a folder
+/// that is gone.
+main_worktree_unrenamable: []const u8,
+listed_worktree_unrenamable: []const u8,
+
 /// Restack (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 stacked_on_none: []const u8,
 stack_in_worktree: []const u8,
@@ -173,6 +178,9 @@ pub const en: @This() = .{
     .default_published = "The default branch is published and can't be renamed",
     .detached_delete = "HEAD is detached: check out a branch to delete it",
     .default_undeletable = "The default branch can't be deleted",
+
+    .main_worktree_unrenamable = "The main worktree can't be renamed",
+    .listed_worktree_unrenamable = "GitDesk lists this worktree as a repository of its own",
 
     .stacked_on_none = "The branch is stacked on no other: pick its parent in Parent Branch first",
     .stack_in_worktree = "A branch of the stack is checked out in another worktree",

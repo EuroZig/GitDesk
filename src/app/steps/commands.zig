@@ -195,6 +195,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         },
         .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
         .@"Op.RemoveWorktree" => &.{ off, .{ .@"Git.WorktreeRemove" = r } },
+        .@"Op.RenameWorktree" => &.{.{ .@"Git.WorktreeMove" = .{ .worktree = r.worktree, .path = r.path } }},
         .@"Op.UpdateSubmodule" => &.{.{ .@"Git.SubmoduleUpdate" = .{ .path = r.path, .mayAsk = may_ask } }},
         .@"Op.AddSubmodule" => &.{.{ .@"Git.SubmoduleAdd" = .{ .url = r.url, .path = r.path, .mayAsk = may_ask } }},
         .@"Op.RemoveSubmodule" => &.{.{ .@"Git.SubmoduleRemove" = r }},

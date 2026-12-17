@@ -2613,7 +2613,11 @@ Escape sends Cancel. Its buttons are at the trailing end, Cancel then the primar
 at the leading end. The primary button is the default; where the action destroys what can't be
 got back, no button is, so Return confirms nothing, and Cancel never is. A confirmation asks
 before what people chose, so its button has no destructive style. A confirmation is such a
-sheet, with "Do not show this message again" where a setting turns it off; an error is one
+sheet, with "Do not show this message again" where a setting turns it off; one that lists files,
+as "Files Too Large" does before a commit of files over 100 MiB, is 640 points wide and has them
+under its message, as GitHub Desktop's lists them, in a rounded box that scrolls past 200 points,
+a row each with the file's path on one line, cut in the middle where it is too long and whole in
+its help; an error is one
 titled by what failed, "Couldn't Push", with git's words and Close, as GitHub Desktop's
 ([decisions](../decisions.md)). The app's error, which no window shows, as a page of the help
 that doesn't open, is an alert titled by what failed, "Couldn't Open the Page", with the cause as

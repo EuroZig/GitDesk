@@ -360,7 +360,11 @@
 #                        untracked again, Branch's items named for the file selected; with the
 #                        system's search path alone, a file tracked and committed as a pointer by
 #                        the app's own Git LFS, and its diff of the two sizes
-#   ignore-folder        the folders that hold a changed file two folders deep, in its menu's
+#   large-files          two files over 100 MiB that Git LFS doesn't store, written sparse,
+#                        listed by the question a commit of them asks, light and dark; Cancel
+#                        back to the form as it was, and with one of them left out, the question
+#                        of the other alone, and Commit Anyway, which commits it
+#   ignore-folder       the folders that hold a changed file two folders deep, in its menu's
 #                        submenu Ignore Folder, one ignored from it and one from Branch's, their
 #                        files leaving the changes and their lines in .gitignore
 #   diff-tools           a diff and a merge tool chosen in the settings among those installed, a
@@ -528,7 +532,7 @@ issue-board issue-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
-patches dialogs conflict-marks remote stash-files lfs ignore-folder
+patches dialogs conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
 trust git-asks login-shell quit-at-start drive"
@@ -9061,6 +9065,50 @@ snapshot $out/44d-lfs-diff
 quit
 SCRIPT
 (export PATH=/usr/bin:/bin:/usr/sbin:/sbin; session)
+}
+
+# ---- files too large for a commit ----
+part_large_files() {
+begin large-files
+numbers_repo
+# Two files over 100 MiB, 101 MiB of nothing each, written sparse, which Git LFS doesn't store.
+mkdir media
+dd if=/dev/zero of=footage.mov bs=1 count=0 seek=$((101 * 1024 * 1024)) 2> /dev/null
+dd if=/dev/zero of=media/raw.mov bs=1 count=0 seek=$((101 * 1024 * 1024)) 2> /dev/null
+open_repo
+# A commit that takes both asks first, and lists them under its message; Cancel leaves the form as
+# it was. With one of them left out, it asks of the other alone, and Commit Anyway commits it, as
+# GitHub Desktop's question on oversized files does (docs/decisions.md).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 3
+type commit.summary Add the footage
+click commit.submit
+expect dialog.title Files Too Large
+expect dialog.message These 2 files are over 100 MiB, and Git LFS doesn't store them.
+expect dialog.file:footage.mov footage.mov
+expect dialog.file:media/raw.mov media/raw.mov
+is dialog.submit Commit Anyway
+$(light_and_dark $out/large-files-1-light $out/large-files-1-dark)
+click dialog.cancel
+gone dialog.title
+is commit.summary Add the footage
+state include:footage.mov on
+click include:media/raw.mov
+state include:media/raw.mov off
+click commit.submit
+expect dialog.message This file is over 100 MiB, and Git LFS doesn't store it.
+expect dialog.file:footage.mov footage.mov
+gone dialog.file:media/raw.mov
+snapshot $out/large-files-2-one
+click dialog.submit
+gone dialog.title
+expect commit.last Committed: Add the footage
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%s)" = "Add the footage"
+test "$(git cat-file -s HEAD:footage.mov)" = $((101 * 1024 * 1024))
+test "$(git status --porcelain)" = "?? media/"
 }
 
 # ---- a folder that holds a changed file ignored ----

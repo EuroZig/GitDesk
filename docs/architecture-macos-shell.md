@@ -765,6 +765,8 @@ Why: [ADR 0045](adr/index.md#0045).
   for; the sheet shows the box where the model has it, and its submit then sends
   `repository.remove.submit` with the box's state
   ([ADR 0256](adr/0256-the-core-words-the-remove-dialogs-box.md)).
+  A `ConfirmModel` with `files`, as that of `ConfirmCommitLargeFilesDialog`, lists them under the
+  message, in a sheet as wide as one with a list of files.
   A dialog with a form has a `FormDialogModel` (title, primary button, a message the sheet draws
   over the fields, an explanation it draws under them, and for the
   repository settings whether their name and email can be edited, which they can't while git's

@@ -28,9 +28,11 @@ enum Dialogs {
         case GD_VIEW_EditMirrorsDialog: return MirrorsSheet(core: core)
         default: break
         }
-        if gd_model_as_ConfirmModel(top) != nil || gd_model_as_SwitchBranchModel(top) != nil
-            || gd_model_as_DeleteBranchModel(top) != nil {
-            return ConfirmSheet(core: core)
+        if let confirm = gd_model_as_ConfirmModel(top)?.pointee {
+            return ConfirmSheet(core: core, listsFiles: confirm.files_len != 0)
+        }
+        if gd_model_as_SwitchBranchModel(top) != nil || gd_model_as_DeleteBranchModel(top) != nil {
+            return ConfirmSheet(core: core, listsFiles: false)
         }
         if gd_model_as_FormDialogModel(top) != nil, let form = shown.form {
             return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core))
@@ -185,8 +187,13 @@ class DialogFrame: NSObject, Sheet {
 /// changes of `SwitchBranchModel` and the box of `DeleteBranchModel`. The box of
 /// `RemoveRepositoryDialog` that moves the folder to the trash is worded by the core (ADR 0256).
 /// A confirmation that a setting turns off has the box "Do not show this message again", which
-/// the core keeps (ADR 0119).
+/// the core keeps (ADR 0119). One whose model lists files, as the question on files too large for a
+/// commit does, has them under its message, a row each in a rounded box, and is as wide as a dialog
+/// with a list of files.
 final class ConfirmSheet: DialogFrame {
+    private let files = ScrollingRows(identifier: "dialog.files", tallest: 200)
+    /// The paths of the files drawn.
+    private var listed: [String] = []
     private let choices: NSStackView
     /// What the choice chosen overwrites, under the choices: a symbol of warning and the words of
     /// the core (ADR 0247).
@@ -202,7 +209,7 @@ final class ConfirmSheet: DialogFrame {
     private var submits = Submit.confirm
     private var boxShown = false
 
-    init(core: Core) {
+    init(core: Core, listsFiles: Bool) {
         let choices = column([], spacing: 4)
         // The radio buttons are a group, as a form's are, which the dialog's message names.
         choices.setAccessibilityElement(true)
@@ -224,7 +231,8 @@ final class ConfirmSheet: DialogFrame {
         self.warningText = warningText
         self.box = box
         self.dontShowAgain = dontShowAgain
-        super.init(core: core, body: [choices, warning, column([box, dontShowAgain], spacing: 6)])
+        super.init(core: core, body: [files.box, choices, warning, column([box, dontShowAgain], spacing: 6)],
+                   width: listsFiles ? DialogFrame.wide : DialogFrame.width)
     }
 
     override func render(_ shown: Shown) {
@@ -235,6 +243,7 @@ final class ConfirmSheet: DialogFrame {
         warning.isHidden = true
         boxShown = false
         dontShowAgain.isHidden = true
+        var paths: [String] = []
         if let model = gd_model_as_SwitchBranchModel(top)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .switchBranch
@@ -250,6 +259,7 @@ final class ConfirmSheet: DialogFrame {
             // The box of the trash is the remove dialog's, whose submit carries its state.
             let moveToTrash = optional(model.has_moveToTrash, model.moveToTrash)
             submits = moveToTrash == nil ? .confirm : .removeRepository
+            paths = list(model.files, model.files_len).map(text)
             if let moveToTrash {
                 boxShown = true
                 box.title = moveToTrash
@@ -263,6 +273,11 @@ final class ConfirmSheet: DialogFrame {
         } else {
             return
         }
+        if paths != listed {
+            listed = paths
+            files.show(paths.map(fileRow))
+        }
+        files.fit()
         box.isHidden = !boxShown
         box.superview?.isHidden = box.isHidden && dontShowAgain.isHidden
         let canSubmit = switch submits {
@@ -273,6 +288,19 @@ final class ConfirmSheet: DialogFrame {
         }
         show(shown, title: text(confirmation.title), message: text(confirmation.message), notice: notice,
              primary: text(confirmation.primary), readFirst: confirmation.destructive != 0, canSubmit: canSubmit)
+    }
+
+    /// A file the confirmation lists: its path in the working tree on one line, cut in the middle
+    /// where it is too long, and whole in its help.
+    private func fileRow(_ path: String) -> NSView {
+        let name = NSTextField(labelWithString: path)
+        name.lineBreakMode = .byTruncatingMiddle
+        name.toolTip = path
+        name.setAccessibilityIdentifier("dialog.file:\(path)")
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let drawn = column([name], insets: 8)
+        name.widthAnchor.constraint(equalTo: drawn.widthAnchor, constant: -16).isActive = true
+        return drawn
     }
 
     /// A radio button per choice, the first chosen when the dialog opens.
@@ -342,6 +370,61 @@ private func offeredButton(_ title: String, identifier: String, action: gd_actio
 private func offer(_ button: ActionButton, in shown: Shown) {
     button.isHidden = !(button.stands.map(shown.can) ?? false)
     button.enable(shown)
+}
+
+/// The rows of a dialog's list in a rounded box, from the top down, which scrolls past `tallest`
+/// points and is hidden while there are none: the branches of the review, the files of a
+/// confirmation.
+@MainActor
+private final class ScrollingRows {
+    let rows = column([], spacing: 0)
+    /// What the dialog puts in its body.
+    let box = NSView()
+    private let height: NSLayoutConstraint
+    private let tallest: CGFloat
+
+    /// The view the rows are in, from the top down, as a scroll view's document.
+    private final class Flipped: NSView {
+        override var isFlipped: Bool { true }
+    }
+
+    init(identifier: String, tallest: CGFloat) {
+        self.tallest = tallest
+        rows.setAccessibilityIdentifier(identifier)
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let document = Flipped()
+        rows.pin(to: document)
+        document.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = document
+        NSLayoutConstraint.activate([
+            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+        ])
+        Fill(.quaternarySystemFill, radius: Metrics.radius).pin(to: box)
+        scroll.pin(to: box)
+        height = box.heightAnchor.constraint(equalToConstant: 0)
+        height.isActive = true
+    }
+
+    /// Puts `drawn` in place of the rows, each as wide as the box.
+    func show(_ drawn: [NSView]) {
+        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for row in drawn {
+            rows.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        }
+    }
+
+    /// Makes the box as tall as its rows, up to `tallest`.
+    func fit() {
+        rows.layoutSubtreeIfNeeded()
+        height.constant = min(rows.fittingSize.height, tallest)
+        box.isHidden = rows.arrangedSubviews.isEmpty
+    }
 }
 
 /// A dialog with a form, `FormDialogModel`: its message between the title and the fields, a row
@@ -779,10 +862,7 @@ final class ConflictsSheet: DialogFrame {
 /// as a sidebar's row has them, and when it was last committed to under it; the warning of the core
 /// under the box while a branch not fully merged is picked, which leaves no button the default.
 final class BranchesReviewSheet: DialogFrame {
-    private let rows: NSStackView
-    /// The rounded box that holds the rows, hidden while there are none.
-    private let listed: NSView
-    private let height: NSLayoutConstraint
+    private let listed = ScrollingRows(identifier: "review.rows", tallest: 300)
     private let empty: NSTextField
     private let warning: NSStackView
     private let warningText: NSTextField
@@ -790,35 +870,8 @@ final class BranchesReviewSheet: DialogFrame {
     private var drawn: [[String]] = []
     /// The box of each row drawn, in its order.
     private var boxes: [CheckBox] = []
-    /// The tallest the list grows before it scrolls.
-    private static let tallest: CGFloat = 300
-
-    /// The view the rows are in, from the top down, as a scroll view's document.
-    private final class Flipped: NSView {
-        override var isFlipped: Bool { true }
-    }
 
     init(core: Core) {
-        let rows = column([], spacing: 0)
-        rows.setAccessibilityIdentifier("review.rows")
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        let document = Flipped()
-        rows.pin(to: document)
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
-        NSLayoutConstraint.activate([
-            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-            document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
-            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-        ])
-        let box = NSView()
-        Fill(.quaternarySystemFill, radius: Metrics.radius).pin(to: box)
-        scroll.pin(to: box)
-        height = box.heightAnchor.constraint(equalToConstant: 0)
-        height.isActive = true
         let empty = label(size: NSFont.smallSystemFontSize)
         empty.textColor = .secondaryLabelColor
         empty.setAccessibilityIdentifier("review.empty")
@@ -828,12 +881,10 @@ final class BranchesReviewSheet: DialogFrame {
         warningText.setAccessibilityIdentifier("dialog.warning")
         let warning = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), warningText], spacing: 4)
         warning.alignment = .firstBaseline
-        self.rows = rows
-        listed = box
         self.empty = empty
         self.warning = warning
         self.warningText = warningText
-        super.init(core: core, body: [box, empty, warning])
+        super.init(core: core, body: [listed.box, empty, warning])
         primary.stands = GD_ACTION_branchesReview_delete
     }
 
@@ -850,22 +901,15 @@ final class BranchesReviewSheet: DialogFrame {
         }
         if words != drawn {
             drawn = words
-            rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            boxes = []
-            for branch in branches {
-                let (drawn, box) = branchRow(branch)
-                rows.addArrangedSubview(drawn)
-                drawn.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
-                boxes.append(box)
-            }
+            let made = branches.map(branchRow)
+            boxes = made.map(\.1)
+            listed.show(made.map(\.0))
         }
         for (box, branch) in zip(boxes, branches) {
             box.state = branch.picked != 0 ? .on : .off
             box.isEnabled = shown.can(GD_ACTION_branchesReview_toggle)
         }
-        rows.layoutSubtreeIfNeeded()
-        height.constant = min(rows.fittingSize.height, BranchesReviewSheet.tallest)
-        listed.isHidden = branches.isEmpty
+        listed.fit()
         let none = optional(model.has_empty, model.empty)
         empty.stringValue = none ?? ""
         empty.isHidden = none == nil

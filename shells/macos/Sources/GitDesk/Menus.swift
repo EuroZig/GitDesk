@@ -475,9 +475,12 @@ enum Menus {
                 compareItems(open, filter: filter, shown: shown, core: core)
             }
         } else if shown.view == GD_VIEW_WorktreeContextMenu {
-            // Switching to the worktree, absent on the one open; removing it and showing its folder.
+            // Switching to the worktree, absent on the one open, and renaming it, absent on the main
+            // worktree; removing it and showing its folder.
             open.add(text(GD_TEXT_switch_to_worktree), id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,
                      in: shown) { core.send(gd_send_worktree_switch) }
+            open.add(text(GD_TEXT_rename_ellipsis), id: "menu.renameWorktree",
+                     action: GD_ACTION_worktree_rename_open, in: shown) { core.send(gd_send_worktree_rename_open) }
             open.separate()
             open.add(text(GD_TEXT_remove_ellipsis), id: "menu.removeWorktree", action: GD_ACTION_worktree_remove,
                      in: shown) { core.send(gd_send_worktree_remove) }

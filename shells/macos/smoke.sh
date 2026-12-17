@@ -163,7 +163,8 @@
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
 #   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
-#                        to it and back, and one added by the group's button and removed
+#                        to it, renaming it while open, and back, and one added by the group's
+#                        button and removed
 #   submodules           the sidebar's submodules with their commits and states, light and dark,
 #                        their group closed and opened; Update of a row's menu, and a double
 #                        click that opens one in a window of its own
@@ -4192,8 +4193,9 @@ numbers_repo
 open_repo
 # A linked worktree made with git, on a branch of its own with a file of its own: the sidebar's
 # group lists the worktrees, the one open marked, a double click switches to one and its menu back,
-# its menu offers neither the switch nor the removal while it is open, and the group's button adds
-# another on a branch the dialog offers, which its menu then removes.
+# its menu offers neither the switch nor the removal while it is open, its Rename… moves the one
+# open, and the group's button adds another on a branch the dialog offers, which its menu then
+# removes.
 git branch -q review
 git branch -q spare
 git worktree add -q "$tmp/review" review
@@ -4242,10 +4244,32 @@ expect changes.branchLabel Branch: review
 rows changes.files 1
 wait file:review.txt
 snapshot $out/9a-worktree
+# The worktree open is renamed from its menu, which offers Rename… on a linked worktree alone: its
+# folder moves beside where it was and the window goes on there.
 rightclick sidebar.worktree:$tmp/review
+item menu.renameWorktree Rename
 item menu.showInFinder
-menu 1
-closemenu
+menu 3
+pick menu.renameWorktree
+expect dialog.title Rename Worktree
+is field:name review
+type field:name re/viewed
+expect field:name.error the name of one folder
+type field:name repo
+expect field:name.error $tmp/repo is a worktree already
+type field:name reviewed
+expect field:name.hint The worktree will be moved to $tmp/reviewed
+wait dialog.submit
+snapshot $out/9d-rename-worktree
+click dialog.submit
+gone dialog.title
+wait sidebar.worktree:$tmp/reviewed.current
+gone sidebar.worktree:$tmp/review
+run test -f $tmp/reviewed/review.txt
+expect changes.branchLabel Branch: review
+rows changes.files 1
+wait file:review.txt
+snapshot $out/9e-worktree-renamed
 click sidebar.worktrees.new
 expect dialog.title Add Worktree
 options field:branch 1
@@ -4261,23 +4285,26 @@ run test "\$(git -C $spare branch --show-current)" = spare
 wait sidebar.worktree:$spare
 rightclick sidebar.worktree:$spare
 item menu.switchWorktree Switch to Worktree
+item menu.renameWorktree Rename
 item menu.removeWorktree Remove
 item menu.showInFinder
-menu 4
+menu 5
 pick menu.removeWorktree
 expect dialog.title Remove Worktree
 snapshot $out/9c-remove-worktree
 click dialog.submit
 gone dialog.title
 gone sidebar.worktree:$spare
-# Switch to Worktree, first in the menu of a worktree not open, goes back.
+# Switch to Worktree, first in the menu of a worktree not open, goes back; the main worktree's menu
+# has no Rename….
 rightclick sidebar.worktree:$tmp/repo
 item menu.switchWorktree Switch to Worktree
+noitem menu.renameWorktree
 item menu.showInFinder
 menu 3
 pick menu.switchWorktree
 wait sidebar.worktree:$tmp/repo.current
-gone sidebar.worktree:$tmp/review.current
+gone sidebar.worktree:$tmp/reviewed.current
 wait sidebar.refs/heads/main.current
 expect changes.branchLabel Branch: main
 rows changes.files 1
@@ -4287,7 +4314,8 @@ SCRIPT
 session
 test ! -e "$spare"
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
-git worktree remove --force "$tmp/review"
+test ! -e "$tmp/review"
+git worktree remove --force "$tmp/reviewed"
 git branch -q -D review spare
 }
 

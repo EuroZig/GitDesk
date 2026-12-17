@@ -2258,8 +2258,12 @@ the menu bar, as the remote's row has no selection: Repository › Fetch All Rem
 the others, and Fetch fetches the remote of the current branch; its other items are in none either.
 A worktree's menu, from
 its row in the sidebar, has two
-groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
-the one open, and Show in Finder. An entry of the reflog has a menu of one group, from its row:
+groups: Switch to Worktree, absent on the worktree open, and Rename…, absent on the main worktree
+and on one the list of repositories holds, as GitHub Desktop's has Rename… before its separator
+([decisions](../decisions.md)); Remove…, absent on the main worktree and the one open, and Show in
+Finder. Rename… opens the sheet Rename Worktree, a form of one field, Name, which opens with the
+folder's name, as Rename Remote's opens with the remote's; under it the core's error, or its hint
+of the folder the worktree moves to. An entry of the reflog has a menu of one group, from its row:
 Create Branch from Entry… and Reset to Entry…, absent while something waits; the Commit menu has
 both, in a group of their own after the items of a commit of the history, for the entry the
 reflog has selected, as an entry is a commit HEAD was at and its items make a branch at it and

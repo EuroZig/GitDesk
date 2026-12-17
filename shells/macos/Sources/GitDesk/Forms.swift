@@ -759,6 +759,12 @@ enum FormFields {
                     return list(model.branches, model.branches_len).map { text($0) }
                 }, edit: gd_edit_AddWorktreeDialog_branch),
             ]
+        case GD_FORM_RenameWorktreeDialog:
+            let f = Form(id: form, core: core, label: gd_RenameWorktreeDialog_label,
+                         error: gd_RenameWorktreeDialog_error, hint: gd_RenameWorktreeDialog_hint,
+                         fields: gd_form_RenameWorktreeDialog)
+            return [f.text("name", GD_RenameWorktreeDialog_name, has: \.has_name, value: \.name,
+                           edit: gd_edit_RenameWorktreeDialog_name)]
         case GD_FORM_CreateBranchDialog:
             let f = Form(id: form, core: core, label: gd_CreateBranchDialog_label,
                          error: gd_CreateBranchDialog_error, hint: gd_CreateBranchDialog_hint,

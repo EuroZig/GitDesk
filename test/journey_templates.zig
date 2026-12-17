@@ -93,6 +93,14 @@ test "the starter template, picked, fills the form with its placeholders and no 
     // Commit is withheld while one is left, and the summary says which.
     try expect(!try j.can(.@"commit.submit"));
     try expectEqualStrings("Fill in or remove type", form.errors.summary.?);
+    // Its length counts each placeholder as its pill, by its name: the summary is not too long.
+    try expectEqual(null, form.hints.summary);
+    // One long past its placeholders is.
+    j.edit(.{ .CommitMessageForm = .{
+        .summary = "<#type|feat|fix#>: a description that runs on past fifty characters",
+        .description = "",
+    } });
+    try expectEqualStrings("Summary is longer than 50 characters", (try j.form(.CommitMessageForm)).hints.summary.?);
 }
 
 test "a pick of a template with two placeholders selects the first, until the message is edited" {

@@ -727,9 +727,7 @@ fn check(
             const summary_left = placeholderLeft(a, in, v.summary);
             errors.summary = required(in, v.summary) orelse summary_left;
             if (summary_left == null) errors.description = placeholderLeft(a, in, v.description);
-            const summary = v.summary orelse "";
-            const length = std.unicode.utf8CountCodepoints(summary) catch summary.len;
-            if (length > 50) hints.summary = plain(in, .summary_too_long);
+            if (drawnLength(v.summary orelse "") > 50) hints.summary = plain(in, .summary_too_long);
         },
     }
 }
@@ -1016,6 +1014,23 @@ fn placeholderFrom(text: []const u8, from: usize) ?t.Placeholder {
         return .{ .span = .{ .start = @intCast(open), .end = @intCast(close + 2) }, .name = name };
     }
     return null;
+}
+
+/// The characters of `text` as a shell draws it: a placeholder as its pill, its name alone, without
+/// its marks and its values (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+fn drawnLength(text: []const u8) usize {
+    var length: usize = 0;
+    var from: usize = 0;
+    while (placeholderFrom(text, from)) |one| {
+        length += characters(text[from..one.span.start]) + characters(one.name);
+        from = one.span.end;
+    }
+    return length + characters(text[from..]);
+}
+
+/// The characters of `text`, its bytes where it is no UTF-8.
+fn characters(text: []const u8) usize {
+    return std.unicode.utf8CountCodepoints(text) catch text.len;
 }
 
 /// Why a commit's message that holds a placeholder is not committed: it names the first one
@@ -1798,6 +1813,14 @@ test "a squash's summary is required, and one longer than 50 characters says so"
     const long = validate(a, .SquashDialog, no_facts, .{ .summary = &fifty_one, .description = "" });
     try std.testing.expect(long.valid());
     try std.testing.expectEqualStrings("Summary is longer than 50 characters", long.hints.summary.?);
+}
+
+test "a summary's length counts a placeholder by its name, as its pill is drawn" {
+    try std.testing.expectEqual(0, drawnLength(""));
+    try std.testing.expectEqual(4, drawnLength("<#type|feat|fix|docs#>"));
+    try std.testing.expectEqual(13, drawnLength("<# kind | a #>: Größe <#x#>"));
+    // What is no placeholder is counted as it stands.
+    try std.testing.expectEqual(10, drawnLength("<#|a#> <##"));
 }
 
 test "a Finish of a release names its tag, and keeps a tag of that name; a feature's has none" {

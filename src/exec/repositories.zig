@@ -69,10 +69,22 @@ pub fn setGlobalConfig(work: *Work, value: t.ConfigValue) !void {
     try signing.write(&work.run, "--global", value.key, value.value);
 }
 
+/// Adds the folder `folder` to those git trusts though another user owns them, `safe.directory` of
+/// git's global config: a value more, beside those it holds.
+pub fn trust(work: *Work, folder: []const u8) !void {
+    try work.inGlobalConfig();
+    _ = try work.run.out(&.{ "config", "--global", "--add", "safe.directory", folder });
+}
+
 /// A fresh status of the working tree `read.worktree`. A folder that is not the top of a working
 /// tree has none. The folder of `read.repository`, as git names it, is named as the list names it
-/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md).
+/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md). A repository git refuses
+/// as another user's has none either (`Work.otherOwner`).
 pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
+    return snapshotOf(work, read) catch |e| return work.otherOwner(e);
+}
+
+fn snapshotOf(work: *Work, read: t.StatusRead) !t.Status {
     const path = read.worktree;
     try work.in(path);
     // What a run watching this working tree saw so far is in this read.
@@ -96,16 +108,19 @@ fn realPath(work: *Work, path: []const u8) std.mem.Allocator.Error!?[]const u8 {
     return try work.arena.dupe(u8, buffer[0..len]);
 }
 
-/// The top of the working tree that holds the folder `path`.
+/// The top of the working tree that holds the folder `path`; none where git refuses its repository
+/// as another user's (`Work.otherOwner`).
 pub fn topLevel(work: *Work, path: []const u8) !t.Path {
     // The folder may be inside the working tree: git looks above it.
     work.run = work.run.in(path);
-    return .{ .path = try work.run.line(&.{ "rev-parse", "--show-toplevel" }) };
+    const top = work.run.line(&.{ "rev-parse", "--show-toplevel" }) catch |e| return work.otherOwner(e);
+    return .{ .path = top };
 }
 
 /// The working tree that holds the folder or the file `asked.path`, and in it the branch or the
 /// commit `asked.ref` (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). A
-/// path in no working tree, or one that is not there, is found in none and fails nothing.
+/// path in no working tree, or one that is not there, is found in none and fails nothing; so is
+/// one in a repository git refuses as another user's, which the dialog that adds it then says.
 pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
     const folder = folderOf(work, asked.path) orelse return .{};
     work.run = work.run.in(folder);

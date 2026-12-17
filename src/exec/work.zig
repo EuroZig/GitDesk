@@ -51,6 +51,26 @@ pub const Work = struct {
     command: ?*askpass.Command = null,
     /// The error of the machine the work refused its request with (`refuse`).
     refused: ?M.Error = null,
+    /// The folder of the repository, as git names it, that git refused as another user's
+    /// (`otherOwner`).
+    other_owner: ?[]const u8 = null,
+
+    /// What the work ends with where `e` ended it: `error.OtherOwner` where a command of git
+    /// failed as git refuses the repository of the folder the commands run in as another user's,
+    /// else `e`. It is found by what git does there, not by its words (docs/adr/index.md#0165):
+    /// git finds the top of the working tree with every folder trusted, and not without.
+    pub fn otherOwner(work: *Work, e: anyerror) anyerror {
+        if (e != error.GitFailed or !work.run.git_failed) return e;
+        var r = work.run;
+        const refused = r.exec(&.{ "rev-parse", "--show-toplevel" }) catch return e;
+        if (refused.code == 0) return e;
+        const trusted = r.exec(&.{ "-c", "safe.directory=*", "rev-parse", "--show-toplevel" }) catch return e;
+        if (trusted.code != 0) return e;
+        const folder = std.mem.trimEnd(u8, trusted.stdout, "\r\n");
+        if (folder.len == 0) return e;
+        work.other_owner = folder;
+        return error.OtherOwner;
+    }
 
     /// The work refuses its request, before it wrote anything, with the error `name` of the
     /// machine, whose cause is `what`, the name it refuses: the app core words the refusal.
@@ -98,8 +118,13 @@ pub const Work = struct {
         work: *Work,
         comptime effect: M.Effect,
         e: anyerror,
-    ) ?struct { name: M.Error, cause: []const u8 } {
+    ) ?struct { name: M.Error, cause: []const u8, data: ?M.Failure = null } {
         return switch (e) {
+            error.OtherOwner => .{
+                .name = .@"Repository.OtherOwner",
+                .cause = work.run.cause,
+                .data = .{ .@"Repository.OtherOwner" = .{ .path = work.other_owner.? } },
+            },
             error.GitNotFound => .{ .name = .@"Git.Missing", .cause = work.run.cause },
             error.LfsNotFound => .{ .name = .@"Lfs.Missing", .cause = work.run.cause },
             error.GitFailed => .{ .name = work.failureOf(effect, false), .cause = work.run.cause },

@@ -1754,12 +1754,16 @@ pub const GroupedRepository = struct {
 };
 
 /// The view model of `MissingRepositoryView`: the repository of the window that can't be found,
-/// as GitHub Desktop says it.
+/// or that git refused as another user's, as GitHub Desktop says it.
 pub const MissingRepositoryModel = struct {
-    /// "Can't find "demo"".
+    /// "Can't find "demo"", or "demo is potentially unsafe".
     title: []const u8,
-    /// "It was last seen at /r/demo."
+    /// "It was last seen at /r/demo.", or that git's repository at its folder appears to be
+    /// owned by another user.
     details: []const u8,
+    /// Where git refused it as another user's, that trusting it lets it open, which
+    /// `missing.trust` does; null otherwise.
+    trust: ?[]const u8 = null,
 };
 
 /// The view model of `AboutDialog`: the app's name and its version, as `build.zig.zon` states it

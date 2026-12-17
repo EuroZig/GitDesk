@@ -26,7 +26,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"repository.openKnown", .do = .to(.@"Op.AddLocalRepository"), .when = .createsKnown },
         },
     },
-    // File › Add Local Repository…: path picker.
+    // File › Add Local Repository…: path picker. Where git refused the folder as another user's,
+    // the dialog says so and offers to trust it, which adds it then (docs/decisions.md).
     .{
         .name = .AddLocalRepositoryDialog,
         .kind = .dialog,
@@ -35,6 +36,7 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .notMade, .otherwise = .back },
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddLocalRepository"), .valid_form = true },
+            .{ .name = .@"repository.trust", .do = .to(.@"Op.TrustRepository"), .when = .addsUntrusted },
             .{ .name = .@"dialog.cancel", .do = .back },
             // The dialog that creates one takes this one's place, given the path typed so far:
             // its last part is the name, the folder around it the path (docs/decisions.md,

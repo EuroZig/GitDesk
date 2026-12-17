@@ -191,7 +191,15 @@ pub const machine: uim.Machine = .{
         .@"CherryPick.ChangesInTheWay",
     },
     // `Git.TooOld` comes with the git found: its program and its version.
-    .error_data = &.{.{ .name = .@"Git.TooOld", .type = t.GitVersion }},
+    // `Repository.OtherOwner`: git refuses the repository, as another user owns its folder and
+    // git's global config doesn't trust it (`safe.directory`); it comes with the folder of the
+    // repository as git names it, which trusting it adds, as GitHub Desktop does
+    // (docs/decisions.md). An executor finds it by what git does with the folder trusted, not by
+    // git's words: `Git.TopLevel` and `Git.Status` fail with it.
+    .error_data = &.{
+        .{ .name = .@"Git.TooOld", .type = t.GitVersion },
+        .{ .name = .@"Repository.OtherOwner", .type = t.Path },
+    },
     // What the model says of the commit or the worktree a view names, which the app core answers
     // for the param of the top view: a remote holds the commit, a tag points at it, it is HEAD, a
     // reorder can write it again; the worktree can be removed. A commit neither the history nor
@@ -816,6 +824,10 @@ pub const machine: uim.Machine = .{
         // The dialog that creates a repository names a folder that holds one GitDesk knows.
         .{ .name = .createsKnown, .reads = &.{.window(.createsKnown)} },
         .{ .name = .repositoryMissing, .reads = &.{.window(.missing)} },
+        // git refused the repository the window can't open, or the folder the dialog that adds one
+        // names as typed, as another user's: the view or the dialog offers to trust it.
+        .{ .name = .repositoryUntrusted, .reads = &.{.window(.untrusted)} },
+        .{ .name = .addsUntrusted, .reads = &.{.window(.addsUntrusted)} },
         .{ .name = .noRepositoryOpen, .reads = &.{.window(.repositoryOpen)} },
         .{ .name = .hasRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
@@ -1268,6 +1280,12 @@ pub const machine: uim.Machine = .{
             .{ .when = .repositoryElsewhere, .do = .replace(.@"Front.Route") },
         }, .otherwise = .to(.@"Op.SwitchRepository") },
         .{ .name = .@"Front.Route", .cases = &.{}, .otherwise = .open(.Repository) },
+        // A folder an add found to be another user's: the dialog that adds it says so and offers to
+        // trust it, where it is open with that folder; else, as where the dialog that creates one
+        // opens one GitDesk knows, the error shows in its dialog.
+        .{ .name = .@"Untrusted.Route", .cases = &.{
+            .{ .when = .addsUntrusted, .do = .stay },
+        }, .otherwise = .to(.ErrorDialog) },
         // What a request from outside GitDesk shows in the window it found, once the window came
         // to the front, or opened and shows a view: first the working tree it came from, a
         // worktree or the repository's own folder, where the window has another open, which
@@ -1717,6 +1735,9 @@ pub const machine: uim.Machine = .{
         // ---- git's global config ----
         .{ .name = .@"Git.Identity", .result = t.MaybeIdentity },
         .{ .name = .@"Git.SetGlobalConfig", .request = t.ConfigValue },
+        // Adds the folder of a repository another user owns to the folders git trusts,
+        // `safe.directory` (docs/decisions.md).
+        .{ .name = .@"Git.Trust", .request = t.Path },
         // The keys that can sign: GPG's secret keys, and the SSH keys of `~/.ssh` and of the agent
         // (docs/decisions.md).
         .{ .name = .@"Git.SigningKeys", .result = t.SigningKeys },

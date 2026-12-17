@@ -40,6 +40,7 @@ pub fn de(comptime Machine: type) Machine {
 
         .check_again = "Erneut prüfen",
         .remove = "Entfernen",
+        .trust_repository = "Repository vertrauen",
 
         .open_in_terminal = "Im Terminal öffnen",
         .open_in_terminal_ellipsis = "Im Terminal öffnen\u{a0}…",

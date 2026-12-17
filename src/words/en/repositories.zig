@@ -6,6 +6,12 @@
 /// and where it was.
 missing_title: []const u8,
 last_seen_at: []const u8,
+/// A repository git refuses as another user's, as GitHub Desktop words it: the title of the view of
+/// a window that can't open it, why, which the dialog that adds one and an error say too, and what
+/// trusting it does.
+other_owner_title: []const u8,
+other_owner: []const u8,
+trust_to_continue: []const u8,
 
 /// The item of the Branch menu that merges the default branch into the current one.
 update_from: []const u8,
@@ -27,6 +33,10 @@ detached: []const u8,
 pub const en: @This() = .{
     .missing_title = "Can't find \u{201c}{[name]s}\u{201d}",
     .last_seen_at = "It was last seen at {[path]s}.",
+    .other_owner_title = "{[name]s} is potentially unsafe",
+    .other_owner = "The Git repository at {[path]s} appears to be owned by another user on your " ++
+        "computer. Adding untrusted repositories may automatically run files in the repository.",
+    .trust_to_continue = "If you trust the owner of the folder, you can add an exception for it to continue.",
 
     .update_from = "Update from {[branch]s}",
     .check_out_named = "Check Out {[branch]s}",

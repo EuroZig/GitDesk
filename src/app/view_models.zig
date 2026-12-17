@@ -52,9 +52,16 @@ pub fn of(
                 .message = texts.toolMessage(a, app.shared.language, link, did.installed, did.linksTo),
             };
         },
-        // The repository the window was opened for, by its name and its path.
+        // The repository the window was opened for, by its name and its path; one git refused as
+        // another user's by its folder as git names it, and what trusting it does.
         .MissingRepositoryView => missing: {
             const path = app.opened_for.get() orelse "";
+            const language = app.shared.language;
+            if (app.untrusted.get()) |folder| break :missing .{
+                .title = texts.otherOwnerTitle(a, language, app.repositoryName(path)),
+                .details = texts.otherOwner(a, language, folder),
+                .trust = texts.trustToContinue(language),
+            };
             break :missing .{
                 .title = texts.missingTitle(a, app.shared.language, app.repositoryName(path)),
                 .details = texts.lastSeenAt(a, app.shared.language, path),

@@ -365,6 +365,12 @@ pub fn wholePath(a: Allocator, home: ?[]const u8, text: ?[]const u8) []const u8 
     return must(a.print("{s}{s}", .{ typed.head, typed.tail }));
 }
 
+/// Whether the path `text` as it was typed is `path`, as `wholePath` makes it whole.
+pub fn typedIs(home: ?[]const u8, text: ?[]const u8, path: []const u8) bool {
+    const typed: Typed = .of(home, text);
+    return isParts(path, &.{ typed.head, typed.tail });
+}
+
 /// A path as it was typed, in the two parts that make it up: `~` and what starts with `~/` are read
 /// from the person's home, as GitHub Desktop's `untildify` reads them; any other path, and every
 /// path where the shell names no home, is the path typed.

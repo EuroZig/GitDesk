@@ -113,6 +113,40 @@ test "a folder that is no repository has no top and no status" {
     try expectEqual(0, state.repositories.len);
 }
 
+test "a repository of another owner is refused with the folder git names, until git's global config trusts it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("theirs");
+    try s.write("theirs/src/a.txt", "a\n");
+    try s.write("plain/file.txt", "x\n");
+    // git takes every repository to be another user's, as on a disk of another system: it refuses
+    // each but those its global config trusts.
+    try s.executors.shared.git.env.put("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+    const refused = try s.expectError(.@"Git.TopLevel", .@"Repository.OtherOwner", null, .{
+        .path = try s.path("theirs/src"),
+    });
+    try expect(std.mem.find(u8, refused, "dubious ownership") != null);
+    // The folder is the top of the working tree, as git names it, from a folder inside it too.
+    try expectEqualStrings(repo, s.failure.?.data.?.@"Repository.OtherOwner".path);
+    _ = try s.expectError(.@"Git.Status", .@"Repository.OtherOwner", null, sandbox.readIn(repo));
+    try expectEqualStrings(repo, s.failure.?.data.?.@"Repository.OtherOwner".path);
+    // A folder that holds no repository is no other's, nor one that is not there.
+    _ = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("plain") });
+    _ = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("nowhere") });
+    // A folder in it is found in no working tree, which the dialog that adds it then says.
+    try expectEqual(null, (try s.call(.@"Git.Locate", null, .{ .path = try s.path("theirs/src") })).top);
+
+    // Trusted, it is added to `safe.directory` of the sandbox's own global config, beside what the
+    // config holds, and git opens it.
+    try s.call(.@"Git.Trust", null, .{ .path = "/Volumes/Backup/elsewhere" });
+    try s.call(.@"Git.Trust", null, .{ .path = repo });
+    const trusted = try s.git(".", &.{ "config", "--global", "--get-all", "safe.directory" });
+    try expectEqualStrings(try std.mem.concat(s.arena(), u8, &.{ "/Volumes/Backup/elsewhere\n", repo, "\n" }), trusted);
+    try expect(std.mem.find(u8, try s.read(sandbox.global_config), "defaultBranch = main") != null);
+    try expectEqualStrings(repo, (try s.call(.@"Git.TopLevel", null, .{ .path = try s.path("theirs/src") })).path);
+    try expectEqualStrings(repo, (try s.status(repo)).repository.?);
+}
+
 test "Git.Locate finds the working tree of a folder or a file, a branch and a commit there" {
     const s = try Sandbox.create();
     defer s.destroy();

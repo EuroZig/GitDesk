@@ -1288,13 +1288,32 @@ fn programName(app: *const Window, request: M.Request) ?[]const u8 {
     return program.name;
 }
 
+/// The folder of the repository, as git names it, that `failed` says git refused as another user's;
+/// null for another failure.
+fn otherOwner(failed: OpError) ?[]const u8 {
+    const data = failed.data orelse return null;
+    return switch (data) {
+        .@"Repository.OtherOwner" => |folder| folder.path,
+        else => null,
+    };
+}
+
+/// Why git refused the repository at `folder` as another user's, then what git said, if `said` is
+/// not empty. The text is allocated in `a`.
+fn otherOwnerCause(a: std.mem.Allocator, language: t.Language, folder: []const u8, said: []const u8) []const u8 {
+    const why = texts.otherOwner(a, language, folder);
+    if (said.len == 0) return why;
+    return must(a.print("{s} {s}", .{ why, said }));
+}
+
 /// A step ended with `failed`. A command's error waits until the status it
 /// left is read, if the operation reads one. A failure of the platform is
 /// worded here, from the effect's request and what the platform said
 /// (ADR 0065), and so is a failure whose cause lasts, from what the call
 /// knows of it and what git said (ADR 0165). A status that fails with
-/// `Git.Failed`, `Repository.Missing` or `Repository.Locked` skips a
-/// repository that is gone; only `Git.Failed` becomes a conflict.
+/// `Git.Failed`, `Repository.Missing`, `Repository.Locked` or
+/// `Repository.OtherOwner` skips a repository that is gone; only `Git.Failed`
+/// becomes a conflict.
 fn stepFailed(
     app: *Window,
     comptime op: M.Operation,
@@ -1323,10 +1342,22 @@ fn stepFailed(
             lastingOf(app, op, call),
             failed.cause,
         ),
+    } else if (otherOwner(failed)) |folder| .{
+        .name = failed.name,
+        .cause = otherOwnerCause(call.keep, app.shared.language, folder, failed.cause),
+        // Kept by the call, as its cause is: it may fail with it after a step more.
+        .data = .{ .@"Repository.OtherOwner" = .{ .path = keep(op, call, folder) } },
     } else if (refusalWords(call.keep, app.shared.language, effect, failed)) |words| .{
         .name = failed.name,
         .cause = words,
     } else failed;
+    // git refused the repository as another user's: the view of the window that can't open it,
+    // and the dialog that adds it while it names the path asked, say so and offer to trust it.
+    if (otherOwner(failed)) |folder| switch (op) {
+        .@"Op.OpenWindow" => app.untrusted.set(app.gpa, folder),
+        .@"Op.AddLocalRepository" => app.adds_untrusted.set(app.gpa, .{ .asked = call.request.path, .folder = folder }),
+        else => {},
+    };
     // The executor refused the mirrors: the dialog says why on the row it refused, while its list is
     // the one refused.
     if (comptime effect == .@"Git.EditMirrors") if (refusals.mirrorRefusal(failed.name, failed.cause)) |refused| {
@@ -1364,7 +1395,7 @@ fn stepFailed(
         const looks_for_one = op == .@"Op.OpenWindow" or removes_current or
             (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
         const skips = removes_current or switch (err.name) {
-            .@"Git.Failed", .@"Repository.Missing", .@"Repository.Locked" => true,
+            .@"Git.Failed", .@"Repository.Missing", .@"Repository.Locked", .@"Repository.OtherOwner" => true,
             else => false,
         };
         if (looks_for_one and skips and kept.candidates.len != 0) {
@@ -1441,7 +1472,11 @@ fn stepFailed(
         kept.failure = .{ .name = command_failed.name, .cause = both };
         return status(app, op, call) orelse .{ .fail = kept.failure.? };
     };
-    if (!setting_back and !giving_up) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
+    if (!setting_back and !giving_up) kept.failure = .{
+        .name = err.name,
+        .cause = keep(op, call, err.cause),
+        .data = err.data,
+    };
     if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
     return status(app, op, call) orelse .{ .fail = kept.failure.? };
 }
@@ -1772,6 +1807,8 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.OpenFromOutside",
         .@"Op.InstallCommandLineTool",
         .@"Op.ExportLog",
+        .@"Op.TrustRepository",
+        .@"Op.TrustMissingRepository",
         => false,
         else => !core.isRepositoryOp(op),
     };

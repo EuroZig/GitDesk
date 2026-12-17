@@ -1131,6 +1131,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Files", .@"Git.FileContent", .@"Git.Blame", .@"Git.StashEntryFiles" => true,
         .@"Git.Authors", .@"Git.AuthorWeeks" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
+        .@"Git.Trust" => true,
         // The keys are outside every repository.
         .@"Git.SigningKeys" => true,
         // The issues are kept apart from the working tree, the index and the refs a status reads. A
@@ -2078,6 +2079,10 @@ fn perform(
             if (request.key == .userName or request.key == .userEmail) world.identity = identity;
         },
         .@"Git.SigningKeys" => return world.signing_keys,
+        // No folder of the world is another user's, but where the simulator fails a read with
+        // `Repository.OtherOwner` (`GitDeskWorld.fail`): git's config trusting one changes nothing
+        // the world reads.
+        .@"Git.Trust" => {},
 
         // ---- reads ----
         .@"Git.Status" => {

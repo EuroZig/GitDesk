@@ -23,6 +23,28 @@ pub fn lastSeenAt(a: Allocator, language: Language, path: []const u8) []const u8
     return say(a, language, .last_seen_at, .{ .path = path });
 }
 
+/// The title of the view of a window whose repository, `name`, git refuses as another user's, as
+/// GitHub Desktop words it.
+pub fn otherOwnerTitle(a: Allocator, language: Language, name: []const u8) []const u8 {
+    return say(a, language, .other_owner_title, .{ .name = name });
+}
+
+/// Why git refuses the repository at `folder`, as git names it: another user owns it.
+pub fn otherOwner(a: Allocator, language: Language, folder: []const u8) []const u8 {
+    return say(a, language, .other_owner, .{ .path = folder });
+}
+
+/// What trusting a repository git refuses as another user's does.
+pub fn trustToContinue(language: Language) []const u8 {
+    return plain(language, .trust_to_continue);
+}
+
+/// Why an add of the folder `folder` that git refuses as another user's stopped, and what trusting
+/// it does: what the dialog that adds a repository says under its field.
+pub fn addsOtherOwners(a: Allocator, language: Language, folder: []const u8) []const u8 {
+    return must(a.print("{s} {s}", .{ otherOwner(a, language, folder), trustToContinue(language) }));
+}
+
 /// The item of the Branch menu that merges the default branch `branch` into the current one.
 pub fn updateFrom(a: Allocator, language: Language, branch: []const u8) []const u8 {
     return say(a, language, .update_from, .{ .branch = branch });

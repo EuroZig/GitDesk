@@ -1326,6 +1326,14 @@ pub fn Of(comptime M: type) type {
             return missing;
         }
 
+        pub fn repositoryUntrusted(untrusted: bool) bool {
+            return untrusted;
+        }
+
+        pub fn addsUntrusted(untrusted: bool) bool {
+            return untrusted;
+        }
+
         pub fn noRepositoryOpen(open: bool) bool {
             return !open;
         }

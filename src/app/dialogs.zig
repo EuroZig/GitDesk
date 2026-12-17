@@ -414,11 +414,17 @@ pub fn formDialog(
             const license: t.License = values.license orelse .none;
             return .{ .title = title, .primary = primary, .licenseNamesYear = license.namesHolder() };
         },
-        // Add only opens a repository GitDesk knows already, and its button says so.
+        // Add only opens a repository GitDesk knows already, and its button says so. Where git
+        // refused the folder as another user's, the dialog says so under its field, and that
+        // trusting it adds it.
         .AddLocalRepositoryDialog => {
             const values = app.forms.get(.AddLocalRepositoryDialog) orelse t.PathFields.initial;
             const known = forms.addsKnown(app.shared.home.get(), app.repositoryList(), values.path);
-            return .{ .title = title, .primary = if (known) app.words().open_repository else primary };
+            return .{
+                .title = title,
+                .primary = if (known) app.words().open_repository else primary,
+                .explanation = if (app.addsUntrusted()) |folder| texts.addsOtherOwners(a, in, folder) else null,
+            };
         },
         // The folder the clone makes, named under the Local Path as the fields change.
         .CloneRepositoryDialog => {

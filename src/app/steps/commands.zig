@@ -112,6 +112,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         },
         // The folder may be inside the working tree: git says where its top is.
         .@"Op.AddLocalRepository" => &.{.{ .@"Git.TopLevel" = .{ .path = r.path } }},
+        // The folder git refused as another user's is trusted in git's global config.
+        .@"Op.TrustRepository", .@"Op.TrustMissingRepository" => &.{.{ .@"Git.Trust" = r }},
         .@"Op.CloneRepository" => &.{.{ .@"Git.Clone" = .{ .source = r.source, .path = r.path, .mayAsk = may_ask } }},
         // The status of what opens is read first, and the saved state names it once it was (ADR 0138).
         .@"Op.SwitchRepository", .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => &.{},

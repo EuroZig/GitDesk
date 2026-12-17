@@ -108,6 +108,7 @@ pub fn errorTitle(language: Language, op: M.FailedInto(.ErrorDialog)) []const u8
     return plain(language, switch (op) {
         .@"Op.AbortOperation" => .error_abort,
         .@"Op.AddLocalRepository" => .error_add_repository,
+        .@"Op.TrustRepository", .@"Op.TrustMissingRepository" => .error_trust_repository,
         .@"Op.AddWorktree" => .error_add_worktree,
         .@"Op.Arrive" => .error_show_history,
         .@"Op.InstallCommandLineTool" => .error_install_tool,
@@ -516,6 +517,7 @@ fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.Pl
         .@"Op.CompleteWelcome" => .doing_saving_name,
         .@"Op.LoadAppState" => .doing_starting,
         .@"Op.AddLocalRepository" => .doing_adding_repository,
+        .@"Op.TrustRepository", .@"Op.TrustMissingRepository" => .doing_trusting_repository,
         .@"Op.CreateRepository" => .doing_creating_repository,
         .@"Op.CloneRepository" => .doing_cloning,
         .@"Op.SwitchRepository", .@"Op.OpenWindow" => .doing_opening_repository,

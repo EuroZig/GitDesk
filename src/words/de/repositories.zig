@@ -5,6 +5,12 @@ pub fn de(comptime Area: type) Area {
     return .{
         .missing_title = "„{[name]s}“ wurde nicht gefunden",
         .last_seen_at = "Es war zuletzt unter {[path]s}.",
+        .other_owner_title = "{[name]s} ist möglicherweise unsicher",
+        .other_owner = "Das Git-Repository unter {[path]s} scheint einem anderen Benutzer dieses " ++
+            "Computers zu gehören. Repositorys, denen du nicht vertraust, hinzuzufügen, kann Dateien " ++
+            "in ihnen automatisch ausführen.",
+        .trust_to_continue = "Wenn du dem Eigentümer des Ordners vertraust, kannst du eine Ausnahme für " ++
+            "ihn hinzufügen, um fortzufahren.",
 
         .update_from = "Aus {[branch]s} aktualisieren",
         .check_out_named = "{[branch]s} auschecken",

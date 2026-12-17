@@ -143,6 +143,10 @@ pub const reviewUnmerged = form_dialogs.reviewUnmerged;
 
 pub const missingTitle = repositories.missingTitle;
 pub const lastSeenAt = repositories.lastSeenAt;
+pub const otherOwnerTitle = repositories.otherOwnerTitle;
+pub const otherOwner = repositories.otherOwner;
+pub const trustToContinue = repositories.trustToContinue;
+pub const addsOtherOwners = repositories.addsOtherOwners;
 pub const updateFrom = repositories.updateFrom;
 pub const checkOut = repositories.checkOut;
 pub const inNewWindow = repositories.inNewWindow;

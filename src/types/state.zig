@@ -298,6 +298,12 @@ pub const WindowState = struct {
     /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
     /// no repository.
     missing: bool = false,
+    /// The repository the window was opened for couldn't be opened, as git refused it as another
+    /// user's (`Repository.OtherOwner`).
+    untrusted: bool = false,
+    /// The dialog that adds a repository is open, and git refused the folder its path names, as
+    /// typed, as another user's.
+    addsUntrusted: bool = false,
     /// What the window is to show for a request from outside GitDesk.
     arrival: Arrival = .none,
     /// The area Files shows the files of a commit a commit's menu named, not HEAD's.

@@ -54,6 +54,7 @@ pub fn de(comptime Area: type) Area {
 
         .error_abort = "Abbrechen nicht möglich",
         .error_add_repository = "Repository konnte nicht hinzugefügt werden",
+        .error_trust_repository = "Dem Repository konnte nicht vertraut werden",
         .error_add_worktree = "Worktree konnte nicht hinzugefügt werden",
         .error_show_history = "Verlauf konnte nicht gezeigt werden",
         .error_install_tool = "Befehlszeilenprogramm konnte nicht installiert werden",
@@ -241,6 +242,7 @@ pub fn de(comptime Area: type) Area {
         .doing_saving_name = "Dein Name und deine E-Mail-Adresse werden gesichert\u{a0}…",
         .doing_starting = "Wird gestartet\u{a0}…",
         .doing_adding_repository = "Repository wird hinzugefügt\u{a0}…",
+        .doing_trusting_repository = "Dem Repository wird vertraut\u{a0}…",
         .doing_creating_repository = "Repository wird erstellt\u{a0}…",
         .doing_cloning = "Wird geklont\u{a0}…",
         .doing_opening_repository = "Repository wird geöffnet\u{a0}…",

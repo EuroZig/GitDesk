@@ -22,11 +22,35 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
     },
     // Register an existing working tree: the path of the dialog that adds one, or the folder the
-    // dialog that creates one names, where GitDesk knows it already and only opens it.
+    // dialog that creates one names, where GitDesk knows it already and only opens it. A folder
+    // git refuses as another user's is said by the dialog that adds it, which offers to trust it
+    // (`Untrusted.Route`).
     .{
         .name = .@"Op.AddLocalRepository",
         .effects = &.{ .@"Git.TopLevel", .@"State.Open", .@"Git.Status" },
         .then = .reopenWith(.Repository),
+        .errors = &.{.{ .name = .@"Repository.OtherOwner", .do = .to(.@"Untrusted.Route"), .quiet = true }},
+        .request = t.Path,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Trust Repository of the dialog that adds one: add the folder git refused as another user's
+    // to the folders git's global config trusts, then add it, as GitHub Desktop does
+    // (docs/decisions.md).
+    .{
+        .name = .@"Op.TrustRepository",
+        .effects = &.{.@"Git.Trust"},
+        .then = .to(.@"Op.AddLocalRepository"),
+        .request = t.Path,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Trust Repository of the view of a repository the window can't open: trust its folder as
+    // the dialog that adds one does, and open the window anew.
+    .{
+        .name = .@"Op.TrustMissingRepository",
+        .effects = &.{.@"Git.Trust"},
+        .then = .reopen(.Repository),
         .request = t.Path,
         .keeps_of = kept.Of,
         .subject = true,

@@ -92,13 +92,21 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The path typed; or Open Repository of the dialog that creates one, the folder that dialog
         // names, which holds a repository GitDesk knows.
         .@"Op.AddLocalRepository" => switch (call.action) {
-            .@"dialog.submit" => .{
+            .@"dialog.submit", .@"repository.trust" => .{
                 .path = forms.wholePath(a, app.shared.home.get(), formValues(.AddLocalRepositoryDialog, app).path),
             },
             .@"repository.openKnown" => known: {
                 const v = formValues(.CreateRepositoryDialog, app);
                 break :known .{ .path = forms.inFolder(a, app.shared.home.get(), v.path, forms.trimmed(v.name)) };
             },
+        },
+        // The folder git refused as another user's, as git named it: that of the path the dialog
+        // that adds a repository holds, or of the repository the window can't open.
+        .@"Op.TrustRepository" => .{
+            .path = dupe(a, app.addsUntrusted() orelse return invalid(op, "no folder is refused as another user's")),
+        },
+        .@"Op.TrustMissingRepository" => .{
+            .path = dupe(a, app.untrusted.get() orelse return invalid(op, "no folder is refused as another user's")),
         },
         .@"Op.CloneRepository" => clone: {
             const v = formValues(.CloneRepositoryDialog, app);

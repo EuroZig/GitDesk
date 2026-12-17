@@ -120,6 +120,9 @@ test "a window whose repository is gone says it can't find it, and the repositor
     try expectEqual(null, j.app.current.get());
     try expectEqual(2, j.app.repositoryList().len);
     try expectEqual(null, j.app.shared.identity.get()); // git's config has none
+    // Nothing is refused as another user's: there is nothing to trust.
+    try expectEqual(null, missing.trust);
+    try expect(!try j.can(.@"missing.trust"));
 
     // Check Again opens the window anew: its folder back, it opens.
     j.send(.@"missing.checkAgain", {});
@@ -145,6 +148,124 @@ test "Remove forgets the repository a window can't find, which then shows none" 
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try j.expectView(.NoRepositoriesView);
     try expectEqual(1, j.app.repositoryList().len);
+}
+
+/// What an executor fails a read of the repository at `folder` with where git refuses it as
+/// another user's.
+fn otherOwners(folder: []const u8) journey.Rt.OpError {
+    return .{
+        .name = .@"Repository.OtherOwner",
+        .cause = "fatal: detected dubious ownership in repository",
+        .data = .{ .@"Repository.OtherOwner" = .{ .path = folder } },
+    };
+}
+
+test "a window whose repository is another owner's says so, and Trust Repository trusts it and opens it" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/theirs", demo };
+    saved.windows = &.{"/r/theirs"};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    // git refuses it, and names its folder as it names it: the window says so, as GitHub Desktop's
+    // view of a repository that is potentially unsafe does, and shows no error beside it.
+    try j.fail(.@"Op.OpenWindow", otherOwners("/Volumes/Backup/theirs"));
+    try j.expectView(.MissingRepositoryView);
+    const missing = try j.modelOf(.MissingRepositoryView);
+    try expectEqualStrings("theirs is potentially unsafe", missing.title);
+    try expectEqualStrings("The Git repository at /Volumes/Backup/theirs appears to be owned by another user on " ++
+        "your computer. Adding untrusted repositories may automatically run files in the repository.", missing.details);
+    try expectEqualStrings(
+        "If you trust the owner of the folder, you can add an exception for it to continue.",
+        missing.trust.?,
+    );
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(j.state().window.untrusted);
+
+    // Trust Repository adds the folder git named to those git's global config trusts, and the
+    // window opens it anew.
+    j.send(.@"missing.trust", {});
+    try expect((try j.request(.@"Op.TrustMissingRepository")).subject.?.globalConfig);
+    try expectEqualStrings("/Volumes/Backup/theirs", (try j.step(.@"Op.TrustMissingRepository", .@"Git.Trust")).path);
+    try j.answer(.@"Op.TrustMissingRepository", .{ .@"Git.Trust" = {} });
+    try expectEqualStrings("/r/theirs", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
+    try expect(!j.state().window.untrusted); // what was refused is said no more as it opens again
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/theirs" }) });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings("/r/theirs", j.app.current.get().?);
+}
+
+test "the dialog that adds a folder of another owner says so, and Trust Repository trusts it and adds it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.addLocal.open", {});
+    try expect(!try j.can(.@"repository.trust"));
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/theirs/src " } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("/r/theirs/src", (try j.step(.@"Op.AddLocalRepository", .@"Git.TopLevel")).path);
+    try j.fail(.@"Op.AddLocalRepository", otherOwners("/r/theirs"));
+    // The dialog stays, and says why under its field, as GitHub Desktop's does; no error shows.
+    try j.expectStack(&.{ .ChangesView, .AddLocalRepositoryDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    const said = "The Git repository at /r/theirs appears to be owned by another user on your computer. Adding " ++
+        "untrusted repositories may automatically run files in the repository. If you trust the owner of the " ++
+        "folder, you can add an exception for it to continue.";
+    try expectEqualStrings(said, (try j.modelOf(.AddLocalRepositoryDialog)).explanation.?);
+    try expect(try j.can(.@"repository.trust"));
+    // Another path is another folder, which git didn't refuse; the one asked is again.
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/other" } });
+    try expectEqual(null, (try j.modelOf(.AddLocalRepositoryDialog)).explanation);
+    try expect(!try j.can(.@"repository.trust"));
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/theirs/src" } });
+    try expectEqualStrings(said, (try j.modelOf(.AddLocalRepositoryDialog)).explanation.?);
+
+    // Trust Repository trusts the folder git named, then adds the path the dialog holds.
+    j.send(.@"repository.trust", {});
+    try expect((try j.request(.@"Op.TrustRepository")).subject.?.globalConfig);
+    try expectEqualStrings("/r/theirs", (try j.step(.@"Op.TrustRepository", .@"Git.Trust")).path);
+    try j.answer(.@"Op.TrustRepository", .{ .@"Git.Trust" = {} });
+    try expectEqualStrings("/r/theirs/src", (try j.step(.@"Op.AddLocalRepository", .@"Git.TopLevel")).path);
+    try expect(!try j.can(.@"repository.trust")); // the add asks again
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/theirs" } });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/theirs" }) });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("/r/theirs", j.app.current.get().?);
+}
+
+test "a trust git's global config refuses shows why, and the dialog that adds the folder stays" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.addLocal.open", {});
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/theirs" } });
+    j.send(.@"dialog.submit", {});
+    try j.fail(.@"Op.AddLocalRepository", otherOwners("/r/theirs"));
+    j.send(.@"repository.trust", {});
+    try expectEqualStrings("Trusting the repository\u{2026}", (try j.busy()).?);
+    try j.fail(.@"Op.TrustRepository", .{ .name = .@"Git.Failed", .cause = "error: could not lock config file" });
+    try j.expectStack(&.{ .ChangesView, .AddLocalRepositoryDialog, .ErrorDialog });
+    try expectEqualStrings("Couldn't Trust the Repository", (try j.modelOf(.ErrorDialog)).title);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .ChangesView, .AddLocalRepositoryDialog });
+    try expect(try j.can(.@"repository.trust"));
+}
+
+test "a known repository of another owner opened from the dialog that creates one shows the error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.create.open", {});
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "demo", .path = "/r" } });
+    j.send(.@"repository.openKnown", {});
+    try j.fail(.@"Op.AddLocalRepository", otherOwners(demo));
+    // No dialog that adds it is open to say it: the error dialog says it, with what git said.
+    try j.expectStack(&.{ .ChangesView, .CreateRepositoryDialog, .ErrorDialog });
+    const shown = (try j.modelOf(.ErrorDialog)).message;
+    try expectEqualStrings("The Git repository at /r/demo appears to be owned by another user on your computer. " ++
+        "Adding untrusted repositories may automatically run files in the repository. " ++
+        "fatal: detected dubious ownership in repository", shown);
 }
 
 test "the first call acts on git's global config, and waits without a view" {

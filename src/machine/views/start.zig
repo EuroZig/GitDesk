@@ -44,13 +44,15 @@ pub const views: []const uim.def.View = &.{
     // The window's repository can't be found as it opens, its folder gone or holding no
     // repository: Check Again opens the window anew, Remove forgets the repository, and the
     // window shows none, as GitHub Desktop's view of a missing repository does
-    // (docs/decisions.md).
+    // (docs/decisions.md). Where git refused it as another user's, Trust Repository adds it to
+    // the folders git trusts and opens the window anew (docs/decisions.md).
     .{
         .name = .MissingRepositoryView,
         .kind = .main,
         .view_model = t.MissingRepositoryModel,
         .actions = &.{
             .{ .name = .@"missing.checkAgain", .do = .reopen(.Repository) },
+            .{ .name = .@"missing.trust", .do = .to(.@"Op.TrustMissingRepository"), .when = .repositoryUntrusted },
             .{ .name = .@"missing.remove", .do = .to(.@"Op.RemoveRepository") },
             .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },
         },

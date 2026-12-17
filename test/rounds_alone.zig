@@ -2458,7 +2458,6 @@ pub const points = [_]S.Point{
     .{ .failed = .@"State.TagsToPush" },
     .{ .failed = .@"State.PinnedBranches" },
     .{ .failed = .@"Git.Identity" },
-    .{ .failed = .@"Git.TopLevel" },
     .{ .failed = .@"CommandLineTool.Install" },
     .{ .failed = .@"Git.Init" },
     .{ .failed = .@"File.Write" },

@@ -18,8 +18,11 @@
 //! A failure becomes an error here, once, by what is there after it and not
 //! by what git said (docs/adr/index.md#0165):
 //! `Git.Missing` where git can't be started, `Repository.Missing`,
-//! `Remote.Failed`, `Repository.Locked` (`Work.failureOf`), and `Git.Failed`
-//! with git's words for whatever else failed.
+//! `Remote.Failed`, `Repository.Locked` (`Work.failureOf`),
+//! `Repository.OtherOwner` with the folder git names, where `Git.TopLevel` or
+//! `Git.Status` find git refuses the repository as another user's
+//! (`Work.otherOwner`), and `Git.Failed` with git's words for whatever else
+//! failed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -94,6 +97,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Version",
     .@"Git.Identity",
     .@"Git.SetGlobalConfig",
+    .@"Git.Trust",
     // The keys that can sign.
     .@"Git.SigningKeys",
     // Reads.
@@ -328,8 +332,10 @@ pub const Executors = struct {
     /// Runs `effect` on the thread of `job`.
     fn runHere(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
         var work = x.workOn(job, null);
-        return performStopping(effect, &work, request) catch |e|
-            if (work.failure(effect, e)) |f| job.fail(f.name, f.cause) else e;
+        return performStopping(effect, &work, request) catch |e| {
+            const f = work.failure(effect, e) orelse return e;
+            return if (f.data) |data| job.fail(data, f.cause) else job.fail(f.name, f.cause);
+        };
     }
 
     /// The work of an effect on `job`, which starts in the folder of the app's state; `command`
@@ -459,6 +465,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Version" => repositories.readVersion(work),
         .@"Git.Identity" => repositories.readIdentity(work),
         .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),
+        .@"Git.Trust" => repositories.trust(work, request.path),
         .@"Git.SigningKeys" => signing.keys(work),
         .@"Git.Status" => repositories.readStatus(work, request),
         .@"Git.TopLevel" => repositories.topLevel(work, request.path),

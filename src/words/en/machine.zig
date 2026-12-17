@@ -43,9 +43,11 @@ core_failed_title: []const u8,
 // GitHub Desktop's words (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
 install_command_line_tool_ellipsis: []const u8,
 
-// A repository that can't be found, as GitHub Desktop words its buttons on macOS.
+// A repository that can't be found, as GitHub Desktop words its buttons on macOS, and the button of
+// it and of the dialog that adds one that trusts a repository git refuses as another user's.
 check_again: []const u8,
 remove: []const u8,
+trust_repository: []const u8,
 
 // The error dialog, whose title its model words by what failed. Its button opens another app, so
 // it ends with an ellipsis, as an item of a menu that does so doesn't.
@@ -715,6 +717,7 @@ pub const en: Machine = .{
 
     .check_again = "Check Again",
     .remove = "Remove",
+    .trust_repository = "Trust Repository",
 
     .open_in_terminal = "Open in Terminal",
     .open_in_terminal_ellipsis = "Open in Terminal\u{2026}",

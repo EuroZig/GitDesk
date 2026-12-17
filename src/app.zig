@@ -107,6 +107,13 @@ pub const MergePreview = struct {
     merge: ?t.Mergeability = null,
 };
 
+/// A folder an add asked for that git refused as another user's: the path asked, whole, and the
+/// folder of the repository as git names it, which trusting it adds.
+pub const Untrusted = struct {
+    asked: []const u8,
+    folder: []const u8,
+};
+
 /// How often the current repository is fetched in the background: the interval of `Fetch.Due`.
 pub const auto_fetch_every: uim.Every = .minutes(5);
 /// How often `Clock.Minute` posts `minute` with the time, for the times worded by how long ago,
@@ -175,6 +182,13 @@ pub const Window = struct {
     /// The repository the window was opened for couldn't be opened: `MissingRepositoryView` says
     /// so, until it is opened or removed.
     missing: bool = false,
+    /// git refused the repository the window was opened for as another user's, and named its
+    /// folder so: `MissingRepositoryView` says so and offers to trust that folder. None while the
+    /// window opens it again.
+    untrusted: Held([]const u8) = .{},
+    /// git refused the folder an add named as another user's: the dialog that adds a repository
+    /// says so, and offers to trust it, while its path is the one asked.
+    adds_untrusted: Held(Untrusted) = .{},
     /// When the user last acted in the window, as the app core counts what it hears: the one acted
     /// in last is the one a quit saves last, the one in front.
     acted: u64 = 0,
@@ -413,6 +427,8 @@ pub const Window = struct {
 
     pub fn destroy(app: *Window) void {
         app.opened_for.clear();
+        app.untrusted.clear();
+        app.adds_untrusted.clear();
         // What a call read for the window, which its start takes at its first step: a window that
         // closes while its start waits for a call of its repository to end, such as a clone into
         // the same folder whose git asks the person, lets it go untaken.
@@ -915,6 +931,15 @@ pub const Window = struct {
         };
     }
 
+    /// The folder git refused as another user's that the dialog that adds a repository says, while
+    /// it is open with the path an add asked for; null otherwise.
+    pub fn addsUntrusted(app: *const Window) ?[]const u8 {
+        const untrusted = app.adds_untrusted.get() orelse return null;
+        const values = app.forms.get(.AddLocalRepositoryDialog) orelse return null;
+        if (!forms.typedIs(app.shared.home.get(), values.path, untrusted.asked)) return null;
+        return untrusted.folder;
+    }
+
     // ---- the live state of the window ----
 
     /// The live state of the window, as the conditions read it with `.window(…)`. `running` are
@@ -931,6 +956,8 @@ pub const Window = struct {
             else
                 false,
             .missing = app.missing,
+            .untrusted = app.missing and app.untrusted.get() != null,
+            .addsUntrusted = app.addsUntrusted() != null,
             .filesAtCommit = app.files.at.get() != null,
             .headTreeWanted = app.workTree() != null and app.headTreeWanted(),
             .repo = .{
@@ -1171,7 +1198,12 @@ pub const Window = struct {
     /// config on that config.
     pub fn subject(app: *const Window, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
         const named: ?[]const u8 = switch (op) {
-            .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveSettings" => return .{ .globalConfig = true },
+            .@"Op.LoadAppState",
+            .@"Op.CompleteWelcome",
+            .@"Op.SaveSettings",
+            .@"Op.TrustRepository",
+            .@"Op.TrustMissingRepository",
+            => return .{ .globalConfig = true },
             .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
             .@"Op.OpenWindow" => call.params.repository,
             .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request.?.worktree orelse call.request.?.repository,
@@ -1211,6 +1243,13 @@ pub const Window = struct {
         // What a call read for the window is its status until another call takes a step in it: a
         // command of one that ran since may have changed the repository, so the window reads it.
         if (comptime op != .@"Op.OpenWindow") if (last != null) app.handed.clear();
+        // What git refused as another user's is said until the window opens its repository again,
+        // or an add asks again.
+        if (last == null) switch (op) {
+            .@"Op.OpenWindow" => app.untrusted.clear(),
+            .@"Op.AddLocalRepository" => app.adds_untrusted.clear(),
+            else => {},
+        };
         const asked = steps.next(app, op, call, last);
         // A start that failed is said in the window it opens; one that loaded clears it.
         // The repository a window was opened for that opened none can't be found.

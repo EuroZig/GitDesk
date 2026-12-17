@@ -374,6 +374,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the dialog that creates one names holds a repository GitDesk has in its list, it offers Open
   Repository, which opens it as Add opens a repository GitDesk knows; for such a path, the
   dialog that adds one titles its button Open Repository.
+  A repository git refuses as another user's, as on an external drive, is never trusted unasked:
+  the window that can't open it says it is potentially unsafe, and the dialog that adds it says
+  why under its field; each offers Trust Repository, which adds the folder git names to
+  `safe.directory` of git's global config and opens or adds it, as GitHub Desktop does
+  ([decisions](docs/decisions.md)); the macOS shell draws neither yet (issue 28eabfa).
   The clone dialog names under its Local Path the folder the clone makes, from the URL and the
   path as they are typed ([decisions](docs/decisions.md)).
   The commit or the worktree a menu was opened on is in the params of the menu and of what it opens, which

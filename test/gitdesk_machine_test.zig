@@ -37,6 +37,8 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .commitReorderable, "the menu of a commit leaves the item out" },
     .{ .comparing, "the comparison's tabs and Clear are hidden while nothing is compared" },
     .{ .createsKnown, "its button is shown only for a folder GitDesk knows" },
+    .{ .repositoryUntrusted, "Trust Repository is shown only for a repository git refused as another user's" },
+    .{ .addsUntrusted, "Trust Repository is shown only for a folder git refused as another user's" },
     .{ .customToolSelected, "the sheet Custom Tools dims − while its list selects no tool" },
     .{ .diffCanExpand, "no diff is shown, or it shows the whole file already" },
     .{ .diffExpandedWhole, "no diff is shown, or it shows no expanded lines" },
@@ -316,10 +318,11 @@ test "every effect has the types of its executor, every operation lists effects,
     );
     try std.testing.expectEqual(types.CommitMessage, @FieldType(g.Next(.@"Op.Commit"), "Git.Commit"));
     try std.testing.expectEqual(types.Status, @FieldType(@FieldType(g.Last(.@"Op.Commit"), "Git.Status"), "result"));
-    // One error carries data, the git too old the start found (ADR 0162); of a failed step, the app
-    // core reads the status it left.
-    try std.testing.expectEqual(1, @typeInfo(g.DataError).@"enum".field_names.len);
+    // Two errors carry data, the git too old the start found (ADR 0162) and the folder git refuses as
+    // another user's; of a failed step, the app core reads the status it left.
+    try std.testing.expectEqual(2, @typeInfo(g.DataError).@"enum".field_names.len);
     try std.testing.expectEqual(types.GitVersion, g.DataOf(.@"Git.TooOld"));
+    try std.testing.expectEqual(types.Path, g.DataOf(.@"Repository.OtherOwner"));
     inline for (@typeInfo(types).@"struct".decl_names) |name| {
         if (@TypeOf(@field(types, name)) == type) _ = @sizeOf(@field(types, name));
     }
@@ -331,7 +334,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(131, with_subject);
+    try std.testing.expectEqual(133, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -453,6 +456,11 @@ const World = struct {
     /// A result with nothing in it.
     pub fn execute(_: *World, _: std.mem.Allocator, comptime effect: g.Effect, _: anytype) !g.ResultOf(effect) {
         return uim.typed.blank(g.ResultOf(effect));
+    }
+
+    /// The data of an error of `error_data` the simulator fails a step with: an empty one.
+    pub fn fail(_: *World, _: std.mem.Allocator, comptime err: g.DataError, _: anytype) !?g.DataOf(err) {
+        return uim.typed.blank(g.DataOf(err));
     }
 
     pub fn check(

@@ -575,6 +575,14 @@ Why: [ADR 0042](adr/index.md#0042).
     track` asked for where none does. It comes before `Remote.Failed` and `Repository.Locked`:
     a clone stops at the checkout of such files, and a push at Git LFS's hook.
 
+  - `Repository.OtherOwner`, with the folder of the repository as git names it: a command of
+    `Git.TopLevel` or `Git.Status` failed, and git finds the top of the working tree there with
+    every folder trusted (`-c safe.directory=*`) and not without: git refuses the repository as
+    another user's (`Work.otherOwner`). `Git.Trust` adds the folder to `safe.directory` of git's
+    global config. `Git.Locate` finds such a folder in no working tree, as it finds one that holds
+    none. The app core words it with the folder (`texts.otherOwner`), and the view of a window
+    that can't open it and the dialog that adds one offer to trust it ([decisions](decisions.md)).
+
   `step` words each, from the error, the request of the effect and the model (`lastingFailure` in
   `src/app/texts/calls.zig`): what is wrong, what ends it, and that the same happens until then, and what
   git said after it. `Remote.Failed` says which command failed and nothing of why, which is git's
@@ -614,7 +622,8 @@ Why: [ADR 0042](adr/index.md#0042).
   notice carries the text alone. Only
   `Git.Failed` is read as more: a status read after it that has conflicts makes it
   `Git.MergeConflict`. A repository whose status fails at the start with `Git.Failed`,
-  `Repository.Missing` or `Repository.Locked` is skipped, as one that is gone. A
+  `Repository.Missing`, `Repository.Locked` or `Repository.OtherOwner` is skipped, as one that
+  is gone. A
   command that fails with one of the three is followed by the status read as after any other,
   where the operation reads one.
 

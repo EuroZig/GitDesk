@@ -835,6 +835,7 @@ pub fn forgotten(app: *Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void 
     // The repository the window can't find, removed: the window shows none.
     if (app.opened_for.get()) |of_window| if (eql(of_window, removed)) {
         app.missing = false;
+        app.untrusted.clear();
     };
 }
 

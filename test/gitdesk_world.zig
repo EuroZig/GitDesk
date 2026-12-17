@@ -389,6 +389,18 @@ pub const Core = struct {
         return result;
     }
 
+    /// The data of an error of `error_data` the simulator fails a step with: the folder git refuses
+    /// as another user's, of a status and of the top of a working tree, whose executors find it;
+    /// null for another effect, which fails with none.
+    pub fn fail(_: *Core, _: Allocator, comptime err: M.DataError, request: *const Rt.Request) !?M.DataOf(err) {
+        if (comptime err != .@"Repository.OtherOwner") return null;
+        return switch (request.effect orelse return null) {
+            .@"Git.Status" => |read| .{ .path = read.worktree },
+            .@"Git.TopLevel" => |folder| .{ .path = folder.path },
+            else => null,
+        };
+    }
+
     /// A sync of the issues, or an answer that may be one's, ended so (`syncs.zig`).
     fn heardSync(core: *Core, comptime effect: M.Effect, request: *const Rt.Request, ended: syncs_file.Ended) !void {
         if (comptime effect != .@"Git.SyncIssues" and effect != .@"Git.Answer") return;
@@ -676,7 +688,8 @@ pub const Maker = struct {
     /// issue selected is in the other state, which their request checks again in the same message.
     /// The identity is the last step of the start, which reads no status: its call ends with it, so
     /// no report of it comes once the call went on. So is the look for the repository of a folder
-    /// or a URL from outside the one step of its call
+    /// or a URL from outside the one step of its call, and the trust of a folder git refused as
+    /// another user's
     /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     /// The windows About and Keyboard Shortcuts start with their view and offer only to close it,
     /// and an app action acts in no window: no call of them runs, so no close of them waits for one.
@@ -723,6 +736,7 @@ pub const Maker = struct {
         .{ .op_error = .{ .op = .@"Op.ReopenIssue", .@"error" = .@"Input.Invalid" } },
         .{ .stale = .@"Git.Identity" },
         .{ .stale = .@"Git.Locate" },
+        .{ .stale = .@"Git.Trust" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
     };

@@ -771,11 +771,16 @@ from the calls the simulator hands it.
 
 - **A cost that grows.** The world measures the bytes the app core holds, through an allocator
   that counts them, against its windows and the rows their views show, every item of a list in
-  an open view's model (`Core.measures`). The commits a window's history loaded and the rows of
+  an open view's model (`Core.measures`). The allocator resizes nothing in place, so that the
+  bytes it counts are those the messages asked for, the same in a round, on any thread beside
+  others, and in its replay: whether its parent can grow a block in place depends on what else
+  the parent holds, and an arena of the app core that can't grow its block takes another, half
+  again as large. The commits a window's history loaded and the rows of
   the diff its selection holds count whole and whatever the window shows: a model carries a page
   of them, and the window keeps the commits while another area is shown, and the diff of the
   commits selected while a tab of the comparison that doesn't list them is, to show them again
-  ([ADR 0144](adr/index.md#0144)). The bytes are those of the whole app and no window's
+  ([ADR 0144](adr/index.md#0144)). The entries of the app's log count once, whether the window
+  Log lists them or not. The bytes are those of the whole app and no window's
   share of them: most are the app's own, its settings and its list of repositories. Past the
   first 96 checks of a session, the start of the app and of its repository, the bytes may not
   double and grow by 16 KiB over 96 checks while the windows and rows stay as many

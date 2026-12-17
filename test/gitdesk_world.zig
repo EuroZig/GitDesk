@@ -284,7 +284,8 @@ pub const Core = struct {
     /// selection holds: its model carries a page of them, and the selection keeps the diff of
     /// the commits selected while a tab of the comparison that doesn't list them shows nothing of
     /// them, to show it again as the history lists them (ADR 0144). The entries of the app's log
-    /// count as rows too, which it keeps whatever is shown.
+    /// count as rows too, which it keeps whatever is shown, and the window Log's model counts
+    /// none.
     fn windowsAndRows(core: *Core, _: *const uim.sim.Work) u64 {
         return core.rows + core.app.windows.count();
     }
@@ -593,7 +594,11 @@ pub const Core = struct {
     }
 };
 
-/// An allocator that counts the bytes it holds of its parent's.
+/// An allocator that counts the bytes it holds of its parent's. It resizes nothing in place, so
+/// that what it holds is what the messages asked for, whatever its parent can do: an arena of the
+/// app core (`Held`) that can't grow its block in place takes another, half again as large, and
+/// whether its parent can grow a block depends on what else it holds, the pages mapped beside a
+/// large block among them, which the threads of other seeds change.
 const Counted = struct {
     parent: Allocator,
     held: u64 = 0,
@@ -602,7 +607,12 @@ const Counted = struct {
         return .{ .ptr = c, .vtable = &vtable };
     }
 
-    const vtable: Allocator.VTable = .{ .alloc = alloc, .resize = resize, .remap = remap, .free = free };
+    const vtable: Allocator.VTable = .{
+        .alloc = alloc,
+        .resize = Allocator.noResize,
+        .remap = Allocator.noRemap,
+        .free = free,
+    };
 
     fn of(p: *anyopaque) *Counted {
         return @ptrCast(@alignCast(p));
@@ -615,20 +625,6 @@ const Counted = struct {
         return out;
     }
 
-    fn resize(p: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret: usize) bool {
-        const c = of(p);
-        if (!c.parent.rawResize(memory, alignment, new_len, ret)) return false;
-        c.held = c.held - memory.len + new_len;
-        return true;
-    }
-
-    fn remap(p: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret: usize) ?[*]u8 {
-        const c = of(p);
-        const out = c.parent.rawRemap(memory, alignment, new_len, ret) orelse return null;
-        c.held = c.held - memory.len + new_len;
-        return out;
-    }
-
     fn free(p: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret: usize) void {
         const c = of(p);
         c.parent.rawFree(memory, alignment, ret);
@@ -637,11 +633,13 @@ const Counted = struct {
 };
 
 /// The rows a value of a view model shows: the items of each list it holds, every slice but a
-/// text, and the rows of each item. A list of commits and a diff count none: they are counted
-/// where the window's history keeps the commits and its selection the diff (`Core.windowsAndRows`).
+/// text, and the rows of each item. A list of commits, a diff and the entries of the log count
+/// none: they are counted where the window's history keeps the commits, its selection the diff
+/// and the app its log (`Core.windowsAndRows`), once whether a window shows them or not.
 fn rowsOf(x: anytype) u64 {
     const T = @TypeOf(x);
-    if (T == gitdesk_app.t.CommitList or T == gitdesk_app.t.DiffView) return 0;
+    const t = gitdesk_app.t;
+    if (T == t.CommitList or T == t.DiffView or T == t.LogModel) return 0;
     switch (@typeInfo(T)) {
         .pointer => |p| switch (p.size) {
             .slice => {

@@ -235,6 +235,27 @@ pub fn selectedChangedFile(app: *const Window) ?[]const u8 {
     return app.selection.file.get();
 }
 
+/// The changed files the items of the menu of `path` that act on every file are given: the files
+/// selected where `path` is one of several selected, else `path` alone, as GitHub Desktop's
+/// `getDefaultContextMenu` takes them (docs/decisions.md).
+pub fn menuChangedFiles(app: *const Window, path: []const u8) t.ChangedFiles {
+    if (app.menuOfSeveralFiles(path)) return .{ .paths = app.changedFilesSelected().? };
+    return .{ .path = path };
+}
+
+/// The file the items of one file of the menu of `path` are given: `path`, or null where it is one
+/// of several selected, whose menu withholds them, as the menu bar's are while several are.
+pub fn menuChangedFile(app: *const Window, path: []const u8) ?[]const u8 {
+    return if (app.menuOfSeveralFiles(path)) null else path;
+}
+
+/// Whether the menu of the changed file `path` is of several: `path` is one of the changed files
+/// selected together.
+pub fn menuOfSeveralFiles(app: *const Window, path: []const u8) bool {
+    for (app.changedFilesSelected() orelse &.{}) |one| if (std.mem.eql(u8, one, path)) return true;
+    return false;
+}
+
 /// The one commit the history has selected, which the menu bar's items of a commit are given;
 /// null while none or several are selected, or one the history doesn't list any more, as
 /// after a reorder that wrote it again.

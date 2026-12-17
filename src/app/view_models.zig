@@ -68,16 +68,15 @@ pub fn of(
                 .details = texts.lastSeenAt(a, app.shared.language, path),
             };
         },
+        // A menu of several changed files selected holds no folder of its own file to ignore
+        // (docs/decisions.md).
         .ChangedFileContextMenu => menu: {
             const items = lfsItems(a, app, params.path);
             break :menu .{
-                .ignoreExtension = if (params.extension()) |extension|
-                    texts.ignoreExtension(a, app.shared.language, extension)
-                else
-                    null,
+                .fileItems = filesItems(a, app, app.menuChangedFiles(params.path)),
                 .lfs = items.file,
                 .lfsExtension = items.extension,
-                .ignoreFolders = folderItems(a, params.path),
+                .ignoreFolders = if (app.menuOfSeveralFiles(params.path)) &.{} else folderItems(a, params.path),
             };
         },
         .BranchContextMenu => .{
@@ -790,10 +789,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     const description_placeholders = forms.placeholders(a, typed.description orelse "");
     return .{
         .chrome = chrome(a, app, .changes, running),
-        .ignoreExtension = if (app.selectedChangedFile()) |path|
-            if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, in, extension) else null
-        else
-            null,
+        .fileItems = filesItems(a, app, .{ .path = app.selectedChangedFile(), .paths = app.changedFilesSelected() }),
         .lfs = if (selected_lfs) |items| items.file else null,
         .lfsExtension = if (selected_lfs) |items| items.extension else null,
         .ignoreFolders = if (app.selectedChangedFile()) |path| folderItems(a, path) else &.{},
@@ -1147,6 +1143,48 @@ fn lfsItems(a: Allocator, app: *const Window, path: []const u8) struct { file: [
             null,
     };
 }
+
+/// The items that act on the changed files `files`, worded by their count, as GitHub Desktop's menu
+/// words them: of one, or none, the machine's words of the items.
+fn filesItems(a: Allocator, app: *const Window, files: t.ChangedFiles) t.FilesItems {
+    const in = app.shared.language;
+    if (files.paths) |paths| return .{
+        .discard = texts.discardSelected(a, in, paths.len),
+        .ignore = texts.ignoreSelected(a, in, paths.len),
+        .ignoreExtensions = extensionItems(a, in, paths),
+        .copyPath = texts.copyPaths(in),
+        .copyRelativePath = texts.copyRelativePaths(in),
+    };
+    const machine = app.words();
+    return .{
+        .discard = machine.discard_changes,
+        .ignore = machine.ignore_file,
+        .ignoreExtensions = if (files.path) |path| extensionItems(a, in, &.{path}) else &.{},
+        .copyPath = machine.copy_path,
+        .copyRelativePath = machine.copy_relative_path,
+    };
+}
+
+/// An item of Ignore All … Files for each extension of the files at `paths`, in their order and
+/// once each, five at most, as GitHub Desktop's menu has them.
+fn extensionItems(a: Allocator, language: t.Language, paths: []const []const u8) []const t.ExtensionItem {
+    var out: std.ArrayList(t.ExtensionItem) = .empty;
+    for (paths) |path| {
+        if (out.items.len == max_extension_items) break;
+        const extension = (t.Path{ .path = path }).extension() orelse continue;
+        const known = for (out.items) |item| {
+            if (std.mem.eql(u8, item.extension, extension)) break true;
+        } else false;
+        if (!known) must(out.append(a, .{
+            .extension = extension,
+            .title = texts.ignoreExtension(a, language, extension),
+        }));
+    }
+    return out.items;
+}
+
+/// How many items of Ignore All … Files a menu has at most, as GitHub Desktop's lists.
+const max_extension_items = 5;
 
 /// The items of the submenu Ignore Folder of the changed file `path`: each folder that holds it,
 /// the deepest first, by the line it adds to `.gitignore`.

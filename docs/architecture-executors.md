@@ -26,8 +26,8 @@ Why: [ADR 0042](adr/index.md#0042).
       Authors (`src/exec/authors.zig`): `Git.Authors`, the authors of every branch, and
       `Git.AuthorWeeks`, one author's commits by week and the fixes of issues that are theirs
     - making a repository: `Git.Init`, `Git.Clone`
-    - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
-      `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`,
+    - changes of a working tree: `File.Write`, `File.AppendLines`, `Git.ResetIndex`, `Git.Add`,
+      `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFiles`, `Git.ResetSoft`,
       and `Git.UndoFirstCommit`, which puts back the files of a branch's first commit that the
       working tree lacks, deletes the branch's ref where it names that commit, and empties the
       index, as GitHub Desktop does

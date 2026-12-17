@@ -11,6 +11,11 @@ const over_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwis
 /// What an item of one commit of a commit's menu is given: its commit, none in a menu of several.
 const one = t.MaybeSha;
 
+/// What the items of a changed file's menu are given: the files they act on, its own or the files
+/// selected; and of an item of one file, its file, none in a menu of several.
+const files = t.ChangedFiles;
+const one_file = t.MaybePath;
+
 pub const views: []const uim.def.View = &.{
     // Repository picker under RepositoryButton: a row switches to its repository, and has no menu
     // (docs/adr/index.md#0223).
@@ -161,6 +166,11 @@ pub const views: []const uim.def.View = &.{
     },
     // Right-click on a ChangedFileRow (params: path). It is of a change the status holds: a
     // click on a row that is gone opens none, and it closes as its file is no change any more.
+    //
+    // Its items that act on the files are given its file, or the files selected where it is one
+    // of several selected, `files`; its items of one file are given its file, `one_file`, none
+    // where it is one of several, as GitHub Desktop's menu (`getDefaultContextMenu`) acts on the
+    // files selected, with the conditions the menu bar's items dim by (docs/decisions.md).
     .{
         .name = .ChangedFileContextMenu,
         .kind = .menu,
@@ -169,12 +179,14 @@ pub const views: []const uim.def.View = &.{
         .params = t.Path,
         .view_model = t.ChangedFileMenuModel,
         .actions = &.{
-            .{ .name = .@"changes.file.discard", .do = .to(.@"Prompt.DiscardChanges") },
-            .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath") },
+            .{ .name = .@"changes.file.discard", .do = .to(.@"Prompt.DiscardChanges"), .given = files },
+            .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .given = files },
+            // An extension of the files, an item each, as GitHub Desktop's menu has them.
             .{
                 .name = .@"changes.file.ignoreExtension",
                 .do = .to(.@"Op.IgnorePath"),
-                .when = .pathHasExtension,
+                .given = files,
+                .payload = t.IgnoreExtension,
             },
             // A folder that holds the file, of the submenu Ignore Folder, as GitHub Desktop's
             // menu of a changed file has it (docs/decisions.md).
@@ -182,13 +194,51 @@ pub const views: []const uim.def.View = &.{
                 .name = .@"changes.file.ignoreFolder",
                 .do = .to(.@"Op.IgnorePath"),
                 .when = .pathInFolder,
+                .given = one_file,
                 .payload = t.IgnoreFolder,
             },
+            // The files included in the next commit, or left out, while several are selected.
+            .{
+                .name = .@"changes.files.include",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .severalFiles,
+                .given = files,
+                .then = .back,
+            },
+            .{
+                .name = .@"changes.files.exclude",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .severalFiles,
+                .given = files,
+                .then = .back,
+            },
+            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasFiles, .given = files },
+            .{
+                .name = .@"file.copyRelativePath",
+                .do = .to(.@"Op.CopyToClipboard"),
+                .when = .hasFiles,
+                .given = files,
+            },
+            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = one_file },
+            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = one_file },
+            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = one_file },
+            .{
+                .name = .@"file.openInDiffTool",
+                .do = .to(.@"Op.OpenInDiffTool"),
+                .when = .fileForDiffTool,
+                .given = one_file,
+            },
+            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = one_file },
             // The file, or every file of its extension, tracked with Git LFS, or untracked where
             // `.gitattributes` tracks it so, as Tower's menu of a file of the working copy has
             // them (docs/decisions.md).
-            .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs") },
-            .{ .name = .@"changes.file.lfsExtension", .do = .to(.@"Op.TrackWithLfs"), .when = .pathHasExtension },
+            .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs"), .when = .hasPath, .given = one_file },
+            .{
+                .name = .@"changes.file.lfsExtension",
+                .do = .to(.@"Op.TrackWithLfs"),
+                .when = .pathHasExtension,
+                .given = one_file,
+            },
             // The file stashed alone, the others left, as Tower's "Stash <file>": given as the
             // file the stash takes, it asks first where the branch has a stash, as Stash All
             // Changes does (docs/decisions.md).

@@ -164,7 +164,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   "include all" and the question before a commit go by what the filter hides
   ([ADR 0153](docs/adr/index.md#0153)). It keeps several changed files selected together, by
   their paths through a status and the filter, and the diff area says how many, "3 files
-  selected", in place of a diff, as GitHub Desktop's does. Where git asks for a username and a password, a
+  selected", in place of a diff, as GitHub Desktop's does; the menu of one of them and the menu
+  bar discard, ignore, include, exclude and copy the paths of them all, worded by their count,
+  and withhold the items of one file. Where git asks for a username and a password, a
   passphrase, whether to trust a new host or anything else while a clone, a fetch, a pull, a
   push or a deletion on the remote runs, the call asks the person in a dialog over the window,
   with secret fields the core validates, hands the answer to git, and gives git up on Cancel; the

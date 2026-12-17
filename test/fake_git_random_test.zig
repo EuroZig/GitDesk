@@ -73,14 +73,14 @@ const longest = 40;
 /// repository that is open, but for the platform's and the saved state's.
 const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"File.Write", 8 },
-    .{ .@"File.AppendLine", 1 },
+    .{ .@"File.AppendLines", 1 },
     .{ .@"Git.Add", 6 },
     .{ .@"Git.ResetIndex", 1 },
     .{ .@"Git.Apply", 2 },
     .{ .@"Git.Commit", 6 },
     .{ .@"Git.ResetHard", 1 },
     .{ .@"Git.Clean", 1 },
-    .{ .@"Git.RestoreFile", 1 },
+    .{ .@"Git.RestoreFiles", 1 },
     .{ .@"Git.ResetSoft", 1 },
     .{ .@"Git.UndoFirstCommit", 1 },
     .{ .@"Git.Branch", 2 },
@@ -346,7 +346,10 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .path = if (s.other()) ".gitignore" else files[s.a % files.len],
             .text = if (s.other()) "*.log\n" else try a.print("line {d} of {d}\n", .{ at, s.b }),
         },
-        .@"File.AppendLine" => .{ .path = ".gitignore", .line = if (s.a % 2 == 0) "*.log" else files[s.b % files.len] },
+        .@"File.AppendLines" => .{
+            .path = ".gitignore",
+            .lines = try a.dupe([]const u8, if (s.a % 2 == 0) &.{"*.log"} else &.{ files[s.b % files.len], "*.tmp" }),
+        },
         .@"Git.Add" => paths: {
             if (s.other()) break :paths .{ .paths = try a.dupe([]const u8, &.{missing_path}) };
             var paths: std.ArrayList([]const u8) = .empty;
@@ -355,7 +358,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             if (paths.items.len == 0) break :paths null;
             break :paths .{ .paths = paths.items };
         },
-        .@"Git.ResetIndex" => .{ .path = if (s.a % 2 == 0) null else view.change(s, s.b) orelse return null },
+        .@"Git.ResetIndex" => .{ .paths = if (s.a % 2 == 0) null else try changesOf(a, view, s) orelse return null },
         // As the app core picks lines: of a file not conflicted, while nothing waits.
         .@"Git.Apply" => patch: {
             if (view.status.operation != null) return null;
@@ -371,8 +374,8 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .allowEmpty = s.b % 9 == 0,
             .options = &.{},
         },
-        .@"Git.Clean" => .{ .path = if (s.a % 2 == 0) null else view.change(s, s.b) orelse return null },
-        .@"Git.RestoreFile" => .{ .path = view.change(s, s.a) orelse return null },
+        .@"Git.Clean" => .{ .paths = if (s.a % 2 == 0) null else try changesOf(a, view, s) orelse return null },
+        .@"Git.RestoreFiles" => .{ .paths = try changesOf(a, view, s) orelse return null },
         // One made on the branch checked out is stacked on it, as the app core asks (ADR 0299).
         // One time in five where git-flow is set up, one git-flow's Start makes from its development
         // branch (ADR 0300).
@@ -626,6 +629,16 @@ fn underRoot(a: Allocator, root: []const u8, path: []const u8) ![]const u8 {
 
 /// The patch of the `n`-th changed line of `diff`, of the file at `path`, as the app core builds
 /// one from lines picked in the gutter.
+/// One changed file or two, by `step`, as a discard of the files selected names them; null where
+/// none is changed.
+fn changesOf(a: Allocator, view: *const View, step: Step) !?[]const []const u8 {
+    const first = view.change(step, step.b) orelse return null;
+    const second = view.change(step, step.c);
+    if (step.c % 2 == 0 or second == null or std.mem.eql(u8, first, second.?))
+        return try a.dupe([]const u8, &.{first});
+    return try a.dupe([]const u8, &.{ first, second.? });
+}
+
 fn linePatch(a: Allocator, diff: t.LoadedDiff, path: []const u8, n: u8, action: t.PatchAction) !?t.Patch {
     const all = app_lines.flat(a, diff.hunks);
     var changed: usize = 0;
@@ -1954,7 +1967,7 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.Switch", .a = 189, .b = 51, .c = 129, .cause = .folder },
         .{ .effect = .@"Git.Merge", .a = 33, .b = 19, .c = 131, .cause = .folder },
         .{ .effect = .@"Git.CreateIssue", .a = 140, .b = 88, .c = 48, .fork = .merge },
-        .{ .effect = .@"Git.RestoreFile", .a = 196, .b = 184, .c = 44 },
+        .{ .effect = .@"Git.RestoreFiles", .a = 196, .b = 184, .c = 44 },
     },
     // A sync of the issues without a remote, while another git holds the lock of the index: the
     // executor's own words, before git is asked.
@@ -1984,7 +1997,7 @@ const cases = [_][]const Step{
     &.{
         .{ .effect = .@"File.Write", .a = 48, .b = 30, .c = 123 },
         .{ .effect = .@"Git.Add", .a = 29, .b = 147, .c = 27 },
-        .{ .effect = .@"File.AppendLine", .a = 216, .b = 183, .c = 153 },
+        .{ .effect = .@"File.AppendLines", .a = 216, .b = 183, .c = 153 },
         .{ .effect = .@"Git.ResetMixed", .a = 130, .b = 231, .c = 1 },
     },
     // A new issue in a milestone that is completed, where git knows no one to write as and another
@@ -2088,8 +2101,8 @@ const cases = [_][]const Step{
     // A revert of a revert, which reapplies the commit.
     &.{
         .{ .effect = .@"Git.Push", .a = 255, .b = 136, .c = 133, .mail = .then_applied, .three_way = true },
-        .{ .effect = .@"File.AppendLine", .a = 121, .b = 206, .c = 42 },
-        .{ .effect = .@"File.AppendLine", .a = 243, .b = 247, .c = 109 },
+        .{ .effect = .@"File.AppendLines", .a = 121, .b = 206, .c = 42 },
+        .{ .effect = .@"File.AppendLines", .a = 243, .b = 247, .c = 109 },
         .{ .effect = .@"Git.Diff", .a = 99, .b = 141, .c = 166, .fork = .merge },
         .{ .effect = .@"Git.ResetMixed", .a = 202, .b = 83, .c = 48, .fork = .revert },
         .{ .effect = .@"Git.Commit", .a = 212, .b = 194, .c = 19, .fork = .revert },

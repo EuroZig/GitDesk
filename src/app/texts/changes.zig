@@ -58,6 +58,25 @@ pub fn ignoreExtension(a: Allocator, language: Language, extension: []const u8) 
     return say(a, language, .ignore_extension, .{ .extension = extension });
 }
 
+/// The items of a changed file's menu, and of the menu bar, that act on several changed files
+/// selected, `count` of them, in GitHub Desktop's words: "Discard 3 Selected Changes…", "Ignore
+/// 3 Selected Files (Add to .gitignore)", "Copy Paths" and "Copy Relative Paths".
+pub fn discardSelected(a: Allocator, language: Language, files: usize) []const u8 {
+    return say(a, language, .discard_selected_changes, .{ .count = count(files) });
+}
+
+pub fn ignoreSelected(a: Allocator, language: Language, files: usize) []const u8 {
+    return say(a, language, .ignore_selected_files, .{ .count = count(files) });
+}
+
+pub fn copyPaths(language: Language) []const u8 {
+    return plain(language, .copy_paths);
+}
+
+pub fn copyRelativePaths(language: Language) []const u8 {
+    return plain(language, .copy_relative_paths);
+}
+
 /// An item of the submenu Ignore Folder of a changed file's menu: the line it adds to
 /// `.gitignore`, which names `folder` from the top of the working tree, as GitHub Desktop's items
 /// do.

@@ -21,6 +21,16 @@ pub fn de(comptime Area: type) Area {
         .amending_last_commit = "Der letzte Commit wird geändert",
 
         .ignore_extension = "Alle *{[extension]s}-Dateien ignorieren (zu .gitignore hinzufügen)",
+        .discard_selected_changes = .{
+            .one = "Änderungen verwerfen\u{a0}…",
+            .other = "{[count]d} ausgewählte Änderungen verwerfen\u{a0}…",
+        },
+        .ignore_selected_files = .{
+            .one = "Datei ignorieren (zu .gitignore hinzufügen)",
+            .other = "{[count]d} ausgewählte Dateien ignorieren (zu .gitignore hinzufügen)",
+        },
+        .copy_paths = "Pfade kopieren",
+        .copy_relative_paths = "Relative Pfade kopieren",
         .track_lfs_file = "Mit Git LFS verfolgen",
         .untrack_lfs_file = "Nicht mehr mit Git LFS verfolgen",
         .track_lfs_extension = "Alle *{[extension]s}-Dateien mit Git LFS verfolgen",

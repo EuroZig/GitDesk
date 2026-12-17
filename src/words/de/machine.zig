@@ -387,6 +387,8 @@ pub fn de(comptime Machine: type) Machine {
         .open_in_editor_ellipsis = "Im Editor öffnen\u{a0}…",
         .copy_path = "Dateipfad kopieren",
         .copy_relative_path = "Relativen Dateipfad kopieren",
+        .include_selected_files = "Ausgewählte Dateien einbeziehen",
+        .exclude_selected_files = "Ausgewählte Dateien ausschließen",
 
         .whitespace = "Leerraum",
         .hide_whitespace = "Leerraum ausblenden",

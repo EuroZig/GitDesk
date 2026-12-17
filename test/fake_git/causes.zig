@@ -127,7 +127,7 @@ pub fn lasting(
         .@"Git.Add", .@"Git.ResetIndex", .@"Git.Commit", .@"Git.ResetHard" => true,
         // Lines staged are applied to the index; lines discarded to the working tree alone.
         .@"Git.Apply" => request.action == .stage,
-        .@"Git.RestoreFile" => true,
+        .@"Git.RestoreFiles" => true,
         // A stash only on a branch (ADR 0247), and a pop only of a stash git's stack holds: the
         // executor refuses the others before git is asked
         // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).

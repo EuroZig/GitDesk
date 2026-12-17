@@ -121,19 +121,22 @@ pub const RepositoryWorktree = struct {
     worktree: []const u8,
 };
 
-/// A changed file whose changes a discard throws away.
-pub const DiscardFile = struct {
-    path: []const u8,
-    /// The last commit has the file: it is restored from there, not deleted.
-    committed: bool,
+/// The changed files whose changes a discard throws away: the index of each is set back to the
+/// last commit's, and the working tree follows.
+pub const DiscardFiles = struct {
+    paths: []const []const u8,
+    /// Those the last commit has, restored from there.
+    restored: []const []const u8,
+    /// Those it doesn't have, deleted.
+    deleted: []const []const u8,
 };
 
 /// How much of the changes a discard throws away.
 pub const DiscardRequest = union(enum) {
     /// Every change of the working tree.
     all,
-    /// The changes of a file.
-    file: DiscardFile,
+    /// The changes of files, one or several.
+    files: DiscardFiles,
     /// Some changed lines of a file, those of the gutter's lines or of its hunk: the patch that
     /// is taken back out of the working tree.
     lines: FilePatch,
@@ -549,6 +552,12 @@ pub const Paths = struct {
     paths: []const []const u8,
 };
 
+/// Files by their paths, or none for every file: what `Git.ResetIndex` sets back and `Git.Clean`
+/// deletes.
+pub const MaybePaths = struct {
+    paths: ?[]const []const u8 = null,
+};
+
 /// A file of the working tree of the call's subject, and all it holds.
 pub const FileText = struct {
     /// Relative to the top of the working tree.
@@ -556,11 +565,11 @@ pub const FileText = struct {
     text: []const u8,
 };
 
-/// A line to add at the end of a file of the working tree of the call's subject.
-pub const FileLine = struct {
+/// Lines to add at the end of a file of the working tree of the call's subject, in their order.
+pub const FileLines = struct {
     /// Relative to the top of the working tree.
     path: []const u8,
-    line: []const u8,
+    lines: []const []const u8,
 };
 
 /// What undoing the last commit puts back into the commit form.
@@ -1191,8 +1200,8 @@ pub const HistoryOptions = struct {
 };
 
 pub const IgnoreRequest = struct {
-    /// The line added to `.gitignore`: a path, or `*.ext`.
-    pattern: []const u8,
+    /// The lines added to `.gitignore`: paths, a folder, or `*.ext`.
+    patterns: []const []const u8,
 };
 
 /// A pattern of `.gitattributes` tracked or untracked with Git LFS.

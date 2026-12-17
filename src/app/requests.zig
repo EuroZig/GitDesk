@@ -422,11 +422,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // Rows of the diff shown, the run of changed lines they stand in, or the hunk that holds
         // the row `from`.
         .@"Op.DiscardChanges" => discard: {
+            // Several files are those a status still holds as changes, as GitHub Desktop's
+            // `onDiscardChanges` finds them among the files of the working directory.
+            if (p.paths) |paths| {
+                var changed: std.ArrayList([]const u8) = .empty;
+                for (paths) |path| if (app.isChanged(path)) must(changed.append(a, path));
+                if (changed.items.len == 0) return invalid(op, "no file named is a change");
+                break :discard .{ .files = discardedFiles(a, app, changed.items) };
+            }
             // No file named is every change.
             const path = p.path orelse break :discard .all;
-            const whole_file: t.DiscardRequest = .{
-                .file = .{ .path = dupe(a, path), .committed = committed(app, path) },
-            };
+            const whole_file: t.DiscardRequest = .{ .files = discardedFiles(a, app, &.{path}) };
             const from = p.from orelse break :discard whole_file;
             const diff = shownLines(app, path) orelse return invalid(op, "the lines of the file are not shown");
             const to = p.to orelse from;
@@ -477,19 +483,29 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.EditMirrorRows" => return app.mirrorRowsEditable(call),
         .@"Op.EditMirrors" => Window.mirrorsEdit(a, app),
         .@"Op.IgnorePath" => ignore: {
-            const file: t.Path = .{ .path = p.path };
+            // The file, or the files, as GitHub Desktop's menu names them (docs/decisions.md).
+            const one: [1][]const u8 = .{p.path orelse ""};
+            const named: []const []const u8 = p.paths orelse
+                if (p.path != null) &one else return invalid(op, "no file is named");
             break :ignore .{
-                .pattern = switch (call.action) {
-                    .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
-                        file.extension() orelse return invalid(op, "path has no extension"),
-                    })),
-                    .@"changes.file.ignore" => dupe(a, file.path),
+                .patterns = switch (call.action) {
+                    // An extension of one of the files.
+                    .@"changes.file.ignoreExtension" => |item| extension: {
+                        const of_one = for (named) |path| {
+                            const extension = (t.Path{ .path = path }).extension() orelse continue;
+                            if (core.eql(extension, item.extension)) break true;
+                        } else false;
+                        if (!of_one) return invalid(op, "no file named has the extension");
+                        break :extension must(a.dupe([]const u8, &.{must(a.print("*{s}", .{item.extension}))}));
+                    },
+                    .@"changes.file.ignore" => uim.typed.clone(a, named),
                     // A folder that holds the file, from the top of the working tree, as GitHub
                     // Desktop writes it (docs/decisions.md).
                     .@"changes.file.ignoreFolder" => folder: {
+                        const file: t.Path = .{ .path = p.path orelse return invalid(op, "no file is named") };
                         const folder = p.folder orelse return invalid(op, "no folder is named");
                         if (!file.inFolder(folder)) return invalid(op, "the folder doesn't hold the file");
-                        break :folder must(a.print("/{s}", .{folder}));
+                        break :folder must(a.dupe([]const u8, &.{must(a.print("/{s}", .{folder}))}));
                     },
                 },
             };
@@ -824,6 +840,19 @@ fn stackedOn(a: Allocator, app: *const Window, start: ?[]const u8) ?[]const u8 {
     const s = app.st();
     if (start != null or s.tip != .branch or s.branch.len == 0) return null;
     return dupe(a, s.branch);
+}
+
+/// The changed files at `paths` a discard throws the changes of away: each restored from the last
+/// commit where it has it, else deleted.
+fn discardedFiles(a: Allocator, app: *const Window, paths: []const []const u8) t.DiscardFiles {
+    var restored: std.ArrayList([]const u8) = .empty;
+    var deleted: std.ArrayList([]const u8) = .empty;
+    const all = must(a.alloc([]const u8, paths.len));
+    for (paths, all) |path, *copy| {
+        copy.* = dupe(a, path);
+        must(if (committed(app, path)) restored.append(a, copy.*) else deleted.append(a, copy.*));
+    }
+    return .{ .paths = all, .restored = restored.items, .deleted = deleted.items };
 }
 
 fn committed(app: *const Window, path: []const u8) bool {
@@ -1167,8 +1196,13 @@ fn clipboardText(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CopyToCli
         // The ref of a menu of the area Refs by its full name, and the SHA of what it points at.
         .@"ref.copyName" => p.ref orelse "",
         .@"ref.copySha" => if (app.refNamed(p.ref orelse "")) |ref| ref.object else "",
-        .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
-        .@"file.copyRelativePath" => p.path orelse "",
+        // The changed files of an item of several, a line each, as GitHub Desktop copies them.
+        .@"file.copyPath" => if (p.paths) |paths| lines: {
+            var joined: std.ArrayList(u8) = .empty;
+            for (paths, 0..) |path, i| must(joined.print(a, "{s}{s}/{s}", .{ if (i == 0) "" else "\n", tree, path }));
+            break :lines joined.items;
+        } else must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
+        .@"file.copyRelativePath" => if (p.paths) |paths| must(std.mem.join(a, "\n", paths)) else p.path orelse "",
         // The action is offered while text of the diff shown is selected.
         .@"diff.copy" => diffs.selectedText(a, app.shownHunks(), app.diffText().?, app.shared.layout == .words),
     });
@@ -1569,6 +1603,10 @@ fn toggled(
         // A row of a file a status since says is no change.
         .@"changes.file.toggleInclude" => |file| {
             if (!app.isChanged(file.path)) return invalid(op, "the file is no change");
+        },
+        // Several files, which the item is given while they are selected.
+        .@"changes.files.include", .@"changes.files.exclude" => {
+            if (call.params.paths == null) return invalid(op, "no files are named");
         },
         .@"diff.line.toggleInclude" => |range| {
             const diff = shownLines(app, range.path) orelse return invalid(op, "the lines of the file are not shown");

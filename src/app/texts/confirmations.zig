@@ -22,6 +22,8 @@ const expectTitleCase = helpers.expectTitleCase;
 pub const Asked = union(enum) {
     /// The changes of a file; null for a file not named.
     discardFile: ?[]const u8,
+    /// The changes of several files selected together: how many.
+    discardFiles: usize,
     /// Changed lines of a file: how many.
     discardLines: struct { path: []const u8, lines: usize },
     /// A hunk of a file, by the line of the new file it starts at.
@@ -127,6 +129,11 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
             say(a, in, .discard_file_message, .{ .path = file })
         else
             plain(in, .discard_these_message), true),
+        .discardFiles => |files| titled(
+            plain(in, .discard_changes),
+            say(a, in, .discard_files_message, .{ .count = count(files) }),
+            true,
+        ),
         .discardLines => |lines| titled(
             plain(in, .discard_changes),
             say(a, in, .discard_lines_message, .{ .count = count(lines.lines), .path = lines.path }),
@@ -427,6 +434,7 @@ test "a confirmation's title and button are in title case, but a title that is a
     var asked: std.ArrayList(Asked) = .empty;
     const each = [_]Asked{
         .{ .discardFile = "a.txt" },
+        .{ .discardFiles = 3 },
         .{ .discardLines = .{ .path = "a.txt", .lines = 2 } },
         .{ .discardHunk = .{ .path = "a.txt", .line = 3 } },
         .{ .discardAll = .{ .name = "demo", .files = 2 } },

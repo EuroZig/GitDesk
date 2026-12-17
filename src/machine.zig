@@ -416,7 +416,8 @@ pub const machine: uim.Machine = .{
         // The file of the menu, or the file the menu bar's item is given: the changed file
         // selected in the changes, the file of a commit in the history
         // (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-        .{ .name = .hasPath, .reads = &.{ .param(.path), .window(.repositoryOpen) } },
+        // Null where the menu's changed file is one of several selected, or several are.
+        .{ .name = .hasPath, .reads = &.{ .param(.path), .window(.repositoryOpen) }, .why = t.OneFileWithheld },
         // That file, and a diff tool the settings name; the merge tool they name, which opens a
         // conflicted file (docs/decisions.md).
         .{ .name = .fileForDiffTool, .reads = &.{
@@ -425,7 +426,16 @@ pub const machine: uim.Machine = .{
             .window(.repositoryOpen),
             .window(.@"selection.diffOf"),
             .state(.@"settings.diffTool"),
-        } },
+        }, .why = t.DiffToolWithheld },
+        // The changed files an item acts on, one or several: the menu's, or those the menu bar's
+        // item is given (`ChangedFiles`); and of Include and Exclude Selected Files, several
+        // (docs/decisions.md).
+        .{ .name = .hasFiles, .reads = &.{
+            .param(.path),
+            .param(.paths),
+            .window(.repositoryOpen),
+        }, .why = t.FilesWithheld },
+        .{ .name = .severalFiles, .reads = &.{.param(.paths)}, .why = t.SeveralFilesWithheld },
         .{ .name = .mergeToolChosen, .reads = &.{.state(.@"settings.mergeTool")} },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
         .{ .name = .pathInFolder, .reads = &.{.param(.path)} },
@@ -1799,19 +1809,20 @@ pub const machine: uim.Machine = .{
         // ---- changes of the working tree of the subject; `Git.Init` names its folder ----
         .{ .name = .@"Git.Init", .request = t.Path, .result = t.Path },
         .{ .name = .@"File.Write", .request = t.FileText },
-        .{ .name = .@"File.AppendLine", .request = t.FileLine },
+        .{ .name = .@"File.AppendLines", .request = t.FileLines },
         // A pattern of `.gitattributes` tracked with Git LFS, or untracked.
         .{ .name = .@"Git.LfsTrack", .request = t.LfsTrackRequest },
         // The files of those a commit takes that are over a size in the working tree, which Git
         // LFS doesn't store.
         .{ .name = .@"Git.LargeFiles", .request = t.LargeFilesRequest, .result = t.Paths },
-        .{ .name = .@"Git.ResetIndex", .request = t.MaybePath },
+        // The files named, or every file.
+        .{ .name = .@"Git.ResetIndex", .request = t.MaybePaths },
         .{ .name = .@"Git.Add", .request = t.Paths },
         .{ .name = .@"Git.Apply", .request = t.Patch },
         .{ .name = .@"Git.Commit", .request = t.CommitMessage },
         .{ .name = .@"Git.ResetHard" },
-        .{ .name = .@"Git.Clean", .request = t.MaybePath },
-        .{ .name = .@"Git.RestoreFile", .request = t.Path },
+        .{ .name = .@"Git.Clean", .request = t.MaybePaths },
+        .{ .name = .@"Git.RestoreFiles", .request = t.Paths },
         .{ .name = .@"Git.ResetSoft" },
         .{ .name = .@"Git.UndoFirstCommit", .request = t.Commit },
         // ---- commands that can stop at a conflict, and what follows one ----

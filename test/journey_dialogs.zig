@@ -233,7 +233,7 @@ test "the items of the menu bar act on the file selected" {
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "notes.txt" } }, j.status(.{}));
     try expectEqualStrings(
         "Ignore All *.txt Files (Add to .gitignore)",
-        (try j.shown()).top().view_model.ChangesView.ignoreExtension.?,
+        (try j.shown()).top().view_model.ChangesView.fileItems.ignoreExtensions[0].title,
     );
     j.send(.@"file.copyPath", {});
     try expectEqualStrings("/r/demo/notes.txt", try copied(j));
@@ -246,18 +246,18 @@ test "the items of the menu bar act on the file selected" {
     j.send(.@"file.openDefault", {});
     try expectOpens(.defaultProgram, "/r/demo/notes.txt", try opened(j));
     j.send(.@"changes.file.ignore", {});
-    try expectEqualStrings("notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
-    try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLine" = {} });
+    try expectEqualStrings("notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns[0]);
+    try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLines" = {} });
     try j.answer(.@"Op.IgnorePath", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.IgnorePath", .{ .@"Git.Diff" = .{ .path = "notes.txt" } });
     // The menu of another file acts on its own.
     j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
     j.send(.@"file.copyRelativePath", {});
     try expectEqualStrings("app.js", try copied(j));
-    j.send(.@"changes.file.ignoreExtension", {});
-    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
+    j.send(.@"changes.file.ignoreExtension", .{ .extension = ".txt" });
+    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns[0]);
     // The diff of the file selected is read again after the status.
-    try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLine" = {} });
+    try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLines" = {} });
     try j.answer(.@"Op.IgnorePath", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.IgnorePath", .{ .@"Git.Diff" = .{ .path = "notes.txt" } });
 
@@ -268,7 +268,7 @@ test "the items of the menu bar act on the file selected" {
     try expect(std.mem.indexOf(u8, asked.message, "notes.txt") != null);
     j.send(.@"dialog.submit", {});
     const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges";
-    try expectEqualStrings("notes.txt", discard.file.path);
+    try expectEqualStrings("notes.txt", discard.files.paths[0]);
     // The file is no change any more: nothing is selected, and the items are not offered.
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
     for (file_items) |action| try expect(!try j.can(action));
@@ -651,7 +651,7 @@ test "a prompt that is turned off runs the operation straight away" {
     j.send(.@"changes.file.discard", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
-    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".file.path);
+    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".files.paths[0]);
     try j.expectStack(&.{ .ChangesView, .ChangedFileContextMenu }); // no dialog asked
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
@@ -1288,7 +1288,8 @@ test "a confirmation reached from a menu names the file it discards, and its sub
     try expectEqualStrings("Discard Changes", asked.primary);
     try expect(asked.destructive); // Cancel is the default
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("notes.txt", (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.path);
+    const paths = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".files.paths;
+    try expectEqualStrings("notes.txt", paths[0]);
 }
 
 test "every dialog with a form has a title and a primary button, and a label per field" {

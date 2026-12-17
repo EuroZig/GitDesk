@@ -284,12 +284,12 @@ test "the index of one file is set back, on a branch with a commit and on one wi
     const repo = try s.init("work");
     try s.write("work/a.txt", "a\n");
     _ = try s.git("work", &.{ "add", "--", "a.txt" });
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "a.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"a.txt"} });
     try expectEqualStrings("?? a.txt\n", try s.git("work", &.{ "status", "--porcelain" }));
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.write("work/b.txt", "changed\n");
     _ = try s.git("work", &.{ "add", "--", "a.txt", "b.txt" });
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "b.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"b.txt"} });
     try expectEqualStrings("A  a.txt\n M b.txt\n", try s.git("work", &.{ "status", "--porcelain" }));
 }
 
@@ -765,7 +765,7 @@ test "hidden white space: the diff of a commit, of commits and of the stash" {
     try expectEqual(1, (try s.call(.@"Git.Diff", repo, of_stash)).hunks.len);
 }
 
-test "discarding throws the changes of a file away, or all of them" {
+test "discarding throws the changes of a file away, of several, or all of them" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -778,22 +778,45 @@ test "discarding throws the changes of a file away, or all of them" {
     _ = try s.git("work", &.{ "add", "--", "staged.txt", "a.txt" });
 
     // A file the last commit has comes back from it.
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "a.txt" });
-    try s.call(.@"Git.RestoreFile", repo, .{ .path = "a.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"a.txt"} });
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"a.txt"} });
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
     try expectEqual(3, (try s.status(repo)).changes.len);
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "b.txt" });
-    try s.call(.@"Git.RestoreFile", repo, .{ .path = "b.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"b.txt"} });
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"b.txt"} });
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
     try expectEqual(2, (try s.status(repo)).changes.len);
     // A new file leaves the index, and is deleted.
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "new.txt" });
-    try s.call(.@"Git.Clean", repo, .{ .path = "new.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"new.txt"} });
+    try s.call(.@"Git.Clean", repo, .{ .paths = &.{"new.txt"} });
     try expect(!try s.exists("work/new.txt"));
     try expectChanges(&.{.{ .path = "staged.txt", .kind = .added }}, (try s.status(repo)).changes);
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "staged.txt" });
-    try s.call(.@"Git.Clean", repo, .{ .path = "staged.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"staged.txt"} });
+    try s.call(.@"Git.Clean", repo, .{ .paths = &.{"staged.txt"} });
     try expect(!try s.exists("work/staged.txt"));
+    try expectEqual(0, (try s.status(repo)).changes.len);
+
+    // Several files at once, each named as it is, not as a pattern: those the last commit has
+    // come back, the others are deleted, and a file the discard doesn't name stays.
+    try s.write("work/a.txt", "changed\n");
+    try s.remove("work/b.txt");
+    try s.write("work/new.txt", "new\n");
+    try s.write("work/*.txt", "star\n");
+    try s.write("work/kept.txt", "kept\n");
+    _ = try s.git("work", &.{ "add", "--", "a.txt", "new.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{ "a.txt", "b.txt", "new.txt", "*.txt" } });
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{ "a.txt", "b.txt" } });
+    try s.call(.@"Git.Clean", repo, .{ .paths = &.{ "new.txt", "*.txt" } });
+    try expectEqualStrings("a\n", try s.read("work/a.txt"));
+    try expectEqualStrings("b\n", try s.read("work/b.txt"));
+    try expect(!try s.exists("work/new.txt") and !try s.exists("work/*.txt"));
+    try expectChanges(&.{.{ .path = "kept.txt", .kind = .untracked }}, (try s.status(repo)).changes);
+    // A file the last commit doesn't have, among those restored, is refused, and none is restored.
+    try s.write("work/a.txt", "changed\n");
+    _ = try s.expectFailure(.@"Git.RestoreFiles", repo, .{ .paths = &.{ "a.txt", "kept.txt" } });
+    try expectEqualStrings("changed\n", try s.read("work/a.txt"));
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"a.txt"} });
+    try s.remove("work/kept.txt");
     try expectEqual(0, (try s.status(repo)).changes.len);
 
     // All of them: the tracked files, then those git doesn't track, folders too.
@@ -818,7 +841,7 @@ test "discarding all changes of a branch without a commit empties the index" {
     try expectEqual(0, (try s.status(repo)).changes.len);
 }
 
-test "a line is added to a file of the working tree, and a file is written" {
+test "lines are added to a file of the working tree, and a file is written" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -827,13 +850,13 @@ test "a line is added to a file of the working tree, and a file is written" {
     try s.write("work/debug.log", "log\n");
     try s.write("work/trace.log", "log\n");
 
-    try s.call(.@"File.AppendLine", repo, .{ .path = ".gitignore", .line = "build/out.o" });
+    try s.call(.@"File.AppendLines", repo, .{ .path = ".gitignore", .lines = &.{"build/out.o"} });
     try expectEqualStrings("build/out.o\n", try s.read("work/.gitignore"));
     try expectEqual(3, (try s.status(repo)).changes.len);
-    // A file that doesn't end with a line end gets one before the next line.
+    // A file that doesn't end with a line end gets one before the next lines.
     try s.write("work/.gitignore", "build/out.o");
-    try s.call(.@"File.AppendLine", repo, .{ .path = ".gitignore", .line = "*.log" });
-    try expectEqualStrings("build/out.o\n*.log\n", try s.read("work/.gitignore"));
+    try s.call(.@"File.AppendLines", repo, .{ .path = ".gitignore", .lines = &.{ "debug.log", "trace.log" } });
+    try expectEqualStrings("build/out.o\ndebug.log\ntrace.log\n", try s.read("work/.gitignore"));
     try expectChanges(&.{.{ .path = ".gitignore", .kind = .untracked }}, (try s.status(repo)).changes);
 
     try s.call(.@"File.Write", repo, .{ .path = "NOTES.md", .text = "# Notes\n" });
@@ -5162,7 +5185,7 @@ test "a file of the working tree the disk refuses to write says which and why, i
     );
     try expectEqualStrings(
         "locked/.gitignore can't be written, as GitDesk may not write there",
-        try s.expectFailure(.@"File.AppendLine", repo, .{ .path = "locked/.gitignore", .line = "*.log" }),
+        try s.expectFailure(.@"File.AppendLines", repo, .{ .path = "locked/.gitignore", .lines = &.{"*.log"} }),
     );
 }
 
@@ -5187,7 +5210,7 @@ test "a file of the working tree the disk refuses to read says which and why, in
     defer setMode(s, "work/.gitignore", 0o644) catch {};
     try expectEqualStrings(
         ".gitignore can't be read, as GitDesk may not read it",
-        try s.expectFailure(.@"File.AppendLine", repo, .{ .path = ".gitignore", .line = "build/" }),
+        try s.expectFailure(.@"File.AppendLines", repo, .{ .path = ".gitignore", .lines = &.{"build/"} }),
     );
     try expectEqualStrings(
         ".gitignore can't be read, as GitDesk may not read it",
@@ -10267,8 +10290,8 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     try s.identify("work/libs/core");
     try s.commitFile("work/libs/core", "core.txt", "two\n", "Core two");
     try expectEqual(.newCommits, (try s.status(repo)).submodules[0].state);
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "libs/core" });
-    try s.call(.@"Git.RestoreFile", repo, .{ .path = "libs/core" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"libs/core"} });
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"libs/core"} });
     try expectEqualStrings(first, try headOf(s, "work/libs/core"));
     try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
     try expectEqual(0, (try s.status(repo)).changes.len);
@@ -10276,8 +10299,8 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     // Staged, the same.
     _ = try s.git("work/libs/core", &.{ "switch", "--quiet", "--detach", "HEAD@{1}" });
     _ = try s.git("work", &.{ "add", "--", "libs/core" });
-    try s.call(.@"Git.ResetIndex", repo, .{ .path = "libs/core" });
-    try s.call(.@"Git.RestoreFile", repo, .{ .path = "libs/core" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"libs/core"} });
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"libs/core"} });
     try expectEqualStrings(first, try headOf(s, "work/libs/core"));
     try expectEqual(0, (try s.status(repo)).changes.len);
 

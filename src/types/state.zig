@@ -138,6 +138,26 @@ pub const CompareWithheld = enum { showsOther, noOtherBranch };
 /// The condition `oneCommitSelected`.
 pub const OneCommitWithheld = enum { moving, notOne };
 
+// The reasons of the items of a file and of the changed files, of their menus and of the menu bar
+// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md): no repository is open
+// (`noRepository`), no file is selected or several are, or the menu's file is one of several
+// selected (`notOne`).
+
+/// The condition `hasPath`, of the items that act on one file alone.
+pub const OneFileWithheld = enum { noRepository, notOne };
+
+/// The condition `fileForDiffTool`: the file is of the stash or of the area Files, which has
+/// nothing to be compared with (`notCompared`), or the settings name no diff tool (`noTool`).
+pub const DiffToolWithheld = enum { noRepository, notOne, notCompared, noTool };
+
+/// The condition `hasFiles`, of the items that act on every changed file selected: none is
+/// (`noFile`).
+pub const FilesWithheld = enum { noRepository, noFile };
+
+/// The condition `severalFiles`, of Include and Exclude Selected Files: fewer than two changed files
+/// are selected, or the menu's file is not one of them (`notSeveral`).
+pub const SeveralFilesWithheld = enum { notSeveral };
+
 /// The condition `canCherryPick`.
 pub const CherryPickWithheld = enum { moving, waiting, notOne };
 

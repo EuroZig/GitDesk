@@ -12,7 +12,7 @@ pub const operations: []const uim.def.Operation = &.{
     // Show the Changes, as Back and Forward go to them: the window moves along its trail as the
     // call starts, before the view opens (src/app/trail.zig).
     .{ .name = .@"Op.ShowChanges", .then = .to(.ChangesView), .mode = .concurrent },
-    // Discard the changes of a file, of some of its lines, or all changes.
+    // Discard the changes of a file or of several files, of some lines of a file, or all changes.
     .{
         .name = .@"Op.DiscardChanges",
         .effects = &.{
@@ -20,7 +20,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.ResetHard",
             .@"Git.Clean",
             .@"Git.ResetIndex",
-            .@"Git.RestoreFile",
+            .@"Git.RestoreFiles",
             .@"Git.Apply",
             .@"Git.Status",
             .@"Git.Diff",
@@ -31,10 +31,10 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Append a path, a folder of it or its extension's pattern to .gitignore.
+    // Append a path or several, a folder of one or an extension's pattern to .gitignore.
     .{
         .name = .@"Op.IgnorePath",
-        .effects = &.{ .@"File.AppendLine", .@"Git.Status", .@"Git.Diff" },
+        .effects = &.{ .@"File.AppendLines", .@"Git.Status", .@"Git.Diff" },
         .then = .back,
         .params = t.IgnoreParams,
         .request = t.IgnoreRequest,

@@ -67,11 +67,20 @@ pub const IgnoreFolder = struct {
     folder: []const u8,
 };
 
-/// What Ignore writes to `.gitignore`: the file, and the folder of it an item of Ignore Folder
-/// names (`IgnoreFolder`).
+/// An item of Ignore All … Files of a changed file's menu: an extension of the files it acts on,
+/// with its dot, `.txt`, as GitHub Desktop's menu has an item for each (docs/decisions.md).
+pub const IgnoreExtension = struct {
+    extension: []const u8,
+};
+
+/// What Ignore writes to `.gitignore`: the file or the files (`ChangedFiles`), the folder of the
+/// file an item of Ignore Folder names (`IgnoreFolder`), or the extension of theirs an item of
+/// Ignore All … Files names (`IgnoreExtension`).
 pub const IgnoreParams = struct {
-    path: []const u8,
+    path: ?[]const u8 = null,
+    paths: ?[]const []const u8 = null,
     folder: ?[]const u8 = null,
+    extension: ?[]const u8 = null,
 };
 
 /// What kind of file a diff is of, and so which main view shows it: a change of the working
@@ -814,6 +823,8 @@ pub const OpenExternalParams = struct {
 
 pub const CopyParams = struct {
     path: ?[]const u8 = null,
+    /// The changed files Copy Paths and Copy Relative Paths copy, a line each (`ChangedFiles`).
+    paths: ?[]const []const u8 = null,
     sha: ?[]const u8 = null,
     branch: ?[]const u8 = null,
     /// The remote of the branch of a remote's row menu: its name is copied as `origin/feature`.
@@ -840,6 +851,16 @@ pub const CherryPickParams = struct {
 /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 pub const MaybePath = struct {
     path: ?[]const u8 = null,
+};
+
+/// The changed files an item acts on, as GitHub Desktop's menu of a changed file does
+/// (docs/decisions.md): one alone (`path`), or two or more (`paths`), never both. Of the menu, its
+/// file, or the files selected where it is one of several selected; of the menu bar, the file
+/// selected or the files selected together; neither while none is
+/// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const ChangedFiles = struct {
+    path: ?[]const u8 = null,
+    paths: ?[]const []const u8 = null,
 };
 
 /// The file a stash takes alone, the changed file whose menu stashes it, as Tower's "Stash

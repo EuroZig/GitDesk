@@ -677,6 +677,10 @@ open_in_editor: []const u8,
 open_in_editor_ellipsis: []const u8,
 copy_path: []const u8,
 copy_relative_path: []const u8,
+// A changed file's menu and Branch, while several are selected: the files included in the next
+// commit, or left out (`changes.files.include`, `changes.files.exclude`), in GitHub Desktop's words.
+include_selected_files: []const u8,
+exclude_selected_files: []const u8,
 
 // The diff settings. A layout's text is its case's (`Layout.text`).
 whitespace: []const u8,
@@ -1073,6 +1077,8 @@ pub const en: Machine = .{
     .open_in_editor_ellipsis = "Open in Editor\u{2026}",
     .copy_path = "Copy File Path",
     .copy_relative_path = "Copy Relative File Path",
+    .include_selected_files = "Include Selected Files",
+    .exclude_selected_files = "Exclude Selected Files",
 
     .whitespace = "Whitespace",
     .hide_whitespace = "Hide Whitespace",

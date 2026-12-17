@@ -47,7 +47,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
     }
     if (comptime op == .@"Op.DiscardChanges") switch (r) {
         .lines => |file| Always.at(.discard_of_some_lines_takes_lines_back, file.hunks.len != 0),
-        .all, .file => {},
+        .all, .files => {},
     };
     const steps: []const ?N = switch (op) {
         // git's version first: an older git than GitDesk runs with ends the start (ADR 0162).
@@ -325,23 +325,21 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
                 .coAuthors = r.coAuthors,
             } },
         },
-        // All changes, or those of one file: it leaves the index as the last commit has it, and
-        // the working tree follows, from the last commit or by deleting a file it doesn't have.
+        // All changes, or those of files: it leaves the index as the last commit has it, and the
+        // working tree follows, from the last commit or by deleting the files it doesn't have.
         // Lines of a file are taken back out of the working tree, and the index stays.
         .@"Op.DiscardChanges" => switch (r) {
             .all => &.{ off, .@"Git.ResetHard", .{ .@"Git.Clean" = .{} } },
-            .file => |file| &.{
+            .files => |files| &.{
                 off,
-                .{ .@"Git.ResetIndex" = .{ .path = file.path } },
-                if (file.committed)
-                    .{ .@"Git.RestoreFile" = .{ .path = file.path } }
-                else
-                    .{ .@"Git.Clean" = .{ .path = file.path } },
+                .{ .@"Git.ResetIndex" = .{ .paths = files.paths } },
+                if (files.restored.len != 0) .{ .@"Git.RestoreFiles" = .{ .paths = files.restored } } else null,
+                if (files.deleted.len != 0) .{ .@"Git.Clean" = .{ .paths = files.deleted } } else null,
             },
             // The list of the one file is made once it is the command asked (`made`).
             .lines => &.{ off, .{ .@"Git.Apply" = .{ .files = &.{}, .action = .discard } } },
         },
-        .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
+        .@"Op.IgnorePath" => &.{.{ .@"File.AppendLines" = .{ .path = ".gitignore", .lines = r.patterns } }},
         .@"Op.TrackWithLfs" => &.{.{ .@"Git.LfsTrack" = r }},
         // Back to HEAD's parent, or, for the first commit, which has none, the branch without a
         // commit (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).

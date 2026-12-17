@@ -3037,7 +3037,7 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
                 try f.call(.@"Git.Add", .{ .paths = &.{} });
             },
             .reset => {
-                try s.call(.@"Git.ResetIndex", repo, .{ .path = "f.txt" });
+                try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"f.txt"} });
                 try f.call(.@"Git.ResetIndex", .{ .path = "f.txt" });
             },
             .reset_all => {

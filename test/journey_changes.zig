@@ -1100,7 +1100,7 @@ test "leaving a file out needs no request and shapes the commit" {
     // {message}, then Git.Status.
     try expectEqualStrings("app.js", (try j.step(.@"Op.Commit", .@"Git.LargeFiles")).paths[0]);
     try j.noLargeFiles(.@"Op.Commit");
-    try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).path); // the whole index
+    try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).paths); // the whole index
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     const add = try j.step(.@"Op.Commit", .@"Git.Add");
     try expectEqual(1, add.paths.len);
@@ -2415,12 +2415,12 @@ test "the path of a context menu reaches the discard" {
     j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
-    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".file.path);
-    try expect(!request.request.@"Op.DiscardChanges".file.committed);
+    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".files.paths[0]);
+    try expectEqual(0, request.request.@"Op.DiscardChanges".files.restored.len);
     // A new file: it leaves the index, and is deleted.
-    try expectEqualStrings("notes.txt", (try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex")).path.?);
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex")).paths.?[0]);
     try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
-    try expectEqualStrings("notes.txt", (try j.step(.@"Op.DiscardChanges", .@"Git.Clean")).path.?);
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.DiscardChanges", .@"Git.Clean")).paths.?[0]);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }));
     try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Clean", .@"Git.Status" });
     try j.expectStack(&.{.ChangesView});
@@ -2431,9 +2431,9 @@ test "the path of a context menu reaches the discard" {
     j.send(.@"changes.file.discard", {});
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
-    try expectEqualStrings("app.js", (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFile")).path);
+    try expectEqualStrings("app.js", (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFiles")).paths[0]);
     // A second report of the restore comes late, and changes nothing.
-    try j.answerTwice(.@"Op.DiscardChanges", .{ .@"Git.RestoreFile" = {} });
+    try j.answerTwice(.@"Op.DiscardChanges", .{ .@"Git.RestoreFiles" = {} });
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
 }
 
@@ -2448,7 +2448,7 @@ test "a failed step is followed by the status it left, and then the operation fa
     // A hook refuses the commit: the index is set back before the status is read, and holds
     // nothing of the commit.
     try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" });
-    try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).path);
+    try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).paths);
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
     try j.expectSteps(&.{
@@ -3117,7 +3117,8 @@ test "a discard of lines takes their patch back out of the working tree, and of 
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 1, .to = 9 });
     j.send(.@"diff.line.discard", {});
     j.send(.@"dialog.submit", {});
-    try expect((try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.committed);
+    const whole = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".files;
+    try expectEqualStrings("app.js", whole.restored[0]);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .untracked }} }));
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try showDiff(j, diffOf("notes.txt"));
@@ -3246,19 +3247,21 @@ test "ignoring a file or its extension sends the line for .gitignore" {
     j.notify(.{ .status = j.status(.{ .changes = &.{ makefile, notes, other_notes } }) });
     j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
     j.send(.@"changes.file.ignore", {});
-    try expectEqualStrings("docs/notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
-    const line = try j.step(.@"Op.IgnorePath", .@"File.AppendLine");
+    try expectEqualStrings("docs/notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns[0]);
+    const line = try j.step(.@"Op.IgnorePath", .@"File.AppendLines");
     try expectEqualStrings(".gitignore", line.path);
-    try expectEqualStrings("docs/notes.txt", line.line);
+    try expectEqualStrings("docs/notes.txt", line.lines[0]);
     try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{ makefile, other_notes } }));
     j.send(.@"changes.file.contextMenu", .{ .path = "docs/other.txt" });
-    j.send(.@"changes.file.ignoreExtension", {});
-    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
+    j.send(.@"changes.file.ignoreExtension", .{ .extension = ".txt" });
+    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns[0]);
     try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{makefile} }));
 
+    // An extension no file of the menu has is refused.
     j.send(.@"changes.file.contextMenu", .{ .path = "Makefile" });
-    j.send(.@"changes.file.ignoreExtension", {});
-    try j.expectRejected(.not_available); // it has none
+    j.send(.@"changes.file.ignoreExtension", .{ .extension = ".txt" });
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
     try expectEqual(0, j.unresolved());
 }
 
@@ -3288,9 +3291,9 @@ test "a changed file's menu ignores a folder that holds it, and the files of the
     j.send(.@"dialog.cancel", {});
     j.send(.@"changes.file.contextMenu", .{ .path = notes.path });
     j.send(.@"changes.file.ignoreFolder", .{ .folder = "docs/api" });
-    const line = try j.step(.@"Op.IgnorePath", .@"File.AppendLine");
+    const line = try j.step(.@"Op.IgnorePath", .@"File.AppendLines");
     try expectEqualStrings(".gitignore", line.path);
-    try expectEqualStrings("/docs/api", line.line);
+    try expectEqualStrings("/docs/api", line.lines[0]);
     try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{ makefile, guide, build } }));
     try expectEqualStrings("Makefile docs/guide.md build/", try listed(j));
     // A file at the top of the working tree, and a folder there the status lists, have none.
@@ -3308,7 +3311,7 @@ test "a changed file's menu ignores a folder that holds it, and the files of the
     try expectEqual(1, changes.ignoreFolders.len);
     try expectEqualStrings("/docs", changes.ignoreFolders[0].title);
     j.send(.@"changes.file.ignoreFolder", .{ .folder = "docs" });
-    try expectEqualStrings("/docs", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
+    try expectEqualStrings("/docs", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns[0]);
     try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = &.{ makefile, build } }));
     try expectEqual(0, j.unresolved());
 }
@@ -3386,7 +3389,7 @@ test "the menu of a changed file opens for a change the status holds, and closes
     // While its item runs, the window waits for the call, and the menu stays over a file a status
     // took away meanwhile, until the call ends and closes it.
     j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
-    j.send(.@"changes.file.ignoreExtension", {});
+    j.send(.@"changes.file.ignoreExtension", .{ .extension = ".js" });
     _ = try j.request(.@"Op.IgnorePath");
     j.notify(.{ .status = j.status(.{}) });
     try j.expectStack(&.{ .ChangesView, .ChangedFileContextMenu });
@@ -3404,17 +3407,15 @@ test "the menu of a changed file names the extension it ignores, and only a file
         .{ .path = "build/", .kind = .untracked },
     } }) });
     j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
-    try expectEqualStrings(
-        "Ignore All *.txt Files (Add to .gitignore)",
-        (try j.shown()).top().view_model.ChangedFileContextMenu.ignoreExtension.?,
-    );
-    try expect(try j.can(.@"changes.file.ignoreExtension"));
+    const items = (try j.shown()).top().view_model.ChangedFileContextMenu.fileItems;
+    try expectEqual(1, items.ignoreExtensions.len);
+    try expectEqualStrings(".txt", items.ignoreExtensions[0].extension);
+    try expectEqualStrings("Ignore All *.txt Files (Add to .gitignore)", items.ignoreExtensions[0].title);
     try expect(try j.can(.@"changes.file.ignore") and try j.can(.@"changes.file.discard"));
     j.send(.dismiss, {});
     for ([_][]const u8{ "Makefile", ".gitignore", "build/" }) |path| {
         j.send(.@"changes.file.contextMenu", .{ .path = path });
-        try expectEqual(null, (try j.shown()).top().view_model.ChangedFileContextMenu.ignoreExtension);
-        try expect(!try j.can(.@"changes.file.ignoreExtension"));
+        try expectEqual(0, (try j.shown()).top().view_model.ChangedFileContextMenu.fileItems.ignoreExtensions.len);
         try expect(try j.can(.@"changes.file.ignore"));
         j.send(.dismiss, {});
     }
@@ -3569,9 +3570,9 @@ test "a file of a repository of one commit comes back from that commit" {
     j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
     j.send(.@"changes.file.discard", {});
     j.send(.@"dialog.submit", {});
-    try expect((try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.committed);
+    try expectEqual(1, (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".files.restored.len);
     try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
-    try expectEqualStrings("app.js", (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFile")).path);
+    try expectEqualStrings("app.js", (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFiles")).paths[0]);
 }
 
 test "the popover offers to clear the filter while an option is on, and clearing empties the text too" {
@@ -3836,4 +3837,89 @@ test "amending and undoing a commit open its co-authors in the field Co-Authors,
     try j.finishWith(.@"Op.UndoCommit", j.status(.{}));
     try expectEqualStrings("With notes.", (try j.form(.CommitMessageForm)).fields.description.?);
     try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
+}
+
+/// What the changes view asks to copy, once the copy is done.
+fn copiedText(j: *Journey) ![]const u8 {
+    const text = (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text;
+    const kept = try j.arena.allocator().dupe(u8, text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+    return kept;
+}
+
+test "the menu of a file among several selected acts on them all, and withholds the items of one file" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = three_changed }) });
+    const all: []const []const u8 = &.{ "app.js", "notes.txt", "docs/old.md" };
+    // One file selected: the items of several are not offered.
+    try expect(!try j.can(.@"changes.files.exclude"));
+    j.send(.@"changes.files.select", .{ .paths = all });
+
+    // The menu bar's items count the files selected.
+    const bar = (try j.modelOf(.ChangesView)).fileItems;
+    try expectEqualStrings("Discard 3 Selected Changes\u{2026}", bar.discard);
+    try expectEqualStrings("Copy Paths", bar.copyPath);
+    try expect(try j.can(.@"changes.files.exclude") and try j.can(.@"changes.files.include"));
+    j.send(.@"file.copyPath", {});
+    try expectEqualStrings("/r/demo/app.js\n/r/demo/notes.txt\n/r/demo/docs/old.md", try copiedText(j));
+    j.send(.@"changes.files.exclude", {});
+    for (all) |path| try expect(j.app.isExcluded(path));
+    j.send(.@"changes.files.include", {});
+    for (all) |path| try expect(!j.app.isExcluded(path));
+
+    // The menu of one of them acts on them all, and names each extension once.
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    const items = (try j.modelOf(.ChangedFileContextMenu)).fileItems;
+    try expectEqualStrings("Ignore 3 Selected Files (Add to .gitignore)", items.ignore);
+    try expectEqual(3, items.ignoreExtensions.len);
+    try expectEqualStrings(".md", items.ignoreExtensions[2].extension);
+    // The items of one file are withheld, and say why.
+    try expectEqual(.notOne, (try j.withheld(.@"file.reveal")).?.reason.hasPath);
+    try expectEqual(.notOne, (try j.withheld(.@"file.history")).?.reason.hasPath);
+    try expect(!try j.can(.@"file.openInEditor") and !try j.can(.@"changes.file.stash"));
+    j.send(.@"file.copyRelativePath", {});
+    try expectEqualStrings("app.js\nnotes.txt\ndocs/old.md", try copiedText(j));
+
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"changes.files.exclude", {});
+    try j.expectStack(&.{.ChangesView});
+    for (all) |path| try expect(j.app.isExcluded(path));
+    j.send(.@"changes.file.contextMenu", .{ .path = "docs/old.md" });
+    j.send(.@"changes.files.include", {});
+    try j.expectStack(&.{.ChangesView});
+    for (all) |path| try expect(!j.app.isExcluded(path));
+
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"changes.file.ignoreExtension", .{ .extension = ".md" });
+    const ext = (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns;
+    try expectEqual(1, ext.len);
+    try expectEqualStrings("*.md", ext[0]);
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = three_changed }));
+
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"changes.file.ignore", {});
+    const lines = try j.step(.@"Op.IgnorePath", .@"File.AppendLines");
+    try expectEqual(3, lines.lines.len);
+    try expectEqualStrings("docs/old.md", lines.lines[2]);
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{ .changes = three_changed }));
+
+    // A discard asks first, counting them, and restores them together.
+    j.send(.@"changes.file.contextMenu", .{ .path = "docs/old.md" });
+    j.send(.@"changes.file.discard", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
+    try expectEqualStrings(
+        "Are you sure you want to discard all changes to 3 changed files?",
+        (try j.modelOf(.ConfirmDiscardChangesDialog)).confirmation.message,
+    );
+    j.send(.@"dialog.submit", {});
+    const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".files;
+    try expectEqual(3, discard.paths.len);
+    try expectEqual(3, discard.restored.len);
+    try expectEqual(0, discard.deleted.len);
+    try expectEqual(3, (try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex")).paths.?.len);
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
+    try expectEqual(3, (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFiles")).paths.len);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
+    try expect(!try j.can(.@"changes.file.discard"));
 }

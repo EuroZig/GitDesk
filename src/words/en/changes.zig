@@ -26,6 +26,13 @@ amending_last_commit: []const u8,
 /// The items of a changed file's menu that ignore every file of its extension, and that track or
 /// untrack it, or every file of its extension, with Git LFS.
 ignore_extension: []const u8,
+/// The items of a changed file's menu, and of the menu bar, that act on the files selected where
+/// they are several, in GitHub Desktop's words of `getDefaultContextMenu`; of one, the machine's
+/// words of the items (`discard_changes`, `ignore_file`, `copy_path`, `copy_relative_path`).
+discard_selected_changes: Plural,
+ignore_selected_files: Plural,
+copy_paths: []const u8,
+copy_relative_paths: []const u8,
 track_lfs_file: []const u8,
 untrack_lfs_file: []const u8,
 track_lfs_extension: []const u8,
@@ -91,6 +98,16 @@ pub const en: @This() = .{
     .amending_last_commit = "Amending the last commit",
 
     .ignore_extension = "Ignore All *{[extension]s} Files (Add to .gitignore)",
+    .discard_selected_changes = .{
+        .one = "Discard Changes\u{2026}",
+        .other = "Discard {[count]d} Selected Changes\u{2026}",
+    },
+    .ignore_selected_files = .{
+        .one = "Ignore File (Add to .gitignore)",
+        .other = "Ignore {[count]d} Selected Files (Add to .gitignore)",
+    },
+    .copy_paths = "Copy Paths",
+    .copy_relative_paths = "Copy Relative Paths",
     .track_lfs_file = "Track with Git LFS",
     .untrack_lfs_file = "Untrack from Git LFS",
     .track_lfs_extension = "Track All *{[extension]s} Files with Git LFS",

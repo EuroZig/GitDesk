@@ -572,6 +572,8 @@ pub const DiffLayout = struct {
 
 pub const DiscardParams = struct {
     path: ?[]const u8 = null,
+    /// The changed files discarded together, two or more (`ChangedFiles`).
+    paths: ?[]const []const u8 = null,
     from: ?u32 = null,
     to: ?u32 = null,
     /// The whole hunk around the lines `from` to `to` is meant, not the lines alone.

@@ -151,12 +151,35 @@ pub const FileChange = struct {
     selected: bool,
 };
 
+/// The items that act on every changed file an item is given (`ChangedFiles`), worded by their
+/// count, as GitHub Desktop's menu of a changed file words them (docs/decisions.md).
+pub const FilesItems = struct {
+    /// "Discard Changes…", "Discard 3 Selected Changes…".
+    discard: []const u8 = "",
+    /// "Ignore File (Add to .gitignore)", "Ignore 3 Selected Files (Add to .gitignore)".
+    ignore: []const u8 = "",
+    /// An item per extension of the files, in their order, at most five, each of which sends
+    /// `changes.file.ignoreExtension` with its extension: "Ignore All *.txt Files (Add to
+    /// .gitignore)". None where no file has one.
+    ignoreExtensions: []const ExtensionItem = &.{},
+    /// "Copy File Path", "Copy Paths".
+    copyPath: []const u8 = "",
+    /// "Copy Relative File Path", "Copy Relative Paths".
+    copyRelativePath: []const u8 = "",
+};
+
+/// An item of Ignore All … Files: an extension of the files, with its dot, which it sends, and the
+/// item in words.
+pub const ExtensionItem = struct {
+    extension: []const u8,
+    title: []const u8,
+};
+
 /// The view model of the menu of a changed file.
 pub const ChangedFileMenuModel = struct {
-    /// The item that ignores every file of the file's extension, in words:
-    /// "Ignore All *.txt Files (Add to .gitignore)". Null for a file without
-    /// one, which the menu doesn't offer to ignore by its extension.
-    ignoreExtension: ?[]const u8 = null,
+    /// The items that act on its file, or on the files selected where it is one of several
+    /// selected.
+    fileItems: FilesItems = .{},
     /// The item that tracks the file with Git LFS, "Track with Git LFS", or "Untrack from Git LFS"
     /// where `.gitattributes` tracks it by its name.
     lfs: []const u8 = "",
@@ -388,11 +411,11 @@ pub const Chrome = struct {
 pub const ChangesModel = struct {
     notice: ?Notice = null,
     chrome: Chrome,
-    /// Branch › Ignore All *.txt Files (Add to .gitignore), which names the extension of the
-    /// changed file selected; null while no changed file with one is, and the item says
-    /// `ignore_extension_of_selected`
-    /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
-    ignoreExtension: ?[]const u8 = null,
+    /// Branch › and File › the items that act on the changed files selected, one or several, as
+    /// their menu words them (`ChangedFileMenuModel.fileItems`); while none is, the item of each
+    /// extension is none, and Ignore All Files of Its Extension, `ignore_extension_of_selected`,
+    /// stands for them (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+    fileItems: FilesItems = .{},
     /// Branch › the items that track the changed file selected with Git LFS, and every file of its
     /// extension, as its menu words them (`ChangedFileMenuModel`); null while no changed file is
     /// selected, or none with an extension, and the items say `track_with_git_lfs` and

@@ -433,7 +433,10 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
     `file.copyRelativePath`, `file.reveal`, `file.openInEditor`, `file.openDefault`,
     `file.openInDiffTool`, `changes.file.discard`, `changes.file.ignore`, `changes.file.ignoreExtension`,
     `changes.file.lfs` and `changes.file.lfsExtension`, offered
-    while one is selected and acting on it, as its menu acts on its file
+    while one is selected and acting on it, as its menu acts on its file; while several are,
+    `file.copyPath`, `file.copyRelativePath`, `changes.file.discard`, `changes.file.ignore`,
+    `changes.file.ignoreExtension`, `changes.files.include` and `changes.files.exclude` act on
+    them all, and the others are withheld
     ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - `StashedChangesButton`
   - Kind: row button "Stashed Changes ›"
@@ -537,8 +540,9 @@ model is `CommitTemplatesModel` ([ADR 0292](../adr/0292-gitdesk-keeps-commit-tem
 (`changes.file.stash`, which stashes the file alone, as the branch's stash), *Stash Checked Files*
 (`changes.stashChecked`, while some boxes are checked and not all), *Ignore File (Add to
 .gitignore)* (`changes.file.ignore`), *Ignore All \*.{ext} Files (Add to .gitignore)*
-(`changes.file.ignoreExtension`, only for a file with an extension, which the view model's
-`ignoreExtension` names), *Track with Git LFS* (`changes.file.lfs`, the
+(`changes.file.ignoreExtension` with the extension, one item for each extension of the files, at
+most five, which the view model's `fileItems.ignoreExtensions` names), *Track with Git LFS*
+(`changes.file.lfs`, the
 file by its name, or *Untrack from Git LFS* where `.gitattributes` tracks it so) and *Track All
 \*.{ext} Files with Git LFS* (`changes.file.lfsExtension`, only for a file with an extension, or
 *Untrack All \*.{ext} Files from Git LFS* where `.gitattributes` tracks them), which the view
@@ -547,7 +551,14 @@ with Git LFS, *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
 (`file.copyRelativePath`), *Reveal in Finder* (`file.reveal`), *Open in {Editor}*
 (`file.openInEditor`), *Open with Default Program* (`file.openDefault`), *Open in Diff Tool*
 (`file.openInDiffTool`, only while the settings name a diff tool, as the menu of a file of a
-commit has it too). With several files selected the labels become plural†.
+commit has it too). The menu of a file that is one of several selected acts on all of them, as
+GitHub Desktop's does: *Discard 3 Selected Changes…*, whose confirmation counts them, *Ignore 3
+Selected Files (Add to .gitignore)*, the items of each extension, *Include Selected Files* and
+*Exclude Selected Files* (`changes.files.include`, `changes.files.exclude`, offered while several
+are selected), *Copy Paths* and *Copy Relative Paths*, a line each, worded by
+`fileItems`; the items of one file, the editor, the Finder, the history, the diff tool, Git LFS,
+Stash File and the folders to ignore, are withheld there, each with its reason. The menu of a file
+not among them is of that file alone.
 
 ### 5.2 Main pane on the Changes tab
 
@@ -1841,8 +1852,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`);
   and, GitDesk's own, for the changed file selected, Discard Changes… (`changes.file.discard`),
   Ignore File (Add to .gitignore) (`changes.file.ignore`) and Ignore All *.txt Files (Add to
-  .gitignore) (`changes.file.ignoreExtension`, worded by `ChangesModel.ignoreExtension`,
-  `GD_TEXT_ignore_extension_of_selected` while no file with an extension is selected)
+  .gitignore) (`changes.file.ignoreExtension`, an item for each extension of the files selected,
+  worded by `ChangesModel.fileItems`, `GD_TEXT_ignore_extension_of_selected` while no file with an
+  extension is selected), and while several are selected Include Selected Files
+  (`changes.files.include`) and Exclude Selected Files (`changes.files.exclude`)
 - Commit (`GD_TEXT_commit_menu`), GitDesk's own, for the commit the history has selected: Amend
   Commit… (`commit.amend`), Reset to Commit… (`commit.reset`), Check Out Commit
   (`commit.checkout`), Reorder Commit (`commit.reorder`, for the commits selected, worded by

@@ -727,6 +727,30 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
             Always.at(.file_toggled_whole_or_not_at_all, inclusion == if (whole) t.Inclusion.none else .all);
             return;
         },
+        // The files of Include or Exclude Selected Files, whole, as GitHub Desktop's items include
+        // or leave out each; those a status since says are no change are left as they are.
+        .@"changes.files.include", .@"changes.files.exclude" => {
+            const include = call.action == .@"changes.files.include";
+            const named = call.params.paths.?;
+            for (excluded) |other| {
+                const of_named = for (named) |path| {
+                    if (eql(other, path)) break true;
+                } else false;
+                if (!of_named) must(left_out.append(gpa, other));
+            }
+            for (named) |path| {
+                if (!app.isChanged(path)) continue;
+                if (!include) must(left_out.append(gpa, path));
+                app.setPartial(path, null);
+            }
+            app.setExcluded(left_out.items);
+            // Each file named that is a change is included whole after it, or not at all.
+            for (named) |path| if (app.isChanged(path)) Always.at(
+                .file_toggled_whole_or_not_at_all,
+                app.inclusionOf(path) == if (include) t.Inclusion.all else .none,
+            );
+            return;
+        },
         .@"diff.line.toggleInclude" => |range| return toggleLines(app, range.path, .{ .rows = range }),
         .@"diff.hunk.toggleInclude" => |hunk| return toggleLines(app, hunk.path, .{ .hunk = hunk.hunk }),
     }

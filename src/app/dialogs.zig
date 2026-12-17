@@ -55,6 +55,8 @@ pub fn confirmation(
     const s = app.st();
     const asked: texts.Asked = switch (view) {
         .ConfirmDiscardChangesDialog => discard: {
+            // The files selected together, by their count, as GitHub Desktop's dialog counts them.
+            if (params.paths) |paths| break :discard .{ .discardFiles = paths.len };
             const path = params.path orelse break :discard .{ .discardFile = null };
             const from = params.from orelse break :discard .{ .discardFile = path };
             // The rows of the diff shown, as the gutter named them.

@@ -19,10 +19,12 @@ dont_show_again: []const u8,
 move_to_recycle_bin: []const u8,
 move_to_trash: []const u8,
 
-/// Discarding changes: of a file named or not, of lines, of a hunk, and of the whole repository.
+/// Discarding changes: of a file named or not, of files selected together, of lines, of a hunk,
+/// and of the whole repository.
 discard_changes: []const u8,
 discard_file_message: []const u8,
 discard_these_message: []const u8,
+discard_files_message: Plural,
 discard_lines_message: Plural,
 discard_hunk_message: []const u8,
 discard_all_changes: []const u8,
@@ -198,6 +200,10 @@ pub const en: @This() = .{
     .discard_changes = "Discard Changes",
     .discard_file_message = "Are you sure you want to discard all changes to {[path]s}?",
     .discard_these_message = "Are you sure you want to discard these changes?",
+    .discard_files_message = .{
+        .one = "Are you sure you want to discard all changes to {[count]d} changed file?",
+        .other = "Are you sure you want to discard all changes to {[count]d} changed files?",
+    },
     .discard_lines_message = .{
         .one = "Are you sure you want to discard {[count]d} changed line of {[path]s}?",
         .other = "Are you sure you want to discard {[count]d} changed lines of {[path]s}?",

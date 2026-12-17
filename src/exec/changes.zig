@@ -402,20 +402,20 @@ pub fn issueCommits(work: *Work, request: t.IssueCommitsRequest) !t.IssueCommits
 
 // ---- the index and commits ----
 
-/// Sets the index of `path`, or of every file, back to what the last
+/// Sets the index of the files at `paths`, or of every file, back to what the last
 /// commit has: nothing, on a branch without one.
-pub fn resetIndex(work: *Work, path: ?[]const u8) !void {
+pub fn resetIndex(work: *Work, paths: ?[]const []const u8) !void {
     try work.inSubject();
     const r = &work.run;
     const head = try hasHead(r);
     var args: std.ArrayList([]const u8) = .empty;
     // Every file is the pathspec `.`; a file is named as it is, not as a pattern.
-    if (path != null) try args.append(work.arena, literal);
+    if (paths != null) try args.append(work.arena, literal);
     try args.appendSlice(work.arena, if (head)
         &.{ "reset", "--quiet", "--" }
     else
         &.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--" });
-    try args.append(work.arena, path orelse ".");
+    try args.appendSlice(work.arena, paths orelse &.{"."});
     _ = try r.out(args.items);
 }
 
@@ -664,22 +664,28 @@ pub fn resetHard(work: *Work) !void {
     }
 }
 
-/// Deletes the files git doesn't track: the one at `path`, or all of them.
-pub fn clean(work: *Work, path: ?[]const u8) !void {
+/// Deletes the files git doesn't track: those at `paths`, or all of them.
+pub fn clean(work: *Work, paths: ?[]const []const u8) !void {
     try work.inSubject();
-    if (path) |file| {
-        _ = try work.run.out(&.{ literal, "clean", "--force", "-d", "--quiet", "--", file });
-    } else {
+    const files = paths orelse {
         _ = try work.run.out(&.{ "clean", "--force", "-d", "--quiet" });
-    }
+        return;
+    };
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(work.arena, &.{ literal, "clean", "--force", "-d", "--quiet", "--" });
+    try args.appendSlice(work.arena, files);
+    _ = try work.run.out(args.items);
 }
 
-/// The file at `path` as the last commit has it; a submodule there checks out the commit it
-/// records.
-pub fn restoreFile(work: *Work, path: []const u8) !void {
+/// The files at `paths` as the last commit has them; a submodule among them checks out the commit
+/// it records. git refuses them all where the last commit has one of them not.
+pub fn restoreFiles(work: *Work, paths: []const []const u8) !void {
     try work.inSubject();
-    _ = try work.run.out(&.{ literal, "checkout", "--quiet", "HEAD", "--", path });
-    try submodules.reset(&work.run, path);
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(work.arena, &.{ literal, "checkout", "--quiet", "HEAD", "--" });
+    try args.appendSlice(work.arena, paths);
+    _ = try work.run.out(args.items);
+    for (paths) |path| try submodules.reset(&work.run, path);
 }
 
 // ---- files ----
@@ -697,8 +703,8 @@ fn notWritten(work: *Work, path: []const u8, e: Io.Dir.WriteFileError) (git.Erro
     return work.run.fail("{s} can't be written, as {s}", .{ path, disk.why(e, .write) orelse return e });
 }
 
-/// Adds the line `request.line` at the end of the file `request.path` of the working tree.
-pub fn appendLine(work: *Work, request: t.FileLine) !void {
+/// Adds the lines `request.lines` at the end of the file `request.path` of the working tree.
+pub fn appendLines(work: *Work, request: t.FileLines) !void {
     try work.inSubject();
     const cwd = Io.Dir.cwd();
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, request.path });
@@ -709,8 +715,10 @@ pub fn appendLine(work: *Work, request: t.FileLine) !void {
             return work.run.fail("{s} can't be read, as {s}", .{ request.path, why });
         },
     };
-    const gap = if (old.len != 0 and old[old.len - 1] != '\n') "\n" else "";
-    const text = try std.mem.concat(work.arena, u8, &.{ old, gap, request.line, "\n" });
-    cwd.writeFile(work.io, .{ .sub_path = path, .data = text }) catch |e|
+    var text: std.ArrayList(u8) = .empty;
+    try text.appendSlice(work.arena, old);
+    if (old.len != 0 and old[old.len - 1] != '\n') try text.append(work.arena, '\n');
+    for (request.lines) |line| try text.print(work.arena, "{s}\n", .{line});
+    cwd.writeFile(work.io, .{ .sub_path = path, .data = text.items }) catch |e|
         return notWritten(work, request.path, e);
 }

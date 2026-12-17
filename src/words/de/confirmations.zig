@@ -16,6 +16,10 @@ pub fn de(comptime Area: type) Area {
         .discard_changes = "Änderungen verwerfen",
         .discard_file_message = "Möchtest du wirklich alle Änderungen an {[path]s} verwerfen?",
         .discard_these_message = "Möchtest du diese Änderungen wirklich verwerfen?",
+        .discard_files_message = .{
+            .one = "Möchtest du wirklich alle Änderungen an {[count]d} geänderten Datei verwerfen?",
+            .other = "Möchtest du wirklich alle Änderungen an {[count]d} geänderten Dateien verwerfen?",
+        },
         .discard_lines_message = .{
             .one = "Möchtest du wirklich {[count]d} geänderte Zeile von {[path]s} verwerfen?",
             .other = "Möchtest du wirklich {[count]d} geänderte Zeilen von {[path]s} verwerfen?",

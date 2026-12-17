@@ -112,6 +112,15 @@ finish_amending: []const u8,
 merge_before_fixup: []const u8,
 no_fixups: []const u8,
 
+/// The items of a file and of the changed files selected (`t.OneFileWithheld` and the others): one
+/// file is to be selected, a file of the stash or of the area Files has nothing to compare with,
+/// no diff tool is named, a changed file is to be selected, and several are.
+select_one_file: []const u8,
+nothing_to_compare: []const u8,
+choose_diff_tool: []const u8,
+select_changed_file: []const u8,
+select_several_files: []const u8,
+
 pub const en: @This() = .{
     .no_repository_open = "No repository is open",
     .remote_busy = "Wait for the operation with the remote to finish",
@@ -203,4 +212,10 @@ pub const en: @This() = .{
     .finish_amending = "Finish amending the last commit first",
     .merge_before_fixup = "A merge commit is in the way: fix up a commit after the last merge",
     .no_fixups = "The branch has no fixup or squash commit to fold in",
+
+    .select_one_file = "Select one file",
+    .nothing_to_compare = "Only a changed file or a file of a commit opens in the diff tool",
+    .choose_diff_tool = "Choose a diff tool in Settings first",
+    .select_changed_file = "Select a changed file",
+    .select_several_files = "Select two or more changed files, then open the menu of one",
 };

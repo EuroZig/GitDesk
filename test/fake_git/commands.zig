@@ -1615,8 +1615,13 @@ pub fn leaveWork(
             main.local_signing = was;
         },
         // A commit a hook refused: the index stays as it was. git applies a patch whole or not
-        // at all, and a file restored is one file.
-        .@"Git.Commit", .@"Git.Apply", .@"Git.RestoreFile", .@"Git.ResolveFile" => {},
+        // at all.
+        .@"Git.Commit", .@"Git.Apply", .@"Git.ResolveFile" => {},
+        // Files restored that reached some of them, those the last commit has.
+        .@"Git.RestoreFiles" => if (repo) |r| for (request.paths) |path| {
+            if (world.inHead(r, path) and conflictAt(r.conflicts.items, path) == null and random.boolean())
+                unchange(r, path);
+        },
         // A clone or a new repository whose folder is there, empty or half filled. A cancelled
         // clone's folder goes, as the executor deletes it.
         .@"Git.Clone", .@"Git.Init" => if (failure.name != .Cancelled) switch (random.uintLessThan(u8, 3)) {
@@ -1661,7 +1666,7 @@ pub fn leaveWork(
                 const change = r.changes.items[i];
                 const untracked = change.kind == .new and !world.inIndex(r, change.path);
                 const named = if (effect == .@"Git.Clean")
-                    untracked and (request.path == null or eql(request.path.?, change.path))
+                    untracked and (request.paths == null or has(request.paths.?, change.path))
                 else
                     !untracked;
                 if (named and random.boolean()) unchange(r, change.path) else i += 1;
@@ -2628,13 +2633,15 @@ fn perform(
 
         // ---- the working tree and commits ----
         .@"File.Write" => try world.writeText(try world.subjectRepo(subject), request.path, request.text),
-        // The line goes after what the file holds, or makes it.
-        .@"File.AppendLine" => {
+        // The lines go after what the file holds, or make it.
+        .@"File.AppendLines" => {
             const repo = try world.subjectRepo(subject);
             const now = try world.workingText(a, repo, request.path) orelse "";
-            const ends = now.len == 0 or now[now.len - 1] == '\n';
-            const text = try a.print("{s}{s}{s}\n", .{ now, if (ends) "" else "\n", request.line });
-            try world.writeText(repo, request.path, text);
+            var text: std.ArrayList(u8) = .empty;
+            try text.appendSlice(a, now);
+            if (now.len != 0 and now[now.len - 1] != '\n') try text.append(a, '\n');
+            for (request.lines) |line| try text.print(a, "{s}\n", .{line});
+            try world.writeText(repo, request.path, text.items);
         },
         // Git LFS's line of the pattern goes after what `.gitattributes` holds, where it holds none
         // yet; or its lines are taken out, which fails where there are none. The fake's git has
@@ -2682,13 +2689,13 @@ fn perform(
         // A conflicted file is resolved as the working tree has it, its entry the last commit's.
         .@"Git.ResetIndex" => {
             const repo = try world.subjectRepo(subject);
-            if (request.path) |path| {
-                if (conflictAt(repo.conflicts.items, path)) |i| {
+            if (request.paths) |paths| {
+                for (paths) |path| if (conflictAt(repo.conflicts.items, path)) |i| {
                     try resolveAsIs(world, repo, i, false);
                 } else {
                     remove(&repo.staged, path);
                     forget(&repo.partly, path);
-                }
+                };
             } else {
                 while (repo.conflicts.items.len != 0) try resolveAsIs(world, repo, 0, false);
                 repo.staged.clearRetainingCapacity();
@@ -2916,21 +2923,24 @@ fn perform(
             var i: usize = 0;
             while (i < repo.changes.items.len) {
                 const change = repo.changes.items[i];
-                const named = if (request.path) |path| eql(path, change.path) else true;
+                const named = if (request.paths) |paths| has(paths, change.path) else true;
                 if (named and change.kind == .new and !world.inIndex(repo, change.path)) {
                     unchange(repo, change.path);
                 } else i += 1;
             }
         },
-        // The file as the last commit has it: one it doesn't have is refused. A conflicted one is
-        // resolved so, and git keeps its conflict to make again, as for a side taken.
-        .@"Git.RestoreFile" => {
+        // The files as the last commit has them: where it doesn't have one, all are refused, as
+        // git checks every pathspec before it writes. A conflicted one is resolved so, and git keeps
+        // its conflict to make again, as for a side taken.
+        .@"Git.RestoreFiles" => {
             const repo = try world.subjectRepo(subject);
-            if (!world.inHead(repo, request.path))
-                return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
-            if (conflictAt(repo.conflicts.items, request.path)) |i|
-                try repo.resolved.append(world.w(), repo.conflicts.orderedRemove(i));
-            unchange(repo, request.path);
+            for (request.paths) |path| if (!world.inHead(repo, path))
+                return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{path});
+            for (request.paths) |path| {
+                if (conflictAt(repo.conflicts.items, path)) |i|
+                    try repo.resolved.append(world.w(), repo.conflicts.orderedRemove(i));
+                unchange(repo, path);
+            }
         },
         // HEAD goes back to the first parent, and the changes of the commit are those of the
         // index again.

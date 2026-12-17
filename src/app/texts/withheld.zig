@@ -327,6 +327,39 @@ pub fn compareWithheld(language: Language, reason: t.CompareWithheld) []const u8
     });
 }
 
+/// Why an item of one file is not offered: no file is selected, or several are.
+pub fn oneFileWithheld(language: Language, reason: t.OneFileWithheld) []const u8 {
+    return plain(language, switch (reason) {
+        .noRepository => .no_repository_open,
+        .notOne => .select_one_file,
+    });
+}
+
+/// Why Open in Diff Tool is not offered.
+pub fn diffToolWithheld(language: Language, reason: t.DiffToolWithheld) []const u8 {
+    return plain(language, switch (reason) {
+        .noRepository => .no_repository_open,
+        .notOne => .select_one_file,
+        .notCompared => .nothing_to_compare,
+        .noTool => .choose_diff_tool,
+    });
+}
+
+/// Why an item that acts on the changed files selected is not offered.
+pub fn filesWithheld(language: Language, reason: t.FilesWithheld) []const u8 {
+    return plain(language, switch (reason) {
+        .noRepository => .no_repository_open,
+        .noFile => .select_changed_file,
+    });
+}
+
+/// Why Include and Exclude Selected Files are not offered.
+pub fn severalFilesWithheld(language: Language, reason: t.SeveralFilesWithheld) []const u8 {
+    return plain(language, switch (reason) {
+        .notSeveral => .select_several_files,
+    });
+}
+
 /// Why an item of the menu Commit is not offered, for a reason of any of the conditions of the
 /// commits selected, whose cases share their names (`t.ReorderWithheld` and the others), with the
 /// `operation` that waits.

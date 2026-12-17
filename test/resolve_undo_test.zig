@@ -494,7 +494,7 @@ fn indexed(kind: Kind, how: Indexing) ![]const u8 {
     switch (how) {
         .add => try s.call(.@"Git.Add", repo, .{ .paths = &.{"f.txt"} }),
         .add_all => try s.call(.@"Git.Add", repo, .{ .paths = &.{} }),
-        .reset => try s.call(.@"Git.ResetIndex", repo, .{ .path = "f.txt" }),
+        .reset => try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"f.txt"} }),
         .reset_all => try s.call(.@"Git.ResetIndex", repo, .{}),
     }
     const status = try s.status(repo);

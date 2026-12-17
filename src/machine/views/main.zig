@@ -8,6 +8,9 @@ const t = @import("../../types.zig");
 /// selected, the one commit selected (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 const file = t.MaybePath;
 const commit = t.MaybeSha;
+/// What the menu bar's items that act on every changed file selected are given: the one selected,
+/// or the several (docs/decisions.md).
+const files = t.ChangedFiles;
 
 /// The main views of `showsRepository` (src/machine/conditions.zig) are shown while a repository
 /// is open. A call that ends while the app decides to quit follows no target, and a removal among
@@ -81,17 +84,18 @@ pub const views: []const uim.def.View = &.{
                 .when = .hasChanges,
                 .payload = t.Path,
             },
-            // The items of the menu of a changed file, in the menu bar: they are given the
-            // changed file selected, which the menu's conditions read
+            // The items of the menu of a changed file, in the menu bar: those that act on every
+            // file are given the changed files selected, one or several, and those of one file the
+            // file selected, none while several are, which the menu's conditions read
             // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md,
             // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
             .{
                 .name = .@"changes.file.discard",
                 .do = .to(.@"Prompt.DiscardChanges"),
-                .when = .hasPath,
-                .given = file,
+                .when = .hasFiles,
+                .given = files,
             },
-            .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .when = .hasPath, .given = file },
+            .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .when = .hasFiles, .given = files },
             // Given as the file the stash takes.
             .{
                 .name = .@"changes.file.stash",
@@ -102,8 +106,21 @@ pub const views: []const uim.def.View = &.{
             .{
                 .name = .@"changes.file.ignoreExtension",
                 .do = .to(.@"Op.IgnorePath"),
-                .when = .pathHasExtension,
-                .given = file,
+                .when = .hasFiles,
+                .given = files,
+                .payload = t.IgnoreExtension,
+            },
+            .{
+                .name = .@"changes.files.include",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .severalFiles,
+                .given = files,
+            },
+            .{
+                .name = .@"changes.files.exclude",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .severalFiles,
+                .given = files,
             },
             .{
                 .name = .@"changes.file.ignoreFolder",
@@ -128,12 +145,12 @@ pub const views: []const uim.def.View = &.{
                 .when = .fileForDiffTool,
                 .given = file,
             },
-            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
+            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasFiles, .given = files },
             .{
                 .name = .@"file.copyRelativePath",
                 .do = .to(.@"Op.CopyToClipboard"),
-                .when = .hasPath,
-                .given = file,
+                .when = .hasFiles,
+                .given = files,
             },
             // The commits of HEAD's history that changed the file, as Tower's menu of a file of the
             // working copy shows them (docs/decisions.md).

@@ -98,5 +98,11 @@ pub fn de(comptime Area: type) Area {
         .finish_amending = "Schließe zuerst das Ändern des letzten Commits ab",
         .merge_before_fixup = "Ein Merge-Commit ist im Weg: Korrigiere einen Commit nach dem letzten Merge",
         .no_fixups = "Der Branch hat keinen Fixup- oder Squash-Commit zum Einfalten",
+
+        .select_one_file = "Wähle eine Datei aus",
+        .nothing_to_compare = "Nur geänderte Dateien und Dateien von Commits öffnen sich im Diff-Tool",
+        .choose_diff_tool = "Wähle zuerst ein Diff-Tool in den Einstellungen",
+        .select_changed_file = "Wähle eine geänderte Datei aus",
+        .select_several_files = "Wähle zwei oder mehr geänderte Dateien und öffne das Menü von einer",
     };
 }

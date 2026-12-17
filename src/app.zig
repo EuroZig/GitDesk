@@ -807,6 +807,9 @@ pub const Window = struct {
     pub const keepChangedFiles = selections.keepChangedFiles;
     pub const changedFilesSelected = selections.changedFilesSelected;
     pub const changeSelected = selections.changeSelected;
+    pub const menuChangedFiles = selections.menuChangedFiles;
+    const menuChangedFile = selections.menuChangedFile;
+    pub const menuOfSeveralFiles = selections.menuOfSeveralFiles;
     pub const selectedCommit = selections.selectedCommit;
     pub const describedCommit = selections.describedCommit;
     const selectedCount = selections.selectedCount;
@@ -1117,12 +1120,14 @@ pub const Window = struct {
     /// What an action is given where `view` takes it, with the view's params: the menu bar's
     /// items, the file or the one commit selected, which their menus hold as their params; the
     /// items of one commit of a commit's menu, its commit, none where it is one of several
-    /// selected; Create Branch from Commit… of a commit's menu and Create Branch from Entry… of an
-    /// entry's of the reflog, its commit as the start; Stash File of a changed file's menu, its file as the one
-    /// the stash takes, and of the menu bar the one selected; the file of the stash selected; the
-    /// commit of the entry of the reflog selected, the start of a branch made at it; and the dialog
-    /// that creates
-    /// a repository, opened from the one that adds one, where that one's path says to start
+    /// selected; the items of a changed file's menu that act on the files selected, the files
+    /// selected where its file is among them, else its file, and its items of one file, its file,
+    /// none where it is one of several selected; Create Branch from Commit… of a commit's menu and
+    /// Create Branch from Entry… of an entry's of the reflog, its commit as the start; Stash File
+    /// of a changed file's menu, its file as the one the stash takes, and of the menu bar the one
+    /// selected; the file of the stash selected; the commit of the entry of the reflog selected,
+    /// the start of a branch made at it; and the dialog that creates a repository, opened from
+    /// the one that adds one, where that one's path says to start
     /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
     pub fn given(
         app: *const Window,
@@ -1134,6 +1139,14 @@ pub const Window = struct {
         return switch (view.?) {
             .ChangesView => switch (action) {
                 .@"changes.file.stash" => .{ .stashPath = app.selectedChangedFile() },
+                .@"changes.file.discard",
+                .@"changes.file.ignore",
+                .@"changes.file.ignoreExtension",
+                .@"changes.files.include",
+                .@"changes.files.exclude",
+                .@"file.copyPath",
+                .@"file.copyRelativePath",
+                => .{ .path = app.selectedChangedFile(), .paths = app.changedFilesSelected() },
                 else => .{ .path = app.selectedChangedFile() },
             },
             .StashView => .{ .path = app.selectedStashFile() },
@@ -1169,8 +1182,21 @@ pub const Window = struct {
                 else => .{ .sha = app.menuCommit(params.sha) },
             },
             .ReflogEntryContextMenu => .{ .startPoint = params.sha },
-            // Stash File of a changed file's menu: its file, the one the stash takes.
-            .ChangedFileContextMenu => .{ .stashPath = params.path },
+            // Its items that act on the files: its file, or the files selected where it is one of
+            // several selected; its items of one file, Stash File among them, its file, none then
+            // (docs/decisions.md).
+            .ChangedFileContextMenu => switch (action) {
+                .@"changes.file.stash" => .{ .stashPath = app.menuChangedFile(params.path) },
+                .@"changes.file.discard",
+                .@"changes.file.ignore",
+                .@"changes.file.ignoreExtension",
+                .@"changes.files.include",
+                .@"changes.files.exclude",
+                .@"file.copyPath",
+                .@"file.copyRelativePath",
+                => app.menuChangedFiles(params.path),
+                else => .{ .path = app.menuChangedFile(params.path) },
+            },
             // The path typed so far: its last part is the name, the folder around it the path.
             .AddLocalRepositoryDialog => at: {
                 const values = app.forms.get(.AddLocalRepositoryDialog) orelse break :at .{};
@@ -1510,6 +1536,10 @@ pub const Window = struct {
             .canCommit => texts.commitWithheld(a, in, reason, unresolved),
             .canMergeCompared => texts.mergeComparedWithheld(a, in, reason, waiting),
             .canCompareBranch => texts.compareWithheld(in, reason),
+            .hasPath => texts.oneFileWithheld(in, reason),
+            .fileForDiffTool => texts.diffToolWithheld(in, reason),
+            .hasFiles => texts.filesWithheld(in, reason),
+            .severalFiles => texts.severalFilesWithheld(in, reason),
             .oneCommitSelected,
             .oneCommitOfCurrentSelected,
             .canCherryPick,

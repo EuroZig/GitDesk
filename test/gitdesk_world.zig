@@ -712,7 +712,49 @@ pub const Maker = struct {
     /// commit …"). Open in Diff Tool is a global action whose condition holds only where a file of
     /// the working tree or of a commit is selected, so it is never sent under the menu of a file of a
     /// stash or of a tree, which has nothing to be compared with (test/journey_menu_bar.zig, "compare").
+    /// The conditions of the items of files, `hasPath`, `fileForDiffTool` and `hasFiles`, read a
+    /// path, which the machine can't try, so it counts each of their reasons as given in each view
+    /// that has such an item; but every one of those views shows a repository, which is open there;
+    /// a menu of a file of the stash, of a commit or of a tree and the gutter's menu hold their file
+    /// as their param, which their items act on; a changed file's menu is never of no file; and the
+    /// changes, the history, their files' menus and the gutter's, which shows a diff of the working
+    /// tree or of a commit alone, have something to compare, where a menu of a file of the stash or
+    /// of a tree, which has nothing, says so before any other reason.
     pub const never = [_]S.Point{
+        .{ .reason = .{ .view = .ChangesView, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .ChangesView, .reason = .{ .fileForDiffTool = .noRepository } } },
+        .{ .reason = .{ .view = .ChangesView, .reason = .{ .fileForDiffTool = .notCompared } } },
+        .{ .reason = .{ .view = .ChangesView, .reason = .{ .hasFiles = .noRepository } } },
+        .{ .reason = .{ .view = .HistoryView, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .HistoryView, .reason = .{ .fileForDiffTool = .noRepository } } },
+        .{ .reason = .{ .view = .HistoryView, .reason = .{ .fileForDiffTool = .notCompared } } },
+        .{ .reason = .{ .view = .StashView, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .FilesView, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .fileForDiffTool = .noRepository } } },
+        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .fileForDiffTool = .notCompared } } },
+        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .hasFiles = .noRepository } } },
+        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .hasFiles = .noFile } } },
+        .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .hasPath = .notOne } } },
+        .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .fileForDiffTool = .noRepository } } },
+        .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .fileForDiffTool = .notOne } } },
+        .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .fileForDiffTool = .noTool } } },
+        .{ .reason = .{ .view = .CommittedFileContextMenu, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .CommittedFileContextMenu, .reason = .{ .hasPath = .notOne } } },
+        .{ .reason = .{ .view = .CommittedFileContextMenu, .reason = .{ .fileForDiffTool = .noRepository } } },
+        .{ .reason = .{ .view = .CommittedFileContextMenu, .reason = .{ .fileForDiffTool = .notOne } } },
+        .{ .reason = .{ .view = .CommittedFileContextMenu, .reason = .{ .fileForDiffTool = .notCompared } } },
+        .{ .reason = .{ .view = .TreeFileContextMenu, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .TreeFileContextMenu, .reason = .{ .hasPath = .notOne } } },
+        .{ .reason = .{ .view = .TreeFileContextMenu, .reason = .{ .fileForDiffTool = .noRepository } } },
+        .{ .reason = .{ .view = .TreeFileContextMenu, .reason = .{ .fileForDiffTool = .notOne } } },
+        .{ .reason = .{ .view = .TreeFileContextMenu, .reason = .{ .fileForDiffTool = .noTool } } },
+        .{ .reason = .{ .view = .DiffGutterContextMenu, .reason = .{ .hasPath = .noRepository } } },
+        .{ .reason = .{ .view = .DiffGutterContextMenu, .reason = .{ .hasPath = .notOne } } },
+        .{ .reason = .{ .view = .DiffGutterContextMenu, .reason = .{ .fileForDiffTool = .noRepository } } },
+        .{ .reason = .{ .view = .DiffGutterContextMenu, .reason = .{ .fileForDiffTool = .notOne } } },
+        .{ .reason = .{ .view = .DiffGutterContextMenu, .reason = .{ .fileForDiffTool = .notCompared } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitOfCurrentSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCherryPick = .moving } } },

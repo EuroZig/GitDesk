@@ -512,23 +512,49 @@ pub fn Of(comptime M: type) type {
             return open and waiting != .conflictsLeft;
         }
 
-        /// The top view holds a path, of the repository open: one that holds none, or holds it null,
-        /// doesn't call it.
-        pub fn hasPath(_: []const u8, open: bool) bool {
-            return open;
+        /// The top view holds a path, of the repository open, or the item is given one: null where
+        /// no file is selected, or several are, or the menu's changed file is one of several
+        /// selected (docs/decisions.md). One that holds none doesn't call it.
+        pub fn hasPath(path: ?[]const u8, open: bool) uim.Holds(t.OneFileWithheld) {
+            if (!open) return .{ .no = .noRepository };
+            if (path == null) return .{ .no = .notOne };
+            return .yes;
         }
 
         /// That file opens in the diff tool the settings name: with none named, no file's menu
         /// offers it, and the menu bar's item is off (docs/decisions.md). It is a file of the
         /// changes or of the commits selected, of their lists, their menus or the gutter of their
         /// diff: a file of the stash or of the area Files has nothing to be compared with.
-        pub fn fileForDiffTool(view: ?View, _: []const u8, open: bool, of: ?t.FileOf, tool: ?t.Program) bool {
+        pub fn fileForDiffTool(
+            view: ?View,
+            path: ?[]const u8,
+            open: bool,
+            of: ?t.FileOf,
+            tool: ?t.Program,
+        ) uim.Holds(t.DiffToolWithheld) {
             const compared = if (view) |shown| switch (shown) {
                 .ChangesView, .ChangedFileContextMenu, .HistoryView, .CommittedFileContextMenu => true,
                 .DiffGutterContextMenu => of == .working or of == .commit,
                 else => false,
             } else false;
-            return compared and open and tool != null;
+            if (!open) return .{ .no = .noRepository };
+            if (!compared) return .{ .no = .notCompared };
+            if (path == null) return .{ .no = .notOne };
+            if (tool == null) return .{ .no = .noTool };
+            return .yes;
+        }
+
+        /// The changed files an item acts on are named, one or several, of the repository open.
+        pub fn hasFiles(path: ?[]const u8, paths: ?[]const []const u8, open: bool) uim.Holds(t.FilesWithheld) {
+            if (!open) return .{ .no = .noRepository };
+            if (path == null and paths == null) return .{ .no = .noFile };
+            return .yes;
+        }
+
+        /// Two changed files or more are named, which Include and Exclude Selected Files act on, as
+        /// GitHub Desktop's menu offers them for several alone; a file's box includes one.
+        pub fn severalFiles(paths: ?[]const []const u8) uim.Holds(t.SeveralFilesWithheld) {
+            return if (paths == null) .{ .no = .notSeveral } else .yes;
         }
 
         /// The settings name a merge tool, which a conflicted file opens in.

@@ -691,7 +691,8 @@ from the calls the simulator hands it.
   says why; the history shows none while it doesn't list every commit selected. The diff shown
   was asked for of what the view marks selected: the file of its row, of the working tree in the
   changes, of the stash in the stash, and of the commits the history's list marks, those of the tab
-  of a comparison shown, in the history. The world hears each read of a diff (`heard`): git gave
+  of a comparison shown, in the history, where a file's history that lists no files of the commit
+  selected marks its own file. The world hears each read of a diff (`heard`): git gave
   the diff shown for that file, and hiding white space as the model hides it where git answered
   such a read since the model last hid or showed it, or either way where it didn't, as a diff whose
   read after the change failed stays as it was. The history lists the files of the commits

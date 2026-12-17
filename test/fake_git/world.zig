@@ -2224,7 +2224,8 @@ fn checkViews(
 /// diff without a file names them; it marks those commits selected, and no other.
 /// The diff shown was asked for as the view shows what is selected: the file its row marks, of
 /// the working tree in the changes, of the stash in the stash, and of the commits the history
-/// marks, of the tab of a comparison shown among them, in the history. git gave it for that file,
+/// marks, of the tab of a comparison shown among them, in the history, where a file's history that
+/// lists no files of the commit selected marks its own file. git gave it for that file,
 /// and for white space hidden as the model hides it, where git answered such a read since the
 /// model last hid or showed it; else for white space either way, as a diff whose read after the
 /// change failed is kept as it was.
@@ -2397,7 +2398,7 @@ fn checkAsked(
     const path = of.path().?;
     const selected: []const []const u8, const kind: std.meta.Tag(t.DiffOf) = switch (shown.stack[0].view_model) {
         .ChangesView => |model| .{ try selectedPaths(a, model.files orelse &.{}), .working },
-        .HistoryView => |model| .{ try selectedPaths(a, model.files orelse &.{}), .commit },
+        .HistoryView => |model| .{ try historySelected(a, world, model), .commit },
         .StashView => |model| .{ try selectedPaths(a, model.files orelse &.{}), .stash },
         else => return,
     };
@@ -2430,6 +2431,17 @@ fn selectedPaths(a: Allocator, rows: anytype) ![]const []const u8 {
     var paths: std.ArrayList([]const u8) = .empty;
     for (rows) |row| if (row.selected) try paths.append(a, row.path);
     return paths.items;
+}
+
+/// The paths of the files the history `model` marks selected, in `a`. A file's history that lists
+/// no files of the commit selected marks its file: one commit selected there shows the diff of
+/// that file alone, by the path it has in that commit, the history's own in the fake, which renames
+/// no file (`HistoryModel.fileHistory`). `checkSearch` holds the model to the file the search is of.
+fn historySelected(a: Allocator, world: *const World, model: t.HistoryModel) ![]const []const u8 {
+    if (model.files) |files| return selectedPaths(a, files);
+    if (model.fileHistory == null) return &.{};
+    const file = world.app.history.search.file.get() orelse return &.{};
+    return a.dupe([]const u8, &.{file});
 }
 
 /// The commits the history's list `model` marks selected, as a shell reads the rows of the window

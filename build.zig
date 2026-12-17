@@ -191,6 +191,7 @@ pub fn build(b: *std.Build) void {
         "a fetch told to stop is killed",
         "a read of a call another replaced",
         "a file's history ended over a branch",
+        "a commit selected in a file's history",
         "a window reopened where its model was",
         "the columns written to .gitissuez",
         "a status that fails after the files of a stash",

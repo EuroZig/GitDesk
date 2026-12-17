@@ -332,6 +332,35 @@ test "a file's history ended over a branch not checked out lists the branch as g
     }
 }
 
+// One commit selected in a file's history shows the diff of that file, by the path the history
+// gives it in that commit, and no list of the commit's files that would mark it selected (seeds 6
+// and 20 of 450000 messages).
+test "a commit selected in a file's history shows the file's diff, which no list marks" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "a commit is selected in a file's history", .steps = &.{
+        .settle,
+        .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
+        .settle,
+        .{ .send = .{ .action = .@"commit.select" } },
+        .settle,
+        .{ .send = .{ .action = .@"commitFile.select" } },
+        .settle,
+        .{ .send = .{ .action = .@"file.history" } },
+        .settle,
+        .{ .send = .{ .action = .@"commit.select" } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.testing.allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 // A window reopened has a new model, with no notice and no sync that failed, though the model may
 // be made where the one before it was: a sync of the issues behind a fetch fails, its notice says
 // so, and a switch to the repository the window shows reopens it, on an allocator that hands the

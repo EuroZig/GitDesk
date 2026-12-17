@@ -70,6 +70,7 @@ pub fn appSettingsLabel(comptime Field: type, comptime Prompt: type) Cases(Field
         .branchSwitchBehavior = "If I have changes and I switch branches\u{2026}",
         .templateName = "Name",
         .templateText = "Message",
+        .templateValue = "Values",
         .groupName = "Name",
     };
 }

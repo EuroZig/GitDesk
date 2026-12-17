@@ -190,6 +190,11 @@ pub const AppSettingsFields = struct {
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templateName: ?[]const u8 = null,
     templateText: ?[]const u8 = null,
+    /// The value of the placeholder selected in the Message that the list of its values selects,
+    /// which the row renames in place; empty while none is selected. It holds no `|`, `<#`, `#>` or
+    /// line break, and none of the placeholder's other values
+    /// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    templateValue: ?[]const u8 = null,
     /// The name of the group of repositories selected in the pane Repositories; empty while none
     /// is selected (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     groupName: ?[]const u8 = null,
@@ -204,6 +209,7 @@ pub const AppSettingsFields = struct {
         .allowedSigners = "",
         .templateName = "",
         .templateText = "",
+        .templateValue = "",
         .groupName = "",
     };
 
@@ -466,6 +472,28 @@ pub const TemplateChoice = struct {
     place: u32,
 };
 
+/// The placeholder selected alone in the Message of the pane Templates, a pill clicked, by its
+/// place among `FormDialogModel.templatePlaceholders`; null where the selection is anything else:
+/// the payload of `settings.placeholder.select`
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub const PlaceholderChoice = struct {
+    placeholder: ?u32 = null,
+};
+
+/// A value of the placeholder selected, by its place among its values: the payload of
+/// `settings.value.select`.
+pub const ValueChoice = struct {
+    value: u32,
+};
+
+/// A value of the placeholder selected moved by a drag (`settings.value.move`): the value, by its
+/// place, and the value it lands right before, by its place among the values as they are; none for
+/// after every other value.
+pub const ValueMove = struct {
+    value: u32,
+    beforeValue: ?u32 = null,
+};
+
 /// A program of the platform that a folder opens with, as the shell lists it, or a diff or merge
 /// tool, as the executor of the tools lists it.
 pub const Program = struct {
@@ -653,6 +681,7 @@ pub const SettingsField = enum {
     branchSwitchBehavior,
     templateName,
     templateText,
+    templateValue,
     groupName,
 
     comptime {

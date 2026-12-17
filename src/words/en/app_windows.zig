@@ -26,6 +26,11 @@ key_of_kind: []const u8,
 new_template: []const u8,
 new_group: []const u8,
 new_tool: []const u8,
+/// The value + adds to the placeholder selected, before a number where it has it, and what the list
+/// of the values says while no placeholder is selected
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+new_value: []const u8,
+values_note: []const u8,
 
 /// The template GitDesk has while the settings saved none, of the Conventional Commits, in the
 /// shape of Tower's: its name, and its text, a subject of a type, a scope and a description, a body
@@ -50,6 +55,8 @@ pub const en: @This() = .{
     .new_template = "New Template",
     .new_group = "New Group",
     .new_tool = "New Tool",
+    .new_value = "value",
+    .values_note = "Select a placeholder in the message to edit its values.",
 
     .starter_template = "Conventional Commits",
     .starter_template_text =

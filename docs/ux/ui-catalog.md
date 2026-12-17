@@ -1610,7 +1610,17 @@ The dialog has side tabs; Save writes all of them at once.
 
 GitDesk's settings are a window with a pane each for Integrations, Git, Appearance, Prompts,
 Templates and Repositories, the pane Templates the list of GitDesk's commit templates with + and −, and the
-name and the message of the one selected (ADR 0292), the pane Repositories the groups of the
+name and the message of the one selected (ADR 0292), under the message the values of the
+placeholder selected in it, a list with + and −, dimmed with `FormDialogModel.valuesNote` while
+none is: a pill clicked selects its placeholder and applies the message as typed, any other
+selection in it selects none (`settings.placeholder.select` with its place among
+`templatePlaceholders`, or none), a row selects its value (`settings.value.select`), which is
+renamed in place as `templateValue` with `settings.apply`, + adds "value" last and − removes the
+one selected (`settings.value.add`, `.remove`), a drag moves one before another or last
+(`settings.value.move`), and each writes the message again; a value with `|`, `<#`, `#>` or a
+line break, one of the placeholder's values already or none is refused with its reason
+(`selectedPlaceholder`, `selectedValue`;
+[ADR 0315](../adr/0315-a-placeholder-names-the-values-it-takes.md)), the pane Repositories the groups of the
 repositories with + and −, the name of the one selected, and each repository with a pop-up of
 its group, None or a group, and a row dragged onto a group moves it there (`settings.group.add`,
 `.remove`, `.select`, `settings.repository.group`; ADR 0296); the pane
@@ -1775,7 +1785,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   `conflict.openInMergeTool` (where `ConflictedFile.openInMergeTool` words it: a merge tool named
   in the settings, and a file both sides have), `operation.abort`, `operation.continue`, `operation.skip`
 - `AppSettingsDialog`: `settings.pane.select`, `settings.apply`, `git.config.edit`,
-  `settings.template.add`, `settings.template.remove` and `settings.template.select`, in place of
+  `settings.template.add`, `settings.template.remove`, `settings.template.select`,
+  `settings.placeholder.select`, `settings.value.select`, `settings.value.add`,
+  `settings.value.remove` and `settings.value.move`, in place of
   `dialog.submit` and `dialog.cancel`, which it hasn't: `window.close` closes it (ADR 0260)
 - `AboutDialog`†: `about.releaseNotes.open`, `about.notices.open`
 - `ErrorDialog`†: `error.openInTerminal`

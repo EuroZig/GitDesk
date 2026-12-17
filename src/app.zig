@@ -1221,6 +1221,7 @@ pub const Window = struct {
     pub const onClose = form_hooks.onClose;
     pub const applySetting = form_hooks.applySetting;
     pub const showTemplate = form_hooks.showTemplate;
+    pub const showValues = form_hooks.showValues;
     pub const showGroup = form_hooks.showGroup;
     pub const applyCustomTool = form_hooks.applyCustomTool;
     pub const showCustomTool = form_hooks.showCustomTool;

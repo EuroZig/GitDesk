@@ -23,6 +23,10 @@ pub fn de(comptime Area: type) Area {
             "Person. Ohne sie prüft git keine SSH-Signatur.",
         .template_text_hint = "Die erste Zeile ist die Zusammenfassung. Zeilen, die mit # beginnen, werden " ++
             "weggelassen. Schreibe <#Name#> für das, was du ersetzen sollst.",
+        .value_no_bar = "Ein Wert kann kein | enthalten",
+        .value_no_marks = "Ein Wert kann kein <# und kein #> enthalten",
+        .value_one_line = "Ein Wert kann keinen Zeilenumbruch enthalten",
+        .value_exists = "Der Platzhalter hat den Wert {[name]s} schon",
         .program_not_found_error = "GitDesk hat dieses Programm nicht gefunden",
 
         .enter_license_year = "Gib das Jahr ein, das die Lizenz nennt",

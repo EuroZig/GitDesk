@@ -236,6 +236,8 @@ pub const App = struct {
                 .startFailed = shared.start_failed,
                 .can = shellCans(shared.can),
                 .templateSelected = if (shared.template) |place| place < shared.templates().len else false,
+                .placeholderSelected = shared.placeholderSelected() != null,
+                .valueSelected = shared.valueSelected() != null,
                 .groupSelected = if (shared.group) |place| place < shared.repositoryGroups().len else false,
                 .customToolSelected = shared.customToolSelected() != null,
                 .commandLineTool = shared.command_line_tool.get() != null,

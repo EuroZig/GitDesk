@@ -32,6 +32,25 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.SelectTemplate"),
                 .payload = t.TemplateChoice,
             },
+            // The values of the placeholder selected in the Message, a list under it: a pill
+            // clicked selects its placeholder, and applies the Message as typed, as the field left
+            // does; any other selection in it selects none. + adds a value, − removes the one
+            // selected, a drag moves one, and a row renamed in place applies `templateValue`; each
+            // writes the Message again (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+            .{
+                .name = .@"settings.placeholder.select",
+                .do = .to(.@"Op.ApplySetting"),
+                .payload = t.PlaceholderChoice,
+            },
+            .{ .name = .@"settings.value.select", .do = .to(.@"Op.SelectTemplate"), .payload = t.ValueChoice },
+            .{ .name = .@"settings.value.add", .do = .to(.@"Op.ApplySetting"), .when = .placeholderSelected },
+            .{ .name = .@"settings.value.remove", .do = .to(.@"Op.ApplySetting"), .when = .valueSelected },
+            .{
+                .name = .@"settings.value.move",
+                .do = .to(.@"Op.ApplySetting"),
+                .payload = t.ValueMove,
+                .when = .placeholderSelected,
+            },
             // The pane Repositories: + adds a group, − removes the one selected, after no question,
             // a row selects its group, whose name the pane shows, and a repository's pop-up button
             // moves it to a group or to none

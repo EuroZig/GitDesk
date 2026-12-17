@@ -1780,6 +1780,16 @@ pub const FormDialogModel = struct {
     /// order, which a shell draws as pills as soon as one's `#>` is typed; null for another dialog
     /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
     templatePlaceholders: ?[]const Placeholder = null,
+    /// The place among `templatePlaceholders` of the placeholder selected in the Message, whose
+    /// values the list under it shows, with + and −; null while none is, when the list is dimmed
+    /// and says `valuesNote` (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    selectedPlaceholder: ?u32 = null,
+    /// The place among the values of the placeholder selected of the one the list selects, which
+    /// the field `templateValue` renames and − removes; null while none is.
+    selectedValue: ?u32 = null,
+    /// What the list of the values says while no placeholder is selected; null while one is, and
+    /// for another dialog.
+    valuesNote: ?[]const u8 = null,
     /// The names of the groups of the repositories, a row each of the pane Repositories in their
     /// order, and an item each of a repository's pop-up button after "None"; null for another dialog
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).

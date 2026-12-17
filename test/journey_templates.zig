@@ -337,3 +337,130 @@ test "Edit Templates… opens the settings at the pane Templates, and brings for
     j.send(.@"settings.template.add", {});
     try expectEqual(.templates, (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.pane);
 }
+
+/// The settings' model of the pane Templates.
+fn settingsModel(j: *Journey) !t.FormDialogModel {
+    return (try j.shown()).top().view_model.AppSettingsDialog;
+}
+
+/// The newest call of `Op.SaveSettings` writes `text` as the Message of the first template, and is
+/// done.
+fn expectSaved(j: *Journey, text: []const u8) !void {
+    try expectEqualStrings(text, (try written(j))[0].text);
+    try j.finishEmpty(.@"Op.SaveSettings");
+}
+
+test "the values of the placeholder selected are added, renamed, moved and removed, each writing the Message" {
+    const saved: []const t.CommitTemplate = &.{
+        .{ .name = "Fix", .text = "<#type|feat|fix#>: <#what#>\n" },
+        .{ .name = "Docs", .text = "docs: <#what#>\n" },
+    };
+    const j = try Journey.start(.{ .settings = .{ .pane = .templates, .commitTemplates = saved } });
+    defer j.destroy();
+    try j.openSettings(.{});
+    j.send(.@"settings.template.select", .{ .place = 0 });
+    // With no placeholder selected, the list says to select one, and neither + nor − is offered.
+    var model = try settingsModel(j);
+    try expectEqual(null, model.selectedPlaceholder);
+    try expectEqualStrings("Select a placeholder in the message to edit its values.", model.valuesNote.?);
+    try expect(!try j.can(.@"settings.value.add"));
+    try expect(!try j.can(.@"settings.value.remove"));
+
+    // A pill clicked selects its placeholder, whose values the list shows, none of them selected.
+    // The Message as it was is applied, and nothing waits to be saved.
+    j.send(.@"settings.placeholder.select", .{ .placeholder = 0 });
+    model = try settingsModel(j);
+    try expectEqual(0, model.selectedPlaceholder.?);
+    try expectEqual(null, model.valuesNote);
+    try expectEqual(null, model.selectedValue);
+    try expectEqual(2, model.templatePlaceholders.?[0].values.len);
+    try expect(try j.can(.@"settings.value.add"));
+    try expect(!try j.can(.@"settings.value.remove"));
+    try expectEqualStrings("", (try j.form(.AppSettingsDialog)).fields.templateValue.?);
+
+    // A row selects its value, which the field shows.
+    j.send(.@"settings.value.select", .{ .value = 1 });
+    try expectEqual(1, (try settingsModel(j)).selectedValue.?);
+    try expectEqualStrings("fix", (try j.form(.AppSettingsDialog)).fields.templateValue.?);
+    try expect(try j.can(.@"settings.value.remove"));
+
+    // + adds a value last, named apart from the others and selected, and writes the Message.
+    j.send(.@"settings.value.add", {});
+    try expectSaved(j, "<#type|feat|fix|value#>: <#what#>\n");
+    var form = try j.form(.AppSettingsDialog);
+    try expectEqualStrings("<#type|feat|fix|value#>: <#what#>\n", form.fields.templateText.?);
+    try expectEqualStrings("value", form.fields.templateValue.?);
+    try expectEqual(2, (try settingsModel(j)).selectedValue.?);
+    j.send(.@"settings.value.add", {});
+    try expectSaved(j, "<#type|feat|fix|value|value 2#>: <#what#>\n");
+
+    // Renamed, the value is written without the white space around it.
+    applySetting(j, .{ .templateValue = " docs " }, .templateValue);
+    try expectSaved(j, "<#type|feat|fix|value|docs#>: <#what#>\n");
+    try expectEqualStrings("docs", (try j.form(.AppSettingsDialog)).fields.templateValue.?);
+
+    // A value that would end the placeholder or start another, or is one of its values, is refused
+    // with its reason, and the Message stays.
+    const refused = [_]struct { []const u8, []const u8 }{
+        .{ "a|b", "A value can't hold |" },
+        .{ "a#>", "A value can't hold <# or #>" },
+        .{ "<#a", "A value can't hold <# or #>" },
+        .{ "a\nb", "A value can't hold a line break" },
+        .{ "feat", "The placeholder has the value feat already" },
+        .{ "  ", "Required" },
+    };
+    for (refused) |case| {
+        const typed, const why = case;
+        applySetting(j, .{ .templateValue = typed }, .templateValue);
+        try expectEqualStrings(why, (try j.form(.AppSettingsDialog)).errors.templateValue.?);
+        const kept = j.state().settings.commitTemplates.?[0].text;
+        try expectEqualStrings("<#type|feat|fix|value|docs#>: <#what#>\n", kept);
+    }
+    // Its own name is no other's.
+    applySetting(j, .{ .templateValue = "docs" }, .templateValue);
+    try expectEqual(null, (try j.form(.AppSettingsDialog)).errors.templateValue);
+
+    // A drag moves a value before another, or last, and it stays selected.
+    j.send(.@"settings.value.move", .{ .value = 3, .beforeValue = 0 });
+    try expectSaved(j, "<#type|docs|feat|fix|value#>: <#what#>\n");
+    try expectEqual(0, (try settingsModel(j)).selectedValue.?);
+    j.send(.@"settings.value.move", .{ .value = 0 });
+    try expectSaved(j, "<#type|feat|fix|value|docs#>: <#what#>\n");
+    try expectEqual(3, (try settingsModel(j)).selectedValue.?);
+
+    // − removes the one selected, and the one before it is selected where none is after it.
+    j.send(.@"settings.value.remove", {});
+    try expectSaved(j, "<#type|feat|fix|value#>: <#what#>\n");
+    try expectEqual(2, (try settingsModel(j)).selectedValue.?);
+    form = try j.form(.AppSettingsDialog);
+    try expectEqualStrings("value", form.fields.templateValue.?);
+
+    // A selection of anything else in the Message selects no placeholder, and leaves what is typed.
+    j.edit(.{ .AppSettingsDialog = .{ .templateText = "<#type|feat|fix|value#>: <#what#> by <#who|me#>\n" } });
+    j.send(.@"settings.placeholder.select", .{});
+    model = try settingsModel(j);
+    try expectEqual(null, model.selectedPlaceholder);
+    try expect(model.valuesNote != null);
+    try expect(!try j.can(.@"settings.value.add"));
+    form = try j.form(.AppSettingsDialog);
+    try expectEqualStrings("<#type|feat|fix|value#>: <#what#> by <#who|me#>\n", form.fields.templateText.?);
+
+    // A pill clicked applies the Message as it is typed, and its placeholder's values are of it.
+    j.send(.@"settings.placeholder.select", .{ .placeholder = 2 });
+    try expectSaved(j, "<#type|feat|fix|value#>: <#what#> by <#who|me#>\n");
+    try expectEqual(1, (try settingsModel(j)).templatePlaceholders.?[2].values.len);
+    j.send(.@"settings.value.add", {});
+    try expectSaved(j, "<#type|feat|fix|value#>: <#what#> by <#who|me|value#>\n");
+    // A placeholder without values takes its first.
+    j.send(.@"settings.placeholder.select", .{ .placeholder = 1 });
+    j.send(.@"settings.value.add", {});
+    try expectSaved(j, "<#type|feat|fix|value#>: <#what|value#> by <#who|me|value#>\n");
+
+    // Another template selected has no placeholder selected.
+    j.send(.@"settings.template.select", .{ .place = 1 });
+    model = try settingsModel(j);
+    try expectEqual(null, model.selectedPlaceholder);
+    try expectEqual(null, model.selectedValue);
+    try expect(!try j.can(.@"settings.value.add"));
+    try expectEqualStrings("", (try j.form(.AppSettingsDialog)).fields.templateValue.?);
+}

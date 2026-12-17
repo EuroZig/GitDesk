@@ -89,6 +89,8 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .statusUnread, "the error dialog hides Read Again" },
     .{ .submoduleInitialized, "the menu of a submodule leaves Open in New Window out" },
     .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
+    .{ .placeholderSelected, "the list of the values is dimmed and says to select a placeholder" },
+    .{ .valueSelected, "the values' − is dimmed while the list selects no value" },
     .{ .gitFlowSetUp, "Branch › Git-Flow has Set Up Git-Flow… above it while none is set up" },
     .{ .groupSelected, "the settings' − is dimmed while the list selects no group" },
     .{ .worktreeNotOpen, "the menu of a worktree leaves the item out" },

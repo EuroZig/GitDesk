@@ -30,6 +30,12 @@ allowed_signers_hint: []const u8,
 /// How a pick reads a commit template's message: its first line is the summary, a comment is taken
 /// out, and a placeholder is the person's to fill (ADR 0307).
 template_text_hint: []const u8,
+/// A value of a placeholder that holds what ends the placeholder or starts another, or is one of
+/// its values already (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+value_no_bar: []const u8,
+value_no_marks: []const u8,
+value_one_line: []const u8,
+value_exists: []const u8,
 /// A program the settings name that was not found (ADR 0207).
 program_not_found_error: []const u8,
 
@@ -125,6 +131,10 @@ pub const en: @This() = .{
         "Without it, git checks no SSH signature.",
     .template_text_hint = "The first line is the summary. Lines that start with # are left out. " ++
         "Type <#name#> for what is yours to replace.",
+    .value_no_bar = "A value can't hold |",
+    .value_no_marks = "A value can't hold <# or #>",
+    .value_one_line = "A value can't hold a line break",
+    .value_exists = "The placeholder has the value {[name]s} already",
     .program_not_found_error = "GitDesk didn't find this program",
 
     .enter_license_year = "Enter the year the license names",

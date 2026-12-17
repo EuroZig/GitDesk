@@ -71,6 +71,11 @@ pub const Shared = struct {
     pending_templates: Held([]const t.CommitTemplate) = .{},
     /// The place of the commit template the pane Templates has selected; null while none is.
     template: ?u32 = null,
+    /// The place of the placeholder selected in the Message of that template, and of the value the
+    /// list of its values selects; null while none is
+    /// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    placeholder: ?u32 = null,
+    value: ?u32 = null,
     /// The groups of the repositories, as the saved state holds them
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     groups: Held([]const t.RepositoryGroup) = .{},
@@ -271,6 +276,7 @@ pub const Shared = struct {
         const selected = shared.templateIn(shared.savedTemplates());
         fields.templateName = if (selected) |template| template.name else "";
         fields.templateText = if (selected) |template| template.text else "";
+        fields.templateValue = shared.valueIn(selected);
         const group = shared.groupIn(shared.groups.get() orelse &.{});
         fields.groupName = if (group) |g| g.name else "";
         return fields;
@@ -282,6 +288,7 @@ pub const Shared = struct {
         const selected = shared.templateIn(shared.templates());
         fields.templateName = if (selected) |template| template.name else "";
         fields.templateText = if (selected) |template| template.text else "";
+        fields.templateValue = shared.valueIn(selected);
         const group = shared.groupIn(shared.repositoryGroups());
         fields.groupName = if (group) |g| g.name else "";
         const waiting = shared.pending.get() orelse return fields;
@@ -343,7 +350,7 @@ pub const Shared = struct {
         const name = forms.newName(a, plain(shared.language, .new_template), applied);
         const list = must(std.mem.concat(a, t.CommitTemplate, &.{ applied, &.{.{ .name = name, .text = "" }} }));
         shared.applyTemplates(list);
-        shared.template = @intCast(list.len - 1);
+        shared.setTemplate(@intCast(list.len - 1));
     }
 
     /// The template selected leaves the list, and the one after it is selected, else the one
@@ -357,12 +364,123 @@ pub const Shared = struct {
         const kept = [_][]const t.CommitTemplate{ applied[0..place], applied[place + 1 ..] };
         const list = must(std.mem.concat(arena.allocator(), t.CommitTemplate, &kept));
         shared.applyTemplates(list);
+        // Another template takes its place: its Message has none selected.
+        shared.placeholder = null;
+        shared.value = null;
         shared.template = if (list.len == 0) null else @min(place, list.len - 1);
     }
 
     /// The pane Templates selects the template at `place`, where the list has one.
     pub fn selectTemplate(shared: *Shared, place: u32) void {
-        if (place < shared.templates().len) shared.template = place;
+        if (place < shared.templates().len) shared.setTemplate(place);
+    }
+
+    /// The template at `place` is selected, and of another than the one selected before, no
+    /// placeholder of its Message.
+    fn setTemplate(shared: *Shared, place: u32) void {
+        if (shared.template != place) {
+            shared.placeholder = null;
+            shared.value = null;
+        }
+        shared.template = place;
+    }
+
+    // ---- the values of a placeholder (docs/adr/0315-a-placeholder-names-the-values-it-takes.md) ----
+
+    /// The placeholder selected of the Message of `template`, without its values; null where none
+    /// is, or its Message has no such place.
+    fn placeholderIn(shared: *const Shared, template: ?t.CommitTemplate) ?t.Placeholder {
+        const text = (template orelse return null).text;
+        return forms.placeholderAt(text, shared.placeholder orelse return null);
+    }
+
+    /// The value of the placeholder selected of `template` that its list selects; empty where none
+    /// is.
+    fn valueIn(shared: *const Shared, template: ?t.CommitTemplate) []const u8 {
+        const placeholder = shared.placeholderIn(template) orelse return "";
+        return forms.valueAt(template.?.text, placeholder, shared.value orelse return "") orelse "";
+    }
+
+    /// The place of the placeholder selected in the Message of the template selected, as it is
+    /// applied; null where none is.
+    pub fn placeholderSelected(shared: *const Shared) ?u32 {
+        _ = shared.placeholderIn(shared.templateIn(shared.templates())) orelse return null;
+        return shared.placeholder;
+    }
+
+    /// The place of the value the list of the values of the placeholder selected selects; null
+    /// where none is.
+    pub fn valueSelected(shared: *const Shared) ?u32 {
+        return (shared.selectedValue() orelse return null).value;
+    }
+
+    /// The value selected, with the Message as it is applied and its placeholder; null where none
+    /// is.
+    pub fn selectedValue(shared: *const Shared) ?forms.SelectedValue {
+        const template = shared.templateIn(shared.templates()) orelse return null;
+        const placeholder = shared.placeholderIn(template) orelse return null;
+        const place = shared.value orelse return null;
+        _ = forms.valueAt(template.text, placeholder, place) orelse return null;
+        return .{ .text = template.text, .placeholder = placeholder, .value = place };
+    }
+
+    /// The Message selects the placeholder at `place`, or none: of another than the one selected
+    /// before, no value.
+    pub fn selectPlaceholder(shared: *Shared, place: ?u32) void {
+        if (shared.placeholder != place) shared.value = null;
+        shared.placeholder = place;
+    }
+
+    /// The list of the values selects the one at `place`, where the placeholder selected has one.
+    pub fn selectValue(shared: *Shared, place: u32) void {
+        const template = shared.templateIn(shared.templates()) orelse return;
+        const placeholder = shared.placeholderIn(template) orelse return;
+        if (forms.valueAt(template.text, placeholder, place) != null) shared.value = place;
+    }
+
+    /// What the list of the values of the placeholder selected does to them: adds one, removes the
+    /// one selected, moves one before another or last, or names the one selected `rename`.
+    pub const ValueChange = union(enum) { add, remove, move: t.ValueMove, rename: []const u8 };
+
+    /// The values of the placeholder selected change, and the Message of the template selected is
+    /// written again with them: a value added ends the list, named as none of them is, and is
+    /// selected, as a value moved is; a value removed leaves the one after it selected, else the
+    /// one before it, else none.
+    pub fn changeValues(shared: *Shared, change: ValueChange) void {
+        const template = shared.templateIn(shared.templates()) orelse return;
+        const placeholder = shared.placeholderIn(template) orelse return;
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        var values: std.ArrayList([]const u8) = .empty;
+        must(values.appendSlice(a, forms.valuesIn(a, template.text, placeholder)));
+        const count: u32 = @intCast(values.items.len);
+        switch (change) {
+            .add => {
+                must(values.append(a, forms.newName(a, plain(shared.language, .new_value), values.items)));
+                shared.value = count;
+            },
+            .remove => {
+                const place = shared.value orelse return;
+                if (place >= count) return;
+                _ = values.orderedRemove(place);
+                shared.value = if (count == 1) null else @min(place, count - 2);
+            },
+            .move => |move| {
+                const before = move.beforeValue orelse count;
+                if (move.value >= count or before > count) return;
+                const value = values.orderedRemove(move.value);
+                const to = if (before > move.value) before - 1 else before;
+                must(values.insert(a, to, value));
+                shared.value = to;
+            },
+            .rename => |name| {
+                const place = shared.value orelse return;
+                if (place >= count) return;
+                values.items[place] = name;
+            },
+        }
+        shared.applyTemplate(.templateText, forms.withValues(a, template.text, placeholder, values.items));
     }
 
     // ---- the groups of the repositories ----

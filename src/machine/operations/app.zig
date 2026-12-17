@@ -77,8 +77,9 @@ pub const operations: []const uim.def.Operation = &.{
     // A part of the sidebar shown or hidden by View: every window shows it so at once, and the
     // settings are saved with it (docs/decisions.md).
     .{ .name = .@"Op.ToggleSidebarSection", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
-    // A commit template selected in the pane Templates, which is not saved
-    // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    // A commit template selected in the pane Templates, or a value of the placeholder selected in
+    // its Message, which is not saved (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md,
+    // docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
     .{ .name = .@"Op.SelectTemplate", .then = .stay, .mode = .concurrent },
     // A tool selected in the sheet Custom Tools, which is not saved
     // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).

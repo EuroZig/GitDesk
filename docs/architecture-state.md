@@ -271,7 +271,12 @@ The library's rule, applied to GitDesk:
     values while the field holds that text before it and the placeholder after, or what the shell
     reported typed in its place, which narrows them; `commit.placeholder.fill` puts the value of a
     row there and selects the next placeholder, of the field, else the description's first
-    ([ADR 0315](adr/0315-a-placeholder-names-the-values-it-takes.md)).
+    ([ADR 0315](adr/0315-a-placeholder-names-the-values-it-takes.md)). The placeholder selected
+    in the settings' Message and the value its list selects are `Shared.placeholder` and
+    `Shared.value`, places in the text as it is applied, each read back only where the text has
+    it, and cleared by another template selected; the value selected is the form's field
+    `templateValue`. `Shared.changeValues` adds, removes, moves or renames a value and writes the
+    placeholder again, `forms.withValues`, as the template's text applied.
     The groups of the repositories are saved as `repositoryGroups`, each a name and the paths of
     its repositories, an empty group too, which saved state without the key reads as none, and
     the store reads with a repository in its first group alone and only those it keeps;

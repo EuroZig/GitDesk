@@ -917,6 +917,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
         // The pane Templates has a commit template selected (ADR 0292).
         .{ .name = .templateSelected, .reads = &.{.state(.@"app.templateSelected")} },
+        // Its Message has a placeholder selected, and the list of its values a value (ADR 0315).
+        .{ .name = .placeholderSelected, .reads = &.{.state(.@"app.placeholderSelected")} },
+        .{ .name = .valueSelected, .reads = &.{.state(.@"app.valueSelected")} },
         // The pane Repositories has a group selected (ADR 0296).
         .{ .name = .groupSelected, .reads = &.{.state(.@"app.groupSelected")} },
         // The sheet Custom Tools has a tool selected (ADR 0297).

@@ -320,6 +320,12 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"settings.apply" => |applied| app.applySetting(applied.field),
             .@"settings.template.add" => app.showTemplate(.add),
             .@"settings.template.remove" => app.showTemplate(.remove),
+            // The values of the placeholder selected in the Message
+            // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+            .@"settings.placeholder.select" => |choice| app.showValues(.{ .placeholder = choice.placeholder }),
+            .@"settings.value.add" => app.showValues(.{ .change = .add }),
+            .@"settings.value.remove" => app.showValues(.{ .change = .remove }),
+            .@"settings.value.move" => |move| app.showValues(.{ .change = .{ .move = move } }),
             .@"settings.group.add" => app.showGroup(.add),
             .@"settings.group.remove" => app.showGroup(.remove),
             .@"settings.repository.group" => |move| app.shared.moveToGroup(move.repository, move.group),
@@ -339,7 +345,10 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"sidebar.reflog.toggle" => .reflog,
             .@"sidebar.refs.toggle" => .refs,
         }),
-        .@"Op.SelectTemplate" => app.showTemplate(.{ .select = call.action.@"settings.template.select".place }),
+        .@"Op.SelectTemplate" => switch (call.action) {
+            .@"settings.template.select" => |choice| app.showTemplate(.{ .select = choice.place }),
+            .@"settings.value.select" => |choice| app.showValues(.{ .select = choice.value }),
+        },
         .@"Op.SelectCustomTool" => app.showCustomTool(.{ .select = call.action.@"customTool.select".place }),
         .@"Op.EditTemplates" => app.shared.showPane(.templates),
         .@"Op.SelectGroup" => app.showGroup(.{ .select = call.action.@"settings.group.select".place }),

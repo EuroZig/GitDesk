@@ -67,6 +67,10 @@ pub const Facts = struct {
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     groups: []const t.RepositoryGroup = &.{},
     group: ?u32 = null,
+    /// The Message of the commit template the pane Templates selects, as it is applied, the
+    /// placeholder of it selected and the value of its list selected, which the form renames; null
+    /// while none is (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    selectedValue: ?SelectedValue = null,
     /// The local branches the status counted against HEAD (`Status.branchCounts`).
     counts: []const t.BranchCount = &.{},
     /// The issues and milestones of the working tree open, as they were read last, with the
@@ -75,6 +79,14 @@ pub const Facts = struct {
     /// The branch the dialog of a merge picked that git found no commit in common with HEAD, which
     /// it refuses to merge.
     unrelated: ?[]const u8 = null,
+};
+
+/// A value selected of a placeholder of a commit template's Message: the Message, the placeholder
+/// and the value's place among its values.
+pub const SelectedValue = struct {
+    text: []const u8,
+    placeholder: t.Placeholder,
+    value: u32,
 };
 
 /// The commits HEAD and the local branch `branch` each have that the other hasn't, as the status
@@ -433,6 +445,12 @@ fn check(
             if (form == .AppSettingsDialog and v.templateName != null) {
                 errors.templateName = required(in, v.templateName);
             }
+            // A value of a placeholder keeps the placeholder whole, and is one of its values once
+            // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+            if (form == .AppSettingsDialog) if (facts.selectedValue) |selected| {
+                const values = valuesIn(a, selected.text, selected.placeholder);
+                errors.templateValue = valueError(a, in, v.templateValue, values, selected.value);
+            };
             // A group is named, and by a name no other group has, whatever the case, as the list
             // of repositories heads its section with it (ADR 0296).
             if (form == .AppSettingsDialog) if (v.groupName) |raw| {
@@ -836,6 +854,85 @@ pub fn firstPlaceholder(text: []const u8) ?t.Placeholder {
     return placeholderFrom(text, 0);
 }
 
+/// The placeholder of `text` at `place` among them, without its values; null where it has fewer.
+pub fn placeholderAt(text: []const u8, place: u32) ?t.Placeholder {
+    var from: usize = 0;
+    var at: u32 = 0;
+    while (placeholderFrom(text, from)) |one| : (at += 1) {
+        if (at == place) return one;
+        from = one.span.end;
+    }
+    return null;
+}
+
+/// The values of `placeholder`, one of `text`'s, as `placeholders` reads them.
+pub fn valuesIn(a: Allocator, text: []const u8, placeholder: t.Placeholder) []const []const u8 {
+    return valuesOf(a, text[placeholder.span.start + 2 .. placeholder.span.end - 2]);
+}
+
+/// The value of `placeholder`, one of `text`'s, at `place` among its values, as `placeholders`
+/// reads them; null where it has fewer.
+pub fn valueAt(text: []const u8, placeholder: t.Placeholder, place: u32) ?[]const u8 {
+    const between = text[placeholder.span.start + 2 .. placeholder.span.end - 2];
+    const bar = std.mem.findScalar(u8, between, '|') orelse return null;
+    const all = between[bar + 1 ..];
+    var at: u32 = 0;
+    var each = std.mem.splitScalar(u8, all, '|');
+    while (each.next()) |raw| {
+        const value = std.mem.trim(u8, raw, &std.ascii.whitespace);
+        if (value.len == 0) continue;
+        // One there before is left out.
+        var earlier = std.mem.splitScalar(u8, all[0 .. @intFromPtr(raw.ptr) - @intFromPtr(all.ptr)], '|');
+        const again = while (earlier.next()) |before| {
+            if (std.mem.eql(u8, std.mem.trim(u8, before, &std.ascii.whitespace), value)) break true;
+        } else false;
+        if (again) continue;
+        if (at == place) return value;
+        at += 1;
+    }
+    return null;
+}
+
+/// `text` with `placeholder`, one of its, written again with its name and `values`, each behind a
+/// `|` (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub fn withValues(a: Allocator, text: []const u8, placeholder: t.Placeholder, values: []const []const u8) []const u8 {
+    var written: std.ArrayList(u8) = .empty;
+    must(written.appendSlice(a, text[0..placeholder.span.start]));
+    must(written.appendSlice(a, "<#"));
+    must(written.appendSlice(a, placeholder.name));
+    for (values) |value| {
+        must(written.append(a, '|'));
+        must(written.appendSlice(a, value));
+    }
+    must(written.appendSlice(a, "#>"));
+    must(written.appendSlice(a, text[placeholder.span.end..]));
+    return written.items;
+}
+
+/// What is wrong with `raw`, typed as a value of a placeholder in place of the one at `place`
+/// among its `values`: one that is empty, holds what ends it or starts another, a `|`, `<#` or
+/// `#>`, or a line, which ends a placeholder, or is another of them
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+fn valueError(
+    a: Allocator,
+    language: Language,
+    raw: ?[]const u8,
+    values: []const []const u8,
+    place: u32,
+) ?[]const u8 {
+    if (required(language, raw)) |err| return err;
+    const value = trimmed(raw);
+    if (std.mem.findScalar(u8, value, '|') != null) return plain(language, .value_no_bar);
+    if (std.mem.find(u8, value, "<#") != null or std.mem.find(u8, value, "#>") != null) {
+        return plain(language, .value_no_marks);
+    }
+    if (std.mem.findAny(u8, value, "\r\n") != null) return plain(language, .value_one_line);
+    for (values, 0..) |other, at| {
+        if (at != place and std.mem.eql(u8, other, value)) return say(a, language, .value_exists, .{ .name = value });
+    }
+    return null;
+}
+
 /// The values `between`, what is between the marks of a placeholder, names after its name, in their
 /// order, each once.
 fn valuesOf(a: Allocator, between: []const u8) []const []const u8 {
@@ -889,14 +986,16 @@ fn placeholderLeft(a: Allocator, language: Language, text: ?[]const u8) ?[]const
     return say(a, language, .fill_in_placeholder, .{ .name = left.name });
 }
 
-/// The name of what the settings add to `list`, a commit template, a group of repositories or a
-/// tool: `base`, else the first of "`base` 2", "`base` 3"… that none of them has, whatever the case.
+/// The name of what the settings add to `list`, a commit template, a group of repositories, a tool
+/// or a value of a placeholder: `base`, else the first of "`base` 2", "`base` 3"… that none of them
+/// has, whatever the case.
 pub fn newName(a: Allocator, base: []const u8, list: anytype) []const u8 {
     var number: usize = 1;
     while (true) : (number += 1) {
         const name = if (number == 1) base else must(a.print("{s} {d}", .{ base, number }));
         for (list) |one| {
-            if (std.ascii.eqlIgnoreCase(one.name, name)) break;
+            const its = if (@TypeOf(one) == []const u8) one else one.name;
+            if (std.ascii.eqlIgnoreCase(its, name)) break;
         } else return name;
     }
 }
@@ -1562,6 +1661,38 @@ test "a placeholder names its values after its name, each behind a `|`, trimmed 
     try std.testing.expectEqual(0, placeholders(a, "<#type|#>")[0].values.len);
     try expectPlaceholders("<#|feat#> <# |fix#> <#a#>", &.{.{ 20, 25, "a" }});
     try std.testing.expectEqualStrings("type", firstPlaceholder("x <#type|feat#>").?.name);
+}
+
+test "the values of a placeholder are read by place and written again after its name" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "x <#a#> <# kind | b || c |b | d#>\n";
+    try std.testing.expectEqual(null, placeholderAt(text, 2));
+    const kind = placeholderAt(text, 1).?;
+    try std.testing.expectEqualStrings("kind", kind.name);
+    // As `placeholders` reads them: trimmed, an empty one and one there twice left out.
+    for ([_][]const u8{ "b", "c", "d" }, 0..) |want, place| {
+        try std.testing.expectEqualStrings(want, valueAt(text, kind, @intCast(place)).?);
+    }
+    try std.testing.expectEqual(null, valueAt(text, kind, 3));
+    try std.testing.expectEqual(null, valueAt(text, placeholderAt(text, 0).?, 0));
+    try std.testing.expectEqualStrings(
+        "x <#a#> <#kind|d|b#>\n",
+        withValues(a, text, kind, &.{ "d", "b" }),
+    );
+    try std.testing.expectEqualStrings("x <#a#> <#kind#>\n", withValues(a, text, kind, &.{}));
+    // A value keeps the placeholder whole, and is one of its values once.
+    const values: []const []const u8 = &.{ "b", "c" };
+    try std.testing.expectEqual(null, valueError(a, .english, " c ", values, 1));
+    try std.testing.expectEqualStrings("Required", valueError(a, .english, "", values, 1).?);
+    try std.testing.expectEqualStrings("A value can't hold |", valueError(a, .english, "e|f", values, 1).?);
+    try std.testing.expectEqualStrings("A value can't hold <# or #>", valueError(a, .english, "e#>", values, 1).?);
+    try std.testing.expectEqualStrings("A value can't hold a line break", valueError(a, .english, "e\rf", values, 1).?);
+    try std.testing.expectEqualStrings(
+        "The placeholder has the value b already",
+        valueError(a, .english, "b", values, 1).?,
+    );
 }
 
 test "a commit's message with a placeholder left says to fill in or remove the first" {

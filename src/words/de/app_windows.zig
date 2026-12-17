@@ -16,6 +16,8 @@ pub fn de(comptime Area: type) Area {
         .new_template = "Neue Vorlage",
         .new_group = "Neue Gruppe",
         .new_tool = "Neues Werkzeug",
+        .new_value = "Wert",
+        .values_note = "Wähle einen Platzhalter in der Nachricht aus, um seine Werte zu bearbeiten.",
 
         .starter_template = "Conventional Commits",
         .starter_template_text =

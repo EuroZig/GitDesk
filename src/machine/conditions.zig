@@ -1648,6 +1648,14 @@ pub fn Of(comptime M: type) type {
             return selected;
         }
 
+        pub fn placeholderSelected(selected: bool) bool {
+            return selected;
+        }
+
+        pub fn valueSelected(selected: bool) bool {
+            return selected;
+        }
+
         pub fn groupSelected(selected: bool) bool {
             return selected;
         }

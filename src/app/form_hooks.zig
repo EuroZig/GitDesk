@@ -47,6 +47,7 @@ fn facts(app: *const Window) forms.Facts {
         .settings = app.shared.settings,
         .groups = app.shared.repositoryGroups(),
         .group = app.shared.group,
+        .selectedValue = app.shared.selectedValue(),
         .counts = s.branchCounts,
         .issues = app.issues.get() orelse .{},
         .unrelated = if (app.merge_preview.get()) |preview|
@@ -403,7 +404,7 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
             // What git takes: the name, the email and the path of the allowed signers without the
             // white space around them, the branch as it will be saved.
             const normal = switch (f) {
-                .name, .email, .allowedSigners, .templateName, .groupName => forms.trimmed(value),
+                .name, .email, .allowedSigners, .templateName, .templateValue, .groupName => forms.trimmed(value),
                 .defaultBranch => forms.sanitizeRef(a, value),
                 else => value,
             };
@@ -411,6 +412,12 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
             // takes (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
             switch (f) {
                 .templateName, .templateText => app.shared.applyTemplate(f, normal),
+                // The value selected of its placeholder selected, which writes the Message again
+                // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+                .templateValue => {
+                    app.shared.changeValues(.{ .rename = normal });
+                    app.forms.edit(.AppSettingsDialog, .{ .templateText = app.shared.appliedFields().templateText });
+                },
                 // And the name of the group selected (ADR 0296).
                 .groupName => app.shared.renameGroup(normal),
                 else => app.shared.apply(f, normal),
@@ -441,10 +448,42 @@ pub fn showTemplate(app: *Window, change: TemplateChange) void {
     }
     if (app.forms.get(.AppSettingsDialog) == null) return;
     const applied = shared.appliedFields();
-    app.forms.edit(.AppSettingsDialog, .{ .templateName = applied.templateName, .templateText = applied.templateText });
+    app.forms.edit(.AppSettingsDialog, .{
+        .templateName = applied.templateName,
+        .templateText = applied.templateText,
+        .templateValue = applied.templateValue,
+    });
     const touched = app.touched.getPtr(.AppSettingsDialog);
     touched.unset(@backingInt(t.SettingsField.templateName));
     touched.unset(@backingInt(t.SettingsField.templateText));
+    touched.unset(@backingInt(t.SettingsField.templateValue));
+}
+
+/// What the Message of the pane Templates and the list of the values of its placeholder selected
+/// do: the Message selects a placeholder, or none; the list selects a value, or changes them.
+pub const ValuesChange = union(enum) { placeholder: ?u32, select: u32, change: core.Shared.ValueChange };
+
+/// The Message or the list of the values changed the placeholder or the value selected, or the
+/// values: the form of this window shows the value selected then, untouched, whatever was typed in
+/// it and not applied, and the Message the values wrote
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub fn showValues(app: *Window, change: ValuesChange) void {
+    const shared = app.shared;
+    switch (change) {
+        // A pill clicked applies the Message as typed, as the field left does, so that the values
+        // listed are those of its text; a selection of anything else leaves what is typed as it is.
+        .placeholder => |place| {
+            if (place != null) app.applySetting(.templateText);
+            shared.selectPlaceholder(place);
+        },
+        .select => |place| shared.selectValue(place),
+        .change => |values| shared.changeValues(values),
+    }
+    if (app.forms.get(.AppSettingsDialog) == null) return;
+    const applied = shared.appliedFields();
+    app.forms.edit(.AppSettingsDialog, .{ .templateValue = applied.templateValue });
+    if (change == .change) app.forms.edit(.AppSettingsDialog, .{ .templateText = applied.templateText });
+    app.touched.getPtr(.AppSettingsDialog).unset(@backingInt(t.SettingsField.templateValue));
 }
 
 /// What the pane Repositories does to the groups: adds one, removes the one selected, or selects

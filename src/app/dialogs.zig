@@ -482,6 +482,16 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
     const group_names = must(a.alloc([]const u8, groups.len));
     for (group_names, groups) |*name, group| name.* = group.name;
     const kept = app.repositoryList();
+    // The placeholder selected in the Message as it is typed, and its value selected (ADR 0315).
+    const placeholders = forms.placeholders(a, settingsValues(app).templateText orelse "");
+    const placeholder = if (app.shared.placeholderSelected()) |place|
+        (if (place < placeholders.len) place else null)
+    else
+        null;
+    const value = if (placeholder) |place| (if (app.shared.valueSelected()) |selected|
+        (if (selected < placeholders[place].values.len) selected else null)
+    else
+        null) else null;
     const grouped = must(a.alloc(t.GroupedRepository, kept.len));
     for (grouped, kept) |*row, path| row.* = .{
         .path = path,
@@ -501,7 +511,10 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .templates = names,
         .selectedTemplate = if (app.shared.template) |place| (if (place < templates.len) place else null) else null,
         // The placeholders of the message as it is typed (ADR 0307).
-        .templatePlaceholders = forms.placeholders(a, settingsValues(app).templateText orelse ""),
+        .templatePlaceholders = placeholders,
+        .selectedPlaceholder = placeholder,
+        .selectedValue = value,
+        .valuesNote = if (placeholder == null) plain(app.shared.language, .values_note) else null,
         .groups = group_names,
         .selectedGroup = if (app.shared.group) |place| (if (place < groups.len) place else null) else null,
         .groupedRepositories = grouped,

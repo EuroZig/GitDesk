@@ -3,6 +3,9 @@
 // docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md). The text keeps its
 // marks, so what a field reports as typed is the text the core holds, and the core's ranges hold:
 // the layout draws each mark as a narrow blank, the pill's margin, and the fill behind the whole.
+// A placeholder that names its values, `<#type|feat|fix#>`, keeps them in the text too: the layout
+// draws the first `|` as a chevron after the name and the rest as nothing
+// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 // The core names each placeholder; the shell finds none in the text. A placeholder is an
 // attribute of the characters it covers, which moves with the text as it is edited until the
 // next event names them again.
@@ -10,10 +13,11 @@
 import AppKit
 import CGitDesk
 
-/// A placeholder of a text, as UTF-16 offsets of the text it is drawn in, and its name.
+/// A placeholder of a text, as UTF-16 offsets of the text it is drawn in, its name and its values.
 struct Pill: Equatable {
     let range: NSRange
     let name: String
+    var values: [String] = []
 
     /// The placeholders the model names in `text`, whose spans count its bytes of UTF-8.
     static func of(_ named: UnsafeBufferPointer<gd_Placeholder>, in text: String) -> [Pill] {
@@ -23,7 +27,8 @@ struct Pill: Equatable {
             guard start <= end, end <= bytes.count else { return nil }
             let from = bytes.index(bytes.startIndex, offsetBy: start)
             let to = bytes.index(bytes.startIndex, offsetBy: end)
-            return Pill(range: NSRange(from ..< to, in: text), name: GitDesk.text(placeholder.name))
+            return Pill(range: NSRange(from ..< to, in: text), name: GitDesk.text(placeholder.name),
+                        values: GitDesk.list(placeholder.values, placeholder.values_len).map { GitDesk.text($0) })
         }
     }
 
@@ -33,9 +38,11 @@ struct Pill: Equatable {
 
     final class Mark: NSObject {
         let name: String
+        let values: [String]
 
-        init(_ name: String) {
+        init(_ name: String, values: [String]) {
             self.name = name
+            self.values = values
         }
     }
 
@@ -43,7 +50,7 @@ struct Pill: Equatable {
     static func carried(by text: NSAttributedString) -> [Pill] {
         var out: [Pill] = []
         text.enumerateAttribute(key, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            if let mark = value as? Mark { out.append(Pill(range: range, name: mark.name)) }
+            if let mark = value as? Mark { out.append(Pill(range: range, name: mark.name, values: mark.values)) }
         }
         return out
     }
@@ -56,7 +63,9 @@ struct Pill: Equatable {
         guard carried(by: storage) != fitting else { return false }
         storage.beginEditing()
         storage.removeAttribute(key, range: NSRange(location: 0, length: storage.length))
-        for pill in fitting { storage.addAttribute(key, value: Mark(pill.name), range: pill.range) }
+        for pill in fitting {
+            storage.addAttribute(key, value: Mark(pill.name, values: pill.values), range: pill.range)
+        }
         storage.endEditing()
         return true
     }
@@ -74,7 +83,9 @@ struct Pill: Equatable {
 
 /// The layout of a text with pills: each mark, `<#` and `#>`, is a blank of `margin` / 2, and each
 /// placeholder's fill is drawn behind its name; the fill of one selected in a text view with the
-/// focus is the accent color, whose text view draws the name in the selected text's white.
+/// focus is the accent color, whose text view draws the name in the selected text's white. Of a
+/// placeholder with values, the `|` before them is a blank as wide as the chevron drawn in it, in
+/// the color of the name, and the values are blanks of no width.
 final class PillLayout: NSLayoutManager, NSLayoutManagerDelegate {
     nonisolated static let margin: CGFloat = 3
     nonisolated static let radius: CGFloat = 4
@@ -89,14 +100,31 @@ final class PillLayout: NSLayoutManager, NSLayoutManagerDelegate {
         fatalError("not used")
     }
 
-    /// Whether the character at `index` of `storage` is a mark of a placeholder: one of its first
-    /// two or last two.
-    private nonisolated static func isMark(_ storage: NSTextStorage?, _ index: Int) -> Bool {
-        guard let storage, index < storage.length else { return false }
+    /// What a character of a placeholder is drawn as: a mark, one of its first two or last two; of
+    /// one with values, the chevron, its first `|`; or nothing, the rest of its values.
+    private enum Part {
+        case mark, chevron, hidden
+    }
+
+    /// What the character at `index` of `storage` is drawn as, of a placeholder; nil for a character
+    /// of a name and of no placeholder.
+    private nonisolated static func part(_ storage: NSTextStorage?, _ index: Int) -> Part? {
+        guard let storage, index < storage.length else { return nil }
         var run = NSRange()
-        guard storage.attribute(Pill.key, at: index, longestEffectiveRange: &run,
-                                in: NSRange(location: 0, length: storage.length)) != nil else { return false }
-        return index < run.location + 2 || index >= NSMaxRange(run) - 2
+        guard let mark = storage.attribute(Pill.key, at: index, longestEffectiveRange: &run,
+                                           in: NSRange(location: 0, length: storage.length)) as? Pill.Mark
+        else { return nil }
+        if index < run.location + 2 || index >= NSMaxRange(run) - 2 { return .mark }
+        guard !mark.values.isEmpty else { return nil }
+        let inside = NSRange(location: run.location + 2, length: run.length - 4)
+        let bar = (storage.string as NSString).range(of: "|", range: inside)
+        guard bar.location != NSNotFound, index >= bar.location else { return nil }
+        return index == bar.location ? .chevron : .hidden
+    }
+
+    /// The width of the chevron of a pill in `font`, the room before it with it.
+    private nonisolated static func chevronWidth(_ font: NSFont) -> CGFloat {
+        ceil(font.pointSize * 0.6) + margin
     }
 
     func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
@@ -105,7 +133,7 @@ final class PillLayout: NSLayoutManager, NSLayoutManagerDelegate {
         let storage = manager.textStorage
         var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
         var any = false
-        for at in 0 ..< range.length where Self.isMark(storage, characterIndexes[at]) {
+        for at in 0 ..< range.length where Self.part(storage, characterIndexes[at]) != nil {
             changed[at] = .controlCharacter
             any = true
         }
@@ -119,14 +147,24 @@ final class PillLayout: NSLayoutManager, NSLayoutManagerDelegate {
 
     func layoutManager(_ manager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction,
                        forControlCharacterAt index: Int) -> NSLayoutManager.ControlCharacterAction {
-        Self.isMark(manager.textStorage, index) ? .whitespace : action
+        Self.part(manager.textStorage, index) != nil ? .whitespace : action
     }
 
     func layoutManager(_ manager: NSLayoutManager, boundingBoxForControlGlyphAt _: Int, for _: NSTextContainer,
                        proposedLineFragment _: NSRect, glyphPosition position: NSPoint,
                        characterIndex index: Int) -> NSRect {
-        let width = Self.isMark(manager.textStorage, index) ? Self.margin / 2 : 0
+        let width: CGFloat = switch Self.part(manager.textStorage, index) {
+        case .mark: Self.margin / 2
+        case .chevron: Self.chevronWidth(Self.font(of: manager.textStorage, at: index))
+        case .hidden, nil: 0
+        }
         return NSRect(x: position.x, y: 0, width: width, height: 0)
+    }
+
+    /// The font of the character at `index` of `storage`.
+    private nonisolated static func font(of storage: NSTextStorage?, at index: Int) -> NSFont {
+        storage?.attribute(.font, at: index, effectiveRange: nil) as? NSFont
+            ?? .systemFont(ofSize: NSFont.systemFontSize)
     }
 
     override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
@@ -139,8 +177,7 @@ final class PillLayout: NSLayoutManager, NSLayoutManagerDelegate {
             (view.map { $0.window?.firstResponder === $0 } ?? false, view?.selectedRange())
         }
         for pill in Pill.carried(by: storage) where NSIntersectionRange(pill.range, characters).length > 0 {
-            let font = storage.attribute(.font, at: pill.range.location, effectiveRange: nil) as? NSFont
-                ?? .systemFont(ofSize: NSFont.systemFontSize)
+            let font = Self.font(of: storage, at: pill.range.location)
             let shown = glyphRange(forCharacterRange: pill.range, actualCharacterRange: nil)
             guard let container = textContainer(forGlyphAt: shown.location, effectiveRange: nil) else { continue }
             let line = lineFragmentRect(forGlyphAt: shown.location, effectiveRange: nil)
@@ -153,7 +190,29 @@ final class PillLayout: NSLayoutManager, NSLayoutManagerDelegate {
             let chosen = focused && selected == pill.range
             (chosen ? NSColor.controlAccentColor : NSColor.secondarySystemFill).setFill()
             path.fill()
+            guard !pill.values.isEmpty else { continue }
+            let bar = (storage.string as NSString).range(of: "|", range: pill.range)
+            guard bar.location != NSNotFound else { continue }
+            let color = chosen ? NSColor.alternateSelectedControlTextColor
+                : storage.attribute(.foregroundColor, at: pill.range.location, effectiveRange: nil) as? NSColor
+                ?? .labelColor
+            let glyph = glyphIndexForCharacter(at: bar.location)
+            let at = NSPoint(x: line.minX + location(forGlyphAt: glyph).x + origin.x, y: baseline + origin.y)
+            Self.drawChevron(at: at, in: font, color: color)
         }
+    }
+
+    /// The chevron of a pill with values, `chevron.down` in `color`, in the room of `chevronWidth`
+    /// after `point` on its baseline, centred on the font's x-height.
+    private static func drawChevron(at point: NSPoint, in font: NSFont, color: NSColor) {
+        let size = ceil(font.pointSize * 0.6)
+        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        guard let image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration) else { return }
+        let height = size * image.size.height / max(image.size.width, 1)
+        let box = NSRect(x: point.x + margin, y: point.y - font.xHeight / 2 - height / 2, width: size, height: height)
+        image.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 }
 
@@ -210,6 +269,29 @@ class PillTextView: NSTextView {
         scrollRangeToVisible(pill.range)
     }
 
+    /// What the text does when a pill alone becomes selected in it while it has the focus, by a
+    /// click, an arrow or Tab: the pill's place among its pills.
+    var pillSelected: (Int) -> Void = { _ in }
+    /// The range of the pill last reported selected, while it stays so.
+    private var reported: NSRange?
+
+    /// Reports the pill selected alone, where one newly is.
+    private func reportSelectedPill() {
+        let range = selectedRange()
+        guard window?.firstResponder === self, let place = pills.firstIndex(where: { $0.range == range }) else {
+            reported = nil
+            return
+        }
+        guard reported != range else { return }
+        reported = range
+        pillSelected(place)
+    }
+
+    override func didChangeText() {
+        reported = nil
+        super.didChangeText()
+    }
+
     /// A selection that reaches into a pill takes it whole.
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         let pills = self.pills
@@ -226,6 +308,7 @@ class PillTextView: NSTextView {
         super.setSelectedRanges(whole, affinity: affinity, stillSelecting: stillSelecting)
         if typingAttributes[Pill.key] != nil { typingAttributes[Pill.key] = nil }
         showSelection()
+        if !stillSelecting { reportSelectedPill() }
     }
 
     override func deleteBackward(_ sender: Any?) {
@@ -250,7 +333,10 @@ class PillTextView: NSTextView {
     }
 
     override func resignFirstResponder() -> Bool {
-        defer { showSelection() }
+        defer {
+            reported = nil
+            showSelection()
+        }
         return super.resignFirstResponder()
     }
 
@@ -295,7 +381,14 @@ final class PillFieldCell: NSTextFieldCell {
         didSet { if pills != oldValue { controlView?.needsDisplay = true } }
     }
 
-    private lazy var editor = PillTextView.madeFieldEditor()
+    /// What the field does when a pill alone becomes selected in its editor (`PillTextView`).
+    var pillSelected: (Int) -> Void = { _ in }
+
+    private lazy var editor: PillTextView = {
+        let editor = PillTextView.madeFieldEditor()
+        editor.pillSelected = { [weak self] place in self?.pillSelected(place) }
+        return editor
+    }()
 
     override func fieldEditor(for _: NSView) -> NSTextView? {
         editor

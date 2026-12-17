@@ -275,6 +275,11 @@ keyboard.
   remove it whole, ⌘Z after typing over one brings it back, ⇧Tab steps back from the description
   into the summary, and with VoiceOver on (⌘F5) a pill is read by its name, in its line and as
   the selection, not as its marks
+- [ ] The values of a placeholder in the commit form, with VoiceOver on: the type of Conventional
+  Commits selected says its values as their list opens, and ↓ and ↑ say the value they select;
+  a click on the summary's type pill opens the list; the chevron of the pill is drawn in the
+  name's color, white on the accent color while the pill is selected, light and dark; the smoke
+  test reads what the list tells VoiceOver but hears none of it
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
 - [ ] With VoiceOver on: the row of a milestone that waits for another reads its hourglass as

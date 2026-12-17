@@ -2,7 +2,9 @@
 // commit after `c:`, a changed file after `\`, and in an issue's text a person after `@`, as the
 // core lists them in the `completion` of the view's model: the commit form's summary and
 // description, an issue's description and comment, and New Issue's description
-// (docs/ux/macos-conventions.md, "A word completed as it is typed").
+// (docs/ux/macos-conventions.md, "A word completed as it is typed"). In the commit form it lists
+// the values of the placeholder selected, under its pill, and a value picked is the core's to put
+// in its place (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 
 import AppKit
 import CGitDesk
@@ -35,25 +37,30 @@ extension RichTextEditor: TextOfLines {
 
 /// The fields of a view's form that complete a word, by one `CompletionList`: each keystroke in one
 /// sends what it holds before its caret with `complete`, the list takes the keys it moves by before
-/// the field's own, a list the person closes sends `close`, and `show` draws the model's
-/// `completion` under the caret of its field while that field is typed into. `showHelp` says the
-/// prefixes the fields take, in the model's `completionHelp`: its legend on each line of help, the
-/// sentence as the line's tooltip and as the help VoiceOver reads of the line and of each field.
+/// the field's own, a list the person closes, or one the field leaves, sends `close`, and `show`
+/// draws the model's `completion` under the caret of its field while that field is typed into. A
+/// row of a value picked sends `fill` with its place. `showHelp` says the prefixes the fields take,
+/// in the model's `completionHelp`: its legend on each line of help, the sentence as the line's
+/// tooltip and as the help VoiceOver reads of the line and of each field.
 @MainActor
 final class CompletingFields {
     private let list = CompletionList()
     private let core: Core
     private let complete: SendWith<gd_CompletionAt>
+    private let close: Send
     /// The text editor of each field while it is typed into.
     private var editors: [(field: gd_CompletionField, editor: () -> NSTextView?)] = []
     /// The views of the fields, which take the help for VoiceOver, and the lines of help by them.
     private var fields: [NSView] = []
     private var helpLines: [KeyLegend] = []
 
-    init(core: Core, complete: @escaping SendWith<gd_CompletionAt>, close: @escaping Send) {
+    init(core: Core, complete: @escaping SendWith<gd_CompletionAt>, close: @escaping Send,
+         fill: SendWith<gd_ValuePick>? = nil) {
         self.core = core
         self.complete = complete
+        self.close = close
         list.dismissed = { core.send(close) }
+        if let fill { list.picked = { row in core.send(gd_ValuePick(row: UInt32(row)), fill) } }
     }
 
     /// `input` completes as `field`. Attached once its own `commands` and `ended` are set, which
@@ -65,9 +72,23 @@ final class CompletingFields {
         input.typed = { [weak self] in self?.report(field) }
         input.commands = { [weak self] selector in self?.list.command(selector) == true || own(selector) }
         input.ended = { [weak self] in
-            self?.list.close()
+            self?.left()
             ended()
         }
+    }
+
+    /// Closes the list the field shows, not the core's: before the shell moves the focus to what
+    /// the core selected, whose list `show` draws next.
+    func hide() {
+        list.close()
+    }
+
+    /// The field that showed the list was left: the list closes, and the core's with it, so it
+    /// shows again only once the field is typed into or a placeholder is selected.
+    private func left() {
+        guard list.isShown else { return list.close() }
+        list.close()
+        core.send(close)
     }
 
     /// `input` completes as `field`, as a `FormField` does; a command with ⌘ held, such as the
@@ -83,7 +104,7 @@ final class CompletingFields {
             !command && self?.list.command(selector) == true || own(selector, command)
         }
         input.ended = { [weak self] in
-            self?.list.close()
+            self?.left()
             ended()
         }
     }
@@ -142,7 +163,10 @@ final class CompletingFields {
 
 /// A borderless child window of the form's window that never becomes key, so the field keeps the
 /// focus: ↓ and ↑ move its selection, Return and Tab insert the row selected, a click the row
-/// clicked, and Escape closes it, as Xcode's completion list does.
+/// clicked, and Escape closes it, as Xcode's completion list does. A list of a placeholder's values
+/// leaves Tab to the field, which selects the next placeholder, and hands the value picked to
+/// `picked`. VoiceOver is told the values as their list opens and the row selected as it moves,
+/// as the focus stays in the field.
 @MainActor
 final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// A row: the symbol of its kind, what it inserts and its title or summary, whether a space
@@ -175,6 +199,19 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     private var shownSelection = NSRange()
     /// The list was closed by Escape, or by a caret moved without typing.
     var dismissed: () -> Void = {}
+    /// A row of a value was picked, by its place.
+    var picked: (Int) -> Void = { _ in }
+    /// What the list told VoiceOver last, which the UI script reads.
+    private(set) static var announced = ""
+
+    var isShown: Bool {
+        panel.isVisible
+    }
+
+    /// The rows are a placeholder's values.
+    private var ofValues: Bool {
+        rows.first?.kind == GD_CompletionKind_value
+    }
 
     static let width: CGFloat = 360
     static let rowHeight: CGFloat = 22
@@ -233,6 +270,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     func show(_ rows: [Row], word: String, in editor: NSTextView) {
         guard !rows.isEmpty, let window = editor.window else { return close() }
         let changed = rows != self.rows || !panel.isVisible
+        let opened = !panel.isVisible || rows.first?.kind != self.rows.first?.kind
         self.rows = rows
         self.word = word
         if self.editor !== editor || watched == nil { watch(editor) }
@@ -259,6 +297,16 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
             window.addChildWindow(panel, ordered: .above)
         }
         panel.orderFront(nil)
+        if opened, ofValues { announce(ListFormatter.localizedString(byJoining: rows.map(\.insert))) }
+    }
+
+    /// Has VoiceOver say `text`, of the list it can't reach.
+    private func announce(_ text: String) {
+        Self.announced = text
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: text,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     func close() {
@@ -280,21 +328,26 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
     /// A caret moved without typing, by a click or an arrow, closes the list: typing changes the
     /// text before it moves the caret, and the list follows what is typed. A change of selection
-    /// that leaves the caret where it was, as the field's focus given back, moves none.
+    /// that leaves the caret where it was, as the field's focus given back, moves none. A pill
+    /// selected alone closes it here alone: the field reports the placeholder, whose values the
+    /// core lists, or none.
     private func caretMoved() {
         guard panel.isVisible, let editor, (editor.string as NSString).length == shownLength,
               editor.selectedRange() != shownSelection else { return }
         close()
-        dismissed()
+        let pill = (editor as? PillTextView)?.pills.contains { $0.range == editor.selectedRange() } == true
+        if !pill { dismissed() }
     }
 
     /// Takes a command of the field's editor while the list shows: ↓ and ↑ move the selection,
-    /// Return and Tab insert the row selected, and Escape closes the list. True for one it took.
+    /// Return and Tab insert the row selected, Tab not of values, and Escape closes the list. True
+    /// for one it took.
     func command(_ selector: Selector) -> Bool {
         guard panel.isVisible, !rows.isEmpty else { return false }
         switch selector {
         case #selector(NSResponder.moveDown(_:)): move(by: 1)
         case #selector(NSResponder.moveUp(_:)): move(by: -1)
+        case #selector(NSResponder.insertTab(_:)) where ofValues: return false
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
             insert(table.selectedRow)
         case #selector(NSResponder.cancelOperation(_:)):
@@ -309,6 +362,8 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         let row = min(max(table.selectedRow + step, 0), rows.count - 1)
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         table.scrollRowToVisible(row)
+        let shown = rows[row]
+        announce(shown.detail.isEmpty ? shown.insert : "\(shown.insert), \(shown.detail)")
     }
 
     @objc private func clicked() {
@@ -318,13 +373,17 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     /// The word, its trigger with it, replaced by what the row inserts and a space where the core
     /// says, as GitHub Desktop inserts one: an edit of the field as typing is, which the field sends.
     /// What is code is a code span in a rich text editor where it takes styles, the space after it
-    /// not.
+    /// not. A value is the core's to put in place of its placeholder, which `picked` is told.
     private func insert(_ row: Int) {
         guard rows.indices.contains(row), let editor else { return }
+        let shown = rows[row]
+        if shown.kind == GD_CompletionKind_value {
+            close()
+            return picked(row)
+        }
         let caret = editor.selectedRange().location
         let length = min((word as NSString).length, caret)
         let range = NSRange(location: caret - length, length: length)
-        let shown = rows[row]
         let text = shown.insert + (shown.spaced ? " " : "")
         close()
         guard editor.shouldChangeText(in: range, replacementString: text) else { return }
@@ -360,6 +419,8 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         image.contentTintColor = .secondaryLabelColor
         image.setContentHuggingPriority(.required, for: .horizontal)
+        // A value has no symbol, as an item of a pop-up button's menu has none.
+        image.isHidden = shown.kind == GD_CompletionKind_value
         let insert = NSTextField(labelWithString: shown.insert)
         insert.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         insert.lineBreakMode = .byTruncatingMiddle

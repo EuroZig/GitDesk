@@ -574,7 +574,17 @@ Why: [ADR 0045](adr/index.md#0045).
   the same way while it is not edited. The first event of a new `selectPlaceholder.pick` focuses
   its field and selects its placeholder; Tab and ⇧Tab select the next and the previous pill across
   both fields, before the fields' own Tab. The settings' Message draws `templatePlaceholders` so
-  ([ADR 0307](adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). The
+  ([ADR 0307](adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). Of a
+  placeholder with `values`, the layout draws the first `|` as a chevron after the name and the
+  values as nothing. A pill the person selects alone, by a click, an arrow or Tab, the
+  `PillTextView` reports by its place, and the form sends `commit.placeholder.select`, so the
+  model's `completion` lists its values, rows of the kind `value`, which `CompletionList` draws
+  under the pill; Return or a click on one sends `commit.placeholder.fill` with its row, and the
+  core puts it in the placeholder's place and selects the next, which the form follows as after a
+  pick. Tab is the field's while the list holds values, and the field left with a list shown
+  sends `commit.completion.close`. `CompletionList` tells VoiceOver the values as their list opens
+  and the row selected as ↓ and ↑ move it
+  ([ADR 0315](adr/0315-a-placeholder-names-the-values-it-takes.md)). The
   diff is a text view for each side
   ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
   unified layout one, the split layout one per side in scroll views that scroll up and down

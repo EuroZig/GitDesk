@@ -1263,6 +1263,10 @@ is a link that is dimmed, and its press does nothing, as its click.
   `<#placeholder name#>`, is drawn as a rounded token with its name alone, a click selects it
   whole, what is typed replaces it, and Tab and ⇧Tab move to the next and the previous, as
   Navigate › Jump to Next Placeholder and Jump to Previous Placeholder do.
+- **A pop-up button shows a chevron** that tells it opens a list of choices, and a menu's items
+  have no symbol where none of them needs one
+  ([Pop-up buttons](https://developer.apple.com/design/human-interface-guidelines/pop-up-buttons)).
+  The pages say nothing of a placeholder with choices; Xcode's have none.
 
 GitDesk: a placeholder the core names in the commit form's summary and description and in the
 settings' Message of a template
@@ -1283,6 +1287,22 @@ selection, from the summary on into the description, and ⇧Tab the previous one
 description back into the summary; where none is left, Tab and ⇧Tab do what they do in the field
 without pills. VoiceOver reads a pill as its name, in the text and as the selection, where the
 text holds its marks.
+
+A placeholder that names its values, `<#type|feat|fix#>`
+([ADR 0315](../adr/0315-a-placeholder-names-the-values-it-takes.md)), is a pill with its name and,
+after it, a small `chevron.down` in the color of the name, three points from it and six tenths of
+the font's size wide, as a pop-up button tells its list by one; the values stay in the text, drawn
+as nothing. In the commit form, the pill selected alone, by the pick of a template, Tab, ⇧Tab, a
+click or an arrow, opens its values in the list that completes a word
+([below](#a-word-completed-as-it-is-typed)), under the pill, its leading edge at the pill's start,
+the first selected, each value a row of its own in monospaced text with no symbol and nothing after
+it, as a pop-up button's items have none. ↓ and ↑ move the selection, and Return or a click puts
+the value in the pill's place and selects the next placeholder, of the field, else after the
+summary the description's first, whose values open in turn; Tab and ⇧Tab go on to the next and the
+previous pill as they do without the list, and Escape, a click elsewhere and the field left close
+it. What is typed replaces the pill and narrows the list to the values it matches; a text none of
+them matches closes the list and stays. As the focus stays in the field, VoiceOver is told the
+values as the list opens, and the row selected as ↓ and ↑ move.
 
 ## Picking the values of a field
 
@@ -1434,8 +1454,10 @@ menu's item under the pointer; ↓ and ↑ move the selection from the field, Re
 the row selected, a click inserts the row clicked, and the text typed since the trigger, the
 trigger with it, is replaced by what the row inserts and a space, none after a closing word's
 `#`, so the issues list at once; a file's path is set in the rich text editor as code, as Format ›
-Font › Code sets it, the space after it plain. Escape, a click elsewhere, the
-field losing the focus and a caret moved without typing close the list; it closes by itself while
+Font › Code sets it, the space after it plain. VoiceOver is told the row selected, what it inserts
+and what it says after, as ↓ and ↑ move it, as the focus stays in the field. Escape, a click
+elsewhere, the field losing the focus and a caret moved without typing close the list, in the
+core too, so it shows again only as the field is typed into; it closes by itself while
 nothing matches. Return, Tab and Escape act on the field as ever while no list shows: Escape in
 New Issue's description closes the list first, and the sheet once none shows, and in the
 description edited cancels the edit once none shows. ⌘Return, which saves the description edited

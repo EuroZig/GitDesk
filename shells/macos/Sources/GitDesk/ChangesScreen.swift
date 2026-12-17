@@ -124,16 +124,21 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         amendRow = row([amending, cancelAmend], spacing: 8)
         diff = DiffPane(core: core, notice: "changes.notice")
         completing = CompletingFields(core: core, complete: gd_send_commit_complete,
-                                      close: gd_send_commit_completion_close)
+                                      close: gd_send_commit_completion_close, fill: gd_send_commit_placeholder_fill)
         super.init()
         // Tab and ⇧Tab step through the placeholders of both fields, before they move the focus; the
-        // completion list takes them first while it shows.
+        // completion list takes them first while it shows, but for Tab in a list of values.
         summary.commands = { [weak self] selector in
             self?.step(selector, from: GD_CommitMessageField_summary) ?? false
         }
         details.commands = { [weak self] selector, _ in
             self?.step(selector, from: GD_CommitMessageField_description) ?? false
         }
+        // A pill selected alone is reported, whose values the core lists (ADR 0315).
+        (summary.field as? PillField)?.pillCell?.pillSelected = { [weak self] place in
+            self?.selected(place, in: GD_CompletionField_summary)
+        }
+        details.text.pillSelected = { [weak self] place in self?.selected(place, in: GD_CompletionField_description) }
         completing.attach(summary, as: GD_CompletionField_summary)
         completing.attach(details, as: GD_CompletionField_description)
 
@@ -387,14 +392,28 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     // ---- the placeholders of the message ----
 
-    /// The pick of a template whose placeholder the form selected last: the model's selection is
-    /// followed once per pick.
+    /// The pick of a template or a value whose placeholder the form selected last: the model's
+    /// selection is followed once per pick.
     private var followedPick: UInt64?
+    /// The model's selection is being followed, which the core made, so the field reports none.
+    private var following = false
+
+    /// Sends `commit.placeholder.select` of the pill at `place` among those of `field`, selected
+    /// alone by the person.
+    private func selected(_ place: Int, in field: gd_CompletionField) {
+        guard !following else { return }
+        core.send(gd_PlaceholderAt(completionField: field, place: UInt32(place)), gd_send_commit_placeholder_select)
+    }
 
     /// Selects the placeholder the model names after a pick, with the focus in its field, the
     /// first time this pick is seen and once its field draws it.
     private func follow(_ selection: gd_PlaceholderSelection?) {
         guard let selection, selection.pick != followedPick, listPane.window != nil else { return }
+        following = true
+        defer { following = false }
+        // The list the field shows goes as the focus moves, and the core's stays: the core lists the
+        // values of the placeholder it selected.
+        completing.hide()
         let place = Int(selection.place)
         if selection.field == GD_CommitMessageField_summary {
             let pills = summary.pills

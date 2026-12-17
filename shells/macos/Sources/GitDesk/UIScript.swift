@@ -113,6 +113,8 @@
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   label <id> <text>    until the accessibility label of the view, what VoiceOver says of it,
 //                        contains this text
+//   announced completion.list <text>  until what the completion list told VoiceOver last, of the
+//                        values it opened with or the row selected, contains this text
 //   axchildren <id> <n>  until the view has n children for accessibility, as the bars of a chart
 //   axchild <id> <n> <text>  until the accessibility label of the child at place n of the view
 //                        contains this text
@@ -155,6 +157,7 @@
 //   textfind <id> <text>  selects the first place of the text in the text view with this identifier,
 //                        which takes the focus
 //   textafter <id> <text>  puts the caret after it there
+//   textclick <id> <text>  a mouse click in the middle of it there
 //   typeat <id> <text>   the text typed at the caret of the text view, as the keyboard types it
 //   richstyle <id> <styles> <text>  until the first place of the text in the rich text editor, or in
 //                        a text read drawn as it draws one, else in a cell of a table drawn in it,
@@ -1307,6 +1310,10 @@ final class UIScript {
         case "label":
             let said = find(argument)?.accessibilityLabel() ?? ""
             if !said.contains(rest) { return retry("\(argument) has the label \"\(said)\", not \"\(rest)\"") }
+        case "announced":
+            if argument != "completion.list" { fail("only the completion list announces") }
+            let said = CompletionList.announced
+            if !said.contains(rest) { return retry("\(argument) announced \"\(said)\", not \"\(rest)\"") }
         case "axchildren":
             let children = find(argument)?.accessibilityChildren()?.count ?? -1
             if children != Int(rest) { return retry("\(argument) has \(children) accessibility children, not \(rest)") }
@@ -1891,7 +1898,7 @@ final class UIScript {
             if columns != wanted {
                 return retry("\(parts[0]) of \(argument) starts at column \(columns), not \(wanted)")
             }
-        case "textfind", "textafter", "typeat":
+        case "textfind", "textafter", "typeat", "textclick":
             // The first place of a text in a text view, selected or with the caret after it; or a
             // text typed at the caret, as the keyboard types it.
             guard let text = find(argument) as? NSTextView else { return retry("no text \(argument)") }
@@ -1906,6 +1913,14 @@ final class UIScript {
                 let found = (view.string as NSString).range(of: wanted)
                 return found.location == NSNotFound ? nil : (view, found)
             }).first else { return retry("\(argument) shows no \"\(wanted)\"") }
+            if command[0] == "textclick" {
+                guard let window = view.window else { return retry("\(argument) is in no window") }
+                let drawn = view.firstRect(forCharacterRange: found, actualRange: nil)
+                post([.leftMouseDown, .leftMouseUp], at: [window.convertPoint(fromScreen: NSPoint(x: drawn.midX,
+                                                                                                  y: drawn.midY))],
+                     in: window)
+                break
+            }
             view.window?.makeFirstResponder(view)
             view.setSelectedRange(command[0] == "textfind" ? found : NSRange(location: NSMaxRange(found), length: 0))
         case "richstyle":

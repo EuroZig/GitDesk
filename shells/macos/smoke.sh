@@ -29,6 +29,10 @@
 #                        in the description and ⇧Tab back, the first typed over, Tab to the
 #                        second, typed over, ⌘Z that brings it back, and the commit of the message
 #                        typed
+#   placeholder-values   the values of the starter's type listed under its pill as a pick selects
+#                        it, light and dark, and told to VoiceOver; Tab on to the next pill and ⇧Tab
+#                        back, a value clicked, one narrowed by typing and taken by Return, a pill
+#                        without values clicked, and the commit of the type picked
 #   split               a diff side by side, as the saved state says, a removed line beside the
 #                        added one and a run of more removed lines than added, light and dark, a
 #                        line of the new side left out from its gutter, and lines of the new side
@@ -510,7 +514,8 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session german lines commit-options commit-template commit-templates placeholders split hunk-controls
+parts="first-session german lines commit-options commit-template commit-templates placeholders placeholder-values split
+hunk-controls
 diff-settings file-marks several-files
 under-popovers text-selection find diff-colors words images diff-warnings history history-search history-author
 history-graph
@@ -1431,6 +1436,81 @@ quit
 SCRIPT
 session
 test "$(git log -1 --format=%B)" = "$(printf 'fix: parser\n\ncrash')"
+}
+
+# ---- the values of a placeholder ----
+part_placeholder_values() {
+begin placeholder-values
+numbers_repo
+open_repo
+# The starter, Conventional Commits, whose type names its values: a pick selects the type, a pill
+# with a chevron, whose values open in a list under it, feat and fix first, which VoiceOver is told,
+# and ↓ the row it selects. Tab goes on to the scope, which has none, and ⇧Tab back to the type,
+# which lists them again, as Escape closes it; a click on docs puts it in the type's place and
+# selects the scope. Picked again, the type is typed over, `fi` narrowing the list to fix, which
+# Return puts in its place. The scope and the description are typed; a click on the body's pill in
+# the description lists nothing, and the message typed there commits (ADR 0315).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click commit.templates
+item commitTemplate:0 Conventional Commits
+pick commitTemplate:0
+expect commit.summary <#type|feat|fix|build|
+focused commit.summary
+rows completion.list 11
+announced completion.list feat, fix, build
+$(light_and_dark $out/placeholder-values-1-listed $out/placeholder-values-1-listed-dark)
+key down
+announced completion.list fix
+key tab
+focused commit.summary
+gone completion.list
+key shift+tab
+rows completion.list 11
+key escape
+gone completion.list
+key tab
+key shift+tab
+rows completion.list 11
+click completion:docs
+is commit.summary docs(<#optional scope#>): <#description#>
+gone completion.list
+focused commit.summary
+click commit.templates
+pick commitTemplate:0
+rows completion.list 11
+key f
+key i
+rows completion.list 1
+snapshot $out/placeholder-values-2-narrowed
+key return
+is commit.summary fix(<#optional scope#>): <#description#>
+gone completion.list
+key p
+key a
+key r
+key s
+key e
+key r
+key tab
+key c
+key o
+key u
+key n
+key t
+is commit.summary fix(parser): count
+textclick commit.description <#optional body#>
+focused commit.description
+gone completion.list
+snapshot $out/placeholder-values-3-body
+type commit.description Counts to ten.
+wait commit.submit
+click commit.submit
+expect commit.last Committed: fix(parser): count
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%B)" = "$(printf 'fix(parser): count\n\nCounts to ten.')"
 }
 
 # ---- a diff side by side ----

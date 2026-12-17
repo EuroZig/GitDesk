@@ -130,6 +130,13 @@ const Ran = struct {
     }
 };
 
+/// The most memory the process has held resident so far, in bytes.
+fn peakMemory() u64 {
+    const max: u64 = @intCast(std.posix.getrusage(std.posix.rusage.SELF).maxrss);
+    // Linux counts it in KiB, macOS in bytes.
+    return if (@import("builtin").os.tag == .linux) max * 1024 else max;
+}
+
 /// The wall time and the process's CPU time, in nanoseconds.
 const Since = struct {
     wall: i96,
@@ -470,7 +477,9 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
                 shrunk.violation,
             });
         } else std.debug.print("no replay came to it again: not made shorter\n", .{});
-        return error.TestUnexpectedViolation;
+        // At the fixed seeds, `-Dthin` goes on to print what the seeds reached, the seed that
+        // ended at the violation up to its round, and fails after it.
+        if (options.thin == null or of_day != null) return error.TestUnexpectedViolation;
     }
     if (options.brief) return;
 
@@ -523,7 +532,12 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
             if (has != 0) try w.print("  {t}: {d} / {d}\n", .{ kind, has, reached });
         }
         try w.print("  all: {d} / {d}\n", .{ S.points.len, ran.reached.count() });
-        try w.print("rounds: {d}; wall: {d} ms; CPU: {d} ms\n", .{ ran.rounds, ran.wall, ran.cpu });
+        try w.print("rounds: {d}; wall: {d} ms; CPU: {d} ms; memory at its peak: {d} MiB\n", .{
+            ran.rounds,
+            ran.wall,
+            ran.cpu,
+            peakMemory() / (1024 * 1024),
+        });
         // What the sessions through the host are read against (test/hosted_simulation_test.zig).
         for (found.coverage.missed) |p| try w.print("  not reached by the exploration: {f}\n", .{p});
         try w.print("points the journeys alone reach:\n", .{});
@@ -559,6 +573,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         wrong = true;
         std.debug.print("    {f},\n", .{p});
     };
+    if (found.violation != null) return error.TestUnexpectedViolation;
     if (wrong) {
         std.debug.print("{d} points, {d} reached\n", .{ S.points.len, found.coverage.reached.len });
         return error.TestUnexpectedCoverage;

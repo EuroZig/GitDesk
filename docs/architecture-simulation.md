@@ -204,7 +204,9 @@ the test, and `S.readKept` reads back in a later process. The test fails on a vi
 no seed and no journey reached, which it names as one a journey is written for. It prints how
 many points the journeys alone hold. `zig build test -Dthin=N` prints the points fewer than N
 seeds reached, how many each seed reached in how many rounds and messages, the points by kind,
-the wall and CPU time the exploration took, and the points the journeys alone hold. `zig build test-sim` runs the
+the wall and CPU time the exploration took, the memory the process held at its peak, and the points the
+journeys alone hold, and prints them where a seed ended at a violation too, that seed's up to
+its round, before it fails. `zig build test-sim` runs the
 exploration and the sessions through the host alone, in a slot as the suite is, and with
 `-Doptimize=ReleaseSafe` is the cheapest run of a check of the world. `zig build test-sim-daily`
 explores seeds of the day in `ReleaseSafe`, and fails on a violation alone

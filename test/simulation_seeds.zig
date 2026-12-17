@@ -13,10 +13,13 @@ const S = world.S;
 /// The budget is in messages, those a round replays up to its last turn too, so each seed takes
 /// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
 /// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
-/// reached, and the rounds and messages of each seed. 900000 messages a seed, in 6779 to 7703
-/// rounds, reach 2799 to 2819 of the 2859 points, 2836 together, in 199 s and 743 s of CPU with
-/// `-Doptimize=ReleaseSafe` on 8 cores
-/// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
+/// reached, the rounds and messages of each seed, the time and the memory at its peak. 900000
+/// messages a seed, in 4866 to 6747 rounds, reach 5260 to 5562 of the 6235 points, 5889
+/// together, in 6466 s and 24378 s of CPU in Debug on the rented server's 32 cores, holding
+/// 257 MiB at the peak (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
+/// More seeds of fewer messages take no less time there: 32 seeds of 450000 reach 6021 points
+/// together, 14 of the four's among those they miss, but take 7082 s, as each of 32 threads
+/// there runs at about half the speed of one of four (36f292e; a1807ca for 8 and 16 seeds).
 /// One round in four is replayed through its message log on a fresh app core
 /// (docs/adr/0249-a-value-says-what-a-log-holds-of-it.md): a replay costs about what its round
 /// does, as the brief exploration takes 14 s with none, 17 s with one in four and 27 s to 30 s

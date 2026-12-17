@@ -221,8 +221,9 @@ keyboard.
 - [ ] With VoiceOver on (⌘F5): a row of the changed files says the file's name, whether its box
   is checked, and its kind; a commit's row says its arrow while not pushed; a branch's row its
   checkmark while checked out; a dialog's field its label; the toolbar's diff settings and the
-  remote's menu their names; and Space in the list of the changes includes or leaves out the
-  file selected, with Full Keyboard Access on too. The smoke test reads the labels as text alone
+  remote's menu their names; and Space in the list of the changes includes or leaves out each
+  file selected, with Full Keyboard Access on too, and VoiceOver says the words in place of the
+  diff while several are selected. The smoke test reads the labels as text alone
 - [ ] The keys of an issue's detail, which the smoke test drives by clicks: Return saves the title
   and Escape cancels its edit, ⌘Return saves the description while Return breaks its line, and
   ⌘Return writes the comment; in the sheet New Issue, a comma and Return turn a new label into a

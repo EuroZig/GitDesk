@@ -519,10 +519,15 @@ Why: [ADR 0045](adr/index.md#0045).
 ## The changes view
 
 - **The changes view** lists the files the model lists with a checkbox each, named by the file's
-  name and with the text of its `Inclusion` as its help, which Space toggles for the file
+  name and with the text of its `Inclusion` as its help, which Space toggles for each file
   selected while the list has the focus, as a click does, sending `changes.file.toggleInclude`
-  ([conventions](ux/macos-conventions.md#accessibility)), under the filter's
-  field and the button of its options, the diff of the selected file and the commit form. The
+  for each ([conventions](ux/macos-conventions.md#accessibility)). A row selected alone sends
+  `changes.file.select`, and several selected together, by ⇧ and ⌘ with a click or ⇧ with an
+  arrow key, `changes.files.select` with their paths; the rows selected are those whose
+  `selected` the model sets, and the diff's pane shows the diff area's `severalSelected`, how
+  many, in place of a diff ([conventions](ux/macos-conventions.md#outline-views-lists-and-tables)).
+  The list stands under the filter's field and the button of its options, with the diff beside
+  it and the commit form under it. The
   field sends `changes.filter` with each keystroke, and empty from its clear button and Escape,
   and shows the text of the model while it is not being typed into; the button opens
   `ChangesFilterPopover`, a popover with a box per option as its model words it, and shows

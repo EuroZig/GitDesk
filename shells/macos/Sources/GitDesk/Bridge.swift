@@ -542,6 +542,19 @@ extension Core {
         }
     }
 
+    /// `changes.files.select`: the paths of the changed files selected together, two or more, in the
+    /// order of the list.
+    func select(changedFiles paths: [String]) {
+        guard case let (window, revision)? = shown else { return }
+        CText.lend { text in
+            let pointers: [UnsafePointer<CChar>?] = paths.map { text($0) }
+            pointers.withUnsafeBufferPointer { buffer in
+                var payload = gd_Paths(paths: buffer.baseAddress, paths_len: buffer.count)
+                gd_send_changes_files_select(core, window, revision, &payload)
+            }
+        }
+    }
+
     /// `issue.labels`: the labels the issue selected is to have, by their places in the model's
     /// labels.
     func send(labels places: [UInt32]) {

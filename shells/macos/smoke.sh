@@ -40,7 +40,11 @@
 #   file-marks           the changed files and the files of a commit as first drawn, one path too
 #                        long for its row: the marks of their kinds in one column, and the folder
 #                        cut at its head with no room before its ellipsis
-#   under-popovers       the changes under a popover: Clear Filter pressed under the filter's
+#   several-files        changed files selected together by ⇧ and ⌘ with a click and by ⇧ with an
+#                        arrow key, the diff area saying how many, light and dark; Space leaving
+#                        out each of them and including it again; and a filter that hides one of
+#                        two, which leaves the other selected alone with its diff
+#   under-popovers      the changes under a popover: Clear Filter pressed under the filter's
 #                        options once they hide every file, a click on the options' button that
 #                        closes them, and one click on the commit button under the diff
 #                        settings, which closes them and commits
@@ -503,7 +507,7 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session german lines commit-options commit-template commit-templates placeholders split hunk-controls
-diff-settings file-marks
+diff-settings file-marks several-files
 under-popovers text-selection find diff-colors words images diff-warnings history history-search history-author
 history-graph
 file-history
@@ -1624,6 +1628,73 @@ rows history.files 4
 snapshot $out/15c-file-marks-history
 trailing commitFile.kind:${long/0002/0001} commitFile.kind:docs/operations.md
 trailing commitFile.kind:assets/photos/north-light.jpg commitFile.kind:docs/operations.md
+quit
+SCRIPT
+session
+}
+
+# ---- several changed files selected ----
+part_several_files() {
+begin several-files
+identity
+git init -q -b main .
+for name in apple banana cherry damson; do echo "$name" > "$name.txt"; done
+git add .
+git commit -q -m "Add the fruit"
+for name in apple banana cherry damson; do echo ripe >> "$name.txt"; done
+open_repo
+# A click selects one file and shows its diff; ⇧ with a click selects the rows between, ⌘ with a
+# click takes one out, and the diff area says how many are selected in place of a diff. Space
+# leaves out each file selected and includes it again; ⇧ with an arrow key selects the next row
+# too; a filter that hides one of two leaves the other selected alone, with its diff.
+looks() {
+    cat <<LOOKS
+appearance $1
+expect diff.placeholder 3 files selected
+snapshot $out/15d-several-files-$1
+LOOKS
+}
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 4
+click file:apple.txt
+rowselected file:apple.txt
+wait diff.lines
+click file:cherry.txt shift
+selected changes.files 3
+rowselected file:banana.txt
+rowunselected file:damson.txt
+gone diff.lines
+$(looks light)
+$(looks dark)
+appearance light
+click file:banana.txt cmd
+selected changes.files 2
+rowunselected file:banana.txt
+expect diff.placeholder 2 files selected
+key space
+state include:apple.txt off
+state include:cherry.txt off
+state include:banana.txt on
+state include:damson.txt on
+state changes.includeAll mixed
+snapshot $out/15e-several-files-left-out
+key space
+state include:apple.txt on
+state include:cherry.txt on
+state changes.includeAll on
+click file:damson.txt
+selected changes.files 1
+wait diff.lines
+key shift+up
+selected changes.files 2
+rowselected file:cherry.txt
+expect diff.placeholder 2 files selected
+type changes.filter damson
+rows changes.files 1
+selected changes.files 1
+rowselected file:damson.txt
+wait diff.lines
+gone diff.placeholder
 quit
 SCRIPT
 session

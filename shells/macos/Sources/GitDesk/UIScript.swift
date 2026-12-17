@@ -30,8 +30,9 @@
 //                        the system gives it, is in front of every window of this app on screen,
 //                        at any level, a completion's list among them
 //   disabled <id>        until a control with this accessibility identifier is there and disabled
-//   click <id>           a mouse click in the middle of the view, once it is there; on a row of a
-//                        table, once the click before is too far back to count with it
+//   click <id> [<mods>]  a mouse click in the middle of the view, once it is there; on a row of a
+//                        table, once the click before is too far back to count with it; with the
+//                        modifiers held where they are given, such as shift, cmd or cmd+shift
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   disclose <id>        the click of the control that opens and closes the row of an outline that
 //                        holds the view, such as a group's header, which AppKit shows only while
@@ -1695,11 +1696,23 @@ final class UIScript {
                     return retry("\(argument) is clicked a moment after another click")
                 }
             }
+            var held: NSEvent.ModifierFlags = []
+            if command[0] == "click" {
+                for name in rest.split(separator: "+") {
+                    switch name {
+                    case "shift": held.insert(.shift)
+                    case "cmd": held.insert(.command)
+                    case "alt": held.insert(.option)
+                    case "ctrl": held.insert(.control)
+                    default: fail("unknown modifier \(name) in \(rest)")
+                    }
+                }
+            }
             if command[0] == "doubleclick" { commands.insert(["secondclick", argument], at: 1) }
             lastClick = Self.now
             for (type, count) in clicks {
                 guard let event = NSEvent.mouseEvent(
-                    with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    with: type, location: at, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)
                 else { fail("no event") }
                 NSApp.postEvent(event, atStart: false)

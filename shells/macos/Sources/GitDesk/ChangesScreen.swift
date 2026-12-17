@@ -1,5 +1,6 @@
 // `ChangesView`: the filter of the changed files, the files it shows with what the next commit
-// includes under a header that names the branch they are on, the diff of the selected file and
+// includes under a header that names the branch they are on, one selected or several, the diff of
+// the file selected, or how many are selected together in its place, and
 // the commit form, with what amend mode amends and the button that leaves it, and by the commit
 // button the button of the options of the next commit, which counts those on. Everything shown
 // is of the last event, which the screen keeps and reads as the C structs it holds; a click or a
@@ -49,7 +50,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }()
     private let conflicts: ActionButton
     private let bannerBox = NSView()
-    private let files = FileTable()
+    private let files = FileTable(several: true)
     private let diff: DiffPane
     private let summary: FormField
     private let details: FormTextView
@@ -545,38 +546,46 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
     }
 
-    /// Selects the row of the file the model says is selected, or none.
+    /// The paths of the files of the rows selected, in the order of the list.
+    private var selectedPaths: [String] {
+        files.table.selectedRowIndexes.filter { $0 < changed.count }.map { text(changed[$0].path) }
+    }
+
+    /// Selects the rows of the files the model says are selected, one, several or none. The rows
+    /// already so are left as they are, which keeps the row ⇧ extends the selection from.
     private func selectFromModel() {
+        let selected = IndexSet(changed.indices.filter { changed[$0].selected != 0 })
+        guard selected != files.table.selectedRowIndexes else { return }
         applying = true
-        if let selected = changed.firstIndex(where: { $0.selected != 0 }) {
-            files.table.selectRowIndexes([selected], byExtendingSelection: false)
-        } else {
-            files.table.deselectAll(nil)
-        }
+        files.table.selectRowIndexes(selected, byExtendingSelection: false)
         applying = false
     }
 
+    /// A click, ⇧ or ⌘ with a click, or the arrow keys, alone or with ⇧, selected rows: one file is
+    /// selected alone, and several together.
     func tableViewSelectionDidChange(_: Notification) {
         guard !applying else { return }
-        let row = files.table.selectedRow
-        if let shown, shown.can(GD_ACTION_changes_file_select), row >= 0, row < changed.count {
-            core.send(text(changed[row].path), gd_send_changes_file_select)
+        let paths = selectedPaths
+        if let shown, paths.count == 1, shown.can(GD_ACTION_changes_file_select) {
+            core.send(paths[0], gd_send_changes_file_select)
+        } else if let shown, paths.count > 1, shown.can(GD_ACTION_changes_files_select) {
+            core.select(changedFiles: paths)
         } else {
             // A click on no file sends nothing: what the model selects stays selected.
             selectFromModel()
         }
     }
 
-    /// Space with no modifier includes or leaves out the file selected, as a click on its checkbox
+    /// Space with no modifier includes or leaves out each file selected, as a click on its checkbox
     /// does and as GitHub Desktop's Space does; Return stays the table's
     /// (docs/ux/macos-conventions.md, "Accessibility"). True where it took the key.
     private func toggleSelected(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard event.charactersIgnoringModifiers == " ", modifiers.isEmpty else { return false }
-        let row = files.table.selectedRow
-        guard let shown, row >= 0, row < changed.count else { return false }
+        let paths = selectedPaths
+        guard let shown, !paths.isEmpty else { return false }
         if shown.can(GD_ACTION_changes_file_toggleInclude) {
-            core.send(text(changed[row].path), gd_send_changes_file_toggleInclude)
+            for path in paths { core.send(path, gd_send_changes_file_toggleInclude) }
         }
         return true
     }
@@ -608,13 +617,14 @@ final class FileTable: NSObject {
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: bar.frame.height + 16, right: 0)
     }
 
-    init(identifier: String = "changes.files") {
+    /// `several`: rows are selected several at once, by ⇧ and ⌘, as the changed files are.
+    init(identifier: String = "changes.files", several: Bool = false) {
         super.init()
         setUpList(table, in: scroll, column: "file")
         table.tableColumns[0].resizingMask = .autoresizingMask
         table.rowHeight = 28
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        table.allowsMultipleSelection = false
+        table.allowsMultipleSelection = several
         table.allowsEmptySelection = true
         table.setAccessibilityIdentifier(identifier)
         table.asked = { [weak self] row in self?.contextMenu(row) }

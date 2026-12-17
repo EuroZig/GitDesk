@@ -585,7 +585,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0312](docs/adr/0312-each-language-is-a-table-of-the-cores-words.md)):
   the onboarding, the blank slate, shown while no repository is open, with a button that opens the
   list of the repositories kept, the changes view with the filter and its options and the file
-  list, whose Space includes or leaves out the file selected, as GitHub Desktop's does, every
+  list, whose rows are selected several at once by ⇧ and ⌘, with how many in place of the diff,
+  and whose Space includes or leaves out each file selected, as GitHub Desktop's does, every
   mark, field and checkbox with words for VoiceOver, the kind of a file's change among them, the
   diff as a
   text view for each side, laid out as it scrolls, whose gutter includes and discards lines and

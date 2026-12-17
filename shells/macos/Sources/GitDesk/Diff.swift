@@ -15,6 +15,11 @@ final class DiffPane {
     private let path = FileName(size: NSFont.smallSystemFontSize, weight: .medium)
     private let empty: NSStackView
     private let placeholder = label(size: NSFont.systemFontSize)
+    /// The symbol over the placeholder: of several documents while several files are selected, as
+    /// GitHub Desktop draws several files over its words, and of a document searched otherwise.
+    private let emptyImage = symbol("doc.text.magnifyingglass", size: 32, weight: .light, color: .tertiaryLabelColor)
+    private static let noFile = DiffPane.emptySymbol("doc.text.magnifyingglass")
+    private static let severalFiles = DiffPane.emptySymbol("doc.on.doc")
     /// The window's notice, between the path and the text, which it pushes down; the changes show
     /// it here, as the find bar takes its own room over the text.
     private let noticeBar: NoticeBar?
@@ -35,8 +40,7 @@ final class DiffPane {
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
         placeholder.setAccessibilityIdentifier("diff.placeholder")
-        let image = symbol("doc.text.magnifyingglass", size: 32, weight: .light, color: .tertiaryLabelColor)
-        empty = column([image, placeholder], spacing: 12)
+        empty = column([emptyImage, placeholder], spacing: 12)
         empty.alignment = .centerX
         for part in [header, warnings, lines, images, empty] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
@@ -114,9 +118,18 @@ final class DiffPane {
                       path: text(image.path), prefix: "diff.name")
         }
         header.isHidden = diff == nil && image == nil
-        // A file stored with Git LFS has words of its own, with its size.
-        placeholder.stringValue = text(area.lfs?.pointee.text ?? gd_DiffArea_text(language, area.tag))
+        // A file stored with Git LFS has words of its own, with its size, and the files selected
+        // together how many they are.
+        let several = area.severalSelected?.pointee
+        placeholder.stringValue = text(several?.text ?? area.lfs?.pointee.text ?? gd_DiffArea_text(language, area.tag))
+        let over = several == nil ? DiffPane.noFile : DiffPane.severalFiles
+        if emptyImage.image !== over { emptyImage.image = over }
         empty.isHidden = diff != nil || image != nil
+    }
+
+    private static func emptySymbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 32, weight: .light))
     }
 }
 

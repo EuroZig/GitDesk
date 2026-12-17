@@ -25,6 +25,20 @@ pub fn branchSwitchBehaviorText(comptime Behavior: type) Cases(Behavior) {
     };
 }
 
+pub fn tabSizeText(comptime Size: type) Cases(Size) {
+    return .{
+        .one = "1",
+        .two = "2",
+        .three = "3",
+        .four = "4 (Standard)",
+        .five = "5",
+        .six = "6",
+        .eight = "8",
+        .ten = "10",
+        .twelve = "12",
+    };
+}
+
 pub fn appSettingsLabel(comptime Field: type, comptime Prompt: type) Cases(Field) {
     const prompt = promptText(Prompt);
     return .{
@@ -39,6 +53,8 @@ pub fn appSettingsLabel(comptime Field: type, comptime Prompt: type) Cases(Field
         .signTags = sign_tags,
         .signingKey = signing_key,
         .allowedSigners = allowed_signers,
+        .tabSize = "Tabulatorbreite im Diff",
+        .absoluteDates = "Absolute Datumsangaben statt relativer bevorzugen",
         .removingRepositories = prompt.removingRepositories,
         .discardingChanges = prompt.discardingChanges,
         .discardingStash = prompt.discardingStash,
@@ -81,6 +97,7 @@ pub fn settingsPaneText(comptime Pane: type) Cases(Pane) {
     return .{
         .integrations = "Integrationen",
         .git = "Git",
+        .appearance = "Darstellung",
         .prompts = "Rückfragen",
         .templates = "Vorlagen",
         .repositories = "Repositorys",

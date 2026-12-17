@@ -650,6 +650,23 @@ test "a file without settings has the defaults, and one with some has the rest b
     const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, "\"accounts\"", .{});
     try expectEqual(.integrations, try std.json.parseFromValueLeaky(t.SettingsPane, arena, value, .{}));
 
+    // The pane Appearance: a file without its fields has the diff's tab size of 4 and relative
+    // dates; the tab size is written as its number of columns and read back, and a number no size
+    // has reads as the default (docs/decisions.md).
+    try expectEqual(.four, older.settings.tabSize);
+    try expect(!older.settings.absoluteDates);
+    const appearance: Saved = .{ .settings = .{ .tabSize = .eight, .absoluteDates = true } };
+    const appeared = try std.json.Stringify.valueAlloc(arena, appearance, .{});
+    try expect(std.mem.find(u8, appeared, "\"tabSize\":8") != null);
+    const looks = (try std.json.parseFromSliceLeaky(Saved, arena, appeared, read_options)).settings;
+    try expectEqual(.eight, looks.tabSize);
+    try expect(looks.absoluteDates);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, appeared, options);
+    const odd = try std.json.parseFromSliceLeaky(Saved, arena, "{\"settings\":{\"tabSize\":7}}", read_options);
+    try expectEqual(.four, odd.settings.tabSize);
+    const twelve = try std.json.parseFromSliceLeaky(std.json.Value, arena, "12", .{});
+    try expectEqual(.twelve, try std.json.parseFromValueLeaky(t.TabSize, arena, twelve, .{}));
+
     // GitDesk's commit templates: a file without the list has none, which the app core gives the
     // starter, a list saved empty stays empty, they are written and read back in their order, and
     // an older GitDesk skips them (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).

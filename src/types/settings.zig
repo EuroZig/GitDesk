@@ -171,6 +171,11 @@ pub const AppSettingsFields = struct {
     signTags: ?bool = null,
     signingKey: ?ProgramChoice = null,
     allowedSigners: ?[]const u8 = null,
+    /// The pane Appearance: how many columns a tab of a diff and of a file's lines is wide, and
+    /// whether a time is said by its date and time rather than by how long ago it was
+    /// (docs/decisions.md).
+    tabSize: ?TabSize = null,
+    absoluteDates: ?bool = null,
     removingRepositories: ?bool = null,
     discardingChanges: ?bool = null,
     discardingStash: ?bool = null,
@@ -259,6 +264,11 @@ pub const StateSettings = struct {
     /// saved state without the key, an older GitDesk's, has none
     /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
     customTools: []const CustomTool = &.{},
+    /// How many columns a tab of a diff and of a file's lines is wide, and whether a time is said
+    /// by its date and time; saved state without the key, an older GitDesk's, has these defaults,
+    /// GitHub Desktop's (docs/decisions.md).
+    tabSize: TabSize = .default,
+    absoluteDates: bool = false,
 
     /// Whether the sidebar lists `section`.
     pub fn shows(settings: StateSettings, section: SidebarSection) bool {
@@ -295,6 +305,72 @@ pub const SidebarSection = enum {
         return switch (language) {
             inline else => |in| words.word(Section, words.in(in).types.settings.sidebarSectionText(Section), section),
         };
+    }
+};
+
+/// How many columns a tab of a diff and of a file's lines is wide, of the sizes GitHub Desktop's
+/// Diff Tab Size offers (`availableTabSizes`, docs/decisions.md). Saved state keeps it as its number
+/// of columns; a number that is none of these reads as the default.
+pub const TabSize = enum {
+    one,
+    two,
+    three,
+    four,
+    five,
+    six,
+    eight,
+    ten,
+    twelve,
+
+    /// GitHub Desktop's `tabSizeDefault`.
+    pub const default: TabSize = .four;
+
+    /// How many columns a tab is wide.
+    pub fn columns(size: TabSize) u8 {
+        return switch (size) {
+            .one => 1,
+            .two => 2,
+            .three => 3,
+            .four => 4,
+            .five => 5,
+            .six => 6,
+            .eight => 8,
+            .ten => 10,
+            .twelve => 12,
+        };
+    }
+
+    /// The size of `n` columns; null for a number no size has.
+    pub fn of(n: i64) ?TabSize {
+        for (std.enums.values(TabSize)) |size| if (size.columns() == n) return size;
+        return null;
+    }
+
+    /// The size as the pop-up of the settings offers it, the default marked: "4 (default)".
+    pub fn text(size: TabSize, language: Language) []const u8 {
+        return switch (language) {
+            inline else => |in| words.word(TabSize, words.in(in).types.settings.tabSizeText(TabSize), size),
+        };
+    }
+
+    pub fn jsonStringify(size: TabSize, jw: anytype) !void {
+        try jw.write(size.columns());
+    }
+
+    pub fn jsonParse(
+        a: std.mem.Allocator,
+        source: anytype,
+        options: std.json.ParseOptions,
+    ) std.json.ParseError(@TypeOf(source.*))!TabSize {
+        return of(try std.json.innerParse(i64, a, source, options)) orelse .default;
+    }
+
+    pub fn jsonParseFromValue(
+        a: std.mem.Allocator,
+        source: std.json.Value,
+        options: std.json.ParseOptions,
+    ) std.json.ParseFromValueError!TabSize {
+        return of(try std.json.innerParseFromValue(i64, a, source, options)) orelse .default;
     }
 };
 
@@ -502,6 +578,9 @@ pub const SettingsPane = enum {
     /// The identity of git's global config, the branch a new repository starts on, how commits
     /// and tags are signed, and the button that opens the file.
     git,
+    /// The diff's tab size, and whether dates are absolute, as GitHub Desktop's Appearance has
+    /// them; the theme and the formats of dates and numbers are the system's (docs/decisions.md).
+    appearance,
     /// The confirmations, and what a branch switch does with the changes.
     prompts,
     /// GitDesk's commit templates, a list of them beside the name and the message of the one
@@ -561,6 +640,8 @@ pub const SettingsField = enum {
     signTags,
     signingKey,
     allowedSigners,
+    tabSize,
+    absoluteDates,
     removingRepositories,
     discardingChanges,
     discardingStash,

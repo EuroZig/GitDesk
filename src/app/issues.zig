@@ -263,7 +263,7 @@ fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.Is
             .shortSha = texts.shortSha(commit.sha),
             .summary = commit.summary,
             .author = if (commit.author) |author| author.name else "",
-            .date = if (commit.author) |author| texts.when(a, app.shared.language, author, app.shared.now) else "",
+            .date = if (commit.author) |author| texts.when(a, app.shared.clock(), author) else "",
             .fixes = fixes,
         }));
     }
@@ -1816,7 +1816,7 @@ fn details(
     const comments = must(a.alloc(t.IssueCommentItem, issue.comments.len));
     for (comments, issue.comments) |*item, comment| item.* = .{
         .author = comment.author.name,
-        .date = texts.when(a, app.shared.language, comment.author, app.shared.now),
+        .date = texts.when(a, app.shared.clock(), comment.author),
         .text = comment.text,
         .document = references.named(a, must(markdown.read(a, comment.text)), known),
     };
@@ -1832,7 +1832,7 @@ fn details(
         .workflow = if (issue.workflow) |state| read.workflowStates[state] else null,
         .workflowStates = workflowOptions(a, app.words(), read, index, running, place),
         .author = issue.author.name,
-        .date = texts.when(a, app.shared.language, issue.author, app.shared.now),
+        .date = texts.when(a, app.shared.clock(), issue.author),
         .labels = issue.labels,
         .refs = texts.aboutRefs(a, app.shared.language, issue.refs),
         .milestone = milestone,

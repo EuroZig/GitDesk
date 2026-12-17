@@ -1556,8 +1556,8 @@ The dialog has side tabs; Save writes all of them at once.
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
-GitDesk's settings are a window with a pane each for Integrations, Git, Prompts, Templates and
-Repositories, the pane Templates the list of GitDesk's commit templates with + and −, and the
+GitDesk's settings are a window with a pane each for Integrations, Git, Appearance, Prompts,
+Templates and Repositories, the pane Templates the list of GitDesk's commit templates with + and −, and the
 name and the message of the one selected (ADR 0292), the pane Repositories the groups of the
 repositories with + and −, the name of the one selected, and each repository with a pop-up of
 its group, None or a group, and a row dragged onto a group moves it there (`settings.group.add`,
@@ -1608,7 +1608,16 @@ then "Edit Your Global Git Config File…" (`git.config.edit`). The signing is g
 which `Git.Identity` reads and `Git.SetGlobalConfig` writes, None unsetting the key and its kind,
 and an empty path the file; `Op.ListPrograms` reads the
 keys first (`Git.SigningKeys`: GPG's secret keys that sign, the SSH keys of `~/.ssh/*.pub` and
-those the agent alone holds; none where the read fails) (docs/decisions.md). "Prompts" with the boxes, under the label
+those the agent alone holds; none where the read fails) (docs/decisions.md).
+"Appearance" with "Diff tab size" (`tabSize`, a `TabSize` worded by `TabSize.text`: 1, 2, 3,
+"4 (default)", 5, 6, 8, 10 and 12), how many columns a tab of a diff's lines and of the lines of
+the area Files is wide, which `DiffView.tabSize` and `FileView.tabSize` carry, and "Prefer absolute
+dates over relative" (`absoluteDates`), with which every time a view words by how long ago it
+was, the history's, the reflog's, the stashes', the issues', the branches' review and the remote's
+button, is worded by its date and time. Each shows at once, before it is saved; the saved state
+keeps them as `settings.tabSize`, its number of columns, and `settings.absoluteDates`
+(docs/decisions.md). GitHub Desktop's theme is the system's, and its formats of date, time and
+number the system's to set. "Prompts" with the boxes, under the label
 `GD_TEXT_show_confirmation_before`, and the branch switch. The settings have no pane of
 notifications: GitDesk shows no notification, so it asks for no permission to
 ([ADR 0257](../adr/0257-gitdesk-asks-for-no-permission-to-notify.md)). GitHub Desktop's

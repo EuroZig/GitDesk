@@ -26,6 +26,22 @@ pub fn branchSwitchBehaviorText(comptime Behavior: type) Cases(Behavior) {
     };
 }
 
+/// A tab size as the pop-up of the settings offers it, the default marked, as GitHub Desktop's
+/// Diff Tab Size marks it.
+pub fn tabSizeText(comptime Size: type) Cases(Size) {
+    return .{
+        .one = "1",
+        .two = "2",
+        .three = "3",
+        .four = "4 (default)",
+        .five = "5",
+        .six = "6",
+        .eight = "8",
+        .ten = "10",
+        .twelve = "12",
+    };
+}
+
 /// The labels of the fields of the app's settings: a prompt's is its checkbox's (`promptText`).
 pub fn appSettingsLabel(comptime Field: type, comptime Prompt: type) Cases(Field) {
     const prompt = promptText(Prompt);
@@ -41,6 +57,8 @@ pub fn appSettingsLabel(comptime Field: type, comptime Prompt: type) Cases(Field
         .signTags = sign_tags,
         .signingKey = signing_key,
         .allowedSigners = allowed_signers,
+        .tabSize = "Diff tab size",
+        .absoluteDates = "Prefer absolute dates over relative",
         .removingRepositories = prompt.removingRepositories,
         .discardingChanges = prompt.discardingChanges,
         .discardingStash = prompt.discardingStash,
@@ -88,6 +106,7 @@ pub fn settingsPaneText(comptime Pane: type) Cases(Pane) {
     return .{
         .integrations = "Integrations",
         .git = "Git",
+        .appearance = "Appearance",
         .prompts = "Prompts",
         .templates = "Templates",
         .repositories = "Repositories",

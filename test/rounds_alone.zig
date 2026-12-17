@@ -153,7 +153,6 @@ pub const points = [_]S.Point{
     .{ .action = .{ .view = .HistoryView, .action = .@"branch.copyName" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"diff.text.selectAll" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"app.quit" } },
-    .{ .action = .{ .view = .HistoryView, .action = .@"app.settings.open" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"app.about.open" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"window.new" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"help.open" } },

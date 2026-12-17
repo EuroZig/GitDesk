@@ -226,6 +226,9 @@ pub const FileView = struct {
     name: []const u8,
     /// How many lines it has.
     lines: u32,
+    /// How many columns a tab of its lines is wide, as the settings' Diff tab size has it for a
+    /// diff (docs/decisions.md).
+    tabSize: u8,
     /// What its rows are, as a number, as `FilesModel.rowsKey` is.
     rowsKey: u64,
     /// What the gutter says while it has no commits: "Loading the blame…" while it is read;

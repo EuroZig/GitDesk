@@ -3349,8 +3349,8 @@ fn checkRepositoryName(
         try problems.add("the toolbar names {s}, and the list names the repository open {s}", .{ named, item.name });
 }
 
-/// A time is worded by how long before the model's time it was
-/// (docs/adr/index.md#0152,
+/// A time is worded by how long before the model's time it was, or by its date where dates are
+/// absolute (docs/adr/index.md#0152,
 /// docs/adr/index.md#0158): each row of the history
 /// shown says how long ago its commit was written, the detail of an issue when the issue and each
 /// comment were, and the remote's button when the status was last fetched, as of the model's time.
@@ -3358,6 +3358,8 @@ fn checkRepositoryName(
 fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Problems) !void {
     const status = app.st();
     const now = app.shared.now;
+    // Where dates are absolute, every time is said by its date (docs/decisions.md).
+    const absolute = app.shared.clock().absolute;
     const a = problems.arena;
     const in = app.shared.language;
     switch (view_model) {
@@ -3370,7 +3372,7 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
                     try problems.add("the remote's button doesn't say when the repository was fetched", .{});
                 if (said != null and !status.remote)
                     try problems.add("the remote's button says {s}, without a remote", .{said.?});
-                if (said) |words| if (!fetchedAgrees(a, in, words, status.lastFetched, now))
+                if (said) |words| if (!fetchedAgrees(a, in, words, status.lastFetched, now, absolute))
                     try problems.add("the remote's button says {s}, fetched at {?d} s, at {d} ms", .{
                         words, status.lastFetched, now,
                     });
@@ -3383,7 +3385,8 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
                         return problems.add("{s} has an author and no byline", .{commit.sha});
                     const prefix = try a.print("{s} \u{00b7} ", .{who.name});
                     const age = byline[@min(prefix.len, byline.len)..];
-                    if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(a, in, ages, age, who.time, now))
+                    const agrees = agesAgree(a, in, ages, age, who.time, now, absolute);
+                    if (!std.mem.startsWith(u8, byline, prefix) or !agrees)
                         try problems.add("{s} says {s}, written at {d} s, at {d} ms", .{
                             commit.sha, byline, who.time, now,
                         });
@@ -3392,7 +3395,7 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
             if (comptime Model == t.IssuesModel) {
                 const detail = model.issue orelse return;
                 const issue = app.issueOf(detail.id) orelse return;
-                if (!agesAgree(a, in, ages, detail.date, issue.author.time, now))
+                if (!agesAgree(a, in, ages, detail.date, issue.author.time, now, absolute))
                     try problems.add("issue {s} says {s}, written at {d} s, at {d} ms", .{
                         detail.shortId, detail.date, issue.author.time, now,
                     });
@@ -3401,7 +3404,7 @@ fn checkTimes(view_model: M.ViewModel, app: *const Window, problems: *uim.sim.Pr
                         detail.shortId, detail.comments.len, issue.comments.len,
                     });
                 for (detail.comments, issue.comments) |shown_comment, comment| {
-                    if (!agesAgree(a, in, ages, shown_comment.date, comment.author.time, now))
+                    if (!agesAgree(a, in, ages, shown_comment.date, comment.author.time, now, absolute))
                         try problems.add("a comment on {s} says {s}, written at {d} s, at {d} ms", .{
                             detail.shortId, shown_comment.date, comment.author.time, now,
                         });
@@ -3449,9 +3452,9 @@ fn lastSentence(comptime text: []const u8) []const u8 {
 }
 
 /// Whether the words of the remote's button say what `fetched` is as of `now`, in `language`.
-fn fetchedAgrees(a: Allocator, language: t.Language, words: []const u8, fetched: ?i64, now: i64) bool {
+fn fetchedAgrees(a: Allocator, language: t.Language, words: []const u8, fetched: ?i64, now: i64, absolute: bool) bool {
     const at = fetched orelse return eql(words, gitdesk_words.plain(language, .never_fetched));
-    return agesAgree(a, language, fetched_ages, words, at, now);
+    return agesAgree(a, language, fetched_ages, words, at, now, absolute);
 }
 
 /// The sentences of a language that say how long ago something was, and how long ago the
@@ -3481,13 +3484,22 @@ const fetched_ages: Ages = .{
 
 /// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was, in the
 /// sentences `of` of `language`: just now under a minute and for a time after `now`, whole minutes,
-/// hours or days counted down below seven days, and a date from then on.
-fn agesAgree(a: Allocator, language: t.Language, comptime of: Ages, words: []const u8, at: i64, now: i64) bool {
+/// hours or days counted down below seven days, and a date from then on, and always where dates
+/// are `absolute`.
+fn agesAgree(
+    a: Allocator,
+    language: t.Language,
+    comptime of: Ages,
+    words: []const u8,
+    at: i64,
+    now: i64,
+    absolute: bool,
+) bool {
     const say = gitdesk_words.say;
     const count = gitdesk_words.count;
     const past = now -| at *| std.time.ms_per_s;
-    if (past < std.time.ms_per_min) return eql(words, gitdesk_words.plain(language, of.just_now));
-    if (past >= std.time.ms_per_week) {
+    if (past < std.time.ms_per_min and !absolute) return eql(words, gitdesk_words.plain(language, of.just_now));
+    if (past >= std.time.ms_per_week or absolute) {
         if (!isDate(words)) return false;
         if (comptime of.dated) |dated| return eql(words, say(a, language, dated, .{ .at = words[words.len - 16 ..] }));
         return true;

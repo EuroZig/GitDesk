@@ -196,6 +196,7 @@ pub const reorderCommits = history.reorderCommits;
 pub const squashCommitsItem = history.squashCommitsItem;
 pub const moving = history.moving;
 
+pub const Clock = times.Clock;
 pub const date = times.date;
 pub const byline = times.byline;
 pub const when = times.when;

@@ -214,6 +214,26 @@ pub const Shared = struct {
         }
     }
 
+    /// How many columns a tab of a diff and of a file's lines is wide: as the pane Appearance applied
+    /// it, at once, before it is saved (docs/decisions.md).
+    pub fn tabSize(shared: *const Shared) u8 {
+        const waiting: t.AppSettingsFields = shared.pending.get() orelse .{};
+        return (waiting.tabSize orelse shared.settings.tabSize).columns();
+    }
+
+    /// What the times of the view models are worded against: the language, the time now, the
+    /// person's time zone, and whether a time is said by its date and time, as the pane Appearance
+    /// applied it, at once (docs/decisions.md).
+    pub fn clock(shared: *const Shared) texts.Clock {
+        const waiting: t.AppSettingsFields = shared.pending.get() orelse .{};
+        return .{
+            .language = shared.language,
+            .now = shared.now,
+            .utc_offset = shared.utc_offset,
+            .absolute = waiting.absoluteDates orelse shared.settings.absoluteDates,
+        };
+    }
+
     /// What was found installed as the settings opened, none where a read failed or none ran, and
     /// the tools the person added.
     pub fn found(shared: *const Shared) forms.Found {
@@ -241,6 +261,8 @@ pub const Shared = struct {
             .signTags = signing.tags,
             .signingKey = forms.keyChoiceOf(signing.key),
             .allowedSigners = signing.allowedSigners orelse "",
+            .tabSize = shared.settings.tabSize,
+            .absoluteDates = shared.settings.absoluteDates,
             .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
         };
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {

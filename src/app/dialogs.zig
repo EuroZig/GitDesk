@@ -216,13 +216,7 @@ pub fn branchesReview(a: Allocator, app: *const Window) t.BranchesReviewModel {
             .branch = tip.branch,
             .merged = tip.merged,
             .stale = app.isStale(tip),
-            .lastCommit = texts.tipCommitted(
-                a,
-                app.shared.language,
-                tip.committed,
-                app.shared.now,
-                app.shared.utc_offset,
-            ),
+            .lastCommit = texts.tipCommitted(a, app.shared.clock(), tip.committed),
             .picked = ticked,
         };
         picked += @intFromBool(ticked);

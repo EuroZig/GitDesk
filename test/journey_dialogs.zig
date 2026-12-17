@@ -385,12 +385,12 @@ test "the app settings show the branch git's global config names for new reposit
     try expect(!j.holds(.@"Op.SaveSettings"));
 }
 
-test "the settings have a pane each for Integrations, Git, Prompts, Templates and Repositories" {
+test "the settings have a pane each for Integrations, Git, Appearance, Prompts, Templates and Repositories" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
-    const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates, .repositories };
+    const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
     try std.testing.expectEqualSlices(t.SettingsPane, all, model.panes.?);
     // A first start shows Integrations.
     try expectEqual(.integrations, model.pane.?);
@@ -490,6 +490,101 @@ test "a pane picked and picked back while it is saved is saved as it was picked 
     try expectEqual(.integrations, (try j.step(.@"Op.SaveSettings", .@"State.Settings")).pane);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqual(.integrations, j.state().settings.pane);
+}
+
+/// The view model of `view` in a window the last event lists, the settings' window aside.
+fn modelInWindows(j: *const Journey, comptime view: M.View) !M.ViewModelOf(view) {
+    for (j.windows()) |w| for (w.stack) |open| {
+        if (open.view == view) return @field(open.view_model, @tagName(view));
+    };
+    std.debug.print("expected {t} open in a window\n", .{view});
+    return error.TestExpectedView;
+}
+
+test "the pane Appearance sets how wide a tab of the diff is, at once, and saves it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -1 +1 @@",
+        .oldStart = 1,
+        .oldLines = 1,
+        .newStart = 1,
+        .newLines = 1,
+        .lines = &.{.{ .kind = .added, .newLine = 1, .text = "\tx" }},
+    };
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{hunk} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
+    // GitHub Desktop's default, 4 (`tabSizeDefault`).
+    try expectEqual(4, (try j.modelOf(.ChangesView)).diff.lines.tabSize);
+    try j.openSettings(.{});
+    j.send(.@"settings.pane.select", .{ .pane = .appearance });
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqualStrings("Appearance", (try j.shown()).top().view_model.AppSettingsDialog.title);
+    const form = try j.form(.AppSettingsDialog);
+    try expectEqual(.four, form.fields.tabSize.?);
+    try expect(!form.fields.absoluteDates.?);
+    try expectEqualStrings("Diff tab size", M.labelOf(.AppSettingsDialog, .tabSize, .english).?);
+    try expectEqualStrings("4 (default)", t.TabSize.text(.four, .english));
+    try expectEqualStrings("12", t.TabSize.text(.twelve, .english));
+    // The pop-up applies its size: the diff behind the settings has it before it is saved.
+    applySetting(j, .{ .tabSize = .eight }, .tabSize);
+    try expectEqual(8, (try modelInWindows(j, .ChangesView)).diff.lines.tabSize);
+    try expectEqual(.eight, (try j.step(.@"Op.SaveSettings", .@"State.Settings")).tabSize);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqual(.eight, j.state().settings.tabSize);
+    // A size that fails to save goes back to the one saved.
+    applySetting(j, .{ .tabSize = .two }, .tabSize);
+    try expectEqual(2, (try modelInWindows(j, .ChangesView)).diff.lines.tabSize);
+    try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
+    try expectEqual(.eight, (try j.form(.AppSettingsDialog)).fields.tabSize.?);
+    j.send(.@"window.close", {});
+    try expectEqual(8, (try j.modelOf(.ChangesView)).diff.lines.tabSize);
+}
+
+test "with absolute dates, the history, the stashes and the remote's button say a time by its date" {
+    // 2026-11-17 13:03 UTC, written at +0100.
+    const at: i64 = 1794920580;
+    const written: t.CommitInfo = .{
+        .sha = "b2",
+        .summary = "Add app.js",
+        .pushed = true,
+        .tags = &.{},
+        .author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = at, .offset = 60 },
+    };
+    const stash: t.StashEntry = .{
+        .sha = "5a5a5a5a",
+        .place = "refs/stash@{0}",
+        .message = null,
+        .branch = "main",
+        .date = at,
+        .ofBranch = true,
+    };
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    const status = j.status(.{ .commits = &.{written}, .totalCommits = 1, .lastFetched = at, .stashes = &.{stash} });
+    j.notify(.{ .status = status });
+    j.send(.@"area.select", .{ .area = .history });
+    try j.post(.{ .minute = .{ .milliseconds = (at + 3 * std.time.s_per_hour) * std.time.ms_per_s } });
+    var history = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("Ada Lovelace \u{00b7} 3 hours ago", history.commits.?.items[0].byline.?);
+    try expectEqualStrings("Last fetched 3 hours ago", history.chrome.remote.fetched.?);
+    const relative = history.commits.?.rowsKey;
+    try j.openSettings(.{});
+    applySetting(j, .{ .absoluteDates = true }, .absoluteDates);
+    // Applied, every time behind the settings is worded by its date and time, before it is saved;
+    // the rows are others, which a shell reads again.
+    history = try modelInWindows(j, .HistoryView);
+    try expect(history.commits.?.rowsKey != relative);
+    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", history.commits.?.items[0].byline.?);
+    try expectEqualStrings("Last fetched 2026-11-17 13:03", history.chrome.remote.fetched.?);
+    try expect((try j.step(.@"Op.SaveSettings", .@"State.Settings")).absoluteDates);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expect(j.state().settings.absoluteDates);
+    j.send(.@"window.close", {});
+    try j.showStash(journey.app_js_modified);
+    // A stash's date is in the person's time zone, UTC in the journeys.
+    try expectEqualStrings("2026-11-17 13:03", (try j.modelOf(.StashView)).rows[0].date);
 }
 
 test "the diff settings change how the diff is shown" {
@@ -1382,7 +1477,7 @@ test "the settings have the same panes whatever the shell can do, and none asks 
         try j.openSettings(.{});
         try j.expectStack(&.{.AppSettingsDialog});
         const panes = (try j.shown()).top().view_model.AppSettingsDialog.panes.?;
-        const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates, .repositories };
+        const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
         try std.testing.expectEqualSlices(t.SettingsPane, all, panes);
     }
 }

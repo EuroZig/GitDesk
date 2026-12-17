@@ -370,12 +370,15 @@ fn fileArea(app: *const Window, reading: bool, blaming: bool) t.FileArea {
     uim.typed.hash(&h, read.lines.len);
     uim.typed.hash(&h, area.content.changes);
     uim.typed.hash(&h, if (blamed != null) area.blame.changes else 0);
+    // The gutter's bylines are worded against the time, and by their dates where dates are absolute.
+    if (blamed != null) uim.typed.hash(&h, app.shared.clock());
     const slash = std.mem.findScalarLast(u8, path, '/');
     return .{ .lines = .{
         .path = path,
         .folder = if (slash) |at| path[0..at] else null,
         .name = if (slash) |at| path[at + 1 ..] else path,
         .lines = @intCast(read.lines.len),
+        .tabSize = app.shared.tabSize(),
         .rowsKey = h.final(),
         .blameNote = if (blamed == null and blaming and area.blame_shown) app.words().loading_blame else null,
     } };
@@ -425,7 +428,7 @@ fn blameCell(a: Allocator, app: *const Window, blame: t.Blame, i: usize) t.Blame
         .starts = starts,
         .text = if (starts)
             if (commit.author) |author|
-                texts.byline(a, app.shared.language, author, app.shared.now)
+                texts.byline(a, app.shared.clock(), author)
             else
                 texts.blameCommit(a, commit)
         else if (second and commit.author != null)

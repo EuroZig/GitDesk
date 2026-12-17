@@ -68,6 +68,7 @@ pub const GitEnvironment = settings.GitEnvironment;
 pub const CommandLineTool = settings.CommandLineTool;
 pub const Prompt = settings.Prompt;
 pub const BranchSwitchBehavior = settings.BranchSwitchBehavior;
+pub const TabSize = settings.TabSize;
 pub const AppSettingsFields = settings.AppSettingsFields;
 pub const StatePrompts = settings.StatePrompts;
 pub const StateSettings = settings.StateSettings;

@@ -858,7 +858,7 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     const commit_templates = shared.pending_templates.get();
     const custom_tools = shared.pending_tools.get();
     var waits = shared.pane_waits or shared.sections_wait or commit_templates != null or custom_tools != null or
-        v.branchSwitchBehavior != null;
+        v.branchSwitchBehavior != null or v.tabSize != null or v.absoluteDates != null;
     inline for (forms.ProgramKind.all) |kind| waits = waits or @field(v, @tagName(kind)) != null;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| waits = waits or @field(v, name) != null;
     if (!waits) return out;
@@ -867,6 +867,8 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     if (commit_templates) |list| settings.commitTemplates = uim.typed.clone(a, list);
     if (custom_tools) |list| settings.customTools = uim.typed.clone(a, list);
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
+    if (v.tabSize) |size| settings.tabSize = size;
+    if (v.absoluteDates) |absolute| settings.absoluteDates = absolute;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
     }

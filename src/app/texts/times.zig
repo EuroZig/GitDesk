@@ -85,30 +85,43 @@ const Ages = struct {
     days: words.Id,
 };
 
-/// How long before `now` the time `at` was, in the sentences `ages`: "just now", "1 minute ago",
-/// "3 hours ago", "6 days ago"; null from seven days on, where a date says it
-/// (docs/adr/index.md#0158).
-fn ago(a: Allocator, language: Language, comptime ages: Ages, at: i64, now: i64) ?[]const u8 {
-    return switch (Age.of(at, now)) {
-        .justNow => plain(language, ages.just_now),
-        .minutes => |n| say(a, language, ages.minutes, .{ .count = count(n) }),
-        .hours => |n| say(a, language, ages.hours, .{ .count = count(n) }),
-        .days => |n| say(a, language, ages.days, .{ .count = count(n) }),
+/// What the times of the view models are worded against: their language, the time `now`, in
+/// milliseconds since 1970-01-01 00:00 UTC, the person's time zone, `utc_offset` seconds ahead of
+/// UTC, and whether a time is said by its date and time, as the settings' Prefer absolute dates
+/// over relative has it, rather than by how long ago it was (docs/decisions.md).
+pub const Clock = struct {
+    language: Language,
+    now: i64,
+    utc_offset: i32 = 0,
+    absolute: bool = false,
+};
+
+/// How long before the clock's time the time `at` was, in the sentences `ages`: "just now",
+/// "1 minute ago", "3 hours ago", "6 days ago"; null from seven days on, and of a clock whose
+/// dates are absolute, where a date says it (docs/adr/index.md#0158).
+fn ago(a: Allocator, c: Clock, comptime ages: Ages, at: i64) ?[]const u8 {
+    if (c.absolute) return null;
+    return switch (Age.of(at, c.now)) {
+        .justNow => plain(c.language, ages.just_now),
+        .minutes => |n| say(a, c.language, ages.minutes, .{ .count = count(n) }),
+        .hours => |n| say(a, c.language, ages.hours, .{ .count = count(n) }),
+        .days => |n| say(a, c.language, ages.days, .{ .count = count(n) }),
         .dated => null,
     };
 }
 
-/// When `author` wrote a commit, an issue or a comment, as of `now`: how long ago, and from seven
-/// days on the date in their time zone: "3 hours ago", "2026-11-17 14:03".
-pub fn when(a: Allocator, language: Language, author: t.Author, now: i64) []const u8 {
+/// When `author` wrote a commit, an issue or a comment, by the clock `c`: how long ago, and from
+/// seven days on, or where dates are absolute, the date in their time zone: "3 hours ago",
+/// "2026-11-17 14:03".
+pub fn when(a: Allocator, c: Clock, author: t.Author) []const u8 {
     const ages: Ages = .{ .just_now = .just_now, .minutes = .minutes_ago, .hours = .hours_ago, .days = .days_ago };
-    return ago(a, language, ages, author.time, now) orelse date(a, author, false);
+    return ago(a, c, ages, author.time) orelse date(a, author, false);
 }
 
-/// Who wrote a commit and when, as a row of the history says it as of `now`:
+/// Who wrote a commit and when, as a row of the history says it by the clock `c`:
 /// "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03".
-pub fn byline(a: Allocator, language: Language, author: t.Author, now: i64) []const u8 {
-    return must(a.print("{s} \u{00b7} {s}", .{ author.name, when(a, language, author, now) }));
+pub fn byline(a: Allocator, c: Clock, author: t.Author) []const u8 {
+    return must(a.print("{s} \u{00b7} {s}", .{ author.name, when(a, c, author) }));
 }
 
 /// The year of the time `at`, in milliseconds since 1970-01-01 00:00 UTC, in a time zone
@@ -120,33 +133,33 @@ pub fn yearOf(at: i64, utc_offset: i32) i64 {
     return shown;
 }
 
-/// When the repository was last fetched, as the remote's button says it as of `now`: "Last
-/// fetched 5 minutes ago", from seven days on the date in the person's time zone, `utc_offset`
-/// seconds ahead of UTC: "Last fetched 2026-11-10 15:03"; "Never fetched" for `fetched` null.
+/// When the repository was last fetched, as the remote's button says it by the clock `c`: "Last
+/// fetched 5 minutes ago", from seven days on, or where dates are absolute, the date in the
+/// person's time zone: "Last fetched 2026-11-10 15:03"; "Never fetched" for `fetched` null.
 /// `fetched` is in seconds since 1970-01-01 00:00 UTC.
-pub fn lastFetched(a: Allocator, language: Language, fetched: ?i64, now: i64, utc_offset: i32) []const u8 {
-    const at = fetched orelse return plain(language, .never_fetched);
+pub fn lastFetched(a: Allocator, c: Clock, fetched: ?i64) []const u8 {
+    const at = fetched orelse return plain(c.language, .never_fetched);
     const ages: Ages = .{
         .just_now = .fetched_just_now,
         .minutes = .fetched_minutes_ago,
         .hours = .fetched_hours_ago,
         .days = .fetched_days_ago,
     };
-    return ago(a, language, ages, at, now) orelse say(a, language, .fetched_at, .{ .at = clock(a, at +| utc_offset) });
+    return ago(a, c, ages, at) orelse say(a, c.language, .fetched_at, .{ .at = clock(a, at +| c.utc_offset) });
 }
 
-/// When the tip of a branch was committed, as a row of the review of the branches says it as of
-/// `now`, as `lastFetched` words its time: "Last commit 3 days ago", "Last commit 2026-03-10 15:03".
-/// `committed` is in seconds since 1970-01-01 00:00 UTC.
-pub fn tipCommitted(a: Allocator, language: Language, committed: i64, now: i64, utc_offset: i32) []const u8 {
+/// When the tip of a branch was committed, as a row of the review of the branches says it by the
+/// clock `c`, as `lastFetched` words its time: "Last commit 3 days ago", "Last commit 2026-03-10
+/// 15:03". `committed` is in seconds since 1970-01-01 00:00 UTC.
+pub fn tipCommitted(a: Allocator, c: Clock, committed: i64) []const u8 {
     const ages: Ages = .{
         .just_now = .committed_just_now,
         .minutes = .committed_minutes_ago,
         .hours = .committed_hours_ago,
         .days = .committed_days_ago,
     };
-    const at = clock(a, committed +| utc_offset);
-    return ago(a, language, ages, committed, now) orelse say(a, language, .committed_at, .{ .at = at });
+    const at = clock(a, committed +| c.utc_offset);
+    return ago(a, c, ages, committed) orelse say(a, c.language, .committed_at, .{ .at = at });
 }
 
 /// The initials of a name, for an avatar: the first letter of its first word and of its last,
@@ -180,10 +193,11 @@ test "a date is the author's, in their time zone" {
     try expectEqualStrings("2026-11-17 14:03", date(a, ada, false));
     try expectEqualStrings("2026-11-17 14:03 +0100", date(a, ada, true));
     // A row says the date from seven days on.
-    const week_later = (ada.time + std.time.s_per_week) * std.time.ms_per_s;
-    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", byline(a, .english, ada, week_later));
-    const hours_later = (ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s;
-    try expectEqualStrings("Ada Lovelace \u{00b7} 3 hours ago", byline(a, .english, ada, hours_later));
+    const week_later: Clock = .{ .language = .english, .now = (ada.time + std.time.s_per_week) * std.time.ms_per_s };
+    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", byline(a, week_later, ada));
+    const three_hours = (ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s;
+    const hours_later: Clock = .{ .language = .english, .now = three_hours };
+    try expectEqualStrings("Ada Lovelace \u{00b7} 3 hours ago", byline(a, hours_later, ada));
     const west: t.Author = .{ .name = "B", .email = "b@x", .time = 1794920580, .offset = -330 };
     try expectEqualStrings("2026-11-17 07:33 -0530", date(a, west, true));
     try expectEqualStrings("1969-12-31 23:59", date(a, .{ .name = "", .email = "", .time = -5 }, false));
@@ -202,6 +216,12 @@ test "a time is worded by how long ago it was, counted down, and from seven days
             return (at + seconds) * std.time.ms_per_s;
         }
     }.after;
+    // An English clock at `ms`, `zone` seconds ahead of UTC.
+    const in = struct {
+        fn english(ms: i64, zone: i32) Clock {
+            return .{ .language = .english, .now = ms, .utc_offset = zone };
+        }
+    }.english;
     const ada: t.Author = .{ .name = "Ada", .email = "ada@example.com", .time = at, .offset = 60 };
     const cases = [_]struct { i64, []const u8 }{
         .{ 0, "just now" },
@@ -224,31 +244,51 @@ test "a time is worded by how long ago it was, counted down, and from seven days
         .{ -1, "just now" },
         .{ -3 * 24 * 3600, "just now" },
     };
-    for (cases) |case| try expectEqualStrings(case[1], when(a, .english, ada, now(case[0])));
+    for (cases) |case| try expectEqualStrings(case[1], when(a, in(now(case[0]), 0), ada));
     // A millisecond under the minute is not yet one.
-    try expectEqualStrings("just now", when(a, .english, ada, now(60) - 1));
+    try expectEqualStrings("just now", when(a, in(now(60) - 1, 0), ada));
     try std.testing.expectEqual(Age{ .minutes = 1 }, Age.of(at, now(60)));
     // Times far apart don't overflow.
     try std.testing.expectEqual(Age.dated, Age.of(std.math.minInt(i64), std.math.maxInt(i64)));
     try std.testing.expectEqual(Age.justNow, Age.of(std.math.maxInt(i64), std.math.minInt(i64)));
 
-    try expectEqualStrings("Never fetched", lastFetched(a, .english, null, now(0), 0));
-    try expectEqualStrings("Last fetched just now", lastFetched(a, .english, at, now(30), 3600));
-    try expectEqualStrings("Last fetched 1 hour ago", lastFetched(a, .english, at, now(3600), 3600));
+    try expectEqualStrings("Never fetched", lastFetched(a, in(now(0), 0), null));
+    try expectEqualStrings("Last fetched just now", lastFetched(a, in(now(30), 3600), at));
+    try expectEqualStrings("Last fetched 1 hour ago", lastFetched(a, in(now(3600), 3600), at));
     // From seven days on, the date in the person's zone, whatever the zone of the fetch.
-    try expectEqualStrings("Last fetched 2026-11-17 13:03", lastFetched(a, .english, at, now(7 * 24 * 3600), 0));
-    try expectEqualStrings("Last fetched 2026-11-17 14:03", lastFetched(a, .english, at, now(7 * 24 * 3600), 3600));
-    try expectEqualStrings("Last commit 3 days ago", tipCommitted(a, .english, at, now(3 * 24 * 3600), 3600));
-    try expectEqualStrings("Last commit 2026-11-17 14:03", tipCommitted(a, .english, at, now(200 * 24 * 3600), 3600));
-    const west = lastFetched(a, .english, at, now(7 * 24 * 3600), -330 * 60);
+    try expectEqualStrings("Last fetched 2026-11-17 13:03", lastFetched(a, in(now(7 * 24 * 3600), 0), at));
+    try expectEqualStrings("Last fetched 2026-11-17 14:03", lastFetched(a, in(now(7 * 24 * 3600), 3600), at));
+    try expectEqualStrings("Last commit 3 days ago", tipCommitted(a, in(now(3 * 24 * 3600), 3600), at));
+    try expectEqualStrings("Last commit 2026-11-17 14:03", tipCommitted(a, in(now(200 * 24 * 3600), 3600), at));
+    const west = lastFetched(a, in(now(7 * 24 * 3600), -330 * 60), at);
     try expectEqualStrings("Last fetched 2026-11-17 07:33", west);
     // An hour ahead of midnight UTC, it is the next day.
-    const next_day = lastFetched(a, .english, at + 37620, now(8 * 24 * 3600), 3600);
+    const next_day = lastFetched(a, in(now(8 * 24 * 3600), 3600), at + 37620);
     try expectEqualStrings("Last fetched 2026-11-18 00:30", next_day);
-    try expectEqualStrings("Last fetched 2 days ago", lastFetched(a, .english, at, now(2 * 24 * 3600), 0));
+    try expectEqualStrings("Last fetched 2 days ago", lastFetched(a, in(now(2 * 24 * 3600), 0), at));
     // The far ends don't overflow.
-    _ = lastFetched(a, .english, std.math.minInt(i64), std.math.maxInt(i64), std.math.minInt(i32));
-    _ = lastFetched(a, .english, std.math.minInt(i64), std.math.maxInt(i64), std.math.maxInt(i32));
+    _ = lastFetched(a, in(std.math.maxInt(i64), std.math.minInt(i32)), std.math.minInt(i64));
+    _ = lastFetched(a, in(std.math.maxInt(i64), std.math.maxInt(i32)), std.math.minInt(i64));
+}
+
+test "where dates are absolute, every time is worded by its date and time" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    // 2026-11-17 13:03 UTC, written at +0100, and the clock three hours later, an hour ahead of UTC.
+    const at: i64 = 1794920580;
+    const ada: t.Author = .{ .name = "Ada", .email = "ada@example.com", .time = at, .offset = 60 };
+    const later = (at + 3 * 3600) * std.time.ms_per_s;
+    const c: Clock = .{ .language = .english, .now = later, .utc_offset = 3600, .absolute = true };
+    try expectEqualStrings("2026-11-17 14:03", when(a, c, ada));
+    try expectEqualStrings("Ada \u{00b7} 2026-11-17 14:03", byline(a, c, ada));
+    try expectEqualStrings("Last fetched 2026-11-17 14:03", lastFetched(a, c, at));
+    try expectEqualStrings("Last commit 2026-11-17 14:03", tipCommitted(a, c, at));
+    // Just now too, and a repository never fetched says so still.
+    const just_now: Clock = .{ .language = .english, .now = at * std.time.ms_per_s, .absolute = true };
+    try expectEqualStrings("2026-11-17 14:03", when(a, just_now, ada));
+    try expectEqualStrings("Never fetched", lastFetched(a, c, null));
 }
 
 test "the year of a time is the year of its time zone" {

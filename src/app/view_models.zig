@@ -245,7 +245,7 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
     const action = app.remoteAction();
     const busy = app.remoteCall(running);
     const in = app.shared.language;
-    const fetched = texts.lastFetched(a, in, s.lastFetched, app.shared.now, app.shared.utc_offset);
+    const fetched = texts.lastFetched(a, app.shared.clock(), s.lastFetched);
     return .{
         .action = action,
         .busy = busy != null,
@@ -556,10 +556,7 @@ pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const 
         // Nor is a commit of a branch not checked out (ADR 0215), nor one a search found, whose
         // list is not the history a drop moves commits in.
         commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() and !app.searching() else false;
-        commit.byline = if (commit.author) |author|
-            texts.byline(a, app.shared.language, author, app.shared.now)
-        else
-            null;
+        commit.byline = if (commit.author) |author| texts.byline(a, app.shared.clock(), author) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
         commit.graph = if (graph) app.listedList().rowAt(place) else null;
     }
@@ -582,7 +579,8 @@ fn commitsKey(app: *const Window) u64 {
         app.selection.commits.get(),
         app.st().remote,
         app.tagsWaiting(),
-        app.shared.now,
+        // What the bylines are worded against: the time, and whether dates are absolute.
+        app.shared.clock(),
     };
     uim.typed.hash(&h, parts);
     return h.final();
@@ -618,6 +616,7 @@ fn diffArea(
         .folder = file.folder(),
         .name = file.name(),
         .layout = app.shared.layout,
+        .tabSize = app.shared.tabSize(),
         .lines = .{
             .total = diffs.rowCount(hunks),
             .items = diffs.rows(a, hunks, 0, diffs.range, marks),
@@ -1038,12 +1037,12 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
             .sha = entry.sha,
             .message = entry.message orelse app.words().stashed_changes,
             .branch = entry.branch orelse app.words().detached_head,
-            .date = texts.when(a, app.shared.language, .{
+            .date = texts.when(a, app.shared.clock(), .{
                 .name = "",
                 .email = "",
                 .time = entry.date,
                 .offset = @intCast(@divTrunc(app.shared.utc_offset, 60)),
-            }, app.shared.now),
+            }),
             .ofBranch = entry.ofBranch,
             .selected = if (selected) |picked| std.mem.eql(u8, picked.sha, entry.sha) else false,
         };
@@ -1111,11 +1110,11 @@ fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.Ref
     return out;
 }
 
-/// When HEAD moved to `entry`, as of the model's time: "3 hours ago", from seven days on the date in
-/// the time zone of whoever moved it.
+/// When HEAD moved to `entry`, as of the model's time: "3 hours ago", from seven days on, or where
+/// dates are absolute, the date in the time zone of whoever moved it.
 fn movedAt(a: Allocator, app: *const Window, entry: t.ReflogEntry) []const u8 {
     const moved: t.Author = .{ .name = "", .email = "", .time = entry.time, .offset = entry.offset };
-    return texts.when(a, app.shared.language, moved, app.shared.now);
+    return texts.when(a, app.shared.clock(), moved);
 }
 
 /// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is

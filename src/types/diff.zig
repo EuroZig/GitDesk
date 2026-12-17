@@ -405,6 +405,9 @@ pub const DiffView = struct {
     folder: ?[]const u8 = null,
     name: []const u8,
     layout: Layout,
+    /// How many columns a tab of its lines is wide, as the settings' Diff tab size has it
+    /// (docs/decisions.md).
+    tabSize: u8,
     /// The rows of the unified layout, which the actions on lines name in either layout.
     lines: DiffRows,
     /// The rows of the split layout: none while the layout is another.

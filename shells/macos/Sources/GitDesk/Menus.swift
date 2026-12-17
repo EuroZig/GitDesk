@@ -21,8 +21,9 @@ struct SharedItem {
 /// model's title in the view's menu, and the menu bar's while a main view's model words it.
 @MainActor
 enum SharedItems {
-    /// A changed file's items that change the changes; the one that ignores its extension, which a
-    /// model words, follows them.
+    /// A changed file's items that change the changes, Discard and Ignore worded by the count of the
+    /// files they act on where a model words them; those that ignore their extensions, which a model
+    /// words, follow them.
     static let changedFile = [
         SharedItem(title: text(GD_TEXT_discard_changes), id: "discard", action: GD_ACTION_changes_file_discard,
                    send: gd_send_changes_file_discard),
@@ -30,6 +31,14 @@ enum SharedItems {
                    send: gd_send_changes_file_stash),
         SharedItem(title: text(GD_TEXT_ignore_file), id: "ignore", action: GD_ACTION_changes_file_ignore,
                    send: gd_send_changes_file_ignore),
+    ]
+    /// The items of several changed files selected that include them in the next commit or leave
+    /// them out.
+    static let changedFiles = [
+        SharedItem(title: text(GD_TEXT_include_selected_files), id: "includeSelected",
+                   action: GD_ACTION_changes_files_include, send: gd_send_changes_files_include),
+        SharedItem(title: text(GD_TEXT_exclude_selected_files), id: "excludeSelected",
+                   action: GD_ACTION_changes_files_exclude, send: gd_send_changes_files_exclude),
     ]
     /// A file of the stash's item that brings its change back, the stash kept.
     static let stashFile = [
@@ -43,6 +52,24 @@ enum SharedItems {
         SharedItem(title: text(GD_TEXT_copy_relative_path), id: "copyRelativePath",
                    action: GD_ACTION_file_copyRelativePath, send: gd_send_file_copyRelativePath),
     ]
+
+    /// The items of `changedFile` and `filePath` that a model words by the count of the changed files
+    /// they act on (`title(of:_:)`).
+    static let counted = [GD_ACTION_changes_file_discard, GD_ACTION_changes_file_ignore, GD_ACTION_file_copyPath,
+                          GD_ACTION_file_copyRelativePath]
+
+    /// The title of an item of `changedFile` or `filePath` as `files` words it, by the count of the
+    /// changed files it acts on; nil for an item they don't word, or where they word none.
+    static func title(of item: SharedItem, _ files: gd_FilesItems) -> String? {
+        let words: UnsafePointer<CChar>? = switch item.action {
+        case GD_ACTION_changes_file_discard: files.discard
+        case GD_ACTION_changes_file_ignore: files.ignore
+        case GD_ACTION_file_copyPath: files.copyPath
+        case GD_ACTION_file_copyRelativePath: files.copyRelativePath
+        default: nil
+        }
+        return words.map { text($0) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
     /// The items of the diff's text that show more of the file or less.
     static let diffExpand = [
         SharedItem(title: text(GD_TEXT_expand_whole_file), id: "expandWholeFile",
@@ -248,8 +275,12 @@ enum Menus {
         // The menu is the top view: it reads its own entry.
         let top = shown.top
         if let model = gd_model_ChangedFileContextMenu(top)?.pointee {
+            // Its items act on its file, or on the files selected where it is one of several, as the
+            // model words them; the core withholds the items of one file there, which are absent.
+            let files = model.fileItems
+            let titled = { (item: SharedItem) in SharedItems.title(of: item, files) ?? item.title }
             for item in SharedItems.changedFile {
-                open.add([item], in: shown, core: core)
+                open.add([item], in: shown, core: core, titled: titled)
                 // The files checked, beside the file alone.
                 if item.action == GD_ACTION_changes_file_stash {
                     open.add(text(GD_TEXT_stash_checked_files), id: "menu.stashChecked",
@@ -269,9 +300,13 @@ enum Menus {
                     }
                 }
             }
-            if let ignoreExtension = optional(model.has_ignoreExtension, model.ignoreExtension) {
-                open.add(ignoreExtension, id: "menu.ignoreExtension", action: GD_ACTION_changes_file_ignoreExtension,
-                         in: shown) { core.send(gd_send_changes_file_ignoreExtension) }
+            // An item for each extension of the files, as GitHub Desktop's menu has them.
+            for item in list(files.ignoreExtensions, files.ignoreExtensions_len) {
+                let ext = text(item.extension)
+                open.add(text(item.title), id: "menu.ignoreExtension:\(ext)",
+                         action: GD_ACTION_changes_file_ignoreExtension, in: shown) {
+                    core.send(ext, gd_send_changes_file_ignoreExtension)
+                }
             }
             // Track with Git LFS, or Untrack, of the file and of its extension, as the model words
             // them: beside the items that ignore it, as both write a file of git's rules for paths.
@@ -282,8 +317,12 @@ enum Menus {
                 open.add(lfsExtension, id: "menu.lfsExtension", action: GD_ACTION_changes_file_lfsExtension,
                          in: shown) { core.send(gd_send_changes_file_lfsExtension) }
             }
+            // Include Selected Files and Exclude Selected Files, of several files selected, in a group
+            // of their own, as GitHub Desktop parts them from the rest.
             open.separate()
-            fileItems(open, shown: shown, core: core)
+            open.add(SharedItems.changedFiles, in: shown, core: core)
+            open.separate()
+            fileItems(open, shown: shown, core: core, files: files)
         } else if let model = gd_model_DiffGutterContextMenu(top)?.pointee {
             // The item of the lines counts them; rows without a changed line have the hunk's alone.
             if let discardLines = optional(model.has_discardLines, model.discardLines) {
@@ -615,10 +654,13 @@ enum Menus {
         undo.setActionName(text(GD_TEXT_commit_templates))
     }
 
-    /// The items of a file's menu that copy its path and open it: the core's words, and the
-    /// platform's for Finder and the default program.
-    private static func fileItems(_ open: Open, shown: Shown, core: Core) {
-        open.add(SharedItems.filePath, in: shown, core: core)
+    /// The items of a file's menu that copy its path and open it: the core's words, those that copy
+    /// as `files` words them for the changed files they act on, and the platform's for Finder and the
+    /// default program.
+    private static func fileItems(_ open: Open, shown: Shown, core: Core, files: gd_FilesItems? = nil) {
+        open.add(SharedItems.filePath, in: shown, core: core) { item in
+            files.flatMap { SharedItems.title(of: item, $0) } ?? item.title
+        }
         open.separate()
         open.add(localized("Reveal in Finder"), id: "menu.reveal", action: GD_ACTION_file_reveal, in: shown) {
             core.send(gd_send_file_reveal)
@@ -635,6 +677,8 @@ enum Menus {
         open.add(text(GD_TEXT_show_file_history), id: "menu.fileHistory", action: GD_ACTION_file_history, in: shown) {
             core.send(gd_send_file_history)
         }
+        // None of them is there for several changed files.
+        open.trim()
     }
 
     /// The items of a commit's menu, in three groups, as the guidelines have about three: those that
@@ -913,11 +957,15 @@ enum MainMenu {
         checkOut?.title = model?.checkoutSelected ?? text(GD_TEXT_check_out)
         gitFlowFinish?.title = model?.gitFlowFinish ?? text(GD_TEXT_finish_branch_ellipsis)
         pushBranch?.title = model?.pushBranch ?? text(GD_TEXT_push_branch_ellipsis)
-        // The items for what is selected: the changes word the one that ignores the extension of
-        // the file selected, the history Reorder, Squash and the one that deletes tags (ADR 0259).
+        // The items for what is selected: the changes word those that act on the files selected by
+        // their count and those that ignore their extensions, the history Reorder, Squash and the
+        // one that deletes tags (ADR 0259).
         let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
-        ignoreExtension?.title = changes.flatMap { optional($0.has_ignoreExtension, $0.ignoreExtension) }
-            ?? text(GD_TEXT_ignore_extension_of_selected)
+        for (item, shared) in counted {
+            item.title = changes.flatMap { SharedItems.title(of: shared, $0.fileItems) } ?? shared.title
+        }
+        renderIgnoreExtensions(changes.map { Array(list($0.fileItems.ignoreExtensions,
+                                                        $0.fileItems.ignoreExtensions_len)) } ?? [])
         lfs?.title = changes.flatMap { optional($0.has_lfs, $0.lfs) } ?? text(GD_TEXT_track_with_git_lfs)
         lfsExtension?.title = changes.flatMap { optional($0.has_lfsExtension, $0.lfsExtension) }
             ?? text(GD_TEXT_lfs_extension_of_selected)
@@ -1118,9 +1166,45 @@ enum MainMenu {
         remotesItem.submenu = submenu
     }
 
-    /// Branch › Ignore All *.txt Files, Commit › Reorder Commit, Squash Commits… and Delete Tag, whose titles the
-    /// models of the main views give.
-    private static var ignoreExtension: NSMenuItem?
+    /// Branch › Ignore All *.txt Files (Add to .gitignore) and the items of the other extensions after
+    /// it, as many as the core lists at most, each the extension of the changed files selected the
+    /// changes' model lists in its place; the first says `ignore_extension_of_selected`, dimmed,
+    /// while it lists none, and the others are hidden while it lists fewer. They are made once and
+    /// only titled and hidden, as an item validated renders the menu bar and a menu changed while it
+    /// is validated may stall.
+    private static var ignoreExtensions: [NSMenuItem] = []
+    private static var ignoreExtensionsShown: [ExtensionPick] = []
+    /// The most extensions the core lists (`FilesItems.ignoreExtensions`).
+    private static let mostExtensions = 5
+
+    /// An item of Ignore All … Files: the extension it sends and its title.
+    private struct ExtensionPick: Equatable {
+        let ext: String
+        let title: String
+    }
+
+    private static func renderIgnoreExtensions(_ items: [gd_ExtensionItem]) {
+        let shown = items.map { ExtensionPick(ext: text($0.extension), title: text($0.title)) }
+        guard shown != ignoreExtensionsShown, let first = ignoreExtensions.first else { return }
+        ignoreExtensionsShown = shown
+        first.title = shown.first?.title ?? text(GD_TEXT_ignore_extension_of_selected)
+        first.representedObject = shown.first?.ext
+        for (index, item) in ignoreExtensions.enumerated().dropFirst() {
+            let pick = index < shown.count ? shown[index] : nil
+            item.isHidden = pick == nil
+            item.title = pick?.title ?? ""
+            item.representedObject = pick?.ext
+            item.identifier = NSUserInterfaceItemIdentifier(
+                "menubar.changes.file.ignoreExtension:\(pick?.ext ?? String(index))")
+        }
+    }
+
+    /// Branch's and File's items that the changes' model words by the count of the files selected:
+    /// Discard Changes…, Ignore File, Copy File Path and Copy Relative File Path.
+    private static var counted: [(item: NSMenuItem, shared: SharedItem)] = []
+
+    /// Commit › Reorder Commit, Squash Commits… and Delete Tag, whose titles the models of the main
+    /// views give.
     /// Branch › Track with Git LFS and Track All *.psd Files with Git LFS, or their Untrack.
     private static var lfs: NSMenuItem?
     private static var lfsExtension: NSMenuItem?
@@ -1176,7 +1260,8 @@ enum MainMenu {
             return item
         }
         // Adds to `menu` the items of a group the menu of a view has too; the items of `actions`
-        // the group has are returned, in their order.
+        // the group has are returned, in their order. Those the changes' model words by the count of
+        // the files selected are kept in `counted`.
         @discardableResult
         func addShared(_ items: [SharedItem], to menu: NSMenu, returning actions: [gd_action_id] = [])
             -> [NSMenuItem]
@@ -1186,6 +1271,7 @@ enum MainMenu {
                 let made = item(shared.title, shared.action, shared.send)
                 menu.addItem(made)
                 if actions.contains(shared.action) { found.append((shared.action, made)) }
+                if SharedItems.counted.contains(shared.action) { counted.append((made, shared)) }
             }
             return actions.compactMap { action in found.first { $0.action == action }?.item }
         }
@@ -1617,10 +1703,23 @@ enum MainMenu {
         ignoreFolderItem.identifier = NSUserInterfaceItemIdentifier("menubar.changes.file.ignoreFolder")
         ignoreFolder = ignoreFolderItem
         branch.addItem(ignoreFolderItem)
-        let ignoreExtensionItem = item(text(GD_TEXT_ignore_extension_of_selected),
-                                       GD_ACTION_changes_file_ignoreExtension, gd_send_changes_file_ignoreExtension)
-        ignoreExtension = ignoreExtensionItem
-        branch.addItem(ignoreExtensionItem)
+        // The items of the extensions of the files selected; each sends the extension it carries, and
+        // they are dimmed while the changes' model lists none.
+        let ignoreExtensionEntry = Entry(action: GD_ACTION_changes_file_ignoreExtension, send: { _ in }, pick: {
+            core, item in
+            (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreExtension) }
+        }, allows: { shown in
+            gd_model_ChangesView(shown.main).map { $0.pointee.fileItems.ignoreExtensions_len > 0 } ?? false
+        })
+        let ignoreExtensionId = text(gd_action_name(GD_ACTION_changes_file_ignoreExtension))
+        ignoreExtensions = (0..<mostExtensions).map { index in
+            let made = add(text(GD_TEXT_ignore_extension_of_selected), ignoreExtensionEntry,
+                           id: index == 0 ? ignoreExtensionId : "\(ignoreExtensionId):\(index)", key: "",
+                           modifiers: .command)
+            made.isHidden = index > 0
+            branch.addItem(made)
+            return made
+        }
         let lfsItem = item(text(GD_TEXT_track_with_git_lfs), GD_ACTION_changes_file_lfs, gd_send_changes_file_lfs)
         lfs = lfsItem
         branch.addItem(lfsItem)
@@ -1628,6 +1727,8 @@ enum MainMenu {
                                     gd_send_changes_file_lfsExtension)
         lfsExtension = lfsExtensionItem
         branch.addItem(lfsExtensionItem)
+        // Include Selected Files and Exclude Selected Files, of several changed files selected.
+        addShared(SharedItems.changedFiles, to: branch)
         branch.addItem(.separator())
         // Worded by the model of a main view, and by the core's words while none is.
         let update = item(text(GD_TEXT_update_from_default_branch), GD_ACTION_branch_updateFromDefault,

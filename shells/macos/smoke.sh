@@ -46,8 +46,10 @@
 #                        cut at its head with no room before its ellipsis
 #   several-files        changed files selected together by ⇧ and ⌘ with a click and by ⇧ with an
 #                        arrow key, the diff area saying how many, light and dark; Space leaving
-#                        out each of them and including it again; and a filter that hides one of
-#                        two, which leaves the other selected alone with its diff
+#                        out each of them and including it again; a filter that hides one of
+#                        two, which leaves the other selected alone with its diff; and the menu
+#                        of one of them and the menu bar acting on all: copied, ignored, left out
+#                        of a commit and discarded, read back with git
 #   under-popovers      the changes under a popover: Clear Filter pressed under the filter's
 #                        options once they hide every file, a click on the options' button that
 #                        closes them, and one click on the commit button under the diff
@@ -1783,6 +1785,84 @@ selected changes.files 1
 rowselected file:damson.txt
 wait diff.lines
 gone diff.placeholder
+quit
+SCRIPT
+session
+# The menu of a file that is one of several selected acts on all of them, in its words and the menu
+# bar's, as GitHub Desktop's does (docs/decisions.md); its items of one file are absent, and
+# disabled in the menu bar. Two new files of two extensions are copied and ignored; two changed
+# ones left out of a commit, included again and left out, and then discarded; git reads each back.
+echo fig > fig.md
+echo grape > grape.json
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 6
+click file:fig.md
+click file:grape.json shift
+selected changes.files 2
+rightclick file:fig.md
+item menu.discard Discard 2 Selected Changes
+item menu.ignore Ignore 2 Selected Files
+item menu.ignoreExtension:.md Ignore All *.md Files
+item menu.ignoreExtension:.json Ignore All *.json Files
+item menu.includeSelected Include Selected Files
+item menu.excludeSelected Exclude Selected Files
+item menu.copyPath Copy Paths
+item menu.copyRelativePath Copy Relative Paths
+noitem menu.stashFile
+noitem menu.lfs
+noitem menu.reveal
+noitem menu.fileHistory
+snapshot $out/15f-several-files-menu
+run printf nothing | pbcopy
+pick menu.copyRelativePath
+holds test "\$(pbpaste | tr '\n' ' ')" = "fig.md grape.json"
+menubartitle menubar.changes.file.discard Discard 2 Selected Changes
+menubartitle menubar.changes.file.ignore Ignore 2 Selected Files
+menubartitle menubar.changes.file.ignoreExtension Ignore All *.md Files
+menubartitle menubar.changes.file.ignoreExtension:.json Ignore All *.json Files
+menubartitle menubar.file.copyPath Copy Paths
+menubardisabled menubar.file.reveal
+menubarhelp menubar.file.reveal Select one file
+menubarmenu Branch
+item menubar.changes.files.include Include Selected Files
+snapshot $out/15g-several-files-menubar
+closemenu
+menubar menubar.changes.file.ignore
+rows changes.files 5
+gone file:fig.md
+gone file:grape.json
+holds test "\$(git -C $tmp/repo check-ignore fig.md grape.json | tr '\n' ' ')" = "fig.md grape.json "
+click file:apple.txt
+menubarhelp menubar.changes.files.include Select two or more changed files
+click file:banana.txt shift
+rightclick file:banana.txt
+pick menu.excludeSelected
+state include:apple.txt off
+state include:banana.txt off
+state include:cherry.txt on
+menubar menubar.changes.files.include
+state include:apple.txt on
+state include:banana.txt on
+rightclick file:apple.txt
+pick menu.excludeSelected
+state include:apple.txt off
+type commit.summary Ripen the rest
+click commit.submit
+expect commit.last Committed: Ripen the rest
+rows changes.files 2
+holds test "\$(git -C $tmp/repo show --name-only --format= HEAD | tr '\n' ' ')" = ".gitignore cherry.txt damson.txt "
+click file:apple.txt
+click file:banana.txt shift
+selected changes.files 2
+rightclick file:apple.txt
+pick menu.discard
+expect dialog.title Discard Changes
+expect dialog.message Are you sure you want to discard all changes to 2 changed files?
+snapshot $out/15h-several-files-discard
+click dialog.submit
+gone dialog.title
+rows changes.files 0
+holds test -z "\$(git -C $tmp/repo status --porcelain)"
 quit
 SCRIPT
 session

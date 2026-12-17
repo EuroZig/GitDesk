@@ -2174,7 +2174,13 @@ while it has no folder; then
 Track with Git LFS and Track All *.psd Files with Git LFS, each "Untrack …" where
 `.gitattributes` tracks it so, beside the items that ignore it, as both write a file of git's
 rules for paths, where Tower's menu of a file of the working copy has them in a submenu LFS, one
-step deeper; copying its path; and what opens the file. The menus of a changed file
+step deeper; copying its path; and what opens the file. The menu of a changed file that is one of
+several selected acts on all of them, as GitHub Desktop's does, in the core's words: Discard 3
+Selected Changes…, Ignore 3 Selected Files (Add to .gitignore) and an Ignore All *.txt Files for
+each extension among them; then a group of its own, Include Selected Files and Exclude Selected
+Files, as GitHub Desktop parts them from the rest; and Copy Paths and Copy Relative Paths. The
+items of one file, Stash File, Ignore Folder, Git LFS's and those that open the file, are absent
+there, as an item that doesn't apply is hidden, so it keeps three groups. The menus of a changed file
 and of a file of a commit end with the group that opens the file, Reveal in Finder, Open in
 Editor, Open with Default Program and Show File History, which shows its history in the history,
 as Tower's menu of a file of the working copy does. Export as ZIP… and Save as
@@ -2370,7 +2376,12 @@ context menu acts on its own. Each is disabled, not hidden, while nothing it act
 selected, Commit's but Reorder and Squash while several commits are, and every one of Commit's while commits
 are moved by the keyboard; Reset to Entry… while something waits, as the entry's menu leaves it
 out; the one that ignores the extension says "Ignore All Files of Its
-Extension (Add to .gitignore)" while no file with one is selected, and the one that tracks it with
+Extension (Add to .gitignore)" while no file with one is selected, dimmed, and while several are
+selected of more than one extension the items of the other extensions follow it, up to the five the
+core lists, as the context menu has them; Discard Changes…, Ignore File, Copy File Path and Copy
+Relative File Path are worded by the count of the files selected as the context menu words them,
+"Discard 3 Selected Changes…", and Include Selected Files and Exclude Selected Files, after the
+items of Git LFS, are disabled while fewer than two are; the one that tracks it with
 Git LFS "Track All Files of Its Extension with Git LFS"; the two of Git LFS say "Untrack …" where
 `.gitattributes` tracks the file selected so, as its context menu words them; Reorder counts the commits
 it moves, and Squash those it squashes into the oldest of them, where a commit's menu squashes

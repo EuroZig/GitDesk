@@ -44,8 +44,12 @@ core_failed_title: []const u8,
 install_command_line_tool_ellipsis: []const u8,
 
 // A repository that can't be found, as GitHub Desktop words its buttons on macOS, and the button of
-// it and of the dialog that adds one that trusts a repository git refuses as another user's.
+// it and of the dialog that adds one that trusts a repository git refuses as another user's. Its
+// Locate… opens a panel whose button is Locate.
 check_again: []const u8,
+locate_ellipsis: []const u8,
+locate: []const u8,
+clone_again: []const u8,
 remove: []const u8,
 trust_repository: []const u8,
 
@@ -728,6 +732,9 @@ pub const en: Machine = .{
     .install_command_line_tool_ellipsis = "Install Command Line Tool\u{2026}",
 
     .check_again = "Check Again",
+    .locate_ellipsis = "Locate\u{2026}",
+    .locate = "Locate",
+    .clone_again = "Clone Again",
     .remove = "Remove",
     .trust_repository = "Trust Repository",
 

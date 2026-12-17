@@ -115,9 +115,11 @@ fn inOrder(comptime op: M.Operation, kept: *const Kept, asked: M.Next(op)) void 
     }
 }
 
-/// Whether the step of the name `name` makes the saved state name or forget a repository.
+/// Whether the step of the name `name` makes the saved state name, keep at another folder or forget
+/// a repository.
 fn saves(comptime name: []const u8) bool {
-    return std.mem.eql(u8, name, "State.Open") or std.mem.eql(u8, name, "State.Forget");
+    return std.mem.eql(u8, name, "State.Open") or std.mem.eql(u8, name, "State.Forget") or
+        std.mem.eql(u8, name, "State.Relocate");
 }
 
 fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
@@ -469,6 +471,7 @@ fn removing(app: *const Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void
     const open: t.OpenRepository = .{
         .repository = keep(op, call, current),
         .worktree = if (app.worktree.get()) |worktree| keep(op, call, worktree) else null,
+        .url = if (app.shared.remoteUrlOf(current)) |url| keep(op, call, url) else null,
     };
     call.kept.candidates = must(call.keep.dupe(t.OpenRepository, &.{open}));
     call.kept.saved = open;
@@ -735,6 +738,15 @@ fn succeeded(
     if (!dropped or apps) folds.fold(app, op, call, effect, result);
     // What the folder of a request from outside GitDesk holds is the request's.
     if (comptime op == .@"Op.OpenFromOutside" and effect == .@"Git.Locate") arrival.found(app, call, result);
+    // The folder located holds a repository the list holds already, another than the one located:
+    // nothing is saved, and the call fails.
+    if (comptime op == .@"Op.RelocateRepository" and effect == .@"Git.TopLevel") {
+        const located = call.request.repository;
+        if (!eql(result.path, located) and forms.contains(app.repositoryList(), result.path)) {
+            const said = texts.listedAlready(call.keep, app.shared.language, app.repositoryName(result.path));
+            return .{ .fail = .{ .name = .@"Git.Failed", .cause = said } };
+        }
+    }
     // A sync of the issues went through, or the answer to its question: one that fails after it
     // says so again, and the notice that the issues were not synced goes.
     if (!dropped and syncStep(op, call, effect)) app.issuesSynced();
@@ -902,16 +914,23 @@ fn tooOld(comptime op: M.Operation, language: t.Language, call: Rt.StepCall(op),
 }
 
 /// The working tree a call of `op` opens once `read`, the status of it, was read: the repository
-/// and the worktree open in it. Null for an operation that opens none.
+/// and the worktree open in it, with the URL of its default remote as `read` names it. Null for an
+/// operation that opens none. A removal leaves the one open, with the URL saved of it: it saves
+/// nothing but the removal.
 fn opening(comptime op: M.Operation, call: Rt.StepCall(op), read: t.Status) ?t.OpenRepository {
-    return switch (op) {
-        .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => call.kept.candidates[0],
+    var open: t.OpenRepository = switch (op) {
+        .@"Op.RemoveRepository" => return call.kept.candidates[0],
+        .@"Op.OpenWindow", .@"Op.SwitchRepository" => call.kept.candidates[0],
         .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request,
-        .@"Op.CreateRepository", .@"Op.AddLocalRepository", .@"Op.CloneRepository" => .{
-            .repository = read.repository orelse return null,
-        },
-        else => null,
+        .@"Op.CreateRepository",
+        .@"Op.AddLocalRepository",
+        .@"Op.CloneRepository",
+        .@"Op.RelocateRepository",
+        => .{ .repository = read.repository orelse return null },
+        else => return null,
     };
+    open.url = forms.defaultRemoteUrl(call.keep, read);
+    return open;
 }
 
 /// The operations that read the status of the first of the working trees their call keeps as
@@ -924,18 +943,25 @@ fn looksAmongCandidates(comptime op: M.Operation) bool {
 }
 
 /// The step that makes the saved state name `open` as the current working tree: a removal saves it
-/// as it forgets the repository removed, another operation opens it.
+/// as it forgets the repository removed, a relocation keeps the repository there, and another
+/// operation opens it.
 fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepository) M.Next(op) {
     if (comptime op == .@"Op.RemoveRepository") {
         return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
     }
+    if (comptime op == .@"Op.RelocateRepository") {
+        const r = call.request;
+        return .{ .@"State.Relocate" = .{ .repository = r.repository, .to = open.repository, .url = open.url } };
+    }
     return .{ .@"State.Open" = open };
 }
 
-/// Whether the saved state names `open` as the current working tree, as far as the call knows.
+/// Whether the saved state names `open` as the current working tree, with the URL of its default
+/// remote, as far as the call knows.
 fn names(saved: ?t.OpenRepository, open: t.OpenRepository) bool {
     const named = saved orelse return false;
-    return eql(named.repository, open.repository) and core.optionalEql(named.worktree, open.worktree);
+    return eql(named.repository, open.repository) and core.optionalEql(named.worktree, open.worktree) and
+        core.optionalEql(named.url, open.url);
 }
 
 /// Whether the command a call of `op` took last filled the index: a commit's `Git.Add` or
@@ -1680,7 +1706,9 @@ fn recordOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op))
     Always.at(.recorded_before_the_status_is_read, !kept.status_read);
     if (folds.madeKnown(app, op, .{ .repository = made })) return null;
     kept.status_read = true;
-    return .{ .@"State.Open" = .{ .repository = made } };
+    // A clone's remote is the URL it cloned from; what another made is read once it opens.
+    const url = if (op == .@"Op.CloneRepository") forms.savedUrl(call.keep, call.request.source) else null;
+    return .{ .@"State.Open" = .{ .repository = made, .url = url } };
 }
 
 /// The error a call fails with after the status `after` was read: a conflict
@@ -1713,7 +1741,10 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
             kept.candidates[0]
         else
             null,
-        .@"Op.CreateRepository", .@"Op.AddLocalRepository" => if (kept.top) |top| .{ .repository = top } else null,
+        .@"Op.CreateRepository",
+        .@"Op.AddLocalRepository",
+        .@"Op.RelocateRepository",
+        => if (kept.top) |top| .{ .repository = top } else null,
         .@"Op.CloneRepository" => .{ .repository = call.request.path },
         .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request,
         else => if ((call.subject orelse return null).repository) |tree| listedOf(app, tree) else null,
@@ -1753,7 +1784,8 @@ fn listedOf(app: *const Window, tree: []const u8) t.OpenRepository {
 }
 
 /// What the saved state names of the repository `repository`: that one with the worktree the model
-/// knows it keeps open, where the list holds it; null where it doesn't.
+/// knows it keeps open, and the URL of its default remote, where the list holds it; null where it
+/// doesn't.
 fn savedOpen(
     app: *const Window,
     comptime op: M.Operation,
@@ -1762,7 +1794,12 @@ fn savedOpen(
 ) ?t.OpenRepository {
     if (!forms.contains(app.repositoryList(), repository)) return null;
     const worktree = app.openWorktreeOf(repository);
-    return .{ .repository = keep(op, call, repository), .worktree = if (worktree) |w| keep(op, call, w) else null };
+    const url = app.shared.remoteUrlOf(repository);
+    return .{
+        .repository = keep(op, call, repository),
+        .worktree = if (worktree) |w| keep(op, call, w) else null,
+        .url = if (url) |u| keep(op, call, u) else null,
+    };
 }
 
 /// Adds to `candidates` the repository `repository` with the worktree it had open, if any, and then
@@ -1787,6 +1824,11 @@ fn openOrOwn(
 fn takeStatus(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
+        // The repository located is kept at its folder, as the saved state keeps it now.
+        if (comptime op == .@"Op.RelocateRepository") folds.relocated(app, .{
+            .repository = call.request.repository,
+            .to = open.repository,
+        });
         // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
         if (comptime folds.handsOver(op)) {
             // What a clone, a create or an add made, its window takes once the call is done.

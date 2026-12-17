@@ -252,6 +252,8 @@ pub const World = struct {
     /// How the Issues of those windows were laid out, of those not laid out as the list.
     issues_layouts: std.ArrayList(t.WindowIssuesLayout) = .empty,
     aliases: std.ArrayList(t.RepositoryAlias) = .empty,
+    /// The URL of the default remote of each repository whose status the core read one of.
+    remote_urls: std.ArrayList(t.RepositoryUrl) = .empty,
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     /// How the history lists its commits, as the saved state keeps it.
     history_options: t.HistoryOptions = .{},

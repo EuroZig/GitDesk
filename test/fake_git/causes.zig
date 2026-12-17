@@ -147,7 +147,7 @@ pub fn lasting(
         .@"State.Read", .@"Git.Version", .@"Git.Identity", .@"Git.RepositorySettings" => false,
         .@"Git.Issues", .@"Git.IssueCommits" => false,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => false,
-        .@"External.SaveAs", .@"External.PickFile" => false,
+        .@"External.SaveAs", .@"External.PickFile", .@"External.PickFolder" => false,
         .@"Git.CompareTools", .@"Git.DiffTool" => false,
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,
         .@"Git.Locate" => false,

@@ -1694,7 +1694,11 @@ other tabs have no pane of GitDesk's yet.
 `WelcomeConfigureGit` (the onboarding on the first run: the name and email of the Git author, with
 *Finish* and *Quit*), `NoRepositoriesView` (blank slate, while no repository is open: Create /
 Clone / Add buttons, and *Show Repository List* (`repositoryList.open`) while GitDesk keeps a
-repository, [ADR 0191](../adr/index.md#0191)),
+repository, [ADR 0191](../adr/index.md#0191)), `MissingRepositoryView` (the window's repository
+can't be found: *Check Again*, *Locate…* (`missing.locate`, an open panel of folders, which the
+effect `External.PickFolder` asks for), *Clone Again* (`missing.cloneAgain`, while the saved state
+keeps the URL of its default remote) and *Remove*; for one git refuses as another user's,
+*Trust Repository* and *Remove*),
 `AboutDialog` (the view of the window About: the app's name and version, which its
 `AboutModel` carries, and *Release Notes…* and *Third-Party Notices…*, which open
 `ReleaseNotesDialog` and `ThirdPartyNoticesDialog` over it, each a `ShippedTextModel` with its

@@ -115,6 +115,12 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // The folder git refused as another user's is trusted in git's global config.
         .@"Op.TrustRepository", .@"Op.TrustMissingRepository" => &.{.{ .@"Git.Trust" = r }},
         .@"Op.CloneRepository" => &.{.{ .@"Git.Clone" = .{ .source = r.source, .path = r.path, .mayAsk = may_ask } }},
+        // The folder the person picks, then where the top of its working tree is: the status of
+        // that is read, and the saved state keeps the repository there once it was.
+        .@"Op.RelocateRepository" => &.{
+            .{ .@"External.PickFolder" = r.pick },
+            if (kept.picked) |path| .{ .@"Git.TopLevel" = .{ .path = path } } else null,
+        },
         // The status of what opens is read first, and the saved state names it once it was (ADR 0138).
         .@"Op.SwitchRepository", .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => &.{},
         // The folder goes to the trash first: one that stays keeps the repository in the list

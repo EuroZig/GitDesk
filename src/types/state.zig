@@ -326,6 +326,9 @@ pub const WindowState = struct {
     /// The repository the window was opened for couldn't be opened, as git refused it as another
     /// user's (`Repository.OtherOwner`).
     untrusted: bool = false,
+    /// The repository the window was opened for couldn't be opened, not as git refused it, and the
+    /// saved state keeps the URL of its default remote, which Clone Again clones from.
+    clonable: bool = false,
     /// The dialog that adds a repository is open, and git refused the folder its path names, as
     /// typed, as another user's.
     addsUntrusted: bool = false,

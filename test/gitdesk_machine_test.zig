@@ -39,6 +39,8 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .comparing, "the comparison's tabs and Clear are hidden while nothing is compared" },
     .{ .createsKnown, "its button is shown only for a folder GitDesk knows" },
     .{ .repositoryUntrusted, "Trust Repository is shown only for a repository git refused as another user's" },
+    .{ .repositoryLocatable, "Locate… is shown only for a repository git didn't refuse as another user's" },
+    .{ .repositoryClonable, "Clone Again is shown only while the saved state keeps a URL to clone from" },
     .{ .addsUntrusted, "Trust Repository is shown only for a folder git refused as another user's" },
     .{ .customToolSelected, "the sheet Custom Tools dims − while its list selects no tool" },
     .{ .diffCanExpand, "no diff is shown, or it shows the whole file already" },
@@ -337,7 +339,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(133, with_subject);
+    try std.testing.expectEqual(134, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

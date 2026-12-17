@@ -1165,6 +1165,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.EditMilestone", .@"Git.SyncIssues" => true,
         .@"Git.IssueCommits" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
+        .@"State.Relocate" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.HistoryOptions" => true,
         .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => true,
@@ -1179,6 +1180,8 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // So are the changes, which a temporary index of its own takes; the file a patch is read
         // from is one the open panel picked there, which the world doesn't hold.
         .@"External.PickFile", .@"Git.ChangesPatch" => true,
+        // So is the folder the open panel picked as the one a repository was moved to.
+        .@"External.PickFolder" => true,
         else => false,
     };
 }
@@ -1590,13 +1593,13 @@ pub fn leaveWork(
         .@"Git.CompareTools", .@"Git.DiffTool", .@"Git.MergeTool" => {},
         // A file written halfway is outside the world.
         .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch", .@"Log.Write" => {},
-        .@"External.PickFile", .@"Git.ChangesPatch" => {},
+        .@"External.PickFile", .@"External.PickFolder", .@"Git.ChangesPatch" => {},
         // git applies a patch to the working tree whole or not at all, and `git am` that stops is
         // given up.
         .@"Git.ApplyPatch" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
-        .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
+        .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename", .@"State.Relocate" => {},
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => {},
         .@"State.HistoryOptions" => {},
         .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => {},
@@ -2011,6 +2014,7 @@ fn perform(
             .windows = try a.dupe([]const u8, world.windows.items),
             .issuesLayouts = try a.dupe(t.WindowIssuesLayout, world.issues_layouts.items),
             .aliases = try a.dupe(t.RepositoryAlias, world.aliases.items),
+            .remoteUrls = try a.dupe(t.RepositoryUrl, world.remote_urls.items),
             .diff = world.diff,
             .history = world.history_options,
             .worktrees = try a.dupe(t.RepositoryWorktree, world.open_worktrees.items),
@@ -2030,10 +2034,43 @@ fn perform(
                 .repository = repo.path,
                 .worktree = try world.keep(worktree),
             });
+            try keepUrl(world, repo.path, request.url);
+        },
+        // The repository whose folder is gone is at the folder located, with what the state keeps of
+        // it, and none of its worktrees open.
+        .@"State.Relocate" => {
+            const repo = world.find(request.to) orelse return world.fail("{s} is not a repository", .{request.to});
+            if (!eql(request.repository, repo.path)) {
+                world.forgetOpenWorktree(request.repository);
+                for (world.known.items) |*path| if (eql(path.*, request.repository)) {
+                    path.* = repo.path;
+                };
+                for (world.aliases.items) |*alias| if (eql(alias.repository, request.repository)) {
+                    alias.repository = repo.path;
+                };
+                for (world.tags_to_push.items) |*held| if (eql(held.repository, request.repository)) {
+                    held.repository = repo.path;
+                };
+                for (world.pinned_branches.items) |*held| if (eql(held.repository, request.repository)) {
+                    held.repository = repo.path;
+                };
+                const groups = try world.w().dupe(t.RepositoryGroup, world.repository_groups);
+                for (groups) |*group| {
+                    const paths = try world.w().dupe([]const u8, group.repositories);
+                    for (paths) |*path| if (eql(path.*, request.repository)) {
+                        path.* = repo.path;
+                    };
+                    group.repositories = paths;
+                }
+                world.repository_groups = groups;
+                try keepUrl(world, request.repository, null);
+            }
+            try keepUrl(world, repo.path, request.url);
         },
         .@"State.Forget" => {
             remove(&world.known, request.repository);
             world.forgetOpenWorktree(request.repository);
+            try keepUrl(world, request.repository, null);
             try saveTagsToPush(world, .{ .repository = request.repository });
             try savePinnedBranches(world, .{ .repository = request.repository });
             // It leaves its group, which stays (ADR 0296).
@@ -4134,6 +4171,9 @@ fn perform(
         .@"External.SaveAs" => return .{ .path = try std.fmt.allocPrint(a, "/saved/{s}", .{request.name}) },
         // The person picks a file in a folder of no repository.
         .@"External.PickFile" => return .{ .path = "/picked/changes.patch" },
+        // The person picks the folder of a repository the world holds, the last; one GitDesk lists
+        // is refused.
+        .@"External.PickFolder" => return .{ .path = world.repos.items[world.repos.items.len - 1].path },
         // Nothing the world holds changes.
         .@"Clipboard.Copy" => {},
         // The editors and the terminals installed; an editor or a terminal that is not opens
@@ -4601,6 +4641,16 @@ fn saveTagsToPush(world: *World, waiting: t.RepositoryTags) !void {
 }
 
 /// The branches of `pinned.repository` pinned are `pinned.branches`, as the store saves them.
+/// The saved state keeps `url` as the URL of the default remote of `repository`, or none for null.
+fn keepUrl(world: *World, repository: []const u8, url: ?[]const u8) !void {
+    for (world.remote_urls.items, 0..) |held, i| if (eql(held.repository, repository)) {
+        _ = world.remote_urls.orderedRemove(i);
+        break;
+    };
+    const kept = url orelse return;
+    try world.remote_urls.append(world.w(), .{ .repository = try world.keep(repository), .url = try world.keep(kept) });
+}
+
 fn savePinnedBranches(world: *World, pinned: t.RepositoryBranches) !void {
     for (world.pinned_branches.items, 0..) |held, i| if (eql(held.repository, pinned.repository)) {
         _ = world.pinned_branches.orderedRemove(i);

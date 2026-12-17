@@ -45,6 +45,17 @@ pub fn addsOtherOwners(a: Allocator, language: Language, folder: []const u8) []c
     return must(a.print("{s} {s}", .{ otherOwner(a, language, folder), trustToContinue(language) }));
 }
 
+/// The title of the open panel the folder of the repository `name`, which can't be found, is
+/// located in.
+pub fn locateTitle(a: Allocator, language: Language, name: []const u8) []const u8 {
+    return say(a, language, .locate_title, .{ .name = name });
+}
+
+/// Why a folder located is refused: it holds the repository `name`, which the list holds.
+pub fn listedAlready(a: Allocator, language: Language, name: []const u8) []const u8 {
+    return say(a, language, .listed_already, .{ .name = name });
+}
+
 /// The item of the Branch menu that merges the default branch `branch` into the current one.
 pub fn updateFrom(a: Allocator, language: Language, branch: []const u8) []const u8 {
     return say(a, language, .update_from, .{ .branch = branch });

@@ -34,6 +34,9 @@ pub const Shared = struct {
     /// The paths of the repositories GitDesk knows.
     repositories: Held([]const []const u8) = .{},
     aliases: Held([]const t.RepositoryAlias) = .{},
+    /// The URL of the default remote of each repository of the list whose status read one, as the
+    /// saved state keeps it: Clone Again clones from it once the repository's folder is gone.
+    remote_urls: Held([]const t.RepositoryUrl) = .{},
     /// The repositories of the list that have another of their worktrees open, as the saved state
     /// keeps them: a switch to one opens it there.
     open_worktrees: Held([]const t.RepositoryWorktree) = .{},
@@ -194,6 +197,21 @@ pub const Shared = struct {
             null;
         shared.pinned_branches.setAllBut(shared.gpa, &.{"repository"}, repository, added);
         Always.at(.repository_has_one_list_of_branches_pinned, shared.pinnedOf(repository).len == branches.len);
+    }
+
+    /// The URL of the default remote of the repository `repository` of the list, as the saved
+    /// state keeps it; null where it keeps none.
+    pub fn remoteUrlOf(shared: *const Shared, repository: []const u8) ?[]const u8 {
+        for (shared.remote_urls.get() orelse &.{}) |held| if (eql(held.repository, repository)) return held.url;
+        return null;
+    }
+
+    /// The URL of the default remote of `repository` is `url` from now on, a copy of it; none of
+    /// it is held for null.
+    pub fn setRemoteUrl(shared: *Shared, repository: []const u8, url: ?[]const u8) void {
+        const added: ?t.RepositoryUrl = if (url) |u| .{ .repository = repository, .url = u } else null;
+        shared.remote_urls.setAllBut(shared.gpa, &.{"repository"}, repository, added);
+        Always.at(.repository_has_one_url_saved, optionalEql(shared.remoteUrlOf(repository), url));
     }
 
     /// The branch a new repository starts on: the one git's global config names, else
@@ -577,6 +595,18 @@ pub const Shared = struct {
         }
     }
 
+    /// The repository `from`, which the saved state keeps at `to` from now on, is at `to` in its
+    /// group, saved or applied.
+    pub fn regroupAt(shared: *Shared, from: []const u8, to: []const u8) void {
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        if (shared.groups.get()) |saved| shared.groups.set(shared.gpa, renamedIn(a, saved, from, to));
+        if (shared.pending_groups.get()) |waiting| {
+            shared.pending_groups.set(shared.gpa, renamedIn(a, waiting, from, to));
+        }
+    }
+
     /// The group the repository `repository` is in, by its place among the groups applied; null
     /// for none.
     pub fn groupOf(shared: *const Shared, repository: []const u8) ?u32 {
@@ -847,6 +877,7 @@ pub const Shared = struct {
     pub fn deinit(shared: *Shared) void {
         shared.repositories.clear();
         shared.aliases.clear();
+        shared.remote_urls.clear();
         shared.open_worktrees.clear();
         shared.identity.clear();
         shared.default_branch.clear();
@@ -910,6 +941,24 @@ fn regrouped(
         for (group.repositories) |path| if (!eql(path, repository)) must(kept.append(a, path));
         if (place) |p| if (p == i) must(kept.append(a, repository));
         group.repositories = kept.items;
+    }
+    return list;
+}
+
+/// `groups` with `from` named `to` where a group holds it, allocated in `a`.
+fn renamedIn(
+    a: Allocator,
+    groups: []const t.RepositoryGroup,
+    from: []const u8,
+    to: []const u8,
+) []const t.RepositoryGroup {
+    const list = must(a.dupe(t.RepositoryGroup, groups));
+    for (list) |*group| {
+        const paths = must(a.dupe([]const u8, group.repositories));
+        for (paths) |*path| if (eql(path.*, from)) {
+            path.* = to;
+        };
+        group.repositories = paths;
     }
     return list;
 }

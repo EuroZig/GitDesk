@@ -962,6 +962,14 @@ pub const Window = struct {
         return untrusted.folder;
     }
 
+    /// The URL Clone Again clones the repository the window can't open from: the one the saved
+    /// state keeps of its default remote; null where it keeps none, the window opens its
+    /// repository, or git refused it as another user's.
+    pub fn missingUrl(app: *const Window) ?[]const u8 {
+        if (!app.missing or app.untrusted.get() != null) return null;
+        return app.shared.remoteUrlOf(app.opened_for.get() orelse return null);
+    }
+
     // ---- the live state of the window ----
 
     /// The live state of the window, as the conditions read it with `.window(…)`. `running` are
@@ -979,6 +987,7 @@ pub const Window = struct {
                 false,
             .missing = app.missing,
             .untrusted = app.missing and app.untrusted.get() != null,
+            .clonable = app.missingUrl() != null,
             .addsUntrusted = app.addsUntrusted() != null,
             .filesAtCommit = app.files.at.get() != null,
             .headTreeWanted = app.workTree() != null and app.headTreeWanted(),
@@ -1251,7 +1260,7 @@ pub const Window = struct {
             .@"Op.TrustRepository",
             .@"Op.TrustMissingRepository",
             => return .{ .globalConfig = true },
-            .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
+            .@"Op.SwitchRepository", .@"Op.RemoveRepository", .@"Op.RelocateRepository" => call.request.?.repository,
             .@"Op.OpenWindow" => call.params.repository,
             .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request.?.worktree orelse call.request.?.repository,
             .@"Op.AddLocalRepository", .@"Op.CreateRepository", .@"Op.CloneRepository" => call.request.?.path,
@@ -1663,6 +1672,7 @@ pub fn isRepositoryOp(op: M.Operation) bool {
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
+        .@"Op.RelocateRepository",
         .@"Op.SwitchRepository",
         .@"Op.SwitchWorktree",
         .@"Op.ArriveInWorktree",

@@ -55,7 +55,22 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // git clone with progress.
+    // Locate… of the view of a repository the window can't open: the folder the person picks in
+    // the open panel, whose top git names, refused where it holds no repository or one the list
+    // holds; its status read, the saved state keeps the repository there with its alias, its group,
+    // its branches pinned and its tags that wait for a push, and the window opens it, as GitHub
+    // Desktop's `relocateRepository` does (docs/decisions.md). A cancel of the panel ends it.
+    .{
+        .name = .@"Op.RelocateRepository",
+        .effects = &.{ .@"External.PickFolder", .@"Git.TopLevel", .@"Git.Status", .@"State.Relocate" },
+        .then = .reopenWith(.Repository),
+        .errors = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }},
+        .request = t.RelocateRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git clone with progress, of the dialog's URL into its folder; or Clone Again of the view of a
+    // repository the window can't open, of the URL the saved state keeps into the folder it was in.
     .{
         .name = .@"Op.CloneRepository",
         .effects = &.{ .@"Git.Clone", .@"Git.Answer", .@"Git.GiveUp", .@"State.Open", .@"Git.Status" },

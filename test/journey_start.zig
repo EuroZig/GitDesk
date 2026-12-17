@@ -127,6 +127,8 @@ test "a window whose repository is gone says it can't find it, and the repositor
     // Check Again opens the window anew: its folder back, it opens.
     j.send(.@"missing.checkAgain", {});
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/gone" }) });
+    // The saved state kept no URL of it: it saves the one the status read.
+    try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
     try j.expectView(.ChangesView);
     try expectEqualStrings("/r/gone", j.app.current.get().?);
 }
@@ -148,6 +150,166 @@ test "Remove forgets the repository a window can't find, which then shows none" 
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try j.expectView(.NoRepositoriesView);
     try expectEqual(1, j.app.repositoryList().len);
+}
+
+/// A start whose window is of the repository at `/r/gone`, whose folder is gone, which the saved
+/// state keeps beside `demo` with `saved_urls` and the alias "Gone app": the window shows
+/// `MissingRepositoryView`.
+fn startGone(j: *Journey, saved_urls: []const t.RepositoryUrl) !void {
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", demo };
+    saved.windows = &.{"/r/gone"};
+    saved.aliases = &.{.{ .repository = "/r/gone", .alias = "Gone app" }};
+    saved.remoteUrls = saved_urls;
+    saved.pinnedBranches = &.{.{ .repository = "/r/gone", .branches = &.{"main"} }};
+    saved.repositoryGroups = &.{.{ .name = "Work", .repositories = &.{"/r/gone"} }};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.expectView(.MissingRepositoryView);
+}
+
+test "a status that opens saves the URL of its default remote, without a password, where it changed" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(.{ .remote_urls = &.{} }) });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    const with_password = "https://ada:s3cret@example.com/ada/demo.git";
+    const secret: []const t.RemoteInfo = &.{.{ .name = "origin", .url = with_password }};
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .remotes = secret }) });
+    const open = try j.step(.@"Op.OpenWindow", .@"State.Open");
+    try expectEqualStrings(demo, open.repository);
+    try expectEqualStrings(journey.demo_url, open.url.?);
+    try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings(journey.demo_url, j.app.shared.remoteUrlOf(demo).?);
+}
+
+test "Locate… keeps a repository whose folder is gone at the folder picked, with what it had, and opens it" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try startGone(j, &.{.{ .repository = demo, .url = journey.demo_url }});
+    // No URL is kept of it: it can't be cloned again.
+    try expect(try j.can(.@"missing.locate"));
+    try expect(!try j.can(.@"missing.cloneAgain"));
+    try expect(!j.state().window.clonable);
+    j.send(.@"missing.locate", {});
+    try expectEqualStrings("/r/gone", (try j.request(.@"Op.RelocateRepository")).subject.?.repository.?);
+    const pick = try j.step(.@"Op.RelocateRepository", .@"External.PickFolder");
+    try expectEqualStrings("Locate \u{201c}Gone app\u{201d}", pick.title);
+    try expectEqualStrings("Locate", pick.prompt);
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/m/gone/src" } });
+    // A folder inside the working tree is located at its top.
+    try expectEqualStrings("/m/gone/src", (try j.step(.@"Op.RelocateRepository", .@"Git.TopLevel")).path);
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/m/gone" } });
+    try expectEqualStrings("/m/gone", (try j.step(.@"Op.RelocateRepository", .@"Git.Status")).worktree);
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/m/gone" }) });
+    // Its status read, the saved state keeps it there, with the URL that status read.
+    const move = try j.step(.@"Op.RelocateRepository", .@"State.Relocate");
+    try expectEqualStrings("/r/gone", move.repository);
+    try expectEqualStrings("/m/gone", move.to);
+    try expectEqualStrings(journey.demo_url, move.url.?);
+    try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings("/m/gone", j.app.current.get().?);
+    // At its place in the list, by its alias, in its group, with its pins.
+    try expectEqualStrings("/m/gone", j.app.repositoryList()[0]);
+    try expectEqual(2, j.app.repositoryList().len);
+    try expectEqualStrings("Gone app", j.app.aliasOf("/m/gone").?);
+    try expectEqual(0, j.app.shared.groupOf("/m/gone").?);
+    try expectEqual(1, j.app.shared.pinnedOf("/m/gone").len);
+    try expectEqualStrings(journey.demo_url, j.app.shared.remoteUrlOf("/m/gone").?);
+    try expectEqual(null, j.app.shared.remoteUrlOf("/r/gone"));
+}
+
+test "Locate… refuses a folder that holds a repository GitDesk lists, and a cancel of its panel ends it" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try startGone(j, &.{});
+    j.send(.@"missing.locate", {});
+    try j.fail(.@"Op.RelocateRepository", .{ .name = .Cancelled, .cause = "" });
+    try j.expectStack(&.{.MissingRepositoryView});
+    try expectEqual(null, (try j.shown()).@"error");
+
+    j.send(.@"missing.locate", {});
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = demo } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = demo } });
+    try j.expectStack(&.{ .MissingRepositoryView, .ErrorDialog });
+    try expectEqualStrings("Couldn't Locate the Repository", (try j.modelOf(.ErrorDialog)).title);
+    try expectEqualStrings(
+        "The folder holds \u{201c}demo\u{201d}, which GitDesk lists already.",
+        (try j.shown()).@"error".?.cause,
+    );
+    try expectEqual(0, j.unresolved());
+    try expectEqualStrings("/r/gone", j.app.repositoryList()[0]);
+
+    // One that holds no repository is refused as git refuses it.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"missing.locate", {});
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/m/empty" } });
+    try j.fail(.@"Op.RelocateRepository", .{ .name = .@"Git.Failed", .cause = "fatal: not a git repository" });
+    try j.expectStack(&.{ .MissingRepositoryView, .ErrorDialog });
+    try expectEqual(2, j.app.repositoryList().len);
+
+    // A second report of the panel comes late, as an executor's may, and changes nothing; a save
+    // that fails leaves the list as it was.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"missing.locate", {});
+    const id = try j.idOf(.@"Op.RelocateRepository");
+    _ = try j.step(.@"Op.RelocateRepository", .@"External.PickFolder");
+    const picking = j.stepOf(id);
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/m/gone" } });
+    j.resolveAt(id, picking, .{ .result = .{ .@"External.PickFolder" = .{ .path = "/m/other" } } });
+    try j.expectRejected(.stale);
+    try expectEqualStrings("/m/gone", (try j.step(.@"Op.RelocateRepository", .@"Git.TopLevel")).path);
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/m/gone" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/m/gone" }) });
+    try j.fail(.@"Op.RelocateRepository", .{ .name = .@"Git.Failed", .cause = "the state can't be written" });
+    try j.expectStack(&.{ .MissingRepositoryView, .ErrorDialog });
+    try expectEqualStrings("/r/gone", j.app.repositoryList()[0]);
+    try expectEqual(null, j.app.current.get());
+}
+
+test "Clone Again clones the URL kept into the folder the repository was in, and opens it" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    const gone_url = "https://example.com/ada/gone.git";
+    try startGone(j, &.{
+        .{ .repository = demo, .url = journey.demo_url },
+        .{ .repository = "/r/gone", .url = gone_url },
+    });
+    try expect(try j.can(.@"missing.cloneAgain"));
+    j.send(.@"missing.cloneAgain", {});
+    try expectEqualStrings("Cloning\u{2026}", (try j.busy()).?);
+    const clone = try j.step(.@"Op.CloneRepository", .@"Git.Clone");
+    try expectEqualStrings(gone_url, clone.source);
+    try expectEqualStrings("/r/gone", clone.path);
+    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = .{} });
+    const remotes: []const t.RemoteInfo = &.{.{ .name = "origin", .url = gone_url }};
+    const cloned: journey.Over = .{ .repository = "/r/gone", .remotes = remotes };
+    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Status" = j.status(cloned) });
+    // The list keeps it as it held it, and the window opens it anew.
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(cloned) });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings("/r/gone", j.app.current.get().?);
+    try expectEqual(2, j.app.repositoryList().len);
+}
+
+test "Clone Again is not offered for a repository git refuses as another user's, nor Locate…" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/theirs", demo };
+    saved.windows = &.{"/r/theirs"};
+    saved.remoteUrls = &.{.{ .repository = "/r/theirs", .url = journey.demo_url }};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.OpenWindow", otherOwners("/r/theirs"));
+    try expect(!try j.can(.@"missing.cloneAgain"));
+    try expect(!try j.can(.@"missing.locate"));
 }
 
 /// What an executor fails a read of the repository at `folder` with where git refuses it as
@@ -193,6 +355,7 @@ test "a window whose repository is another owner's says so, and Trust Repository
     try expectEqualStrings("/r/theirs", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try expect(!j.state().window.untrusted); // what was refused is said no more as it opens again
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/theirs" }) });
+    try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
     try j.expectView(.ChangesView);
     try expectEqualStrings("/r/theirs", j.app.current.get().?);
 }

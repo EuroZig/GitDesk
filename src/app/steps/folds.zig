@@ -38,6 +38,7 @@ pub fn fold(
             shared.loaded = true;
             shared.repositories.set(app.gpa, saved.repositories);
             shared.aliases.set(app.gpa, saved.aliases);
+            shared.remote_urls.set(app.gpa, saved.remoteUrls);
             shared.layout = saved.diff.layout;
             shared.hide_whitespace = saved.diff.hideWhitespace;
             shared.image_compare = saved.diff.imageCompare;
@@ -159,8 +160,8 @@ pub fn fold(
             Always.at(.saved_to_picked_once, kept.saved_to == null);
             kept.saved_to = must(call.keep.dupe(u8, result.path));
         },
-        // The file the call reads: the open panel answers once.
-        .@"External.PickFile" => {
+        // The file the call reads, or the folder it opens: the open panel answers once.
+        .@"External.PickFile", .@"External.PickFolder" => {
             Always.at(.file_picked_once, kept.picked == null);
             kept.picked = must(call.keep.dupe(u8, result.path));
         },
@@ -801,7 +802,8 @@ pub fn opened(app: *Window, open: t.OpenRepository, add: bool) void {
     Always.at(.calls_act_on_the_working_tree_opened, eql(app.workTree().?, open.worktree orelse open.repository));
 }
 
-/// `open.repository` keeps `open.worktree` open, and with `add` it is one GitDesk knows.
+/// `open.repository` keeps `open.worktree` open, with `open.url` as the URL of its default remote,
+/// and with `add` it is one GitDesk knows.
 pub fn listed(app: *Window, open: t.OpenRepository, add: bool) void {
     const known = app.repositoryList();
     if (add and !forms.contains(known, open.repository)) {
@@ -810,14 +812,57 @@ pub fn listed(app: *Window, open: t.OpenRepository, add: bool) void {
         app.shared.repositories.set(app.gpa, more);
     }
     keepsOpen(app, open.repository, open.worktree);
+    if (forms.contains(app.repositoryList(), open.repository)) app.shared.setRemoteUrl(open.repository, open.url);
+}
+
+/// The repository `move.repository` of the list, whose folder is gone, is at `move.to` from now on,
+/// as the saved state keeps it: at its place in the list, with its alias, its group, its branches
+/// pinned and its tags that wait for a push. The worktree it had open is of the folder it left,
+/// and none is open; nor does a working tree of the folder it left keep a commit form.
+pub fn relocated(app: *Window, move: t.RepositoryMove) void {
+    const shared = app.shared;
+    const from = move.repository;
+    const to = move.to;
+    if (eql(from, to)) return;
+    const paths = must(app.gpa.dupe([]const u8, app.repositoryList()));
+    defer app.gpa.free(paths);
+    for (paths) |*path| if (eql(path.*, from)) {
+        path.* = to;
+    };
+    shared.repositories.set(app.gpa, paths);
+    if (app.aliasOf(from)) |alias| {
+        const kept_alias = must(app.gpa.dupe(u8, alias));
+        defer app.gpa.free(kept_alias);
+        setAlias(app, from, null);
+        setAlias(app, to, kept_alias);
+    }
+    keepsOpen(app, from, null);
+    const tags = must(app.gpa.dupe([]const u8, shared.tagsWaiting(from)));
+    defer app.gpa.free(tags);
+    shared.setTagsWaiting(from, &.{});
+    shared.setTagsWaiting(to, tags);
+    const pins = must(app.gpa.dupe([]const u8, shared.pinnedOf(from)));
+    defer app.gpa.free(pins);
+    shared.setPinned(from, &.{});
+    shared.setPinned(to, pins);
+    shared.setRemoteUrl(from, null);
+    shared.regroupAt(from, to);
+    shared.dropDraftsOf(from);
+    // The list holds it at its new path alone.
+    Always.at(.repository_relocated_left_its_old_path, !forms.contains(app.repositoryList(), from));
 }
 
 /// The operations whose working tree opens in their window anew once they are done: a switch's,
-/// and what a clone, a create or an add made
+/// what a clone, a create or an add made, and the repository located
 /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
 pub fn handsOver(comptime op: M.Operation) bool {
     return switch (op) {
-        .@"Op.SwitchRepository", .@"Op.CloneRepository", .@"Op.CreateRepository", .@"Op.AddLocalRepository" => true,
+        .@"Op.SwitchRepository",
+        .@"Op.CloneRepository",
+        .@"Op.CreateRepository",
+        .@"Op.AddLocalRepository",
+        .@"Op.RelocateRepository",
+        => true,
         else => false,
     };
 }
@@ -898,6 +943,8 @@ fn repositoryRemoved(app: *Window, removed: []const u8) void {
     app.shared.setTagsWaiting(removed, &.{});
     // Nor has it a branch pinned (ADR 0293).
     app.shared.setPinned(removed, &.{});
+    // Nor the URL of its default remote.
+    app.shared.setRemoteUrl(removed, null);
     // It leaves its group, which stays (ADR 0296).
     app.shared.ungroup(removed);
     // Nor does any of its working trees keep a commit form.

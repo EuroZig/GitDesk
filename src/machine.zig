@@ -842,6 +842,11 @@ pub const machine: uim.Machine = .{
         // git refused the repository the window can't open, or the folder the dialog that adds one
         // names as typed, as another user's: the view or the dialog offers to trust it.
         .{ .name = .repositoryUntrusted, .reads = &.{.window(.untrusted)} },
+        // The repository the window can't open is not refused as another user's: its folder can be
+        // located, as GitHub Desktop offers Locate… beside Trust Repository never.
+        .{ .name = .repositoryLocatable, .reads = &.{.window(.untrusted)} },
+        // And the saved state keeps the URL of its default remote: it can be cloned again.
+        .{ .name = .repositoryClonable, .reads = &.{.window(.clonable)} },
         .{ .name = .addsUntrusted, .reads = &.{.window(.addsUntrusted)} },
         .{ .name = .noRepositoryOpen, .reads = &.{.window(.repositoryOpen)} },
         .{ .name = .hasRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
@@ -1769,6 +1774,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.Welcomed", .ends_call = true, .turn = .SavedState },
         // Saved once the status of what a call opens was read (ADR 0138): nothing follows it.
         .{ .name = .@"State.Open", .request = t.OpenRepository, .ends_call = true, .turn = .SavedState },
+        // A repository whose folder is gone at the folder the person located, saved as `State.Open`
+        // saves what opens.
+        .{ .name = .@"State.Relocate", .request = t.RepositoryMove, .ends_call = true, .turn = .SavedState },
         .{ .name = .@"State.Forget", .request = t.ForgetRepository, .turn = .SavedState },
         .{ .name = .@"State.Rename", .request = t.RepositoryRename, .turn = .SavedState },
         .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings, .turn = .SavedState },
@@ -1906,6 +1914,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Folder.Trash", .request = t.Path },
         // The place of a file the call writes, which the person picks in the platform's save panel.
         .{ .name = .@"External.SaveAs", .request = t.SaveAs, .result = t.Path },
+        // The folder a call opens, which the person picks in the platform's open panel.
+        .{ .name = .@"External.PickFolder", .request = t.PickFolder, .result = t.Path },
         // ---- files written of the subject's commits: their files as a ZIP, and their patches ----
         .{ .name = .@"Git.Archive", .request = t.ArchiveRequest, .ends_call = true },
         .{ .name = .@"Git.FormatPatch", .request = t.PatchRequest, .ends_call = true },

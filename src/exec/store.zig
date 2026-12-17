@@ -1,5 +1,6 @@
 //! The app state that survives a restart: whether the onboarding is done,
-//! the repositories GitDesk knows, their aliases, the worktree each has open,
+//! the repositories GitDesk knows, their aliases, the URL of each one's default remote, the
+//! worktree each has open,
 //! the windows open at the last quit and how their Issues were laid out, how a diff is shown, how
 //! the history
 //! lists its commits, the app's
@@ -47,6 +48,9 @@ pub const Saved = struct {
     /// windows: its window opens. GitDesk reads it and never writes it (`Store.write`).
     current: ?[]const u8 = null,
     aliases: []const t.RepositoryAlias = &.{},
+    /// The URL of the default remote of each repository whose status read one, without a password,
+    /// which Clone Again clones from once its folder is gone; a file without them keeps none.
+    remoteUrls: []const t.RepositoryUrl = &.{},
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     /// How the history lists its commits: the graph on or off, and their order.
     history: t.HistoryOptions = .{},
@@ -336,7 +340,8 @@ fn withoutDoubles(arena: Allocator, paths: []const []const u8) Allocator.Error![
 
 // ---- the changes to the state ----
 
-/// `opened.repository` is one GitDesk knows, with `opened.worktree` open in it, or its own folder.
+/// `opened.repository` is one GitDesk knows, with `opened.worktree` open in it, or its own folder,
+/// and with `opened.url` as the URL of its default remote, or none.
 pub fn open(saved: *Saved, arena: Allocator, opened: t.OpenRepository) Allocator.Error!void {
     const repository = opened.repository;
     if (!saved.knows(repository)) {
@@ -345,6 +350,64 @@ pub fn open(saved: *Saved, arena: Allocator, opened: t.OpenRepository) Allocator
     var worktrees = try withoutWorktreeOf(saved, arena, repository);
     if (opened.worktree) |worktree| try worktrees.append(arena, .{ .repository = repository, .worktree = worktree });
     saved.worktrees = worktrees.items;
+    try keepUrl(saved, arena, repository, opened.url);
+}
+
+/// `repository` has `url` as the URL of its default remote, or none of it is held for null.
+fn keepUrl(saved: *Saved, arena: Allocator, repository: []const u8, url: ?[]const u8) Allocator.Error!void {
+    var urls: std.ArrayList(t.RepositoryUrl) = .empty;
+    for (saved.remoteUrls) |held| {
+        if (!std.mem.eql(u8, held.repository, repository)) try urls.append(arena, held);
+    }
+    if (url) |kept| try urls.append(arena, .{ .repository = repository, .url = kept });
+    saved.remoteUrls = urls.items;
+}
+
+/// `move.repository`, whose folder is gone, is at `move.to` from now on, with `move.url` as the
+/// URL of its default remote: at its place in the list, with its alias, its group, its branches
+/// pinned and its tags that wait for a push. The worktree it had open is of the folder it left:
+/// none is open. A file that names `move.to` already keeps that one, and forgets `move.repository`.
+pub fn relocate(saved: *Saved, arena: Allocator, move: t.RepositoryMove) Allocator.Error!void {
+    const from = move.repository;
+    const to = move.to;
+    if (!std.mem.eql(u8, from, to)) {
+        saved.worktrees = (try withoutWorktreeOf(saved, arena, from)).items;
+        saved.repositories = try withoutDoubles(arena, try movedIn(arena, saved.repositories, from, to));
+        const aliases = try arena.dupe(t.RepositoryAlias, saved.aliases);
+        for (aliases) |*alias| if (std.mem.eql(u8, alias.repository, from)) {
+            alias.repository = to;
+        };
+        saved.aliases = aliases;
+        const tags = try arena.dupe(t.RepositoryTags, saved.tagsToPush);
+        for (tags) |*held| if (std.mem.eql(u8, held.repository, from)) {
+            held.repository = to;
+        };
+        saved.tagsToPush = tags;
+        const pins = try arena.dupe(t.RepositoryBranches, saved.pinnedBranches);
+        for (pins) |*held| if (std.mem.eql(u8, held.repository, from)) {
+            held.repository = to;
+        };
+        saved.pinnedBranches = pins;
+        const groups = try arena.dupe(t.RepositoryGroup, saved.repositoryGroups);
+        for (groups) |*group| group.repositories = try movedIn(arena, group.repositories, from, to);
+        saved.repositoryGroups = groups;
+        try keepUrl(saved, arena, from, null);
+    }
+    try keepUrl(saved, arena, to, move.url);
+}
+
+/// `paths` with `from` named `to`.
+fn movedIn(
+    arena: Allocator,
+    paths: []const []const u8,
+    from: []const u8,
+    to: []const u8,
+) Allocator.Error![]const []const u8 {
+    const out = try arena.dupe([]const u8, paths);
+    for (out) |*path| if (std.mem.eql(u8, path.*, from)) {
+        path.* = to;
+    };
+    return out;
 }
 
 /// The repositories that have a worktree open, but `repository`.
@@ -374,6 +437,7 @@ pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Al
     }
     saved.aliases = aliases.items;
     saved.worktrees = (try withoutWorktreeOf(saved, arena, repository)).items;
+    try keepUrl(saved, arena, repository, null);
     try saveTagsToPush(saved, arena, .{ .repository = repository });
     try savePinnedBranches(saved, arena, .{ .repository = repository });
     // It leaves its group, which stays.
@@ -463,6 +527,51 @@ pub fn promptOff(saved: *Saved, _: Allocator, off: t.PromptOff) Allocator.Error!
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+
+test "the state keeps a repository's URL as it opens, and a repository relocated with what it had" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    // A file of a GitDesk that kept no URL reads, with none.
+    const older = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"welcomeCompleted":true,"repositories":["/r/one"]}
+    , read_options);
+    try expectEqual(0, older.remoteUrls.len);
+    var saved = older;
+    try open(&saved, arena, .{ .repository = "/r/one", .url = "https://example.com/one.git" });
+    try open(&saved, arena, .{ .repository = "/r/two" });
+    try open(&saved, arena, .{ .repository = "/r/one", .url = "https://example.com/moved.git" });
+    try expectEqual(1, saved.remoteUrls.len);
+    try expectEqualStrings("https://example.com/moved.git", saved.remoteUrls[0].url);
+    // Written, it reads back; one GitDesk that doesn't know it skips it.
+    const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
+    try expectEqualStrings("/r/one", back.remoteUrls[0].repository);
+    const Older = struct { repositories: []const []const u8 = &.{} };
+    _ = try std.json.parseFromSliceLeaky(Older, arena, written, read_options);
+
+    // Relocated, it keeps its place, its alias, its group, its pins and its tags, and its worktree
+    // is of the folder it left.
+    try rename(&saved, arena, .{ .repository = "/r/one", .alias = "first" });
+    const url = "https://example.com/one.git";
+    try open(&saved, arena, .{ .repository = "/r/one", .worktree = "/r/one-fix", .url = url });
+    try saveTagsToPush(&saved, arena, .{ .repository = "/r/one", .tags = &.{"v1"} });
+    try savePinnedBranches(&saved, arena, .{ .repository = "/r/one", .branches = &.{"main"} });
+    saved.repositoryGroups = &.{.{ .name = "Work", .repositories = &.{"/r/one"} }};
+    try relocate(&saved, arena, .{ .repository = "/r/one", .to = "/m/one", .url = "https://example.com/one.git" });
+    try expectEqualStrings("/m/one", saved.repositories[0]);
+    try expectEqual(2, saved.repositories.len);
+    try expectEqualStrings("/m/one", saved.aliases[0].repository);
+    try expectEqualStrings("/m/one", saved.repositoryGroups[0].repositories[0]);
+    try expectEqualStrings("/m/one", saved.pinnedBranches[0].repository);
+    try expectEqualStrings("/m/one", saved.tagsToPush[0].repository);
+    try expectEqual(0, saved.worktrees.len);
+    try expectEqual(1, saved.remoteUrls.len);
+    try expectEqualStrings("/m/one", saved.remoteUrls[0].repository);
+    // Forgotten, it keeps no URL.
+    try forget(&saved, arena, .{ .repository = "/m/one" });
+    try expectEqual(0, saved.remoteUrls.len);
+}
 
 test "the changes to the state keep the list of repositories and their aliases" {
     var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);

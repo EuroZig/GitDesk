@@ -325,6 +325,45 @@ pub fn cloneName(source: []const u8) ?[]const u8 {
     return name;
 }
 
+/// The URL of the default remote of the status `s`, the one `remoteName` names, as the saved state
+/// keeps it for Clone Again (`savedUrl`); null where the status names none, or it has no URL.
+pub fn defaultRemoteUrl(a: Allocator, s: t.Status) ?[]const u8 {
+    const name = s.remoteName orelse return null;
+    for (s.remotes) |remote| if (std.mem.eql(u8, remote.name, name)) return savedUrl(a, remote.url orelse return null);
+    return null;
+}
+
+/// The URL `url` as the saved state keeps it, without a password: a URL of the web without the
+/// user and the password before its host, where a token stands in either; another URL with a scheme
+/// without the password, its user kept, as ssh logs in as `git@`; an scp-like address or a path as
+/// it is. Allocated in `a` where it is cut.
+pub fn savedUrl(a: Allocator, url: []const u8) []const u8 {
+    const scheme_end = std.mem.find(u8, url, "://") orelse return url;
+    const host_start = scheme_end + 3;
+    const rest = url[host_start..];
+    const authority_end = std.mem.findAny(u8, rest, "/?#") orelse rest.len;
+    const at = std.mem.findScalarLast(u8, rest[0..authority_end], '@') orelse return url;
+    const scheme = url[0..scheme_end];
+    const web = std.ascii.eqlIgnoreCase(scheme, "https") or std.ascii.eqlIgnoreCase(scheme, "http");
+    const user_end = if (web) 0 else std.mem.findScalar(u8, rest[0..at], ':') orelse return url;
+    const user = rest[0..user_end];
+    return must(std.mem.concat(a, u8, &.{ url[0..host_start], user, if (user.len == 0) "" else "@", rest[at + 1 ..] }));
+}
+
+test "the saved state keeps a remote's URL without its password" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("https://host/ada/x.git", savedUrl(a, "https://ada:s3cret@host/ada/x.git"));
+    try expectEqualStrings("https://host/ada/x.git", savedUrl(a, "https://ghp_token@host/ada/x.git"));
+    try expectEqualStrings("ssh://git@host/ada/x.git", savedUrl(a, "ssh://git:s3cret@host/ada/x.git"));
+    try expectEqualStrings("ssh://git@host/ada/x.git", savedUrl(a, "ssh://git@host/ada/x.git"));
+    try expectEqualStrings("git@host:ada/x.git", savedUrl(a, "git@host:ada/x.git"));
+    try expectEqualStrings("/srv/git/x.git", savedUrl(a, "/srv/git/x.git"));
+    try expectEqualStrings("https://host/a@b", savedUrl(a, "https://host/a@b"));
+}
+
 /// The folder a clone makes, as the clone dialog's fields `values` hold them: the name its source
 /// gives it, in the Local Path, read from the person's home `home` where it is written from `~`.
 /// Null while either field holds nothing, and where the source names no folder.

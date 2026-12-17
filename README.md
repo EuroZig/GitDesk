@@ -399,6 +399,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   `safe.directory` of git's global config and opens or adds it, as GitHub Desktop does
   ([decisions](docs/decisions.md)); in the macOS shell no button is the default while Trust
   Repository is offered.
+  A window whose repository's folder is gone offers Locate…, which takes the folder it was moved
+  to from an open panel, refuses one that holds no repository or one GitDesk lists, and keeps the
+  repository there with its alias, group and pinned branches; and Clone Again, which clones it
+  into the folder it was in from the URL of its default remote, which GitDesk saves without a
+  password as a status reads it, as GitHub Desktop does ([decisions](docs/decisions.md)). The
+  core offers both; the macOS shell draws neither yet (issue 07676e0).
   The clone dialog names under its Local Path the folder the clone makes, from the URL and the
   path as they are typed ([decisions](docs/decisions.md)).
   The commit or the worktree a menu was opened on is in the params of the menu and of what it opens, which

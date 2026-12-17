@@ -108,7 +108,21 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.TrustMissingRepository" => .{
             .path = dupe(a, app.untrusted.get() orelse return invalid(op, "no folder is refused as another user's")),
         },
-        .@"Op.CloneRepository" => clone: {
+        // The repository the window can't open, and the open panel its folder is located in.
+        .@"Op.RelocateRepository" => relocate: {
+            const repository = app.opened_for.get() orelse return invalid(op, "the window opened no repository");
+            const name = app.repositoryName(repository);
+            break :relocate .{ .repository = dupe(a, repository), .pick = .{
+                .title = texts.locateTitle(a, app.shared.language, name),
+                .prompt = app.words().locate,
+            } };
+        },
+        // Clone Again: the URL the saved state keeps of the repository the window can't open, into
+        // the folder it was in.
+        .@"Op.CloneRepository" => if (call.action == .@"missing.cloneAgain") .{
+            .source = dupe(a, app.missingUrl() orelse return invalid(op, "no URL is kept to clone from")),
+            .path = dupe(a, app.opened_for.get().?),
+        } else clone: {
             const v = formValues(.CloneRepositoryDialog, app);
             const source = text(a, v.source);
             const home = app.shared.home.get();

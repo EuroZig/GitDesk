@@ -12,6 +12,10 @@ last_seen_at: []const u8,
 other_owner_title: []const u8,
 other_owner: []const u8,
 trust_to_continue: []const u8,
+/// Locate… of a repository that can't be found: the title of the open panel its folder is picked
+/// in, and why a folder picked is refused, as it holds a repository the list holds.
+locate_title: []const u8,
+listed_already: []const u8,
 
 /// The item of the Branch menu that merges the default branch into the current one.
 update_from: []const u8,
@@ -37,6 +41,8 @@ pub const en: @This() = .{
     .other_owner = "The Git repository at {[path]s} appears to be owned by another user on your " ++
         "computer. Adding untrusted repositories may automatically run files in the repository.",
     .trust_to_continue = "If you trust the owner of the folder, you can add an exception for it to continue.",
+    .locate_title = "Locate \u{201c}{[name]s}\u{201d}",
+    .listed_already = "The folder holds \u{201c}{[name]s}\u{201d}, which GitDesk lists already.",
 
     .update_from = "Update from {[branch]s}",
     .check_out_named = "Check Out {[branch]s}",

@@ -39,6 +39,9 @@ pub fn de(comptime Machine: type) Machine {
         .install_command_line_tool_ellipsis = "Befehlszeilenprogramm installieren\u{a0}…",
 
         .check_again = "Erneut prüfen",
+        .locate_ellipsis = "Suchen\u{a0}…",
+        .locate = "Suchen",
+        .clone_again = "Erneut klonen",
         .remove = "Entfernen",
         .trust_repository = "Repository vertrauen",
 

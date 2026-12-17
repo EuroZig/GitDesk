@@ -5099,6 +5099,36 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try expectEqual(0, none.repositories.len);
 }
 
+test "the state keeps a repository's URL, and a repository relocated keeps its alias, group and pins" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const one = try s.init("one");
+    const moved = try s.init("moved");
+    const url = "https://example.com/ada/one.git";
+    try s.call(.@"State.Open", null, .{ .repository = one, .url = url });
+    try s.call(.@"State.Rename", null, .{ .repository = one, .alias = "first" });
+    try s.call(.@"State.PinnedBranches", null, .{ .repository = one, .branches = &.{"main"} });
+    try s.call(.@"State.RepositoryGroups", null, .{ .groups = &.{.{ .name = "Work", .repositories = &.{one} }} });
+    try s.restart();
+    const kept = try s.call(.@"State.Read", null, {});
+    try expectEqualStrings(url, kept.remoteUrls[0].url);
+    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"remoteUrls\"") != null);
+
+    try s.call(.@"State.Relocate", null, .{ .repository = one, .to = moved, .url = url });
+    try s.restart();
+    const relocated = try s.call(.@"State.Read", null, {});
+    try expectEqual(1, relocated.repositories.len);
+    try expectEqualStrings(moved, relocated.repositories[0]);
+    try expectEqualStrings(moved, relocated.aliases[0].repository);
+    try expectEqualStrings(moved, relocated.pinnedBranches[0].repository);
+    try expectEqualStrings(moved, relocated.repositoryGroups[0].repositories[0]);
+    try expectEqualStrings(moved, relocated.remoteUrls[0].repository);
+
+    // A repository opened again without a remote keeps no URL.
+    try s.call(.@"State.Open", null, .{ .repository = moved });
+    try expectEqual(0, (try s.call(.@"State.Read", null, {})).remoteUrls.len);
+}
+
 test "a state file that is not GitDesk's can't be read, and one of another version reads" {
     const s = try Sandbox.create();
     defer s.destroy();

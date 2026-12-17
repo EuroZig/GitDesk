@@ -113,6 +113,34 @@ pub const StatusRead = struct {
 pub const OpenRepository = struct {
     repository: []const u8,
     worktree: ?[]const u8 = null,
+    /// The URL of the repository's default remote, without a password, as the status of what opens
+    /// read it; null where it has none, or where nothing was read. `State.Open` saves it with the
+    /// repository, which Clone Again clones from once its folder is gone.
+    url: ?[]const u8 = null,
+};
+
+/// A repository of the list, and the URL of its default remote, without a password, as the
+/// saved state keeps it (`OpenRepository.url`).
+pub const RepositoryUrl = struct {
+    repository: []const u8,
+    url: []const u8,
+};
+
+/// `State.Relocate`: the repository `repository` of the list, whose folder is gone, is at `to` from
+/// now on, the top of the working tree the person located, with its alias, its group, its branches
+/// pinned and its tags that wait for a push; `url` is the URL of its default remote there, as
+/// `OpenRepository.url` is.
+pub const RepositoryMove = struct {
+    repository: []const u8,
+    to: []const u8,
+    url: ?[]const u8 = null,
+};
+
+/// `Op.RelocateRepository`: the repository of the window, whose folder is gone, and the panel the
+/// person locates its folder in.
+pub const RelocateRequest = struct {
+    repository: []const u8,
+    pick: PickFolder,
 };
 
 /// A repository of the list, and the worktree of it that is open in place of its own folder.
@@ -181,6 +209,9 @@ pub const SavedState = struct {
     issuesLayouts: []const WindowIssuesLayout = &.{},
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
+    /// The URL of the default remote of each repository whose status read one, which Clone Again
+    /// clones from once its folder is gone.
+    remoteUrls: []const RepositoryUrl = &.{},
     diff: DiffSettings,
     /// How the history lists its commits.
     history: HistoryOptions = .{},
@@ -404,6 +435,16 @@ pub const PickFile = struct {
     /// "Apply Patch".
     title: []const u8,
     /// "Apply".
+    prompt: []const u8,
+};
+
+/// The folder a call opens, which the person picks in the platform's open panel, where folders
+/// alone can be picked: the panel's title and the button that picks, in the core's words. The
+/// answer is the path picked, absolute; a cancel fails the effect as `Cancelled`.
+pub const PickFolder = struct {
+    /// "Locate "demo"".
+    title: []const u8,
+    /// "Locate".
     prompt: []const u8,
 };
 

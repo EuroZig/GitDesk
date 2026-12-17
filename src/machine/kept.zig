@@ -65,8 +65,9 @@ pub fn Of(comptime M: type) type {
         /// Op.ExportArchive, Op.SavePatch and Op.ExportLog: the file the person picked in the save panel, which
         /// the call writes; null until the panel answered.
         saved_to: ?[]const u8 = null,
-        /// Op.ApplyPatch: the file the person picked in the open panel, which the call reads; null
-        /// until the panel answered.
+        /// Op.ApplyPatch: the file the person picked in the open panel, which the call reads;
+        /// Op.RelocateRepository: the folder picked, whose top git names. Null until the panel
+        /// answered.
         picked: ?[]const u8 = null,
     };
 }

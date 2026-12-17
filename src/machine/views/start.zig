@@ -44,14 +44,19 @@ pub const views: []const uim.def.View = &.{
     // The window's repository can't be found as it opens, its folder gone or holding no
     // repository: Check Again opens the window anew, Remove forgets the repository, and the
     // window shows none, as GitHub Desktop's view of a missing repository does
-    // (docs/decisions.md). Where git refused it as another user's, Trust Repository adds it to
-    // the folders git trusts and opens the window anew (docs/decisions.md).
+    // (docs/decisions.md). Locate… takes the folder it was moved to, and Clone Again, offered
+    // while the saved state keeps the URL of its default remote, clones it into the folder it was
+    // in, as GitHub Desktop's do (docs/decisions.md). Where git refused it as another user's,
+    // Trust Repository adds it to the folders git trusts and opens the window anew, and neither
+    // is offered (docs/decisions.md).
     .{
         .name = .MissingRepositoryView,
         .kind = .main,
         .view_model = t.MissingRepositoryModel,
         .actions = &.{
             .{ .name = .@"missing.checkAgain", .do = .reopen(.Repository) },
+            .{ .name = .@"missing.locate", .do = .to(.@"Op.RelocateRepository"), .when = .repositoryLocatable },
+            .{ .name = .@"missing.cloneAgain", .do = .to(.@"Op.CloneRepository"), .when = .repositoryClonable },
             .{ .name = .@"missing.trust", .do = .to(.@"Op.TrustMissingRepository"), .when = .repositoryUntrusted },
             .{ .name = .@"missing.remove", .do = .to(.@"Op.RemoveRepository") },
             .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },

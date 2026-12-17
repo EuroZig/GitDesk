@@ -85,6 +85,8 @@ pub const State = struct {
 
 /// The repository the journeys start in.
 pub const demo = "/r/demo";
+/// The URL of `demo`'s origin.
+pub const demo_url = "https://example.com/ada/demo.git";
 
 /// The conflict of a status where both sides modified `app.js`.
 pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
@@ -146,6 +148,9 @@ pub const Options = struct {
     /// How the saved state says the history lists its commits.
     history: t.HistoryOptions = .{},
     aliases: []const t.RepositoryAlias = &.{},
+    /// The URLs of the default remotes the saved state keeps: that of `demo`'s origin, as its status
+    /// reads it, so a start saves none.
+    remote_urls: []const t.RepositoryUrl = &.{.{ .repository = demo, .url = demo_url }},
     /// The repositories the saved state keeps, `demo` among them; `demo` alone if null.
     repositories: ?[]const []const u8 = null,
     /// The repositories the saved state says have another of their worktrees open.
@@ -212,7 +217,7 @@ pub const Over = struct {
     /// origin, which `feature-x` and `main` track.
     remotes: []const t.RemoteInfo = &.{.{
         .name = "origin",
-        .url = "https://example.com/ada/demo.git",
+        .url = demo_url,
         .trackedBy = &.{ "feature-x", "main" },
     }},
     branchCounts: []const t.BranchCount = &.{},
@@ -575,6 +580,7 @@ pub const Journey = struct {
             .repositories = if (options.blank) &.{} else options.repositories orelse &.{demo},
             .windows = if (options.blank) &.{} else &.{demo},
             .aliases = options.aliases,
+            .remoteUrls = options.remote_urls,
             .diff = options.diff,
             .history = options.history,
             .worktrees = options.worktrees,

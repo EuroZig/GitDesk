@@ -22,6 +22,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .windows = saved.windowsToOpen(),
         .issuesLayouts = saved.issuesLayouts,
         .aliases = saved.aliases,
+        .remoteUrls = saved.remoteUrls,
         .diff = saved.diff,
         .history = saved.history,
         .worktrees = saved.worktrees,

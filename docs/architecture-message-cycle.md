@@ -88,7 +88,11 @@ The cycle is the library's. What GitDesk adds:
   while the window's `repositoryOpen` doesn't hold: in the window of no repository and after a
   removal of its repository. A window whose repository can't be opened, its folder gone or
   holding no repository, shows `MissingRepositoryView`, as GitHub Desktop does: "Can't find …",
-  with Check Again, which opens the window anew, and Remove (`window.missing`). The
+  with Check Again, which opens the window anew, Locate…, which keeps the repository at the
+  folder the person picks (`Op.RelocateRepository`, `State.Relocate`), Clone Again, which
+  clones the URL of its default remote the saved state keeps into its folder while one is kept
+  (`window.clonable`), and Remove (`window.missing`). A status read as a repository opens saves
+  that URL, without a password, where it changed (`OpenRepository.url`). The
   repositories kept stay in the saved state, and the blank slate offers their list,
   `RepositoryListFoldout`, while there is one (`app.hasRepositories`), where one whose folder is
   gone asks to be removed or opens once its

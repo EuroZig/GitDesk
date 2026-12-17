@@ -1360,6 +1360,14 @@ pub fn Of(comptime M: type) type {
             return untrusted;
         }
 
+        pub fn repositoryLocatable(untrusted: bool) bool {
+            return !untrusted;
+        }
+
+        pub fn repositoryClonable(clonable: bool) bool {
+            return clonable;
+        }
+
         pub fn addsUntrusted(untrusted: bool) bool {
             return untrusted;
         }

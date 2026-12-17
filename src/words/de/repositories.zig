@@ -11,6 +11,8 @@ pub fn de(comptime Area: type) Area {
             "in ihnen automatisch ausführen.",
         .trust_to_continue = "Wenn du dem Eigentümer des Ordners vertraust, kannst du eine Ausnahme für " ++
             "ihn hinzufügen, um fortzufahren.",
+        .locate_title = "„{[name]s}“ suchen",
+        .listed_already = "Der Ordner enthält „{[name]s}“, das GitDesk bereits auflistet.",
 
         .update_from = "Aus {[branch]s} aktualisieren",
         .check_out_named = "{[branch]s} auschecken",

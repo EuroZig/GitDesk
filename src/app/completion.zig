@@ -11,9 +11,10 @@
 //! the closing words Tower completes, "Closes #", before the issues after a `#` that starts one. The
 //! shell reports the text of the field before its caret, of an issue's text, a document, the text
 //! before it within its block; the core lists what completes the word at
-//! its end, the closest first, as `fuzzy` ranks it, and what each row inserts in place of the word,
-//! its trigger with it. In the commit form, the placeholder selected lists its values, which what is
-//! typed in its place narrows, and a pick of one the core puts in its place
+//! its end, the closest first, as `fuzzy` ranks it, what each row inserts in place of the word,
+//! its trigger with it, and what VoiceOver says of each row. In the commit form, the placeholder
+//! selected lists its values, which what is typed in its place narrows, and a pick of one the core
+//! puts in its place
 //! (docs/adr/0315-a-placeholder-names-the-values-it-takes.md). The field Co-Authors of the commit
 //! form offers the same people for what is typed in it, each by name and e-mail
 //! (`coAuthorsField`). The functions of the window are the window's (`core.Window`), which names
@@ -157,7 +158,27 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
         .keyword, .value => unreachable,
     };
     if (items.len == 0) return null;
-    return .{ .completionField = at.completionField, .word = word.whole, .items = items };
+    return listOf(a, app.shared.language, at.completionField, word.whole, items);
+}
+
+/// The list of `items` in `field`, each of which replaces `word`, with what VoiceOver says of each
+/// in `language`: what it inserts, then its detail where it has one.
+fn listOf(
+    a: Allocator,
+    language: t.Language,
+    field: t.CompletionField,
+    word: []const u8,
+    items: []const t.CompletionItem,
+) t.Completion {
+    const spoken = must(a.alloc(t.CompletionItem, items.len));
+    for (spoken, items) |*row, item| {
+        row.* = item;
+        row.spoken = if (item.detail.len == 0)
+            item.insert
+        else
+            words.say(a, language, .completion_spoken, .{ .insert = item.insert, .detail = item.detail });
+    }
+    return .{ .completionField = field, .word = word, .items = spoken };
 }
 
 /// Where a value picked goes in a field of the commit form: in place of `text[start..end]`, the
@@ -206,7 +227,7 @@ pub fn valuesListed(a: Allocator, app: *const Window) ?struct { completion: t.Co
     // Nothing typed, the placeholder is what a pick replaces.
     const end = if (typed.len == 0 and at_placeholder) start + filling.placeholder.len else start + typed.len;
     return .{
-        .completion = .{ .completionField = filling.field, .word = typed, .items = items },
+        .completion = listOf(a, app.shared.language, filling.field, typed, items),
         .filled = .{ .field = filling.field, .text = text, .start = start, .end = end },
     };
 }
@@ -739,6 +760,25 @@ test "a forge's noreply address holds a login" {
     try expectEqualStrings("login", noreplyLogin("12345+login@users.noreply.github.com").?);
     try std.testing.expectEqual(null, noreplyLogin("jan@beeltek.eu"));
     try std.testing.expectEqual(null, noreplyLogin("a+b@users.noreply.github.com"));
+}
+
+test "VoiceOver hears a row's insert and its detail, the insert alone of a row with none, in each language" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const items: []const t.CompletionItem = &.{
+        .{ .kind = .keyword, .insert = "Closes #", .detail = "closes the issue once committed", .spaced = false },
+        .{ .kind = .file, .insert = "src/a.zig", .detail = "" },
+    };
+    const english = listOf(a, .english, .summary, "#cl", items);
+    try expectEqualStrings("Closes #, closes the issue once committed", english.items[0].spoken);
+    try expectEqualStrings("src/a.zig", english.items[1].spoken);
+    try expectEqualStrings("Closes #", english.items[0].insert);
+    try std.testing.expect(!english.items[0].spaced);
+    const german = listOf(a, .german, .summary, "#cl", items);
+    try expectEqualStrings("Closes #, closes the issue once committed", german.items[0].spoken);
+    try expectEqualStrings("src/a.zig", german.items[1].spoken);
 }
 
 test "the word at the caret starts with a trigger where a word starts" {

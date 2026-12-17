@@ -576,6 +576,10 @@ pub const CompletionItem = struct {
     /// Lovelace <ada@example.com>"), their e-mail address after their name; empty for a file, a
     /// person inserted by their e-mail address and a value.
     detail: []const u8,
+    /// What VoiceOver says of the row as it is selected, worded by the core as it makes the list:
+    /// the insert and the detail ("#40, The diff compares by words"), the insert alone where the
+    /// detail is empty.
+    spoken: []const u8 = "",
     /// Whether a space follows what the row inserts: none after a closing word, so that the list of
     /// the issues opens at once after its `#`, nor after a value.
     spaced: bool = true,

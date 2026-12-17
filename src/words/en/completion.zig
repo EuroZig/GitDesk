@@ -1,9 +1,13 @@
 //! The words of a field that completes a word as it is typed in English: what it says of the
-//! prefixes it takes (docs/ux/macos-conventions.md, "A word completed as it is typed"), and what a
-//! closing word's row says (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
+//! prefixes it takes (docs/ux/macos-conventions.md, "A word completed as it is typed"), what a
+//! closing word's row says, and what VoiceOver says of a row
+//! (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
 
 /// What the row of a closing word says after it, "Closes #".
 closing_detail: []const u8,
+
+/// What VoiceOver says of a row that has a detail: what it inserts, then its detail.
+completion_spoken: []const u8,
 
 /// The word of the legend beside each prefix, by what it completes.
 legend_issue: []const u8,
@@ -29,6 +33,7 @@ completion_last: []const u8,
 
 pub const en: @This() = .{
     .closing_detail = "closes the issue once committed",
+    .completion_spoken = "{[insert]s}, {[detail]s}",
 
     .legend_issue = "issue",
     .legend_commit = "commit",

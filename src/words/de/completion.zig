@@ -5,6 +5,7 @@
 pub fn de(comptime Area: type) Area {
     return .{
         .closing_detail = "schließt das Issue nach dem Commit",
+        .completion_spoken = "{[insert]s}, {[detail]s}",
 
         .legend_issue = "Issue",
         .legend_commit = "Commit",

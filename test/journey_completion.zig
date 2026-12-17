@@ -93,6 +93,8 @@ test "a `#` where a word starts lists the issues, which what is typed after it n
     try expectEqual(t.CompletionKind.issue, all.items[0].kind);
     try expectEqualStrings("#40", all.items[0].insert);
     try expectEqualStrings("The diff compares by words", all.items[0].detail);
+    // What VoiceOver says of the row: the insert, then the detail.
+    try expectEqualStrings("#40, The diff compares by words", all.items[0].spoken);
     try expectEqualStrings("gl#7", all.items[1].insert);
     try expectEqualStrings("#c100000", all.items[2].insert);
     // The title's words, the closest first: one that starts a word before one within it.
@@ -183,6 +185,8 @@ test "`c:` lists the commits of the branch, `\\` the changed files, in the descr
     try expectEqual(1, files.items.len);
     try expectEqual(t.CompletionKind.file, files.items[0].kind);
     try expectEqualStrings("notes.txt", files.items[0].insert);
+    // A row with no detail: VoiceOver hears the insert alone.
+    try expectEqualStrings("notes.txt", files.items[0].spoken);
     // A commit's message is no Markdown: the path is inserted as it is.
     try expect(!files.items[0].code);
     // A commit closes the list, and the form with it.

@@ -90,6 +90,7 @@ test "the starter template, picked, fills the form with its placeholders and no 
     try expectEqual(0, model.summaryPlaceholders[1].values.len);
     try expectEqual(11, model.completion.?.items.len);
     try expectEqualStrings("feat", model.completion.?.items[0].insert);
+    try expectEqualStrings("feat", model.completion.?.items[0].spoken);
     // Commit is withheld while one is left, and the summary says which.
     try expect(!try j.can(.@"commit.submit"));
     try expectEqualStrings("Fill in or remove type", form.errors.summary.?);

@@ -668,9 +668,10 @@ test "amend mode is of the worktree it began in, and comes back with its message
     try expect(j.state().repo.amending);
     try expectEqualStrings("Amending: Add notes", (try j.modelOf(.ChangesView)).amending.?);
     try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
-    // Left, amend mode keeps no draft.
+    // Left, the draft keeps the message, as GitHub Desktop keeps it, and amends nothing.
     j.send(.@"amend.stop", {});
-    try expectEqual(null, j.core.shared.draftOf(journey.demo));
+    try expectEqualStrings("Add notes", j.core.shared.draftOf(journey.demo).?.summary);
+    try expectEqual(null, j.core.shared.draftOf(journey.demo).?.amends);
 }
 
 test "a working tree whose HEAD moved while its draft waited comes back out of amend mode" {

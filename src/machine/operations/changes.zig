@@ -114,7 +114,7 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Leave amend mode, the co-authors kept (docs/decisions.md).
+    // Leave amend mode, the message and the co-authors kept (docs/decisions.md).
     .{ .name = .@"Op.StopAmend", .then = .stay, .mode = .concurrent },
     // Show or hide the field Co-Authors of the commit form, hold what is typed in it, and add or
     // remove a co-author of the next commit (docs/decisions.md).

@@ -2024,14 +2024,26 @@ test "a commit template fills no form that holds a message or was edited, amends
     k.notify(.{ .status = k.status(.{ .operation = .merge, .commitTemplate = template }) });
     try expectEqualStrings("", (try k.form(.CommitMessageForm)).fields.summary.?);
 
-    // Amend mode starts from the commit it amends, and leaving it starts from the template.
+    // Amend mode starts from the commit it amends, and leaving it keeps that message, as GitHub
+    // Desktop keeps it; a status read after it fills nothing either.
     const l = try amendingHead(amended);
     defer l.destroy();
     const head = l.status(.{ .ahead = 1, .commits = &.{amended}, .totalCommits = 1, .commitTemplate = template });
     l.notify(.{ .status = head });
     try expectEqualStrings("Add notes", (try l.form(.CommitMessageForm)).fields.summary.?);
     l.send(.@"amend.stop", {});
-    try expectEqualStrings("feat:", (try l.form(.CommitMessageForm)).fields.summary.?);
+    try amendEnded(l, "Add notes");
+    l.notify(.{ .status = head });
+    try expectEqualStrings("Add notes", (try l.form(.CommitMessageForm)).fields.summary.?);
+
+    // Emptied by hand before amend mode is left, it stays empty: the template fills no form a
+    // person edited.
+    const m = try amendingHead(amended);
+    defer m.destroy();
+    m.notify(.{ .status = head });
+    m.edit(.{ .CommitMessageForm = .{ .summary = "" } });
+    m.send(.@"amend.stop", {});
+    try amendEnded(m, "");
 }
 
 test "a file row has its folder and its name, and the list counts the files" {
@@ -2206,7 +2218,8 @@ fn amendEnded(j: *Journey, summary: []const u8) !void {
     try expectEqual(null, model.amending);
     try expect(!std.mem.eql(u8, "Amend last commit", model.commitButton));
     try expectEqualStrings(summary, (try j.form(.CommitMessageForm)).fields.summary.?);
-    try expectEqual(null, j.core.shared.draftOf(journey.demo).?.amends);
+    // The draft, where the form holds one, amends nothing.
+    if (j.core.shared.draftOf(journey.demo)) |draft| try expectEqual(null, draft.amends);
 }
 
 const amended: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
@@ -2322,14 +2335,10 @@ test "amending a pushed commit warns first, and can be left" {
     j.edit(.{ .CommitMessageForm = .{ .summary = "" } });
     try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
     j.send(.@"amend.stop", {});
-    try expect(!j.state().repo.amending);
-    // Left, the form is empty and quiet: the core set it, and nothing is touched.
-    try expectEqual(.quiet, (try j.form(.CommitMessageForm)).state(.summary));
-    // Left, the form says nothing of amending, and the commit button commits again.
-    const model = (try j.shown()).top().view_model.ChangesView;
-    try expectEqual(null, model.amending);
-    try expect(!std.mem.eql(u8, "Amend last commit", model.commitButton));
-    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+    // Left, the form says nothing of amending, the commit button commits again, and the message
+    // stays as it stands, as GitHub Desktop keeps it: the summary emptied still says it is required.
+    try amendEnded(j, "");
+    try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
 }
 
 test "the warning of an amend's force push has its box, which turns the prompt off as it is confirmed" {

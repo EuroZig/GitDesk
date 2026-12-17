@@ -270,13 +270,9 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
                 if (last) |commit| commit.description orelse "" else "",
             );
         },
-        // The co-authors stay, as GitHub Desktop keeps them (docs/decisions.md).
-        .@"Op.StopAmend" => {
-            app.amends.clear();
-            app.forms.open(.CommitMessageForm);
-            app.untouch(.CommitMessageForm);
-            app.startFromTemplate();
-        },
+        // The message stays as it stands, and the co-authors with it, as GitHub Desktop keeps them
+        // (docs/decisions.md).
+        .@"Op.StopAmend" => app.amends.clear(),
         // The field Co-Authors (app/drafts.zig).
         .@"Op.EditCoAuthors" => switch (call.action) {
             .@"commit.coAuthors.toggle" => app.toggleCoAuthors(),

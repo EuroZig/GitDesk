@@ -9,6 +9,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const lines = @import("lines.zig");
+const wording = @import("gitdesk_machine").words;
 const t = core.t;
 const must = uim.must;
 const Always = uim.Always;
@@ -32,6 +33,19 @@ pub fn area(shown: t.DiffView, loaded: t.LoadedDiff) t.DiffArea {
         .tooLong => .tooLong,
         .lfs => unreachable,
     };
+}
+
+/// What the diff `loaded` warns of over its rows, a line each in `language`: that a line holds a
+/// bidirectional control of Unicode, then that git converts the file's line endings, in the order
+/// of GitHub Desktop's `DiffContentsWarning` (docs/decisions.md).
+pub fn warnings(a: Allocator, language: wording.Language, loaded: t.LoadedDiff) []const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    if (loaded.hiddenBidi) must(out.append(a, wording.plain(language, .diff_hidden_bidi)));
+    if (loaded.lineEndings) |change| must(out.append(a, wording.say(a, language, .diff_line_endings, .{
+        .from = change.has.text(language),
+        .to = change.becomes.text(language),
+    })));
+    return out.items;
 }
 
 /// How many rows `hunks` are: a header and the lines of each.

@@ -566,6 +566,14 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Kind: bar
   - Notes: File path, `DiffSettingsButton` (gear ▾), `FileStatusIcon`
   - Actions: `diffSettings.open`
+- `DiffContentsWarning`
+  - Kind: a line each, with a warning's symbol, between the header and the rows
+  - Notes: `DiffView.warnings`, in GitHub Desktop's words: "This diff contains bidirectional
+    Unicode text that may be interpreted or compiled differently than what appears below. …" for
+    a line that holds a bidirectional control, of a change, a commit's file or the stash's; then
+    "This file uses 'LF' line endings, but Git is configured to convert them to 'CRLF' the next
+    time the file is checked out." for a change whose line endings git warns it converts
+    ([decisions](../decisions.md))
 - `HunkHeader`
   - Kind: row
   - Notes: `@@ -a,b +c,d @@ context`

@@ -2293,6 +2293,11 @@ fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, rt: *Rt, p
     if (!eql(view.path, path)) try problems.add("the diff of {s} is shown as one of {s}", .{ path, view.path });
     if (view.lines.total != rows)
         try problems.add("the diff of {s} has {d} rows, and the view {d}", .{ path, rows, view.lines.total });
+    // A line each for a bidirectional control and for the line endings git converts.
+    const warnings = @as(usize, @intFromBool(loaded.hiddenBidi)) + @intFromBool(loaded.lineEndings != null);
+    if (view.warnings.len != warnings) try problems.add("the diff of {s} warns of {d} things, and the view of {d}", .{
+        path, warnings, view.warnings.len,
+    });
     for (view.lines.items) |row| try checkRow(loaded.hunks, row, problems);
     for (view.pairs.items) |pair| for ([_]?t.DiffRow{ pair.header, pair.left, pair.right }) |side| {
         if (side) |row| try checkRow(loaded.hunks, row, problems);

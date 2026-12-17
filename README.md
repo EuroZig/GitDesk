@@ -185,7 +185,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the height and the size of each and the change of the size, by a swipe, one over the other or
   by their difference, as GitHub Desktop compares them; the way chosen holds for the next image
   and after a quit
-  ([ADR 0302](docs/adr/0302-how-images-are-compared-is-kept-between-launches.md)). The commit
+  ([ADR 0302](docs/adr/0302-how-images-are-compared-is-kept-between-launches.md)). A diff's model
+  warns over its rows, in GitHub Desktop's words, of a line that holds a bidirectional control of
+  Unicode, in the changes, the history and the stash, and of the line endings git warns it
+  converts as it reads a file of the working tree ([decisions](docs/decisions.md)). The commit
   form, its message, options and amend mode,
   is of the working tree it was written in: each repository and each worktree keeps its own
   while the app runs, which a switch back and a window that opens it show again, and two windows

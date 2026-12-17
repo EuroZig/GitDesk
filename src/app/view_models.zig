@@ -631,6 +631,7 @@ fn diffArea(
             .words => .{ .total = diffs.wordCount(hunks), .items = diffs.wordRows(a, hunks, 0, diffs.range, marks) },
         },
         .end = diffs.endRow(hunks, marks),
+        .warnings = diffs.warnings(a, app.shared.language, loaded),
         .selectable = kind == .working and app.selectableDiff() != null,
         .rowsKey = diffs.rowsKey(app.selection.diff.changes, kind, marks),
     };

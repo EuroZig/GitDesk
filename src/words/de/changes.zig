@@ -59,6 +59,12 @@ pub fn de(comptime Area: type) Area {
         .image_size_change = "Unterschied: {[change]s}",
         .image_size_share = "Unterschied: {[change]s} ({[share]d} %)",
 
+        .diff_hidden_bidi = "Dieser Diff enthält bidirektionalen Unicode-Text, der anders gelesen oder " ++
+            "kompiliert werden kann, als er unten erscheint. Öffne die Datei zur Prüfung in einem Editor, der " ++
+            "verborgene Unicode-Zeichen zeigt.",
+        .diff_line_endings = "Diese Datei verwendet die Zeilenenden „{[from]s}“, aber Git ist so eingestellt, " ++
+            "dass es sie beim nächsten Auschecken der Datei in „{[to]s}“ umwandelt.",
+
         .bypass_hooks = "Commit-Hooks umgehen",
         .signed_off_by = "Signed-off-by hinzufügen",
         .allow_empty = "Leeren Commit erlauben",

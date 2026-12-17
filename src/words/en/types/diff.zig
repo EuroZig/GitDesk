@@ -31,6 +31,15 @@ pub fn imageCompareText(comptime Compare: type) Cases(Compare) {
     };
 }
 
+/// The end of a line, as git names it.
+pub fn lineEndingText(comptime Ending: type) Cases(Ending) {
+    return .{
+        .cr = "CR",
+        .lf = "LF",
+        .crlf = "CRLF",
+    };
+}
+
 /// What the diff area says in place of the rows: nothing where it shows them.
 pub fn diffAreaText(comptime Area: type) Cases(Area) {
     return .{

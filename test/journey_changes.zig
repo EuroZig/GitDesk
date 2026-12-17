@@ -207,6 +207,52 @@ test "the view model says what the diff area shows" {
     try expectEqualStrings("No local changes", t.DiffArea.text(try area(j), .english));
 }
 
+test "a diff warns over its rows of a bidirectional control and of the line endings git converts" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const bidi = "This diff contains bidirectional Unicode text that may be interpreted or compiled " ++
+        "differently than what appears below. To review, open the file in an editor that reveals hidden " ++
+        "Unicode characters.";
+    const endings = "This file uses 'LF' line endings, but Git is configured to convert them to 'CRLF' the " ++
+        "next time the file is checked out.";
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    try expectEqual(0, (try linesOf((try j.shown()).top().view_model.ChangesView)).warnings.len);
+
+    // Both, the bidirectional control first, as GitHub Desktop orders them.
+    var warned = two_hunks;
+    warned.hiddenBidi = true;
+    warned.lineEndings = .{ .has = .lf, .becomes = .crlf };
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, warned);
+    var warnings = (try linesOf((try j.shown()).top().view_model.ChangesView)).warnings;
+    try expectEqual(2, warnings.len);
+    try expectEqualStrings(bidi, warnings[0]);
+    try expectEqualStrings(endings, warnings[1]);
+
+    // The diff of a commit's file and of the stash's warn as a change's does.
+    var commit = two_hunks;
+    commit.hiddenBidi = true;
+    const app_js: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = app_js } }, j.status(.{}));
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = commit }, j.status(.{}));
+    warnings = (try j.modelOf(.HistoryView)).diff.lines.warnings;
+    try expectEqual(1, warnings.len);
+    try expectEqualStrings(bidi, warnings[0]);
+
+    const status = j.status(.{ .stashes = journey.main_stash });
+    j.notify(.{ .status = status });
+    try j.showStash(app_js);
+    j.send(.@"stashFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = commit }, status);
+    warnings = (try j.modelOf(.StashView)).diff.lines.warnings;
+    try expectEqual(1, warnings.len);
+    try expectEqualStrings(bidi, warnings[0]);
+}
+
 test "the diff of an image shows its versions, compared as the tabs over them choose" {
     const j = try Journey.start(.{});
     defer j.destroy();

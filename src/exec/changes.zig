@@ -70,6 +70,9 @@ fn patch(
 ///
 /// While the request hides white space, every patch is read with `-w`, the one with a line more
 /// of context too; a file that changes nothing but white space has a patch that names no file.
+///
+/// A diff whose lines hold a bidirectional control says so, and a diff of the working tree the
+/// line endings git warns on stderr that it converts.
 pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     try work.inSubject();
     const r = &work.run;
@@ -146,8 +149,9 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         else => |other| return other,
     };
     // `git diff --no-index` says that the file differs with exit code 1, and that it couldn't
-    // read it with exit code 1 too, and words on stderr.
-    const differs = differs_from_nothing and output.code == 1 and output.stderr.len == 0;
+    // read it with exit code 1 too, and words on stderr: words that warn of the line endings it
+    // converts are no failure.
+    const differs = differs_from_nothing and output.code == 1 and patch_of.onlyLineEndings(output.stderr);
     if (output.code != 0 and !differs) return r.failed(args.items, output);
     // Where Git LFS is missing, git can't run the filter of a file it stores to compare it: it says
     // so, and exits with 0 and no patch.
@@ -163,6 +167,9 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         .path = file,
         .content = if (read.binary) .binary else .text,
         .notUtf8 = read.not_utf8,
+        // git warns of them as it reads a file of the working tree, as GitHub Desktop reads them
+        // (docs/decisions.md).
+        .lineEndings = if (of == .working) patch_of.lineEndings(output.stderr) else null,
     };
     // The hunks of several files are no diff of one.
     if (file == null or read.files > 1) return loaded;
@@ -200,6 +207,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             loaded.hunks = try patch_of.expanded(a, all.items, expanded.shown);
         },
     };
+    loaded.hiddenBidi = patch_of.hiddenBidi(loaded.hunks);
     // A line that is not UTF-8 has text in place of its bytes, which no colour of its file fits.
     if (loaded.notUtf8 or loaded.hunks.len == 0) return loaded;
     // The new file of a change is the working tree's; any other side, the blob its patch names.
@@ -256,7 +264,13 @@ fn untrackedOther(work: *Work, path: []const u8) !?t.LoadedDiff {
                 .{ path, buffer[0..len] },
             );
             const read = try patch_of.parse(work.arena, text);
-            return .{ .path = path, .content = .text, .notUtf8 = read.not_utf8, .hunks = read.hunks };
+            return .{
+                .path = path,
+                .content = .text,
+                .notUtf8 = read.not_utf8,
+                .hunks = read.hunks,
+                .hiddenBidi = patch_of.hiddenBidi(read.hunks),
+            };
         },
         else => return null,
     }

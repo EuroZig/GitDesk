@@ -9433,6 +9433,63 @@ test "a diff with a line that is not UTF-8 says so, and the patch of its replace
     try expect(!(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "b.txt" } }))).notUtf8);
 }
 
+test "a diff says a line holds a bidirectional control, in the working tree, a commit and the stash" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\ntwo\n", "Add a");
+    try s.write("work/a.txt", "one\ntwo \u{2014} plain\n");
+    try expect(!(try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }))).hiddenBidi);
+    // U+202E, which shows the text after it right to left.
+    try s.write("work/a.txt", "one\nif (ok \u{202e}) {\n");
+    const working = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
+    try expect(working.hiddenBidi);
+    try expectEqual(null, working.lineEndings);
+    try s.write("work/new.txt", "\u{2066}isolated\u{2069}\n");
+    try expect((try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.txt" } }))).hiddenBidi);
+
+    _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Turn a" });
+    const head = try headOf(s, "work");
+    const commit = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &.{head}, .path = "a.txt" } }));
+    try expect(commit.hiddenBidi);
+
+    try s.write("work/a.txt", "one\nif (ok \u{202e}) {\nthree\n");
+    try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
+    const stashed = try s.call(.@"Git.Diff", repo, try stashDiffOf(s, repo, .{ .path = "a.txt" }));
+    try expect(stashed.hiddenBidi); // a line of context holds it
+    const untracked = try s.call(.@"Git.Diff", repo, try stashDiffOf(s, repo, .{ .path = "new.txt" }));
+    try expect(untracked.hiddenBidi);
+}
+
+test "a diff of the working tree names the line endings git converts, of a file it doesn't track too" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\n", "Add a");
+    _ = try s.git("work", &.{ "config", "core.autocrlf", "true" });
+    try s.write("work/a.txt", "one\ntwo\n");
+    const changed = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
+    try expectEqual(t.LineEndingsChange{ .has = .lf, .becomes = .crlf }, changed.lineEndings.?);
+    try expectEqualStrings("two", changed.hunks[0].lines[1].text);
+    // git warns of a file it doesn't track and says it differs: the diff is read, not failed.
+    try s.write("work/new.txt", "new\n");
+    const new = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.txt" } }));
+    try expectEqual(t.LineEndingsChange{ .has = .lf, .becomes = .crlf }, new.lineEndings.?);
+    try expectEqualStrings("new", new.hunks[0].lines[0].text);
+
+    // Taken the other way: the line ends of the file are written as LF.
+    _ = try s.git("work", &.{ "config", "core.autocrlf", "input" });
+    try s.write("work/a.txt", "one\r\ntwo\r\n");
+    const input = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
+    try expectEqual(t.LineEndingsChange{ .has = .crlf, .becomes = .lf }, input.lineEndings.?);
+
+    // git reads no file of the working tree for a commit's diff, and warns of nothing.
+    _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Two" });
+    const head = try headOf(s, "work");
+    const commit = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &.{head}, .path = "a.txt" } }));
+    try expectEqual(null, commit.lineEndings);
+}
+
 // ---- the colours of a diff (docs/adr/0288-the-diff-is-coloured-by-its-language.md) ----
 
 /// Whether a span of `line` is of `scope` and holds `text` exactly.

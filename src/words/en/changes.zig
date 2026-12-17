@@ -57,6 +57,12 @@ image_same_size: []const u8,
 image_size_change: []const u8,
 image_size_share: []const u8,
 
+/// What a diff warns of over its rows, in GitHub Desktop's words of `DiffContentsWarning`: a line
+/// that holds a bidirectional control of Unicode, and the line endings of the file, `from`, that
+/// git converts to `to`, each named as git names it.
+diff_hidden_bidi: []const u8,
+diff_line_endings: []const u8,
+
 /// The options of the next commit as their menu offers them, and how many are on.
 bypass_hooks: []const u8,
 signed_off_by: []const u8,
@@ -110,6 +116,12 @@ pub const en: @This() = .{
     .image_same_size = "Diff: No size difference",
     .image_size_change = "Diff: {[change]s}",
     .image_size_share = "Diff: {[change]s} ({[share]d}%)",
+
+    .diff_hidden_bidi = "This diff contains bidirectional Unicode text that may be interpreted or compiled " ++
+        "differently than what appears below. To review, open the file in an editor that reveals hidden " ++
+        "Unicode characters.",
+    .diff_line_endings = "This file uses '{[from]s}' line endings, but Git is configured to convert them to " ++
+        "'{[to]s}' the next time the file is checked out.",
 
     .bypass_hooks = "Bypass Commit Hooks",
     .signed_off_by = "Add Signed-off-by",

@@ -423,6 +423,11 @@ pub const DiffView = struct {
     /// list shown. Null where the last hunk reaches the end of the file, and where the view
     /// expands nothing.
     end: ?DiffRow = null,
+    /// What the diff warns of over its rows, a line each, in GitHub Desktop's words: that a line
+    /// holds a bidirectional control of Unicode (`LoadedDiff.hiddenBidi`), then that git converts
+    /// the file's line endings (`LoadedDiff.lineEndings`). None for most diffs
+    /// (docs/decisions.md).
+    warnings: []const []const u8 = &.{},
     /// Its lines and hunks can be included in the next commit and left out one by one, and
     /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
     /// and not conflicted, while no operation waits and white space is shown, and whose lines are
@@ -686,6 +691,27 @@ pub const LineSpan = struct {
     to: u32,
 };
 
+/// The end of a line of text.
+pub const LineEnding = enum {
+    cr,
+    lf,
+    crlf,
+
+    /// Its name, as git names it: "CR", "LF", "CRLF".
+    pub fn text(ending: LineEnding, language: Language) []const u8 {
+        return switch (language) {
+            inline else => |in| words.word(LineEnding, words.in(in).types.diff.lineEndingText(LineEnding), ending),
+        };
+    }
+};
+
+/// The line endings a file has, and those git is configured to convert them to the next time it
+/// writes the file (`core.autocrlf`, `core.eol`, the attribute `eol`).
+pub const LineEndingsChange = struct {
+    has: LineEnding,
+    becomes: LineEnding,
+};
+
 /// The diff of one file. A diff of commits without a file has no hunks.
 pub const LoadedDiff = struct {
     path: ?[]const u8 = null,
@@ -710,6 +736,13 @@ pub const LoadedDiff = struct {
     signature: ?Signature = null,
     /// The sizes of the files of a diff of the content `lfs`, which has no hunks.
     lfsSizes: LfsSizes = .{},
+    /// Of the diff of a file of the working tree, the line endings it has and those git is
+    /// configured to convert them to, as git warns while it reads the file; null where git warns
+    /// of none, and for any other diff (docs/decisions.md).
+    lineEndings: ?LineEndingsChange = null,
+    /// A line of it holds a bidirectional control of Unicode, U+202A to U+202E or U+2066 to
+    /// U+2069, which may make its text read otherwise than it shows (docs/decisions.md).
+    hiddenBidi: bool = false,
 
     /// A line of the file is not shown: a hunk can still grow up or down.
     pub fn canExpand(diff: LoadedDiff) bool {

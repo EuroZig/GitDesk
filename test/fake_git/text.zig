@@ -548,6 +548,26 @@ fn lineAfter(hunk: t.DiffHunk) u32 {
     return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart + hunk.newLines;
 }
 
+/// Whether the header or a line of one of `hunks` holds a code point of the bidirectional
+/// controls, U+202A to U+202E and U+2066 to U+2069, as the executor finds one (`hiddenBidi` of
+/// src/exec/patch.zig). Their text is UTF-8.
+pub fn hiddenBidi(hunks: []const t.DiffHunk) bool {
+    for (hunks) |hunk| {
+        if (bidiIn(hunk.header)) return true;
+        for (hunk.lines) |line| if (bidiIn(line.text)) return true;
+    }
+    return false;
+}
+
+fn bidiIn(text: []const u8) bool {
+    var points = std.unicode.Utf8View.initUnchecked(text).iterator();
+    while (points.nextCodepoint()) |point| switch (point) {
+        0x202a...0x202e, 0x2066...0x2069 => return true,
+        else => {},
+    };
+    return false;
+}
+
 fn firstLine(hunk: t.DiffHunk) u32 {
     return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
 }

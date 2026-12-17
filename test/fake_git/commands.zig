@@ -4170,8 +4170,9 @@ fn signable(world: *World, signed: ?t.SigningKeyId) Failed!void {
 /// is shown whole, and no hunk of it grows; a diff of the whole file is one hunk, and an expanded
 /// one is cut out of it. A conflicted file of the working tree has no lines. A binary says so, and
 /// a file too long to read is none, where the two sides differ; a file not in UTF-8 says so where
-/// its lines are; hiding white space, a file that changes nothing else says so. The diff of
-/// commits without a file names the files they changed, by path, and the signature of one commit.
+/// its lines are, and so does one with a bidirectional control in a line or a header; hiding white
+/// space, a file that changes nothing else says so. The diff of commits without a file names the
+/// files they changed, by path, and the signature of one commit.
 pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) Error!t.LoadedDiff {
     const of = request.of();
     const path = of.path() orelse switch (of) {
@@ -4250,8 +4251,7 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
     if (request.hideWhitespace and !whole and read.hunks.len == 0) {
         loaded.onlyWhitespace = (try text_file.diff(a, old.?, new.?, .{})).hunks.len != 0;
     }
-    if (whole) return loaded;
-    switch (request.extent) {
+    if (!whole) switch (request.extent) {
         .plain => text_file.grow(read.hunks, (try text_file.split(a, new.?)).len),
         .wholeFile => {},
         .expanded => |expanded| {
@@ -4259,7 +4259,9 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
             for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
             loaded.hunks = try text_file.expanded(a, all.items, expanded.shown);
         },
-    }
+    };
+    // The fake keeps no line endings git converts: it warns of none.
+    loaded.hiddenBidi = text_file.hiddenBidi(loaded.hunks);
     return loaded;
 }
 

@@ -28,6 +28,14 @@ pub fn imageCompareText(comptime Compare: type) Cases(Compare) {
     };
 }
 
+pub fn lineEndingText(comptime Ending: type) Cases(Ending) {
+    return .{
+        .cr = "CR",
+        .lf = "LF",
+        .crlf = "CRLF",
+    };
+}
+
 pub fn diffAreaText(comptime Area: type) Cases(Area) {
     return .{
         .noChanges = "Keine lokalen Änderungen",

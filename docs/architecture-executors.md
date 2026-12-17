@@ -465,13 +465,20 @@ Why: [ADR 0042](adr/index.md#0042).
   commit, one removed from the index as well (`git rm`, the old path of a `git mv`,
   `git rm --cached`), which shows as deleted; one git tracks in neither is diffed against
   nothing with `git diff --no-index`, whose exit code 1 says it differs where git said nothing on
-  stderr. A link git doesn't track shows its target as git shows a link's, one to a folder too,
-  as a line without a line end; a folder the status names, a repository of its own, has no diff,
-  and fails with words that say so. A file whose type changed, a file that became a link or the
-  other way round, is one diff, of the lines the old one had removed and the new one's added.
+  stderr but warnings of line endings. A link git doesn't track shows its target as git shows a
+  link's, one to a folder too, as a line without a line end; a folder the status names, a
+  repository of its own, has no diff, and fails with words that say so. A file whose type
+  changed, a file that became a link or the other way round, is one diff, of the lines the old
+  one had removed and the new one's added.
   A line that is not UTF-8 has U+FFFD for the bytes that are not, and the diff says so
   (`LoadedDiff.notUtf8`): no line of it can be picked
   ([ADR 0150](adr/index.md#0150)).
+  A diff whose lines or hunk headers hold a bidirectional control of Unicode, U+202A to U+202E
+  or U+2066 to U+2069, says so (`LoadedDiff.hiddenBidi`, `patch.hiddenBidi`), and a diff of the
+  working tree names the line endings git warns on stderr that it converts as it reads the file
+  (`LoadedDiff.lineEndings`, `patch.lineEndings`); such a warning is no failure of
+  `git diff --no-index`, whose exit code 1 still says the file differs
+  ([decisions](decisions.md)).
   A request that hides white space (`DiffRequest.hideWhitespace`) has each patch read with
   `-w`, the one with a line more of context too: a line whose white space alone changed is a
   line of context, as the new file has it, and a file that changes nothing else is left out of

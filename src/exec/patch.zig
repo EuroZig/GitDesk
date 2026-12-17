@@ -1,6 +1,8 @@
 //! A patch as `git diff` writes it, read into the hunks and lines of the
-//! machine's types, and the hunks of an expanded diff, cut out of a patch
-//! that holds the whole file. Nothing here runs git.
+//! machine's types, the hunks of an expanded diff, cut out of a patch
+//! that holds the whole file, and what a diff warns of: a bidirectional
+//! control among its lines, and the line endings git says beside the patch
+//! that it converts. Nothing here runs git.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -326,6 +328,67 @@ const Pointer = struct {
     }
 };
 
+/// Whether a line of `hunks`, or the header of one, holds a bidirectional control of Unicode,
+/// U+202A to U+202E or U+2066 to U+2069, as GitHub Desktop's `HiddenBidiCharsRegex` finds one in
+/// a diff (docs/decisions.md).
+pub fn hiddenBidi(hunks: []const t.DiffHunk) bool {
+    for (hunks) |hunk| {
+        if (holdsBidi(hunk.header)) return true;
+        for (hunk.lines) |line| if (holdsBidi(line.text)) return true;
+    }
+    return false;
+}
+
+/// Whether `text`, UTF-8, holds a bidirectional control: E2 80 AA to E2 80 AE, or E2 81 A6 to
+/// E2 81 A9.
+fn holdsBidi(text: []const u8) bool {
+    var at: usize = 0;
+    while (std.mem.findScalarPos(u8, text, at, 0xe2)) |i| : (at = i + 1) {
+        if (i + 2 >= text.len) return false;
+        const second = text[i + 1];
+        const third = text[i + 2];
+        if (second == 0x80 and third >= 0xaa and third <= 0xae) return true;
+        if (second == 0x81 and third >= 0xa6 and third <= 0xa9) return true;
+    }
+    return false;
+}
+
+/// The line endings git says it converts, in `said`, what it wrote on stderr while it read a file
+/// of the working tree: "warning: in the working copy of 'a.txt', LF will be replaced by CRLF the
+/// next time Git touches it". The first such warning; null where it says none.
+pub fn lineEndings(said: []const u8) ?t.LineEndingsChange {
+    var lines = std.mem.splitScalar(u8, said, '\n');
+    while (lines.next()) |line| if (lineEndingsIn(line)) |change| return change;
+    return null;
+}
+
+/// Whether all `said` says on stderr is warnings of line endings git converts, where it says
+/// anything.
+pub fn onlyLineEndings(said: []const u8) bool {
+    var lines = std.mem.splitScalar(u8, said, '\n');
+    while (lines.next()) |line| if (line.len != 0 and lineEndingsIn(line) == null) return false;
+    return true;
+}
+
+/// The line endings the warning `line` names, after the path it quotes, which may hold any words.
+fn lineEndingsIn(line: []const u8) ?t.LineEndingsChange {
+    if (!starts(line, "warning: ")) return null;
+    const phrase = " will be replaced by ";
+    const at = std.mem.findLast(u8, line, phrase) orelse return null;
+    const before = line[0..at];
+    const after = line[at + phrase.len ..];
+    const from = before[(std.mem.findScalarLast(u8, before, ' ') orelse return null) + 1 ..];
+    const to = after[0 .. std.mem.findScalar(u8, after, ' ') orelse after.len];
+    return .{ .has = lineEndingNamed(from) orelse return null, .becomes = lineEndingNamed(to) orelse return null };
+}
+
+/// The line ending git names `name`: "CR", "LF" or "CRLF".
+fn lineEndingNamed(name: []const u8) ?t.LineEnding {
+    const named = [_]struct { []const u8, t.LineEnding }{ .{ "CR", .cr }, .{ "LF", .lf }, .{ "CRLF", .crlf } };
+    for (named) |n| if (std.mem.eql(u8, name, n[0])) return n[1];
+    return null;
+}
+
 // ---- tests ----
 
 const expect = std.testing.expect;
@@ -583,4 +646,35 @@ test "a diff of a pointer of Git LFS gives the sizes of the files it stands for"
         \\
     );
     try expectEqual(null, lfsSizes(more.hunks));
+}
+
+test "a line or a header that holds a bidirectional control is found, and no other character" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const plain = try parse(a, "@@ -1 +1 @@ main\n-a \u{2026}\n+b \u{2028} \u{2065} \u{202f}\n");
+    try expect(!hiddenBidi(plain.hunks));
+    for ([_][]const u8{ "\u{202a}", "\u{202e}", "\u{2066}", "\u{2069}" }) |control| {
+        const line = try parse(a, try std.fmt.allocPrint(a, "@@ -1 +1 @@\n-a\n+if ok {s}b\n", .{control}));
+        try expect(hiddenBidi(line.hunks));
+        const headed = try parse(a, try std.fmt.allocPrint(a, "@@ -1 +1 @@ x{s}\n-a\n+b\n", .{control}));
+        try expect(hiddenBidi(headed.hunks));
+    }
+    // Cut short at the end of a line.
+    try expect(!holdsBidi("a\xe2\x80"));
+}
+
+test "git's warning of line endings it converts names the ending the file has and the one it gets" {
+    const crlf = "warning: in the working copy of 'a.txt', LF will be replaced by CRLF the next time Git touches it\n";
+    try expectEqual(t.LineEndingsChange{ .has = .lf, .becomes = .crlf }, lineEndings(crlf).?);
+    try expect(onlyLineEndings(crlf));
+    // A path that holds the words itself, after another warning.
+    const odd = "warning: something else\n" ++
+        "warning: in the working copy of 'LF will be replaced by CR', CRLF will be replaced by LF the next time" ++
+        " Git touches it\n";
+    try expectEqual(t.LineEndingsChange{ .has = .crlf, .becomes = .lf }, lineEndings(odd).?);
+    try expect(!onlyLineEndings(odd));
+    try expectEqual(null, lineEndings("error: Could not access 'a.txt'\n"));
+    try expect(!onlyLineEndings("error: Could not access 'a.txt'\n"));
+    try expect(onlyLineEndings(""));
 }

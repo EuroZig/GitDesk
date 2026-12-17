@@ -4,9 +4,12 @@
 //! window's, which names each.
 
 const std = @import("std");
-const Always = @import("uim").Always;
+const uim = @import("uim");
+const Always = uim.Always;
+const must = uim.must;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
+const completions = @import("completion.zig");
 const Draft = @import("shared.zig").Draft;
 const t = core.t;
 /// The model of a window, whose commit form shows a draft.
@@ -66,31 +69,135 @@ pub fn pickTemplate(app: *Window, pick: t.CommitTemplatePick) void {
     };
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
-    app.forms.edit(.CommitMessageForm, forms.templateMessage(arena.allocator(), text));
+    const a = arena.allocator();
+    app.forms.edit(.CommitMessageForm, forms.templateMessage(a, text));
     app.untouch(.CommitMessageForm);
-    app.template_pick.set(app.gpa, app.forms.get(.CommitMessageForm).?);
-}
-
-/// The placeholder a shell selects after the last pick of a template, of `summary` and
-/// `description`, those of what the form holds: the first, while the form holds what the pick set
-/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
-pub fn placeholderToSelect(
-    app: *const Window,
-    summary: []const t.Placeholder,
-    description: []const t.Placeholder,
-) ?t.PlaceholderSelection {
-    const picked = app.template_pick.get() orelse return null;
+    // Its first placeholder, the summary's, else the description's.
     const message = app.forms.get(.CommitMessageForm).?;
-    const same = std.mem.eql(u8, picked.summary.?, message.summary orelse "") and
-        std.mem.eql(u8, picked.description.?, message.description orelse "");
-    if (!same) return null;
-    const field: t.CommitMessageField = if (summary.len != 0)
+    const first: ?t.CommitMessageField = if (forms.firstPlaceholder(message.summary orelse "") != null)
         .summary
-    else if (description.len != 0)
+    else if (forms.firstPlaceholder(message.description orelse "") != null)
         .description
     else
-        return null;
-    return .{ .field = field, .place = 0, .pick = app.template_pick.changes };
+        null;
+    pickPlaceholder(app, if (first) |field| .{ .field = field, .place = 0 } else null);
+}
+
+/// A placeholder of the commit form: the field it is in, and its place among that field's.
+const PlaceholderPlace = struct {
+    field: t.CommitMessageField,
+    place: u32,
+};
+
+/// What the last pick of a template or of a value set: the message, and its placeholder a shell
+/// selects while the form holds it.
+pub const PlaceholderPick = struct {
+    message: t.CommitMessageFields,
+    selected: PlaceholderPlace,
+};
+
+/// `selected`, a placeholder of the message the form holds after a pick, is the one a shell
+/// selects, and the one whose values the form's list offers; none where it is null. The pick
+/// counts, so that a shell follows the selection of each.
+fn pickPlaceholder(app: *Window, selected: ?PlaceholderPlace) void {
+    const at = selected orelse {
+        app.placeholder_pick.clear();
+        app.filling.clear();
+        app.completing.clear();
+        return;
+    };
+    const message = app.forms.get(.CommitMessageForm).?;
+    app.placeholder_pick.set(app.gpa, .{ .message = message, .selected = at });
+    offerValues(app, completionField(at.field), at.place);
+}
+
+/// The field of the commit form `field` as one that completes a word.
+fn completionField(field: t.CommitMessageField) t.CompletionField {
+    return switch (field) {
+        .summary => .summary,
+        .description => .description,
+    };
+}
+
+/// The placeholder a shell selects after the last pick of a template or of a value, while the form
+/// holds what the pick set
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+pub fn placeholderToSelect(app: *const Window) ?t.PlaceholderSelection {
+    const picked = app.placeholder_pick.get() orelse return null;
+    const message = app.forms.get(.CommitMessageForm).?;
+    const same = std.mem.eql(u8, picked.message.summary orelse "", message.summary orelse "") and
+        std.mem.eql(u8, picked.message.description orelse "", message.description orelse "");
+    if (!same) return null;
+    return .{ .field = picked.selected.field, .place = picked.selected.place, .pick = app.placeholder_pick.changes };
+}
+
+/// The placeholder `at` names, which a shell selected alone, is the one whose values the commit
+/// form's list offers, where it has values; none is otherwise
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub fn selectPlaceholder(app: *Window, at: t.PlaceholderAt) void {
+    offerValues(app, at.completionField, at.place);
+}
+
+/// The values of the placeholder at `place` among those of `field` are what the commit form's list
+/// offers, from what the field holds now, nothing typed in its place; none where it has none.
+fn offerValues(app: *Window, field: t.CompletionField, place: u32) void {
+    app.completing.clear();
+    const message = app.forms.get(.CommitMessageForm).?;
+    const text = switch (field) {
+        .summary => message.summary,
+        .description => message.description,
+        .comment => return app.filling.clear(),
+    } orelse "";
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const found = forms.placeholders(arena.allocator(), text);
+    if (place >= found.len or found[place].values.len == 0) return app.filling.clear();
+    const placeholder = found[place];
+    app.filling.set(app.gpa, .{
+        .field = field,
+        .before = text[0..placeholder.span.start],
+        .placeholder = text[placeholder.span.start..placeholder.span.end],
+        .values = placeholder.values,
+    });
+}
+
+/// The value of row `row` of the commit form's list of values goes in place of the placeholder
+/// selected, or of what is typed in its place, and the next placeholder is selected: the field's
+/// next after the value, else, after the summary, the description's first
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub fn fillPlaceholder(app: *Window, row: u32) void {
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const offered = completions.valuesListed(a, app) orelse return;
+    const items = offered.completion.items;
+    if (row >= items.len) return;
+    const value = items[row].insert;
+    const at = offered.filled;
+    const filled = must(std.mem.concat(a, u8, &.{ at.text[0..at.start], value, at.text[at.end..] }));
+    // A copy: the store frees what it held as it takes the message.
+    var message = uim.typed.clone(a, app.forms.get(.CommitMessageForm).?);
+    const field: t.CommitMessageField = switch (at.field) {
+        .summary => .summary,
+        .description => .description,
+        .comment => unreachable,
+    };
+    switch (field) {
+        .summary => message.summary = filled,
+        .description => message.description = filled,
+    }
+    app.forms.edit(.CommitMessageForm, message);
+    const after = at.start + value.len;
+    const next: ?PlaceholderPlace = next: {
+        for (forms.placeholders(a, filled), 0..) |placeholder, place| {
+            if (placeholder.span.start >= after) break :next .{ .field = field, .place = @intCast(place) };
+        }
+        const description = app.forms.get(.CommitMessageForm).?.description orelse "";
+        if (field == .summary and forms.firstPlaceholder(description) != null)
+            break :next .{ .field = .description, .place = 0 };
+        break :next null;
+    };
+    pickPlaceholder(app, next);
 }
 
 /// The working tree whose draft the commit form is: the one open, of a repository the list

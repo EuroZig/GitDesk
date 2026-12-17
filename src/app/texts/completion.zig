@@ -40,7 +40,8 @@ pub fn completionHelp(
                 .any => .completes_file,
             } },
             .person => .{ .legend_person, .completes_person },
-            .keyword => unreachable,
+            // No prefix starts a closing word or a value.
+            .keyword, .value => unreachable,
         };
         entry.* = .{ .prefix = prefix, .word = plain(language, short) };
         const what = plain(language, long);

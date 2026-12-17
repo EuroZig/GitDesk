@@ -372,8 +372,9 @@ pub const operations: []const uim.def.Operation = &.{
     // while it is open.
     .{ .name = .@"Op.FilterCompareBranches", .then = .stay, .mode = .concurrent },
     // Hold what a field of the commit form, of an issue's detail or of the sheet New Issue has
-    // before its caret, which the list of its view completes the word at the end of, or close the
-    // list.
+    // before its caret, which the list of its view completes the word at the end of, or the
+    // placeholder of the commit form selected, whose values the list offers; put a value picked in
+    // its place; or close the list.
     .{ .name = .@"Op.Complete", .then = .stay, .mode = .concurrent, .params = t.CompletionParams },
     // Persist hide-whitespace and unified/split; white space hidden or shown reads the status and
     // the diff shown again, and a layout reads nothing. It changes no repository: it writes the

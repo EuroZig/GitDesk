@@ -1332,6 +1332,10 @@ test "the status reads the commit template git's config names: from the home, fr
     try s.write("work/.github/message.txt", "fix: \n");
     _ = try s.git("work", &.{ "config", "commit.template", ".github/message.txt" });
     try expectEqualStrings("fix: \n", (try s.status(repo)).commitTemplate.?);
+    // Its placeholders and the values they name are read as written, which the core finds in it
+    // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    try s.write("work/.github/message.txt", "<#type|feat|fix#>: <#what#>\n# Which\n");
+    try expectEqualStrings("<#type|feat|fix#>: <#what#>\n# Which\n", (try s.status(repo)).commitTemplate.?);
     // A file that is missing is no template, and fails no status.
     _ = try s.git("work", &.{ "config", "commit.template", "gone.txt" });
     try expectEqual(null, (try s.status(repo)).commitTemplate);

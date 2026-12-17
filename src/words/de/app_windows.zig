@@ -19,7 +19,7 @@ pub fn de(comptime Area: type) Area {
 
         .starter_template = "Conventional Commits",
         .starter_template_text =
-        \\<#Typ#>(<#optionaler Bereich#>): <#Beschreibung#>
+        \\<#Typ|feat|fix|build|chore|ci|docs|perf|refactor|revert|style|test#>(<#optionaler Bereich#>): <#Beschreibung#>
         \\
         \\<#optionaler Text#>
         \\
@@ -27,8 +27,8 @@ pub fn de(comptime Area: type) Area {
         \\
         \\# Typ: welche Art Änderung es ist. feat fügt ein
         \\# Feature hinzu, fix behebt einen Fehler; oder
-        \\# build, chore, ci, docs, perf, refactor, style,
-        \\# test.
+        \\# build, chore, ci, docs, perf, refactor, revert,
+        \\# style, test.
         \\# Bereich: der Teil des Projekts, den sie betrifft,
         \\# etwa (parser). Ohne einen entferne ihn mit seinen
         \\# Klammern und behalte den Doppelpunkt.

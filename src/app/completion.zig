@@ -12,8 +12,10 @@
 //! shell reports the text of the field before its caret, of an issue's text, a document, the text
 //! before it within its block; the core lists what completes the word at
 //! its end, the closest first, as `fuzzy` ranks it, and what each row inserts in place of the word,
-//! its trigger with it. The functions of the window are the window's (`core.Window`), which names
-//! each.
+//! its trigger with it. In the commit form, the placeholder selected lists its values, which what is
+//! typed in its place narrows, and a pick of one the core puts in its place
+//! (docs/adr/0315-a-placeholder-names-the-values-it-takes.md). The functions of the window are the
+//! window's (`core.Window`), which names each.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -35,6 +37,20 @@ pub const Completing = struct {
     at: t.CompletionAt,
 };
 
+/// The placeholder of the commit form whose values its list offers, as it was when it was selected,
+/// by the shell or by the core after a pick: the list shows while the field holds what was before
+/// it, and the placeholder after that or what the shell reported typed in its place
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub const Filling = struct {
+    field: t.CompletionField,
+    /// What the field held before the placeholder.
+    before: []const u8,
+    /// The placeholder, its marks with it: `<#type|feat|fix#>`.
+    placeholder: []const u8,
+    /// Its values, never none.
+    values: []const []const u8,
+};
+
 /// The most rows a list holds, as GitHub Desktop's `DefaultMaxHits`.
 const most = 25;
 
@@ -51,7 +67,7 @@ const triggers = [_]struct { []const u8, t.CompletionKind }{
 fn takes(form: M.Form, kind: t.CompletionKind) bool {
     return switch (kind) {
         .issue, .commit, .file => true,
-        .keyword => form == .CommitMessageForm,
+        .keyword, .value => form == .CommitMessageForm,
         .person => form != .CommitMessageForm,
     };
 }
@@ -107,8 +123,10 @@ fn wordAt(before: []const u8) ?Word {
 /// shell last reported the caret. Null while none shows: the list was closed, the caret is in a
 /// field of another form, or of none of `form`, the field no longer holds what the shell reported,
 /// as after a commit, the word starts with no trigger the field takes, or nothing completes it.
-/// Allocated in `a`.
+/// In the commit form, the values of the placeholder selected come first (`valuesListed`). Allocated in
+/// `a`.
 pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Completion {
+    if (comptime form == .CommitMessageForm) if (valuesListed(a, app)) |offered| return offered.completion;
     const completing = app.completing.get() orelse return null;
     if (completing.form != form) return null;
     const at = completing.at;
@@ -134,10 +152,61 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
         // A path is inserted in an issue's text as code; a commit's message is no Markdown.
         .file => files(a, app.st().changes, if (anyFile(form)) app.headTree() else &.{}, word.typed, anyFile(form)),
         .person => people(a, app, word.typed),
-        .keyword => unreachable,
+        .keyword, .value => unreachable,
     };
     if (items.len == 0) return null;
     return .{ .completionField = at.completionField, .word = word.whole, .items = items };
+}
+
+/// Where a value picked goes in a field of the commit form: in place of `text[start..end]`, the
+/// placeholder selected or what is typed in its place.
+pub const Filled = struct {
+    field: t.CompletionField,
+    /// What the field holds.
+    text: []const u8,
+    start: usize,
+    end: usize,
+};
+
+/// The list of the values of the placeholder selected in the commit form, those that what is typed
+/// in its place matches as `fuzzy` ranks them, the closest first, in their order of those as close,
+/// and where a pick of one goes. Null while none is selected, the field holds another text before
+/// it, or neither it nor what the shell reported typed in its place, which a line break ends, or
+/// no value matches.
+pub fn valuesListed(a: Allocator, app: *const Window) ?struct { completion: t.Completion, filled: Filled } {
+    const filling = app.filling.get() orelse return null;
+    const message = app.forms.get(.CommitMessageForm) orelse return null;
+    const text = switch (filling.field) {
+        .summary => message.summary,
+        .description => message.description,
+        .comment => return null,
+    } orelse "";
+    if (!std.mem.startsWith(u8, text, filling.before)) return null;
+    const start = filling.before.len;
+    const at_placeholder = std.mem.startsWith(u8, text[start..], filling.placeholder);
+    var typed: []const u8 = "";
+    if (app.completing.get()) |completing| {
+        const at = completing.at;
+        if (completing.form != .CommitMessageForm or at.completionField != filling.field) return null;
+        if (!std.mem.startsWith(u8, text, at.beforeCaret) or !std.mem.startsWith(u8, at.beforeCaret, filling.before))
+            return null;
+        typed = at.beforeCaret[start..];
+        if (std.mem.findAny(u8, typed, "\r\n") != null) return null;
+    } else if (!at_placeholder) return null;
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (filling.values) |value| {
+        const score = fuzzy.score(value, typed) orelse continue;
+        const item: t.CompletionItem = .{ .kind = .value, .insert = value, .detail = "", .spaced = false };
+        must(ranked.append(a, .{ .score = score, .item = item }));
+    }
+    const items = closest(a, ranked.items);
+    if (items.len == 0) return null;
+    // Nothing typed, the placeholder is what a pick replaces.
+    const end = if (typed.len == 0 and at_placeholder) start + filling.placeholder.len else start + typed.len;
+    return .{
+        .completion = .{ .completionField = filling.field, .word = typed, .items = items },
+        .filled = .{ .field = filling.field, .text = text, .start = start, .end = end },
+    };
 }
 
 /// Whether a field still holds what the shell reported before the caret: a text starts with it,

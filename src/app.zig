@@ -260,10 +260,12 @@ pub const Window = struct {
     /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
     /// (docs/adr/index.md#0171).
     commit_options: std.EnumSet(t.CommitOption) = .empty,
-    /// The commit message the last pick of a template set: while the form holds it, the model names
-    /// its first placeholder for a shell to select, by the number of this pick, its `changes`
-    /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
-    template_pick: Held(t.CommitMessageFields) = .{},
+    /// The commit message the last pick of a template or of a value set, and the placeholder of it
+    /// to select: while the form holds it, the model names that placeholder for a shell to select,
+    /// by the number of this pick, its `changes`
+    /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md,
+    /// docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    placeholder_pick: Held(commit_drafts.PlaceholderPick) = .{},
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
     filter: changes_filter.Filter = .{},
@@ -277,6 +279,9 @@ pub const Window = struct {
     /// (`commit.complete`, `issue.complete`, `issue.new.complete`), with the form of its view, whose
     /// list completes it; null once the list closed.
     completing: Held(completions.Completing) = .{},
+    /// The placeholder of the commit form selected whose values its list offers; null where none
+    /// with values is (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    filling: Held(completions.Filling) = .{},
     /// The number of the last diff a call asked for. A diff is numbered when
     /// its step asks for it, so one asked for later has a higher number: its
     /// read began later, and what it read is newer.
@@ -449,7 +454,7 @@ pub const Window = struct {
         app.excluded.clear();
         app.partial.clear();
         app.amends.clear();
-        app.template_pick.clear();
+        app.placeholder_pick.clear();
         app.excluded_index.deinit(app.gpa);
         app.status_index.deinit(app.gpa);
         app.selection.file.clear();
@@ -464,6 +469,7 @@ pub const Window = struct {
         app.repository_filter.clear();
         app.compare_filter.clear();
         app.completing.clear();
+        app.filling.clear();
         app.history.commits.deinit(app.gpa);
         app.history.compare_branch.clear();
         app.history.compare_asked.clear();
@@ -1374,6 +1380,7 @@ pub const Window = struct {
         app.filter.text.clear();
         app.filter.options = .empty;
         app.completing.clear();
+        app.filling.clear();
         app.created_branch.clear();
         // The commit form is that of the working tree opened: its draft, or an empty one.
         app.showDraft(if (app.draftTree()) |tree| app.shared.draftOf(tree) orelse .{} else .{});
@@ -1391,6 +1398,8 @@ pub const Window = struct {
     pub const startFromTemplate = commit_drafts.startFromTemplate;
     pub const pickTemplate = commit_drafts.pickTemplate;
     pub const placeholderToSelect = commit_drafts.placeholderToSelect;
+    pub const selectPlaceholder = commit_drafts.selectPlaceholder;
+    pub const fillPlaceholder = commit_drafts.fillPlaceholder;
 
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
     /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks

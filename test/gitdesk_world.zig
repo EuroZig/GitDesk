@@ -233,6 +233,9 @@ pub const Core = struct {
         // 929b02d "The window Log builds every entry of the log with each event": a row of every
         // entry the log keeps, up to 2000, with no range.
         .LogDialog,
+        // 24ef612 "The dialog Edit Mirrors builds every mirror with each event": a row of every
+        // mirror of its form, with no range.
+        .EditMirrorsDialog,
     };
 
     /// Per view but those `unbound` names: the rows its view models held in the events since the

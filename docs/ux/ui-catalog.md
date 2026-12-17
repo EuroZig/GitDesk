@@ -455,6 +455,17 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
 - `CommitDescriptionField`
   - Kind: text area "Description"
   - Actions: `commit.description.edit`
+- `PlaceholderValuesList`
+  - Kind: list under a placeholder of `CommitSummaryField` or `CommitDescriptionField`, the list
+    that completes a word
+  - Notes: The values of the placeholder selected, by the pick of a template, Tab or a click, as
+    `ChangesModel.completion` lists them, rows of the kind `value`, narrowed by what is typed in its
+    place; a text none of them matches shows none and stays. A pick puts the value in its place and
+    selects the next placeholder, of the field, else after the summary the description's first.
+    The placeholder's pill has a chevron where it has values
+    ([ADR 0315](../adr/0315-a-placeholder-names-the-values-it-takes.md))
+  - Actions: `commit.placeholder.select` with the field and the place of the placeholder,
+    `commit.placeholder.fill` with the row picked, `commit.completion.close`
 - `AddCoAuthorsButton`
   - Kind: icon toggle
   - Notes: Shows `CoAuthorsField` ("Co-Authors", by name and email) above the commit button

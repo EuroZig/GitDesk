@@ -254,15 +254,24 @@ The library's rule, applied to GitDesk:
     `templateText`; a pick of the commit form's menu Templates fills its message with git's
     template or one of these
     ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The store reads a
-    template whose text is the starter's with angle brackets, unchanged, as the starter, whose
-    placeholders are `<#name#>`. The placeholders of a text are no state: `forms.placeholders`
-    finds them, in bytes, as each view model is made, the commit form's in `ChangesModel` and the
-    Message's in the settings' `FormDialogModel`. What the last pick set is kept in
-    `Window.template_pick`: while the form holds it, `ChangesModel.selectPlaceholder` names its
-    first placeholder by the number of the pick, which a shell follows once; an edit that changes
-    the message ends it. A message with a placeholder left is not valid, so `commit.submit` is not
-    offered, and the field that holds the first says why
-    ([ADR 0307](adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)).
+    template whose text is one of the starter's former texts, unchanged, as the starter of now in
+    its language: the one with angle brackets, and those whose placeholders had no values. The
+    placeholders of a text are no state: `forms.placeholders` finds them, in bytes, each with the
+    values it names after a `|`, as each view model is made, the commit form's in `ChangesModel`
+    and the Message's in the settings' `FormDialogModel`. What the last pick of a template or of a
+    value set is kept in `Window.placeholder_pick`, with the placeholder to select: while the form
+    holds it, `ChangesModel.selectPlaceholder` names that placeholder by the number of the pick,
+    which a shell follows once; an edit that changes the message ends it. A message with a
+    placeholder left is not valid, so `commit.submit` is not offered, and the field that holds the
+    first says why
+    ([ADR 0307](adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). The
+    placeholder selected whose values the commit form's list offers is `Window.filling`: what the
+    field held before it, the placeholder, and its values, set by `commit.placeholder.select` and
+    by a pick that selects one, ended by the list closed. `ChangesModel.completion` lists its
+    values while the field holds that text before it and the placeholder after, or what the shell
+    reported typed in its place, which narrows them; `commit.placeholder.fill` puts the value of a
+    row there and selects the next placeholder, of the field, else the description's first
+    ([ADR 0315](adr/0315-a-placeholder-names-the-values-it-takes.md)).
     The groups of the repositories are saved as `repositoryGroups`, each a name and the paths of
     its repositories, an empty group too, which saved state without the key reads as none, and
     the store reads with a repository in its first group alone and only those it keeps;

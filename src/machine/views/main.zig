@@ -149,6 +149,12 @@ pub const views: []const uim.def.View = &.{
             // elsewhere (docs/decisions.md).
             .{ .name = .@"commit.complete", .do = .to(.@"Op.Complete"), .payload = t.CompletionAt },
             .{ .name = .@"commit.completion.close", .do = .to(.@"Op.Complete") },
+            // The placeholder a shell selected alone, whose values the model's `completion`
+            // lists, and the row of them picked, which the core puts in its place before it
+            // selects the next placeholder
+            // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+            .{ .name = .@"commit.placeholder.select", .do = .to(.@"Op.Complete"), .payload = t.PlaceholderAt },
+            .{ .name = .@"commit.placeholder.fill", .do = .to(.@"Op.Complete"), .payload = t.ValuePick },
             .{
                 .name = .@"diff.expand",
                 .do = .to(.@"Op.LoadDiff"),

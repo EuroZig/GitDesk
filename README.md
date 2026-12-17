@@ -211,7 +211,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   message with one left is not committed, the field that holds it saying "Fill in
   or remove type"; a saved starter whose text is still its angle brackets' is read as the
   starter
-  ([ADR 0307](docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). The summary
+  ([ADR 0307](docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). A
+  placeholder may name the values it takes, each behind a `|`, `<#type|feat|fix#>`, as the
+  starter's type names the eleven types: the core lists them while it is selected, narrowed by
+  what is typed in its place, and a value picked fills it in and selects the next placeholder; a
+  saved starter whose type has no values is read as the starter, in each language
+  ([ADR 0315](docs/adr/0315-a-placeholder-names-the-values-it-takes.md)). The summary
   and the description complete a word as it is typed, in a list under the caret that the core
   ranks: the issues after `#`, as GitHub Desktop does, the commits of the branch after `c:` and
   the changed files after `\`, as Tower does, and a line by the fields names those prefixes;

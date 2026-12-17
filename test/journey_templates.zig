@@ -67,7 +67,10 @@ test "the starter template, picked, fills the form with its placeholders and no 
     try expectEqualStrings("Conventional Commits", items[0].name);
     j.send(.@"commitTemplate.pick", items[0].pick);
     const form = try j.form(.CommitMessageForm);
-    try expectEqualStrings("<#type#>(<#optional scope#>): <#description#>", form.fields.summary.?);
+    try expectEqualStrings(
+        "<#type|feat|fix|build|chore|ci|docs|perf|refactor|revert|style|test#>(<#optional scope#>): <#description#>",
+        form.fields.summary.?,
+    );
     try expectEqualStrings("<#optional body#>\n\n<#optional footers#>", form.fields.description.?);
     // The model names each placeholder of both fields, and the first to select.
     const model = (try j.shown()).top().view_model.ChangesView;
@@ -77,6 +80,16 @@ test "the starter template, picked, fills the form with its placeholders and no 
     try expectEqual(t.TextSpan{ .start = 19, .end = 39 }, model.descriptionPlaceholders[1].span);
     try expectEqual(.summary, model.selectPlaceholder.?.field);
     try expectEqual(0, model.selectPlaceholder.?.place);
+    // The type has the eleven types as its values, `feat` and `fix` first, which the list offers
+    // as the pick selects it (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    const type_values = model.summaryPlaceholders[0].values;
+    try expectEqualStrings("type", model.summaryPlaceholders[0].name);
+    try expectEqual(11, type_values.len);
+    try expectEqualStrings("feat", type_values[0]);
+    try expectEqualStrings("fix", type_values[1]);
+    try expectEqual(0, model.summaryPlaceholders[1].values.len);
+    try expectEqual(11, model.completion.?.items.len);
+    try expectEqualStrings("feat", model.completion.?.items[0].insert);
     // Commit is withheld while one is left, and the summary says which.
     try expect(!try j.can(.@"commit.submit"));
     try expectEqualStrings("Fill in or remove type", form.errors.summary.?);

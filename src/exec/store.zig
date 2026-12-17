@@ -235,20 +235,79 @@ const angled_starter_text =
     \\
 ;
 
-/// The English starter's text of placeholders, which GitDesk saved its starter with in English, the
-/// only language it had when a starter was saved with angle brackets.
-const starter_text = gitdesk.words.plain(.english, .starter_template_text);
+/// The English starter's text of placeholders without values, which a saved state may hold.
+const valueless_starter_text =
+    \\<#type#>(<#optional scope#>): <#description#>
+    \\
+    \\<#optional body#>
+    \\
+    \\<#optional footers#>
+    \\
+    \\# Type: what kind of change it is. feat adds a
+    \\# feature, fix mends a bug; or build, chore, ci,
+    \\# docs, perf, refactor, style, test.
+    \\# Scope: the part of the project it touches, such
+    \\# as (parser). Without one, remove it with its
+    \\# parentheses and keep the colon.
+    \\# Body: what changed and why. Footers: such as
+    \\# "Refs: #123", one a line.
+    \\# A breaking change has "!" before the colon, as in
+    \\# "feat(api)!: ...", or a footer that starts with
+    \\# "BREAKING CHANGE: " and says what breaks.
+    \\
+;
 
-/// The commit templates `templates`, each whose text is the starter's with angle brackets,
-/// unchanged, with the starter's text of placeholders; any other as it was written, its angle
-/// brackets plain text
-/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+/// The German starter's text of placeholders without values, which a saved state may hold.
+const valueless_german_starter_text =
+    \\<#Typ#>(<#optionaler Bereich#>): <#Beschreibung#>
+    \\
+    \\<#optionaler Text#>
+    \\
+    \\<#optionale Fußzeilen#>
+    \\
+    \\# Typ: welche Art Änderung es ist. feat fügt ein
+    \\# Feature hinzu, fix behebt einen Fehler; oder
+    \\# build, chore, ci, docs, perf, refactor, style,
+    \\# test.
+    \\# Bereich: der Teil des Projekts, den sie betrifft,
+    \\# etwa (parser). Ohne einen entferne ihn mit seinen
+    \\# Klammern und behalte den Doppelpunkt.
+    \\# Text: was sich geändert hat und warum. Fußzeilen:
+    \\# etwa „Refs: #123“, eine pro Zeile.
+    \\# Eine inkompatible Änderung hat „!“ vor dem
+    \\# Doppelpunkt, wie in „feat(api)!: …“, oder eine
+    \\# Fußzeile, die mit „BREAKING CHANGE: “ beginnt
+    \\# und sagt, was bricht.
+    \\
+;
+
+/// The starter's former texts a saved state may hold, each with the language whose starter of now
+/// it is read as: the one with angle brackets was saved in English, the only language GitDesk had
+/// then.
+const former_starters = [_]struct { []const u8, t.Language }{
+    .{ angled_starter_text, .english },
+    .{ valueless_starter_text, .english },
+    .{ valueless_german_starter_text, .german },
+};
+
+/// The commit templates `templates`, each whose text is one of the starter's former texts,
+/// unchanged, with the text of the starter of now in its language; any other as it was written, its
+/// angle brackets plain text and its placeholders without values
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md,
+/// docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 fn withStarterOfNow(arena: Allocator, templates: []const t.CommitTemplate) Allocator.Error![]const t.CommitTemplate {
     const read = try arena.dupe(t.CommitTemplate, templates);
-    for (read) |*template| {
-        if (std.mem.eql(u8, template.text, angled_starter_text)) template.text = starter_text;
-    }
+    for (read) |*template| for (former_starters) |former| {
+        if (std.mem.eql(u8, template.text, former[0])) template.text = starterText(former[1]);
+    };
     return read;
+}
+
+/// The text of the starter of now in `language`.
+fn starterText(language: t.Language) []const u8 {
+    return switch (language) {
+        inline else => |lang| gitdesk.words.plain(lang, .starter_template_text),
+    };
 }
 
 /// The groups of `saved`, each with the repositories of it the state knows and no group before it
@@ -763,7 +822,7 @@ test "the layout Words is saved as the unified layout with a field of its own, a
     try expectEqual(split, onDisk(split));
 }
 
-test "a saved template with the starter's text in angle brackets, unchanged, is read as the starter" {
+test "a saved template with a former text of the starter, unchanged, is read as the starter of now" {
     var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer scratch.deinit();
     const arena = scratch.allocator();
@@ -771,18 +830,29 @@ test "a saved template with the starter's text in angle brackets, unchanged, is 
         .{ .name = "Conventional", .text = angled_starter_text },
         .{ .name = "Edited", .text = angled_starter_text ++ "# Mine\n" },
         .{ .name = "Fix", .text = "fix(<scope>): \n" },
+        .{ .name = "Valueless", .text = valueless_starter_text },
+        .{ .name = "Ohne Werte", .text = valueless_german_starter_text },
+        .{ .name = "Typed", .text = "<#type#>: <#description#>\n" },
     };
     const saved: Saved = .{ .settings = .{ .commitTemplates = templates } };
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
     const parsed = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
     const read = try withStarterOfNow(arena, parsed.settings.commitTemplates.?);
-    try expectEqual(3, read.len);
+    try expectEqual(6, read.len);
     // Its name is the person's, kept.
     try expectEqualStrings("Conventional", read[0].name);
-    try expectEqualStrings(starter_text, read[0].text);
+    try expectEqualStrings(starterText(.english), read[0].text);
     // Another, the starter's edited too, keeps its angle brackets as plain text.
     try expectEqualStrings(angled_starter_text ++ "# Mine\n", read[1].text);
     try expectEqualStrings("fix(<scope>): \n", read[2].text);
+    // The starter without values, in each language, gets the types as the values of its type.
+    try expectEqualStrings("Valueless", read[3].name);
+    try expectEqualStrings(starterText(.english), read[3].text);
+    try expect(std.mem.startsWith(u8, read[3].text, "<#type|feat|fix|build|"));
+    try expectEqualStrings(starterText(.german), read[4].text);
+    try expect(std.mem.startsWith(u8, read[4].text, "<#Typ|feat|fix|build|"));
+    // Any other placeholder stays without values.
+    try expectEqualStrings("<#type#>: <#description#>\n", read[5].text);
 }
 
 test "how images are compared is saved in the diff settings, read back, and side by side without it" {

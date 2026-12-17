@@ -1,7 +1,8 @@
 //! Journeys: the commit form completes a word as it is typed: an issue after `#`, a commit after
 //! `c:`, a changed file after `\`; an issue's text these, a file as code, and, after `@`, a person.
 //! The shell reports the text before the caret, and the view's model lists what completes the word,
-//! the closest first (docs/decisions.md).
+//! the closest first (docs/decisions.md). A placeholder of the commit form selected lists its values,
+//! which a pick puts in its place (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -59,6 +60,13 @@ fn listed(j: *Journey) !?t.Completion {
 fn typeSummary(j: *Journey, text: []const u8) void {
     j.edit(.{ .CommitMessageForm = .{ .summary = text } });
     j.send(.@"commit.complete", .{ .completionField = .summary, .beforeCaret = text });
+}
+
+/// The summary edited to `text`, typed over its placeholder selected, and the caret reported after
+/// `before`.
+fn typeOver(j: *Journey, text: []const u8, before: []const u8) void {
+    j.edit(.{ .CommitMessageForm = .{ .summary = text } });
+    j.send(.@"commit.complete", .{ .completionField = .summary, .beforeCaret = before });
 }
 
 /// The description edited to `text`, and the caret reported after `before`.
@@ -506,4 +514,112 @@ test "New Issue's description completes a person after `@`, and the commit form 
     try expectEveryone((try listedInSheet(j)).?);
     typeInSheet(j, "Asks @ada");
     try expectEqualStrings("Ada Lovelace", (try listedInSheet(j)).?.items[0].insert);
+}
+
+/// A template whose type and kind have values, and whose scope and why have none.
+const valued: []const t.CommitTemplate = &.{.{
+    .name = "Valued",
+    .text = "<#type|feat|fix|docs#>(<#scope#>): <#what#>\n\n# The kind\n<#kind|small|large#> <#why#>\n",
+}};
+
+/// The values the list holds, in its order, each a value that the core inserts with no space after.
+fn expectValues(list: t.Completion, want: []const []const u8) !void {
+    try expectEqual(want.len, list.items.len);
+    for (want, list.items) |value, item| {
+        try expectEqualStrings(value, item.insert);
+        try expectEqual(.value, item.kind);
+        try expect(!item.spaced);
+    }
+}
+
+test "a placeholder selected lists its values, which what is typed narrows, and a pick fills it" {
+    const j = try Journey.start(.{ .settings = .{ .commitTemplates = valued } });
+    defer j.destroy();
+    j.send(.@"commitTemplates.open", {});
+    j.send(.@"commitTemplate.pick", .{ .source = .gitdesk, .place = 0 });
+    // The model names each placeholder's values, and the pick selects the type, whose values the
+    // list offers at once, in their order, before anything is typed.
+    var model = try j.modelOf(.ChangesView);
+    try expectEqualStrings("type", model.summaryPlaceholders[0].name);
+    try expectEqual(3, model.summaryPlaceholders[0].values.len);
+    try expectEqual(0, model.summaryPlaceholders[1].values.len);
+    const first = model.selectPlaceholder.?;
+    try expectEqual(.summary, first.field);
+    try expectEqual(0, first.place);
+    var list = (try listed(j)).?;
+    try expectEqual(.summary, list.completionField);
+    try expectEqualStrings("", list.word);
+    try expectValues(list, &.{ "feat", "fix", "docs" });
+
+    // What is typed in its place narrows them; a text none of them matches shows none, and stays.
+    typeOver(j, "f(<#scope#>): <#what#>", "f");
+    list = (try listed(j)).?;
+    try expectEqualStrings("f", list.word);
+    try expectValues(list, &.{ "feat", "fix" });
+    typeOver(j, "fi(<#scope#>): <#what#>", "fi");
+    try expectValues((try listed(j)).?, &.{"fix"});
+    typeOver(j, "fiz(<#scope#>): <#what#>", "fiz");
+    try expectEqual(null, try listed(j));
+    typeOver(j, "fi(<#scope#>): <#what#>", "fi");
+
+    // A pick puts the value in place of what was typed, and selects the scope, the next, by a
+    // higher number, which has no values to list.
+    j.send(.@"commit.placeholder.fill", .{ .row = 0 });
+    try expectEqualStrings("fix(<#scope#>): <#what#>", (try j.form(.CommitMessageForm)).fields.summary.?);
+    model = try j.modelOf(.ChangesView);
+    const next = model.selectPlaceholder.?;
+    try expectEqual(.summary, next.field);
+    try expectEqual(0, next.place);
+    try expect(next.pick > first.pick);
+    try expectEqual(null, model.completion);
+
+    // The description's kind, selected by the shell, lists its values; a pick with nothing typed
+    // replaces the placeholder, and selects the next after it in its field.
+    j.send(.@"commit.placeholder.select", .{ .completionField = .description, .place = 0 });
+    list = (try listed(j)).?;
+    try expectEqual(.description, list.completionField);
+    try expectValues(list, &.{ "small", "large" });
+    j.send(.@"commit.placeholder.fill", .{ .row = 1 });
+    try expectEqualStrings("large <#why#>", (try j.form(.CommitMessageForm)).fields.description.?);
+    try expectEqual(t.PlaceholderSelection{
+        .field = .description,
+        .place = 0,
+        .pick = next.pick + 1,
+    }, (try j.modelOf(.ChangesView)).selectPlaceholder.?);
+    try expectEqual(null, try listed(j));
+
+    // A row the list doesn't have, a placeholder without values or a field that holds none, and a
+    // list closed show none and fill nothing.
+    j.send(.@"commit.placeholder.select", .{ .completionField = .summary, .place = 0 });
+    try expectEqual(null, try listed(j));
+    j.send(.@"commit.placeholder.select", .{ .completionField = .summary, .place = 7 });
+    try expectEqual(null, try listed(j));
+    j.send(.@"commit.placeholder.fill", .{ .row = 0 });
+    try expectEqualStrings("fix(<#scope#>): <#what#>", (try j.form(.CommitMessageForm)).fields.summary.?);
+}
+
+test "a value picked in the summary's last placeholder selects the description's first, its values listed" {
+    const two: []const t.CommitTemplate = &.{.{ .name = "Two", .text = "<#type|feat|fix#>: it\n\n<#kind|a|b#>\n" }};
+    const j = try Journey.start(.{ .settings = .{ .commitTemplates = two } });
+    defer j.destroy();
+    j.send(.@"commitTemplates.open", {});
+    j.send(.@"commitTemplate.pick", .{ .source = .gitdesk, .place = 0 });
+    try expectValues((try listed(j)).?, &.{ "feat", "fix" });
+    j.send(.@"commit.placeholder.fill", .{ .row = 1 });
+    try expectEqualStrings("fix: it", (try j.form(.CommitMessageForm)).fields.summary.?);
+    const selection = (try j.modelOf(.ChangesView)).selectPlaceholder.?;
+    try expectEqual(.description, selection.field);
+    try expectEqual(0, selection.place);
+    try expectValues((try listed(j)).?, &.{ "a", "b" });
+    // Closed, the list shows none until the placeholder is selected again.
+    j.send(.@"commit.completion.close", {});
+    try expectEqual(null, try listed(j));
+    j.send(.@"commit.placeholder.select", .{ .completionField = .description, .place = 0 });
+    try expectValues((try listed(j)).?, &.{ "a", "b" });
+    // The last filled, none is left to select, and the message commits.
+    j.send(.@"commit.placeholder.fill", .{ .row = 0 });
+    try expectEqualStrings("a", (try j.form(.CommitMessageForm)).fields.description.?);
+    try expectEqual(null, (try j.modelOf(.ChangesView)).selectPlaceholder);
+    try expectEqual(null, try listed(j));
+    try expect(try j.can(.@"commit.submit"));
 }

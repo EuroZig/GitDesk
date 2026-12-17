@@ -245,9 +245,15 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"commit.complete" => |at| app.completing.set(app.gpa, .{ .form = .CommitMessageForm, .at = at }),
             .@"issue.complete" => |at| app.completing.set(app.gpa, .{ .form = .IssueForm, .at = at }),
             .@"issue.new.complete" => |at| app.completing.set(app.gpa, .{ .form = .NewIssueDialog, .at = at }),
-            .@"commit.completion.close", .@"issue.completion.close", .@"issue.new.completion.close" => {
+            // The placeholder selected, whose values the list offers, and a value picked
+            // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+            .@"commit.placeholder.select" => |at| app.selectPlaceholder(at),
+            .@"commit.placeholder.fill" => |pick| app.fillPlaceholder(pick.row),
+            .@"commit.completion.close" => {
                 app.completing.clear();
+                app.filling.clear();
             },
+            .@"issue.completion.close", .@"issue.new.completion.close" => app.completing.clear(),
         },
         .@"Op.SetCommitOption" => app.commit_options.toggle(call.params.option),
         // Amend mode starts with the message of the commit it amends, and not where a conflict

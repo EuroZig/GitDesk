@@ -727,20 +727,46 @@ pub fn templateMessage(a: Allocator, text: []const u8) t.CommitMessageFields {
 /// The placeholders of `text`, in their order: each `<#name#>`, whose `<#` and `#>` are on one
 /// line, with a name between them that is not empty and holds neither. What is not closed on its
 /// line, and angle brackets alone, are plain text
-/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md). The name is what
+/// is before the first `|`, and each `|` after it starts a value, the name and each value without
+/// the white space either side, an empty value and one there twice left out; a placeholder whose
+/// name so read is empty is plain text (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 pub fn placeholders(a: Allocator, text: []const u8) []const t.Placeholder {
     var found: std.ArrayList(t.Placeholder) = .empty;
     var from: usize = 0;
     while (placeholderFrom(text, from)) |one| {
-        must(found.append(a, one));
+        var placeholder = one;
+        placeholder.values = valuesOf(a, text[one.span.start + 2 .. one.span.end - 2]);
+        must(found.append(a, placeholder));
         from = one.span.end;
     }
     return found.items;
 }
 
-/// The first placeholder of `text`, or null for none.
+/// The first placeholder of `text`, or null for none, without its values.
 pub fn firstPlaceholder(text: []const u8) ?t.Placeholder {
     return placeholderFrom(text, 0);
+}
+
+/// The values `between`, what is between the marks of a placeholder, names after its name, in their
+/// order, each once.
+fn valuesOf(a: Allocator, between: []const u8) []const []const u8 {
+    const bar = std.mem.findScalar(u8, between, '|') orelse return &.{};
+    var values: std.ArrayList([]const u8) = .empty;
+    var each = std.mem.splitScalar(u8, between[bar + 1 ..], '|');
+    while (each.next()) |raw| {
+        const value = std.mem.trim(u8, raw, &std.ascii.whitespace);
+        if (value.len == 0 or contains(values.items, value)) continue;
+        must(values.append(a, value));
+    }
+    return values.items;
+}
+
+/// The name of a placeholder of what is between its marks, `between`: what is before the first
+/// `|`, without the white space either side, where it has one.
+fn nameOf(between: []const u8) []const u8 {
+    const bar = std.mem.findScalar(u8, between, '|') orelse return between;
+    return std.mem.trim(u8, between[0..bar], &std.ascii.whitespace);
 }
 
 /// The first placeholder of `text` that starts at `from` or after it.
@@ -758,14 +784,12 @@ fn placeholderFrom(text: []const u8, from: usize) ?t.Placeholder {
             at = later;
             continue;
         }
-        if (close == open + 2) {
+        const name = nameOf(text[open + 2 .. close]);
+        if (name.len == 0) {
             at = open + 1;
             continue;
         }
-        return .{
-            .span = .{ .start = @intCast(open), .end = @intCast(close + 2) },
-            .name = text[open + 2 .. close],
-        };
+        return .{ .span = .{ .start = @intCast(open), .end = @intCast(close + 2) }, .name = name };
     }
     return null;
 }
@@ -1381,6 +1405,32 @@ test "what is not closed on its line, an empty name and angle brackets alone are
     try expectPlaceholders("<#a <#b#>", &.{.{ 4, 9, "b" }});
     try expectPlaceholders("#> <#a#>#>", &.{.{ 3, 8, "a" }});
     try std.testing.expectEqual(null, firstPlaceholder("<type>"));
+}
+
+test "a placeholder names its values after its name, each behind a `|`, trimmed and once" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const found = placeholders(a, "<#type|feat|fix|docs#>(<#scope#>): <# kind | a || b |a | #>");
+    try std.testing.expectEqual(3, found.len);
+    try std.testing.expectEqual(t.TextSpan{ .start = 0, .end = 22 }, found[0].span);
+    try std.testing.expectEqualStrings("type", found[0].name);
+    try std.testing.expectEqual(3, found[0].values.len);
+    for ([_][]const u8{ "feat", "fix", "docs" }, found[0].values) |want, got|
+        try std.testing.expectEqualStrings(want, got);
+    // One without a `|` has none.
+    try std.testing.expectEqualStrings("scope", found[1].name);
+    try std.testing.expectEqual(0, found[1].values.len);
+    // The name and each value without white space either side, an empty value and one there twice
+    // left out.
+    try std.testing.expectEqualStrings("kind", found[2].name);
+    try std.testing.expectEqual(2, found[2].values.len);
+    try std.testing.expectEqualStrings("a", found[2].values[0]);
+    try std.testing.expectEqualStrings("b", found[2].values[1]);
+    // A `|` with none after it names none; a name that is empty is plain text.
+    try std.testing.expectEqual(0, placeholders(a, "<#type|#>")[0].values.len);
+    try expectPlaceholders("<#|feat#> <# |fix#> <#a#>", &.{.{ 20, 25, "a" }});
+    try std.testing.expectEqualStrings("type", firstPlaceholder("x <#type|feat#>").?.name);
 }
 
 test "a commit's message with a placeholder left says to fill in or remove the first" {

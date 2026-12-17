@@ -445,27 +445,35 @@ pub const ChangesModel = struct {
     summaryPlaceholders: []const Placeholder = &.{},
     descriptionPlaceholders: []const Placeholder = &.{},
     /// The placeholder a shell selects, with the focus in its field, after a template that holds
-    /// one was picked; null where none is to be.
+    /// one was picked, or a value of a placeholder before another; null where none is to be.
     selectPlaceholder: ?PlaceholderSelection = null,
 };
 
 /// A placeholder of a text, `<#name#>`: `<#` and `#>` on one line, with a name between them that
 /// is not empty and holds neither, which the person fills in or removes, as Xcode's are
-/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md). After its name it
+/// may name the values it takes, each behind a `|`: `<#type|feat|fix#>`
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 pub const Placeholder = struct {
     /// Its bytes in the text, from its `<#` to after its `#>`, as each span of a text the core
     /// sends counts them: a shell that counts in UTF-16 turns them into its own offsets.
     span: TextSpan,
-    /// What is between its marks, which a pill shows alone: "optional scope".
+    /// What is between its marks up to the first `|`, which a pill shows alone: "optional scope",
+    /// "type".
     name: []const u8,
+    /// What is after its name, each behind a `|`, in their order, without the white space either
+    /// side, an empty one and one there twice left out: "feat", "fix". A pill with values tells
+    /// them from one without, and the commit form's `completion` lists them while it is selected.
+    values: []const []const u8 = &.{},
 };
 
 /// A field of the commit form that holds placeholders.
 pub const CommitMessageField = enum { summary, description };
 
-/// The placeholder a shell selects after a template was picked: the field it is in, which takes
-/// the focus, and its place among that field's placeholders. It stays while the form holds what
-/// the pick set; a shell follows it once, the first time it sees its `pick`.
+/// The placeholder a shell selects after a template was picked, or a value of a placeholder before
+/// another: the field it is in, which takes the focus, and its place among that field's
+/// placeholders. It stays while the form holds what the pick set; a shell follows it once, the
+/// first time it sees its `pick`.
 pub const PlaceholderSelection = struct {
     field: CommitMessageField,
     place: u32,
@@ -474,8 +482,10 @@ pub const PlaceholderSelection = struct {
     pick: u64,
 };
 
-/// What a row of a completion list stands for: `keyword` a closing word before an issue, "Closes #".
-pub const CompletionKind = enum { issue, commit, file, person, keyword };
+/// What a row of a completion list stands for: `keyword` a closing word before an issue, "Closes #";
+/// `value` a value of the placeholder selected in the commit form, which `commit.placeholder.fill`
+/// puts in its place (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub const CompletionKind = enum { issue, commit, file, person, keyword, value };
 
 /// What the fields of a view that complete a word say of the prefixes they take, each prefix of
 /// the field's and no other: a legend the shell shows by the fields, and a sentence, its tooltip
@@ -498,12 +508,16 @@ pub const CompletionPrefix = struct {
 /// What completes the word at the caret of a field of a view's form, as the shell reported it last
 /// (`commit.complete`, `issue.complete`, `issue.new.complete`): after `#` an issue, after `c:` a
 /// commit of the current branch, in the commit form after `\` a changed file, and in an issue's
-/// text after `@` a person, the word starting the text, a line, or after a space or a tab.
+/// text after `@` a person, the word starting the text, a line, or after a space or a tab. In the
+/// commit form, the values of the placeholder selected, by `commit.placeholder.select` or by the
+/// core's `selectPlaceholder`, and then of what is typed in its place, before any other
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 pub const Completion = struct {
     /// The field the caret is in.
     completionField: CompletionField,
     /// The word at the end of the text before the caret, its trigger with it, which a row
-    /// replaces: "#wor".
+    /// replaces: "#wor"; of values, what is typed in the placeholder's place, empty while it is
+    /// selected.
     word: []const u8,
     /// What completes it, the closest first, 25 at most, as GitHub Desktop lists them; never
     /// empty.
@@ -515,15 +529,15 @@ pub const CompletionItem = struct {
     /// What the row inserts in place of the word: an issue as a commit's message links it ("#40",
     /// "gh#40", "#2c41cac"), a commit's short sha, a changed file's path, a person's login on the default
     /// mirror's forge ("@ada"), else their name, else their e-mail address, a closing word and its
-    /// `#` ("Closes #").
+    /// `#` ("Closes #"), a value ("fix"), which the core inserts in its place.
     insert: []const u8,
     /// What the row says after it: an issue's title, a commit's summary, what a closing word does;
     /// of a person what the insert doesn't say, their name and e-mail address after a login ("Ada
-    /// Lovelace <ada@example.com>"), their e-mail address after their name; empty for a file and
-    /// a person inserted by their e-mail address.
+    /// Lovelace <ada@example.com>"), their e-mail address after their name; empty for a file, a
+    /// person inserted by their e-mail address and a value.
     detail: []const u8,
     /// Whether a space follows what the row inserts: none after a closing word, so that the list of
-    /// the issues opens at once after its `#`.
+    /// the issues opens at once after its `#`, nor after a value.
     spaced: bool = true,
     /// Whether what the row inserts is code: a path in an issue's text, which the editor sets as a
     /// code span, the Markdown keeps byte for byte, whatever spaces or markup the path holds.

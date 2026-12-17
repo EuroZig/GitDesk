@@ -219,10 +219,29 @@ pub const CompletionAt = struct {
     beforeCaret: []const u8,
 };
 
-/// What `Op.Complete` reads of its action: where the caret is, or nothing for the list closed.
+/// `commit.placeholder.select`: the placeholder a shell selected alone in a field of the commit
+/// form, by a click or Tab, by its place among the placeholders the model names in that field
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub const PlaceholderAt = struct {
+    completionField: CompletionField,
+    place: u32,
+};
+
+/// `commit.placeholder.fill`: the row of the commit form's `completion` picked, a value of the
+/// placeholder selected, which the core puts in the placeholder's place, or in place of what was
+/// typed there, and selects the next placeholder
+/// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+pub const ValuePick = struct {
+    row: u32,
+};
+
+/// What `Op.Complete` reads of its action: where the caret is, the placeholder selected or the row
+/// of its values picked, or nothing for the list closed.
 pub const CompletionParams = struct {
     completionField: ?CompletionField = null,
     beforeCaret: ?[]const u8 = null,
+    place: ?u32 = null,
+    row: ?u32 = null,
 };
 
 /// What `Op.FilterChanges` reads of its action: the text, or the option to toggle.

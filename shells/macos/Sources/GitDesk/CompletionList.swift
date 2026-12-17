@@ -363,7 +363,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         table.scrollRowToVisible(row)
         let shown = rows[row]
-        announce(shown.detail.isEmpty ? shown.insert : "\(shown.insert), \(shown.detail)")
+        announce(shown.insert)
     }
 
     @objc private func clicked() {

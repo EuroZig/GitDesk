@@ -233,7 +233,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   people the issues and the history name, the person committing and the co-authors left out, a
   name with an e-mail typed whole is taken as one, and the commit, the amend and a squash commit
   end with a `Co-Authored-By` trailer for each, as `git commit --trailer` adds it; an amend and an
-  undo open with the co-authors the commit's trailers name, out of its description
+  undo open with the co-authors the commit's trailers name, out of its description, and keep
+  those there were where it names none, as leaving amend mode keeps them
   ([decisions](docs/decisions.md)). It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew

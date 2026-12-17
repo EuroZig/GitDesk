@@ -269,12 +269,11 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
                 if (last) |commit| commit.description orelse "" else "",
             );
         },
-        // The co-authors of the commit amended go with its message.
+        // The co-authors stay, as GitHub Desktop keeps them (docs/decisions.md).
         .@"Op.StopAmend" => {
             app.amends.clear();
             app.forms.open(.CommitMessageForm);
             app.untouch(.CommitMessageForm);
-            if (app.co_authors.get() != null) app.co_authors.set(app.gpa, &.{});
             app.startFromTemplate();
         },
         // The field Co-Authors (app/drafts.zig).

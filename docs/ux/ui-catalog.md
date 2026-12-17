@@ -486,8 +486,9 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
     `Ada Lovelace <ada@example.com>`, is taken as one; each is a co-author once. The commit, the
     amend and a squash commit with a message end with a `Co-Authored-By: name <email>` trailer for
     each the description's trailers don't name; an amend and an undo open with the co-authors the
-    commit's trailers name, out of its description, and leaving amend mode lets go of them. They
-    stay after a commit, as GitHub Desktop keeps them
+    commit's trailers name, out of its description, and of a commit that names none leave the
+    field as it was, its people too. They stay after a commit and after amend mode is left, as
+    GitHub Desktop keeps them
   - Actions: `commit.coAuthors.type` with what is typed, `commit.coAuthors.pick` with the row
     picked, `commit.coAuthors.take`, `commit.coAuthors.remove` with the place of the token
 - `CommitOptionsButton`

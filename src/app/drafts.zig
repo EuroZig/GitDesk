@@ -92,7 +92,8 @@ pub fn removeCoAuthor(app: *Window, place: u32) void {
 /// The commit form holds the message of a commit amended or undone, nothing of it touched: its
 /// summary, and its description without the co-authors its trailers name, who are the field
 /// Co-Authors' people, shown, as GitHub Desktop restores them. A message that names none leaves the
-/// field as it was, but for its people, who were of another commit.
+/// field as it was, its people too, as GitHub Desktop's `loadCommitAndCoAuthors` leaves them
+/// (docs/decisions.md).
 pub fn openMessageOf(app: *Window, summary: []const u8, description: []const u8) void {
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
@@ -100,7 +101,7 @@ pub fn openMessageOf(app: *Window, summary: []const u8, description: []const u8)
     app.forms.edit(.CommitMessageForm, .{ .summary = summary, .description = of.description });
     app.untouch(.CommitMessageForm);
     app.co_author_typed.clear();
-    if (of.coAuthors.len != 0 or app.co_authors.get() != null) app.co_authors.set(app.gpa, of.coAuthors);
+    if (of.coAuthors.len != 0) app.co_authors.set(app.gpa, of.coAuthors);
 }
 
 /// An empty commit form, which no edit touched, starts from the commit template of the working

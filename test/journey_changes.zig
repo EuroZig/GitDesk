@@ -3808,9 +3808,9 @@ test "amending and undoing a commit open its co-authors in the field Co-Authors,
     defer j.destroy();
     try expectEqualStrings("With notes.", (try j.form(.CommitMessageForm)).fields.description.?);
     try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
-    // Amend mode left, they go with the message of the commit amended; the field stays.
+    // Amend mode left, they stay, as GitHub Desktop keeps them.
     j.send(.@"amend.stop", {});
-    try expectEqual(0, (try coAuthorsOf(j)).?.people.len);
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
 
     // They commit again with the message amended.
     j.send(.@"area.select", .{ .area = .history });
@@ -3922,4 +3922,26 @@ test "the menu of a file among several selected acts on them all, and withholds 
     try expectEqual(3, (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFiles")).paths.len);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
     try expect(!try j.can(.@"changes.file.discard"));
+}
+
+test "amending a commit that names no co-authors keeps the field Co-Authors as it was" {
+    const j = try amendingHead(amended);
+    defer j.destroy();
+    // Hidden, it stays hidden.
+    try expectEqual(null, try coAuthorsOf(j));
+    j.send(.@"amend.stop", {});
+    try expectEqual(null, try coAuthorsOf(j));
+
+    // Shown, it keeps its people, through amend mode and after it, as GitHub Desktop keeps them.
+    j.send(.@"commit.coAuthors.toggle", {});
+    j.send(.@"commit.coAuthors.type", .{ .typed = "Bo Ek <bo@example.com>" });
+    j.send(.@"commit.coAuthors.take", {});
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = amended.sha });
+    j.send(.@"commit.amend", {});
+    try expect(j.state().repo.amending);
+    try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Bo Ek"});
+    j.send(.@"amend.stop", {});
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Bo Ek"});
 }

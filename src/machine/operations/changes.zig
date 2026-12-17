@@ -101,7 +101,8 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Enter amend mode: prefill the message from HEAD.
+    // Enter amend mode: prefill the message from HEAD, and the field Co-Authors with the co-authors
+    // it names, where it names any (docs/decisions.md).
     .{ .name = .@"Op.BeginAmend", .then = .to(.ChangesView), .mode = .concurrent },
     // The warning of the force push an amend requires confirmed: its box ticked turns Settings ›
     // Prompts › Force pushing off first, as GitHub Desktop's `WarnForcePushDialog` saves it as
@@ -113,7 +114,7 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Leave amend mode.
+    // Leave amend mode, the co-authors kept (docs/decisions.md).
     .{ .name = .@"Op.StopAmend", .then = .stay, .mode = .concurrent },
     // Show or hide the field Co-Authors of the commit form, hold what is typed in it, and add or
     // remove a co-author of the next commit (docs/decisions.md).

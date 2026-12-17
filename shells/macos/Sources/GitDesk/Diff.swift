@@ -18,8 +18,13 @@ final class DiffPane {
     /// The window's notice, between the path and the text, which it pushes down; the changes show
     /// it here, as the find bar takes its own room over the text.
     private let noticeBar: NoticeBar?
+    /// What the diff warns of, under the path and the notice, which pushes the text down.
+    private let warnings = DiffWarnings()
     private var linesUnderHeader: NSLayoutConstraint!
     private var linesUnderNotice: NSLayoutConstraint?
+    private var linesUnderWarnings: NSLayoutConstraint!
+    private var warningsUnderHeader: NSLayoutConstraint!
+    private var warningsUnderNotice: NSLayoutConstraint?
 
     /// `notice` names the notice's text where the pane shows one.
     init(core: Core, notice: String? = nil) {
@@ -33,7 +38,7 @@ final class DiffPane {
         let image = symbol("doc.text.magnifyingglass", size: 32, weight: .light, color: .tertiaryLabelColor)
         empty = column([image, placeholder], spacing: 12)
         empty.alignment = .centerX
-        for part in [header, lines, images, empty] as [NSView] {
+        for part in [header, warnings, lines, images, empty] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(part)
         }
@@ -41,6 +46,8 @@ final class DiffPane {
             header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            warnings.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            warnings.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
             images.topAnchor.constraint(equalTo: header.bottomAnchor),
             images.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             images.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -53,7 +60,8 @@ final class DiffPane {
             empty.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
         ])
         linesUnderHeader = lines.topAnchor.constraint(equalTo: header.bottomAnchor)
-        linesUnderHeader.isActive = true
+        linesUnderWarnings = lines.topAnchor.constraint(equalTo: warnings.bottomAnchor, constant: 8)
+        warningsUnderHeader = warnings.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8)
         if let noticeBar {
             noticeBar.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(noticeBar)
@@ -63,16 +71,26 @@ final class DiffPane {
                 noticeBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
             ])
             linesUnderNotice = lines.topAnchor.constraint(equalTo: noticeBar.bottomAnchor, constant: 8)
+            warningsUnderNotice = warnings.topAnchor.constraint(equalTo: noticeBar.bottomAnchor, constant: 8)
         }
+        place()
     }
 
     /// Shows the window's notice over the text, which moves down under it, or none.
     func show(notice: String?) {
-        guard let noticeBar, let linesUnderNotice else { return }
+        guard let noticeBar else { return }
         noticeBar.show(notice)
-        linesUnderNotice.isActive = false
-        linesUnderHeader.isActive = noticeBar.isHidden
-        linesUnderNotice.isActive = !noticeBar.isHidden
+        place()
+    }
+
+    /// Sets the text under the path, under the notice where it shows and under the warnings where
+    /// there are any; the warnings stand under the path, or under the notice.
+    private func place() {
+        let all = [linesUnderHeader, linesUnderNotice, linesUnderWarnings, warningsUnderHeader, warningsUnderNotice]
+        NSLayoutConstraint.deactivate(all.compactMap { $0 })
+        let notice = noticeBar.map { !$0.isHidden } ?? false
+        (notice ? warningsUnderNotice : warningsUnderHeader)?.isActive = true
+        (warnings.isHidden ? (notice ? linesUnderNotice : linesUnderHeader) : linesUnderWarnings)?.isActive = true
     }
 
     /// Shows `area`, which `shown` holds: the folder and the name of its file over its text. The
@@ -83,6 +101,8 @@ final class DiffPane {
         let file = diff.map { text($0.path) }
         lines.render(diff, of: shown, path: file, commit: commit)
         lines.isHidden = diff == nil
+        warnings.show(diff.map { list($0.warnings, $0.warnings_len).map { text($0) } } ?? [])
+        place()
         if let diff, let file {
             path.show(folder: optional(diff.has_folder, diff.folder), name: text(diff.name), path: file,
                       prefix: "diff.name")
@@ -97,6 +117,50 @@ final class DiffPane {
         // A file stored with Git LFS has words of its own, with its size.
         placeholder.stringValue = text(area.lfs?.pointee.text ?? gd_DiffArea_text(language, area.tag))
         empty.isHidden = diff != nil || image != nil
+    }
+}
+
+/// What a diff warns of over its rows, `DiffView.warnings`: a box tinted yellow with a line for
+/// each warning, a symbol of warning before the core's words, which wrap and VoiceOver reads; the
+/// symbol is left out of what it reads, as the words say what they warn of. Hidden where there is
+/// none (docs/ux/macos-conventions.md, "A diff's warnings").
+@MainActor
+final class DiffWarnings: NSView {
+    private let lines = column([], spacing: 8)
+    private var shown: [String] = []
+
+    init() {
+        super.init(frame: .zero)
+        Fill(NSColor.systemYellow.withAlphaComponent(0.14), radius: Metrics.radius).pin(to: self)
+        lines.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        lines.pin(to: self)
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows a line for each of `warnings`, or hides the box where there are none.
+    func show(_ warnings: [String]) {
+        isHidden = warnings.isEmpty
+        guard warnings != shown else { return }
+        shown = warnings
+        for line in lines.arrangedSubviews { line.removeFromSuperview() }
+        for (place, warning) in warnings.enumerated() {
+            let words = WidthWrappedLabel(wrappingLabelWithString: warning)
+            words.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            words.isSelectable = false
+            words.setAccessibilityIdentifier("diff.warning.\(place)")
+            words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let mark = symbol("exclamationmark.triangle.fill", size: 13, color: .systemYellow)
+            mark.setAccessibilityElement(false)
+            let line = row([mark, words], spacing: 8)
+            line.alignment = .firstBaseline
+            lines.addArrangedSubview(line)
+            line.trailingAnchor.constraint(equalTo: lines.trailingAnchor, constant: -10).isActive = true
+        }
     }
 }
 

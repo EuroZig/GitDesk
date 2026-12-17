@@ -1787,6 +1787,31 @@ or leaves out all of them, the rows of the change are highlighted together under
 and a right click opens the menu of the change's lines. Selection, Copy, Select All and Find are
 over the text as it is drawn, the removed words included.
 
+## A diff's warnings
+
+[Feedback](https://developer.apple.com/design/human-interface-guidelines/feedback),
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **Status goes in the interface, near what it is of,** where people see it without acting on
+  it; an alert is for what is critical and can be acted on, not for information alone.
+- **The sign of caution is a yellow triangle with an exclamation mark,** as an alert that warns
+  shows it; color is never the only sign, so the symbol and the words go with it.
+- **A symbol beside words that say the same is decoration,** and VoiceOver reads the words alone.
+- The pages have no component for a warning about a text shown. GitHub Desktop sets one line for
+  each over its diff, an alert's symbol before the words, on a band tinted yellow under the
+  file's header (`DiffContentsWarning`, `app/src/ui/diff/diff-contents-warning.tsx`).
+
+GitDesk: a diff whose model warns of something (`DiffView.warnings`) shows, between the file's
+path, or the window's notice under it, and its rows, a box tinted yellow, as the window's notice
+is tinted red and the banner of an operation that waits orange, inset as they are; in it a line
+for each warning, in the core's order, `exclamationmark.triangle.fill` in yellow before the
+core's words in the small system font, which wrap at the box's width (`Diff.swift`,
+`DiffWarnings`). The box covers nothing: it pushes the rows down, in each layout, and takes no
+room in a diff that warns of nothing. VoiceOver reads each line's words, and leaves out its
+symbol. The links GitHub Desktop puts in its words are left out ([decisions](../decisions.md)).
+
 ## An image compared
 
 [Image views](https://developer.apple.com/design/human-interface-guidelines/image-views),

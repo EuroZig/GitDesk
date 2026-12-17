@@ -94,7 +94,7 @@ Why: [ADR 0045](adr/index.md#0045).
     area Authors: the authors under a search field and the page of the one selected, with
     `WeekChartView`, the chart of their commits by week, and `RefsScreen.swift`, the area Refs:
     every ref under a search field, grouped by namespace
-  - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),
+  - the diff: `Diff.swift` (its pane and its warnings), `DiffSides.swift` (a side, its scroll view and find bar),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
     `DiffGutter.swift`

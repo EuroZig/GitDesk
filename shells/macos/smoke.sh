@@ -63,7 +63,11 @@
 #   images               the diff of an image that changed, side by side with its sizes, light and
 #                        dark, by a swipe, one over the other and by their difference; of an image
 #                        added; and of one of a commit in the history
-#   history           the history's pages, a merge marked, a selected commit and the way back;
+#   diff-warnings        a diff's warnings over its rows, light and dark: a change with a
+#                        bidirectional control whose line endings git converts, a file not tracked
+#                        whose line endings it converts, and side by side a commit's file with the
+#                        control in the history, and one with no warning
+#   history         the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
 #                        Branch and Repository menus, the last with its keys
@@ -496,7 +500,8 @@
 set -e
 parts="first-session german lines commit-options commit-template commit-templates placeholders split hunk-controls
 diff-settings file-marks
-under-popovers text-selection find diff-colors words images history history-search history-author history-graph
+under-popovers text-selection find diff-colors words images diff-warnings history history-search history-author
+history-graph
 file-history
 commit-links history-references
 issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
@@ -2091,6 +2096,57 @@ click commitFile:logo.png
 wait diff.image.compare
 expect diff.image.previous.caption W: 128px | H: 128px
 snapshot $out/43g-images-history
+quit
+SCRIPT
+session
+}
+
+# ---- a diff's warnings ----
+part_diff_warnings() {
+begin diff-warnings
+numbers_repo
+printf 'one\n' > bidi.txt
+git add bidi.txt
+git commit -qm "Add bidi"
+spelled="$(git rev-parse HEAD~1)"
+# A line with U+202E, RIGHT-TO-LEFT OVERRIDE, in a file whose LF line endings git converts to CRLF
+# as it checks it out; new.txt, not tracked, has LF line endings too.
+git config core.autocrlf true
+printf 'one\nis \342\200\256 reversed\n' > bidi.txt
+open_repo
+# The change warns of both, the control first, a line each over its rows; the file not tracked
+# of its line endings alone.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click file:bidi.txt
+expect diff.warning.0 This diff contains bidirectional Unicode text that may be interpreted
+expect diff.warning.1 This file uses 'LF' line endings, but Git is configured to convert them to 'CRLF'
+gone diff.warning.2
+$(light_and_dark $out/46a-diff-warnings-light $out/46b-diff-warnings-dark)
+click file:new.txt
+expect diff.warning.0 This file uses 'LF' line endings
+gone diff.warning.1
+quit
+SCRIPT
+session
+git commit -qam "Reverse" 2> /dev/null
+reversed="$(git rev-parse HEAD)"
+# Side by side in the history: the commit's file warns of the control, as git reads no file of the
+# working tree for it; a commit's file without one warns of nothing.
+layout split
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+click commit:$reversed
+click commitFile:bidi.txt
+wait diff.right
+expect diff.warning.0 This diff contains bidirectional Unicode text
+gone diff.warning.1
+$(light_and_dark $out/46c-diff-warnings-history-light $out/46d-diff-warnings-history-dark)
+click commit:$spelled
+click commitFile:numbers.txt
+wait diff.right
+gone diff.warning.0
 quit
 SCRIPT
 session

@@ -228,13 +228,19 @@ final class StartErrorScreen: Screen {
 }
 
 /// The window's repository can't be found: what the model says of it, and Remove and Check Again.
+/// Where git refused it as another user's, what trusting it does under why, and Trust Repository
+/// after them, while it is offered; then no button is prominent, so people read before they trust
+/// it (docs/ux/macos-conventions.md, "A blank slate").
 final class MissingRepositoryScreen: Screen {
+    private static let width: CGFloat = 420
     let view: NSView
     var content: ScreenContent { .whole(view) }
     private let title = label(size: 16, bold: true)
     private let details = label()
+    private let trustText = label()
     private let remove: ActionButton
     private let again: ActionButton
+    private let trust: ActionButton
 
     init(core: Core) {
         remove = ActionButton(text(GD_TEXT_remove), identifier: "missing.remove", stands: GD_ACTION_missing_remove) {
@@ -244,22 +250,39 @@ final class MissingRepositoryScreen: Screen {
                              stands: GD_ACTION_missing_checkAgain) {
             core.send(gd_send_missing_checkAgain)
         }
-        details.textColor = .secondaryLabelColor
-        details.alignment = .center
+        trust = ActionButton(text(GD_TEXT_trust_repository), identifier: "missing.trust",
+                             stands: GD_ACTION_missing_trust) {
+            core.send(gd_send_missing_trust)
+        }
+        for text in [details, trustText] {
+            text.textColor = .secondaryLabelColor
+            text.alignment = .center
+            text.preferredMaxLayoutWidth = Self.width
+        }
+        title.alignment = .center
+        title.preferredMaxLayoutWidth = Self.width
         title.setAccessibilityIdentifier("missing.title")
-        for button in [remove, again] { button.controlSize = .large }
-        again.tintProminence = .primary
-        let stack = column([title, details, row([remove, again])], spacing: 16)
+        details.setAccessibilityIdentifier("missing.details")
+        trustText.setAccessibilityIdentifier("missing.trustText")
+        for button in [remove, again, trust] { button.controlSize = .large }
+        let stack = column([title, details, trustText, row([remove, again, trust])], spacing: 16)
         stack.alignment = .centerX
-        view = centered(stack, width: 420)
+        stack.setCustomSpacing(8, after: details)
+        view = centered(stack, width: Self.width)
     }
 
     func render(_ shown: Shown) {
         let model = gd_model_MissingRepositoryView(shown.main)?.pointee
         title.stringValue = model.map { text($0.title) } ?? ""
         details.stringValue = model.map { text($0.details) } ?? ""
+        let said = model.flatMap { optional($0.has_trust, $0.trust) }
+        trustText.stringValue = said ?? ""
+        trustText.isHidden = said == nil
         remove.enable(shown)
         again.enable(shown)
+        trust.isHidden = !shown.can(GD_ACTION_missing_trust)
+        trust.enable(shown)
+        again.tintProminence = trust.isHidden ? .primary : .automatic
     }
 }
 

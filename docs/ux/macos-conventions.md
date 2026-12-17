@@ -2442,6 +2442,13 @@ as its buttons' titles, whole in every language, as the window's least width, 80
 holds it; the explanation keeps its own width. The blank slate shows no notice
 ([Notices](#notices)).
 
+The window whose repository can't be found (`MissingRepositoryScreen`) is laid out so, without
+the symbol, 420 points wide: the core's title, where it was last seen in secondary text, and Remove
+and Check Again, large, the last prominent. Where git refused the repository as another user's,
+the title says it is potentially unsafe, the secondary text why and what trusting it does, and
+Trust Repository follows Check Again; then no button is prominent, so people read before they
+trust a folder that may run its files, as an alert has no default button to make people read.
+
 ## Settings
 
 [Settings](https://developer.apple.com/design/human-interface-guidelines/settings)
@@ -2591,12 +2598,15 @@ that doesn't open, is an alert titled by what failed, "Couldn't Open the Page", 
 its informative text and OK, a sheet of the window in front, else a window of its own. A dialog
 with a form shows its message, where it has one,
 between its title and its fields, as an alert its informative text over its text field, and its
-explanation under the fields. A field the core puts a prefix before, the name of a branch git-flow's
-Start makes, has the prefix as text at its leading side, "feature/", in the line of the field, as
-a fixed part of the value is shown beside a text field rather than in it; the setup of git-flow
-groups the two branches and the prefixes, each group a column of labelled fields. A choice of a
-confirmation that would overwrite something says so
-under the choices while it is chosen, in secondary text after a yellow warning symbol, as
+explanation under the fields. The dialog that adds a repository whose folder git refused as
+another user's says why under its field, and offers Trust Repository under that, at the leading
+side, while its path is the one refused, as the row of the buttons holds no fourth whole; while it
+does, no button is the default, so Return trusts nothing and adds nothing. A field the core puts
+a prefix before, the name of a branch git-flow's Start makes, has the prefix as text at its
+leading side, "feature/", in the line of the field, as a fixed part of the value is shown beside
+a text field rather than in it; the setup of git-flow groups the two branches and the prefixes,
+each group a column of labelled fields. A choice of a confirmation that would overwrite something
+says so under the choices while it is chosen, in secondary text after a yellow warning symbol, as
 GitHub Desktop's Switch Branch dialog does over a stash. A row of the conflicts dialog has the
 file's name after an orange warning symbol, and at the trailing end of that line, in secondary
 text, the core's count of the conflicts its markers mark, "2 conflicts", as Mail has a

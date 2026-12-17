@@ -426,7 +426,11 @@
 #                        by a drag onto a group, held for a snapshot, a group removed; the list of
 #                        repositories in sections under the groups' names and Other, the filter
 #                        over them, Edit Groups…, and the groups read again after a restart
-#   git-asks            git's questions through the askpass helper of the bundle, over HTTP and
+#   trust                git taking every repository for another user's: the window whose
+#                        repository it refuses, light and dark, trusted by Trust Repository, and
+#                        the dialog that adds one, light and dark, which offers Trust Repository
+#                        while its path is the one refused, and adds it then
+#   git-asks          git's questions through the askpass helper of the bundle, over HTTP and
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
 #   login-shell          the app started without PWD, as from the Dock: a fetch over ssh by the
@@ -522,7 +526,7 @@ issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
-git-asks login-shell quit-at-start drive"
+trust git-asks login-shell quit-at-start drive"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
@@ -10822,6 +10826,66 @@ quit
 SCRIPT
 session
 grep -Eq '"name": ?"Mine"' "$tmp/state/state.json"
+}
+
+# ---- a repository of another owner ----
+part_trust() {
+begin trust
+numbers_repo
+open_repo
+mkdir "$tmp/other"
+git -C "$tmp/other" init -q -b main
+git -C "$tmp/other" commit -q --allow-empty -m "Other's first"
+# git takes every repository for another user's, as on an external drive, and trusts what the
+# global config of the part's home names (safe.directory): the app runs, as the first git of its
+# PATH, one that runs this script's with GIT_TEST_ASSUME_DIFFERENT_OWNER, which git's environment,
+# a list of variables the shell names, can't take. The window whose repository git refuses says it
+# is potentially unsafe, why and what trusting it does, and Trust Repository opens it.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\nGIT_TEST_ASSUME_DIFFERENT_OWNER=1 exec %s "$@"\n' "$(command -v git)" > "$tmp/bin/git"
+chmod +x "$tmp/bin/git"
+cat > "$tmp/script" <<SCRIPT
+wait missing.title
+expect missing.title repo is potentially unsafe
+expect missing.details The Git repository at $tmp/repo appears to be owned by another user
+expect missing.trustText If you trust the owner of the folder
+wait missing.checkAgain
+wait missing.remove
+expect missing.trust Trust Repository
+$(light_and_dark $out/31t-trust-missing $out/31u-trust-missing-dark)
+click missing.trust
+gone missing.title
+wait changes.filesLabel
+quit
+SCRIPT
+PATH="$tmp/bin:$PATH" session
+test "$(git config --global --get-all safe.directory)" = "$tmp/repo"
+# The dialog that adds a repository says why git refused the folder typed under its field, and
+# offers Trust Repository while its path is the one refused, which adds it.
+cat > "$tmp/script" <<SCRIPT
+wait changes.filesLabel
+click toolbar.repository
+pick menu.addLocalRepository
+type field:path $tmp/other
+wait dialog.submit
+click dialog.submit
+expect dialog.explanation The Git repository at $tmp/other appears to be owned by another user
+expect dialog.trustRepository Trust Repository
+$(light_and_dark $out/31v-trust-add $out/31w-trust-add-dark)
+type field:path $tmp/othe
+gone dialog.trustRepository
+gone dialog.explanation
+type field:path $tmp/other
+wait dialog.trustRepository
+click dialog.trustRepository
+gone dialog.title
+expect toolbar.repository other
+wait changes.filesLabel
+quit
+SCRIPT
+PATH="$tmp/bin:$PATH" session
+test "$(git config --global --get-all safe.directory)" = "$tmp/repo
+$tmp/other"
 }
 
 part_git_asks() {

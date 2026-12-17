@@ -144,11 +144,12 @@ class DialogFrame: NSObject, Sheet {
 
     /// Shows the words of a dialog and enables its buttons; the primary one, where it stands for an
     /// action, says in its help why the event withholds it. The primary button is the default, but
-    /// for a `destructive` one: then no button is, so people read before they confirm, and Cancel
-    /// never is. A confirmation asks before what people chose, so its button is not styled
-    /// destructive (docs/ux/macos-conventions.md, "Sheets, popovers and alerts").
+    /// where people are to read first, `readFirst`, as before a destructive action or trusting a
+    /// repository: then no button is, and Cancel never is. A confirmation asks before what people
+    /// chose, so its button is not styled destructive (docs/ux/macos-conventions.md, "Sheets,
+    /// popovers and alerts").
     func show(_ shown: Shown, title: String, message: String?, notice: gd_Notice?, primary: String?,
-              destructive: Bool = false, canSubmit: Bool) {
+              readFirst: Bool = false, canSubmit: Bool) {
         self.title.stringValue = title
         self.message.stringValue = message ?? ""
         self.message.isHidden = message?.isEmpty ?? true
@@ -163,7 +164,7 @@ class DialogFrame: NSObject, Sheet {
         self.primary.isHidden = primary == nil
         self.primary.isEnabled = canSubmit
         self.primary.explain(shown)
-        self.primary.keyEquivalent = destructive ? "" : "\r"
+        self.primary.keyEquivalent = readFirst ? "" : "\r"
         cancel.keyEquivalent = ""
         cancel.enable(shown)
         fit()
@@ -271,7 +272,7 @@ final class ConfirmSheet: DialogFrame {
         case .removeRepository: shown.can(GD_ACTION_repository_remove_submit)
         }
         show(shown, title: text(confirmation.title), message: text(confirmation.message), notice: notice,
-             primary: text(confirmation.primary), destructive: confirmation.destructive != 0, canSubmit: canSubmit)
+             primary: text(confirmation.primary), readFirst: confirmation.destructive != 0, canSubmit: canSubmit)
     }
 
     /// A radio button per choice, the first chosen when the dialog opens.
@@ -346,14 +347,17 @@ private func offer(_ button: ActionButton, in shown: Shown) {
 /// A dialog with a form, `FormDialogModel`: its message between the title and the fields, a row
 /// per field of the form, with its label, its error and its hint, and the explanation under them
 /// (docs/ux/macos-conventions.md, "Sheets, popovers and alerts"). Adding a local repository offers to
-/// create one instead, and creating one offers to open the repository GitDesk knows in its folder. A
-/// dialog whose model says so, as one of git's question does, opens with the focus in its first
-/// empty field that shows (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
+/// create one instead, and to trust the folder git refused as another user's, while no button is the
+/// default; creating one offers to open the repository GitDesk knows in its folder. A dialog whose
+/// model says so, as one of git's question does, opens with the focus in its first empty field that
+/// shows (docs/ux/macos-conventions.md, "Dialogs that ask for a password").
 final class FormSheet: DialogFrame {
     private let fields: [FormFields.Row]
     private let explanation: NSTextField
     private let create: ActionButton
     private let open: ActionButton
+    private let trust: ActionButton
+    private let trustRow: NSStackView
     private var focused = false
 
     init(core: Core, fields: [FormFields.Row]) {
@@ -369,7 +373,13 @@ final class FormSheet: DialogFrame {
         open = offeredButton(text(GD_TEXT_open_repository), identifier: "dialog.openRepository",
                              action: GD_ACTION_repository_openKnown, core: core,
                              send: gd_send_repository_openKnown)
-        super.init(core: core, body: fields.map(\.view) + [explanation], buttons: [create, open])
+        // Under the explanation it acts on, as the row of the buttons holds no fourth whole.
+        trust = offeredButton(text(GD_TEXT_trust_repository), identifier: "dialog.trustRepository",
+                              action: GD_ACTION_repository_trust, core: core, send: gd_send_repository_trust)
+        trust.controlSize = .regular
+        trustRow = row([trust, NSView()])
+        trustRow.isHidden = true
+        super.init(core: core, body: fields.map(\.view) + [explanation, trustRow], buttons: [create, open])
         for field in fields { field.attach(to: window) }
     }
 
@@ -379,12 +389,14 @@ final class FormSheet: DialogFrame {
         for field in fields { field.render(shown, current: current) }
         offer(create, in: shown)
         offer(open, in: shown)
+        offer(trust, in: shown)
+        trustRow.isHidden = trust.isHidden
         let said = optional(model.has_explanation, model.explanation)
         explanation.stringValue = said ?? ""
         explanation.isHidden = said == nil
         show(shown, title: text(model.title), message: optional(model.has_message, model.message),
              notice: optional(model.has_notice, model.notice), primary: text(model.primary),
-             canSubmit: shown.can(GD_ACTION_dialog_submit))
+             readFirst: !trust.isHidden, canSubmit: shown.can(GD_ACTION_dialog_submit))
         // Once, as the sheet is drawn before it shows: where the focus starts.
         if !focused, model.focusesFirstEmpty != 0 {
             focused = true
@@ -862,7 +874,7 @@ final class BranchesReviewSheet: DialogFrame {
         warning.isHidden = said == nil
         show(shown, title: text(model.title), message: text(model.message),
              notice: optional(model.has_notice, model.notice), primary: text(model.primary),
-             destructive: model.destructive != 0, canSubmit: shown.can(GD_ACTION_branchesReview_delete))
+             readFirst: model.destructive != 0, canSubmit: shown.can(GD_ACTION_branchesReview_delete))
     }
 
     /// A branch: its box, titled by its name, its marks at the trailing end of that line, and when

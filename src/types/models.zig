@@ -146,6 +146,7 @@ pub const FileChange = struct {
     /// lines, or none (docs/adr/index.md#0112,
     /// docs/adr/index.md#0194).
     inclusion: Inclusion = .all,
+    /// It is selected, alone or among several selected together.
     selected: bool,
 };
 

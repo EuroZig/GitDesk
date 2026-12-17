@@ -513,6 +513,12 @@ pub const LfsDiffView = struct {
     text: []const u8,
 };
 
+/// The changed files selected together, which show no diff: what the diff area says in its place.
+pub const SeveralSelectedView = struct {
+    /// How many are selected, in words: "3 files selected".
+    text: []const u8,
+};
+
 /// What the diff area of the changes view, the history or the stash shows:
 /// the rows of a diff, or why there are none.
 pub const DiffArea = union(enum) {
@@ -521,6 +527,8 @@ pub const DiffArea = union(enum) {
     /// There are files to pick, and none of them is selected: of the changes,
     /// of the selected commits, or of the stash.
     nothingSelected,
+    /// Several changed files are selected: how many, in place of a diff.
+    severalSelected: SeveralSelectedView,
     /// The diff of the selected file, with its rows.
     lines: DiffView,
     /// The diff of the selected file, an image, with its versions.

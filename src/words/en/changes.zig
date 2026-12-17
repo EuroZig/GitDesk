@@ -44,6 +44,9 @@ shown_files: Plural,
 filter_hides_all: Plural,
 /// An option of the filter with how many changed files it holds for: "New files (3)".
 filter_option: []const u8,
+/// How many changed files are selected together, in place of a diff, in GitHub Desktop's words of
+/// `MultipleSelection`.
+files_selected: Plural,
 
 /// The diff of an image, in GitHub Desktop's words of its 2-up: the titles of its old and its new
 /// version, the size under each, with the width and the height where the image's header gives
@@ -108,6 +111,7 @@ pub const en: @This() = .{
         .other = "None of the {[count]d} changed files matches the filter",
     },
     .filter_option = "{[option]s} ({[count]d})",
+    .files_selected = .{ .one = "{[count]d} file selected", .other = "{[count]d} files selected" },
 
     .image_deleted = "Deleted",
     .image_added = "Added",

@@ -383,8 +383,8 @@ pub const Window = struct {
         if (app.workTree() == null) if (app.notice.get()) |failure| {
             Always.at(.notice_without_a_working_tree_is_of_settings, failure.op == .@"Op.SaveSettings");
         };
-        // The next commit leaves out changed files, each once, and a changed file is selected, or
-        // a file of the stash: a message that names a file the status doesn't hold is refused,
+        // The next commit leaves out changed files, each once, and a changed file is selected,
+        // alone or with others, or a file of the stash: a message that names a file the status doesn't hold is refused,
         // and a status that drops one drops it from both (`takeStatus`).
         const excluded = app.excluded.get() orelse &.{};
         Always.at(.excluded_indexed_once_each, app.excluded_index.count() == excluded.len);
@@ -394,6 +394,7 @@ pub const Window = struct {
             .stash => Always.at(.selected_file_is_of_the_stash, app.stashChanges(path)),
             .commit => {},
         };
+        for (app.changedFilesSelected() orelse &.{}) |path| Always.at(.selected_file_is_changed, app.isChanged(path));
         if (app.filter.text.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
         if (app.repository_filter.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
         if (app.compare_filter.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
@@ -436,6 +437,7 @@ pub const Window = struct {
         app.excluded_index.deinit(app.gpa);
         app.status_index.deinit(app.gpa);
         app.selection.file.clear();
+        app.selection.changed_files.clear();
         app.selection.diff.clear();
         app.selection.asked.clear();
         app.selection.commits.clear();
@@ -766,6 +768,10 @@ pub const Window = struct {
     pub const clearFileSelection = selections.clearFileSelection;
     pub const shownDiffOf = selections.shownDiffOf;
     pub const selectedChangedFile = selections.selectedChangedFile;
+    pub const selectChangedFiles = selections.selectChangedFiles;
+    pub const keepChangedFiles = selections.keepChangedFiles;
+    pub const changedFilesSelected = selections.changedFilesSelected;
+    pub const changeSelected = selections.changeSelected;
     pub const selectedCommit = selections.selectedCommit;
     pub const describedCommit = selections.describedCommit;
     const selectedCount = selections.selectedCount;

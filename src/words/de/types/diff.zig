@@ -42,6 +42,7 @@ pub fn diffAreaText(comptime Area: type) Cases(Area) {
         .noCommitSelected = "Kein Commit ausgewählt",
         .loading = "Änderungen werden geladen\u{a0}…",
         .nothingSelected = "Wähle eine Datei aus, um ihre Änderungen zu sehen",
+        .severalSelected = "",
         .lines = "",
         .image = "",
         .lfs = "Diese Datei wird mit Git LFS gespeichert",

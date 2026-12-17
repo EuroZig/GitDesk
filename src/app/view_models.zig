@@ -644,8 +644,11 @@ fn loadsSelected(app: *const Window, kind: core.FileOf, running: []const core.Ru
     const selection = &app.selection;
     const file = if (selection.file_of == kind) selection.file.get() else null;
     for (running) |*r| {
-        const call = r.call(.@"Op.LoadDiff") orelse continue;
-        const diff = (call.request orelse continue).of();
+        // The diff of the one changed file the filter left selected is read so too.
+        const request = if (r.call(.@"Op.LoadDiff")) |call|
+            call.request
+        else if (r.call(.@"Op.ReadDiffLeft")) |call| call.request else continue;
+        const diff = (request orelse continue).of();
         const diff_of: core.FileOf = switch (diff) {
             .working => .working,
             .commit, .commits => .commit,
@@ -751,8 +754,6 @@ fn diffSettings(a: Allocator, app: *const Window) t.DiffSettingsModel {
 fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.ChangesModel {
     const s = app.st();
     const in = app.shared.language;
-    const selection = &app.selection;
-    const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
     const shown = app.shownChanges(a);
     const files = must(a.alloc(t.FileChange, shown.len));
     var shown_included: usize = 0;
@@ -765,7 +766,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             .name = named.name(),
             .kind = app.kindSeen(change),
             .inclusion = app.inclusionOf(change.path),
-            .selected = if (selected) |path| core.eql(path, change.path) else false,
+            .selected = app.changeSelected(change.path),
         };
         shown_included += @intFromBool(file.inclusion != .none);
         shown_whole += @intFromBool(file.inclusion == .all);
@@ -801,7 +802,11 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
         .filterOptionOn = app.filter.options.count() != 0,
         .filterHidesAll = if (hides_all) texts.filterHidesAll(a, in, s.changes.len) else null,
         .includeAll = if (shown_included == 0) .off else if (shown_whole == shown.len) .on else .mixed,
-        .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
+        // Several files selected together show no diff: how many are, in its place.
+        .diff = if (app.changedFilesSelected()) |paths|
+            .{ .severalSelected = .{ .text = texts.filesSelected(a, in, paths.len) } }
+        else
+            diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
         .commitButton = texts.commitButton(a, in, app.amending(), included, on_branch),
         .commitOptions = commitOptionsOn(a, app),
         // The commit amended by its summary, where the status held names it HEAD.

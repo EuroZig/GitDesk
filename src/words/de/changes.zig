@@ -50,6 +50,7 @@ pub fn de(comptime Area: type) Area {
             .other = "Keine der {[count]d} geänderten Dateien passt zum Filter",
         },
         .filter_option = "{[option]s} ({[count]d})",
+        .files_selected = .{ .one = "{[count]d} Datei ausgewählt", .other = "{[count]d} Dateien ausgewählt" },
 
         .image_deleted = "Gelöscht",
         .image_added = "Hinzugefügt",

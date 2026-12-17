@@ -1245,9 +1245,9 @@ fn readsComparisonAgain(comptime op: M.Operation) bool {
 
 /// Whether a call of `op` reads the diff that is shown again after its status:
 /// a refresh does, and so does an operation that can change what it shows.
-/// Loading a diff reads its own.
+/// Loading a diff reads its own, and so does reading the diff of the file left selected alone.
 fn readsAgain(comptime op: M.Operation) bool {
-    return op != .@"Op.LoadDiff" and @hasField(M.Next(op), "Git.Diff");
+    return op != .@"Op.LoadDiff" and op != .@"Op.ReadDiffLeft" and @hasField(M.Next(op), "Git.Diff");
 }
 
 /// The diff that is shown, as the selection asks for it now and hiding white space as the diff

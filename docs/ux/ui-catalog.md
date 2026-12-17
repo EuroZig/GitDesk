@@ -427,7 +427,8 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
     file has a conflict left, resolved = green ✓ "Resolved" once a side was taken or its markers
     edited out, while the operation waits, as GitHub Desktop's `mapStatus` and `iconForStatus`
     say). A conflicted or resolved file is of no kind of the filter's options, and always shows
-  - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`;
+  - Actions: `changes.file.select`, `changes.files.select` (several, which the rows' `selected`
+    mark), `changes.file.toggleInclude`, `changes.file.contextMenu`;
     and, from the menu bar, the items of its menu for the changed file selected: `file.copyPath`,
     `file.copyRelativePath`, `file.reveal`, `file.openInEditor`, `file.openDefault`,
     `file.openInDiffTool`, `changes.file.discard`, `changes.file.ignore`, `changes.file.ignoreExtension`,
@@ -561,6 +562,14 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Shortcut hint: ⌘⇧F
 
 **`WorkingDiffView`**: diff of the selected changed file.
+
+**`MultipleSelectionView`**: in place of the diff while several changed files are selected
+together, by ⇧ and ⌘ in `ChangedFileList` (`changes.files.select`, with their paths), the words
+"3 files selected", the diff area's case `severalSelected`; no diff is read. A status that says one
+of them is no change, or a filter that hides it, takes it out of the selection, and the one left
+is selected alone, and its diff is read then: by the call that read the status, or after the
+filter by `Op.ReadDiffLeft`
+([decisions](../decisions.md)).
 
 - `DiffHeader`
   - Kind: bar

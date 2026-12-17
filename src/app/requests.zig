@@ -434,6 +434,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = hunks } };
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
+        .@"Op.SelectChangedFiles" => return changedFilesSelectable(app, call),
+        .@"Op.ReadDiffLeft" => return diffLeft(a, app),
         .@"Op.SelectDiffText" => return textSelected(a, app, call),
         // What names an issue, a milestone or a label is one of the issues read
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
@@ -1391,6 +1393,31 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
         },
     };
     return .{ .request = app.diffRequest(.{ .plain = diffOf(a, app, of, path) }) };
+}
+
+/// Changed files selected together are two or more, each once, and rows the list shows: of files
+/// a status since says are no change, or the filter hides, they are refused. They need no request.
+fn changedFilesSelectable(
+    app: *const Window,
+    call: Rt.Call(.@"Op.SelectChangedFiles"),
+) Rt.Prepared(.@"Op.SelectChangedFiles") {
+    const op = .@"Op.SelectChangedFiles";
+    const paths = call.action.@"changes.files.select".paths;
+    if (paths.len < 2) return invalid(op, "fewer than two files are selected together");
+    if (core.namesTwice(paths)) return invalid(op, "a file is selected twice");
+    for (paths) |path| {
+        if (!app.isChanged(path)) return invalid(op, "a file is no change");
+        if (app.hides(path)) return invalid(op, "the filter hides a file");
+    }
+    return .{ .request = {} };
+}
+
+/// The diff of the changed file the filter left selected alone of several, as the selection asks
+/// for it (`keepChangedFiles`); none where no file was left so, or its diff was read since.
+fn diffLeft(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.ReadDiffLeft") {
+    const op = .@"Op.ReadDiffLeft";
+    if (!app.selection.left_alone) return invalid(op, "no changed file was left selected alone");
+    return .{ .request = uim.typed.clone(a, app.selection.asked.get().?) };
 }
 
 /// The diff of the file `path` of `of`; a file of commits is one of the selected commits.

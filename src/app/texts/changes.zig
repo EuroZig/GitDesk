@@ -115,6 +115,12 @@ pub fn filterHidesAll(a: Allocator, language: Language, total: usize) []const u8
     return say(a, language, .filter_hides_all, .{ .count = count(total) });
 }
 
+/// How many changed files are selected together, as the diff area says it in place of a diff:
+/// "3 files selected".
+pub fn filesSelected(a: Allocator, language: Language, files: usize) []const u8 {
+    return say(a, language, .files_selected, .{ .count = count(files) });
+}
+
 /// An option of the filter with how many changed files it holds for: "New files (3)".
 pub fn filterOption(a: Allocator, language: Language, option: t.FilterOption, files: u32) []const u8 {
     return say(a, language, .filter_option, .{ .option = option.text(language), .count = count(files) });
@@ -200,6 +206,8 @@ test "the changes view counts the files that show against all, and the options o
     try expectEqualStrings("1,000 of 2,500 changed files", shownFiles(a, en, 1000, 2500));
     try expectEqualStrings("The changed file doesn't match the filter", filterHidesAll(a, en, 1));
     try expectEqualStrings("None of the 12 changed files matches the filter", filterHidesAll(a, en, 12));
+    try expectEqualStrings("3 files selected", filesSelected(a, en, 3));
+    try expectEqualStrings("3 Dateien ausgewählt", filesSelected(a, .german, 3));
     try expectEqualStrings("Included in commit (3)", filterOption(a, en, .included, 3));
     try expectEqualStrings("Deleted files (0)", filterOption(a, en, .deleted, 0));
 }

@@ -957,6 +957,122 @@ test "a selected file that is no longer changed is not selected" {
     try expect(state.selection.diffOf == null and !state.selection.diffCanExpand);
 }
 
+/// Three changed files, of the folder `docs/` or not.
+const three_changed: []const t.Change = &.{
+    .{ .path = "app.js", .kind = .modified },
+    .{ .path = "notes.txt", .kind = .modified },
+    .{ .path = "docs/old.md", .kind = .deleted },
+};
+
+/// The paths of the changed files the changes view marks selected, joined by spaces.
+fn selectedRows(j: *Journey) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for ((try j.modelOf(.ChangesView)).files.?) |file| if (file.selected) {
+        if (out.items.len != 0) try out.append(j.arena.allocator(), ' ');
+        try out.appendSlice(j.arena.allocator(), file.path);
+    };
+    return out.items;
+}
+
+test "several changed files are selected together, say how many in place of a diff, and go back to one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = two_hunks });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .changes = three_changed }) });
+    try expectEqualStrings("app.js", (try linesOf(try j.modelOf(.ChangesView))).path);
+
+    // ⇧ selects the others beside it: no diff is read, and the diff area says how many are.
+    try expect(try j.can(.@"changes.files.select"));
+    j.send(.@"changes.files.select", .{ .paths = &.{ "app.js", "notes.txt", "docs/old.md" } });
+    try j.expectRunning(&.{});
+    try expectEqualStrings("app.js notes.txt docs/old.md", try selectedRows(j));
+    try expectEqualStrings("3 files selected", (try j.modelOf(.ChangesView)).diff.severalSelected.text);
+    try expectEqualStrings("", t.DiffArea.text(.severalSelected, .english)); // its text says it
+    try expect(j.state().selection.diffOf == null and !try j.can(.@"diff.expand"));
+    // The items of the menu bar of one changed file are given none.
+    try expectEqual(null, j.app.selectedChangedFile());
+
+    // A status that says one of them is no change takes it out; the others stay selected.
+    j.notify(.{ .status = j.status(.{ .changes = &.{ three_changed[0], three_changed[2] } }) });
+    try expectEqualStrings("app.js docs/old.md", try selectedRows(j));
+    try expectEqualStrings("2 files selected", (try j.modelOf(.ChangesView)).diff.severalSelected.text);
+
+    // A refresh whose status leaves one of them: it is selected alone, and the refresh reads its
+    // diff, as GitHub Desktop reads the diff of the one file left selected.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = three_changed[0..1] }) });
+    try expectEqualStrings("app.js", try selectedRows(j));
+    try expectEqualStrings("app.js", (try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).extent.plain.working.path);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = two_hunks });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
+    try expectEqualStrings("app.js", (try linesOf(try j.modelOf(.ChangesView))).path);
+    try expectEqualStrings("app.js", j.app.selectedChangedFile().?);
+}
+
+test "files selected together leave as the filter hides them, and one selected alone reads its diff" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = three_changed }) });
+    j.send(.@"changes.files.select", .{ .paths = &.{ "docs/old.md", "notes.txt", "app.js" } });
+    // The filter hides one: the others stay, by their paths.
+    j.send(.@"changes.filter", .{ .filter = "o" });
+    try expectEqualStrings("notes.txt docs/old.md", try selectedRows(j));
+    try expectEqualStrings("2 files selected", (try j.modelOf(.ChangesView)).diff.severalSelected.text);
+    j.send(.@"changes.filter", .{ .filter = "" });
+    try expectEqualStrings("notes.txt docs/old.md", try selectedRows(j)); // shown again, not selected again
+
+    // A click on one of them selects it alone, and reads its diff.
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try expectEqualStrings("notes.txt", try selectedRows(j));
+    try showDiff(j, diffOf("notes.txt"));
+    try expectEqual(.noLinesChanged, (try j.modelOf(.ChangesView)).diff);
+
+    // The filter hides all but one of several: that one is selected alone, and its diff is read,
+    // as its selection would read it.
+    j.send(.@"changes.files.select", .{ .paths = &.{ "app.js", "notes.txt" } });
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    try expectEqualStrings("app.js", try selectedRows(j));
+    try expectEqualStrings("app.js", (try j.step(.@"Op.ReadDiffLeft", .@"Git.Diff")).extent.plain.working.path);
+    try expectEqual(.loading, (try j.modelOf(.ChangesView)).diff);
+    try j.answer(.@"Op.ReadDiffLeft", .{ .@"Git.Diff" = two_hunks });
+    try j.expectRunning(&.{});
+    try expectEqualStrings("app.js", (try linesOf(try j.modelOf(.ChangesView))).path);
+    // Another filter that shows the file reads nothing: its diff is shown.
+    j.send(.@"changes.filter", .{ .filter = "ap" });
+    try j.expectRunning(&.{});
+    // A filter that hides every one of them leaves nothing selected.
+    j.send(.@"changes.filter", .{ .filter = "" });
+    j.send(.@"changes.files.select", .{ .paths = &.{ "app.js", "notes.txt" } });
+    j.send(.@"changes.filter", .{ .filter = "nothing has this" });
+    j.send(.@"changes.filter", .{ .filter = "" });
+    try expectEqualStrings("", try selectedRows(j));
+    try expectEqual(.nothingSelected, (try j.modelOf(.ChangesView)).diff);
+}
+
+test "a selection of files together that is no rows of the list selects nothing, and says nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = three_changed }) });
+    j.send(.@"changes.files.select", .{ .paths = &.{ "app.js", "notes.txt" } });
+    // The modified files show: docs/old.md, deleted, is hidden.
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .modified });
+    j.send(.dismiss, {});
+    const refused = [_][]const []const u8{
+        &.{"app.js"}, // one file is selected alone (`changes.file.select`)
+        &.{ "notes.txt", "notes.txt" },
+        &.{ "notes.txt", "gone.txt" },
+        &.{ "notes.txt", "docs/old.md" },
+    };
+    for (refused) |paths| {
+        j.send(.@"changes.files.select", .{ .paths = paths });
+        try expectEqualStrings("app.js notes.txt", try selectedRows(j));
+        try expectEqual(null, (try j.modelOf(.ChangesView)).notice);
+        try j.expectRunning(&.{});
+    }
+}
+
 test "leaving a file out needs no request and shapes the commit" {
     const j = try Journey.start(.{});
     defer j.destroy();

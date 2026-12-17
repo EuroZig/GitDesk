@@ -164,7 +164,7 @@ pub fn fold(
             Always.at(.file_picked_once, kept.picked == null);
             kept.picked = must(call.keep.dupe(u8, result.path));
         },
-        .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
+        .@"Git.Diff" => if (op == .@"Op.LoadDiff" or op == .@"Op.ReadDiffLeft") {
             diffLoaded(app, kept.diff_read, call.request, result);
         } else if (op == .@"Op.ShowCommit") {
             diffLoaded(app, kept.diff_read, call.request.diff, result);
@@ -205,6 +205,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"commitDescription.measured" => |measured| app.selection.description.overflows = measured.overflows,
         },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
+        .@"Op.SelectChangedFiles" => app.selectChangedFiles(call.action.@"changes.files.select".paths),
         // `prepare` refused a selection the diff shown can't hold (requests.zig), and all of a diff
         // without rows. The text of the layout Words names its rows.
         .@"Op.SelectDiffText" => {
@@ -635,6 +636,8 @@ fn shows(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void
     Always.at(.diff_read_was_asked_for, read != 0 and read <= app.diff_reads);
     Always.at(.diff_shown_no_older_than_before, read >= selection.diff_read);
     defer selection.consistent(app.gpa);
+    // The file left alone of several has its diff.
+    selection.left_alone = false;
     // Text selected stays so while the rows it is of read the same.
     if (selection.diff.get()) |before| {
         if (!diffs.sameText(before.hunks, diff.hunks)) selection.diff_text = null;

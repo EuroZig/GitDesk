@@ -259,6 +259,7 @@ pub const DiffHunk = diff.DiffHunk;
 pub const DiffContent = diff.DiffContent;
 pub const LfsSizes = diff.LfsSizes;
 pub const LfsDiffView = diff.LfsDiffView;
+pub const SeveralSelectedView = diff.SeveralSelectedView;
 pub const DiffRowKind = diff.DiffRowKind;
 pub const HunkExpansion = diff.HunkExpansion;
 pub const TextSpan = diff.TextSpan;

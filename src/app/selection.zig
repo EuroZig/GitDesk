@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const Always = @import("uim").Always;
+const must = @import("uim").must;
 const core = @import("../app.zig");
 const diffs = @import("diffs.zig");
 const Held = @import("held.zig").Held;
@@ -14,6 +15,12 @@ const Window = core.Window;
 
 pub const Selection = struct {
     file: Held([]const u8) = .{},
+    /// The changed files selected together, two or more, by their paths in the order they were
+    /// selected; null while one file or none is. They show no diff.
+    changed_files: Held([]const []const u8) = .{},
+    /// The file selected is the one changed file a status or the filter left of several, whose
+    /// diff no call read yet (`keepChangedFiles`), which `Op.ReadDiffLeft` reads.
+    left_alone: bool = false,
     file_of: FileOf = .working,
     diff_shown: bool = false,
     diff_can_expand: bool = false,
@@ -51,9 +58,20 @@ pub const Selection = struct {
     /// selected, or a diff shown, by the request the selection keeps as asked for last. No file
     /// selected is of the working tree: the kind of a file selected before says nothing of the
     /// commits selected after it, whose diff a stash that goes would clear. The files of commits
-    /// are those of the commits selected. Text selected is of the diff shown.
+    /// are those of the commits selected. Text selected is of the diff shown. Changed files selected
+    /// together are two or more, each once, beside no file selected alone and no diff asked for. A
+    /// file left alone of them is selected, its diff asked for and not shown yet.
     pub fn consistent(selection: *const Selection, gpa: std.mem.Allocator) void {
+        if (selection.changed_files.get()) |paths| {
+            Always.at(.changed_files_selected_two_or_more_once_each, paths.len >= 2 and !namesTwice(paths));
+            Always.at(.changed_files_selected_beside_no_file, selection.file.get() == null);
+            Always.at(.changed_files_selected_beside_no_file, selection.asked.get() == null);
+        }
         const diff = selection.diff.get();
+        if (selection.left_alone) {
+            Always.at(.file_left_alone_without_its_diff, selection.file.get() != null and diff == null);
+            Always.at(.file_left_alone_without_its_diff, selection.asked.get() != null);
+        }
         Always.at(.diff_shown_with_its_hunks, selection.diff_shown == (diff != null));
         if (diff) |shown| {
             Always.at(.diff_shown_with_the_number_of_its_read, selection.diff_read != 0);
@@ -89,11 +107,11 @@ pub const Selection = struct {
     }
 };
 
-/// Whether `shas` names a commit twice, as a row of the history is selected once: a selection
-/// that does is refused where it comes in (requests.zig).
-pub fn namesTwice(shas: []const []const u8) bool {
-    for (shas, 0..) |sha, i| {
-        for (shas[i + 1 ..]) |other| if (std.mem.eql(u8, sha, other)) return true;
+/// Whether `names` names a commit or a file twice, as a row of the history or of the changes is
+/// selected once: a selection that does is refused where it comes in (requests.zig).
+pub fn namesTwice(names: []const []const u8) bool {
+    for (names, 0..) |name, i| {
+        for (names[i + 1 ..]) |other| if (std.mem.eql(u8, name, other)) return true;
     }
     return false;
 }
@@ -134,6 +152,8 @@ pub fn shownHunks(app: *const Window) []const t.DiffHunk {
 
 pub fn clearFileSelection(app: *Window) void {
     app.selection.file.clear();
+    app.selection.changed_files.clear();
+    app.selection.left_alone = false;
     app.selection.file_of = .working;
     app.selection.diff_shown = false;
     app.selection.diff_can_expand = false;
@@ -143,6 +163,54 @@ pub fn clearFileSelection(app: *Window) void {
     app.selection.diff_read = 0;
     app.selection.asked.clear();
     app.selection.consistent(app.gpa);
+}
+
+/// The changed files `paths` are selected together, in place of what was selected: `prepare`
+/// refused fewer than two, one named twice, and one the status doesn't hold or the filter hides
+/// (requests.zig).
+pub fn selectChangedFiles(app: *Window, paths: []const []const u8) void {
+    Always.at(.changed_files_selected_two_or_more_once_each, paths.len >= 2 and !namesTwice(paths));
+    app.clearFileSelection();
+    app.selection.changed_files.set(app.gpa, paths);
+    app.selection.consistent(app.gpa);
+}
+
+/// The changed files selected together keep those a status still holds and the filter shows: one
+/// left is selected alone, with its diff asked for, which the call that read the status reads after
+/// it, and `Op.ReadDiffLeft` after the filter, as GitHub Desktop reads the diff of the one file left
+/// selected (docs/decisions.md); none left, nothing is selected.
+pub fn keepChangedFiles(app: *Window) void {
+    const paths = app.selection.changed_files.get() orelse return;
+    var kept: std.ArrayList([]const u8) = .empty;
+    defer kept.deinit(app.gpa);
+    for (paths) |path| if (app.isChanged(path) and !app.hides(path)) must(kept.append(app.gpa, path));
+    if (kept.items.len == paths.len) return;
+    switch (kept.items.len) {
+        0 => app.clearFileSelection(),
+        // The selection holds a copy of the path, which the files held before point into.
+        1 => {
+            app.selection.file.set(app.gpa, kept.items[0]);
+            app.selection.asked.set(app.gpa, app.diffRequest(.{ .plain = .{ .working = .{
+                .path = app.selection.file.get().?,
+            } } }));
+            app.selection.changed_files.clear();
+            app.selection.left_alone = true;
+        },
+        else => app.selection.changed_files.set(app.gpa, kept.items),
+    }
+    app.selection.consistent(app.gpa);
+}
+
+/// The changed files selected together; null while one file or none is.
+pub fn changedFilesSelected(app: *const Window) ?[]const []const u8 {
+    return app.selection.changed_files.get();
+}
+
+/// Whether the changed file at `path` is selected, alone or among several.
+pub fn changeSelected(app: *const Window, path: []const u8) bool {
+    if (app.selectedChangedFile()) |selected| return std.mem.eql(u8, selected, path);
+    for (app.changedFilesSelected() orelse &.{}) |one| if (std.mem.eql(u8, one, path)) return true;
+    return false;
 }
 
 /// The text selected of the diff shown, where it names rows of the layout diffs are shown in: of

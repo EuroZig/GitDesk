@@ -525,6 +525,7 @@ pub const CommitMessage = struct {
     fixup: ?FixupOf = null,
 };
 
+/// Files by their paths: those a command takes, or the changed files a person selects together.
 pub const Paths = struct {
     paths: []const []const u8,
 };

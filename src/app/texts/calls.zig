@@ -40,7 +40,7 @@ fn because(a: Allocator, what: []const u8, cause: []const u8) []const u8 {
 /// says it. The text is allocated in `a`.
 pub fn notice(a: Allocator, language: Language, op: M.Operation, cause: []const u8) []const u8 {
     const what: words.PlainId = switch (op) {
-        .@"Op.LoadDiff" => .notice_load_diff,
+        .@"Op.LoadDiff", .@"Op.ReadDiffLeft" => .notice_load_diff,
         .@"Op.RefreshStatus" => .notice_read_changes,
         .@"Op.LoadHistory" => .notice_load_history,
         .@"Op.ShowBranch" => .notice_show_branch,
@@ -151,7 +151,7 @@ pub fn errorTitle(language: Language, op: M.FailedInto(.ErrorDialog)) []const u8
         .@"Op.DiscardChanges" => .error_discard_changes,
         .@"Op.DiscardStash" => .error_discard_stash,
         .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => .error_fetch,
-        .@"Op.FilterChanges", .@"Op.RefreshStatus" => .error_read_changes,
+        .@"Op.FilterChanges", .@"Op.SelectChangedFiles", .@"Op.RefreshStatus" => .error_read_changes,
         .@"Op.FilterRepositories" => .error_filter_repositories,
         .@"Op.FilterCompareBranches" => .error_filter_branches,
         .@"Op.Complete" => .error_complete_word,
@@ -163,7 +163,7 @@ pub fn errorTitle(language: Language, op: M.FailedInto(.ErrorDialog)) []const u8
         .@"Op.OpenInMergeTool" => .error_open_merge_tool,
         .@"Op.LoadCompare", .@"Op.ShowCompareTab" => .error_compare_branches,
         .@"Op.ShowDescription" => .error_show_description,
-        .@"Op.LoadDiff" => .error_load_diff,
+        .@"Op.LoadDiff", .@"Op.ReadDiffLeft" => .error_load_diff,
         .@"Op.LoadHistory", .@"Op.ShowHistory", .@"Op.CompareToBranch" => .error_load_history,
         .@"Op.ShowChanges" => .error_show_changes,
         .@"Op.LoadRepositorySettings" => .error_load_repository_settings,
@@ -537,7 +537,7 @@ fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.Pl
         .@"Op.ShowRefs" => .doing_reading_refs,
         .@"Op.ShowStash", .@"Op.SelectStash" => .doing_reading_stash,
         .@"Op.ResetToEntry" => if (waits_for == .@"Git.Reflog") .doing_reading_reflog else .doing_resetting_to_entry,
-        .@"Op.LoadDiff" => .doing_loading_diff,
+        .@"Op.LoadDiff", .@"Op.ReadDiffLeft" => .doing_loading_diff,
         .@"Op.ShowBranch" => .doing_loading_history,
         .@"Op.SearchHistory" => .doing_searching_history,
         .@"Op.ShowFileHistory" => .doing_loading_file_history,
@@ -680,6 +680,7 @@ fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.Pl
         .@"Op.ShowDescription",
         .@"Op.SelectDiffText",
         .@"Op.UpdatePartialSelection",
+        .@"Op.SelectChangedFiles",
         .@"Op.FilterChanges",
         .@"Op.FilterRepositories",
         .@"Op.FilterCompareBranches",

@@ -291,7 +291,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.AbortOperation" => &.{.@"Git.Abort"},
 
         // ---- the working tree and commits ----
-        .@"Op.LoadDiff" => &.{.{ .@"Git.Diff" = r }},
+        .@"Op.LoadDiff", .@"Op.ReadDiffLeft" => &.{.{ .@"Git.Diff" = r }},
         .@"Op.RefreshStatus" => &.{},
         .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
         .@"Op.LoadHistory",
@@ -404,6 +404,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // The app core does these itself.
         .@"Op.SelectDiffText",
         .@"Op.UpdatePartialSelection",
+        .@"Op.SelectChangedFiles",
         .@"Op.FilterChanges",
         .@"Op.FilterRepositories",
         .@"Op.FilterCompareBranches",

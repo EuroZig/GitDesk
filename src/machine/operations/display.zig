@@ -333,10 +333,38 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
     },
+    // Select changed files together, which reads no diff. Fewer than two, one named twice, or one
+    // that a status since says is no change or the filter hides, selects nothing, and says
+    // nothing.
+    .{
+        .name = .@"Op.SelectChangedFiles",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .mode = .concurrent,
+    },
     // Update which files/hunks/lines are included in the next commit.
     .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
-    // Set the text of the filter of the changed files, toggle one of its options, or clear it.
-    .{ .name = .@"Op.FilterChanges", .then = .stay, .mode = .concurrent, .params = t.FilterParams },
+    // Set the text of the filter of the changed files, toggle one of its options, or clear it; where
+    // it hides all but one of the changed files selected together, the diff of that one is read.
+    .{
+        .name = .@"Op.FilterChanges",
+        .then = .to(.@"Op.ReadDiffLeft"),
+        .mode = .concurrent,
+        .params = t.FilterParams,
+    },
+    // Read the diff of the one changed file left selected alone of several, as its selection would.
+    // Where no file is left so, it reads nothing, and says nothing.
+    .{
+        .name = .@"Op.ReadDiffLeft",
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .mode = .concurrent,
+        .request = t.DiffRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Diff"},
+    },
     // Set the text of the filter of the list of repositories, which the window keeps, unsaved,
     // while it is open.
     .{ .name = .@"Op.FilterRepositories", .then = .stay, .mode = .concurrent },

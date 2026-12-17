@@ -91,8 +91,9 @@ pub fn filterState(app: *const Window) t.Filter {
 }
 
 /// A file of the working tree selected that the filter hides is selected no more, and the diff
-/// shows none.
+/// shows none; one of several selected together leaves them (`keepChangedFiles`).
 pub fn dropHiddenSelection(app: *Window) void {
+    app.keepChangedFiles();
     if (app.selection.file_of != .working) return;
     const path = app.selection.file.get() orelse return;
     if (app.hides(path)) app.clearFileSelection();

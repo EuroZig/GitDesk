@@ -54,6 +54,15 @@ pub const views: []const uim.def.View = &.{
                 .when = .hasChanges,
                 .payload = t.Path,
             },
+            // Two changed files or more selected together, as ⇧ and ⌘ select them in the list:
+            // the diff area says how many in place of a diff, as GitHub Desktop's does
+            // (docs/decisions.md).
+            .{
+                .name = .@"changes.files.select",
+                .do = .to(.@"Op.SelectChangedFiles"),
+                .when = .hasChanges,
+                .payload = t.Paths,
+            },
             .{
                 .name = .@"changes.file.toggleInclude",
                 .do = .to(.@"Op.UpdatePartialSelection"),

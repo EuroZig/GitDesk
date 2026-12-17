@@ -162,7 +162,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   takes from each), a view model for every view
   and a validator for every form. It filters the changed files by a text and five options, and
   "include all" and the question before a commit go by what the filter hides
-  ([ADR 0153](docs/adr/index.md#0153)). Where git asks for a username and a password, a
+  ([ADR 0153](docs/adr/index.md#0153)). It keeps several changed files selected together, by
+  their paths through a status and the filter, and the diff area says how many, "3 files
+  selected", in place of a diff, as GitHub Desktop's does. Where git asks for a username and a password, a
   passphrase, whether to trust a new host or anything else while a clone, a fetch, a pull, a
   push or a deletion on the remote runs, the call asks the person in a dialog over the window,
   with secret fields the core validates, hands the answer to git, and gives git up on Cancel; the

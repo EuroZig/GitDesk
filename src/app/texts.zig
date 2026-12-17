@@ -62,6 +62,7 @@ pub const discardRun = changes.discardRun;
 pub const changedFiles = changes.changedFiles;
 pub const shownFiles = changes.shownFiles;
 pub const filterHidesAll = changes.filterHidesAll;
+pub const filesSelected = changes.filesSelected;
 pub const filterOption = changes.filterOption;
 pub const commitOption = changes.commitOption;
 pub const commitOptionsOn = changes.commitOptionsOn;

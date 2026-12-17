@@ -34,6 +34,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .canStartGitFlowBranch, "Branch › Git-Flow has Set Up Git-Flow… above it while none is set up" },
     .{ .canUndoCommit, "Undo is hidden while there is nothing to undo" },
     .{ .changesShow, "the list shows that there are no changes, or that the filter hides them" },
+    .{ .coAuthorsShown, "the field Co-Authors, which takes what is typed, is hidden" },
     .{ .commitReorderable, "the menu of a commit leaves the item out" },
     .{ .comparing, "the comparison's tabs and Clear are hidden while nothing is compared" },
     .{ .createsKnown, "its button is shown only for a folder GitDesk knows" },

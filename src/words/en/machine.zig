@@ -311,6 +311,14 @@ commit_templates_help: []const u8,
 gits_template: []const u8,
 edit_templates_ellipsis: []const u8,
 
+// The button of the commit form that shows and hides the field Co-Authors
+// (`commit.coAuthors.toggle`), its help while the field is hidden and while it shows, as GitHub
+// Desktop's says each, the field's label, and what it says while nothing is typed in it.
+add_co_authors: []const u8,
+remove_co_authors: []const u8,
+co_authors: []const u8,
+co_authors_placeholder: []const u8,
+
 // Commits moved by the keyboard in the history: the buttons drawn with the hint, which moves them
 // to the place (`reorder.drop`) and which ends the move (`reorder.cancel`). The hint is the model's
 // (`HistoryModel.moving`), and names no key
@@ -878,6 +886,11 @@ pub const en: Machine = .{
     .commit_templates_help = "Fill the message from a template",
     .gits_template = "Git's Template",
     .edit_templates_ellipsis = "Edit Templates\u{2026}",
+
+    .add_co_authors = "Add Co-Authors",
+    .remove_co_authors = "Remove Co-Authors",
+    .co_authors = "Co-Authors",
+    .co_authors_placeholder = "Name or e-mail",
 
     .move_here = "Move Here",
     .cancel = "Cancel",

@@ -322,6 +322,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
                 .allowEmpty = r.allowEmpty,
                 .options = r.options,
                 .fixup = r.fixup,
+                .coAuthors = r.coAuthors,
             } },
         },
         // All changes, or those of one file: it leaves the index as the last commit has it, and
@@ -422,6 +423,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ShowDescription",
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
+        .@"Op.EditCoAuthors",
         .@"Op.BeginReorder",
         .@"Op.MoveReorderPlace",
         .@"Op.StopReorder",

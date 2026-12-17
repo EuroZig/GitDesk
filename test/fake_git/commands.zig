@@ -74,6 +74,31 @@ const stagesOf = repo_file.stagesOf;
 const hookRefuses = repo_file.hookRefuses;
 const hook_refused = repo_file.hook_refused;
 
+/// `description` with a `Co-Authored-By` trailer for each of `co_authors`, as `git commit
+/// --trailer` adds them: after the trailers its last paragraph is made of, else in a paragraph of
+/// their own.
+fn withTrailers(a: Allocator, description: []const u8, co_authors: []const t.CoAuthor) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    const text = std.mem.trimEnd(u8, description, " \t\n");
+    try out.appendSlice(a, text);
+    const last = text[if (std.mem.findLast(u8, text, "\n\n")) |at| at + 2 else 0..];
+    const trailers = last.len != 0 and allTrailers: {
+        var lines = std.mem.splitScalar(u8, last, '\n');
+        while (lines.next()) |line| {
+            const colon = std.mem.findScalar(u8, line, ':') orelse break :allTrailers false;
+            if (colon == 0) break :allTrailers false;
+            for (line[0..colon]) |c| if (!std.ascii.isAlphanumeric(c) and c != '-') break :allTrailers false;
+        }
+        break :allTrailers true;
+    };
+    if (text.len != 0) try out.appendSlice(a, if (trailers) "\n" else "\n\n");
+    for (co_authors, 0..) |who, i| {
+        if (i != 0) try out.append(a, '\n');
+        try out.print(a, "Co-Authored-By: {s} <{s}>", .{ who.name, who.email });
+    }
+    return out.items;
+}
+
 /// A number for the command `effect` that names `named` in `repo`, by the
 /// session's seed and the commit HEAD names: what such a command does at random it does again
 /// until the history changes, in whatever order the effects of a session end.
@@ -2766,6 +2791,8 @@ fn perform(
                     try std.fmt.allocPrint(a, "{s}\n\n{s}", .{ request.summary, request.description });
                 description = try world.keep(description);
             }
+            if (request.coAuthors.len != 0)
+                description = try world.keep(try withTrailers(a, description, request.coAuthors));
             try world.identified(repo);
             // git commits the index: with nothing added it makes no commit, but where it is
             // allowed to be empty, amends one, or ends a merge.

@@ -115,6 +115,9 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Leave amend mode.
     .{ .name = .@"Op.StopAmend", .then = .stay, .mode = .concurrent },
+    // Show or hide the field Co-Authors of the commit form, hold what is typed in it, and add or
+    // remove a co-author of the next commit (docs/decisions.md).
+    .{ .name = .@"Op.EditCoAuthors", .then = .stay, .mode = .concurrent, .params = t.CoAuthorParams },
     // Soft-reset HEAD~1, or delete the branch of a first commit, restoring the message into the
     // form (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
     .{

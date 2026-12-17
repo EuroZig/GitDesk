@@ -264,6 +264,12 @@ pub const Window = struct {
     /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
     /// (docs/adr/index.md#0171).
     commit_options: std.EnumSet(t.CommitOption) = .empty,
+    /// The co-authors of the next commit, in the order added, each once; null while the field
+    /// Co-Authors is hidden (app/drafts.zig).
+    co_authors: Held([]const t.CoAuthor) = .{},
+    /// What the field Co-Authors holds after its tokens as the shell reported it last, whose people
+    /// it offers; null once a co-author was added, the field hidden, or nothing is typed.
+    co_author_typed: Held([]const u8) = .{},
     /// The commit message the last pick of a template or of a value set, and the placeholder of it
     /// to select: while the form holds it, the model names that placeholder for a shell to select,
     /// by the number of this pick, its `changes`
@@ -458,6 +464,8 @@ pub const Window = struct {
         app.excluded.clear();
         app.partial.clear();
         app.amends.clear();
+        app.co_authors.clear();
+        app.co_author_typed.clear();
         app.placeholder_pick.clear();
         app.excluded_index.deinit(app.gpa);
         app.status_index.deinit(app.gpa);
@@ -785,6 +793,7 @@ pub const Window = struct {
 
     pub const completion = completions.completion;
     pub const completionHelp = completions.help;
+    pub const coAuthorsField = completions.coAuthorsField;
 
     // ---- the selection (app/selection.zig) ----
 
@@ -980,6 +989,7 @@ pub const Window = struct {
                 .hasExcludedChanges = app.includedCount() != s.changes.len,
                 .allowEmptyCommit = app.commit_options.contains(.allowEmpty),
                 .amending = app.amending(),
+                .coAuthorsShown = app.co_authors.get() != null,
                 .canUndoCommit = app.canUndoCommit(),
                 .hasStash = s.stashes.len != 0,
                 .branchHasStash = s.branchHasStash(),
@@ -1385,6 +1395,7 @@ pub const Window = struct {
         app.filter.options = .empty;
         app.completing.clear();
         app.filling.clear();
+        app.co_author_typed.clear();
         app.created_branch.clear();
         // The commit form is that of the working tree opened: its draft, or an empty one.
         app.showDraft(if (app.draftTree()) |tree| app.shared.draftOf(tree) orelse .{} else .{});
@@ -1404,6 +1415,12 @@ pub const Window = struct {
     pub const placeholderToSelect = commit_drafts.placeholderToSelect;
     pub const selectPlaceholder = commit_drafts.selectPlaceholder;
     pub const fillPlaceholder = commit_drafts.fillPlaceholder;
+    pub const toggleCoAuthors = commit_drafts.toggleCoAuthors;
+    pub const typeCoAuthor = commit_drafts.typeCoAuthor;
+    pub const pickCoAuthor = commit_drafts.pickCoAuthor;
+    pub const takeCoAuthor = commit_drafts.takeCoAuthor;
+    pub const removeCoAuthor = commit_drafts.removeCoAuthor;
+    pub const openMessageOf = commit_drafts.openMessageOf;
 
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
     /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks

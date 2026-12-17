@@ -702,6 +702,94 @@ pub fn squashMessage(a: Allocator, onto: t.CommitInfo, others: []const t.CommitI
     return .{ .summary = trimmed(onto.summary), .description = must(std.mem.join(a, "\n\n", parts.items)) };
 }
 
+/// The co-author `text` names whole, a name and an e-mail address in angle brackets, as a trailer
+/// writes them: `Ada Lovelace <ada@example.com>`, white space around it and its parts left out.
+/// Null for another text: no name, no `@` in the address, or anything after it.
+pub fn coAuthorOf(text: []const u8) ?t.CoAuthor {
+    const whole = trimmed(text);
+    if (whole.len == 0 or whole[whole.len - 1] != '>') return null;
+    const open = std.mem.findScalar(u8, whole, '<') orelse return null;
+    const name = trimmed(whole[0..open]);
+    const email = trimmed(whole[open + 1 .. whole.len - 1]);
+    if (name.len == 0 or std.mem.findAny(u8, name, "<>\n") != null) return null;
+    if (std.mem.findAny(u8, email, "<> \t\n") != null) return null;
+    const at = std.mem.findScalar(u8, email, '@') orelse return null;
+    if (at == 0 or at == email.len - 1) return null;
+    return .{ .name = name, .email = email };
+}
+
+/// A description without the co-authors its trailers name, and those co-authors.
+pub const CoAuthored = struct {
+    description: []const u8,
+    coAuthors: []const t.CoAuthor,
+};
+
+/// The `Co-authored-by` trailers of `description`, whatever their case, each of which names a
+/// co-author whole (`coAuthorOf`), taken out of it, as GitHub Desktop restores the co-authors of a
+/// commit amended or undone: a trailer is of the last paragraph, each line of which is a trailer,
+/// `Token: value`, or goes on with the one before it, after white space, as git reads them. A
+/// co-author named twice is one; the paragraph goes where none of it is left, and the description
+/// is trimmed.
+pub fn coAuthored(a: Allocator, description: []const u8) CoAuthored {
+    const text = std.mem.trimEnd(u8, description, " \t\r\n");
+    const start = if (std.mem.findLast(u8, text, "\n\n")) |at| at + 2 else 0;
+    const paragraph = text[start..];
+    if (!isTrailerBlock(paragraph)) return .{ .description = trimmed(description), .coAuthors = &.{} };
+    var found: std.ArrayList(t.CoAuthor) = .empty;
+    var kept: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.splitScalar(u8, paragraph, '\n');
+    while (lines.next()) |raw| {
+        const line = std.mem.trimEnd(u8, raw, " \t\r");
+        const who = coAuthorTrailer(line) orelse {
+            must(kept.append(a, line));
+            continue;
+        };
+        if (!namesCoAuthor(found.items, who)) must(found.append(a, who));
+    }
+    if (found.items.len == 0) return .{ .description = trimmed(description), .coAuthors = &.{} };
+    const rest = trimmed(must(std.mem.join(a, "\n", kept.items)));
+    const before = trimmed(text[0..start]);
+    const out = if (rest.len == 0)
+        before
+    else if (before.len == 0)
+        rest
+    else
+        must(a.print("{s}\n\n{s}", .{ before, rest }));
+    return .{ .description = out, .coAuthors = found.items };
+}
+
+/// Whether `people` holds the co-author `who`, by their e-mail address whatever its case.
+pub fn namesCoAuthor(people: []const t.CoAuthor, who: t.CoAuthor) bool {
+    for (people) |person| if (std.ascii.eqlIgnoreCase(person.email, who.email)) return true;
+    return false;
+}
+
+/// The co-author a `Co-authored-by: name <email>` trailer names, whatever the case of its token.
+fn coAuthorTrailer(line: []const u8) ?t.CoAuthor {
+    const key = "co-authored-by:";
+    if (line.len < key.len or !std.ascii.eqlIgnoreCase(line[0..key.len], key)) return null;
+    return coAuthorOf(line[key.len..]);
+}
+
+/// Whether each line of `paragraph` is a trailer, `Token: value`, its token letters, digits and
+/// `-`, or goes on with the one before after white space; not empty.
+fn isTrailerBlock(paragraph: []const u8) bool {
+    if (trimmed(paragraph).len == 0) return false;
+    var lines = std.mem.splitScalar(u8, paragraph, '\n');
+    var first = true;
+    while (lines.next()) |line| {
+        defer first = false;
+        if (line.len != 0 and (line[0] == ' ' or line[0] == '\t')) {
+            if (first) return false;
+            continue;
+        }
+        const colon = std.mem.findScalar(u8, line, ':') orelse return false;
+        if (colon == 0) return false;
+        for (line[0..colon]) |c| if (!std.ascii.isAlphanumeric(c) and c != '-') return false;
+    }
+    return true;
+}
+
 /// What the commit form starts from with the commit template `text`, as git cleans up a message
 /// written in its editor: without the lines of comments, which start with `#`, each line without
 /// the white space it ends with, a blank line for each run of them, and none first or last. Its
@@ -1346,6 +1434,49 @@ test "a squash's message is GitHub Desktop's: the summary of the commit squashed
         "Why\n\nOne\n\nTwo\n\n" ++ by_ada ++ "\nCo-Authored-By: Bo <bo@example.com>",
         squashMessage(a, paired, also).description.?,
     );
+}
+
+test "a co-author typed whole is a name and an e-mail address in angle brackets" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const ada = coAuthorOf("  Ada Lovelace  < ada@example.com > ").?;
+    try expectEqualStrings("Ada Lovelace", ada.name);
+    try expectEqualStrings("ada@example.com", ada.email);
+    for ([_][]const u8{
+        "Ada Lovelace",
+        "<ada@example.com>",
+        "Ada <ada.example.com>",
+        "Ada <ada@example.com> and Bo",
+        "Ada <ada @example.com>",
+        "Ada <@example.com>",
+        "",
+    }) |text| try std.testing.expectEqual(null, coAuthorOf(text));
+}
+
+test "the co-authors of a description's trailers are taken out of it, each once, others left" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const expectEqual = std.testing.expectEqual;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Of the trailers, whatever the case of their token, each once by e-mail; another trailer stays.
+    const both = coAuthored(a, "Why\n\nSigned-off-by: Me <me@example.com>\nCo-Authored-By: Ada <ada@example.com>\n" ++
+        "co-authored-by: Bo <bo@example.com>\nCo-authored-by: Ada L. <ADA@example.com>\n");
+    try expectEqualStrings("Why\n\nSigned-off-by: Me <me@example.com>", both.description);
+    try expectEqual(2, both.coAuthors.len);
+    try expectEqualStrings("Ada", both.coAuthors[0].name);
+    try expectEqualStrings("bo@example.com", both.coAuthors[1].email);
+    // The paragraph of co-authors alone goes, and a description of them alone is empty.
+    try expectEqualStrings("Why", coAuthored(a, "Why\n\nCo-Authored-By: Ada <ada@example.com>").description);
+    try expectEqualStrings("", coAuthored(a, "Co-Authored-By: Ada <ada@example.com>").description);
+    // A paragraph with a line that is no trailer holds none, nor one before the last.
+    const prose = "Co-Authored-By: Ada <ada@example.com>\nand more";
+    try expectEqualStrings(prose, coAuthored(a, prose).description);
+    try expectEqual(0, coAuthored(a, prose).coAuthors.len);
+    const before = "Co-Authored-By: Ada <ada@example.com>\n\nWhy";
+    try expectEqual(0, coAuthored(a, before).coAuthors.len);
+    // A trailer that names no one whole stays.
+    const odd = "Why\n\nCo-Authored-By: Ada";
+    try expectEqualStrings(odd, coAuthored(a, odd).description);
 }
 
 test "a commit template is cleaned up as git cleans up a message: its first line is the summary" {

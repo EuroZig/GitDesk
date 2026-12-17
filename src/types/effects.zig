@@ -9,6 +9,7 @@ const params = @import("params.zig");
 const settings = @import("settings.zig");
 const diff = @import("diff.zig");
 const issues = @import("issues.zig");
+const CoAuthor = @import("forms.zig").CoAuthor;
 const CommitInfo = status.CommitInfo;
 const Counted = status.Counted;
 const RemoteBranch = params.RemoteBranch;
@@ -512,6 +513,9 @@ pub const CommitRequest = struct {
     /// The question on the files over 100 MiB it takes was answered with Commit Anyway: their
     /// sizes are not read again (`Git.LargeFiles`).
     largeFilesConfirmed: bool = false,
+    /// The co-authors of the commit form the description's trailers don't name, each in a trailer
+    /// of their own after it (`CommitMessage.coAuthors`).
+    coAuthors: []const CoAuthor = &.{},
 };
 
 /// What `Git.LargeFiles` reads: the files a commit takes, whole or in part, of which it names those
@@ -534,6 +538,10 @@ pub const CommitMessage = struct {
     /// commit's. A fixup has no message of its own, and the summary and the description are empty;
     /// a squash has the message here, where its summary is not, after git's summary.
     fixup: ?FixupOf = null,
+    /// Each a `Co-Authored-By: name <email>` trailer after the description, in this order, as
+    /// `git commit --trailer` adds one: to the trailers the description ends with, else in a
+    /// paragraph of their own. None for a fixup, which has no message.
+    coAuthors: []const CoAuthor = &.{},
 };
 
 /// Files by their paths: those a command takes, or the changed files a person selects together.

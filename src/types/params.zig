@@ -244,6 +244,26 @@ pub const CompletionParams = struct {
     row: ?u32 = null,
 };
 
+/// `commit.coAuthors.type`: what the field Co-Authors holds after its tokens, as the shell reports
+/// it with each keystroke, which the model's `coAuthors` lists the people of.
+pub const CoAuthorTyped = struct {
+    typed: []const u8,
+};
+
+/// `commit.coAuthors.remove`: a co-author by their place among the tokens of the field Co-Authors.
+pub const CoAuthorPlace = struct {
+    coAuthor: u32,
+};
+
+/// What `Op.EditCoAuthors` reads of its action: what is typed, the row of the people offered
+/// picked, or the place of the co-author removed; nothing for the field shown or hidden, or what is
+/// typed taken whole.
+pub const CoAuthorParams = struct {
+    typed: ?[]const u8 = null,
+    row: ?u32 = null,
+    coAuthor: ?u32 = null,
+};
+
 /// What `Op.FilterChanges` reads of its action: the text, or the option to toggle.
 pub const FilterParams = struct {
     filter: ?[]const u8 = null,

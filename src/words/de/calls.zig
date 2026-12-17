@@ -97,6 +97,7 @@ pub fn de(comptime Area: type) Area {
         .error_filter_repositories = "Repositorys konnten nicht gefiltert werden",
         .error_filter_branches = "Branches konnten nicht gefiltert werden",
         .error_complete_word = "Wort konnte nicht vervollständigt werden",
+        .error_edit_co_authors = "Mitautoren konnten nicht geändert werden",
         .error_force_push = "Force-Push nicht möglich",
         .error_ignore_file = "Datei konnte nicht ignoriert werden",
         .error_change_lfs = "Was Git LFS verfolgt, konnte nicht geändert werden",

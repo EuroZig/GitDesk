@@ -627,6 +627,7 @@ pub const machine: uim.Machine = .{
         }, .why = t.CommitWithheld },
         .{ .name = .canUndoCommit, .reads = &.{.window(.@"repo.canUndoCommit")} },
         .{ .name = .amending, .reads = &.{.window(.@"repo.amending")} },
+        .{ .name = .coAuthorsShown, .reads = &.{.window(.@"repo.coAuthorsShown")} },
         .{ .name = .comparing, .reads = &.{.window(.@"history.comparing")} },
         .{ .name = .canMergeCompared, .reads = &.{
             .window(.@"history.comparing"),

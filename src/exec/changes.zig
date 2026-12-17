@@ -591,6 +591,10 @@ pub fn commit(work: *Work, request: t.CommitMessage) !void {
         .bypassHooks => "--no-verify",
         .signedOffBy => "--signoff",
     });
+    // A trailer for each co-author, which git adds to those the message ends with, else after it,
+    // as GitHub Desktop's `git interpret-trailers` does.
+    for (request.coAuthors) |who|
+        try args.append(a, try a.print("--trailer=Co-Authored-By: {s} <{s}>", .{ who.name, who.email }));
     _ = try work.run.out(args.items);
 }
 

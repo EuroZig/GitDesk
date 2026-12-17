@@ -825,17 +825,30 @@ pub const Draft = struct {
     options: std.EnumSet(t.CommitOption) = .empty,
     /// Amend mode: the sha of the commit it amends; null while it is off.
     amends: ?[]const u8 = null,
+    /// The co-authors of the field Co-Authors, in the order added; null while the field is hidden.
+    coAuthors: ?[]const t.CoAuthor = null,
 
-    /// It holds nothing a person would miss: no message, no option on, and no amend mode.
+    /// It holds nothing a person would miss: no message, no option on, no amend mode, and the
+    /// field Co-Authors hidden.
     pub fn isEmpty(d: Draft) bool {
-        return d.summary.len == 0 and d.description.len == 0 and d.options.count() == 0 and d.amends == null;
+        return d.summary.len == 0 and d.description.len == 0 and d.options.count() == 0 and d.amends == null and
+            d.coAuthors == null;
     }
 
     /// The two show the same form. Two empty ones do, whatever is touched of them.
     pub fn same(x: Draft, y: Draft) bool {
         if (x.isEmpty() and y.isEmpty()) return true;
         return eql(x.summary, y.summary) and eql(x.description, y.description) and
-            x.touched.eql(y.touched) and x.options.eql(y.options) and optionalEql(x.amends, y.amends);
+            x.touched.eql(y.touched) and x.options.eql(y.options) and optionalEql(x.amends, y.amends) and
+            sameCoAuthors(x.coAuthors, y.coAuthors);
+    }
+
+    fn sameCoAuthors(x: ?[]const t.CoAuthor, y: ?[]const t.CoAuthor) bool {
+        const one = x orelse return y == null;
+        const other = y orelse return false;
+        if (one.len != other.len) return false;
+        for (one, other) |a, b| if (!eql(a.name, b.name) or !eql(a.email, b.email)) return false;
+        return true;
     }
 };
 

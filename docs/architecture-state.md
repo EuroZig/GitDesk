@@ -570,12 +570,14 @@ The library's rule, applied to GitDesk:
     that are fully merged picked, and `branchesReview.toggle` picks or leaves a branch it lists
     ([decisions](decisions.md))
 - The commit form of each working tree: its message, which of its fields were edited, the options
-  of its next commit and amend mode
+  of its next commit, amend mode and its field Co-Authors
   - Owner: core, as a `Draft` per working tree in `Shared.drafts` (`src/app/shared.zig`), kept
     while the app runs and not
     saved ([ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). A window shows the draft of the
-    working tree open in its `CommitMessageForm`, `commit_options` and `amends`, the sha of the
-    commit amend mode amends (`src/app/drafts.zig`)
+    working tree open in its `CommitMessageForm`, `commit_options`, `amends`, the sha of the
+    commit amend mode amends, and `co_authors`, the co-authors of the next commit, null while the
+    field Co-Authors is hidden (`src/app/drafts.zig`). What is typed in that field, whose people
+    it offers, is the window's alone (`co_author_typed`), as what a field completes is
   - Why: Each working tree has its own HEAD and changes, so a message, the options and amend mode
     are written for one: the main worktree and each linked one have their own, as GitHub
     Desktop keeps them in the state of each repository and worktree. After each edit, refused
@@ -586,10 +588,11 @@ The library's rule, applied to GitDesk:
     tree opened, or an empty form (`Window.setCurrent`). The core sets the fields, as it empties
     them after a commit: a shell takes them once it has no edit the core has not had
     ([ADR 0238](adr/0238-an-edit-the-core-cant-read-counts-in-its-own-window.md)), and the
-    edits it counted are not changed. An empty draft, no message, no option on and no amend
-    mode, is none. A commit or an amend empties the message and ends amend mode of the working
-    tree it was made in, also where its window closed while it ran; a worktree removed, and a
-    repository removed from the list, take the drafts of their working trees with them. Amend
+    edits it counted are not changed. An empty draft, no message, no option on, no amend
+    mode and the field Co-Authors hidden, is none. A commit or an amend empties the message and
+    ends amend mode of the working tree it was made in, and keeps its co-authors, also where its
+    window closed while it ran; a worktree removed, and a repository removed from the list, take
+    the drafts of their working trees with them. Amend
     mode amends HEAD as the status said when it began, and lasts while each status taken names
     that commit HEAD and no conflict waits (`Window.endAmendOffHead`, from `takeStatus`), as
     GitHub Desktop keeps `commitToAmend` ([decisions](decisions.md)): a commit, a checkout or a

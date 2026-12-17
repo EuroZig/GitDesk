@@ -431,6 +431,8 @@ pub const Repo = struct {
     hasExcludedChanges: bool,
     allowEmptyCommit: bool,
     amending: bool,
+    /// The commit form shows its field Co-Authors.
+    coAuthorsShown: bool = false,
     canUndoCommit: bool,
     /// The repository holds a stash, any stash (`Status.stashes`)
     /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).

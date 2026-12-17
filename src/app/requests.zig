@@ -521,6 +521,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             if (how == .fixup or forms.trimmed(request.summary).len == 0) {
                 request.summary = "";
                 request.description = "";
+                request.coAuthors = &.{};
             }
             request.fixup = .{ .how = how, .sha = dupe(a, sha) };
             break :fixup request;
@@ -1471,16 +1472,27 @@ fn commit(a: Allocator, app: *const Window, large_files_confirmed: bool) t.Commi
     const taken = included(a, app, keep_index);
     // While an operation waits, no lines are picked.
     Always.at(.no_lines_picked_while_an_operation_waits, !keep_index or taken.lines.len == 0);
+    const description = dupe(a, message.description orelse "");
     return .{
         .summary = dupe(a, message.summary orelse ""),
-        .description = dupe(a, message.description orelse ""),
+        .description = description,
         .paths = taken.paths,
         .lines = taken.lines,
         .allowEmpty = app.commit_options.contains(.allowEmpty),
         .options = options.items,
         .keepIndex = keep_index,
         .largeFilesConfirmed = large_files_confirmed,
+        .coAuthors = coAuthorTrailers(a, app.co_authors.get() orelse &.{}, description),
     };
+}
+
+/// The co-authors of the field Co-Authors the trailers of `description` don't name already, each
+/// once in its trailers, in their order.
+fn coAuthorTrailers(a: Allocator, people: []const t.CoAuthor, description: []const u8) []const t.CoAuthor {
+    const named = forms.coAuthored(a, description).coAuthors;
+    var out: std.ArrayList(t.CoAuthor) = .empty;
+    for (people) |who| if (!forms.namesCoAuthor(named, who)) must(out.append(a, uim.typed.clone(a, who)));
+    return out.items;
 }
 
 /// `request` with the open issues its summary and its description close, each once, as the links

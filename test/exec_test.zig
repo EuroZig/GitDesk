@@ -9118,6 +9118,48 @@ test "a fixup commit and a squash commit name an older commit, and an autosquash
     try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
 }
 
+test "a commit, an amend and a squash commit end with a co-author trailer for each, as git adds them" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const c = try revParse(s, "work", "HEAD~1");
+    const people: []const t.CoAuthor = &.{
+        .{ .name = "Grace Hopper", .email = "grace@example.com" },
+        .{ .name = "Bo", .email = "bo@example.com" },
+    };
+
+    // After the summary alone, in a paragraph of their own.
+    try s.write("work/a.txt", "a, by three\n");
+    var alone = message("Change a");
+    alone.coAuthors = people;
+    _ = try s.commit(repo, alone, &.{"a.txt"});
+    try expectEqualStrings(
+        "Change a\n\nCo-Authored-By: Grace Hopper <grace@example.com>\nCo-Authored-By: Bo <bo@example.com>",
+        try bodyOf(s, "HEAD"),
+    );
+    const trailers = try s.git("work", &.{ "log", "-1", "--format=%(trailers:key=Co-Authored-By,valueonly)" });
+    try expectEqualStrings("Grace Hopper <grace@example.com>\nBo <bo@example.com>\n\n", trailers);
+
+    // An amend, its description ending with trailers, adds them to those.
+    var amended = message("Change a again");
+    amended.amend = true;
+    amended.description = "Why\n\nReviewed-by: Ada <ada@example.com>";
+    amended.coAuthors = people[0..1];
+    try s.call(.@"Git.Commit", repo, amended);
+    try expectEqualStrings(
+        "Change a again\n\nWhy\n\nReviewed-by: Ada <ada@example.com>\nCo-Authored-By: Grace Hopper <grace@example.com>",
+        try bodyOf(s, "HEAD"),
+    );
+
+    // A squash commit with a message of its own after git's summary, and they after it.
+    try s.write("work/c.txt", "c squashed\n");
+    _ = try s.git("work", &.{ "add", "--", "c.txt" });
+    var squash = fixupMessage(.squash, c, "Say more");
+    squash.coAuthors = people[1..];
+    try s.call(.@"Git.Commit", repo, squash);
+    try expectEqualStrings("squash! Add c\n\nSay more\n\nCo-Authored-By: Bo <bo@example.com>", try bodyOf(s, "HEAD"));
+}
+
 test "a squash is refused over changes, and one that conflicts waits as a rebase" {
     const s = try Sandbox.create();
     defer s.destroy();

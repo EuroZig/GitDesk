@@ -221,7 +221,14 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ranks: the issues after `#`, as GitHub Desktop does, the commits of the branch after `c:` and
   the changed files after `\`, as Tower does, and a line by the fields names those prefixes;
   after `#` and two letters of one, the closing words Tower completes, `Closes #`, `Fixes #` and
-  `Resolves #`, come before the issues, and the issues follow once one is inserted. It
+  `Resolves #`, come before the issues, and the issues follow once one is inserted. The
+  core keeps the co-authors of the next commit in the commit form's draft, its field Co-Authors
+  shown or hidden, which lets go of them, as GitHub Desktop's: what is typed in it finds the
+  people the issues and the history name, the person committing and the co-authors left out, a
+  name with an e-mail typed whole is taken as one, and the commit, the amend and a squash commit
+  end with a `Co-Authored-By` trailer for each, as `git commit --trailer` adds it; an amend and an
+  undo open with the co-authors the commit's trailers name, out of its description
+  ([decisions](docs/decisions.md)). It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew
   each minute; and a new repository's license names this year, of that time in the shell's

@@ -24,6 +24,7 @@ pub fn draft(app: *const Window) Draft {
         .touched = app.touched.get(.CommitMessageForm),
         .options = app.commit_options,
         .amends = app.amends.get(),
+        .coAuthors = app.co_authors.get(),
     };
 }
 
@@ -34,7 +35,72 @@ pub fn showDraft(app: *Window, d: Draft) void {
     app.touched.set(.CommitMessageForm, d.touched);
     app.commit_options = d.options;
     app.amends.setMaybe(app.gpa, d.amends);
+    app.co_authors.setMaybe(app.gpa, d.coAuthors);
     Always.at(.commit_form_shows_the_draft, Draft.same(app.draft(), d));
+}
+
+/// The field Co-Authors shown, empty, or hidden, which lets go of its people and what is typed, as
+/// GitHub Desktop's (docs/decisions.md).
+pub fn toggleCoAuthors(app: *Window) void {
+    app.co_author_typed.clear();
+    if (app.co_authors.get() != null) app.co_authors.clear() else app.co_authors.set(app.gpa, &.{});
+}
+
+/// What the field Co-Authors holds after its tokens, whose people the model offers.
+pub fn typeCoAuthor(app: *Window, typed: []const u8) void {
+    if (typed.len == 0) app.co_author_typed.clear() else app.co_author_typed.set(app.gpa, typed);
+}
+
+/// The person of row `row` of those the field Co-Authors offers is a co-author.
+pub fn pickCoAuthor(app: *Window, row: u32) void {
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const field = completions.coAuthorsField(arena.allocator(), app) orelse return;
+    if (row >= field.offered.len) return;
+    addCoAuthor(app, field.offered[row]);
+}
+
+/// What the field Co-Authors holds after its tokens, a name and an e-mail typed whole
+/// (`forms.coAuthorOf`), is a co-author; another text is no one.
+pub fn takeCoAuthor(app: *Window) void {
+    const typed = app.co_author_typed.get() orelse return;
+    addCoAuthor(app, forms.coAuthorOf(typed) orelse return);
+}
+
+/// `who` is the last co-author, unless one of them has their e-mail, and what was typed goes.
+fn addCoAuthor(app: *Window, who: t.CoAuthor) void {
+    const people = app.co_authors.get() orelse return;
+    if (!forms.namesCoAuthor(people, who)) {
+        var arena: std.heap.ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        app.co_authors.set(app.gpa, must(std.mem.concat(arena.allocator(), t.CoAuthor, &.{ people, &.{who} })));
+    }
+    // After: `who` may be what was typed.
+    app.co_author_typed.clear();
+}
+
+/// The co-author at `place` among the tokens of the field Co-Authors is one no longer.
+pub fn removeCoAuthor(app: *Window, place: u32) void {
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const people = app.co_authors.get() orelse return;
+    if (place >= people.len) return;
+    const left = must(std.mem.concat(arena.allocator(), t.CoAuthor, &.{ people[0..place], people[place + 1 ..] }));
+    app.co_authors.set(app.gpa, left);
+}
+
+/// The commit form holds the message of a commit amended or undone, nothing of it touched: its
+/// summary, and its description without the co-authors its trailers name, who are the field
+/// Co-Authors' people, shown, as GitHub Desktop restores them. A message that names none leaves the
+/// field as it was, but for its people, who were of another commit.
+pub fn openMessageOf(app: *Window, summary: []const u8, description: []const u8) void {
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const of = forms.coAuthored(arena.allocator(), description);
+    app.forms.edit(.CommitMessageForm, .{ .summary = summary, .description = of.description });
+    app.untouch(.CommitMessageForm);
+    app.co_author_typed.clear();
+    if (of.coAuthors.len != 0 or app.co_authors.get() != null) app.co_authors.set(app.gpa, of.coAuthors);
 }
 
 /// An empty commit form, which no edit touched, starts from the commit template of the working

@@ -263,17 +263,27 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             const last: ?t.CommitInfo = if (commits.len != 0) commits[0] else null;
             app.amends.setMaybe(app.gpa, if (last) |commit| commit.sha else null);
             app.endAmendOffHead();
-            app.forms.edit(.CommitMessageForm, .{
-                .summary = if (last) |commit| commit.summary else "",
-                .description = if (last) |commit| commit.description orelse "" else "",
-            });
-            app.untouch(.CommitMessageForm);
+            // Its co-authors in the field Co-Authors (`openMessageOf`).
+            app.openMessageOf(
+                if (last) |commit| commit.summary else "",
+                if (last) |commit| commit.description orelse "" else "",
+            );
         },
+        // The co-authors of the commit amended go with its message.
         .@"Op.StopAmend" => {
             app.amends.clear();
             app.forms.open(.CommitMessageForm);
             app.untouch(.CommitMessageForm);
+            if (app.co_authors.get() != null) app.co_authors.set(app.gpa, &.{});
             app.startFromTemplate();
+        },
+        // The field Co-Authors (app/drafts.zig).
+        .@"Op.EditCoAuthors" => switch (call.action) {
+            .@"commit.coAuthors.toggle" => app.toggleCoAuthors(),
+            .@"commit.coAuthors.type" => |typed| app.typeCoAuthor(typed.typed),
+            .@"commit.coAuthors.pick" => |pick| app.pickCoAuthor(pick.row),
+            .@"commit.coAuthors.take" => app.takeCoAuthor(),
+            .@"commit.coAuthors.remove" => |at| app.removeCoAuthor(at.coAuthor),
         },
         .@"Op.Commit", .@"Op.AmendCommit" => {
             app.amends.clear();
@@ -297,14 +307,9 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.CreateBranch", .@"Op.StartGitFlowBranch" => app.created_branch.set(app.gpa, call.request.name),
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
         .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
-        // The message of the commit that was undone goes back into the form.
-        .@"Op.UndoCommit" => {
-            app.forms.edit(.CommitMessageForm, .{
-                .summary = call.request.message,
-                .description = call.request.description,
-            });
-            app.untouch(.CommitMessageForm);
-        },
+        // The message of the commit that was undone goes back into the form, its co-authors into
+        // the field Co-Authors, as GitHub Desktop's `undoCommit` restores them.
+        .@"Op.UndoCommit" => app.openMessageOf(call.request.message, call.request.description),
         .@"Op.CompleteWelcome" => {
             app.shared.welcome_completed = true;
             app.shared.identity.set(app.gpa, call.request);

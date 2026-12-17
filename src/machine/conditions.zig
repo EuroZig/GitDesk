@@ -904,6 +904,10 @@ pub fn Of(comptime M: type) type {
             return value;
         }
 
+        pub fn coAuthorsShown(value: bool) bool {
+            return value;
+        }
+
         pub fn comparing(value: bool) bool {
             return value;
         }

@@ -432,6 +432,13 @@ pub const CommitMessageFields = struct {
     pub const initial: CommitMessageFields = .{ .summary = "", .description = "" };
 };
 
+/// A co-author of the next commit, a token of the commit form's field Co-Authors, whom the commit
+/// names in a `Co-Authored-By: name <email>` trailer, as GitHub Desktop writes one.
+pub const CoAuthor = struct {
+    name: []const u8,
+    email: []const u8,
+};
+
 /// The message of a squash: what the dialog that asks for it opens with is GitHub Desktop's, from
 /// the commits squashed (`forms.squashMessage`).
 pub const SquashFields = struct {

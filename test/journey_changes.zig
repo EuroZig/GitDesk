@@ -3692,3 +3692,148 @@ test "a text of the filter sent for a view stack that is gone is refused as stal
     try j.expectRejected(.stale);
     try expectEqualStrings("", j.app.filterText());
 }
+
+/// The people of the field Co-Authors and those it offers, null while it is hidden.
+fn coAuthorsOf(j: *Journey) !?t.CoAuthorsField {
+    return (try j.modelOf(.ChangesView)).coAuthors;
+}
+
+/// Whether `people` are `names`, in their order.
+fn expectNames(people: []const t.CoAuthor, names: []const []const u8) !void {
+    try expectEqual(names.len, people.len);
+    for (people, names) |who, name| try expectEqualStrings(name, who.name);
+}
+
+const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794839500 };
+
+/// The issues of a journey of co-authors: Ada's, the person committing, assigned to Bob by his
+/// e-mail alone, and commented on by Grace.
+const co_author_issues: t.Issues = .{ .issues = &.{.{
+    .id = "f0400000-0000-4000-8000-000000000040",
+    .shortId = "f040000",
+    .title = "Commits name who wrote them",
+    .state = .open,
+    .author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400 },
+    .assignees = &.{"bob@example.com"},
+    .comments = &.{.{ .author = grace, .text = "I helped." }},
+}} };
+
+test "the field Co-Authors offers the people the issues and the history name, and a commit names each" {
+    const j = try Journey.start(.{ .issues = co_author_issues });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = &.{
+        .{ .sha = "c3", .summary = "Add notes", .pushed = true, .tags = &.{}, .author = .{
+            .name = "Linus Torvalds",
+            .email = "linus@example.com",
+            .time = 1794839600,
+        } },
+    }, .totalCommits = 1 }) });
+    // Hidden, the field holds no one and takes nothing; shown, it is empty and offers no one yet.
+    try expectEqual(null, try coAuthorsOf(j));
+    try expect(!try j.can(.@"commit.coAuthors.type"));
+    j.send(.@"commit.coAuthors.toggle", {});
+    try expect(j.state().repo.coAuthorsShown);
+    var field = (try coAuthorsOf(j)).?;
+    try expectEqual(0, field.people.len);
+    try expectEqual(0, field.offered.len);
+
+    // What is typed finds a person of the issues or of the history, by name or e-mail; the person
+    // committing and one with no name are left out.
+    j.send(.@"commit.coAuthors.type", .{ .typed = "gra" });
+    field = (try coAuthorsOf(j)).?;
+    try expectNames(field.offered, &.{"Grace Hopper"});
+    try expectEqualStrings("grace@example.com", field.offered[0].email);
+    j.send(.@"commit.coAuthors.type", .{ .typed = "linus@" });
+    try expectNames((try coAuthorsOf(j)).?.offered, &.{"Linus Torvalds"});
+    for ([_][]const u8{ "ada", "bob" }) |typed| {
+        j.send(.@"commit.coAuthors.type", .{ .typed = typed });
+        try expectEqual(0, (try coAuthorsOf(j)).?.offered.len);
+    }
+
+    // A row picked is a co-author, and is offered no more; what was typed goes.
+    j.send(.@"commit.coAuthors.type", .{ .typed = "gra" });
+    j.send(.@"commit.coAuthors.pick", .{ .row = 0 });
+    field = (try coAuthorsOf(j)).?;
+    try expectNames(field.people, &.{"Grace Hopper"});
+    try expectEqual(0, field.offered.len);
+    j.send(.@"commit.coAuthors.type", .{ .typed = "gra" });
+    try expectEqual(0, (try coAuthorsOf(j)).?.offered.len);
+    j.send(.@"commit.coAuthors.pick", .{ .row = 3 });
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
+
+    // A name and an e-mail typed whole are taken, once; another text is no one.
+    j.send(.@"commit.coAuthors.type", .{ .typed = "Bo" });
+    j.send(.@"commit.coAuthors.take", {});
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
+    for ([_][]const u8{ "Bo Ek <bo@example.com>", "Bo <BO@example.com>" }) |typed| {
+        j.send(.@"commit.coAuthors.type", .{ .typed = typed });
+        j.send(.@"commit.coAuthors.take", {});
+    }
+    try expectNames((try coAuthorsOf(j)).?.people, &.{ "Grace Hopper", "Bo Ek" });
+    j.send(.@"commit.coAuthors.type", .{ .typed = "Lin" });
+    j.send(.@"commit.coAuthors.pick", .{ .row = 0 });
+    j.send(.@"commit.coAuthors.remove", .{ .coAuthor = 0 });
+    j.send(.@"commit.coAuthors.remove", .{ .coAuthor = 5 });
+    try expectNames((try coAuthorsOf(j)).?.people, &.{ "Bo Ek", "Linus Torvalds" });
+
+    // The commit names each in a trailer, but those its description's trailers name already.
+    const description = "Why\n\nCo-authored-by: Bo <bo@example.com>";
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Credit", .description = description } });
+    j.send(.@"commit.submit", {});
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    try expectNames(request.coAuthors, &.{"Linus Torvalds"});
+    try j.noLargeFiles(.@"Op.Commit");
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    try expectNames((try j.step(.@"Op.Commit", .@"Git.Commit")).coAuthors, &.{"Linus Torvalds"});
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }));
+    // They stay for the next commit, as GitHub Desktop keeps them, until the field is hidden.
+    try expectNames((try coAuthorsOf(j)).?.people, &.{ "Bo Ek", "Linus Torvalds" });
+    j.send(.@"commit.coAuthors.toggle", {});
+    try expectEqual(null, try coAuthorsOf(j));
+    j.send(.@"commit.coAuthors.toggle", {});
+    try expectEqual(0, (try coAuthorsOf(j)).?.people.len);
+}
+
+test "amending and undoing a commit open its co-authors in the field Co-Authors, out of its description" {
+    const head: t.CommitInfo = .{
+        .sha = "c3",
+        .summary = "Add notes",
+        .description = "With notes.\n\nCo-authored-by: Grace Hopper <grace@example.com>",
+        .pushed = false,
+        .tags = &.{},
+    };
+    const j = try amendingHead(head);
+    defer j.destroy();
+    try expectEqualStrings("With notes.", (try j.form(.CommitMessageForm)).fields.description.?);
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
+    // Amend mode left, they go with the message of the commit amended; the field stays.
+    j.send(.@"amend.stop", {});
+    try expectEqual(0, (try coAuthorsOf(j)).?.people.len);
+
+    // They commit again with the message amended.
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.amend", {});
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
+    j.send(.@"commit.submit", {});
+    const amend = (try j.request(.@"Op.AmendCommit")).request.@"Op.AmendCommit";
+    try expectEqualStrings("With notes.", amend.description);
+    try expectNames(amend.coAuthors, &.{"Grace Hopper"});
+    try j.finishWith(.@"Op.AmendCommit", j.status(.{
+        .ahead = 1,
+        .changes = &.{},
+        .commits = &.{head},
+        .totalCommits = 2,
+    }));
+
+    // Undone, the commit puts them back, whom the field had let go.
+    j.send(.@"commit.coAuthors.toggle", {});
+    try expectEqual(null, try coAuthorsOf(j));
+    j.send(.@"commit.undo", {});
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.UndoCommit", .@"Git.ResetSoft");
+    try j.finishWith(.@"Op.UndoCommit", j.status(.{}));
+    try expectEqualStrings("With notes.", (try j.form(.CommitMessageForm)).fields.description.?);
+    try expectNames((try coAuthorsOf(j)).?.people, &.{"Grace Hopper"});
+}

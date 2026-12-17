@@ -839,6 +839,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
         .summaryPlaceholders = summary_placeholders,
         .descriptionPlaceholders = description_placeholders,
         .selectPlaceholder = app.placeholderToSelect(),
+        .coAuthors = Window.coAuthorsField(a, app),
     };
 }
 

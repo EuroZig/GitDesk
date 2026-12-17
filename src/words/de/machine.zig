@@ -201,6 +201,10 @@ pub fn de(comptime Machine: type) Machine {
         .commit_templates_help = "Die Nachricht aus einer Vorlage füllen",
         .gits_template = "Vorlage von Git",
         .edit_templates_ellipsis = "Vorlagen bearbeiten\u{a0}…",
+        .add_co_authors = "Mitautoren hinzufügen",
+        .remove_co_authors = "Mitautoren entfernen",
+        .co_authors = "Mitautoren",
+        .co_authors_placeholder = "Name oder E-Mail",
         .move_here = "Hierher verschieben",
         .cancel = "Abbrechen",
 

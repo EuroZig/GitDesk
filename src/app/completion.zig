@@ -14,8 +14,10 @@
 //! its end, the closest first, as `fuzzy` ranks it, and what each row inserts in place of the word,
 //! its trigger with it. In the commit form, the placeholder selected lists its values, which what is
 //! typed in its place narrows, and a pick of one the core puts in its place
-//! (docs/adr/0315-a-placeholder-names-the-values-it-takes.md). The functions of the window are the
-//! window's (`core.Window`), which names each.
+//! (docs/adr/0315-a-placeholder-names-the-values-it-takes.md). The field Co-Authors of the commit
+//! form offers the same people for what is typed in it, each by name and e-mail
+//! (`coAuthorsField`). The functions of the window are the window's (`core.Window`), which names
+//! each.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -385,9 +387,13 @@ const Person = struct {
 /// The people the issues and the history name: the issues' authors, assignees and the authors of
 /// their comments, then the authors of the commits of the current branch the status read.
 fn people(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
+    return listed(a, signaturesOf(a, app), knownLogins(app), typed);
+}
+
+/// The signatures of the people the issues and the history name, in the order `people` takes them.
+fn signaturesOf(a: Allocator, app: *const Window) []const Signature {
     var signatures: std.ArrayList(Signature) = .empty;
-    const read = app.issues.get();
-    if (read) |all| for (all.issues) |issue| {
+    if (app.issues.get()) |all| for (all.issues) |issue| {
         must(signatures.append(a, .{ .name = issue.author.name, .email = issue.author.email }));
         for (issue.assignees) |email| must(signatures.append(a, .{ .name = "", .email = email }));
         for (issue.comments) |comment|
@@ -395,7 +401,74 @@ fn people(a: Allocator, app: *const Window, typed: []const u8) []const t.Complet
     };
     for (app.st().commits) |commit| if (commit.author) |author|
         must(signatures.append(a, .{ .name = author.name, .email = author.email }));
-    return listed(a, signatures.items, if (read) |all| all.logins else &.{}, typed);
+    return signatures.items;
+}
+
+/// The logins on the default mirror's forge the issues know.
+fn knownLogins(app: *const Window) []const t.Login {
+    return if (app.issues.get()) |all| all.logins else &.{};
+}
+
+/// The field Co-Authors of the commit form as its model shows it: its co-authors, and the people
+/// offered for what is typed after them (`peopleOffered`); null while it is hidden.
+pub fn coAuthorsField(a: Allocator, app: *const Window) ?t.CoAuthorsField {
+    const picked = app.co_authors.get() orelse return null;
+    const typed = app.co_author_typed.get() orelse "";
+    const self = if (app.shared.identity.get()) |who| who.email else "";
+    const signatures = signaturesOf(a, app);
+    return .{ .people = picked, .offered = peopleOffered(a, signatures, knownLogins(app), self, picked, typed) };
+}
+
+/// The people of `signatures` that `typed` finds, as `listed` finds them, each by their first name
+/// and the e-mail closest to what is typed, the closest first, `most` of them at most: those
+/// without a name, the person committing, whose e-mail is `self`, and those `picked` left out, as
+/// GitHub Desktop leaves out the user and the authors added. None while nothing is typed.
+fn peopleOffered(
+    a: Allocator,
+    signatures: []const Signature,
+    known_logins: []const t.Login,
+    self: []const u8,
+    picked: []const t.CoAuthor,
+    typed: []const u8,
+) []const t.CoAuthor {
+    if (std.mem.trim(u8, typed, " \t").len == 0) return &.{};
+    const found = persons(a, signatures, known_logins);
+    std.mem.sort(Person, found, {}, Person.before);
+    const RankedPerson = struct {
+        score: fuzzy.Score,
+        who: t.CoAuthor,
+
+        fn closerOf(_: void, x: @This(), y: @This()) bool {
+            return x.score.closer(y.score);
+        }
+    };
+    var ranked: std.ArrayList(RankedPerson) = .empty;
+    for (found) |person| {
+        if (person.names.items.len == 0) continue;
+        const left_out = left_out: for (person.emails.items) |e| {
+            if (std.ascii.eqlIgnoreCase(e, self)) break :left_out true;
+            for (picked) |p| if (std.ascii.eqlIgnoreCase(e, p.email)) break :left_out true;
+        } else false;
+        if (left_out) continue;
+        var email = person.emails.items[0];
+        var score: ?fuzzy.Score = null;
+        for (person.emails.items) |e| if (fuzzy.score(e, typed)) |s| {
+            if (score == null or s.closer(score.?)) {
+                score = s;
+                email = e;
+            }
+        };
+        if (person.login) |l| score = closer(score, fuzzy.score(l, typed));
+        for (person.names.items) |n| score = closer(score, fuzzy.score(n, typed));
+        must(ranked.append(a, .{
+            .score = score orelse continue,
+            .who = .{ .name = person.names.items[0], .email = email },
+        }));
+    }
+    std.mem.sort(RankedPerson, ranked.items, {}, RankedPerson.closerOf);
+    const out = must(a.alloc(t.CoAuthor, @min(ranked.items.len, most)));
+    for (out, ranked.items[0..out.len]) |*who, r| who.* = r.who;
+    return out;
 }
 
 /// The people of `signatures`, one row each, by what is typed: any of their names, e-mails or their

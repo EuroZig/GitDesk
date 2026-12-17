@@ -468,8 +468,25 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
     `commit.placeholder.fill` with the row picked, `commit.completion.close`
 - `AddCoAuthorsButton`
   - Kind: icon toggle
-  - Notes: Shows `CoAuthorsField` ("Co-Authors", by name and email) above the commit button
+  - Notes: Shows `CoAuthorsField` above the commit button, on while `ChangesModel.coAuthors` is
+    not null; its help is "Add Co-Authors", and "Remove Co-Authors" while the field shows, which
+    hides it and lets go of its people, as GitHub Desktop's does (docs/decisions.md)
   - Actions: `commit.coAuthors.toggle`
+- `CoAuthorsField`
+  - Kind: token field "Co-Authors", "Name or e-mail" while nothing is typed in it, with the list
+    that completes a word under it
+  - Notes: A token for each of `ChangesModel.coAuthors.people`, in their order. What is typed
+    after them, reported with each keystroke, lists `coAuthors.offered`: the people the issues and
+    the history name that it finds by any of their names or e-mails, as the `@` of an issue's
+    text finds them, each by name and e-mail, those without a name, the person committing and the
+    co-authors left out. A row picked is a co-author, and a name with an e-mail typed whole,
+    `Ada Lovelace <ada@example.com>`, is taken as one; each is a co-author once. The commit, the
+    amend and a squash commit with a message end with a `Co-Authored-By: name <email>` trailer for
+    each the description's trailers don't name; an amend and an undo open with the co-authors the
+    commit's trailers name, out of its description, and leaving amend mode lets go of them. They
+    stay after a commit, as GitHub Desktop keeps them
+  - Actions: `commit.coAuthors.type` with what is typed, `commit.coAuthors.pick` with the row
+    picked, `commit.coAuthors.take`, `commit.coAuthors.remove` with the place of the token
 - `CommitOptionsButton`
   - Kind: icon button by `CommitButton`, with a count beside it
   - Notes: Opens `CommitOptionsMenu`. While an option is on, it shows how many, "1 option", "2

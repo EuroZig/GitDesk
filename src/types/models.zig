@@ -16,6 +16,7 @@ const MirrorForge = issues.MirrorForge;
 const RefKind = issues.RefKind;
 const Document = @import("documents.zig").Document;
 const ReferenceKind = @import("documents.zig").ReferenceKind;
+const CoAuthor = @import("forms.zig").CoAuthor;
 const CommitInfo = status.CommitInfo;
 const CommitOrder = status.CommitOrder;
 const ChangeKind = status.ChangeKind;
@@ -447,6 +448,22 @@ pub const ChangesModel = struct {
     /// The placeholder a shell selects, with the focus in its field, after a template that holds
     /// one was picked, or a value of a placeholder before another; null where none is to be.
     selectPlaceholder: ?PlaceholderSelection = null,
+    /// The field Co-Authors, which `commit.coAuthors.toggle` shows and hides; null while it is
+    /// hidden (docs/decisions.md).
+    coAuthors: ?CoAuthorsField = null,
+};
+
+/// The field Co-Authors of the commit form, as GitHub Desktop's: the people the next commit names
+/// in its `Co-Authored-By` trailers, each a token, and the people offered for what is typed after
+/// them.
+pub const CoAuthorsField = struct {
+    /// The co-authors, in the order they were added, each once.
+    people: []const CoAuthor = &.{},
+    /// The people the issues and the history name that what the shell reported typed finds, the
+    /// closest first, 25 at most, as GitHub Desktop lists them: those with a name, the person
+    /// committing and the co-authors left out. Empty while nothing is typed, and where nobody is
+    /// found; `commit.coAuthors.pick` adds a row.
+    offered: []const CoAuthor = &.{},
 };
 
 /// A placeholder of a text, `<#name#>`: `<#` and `#>` on one line, with a name between them that

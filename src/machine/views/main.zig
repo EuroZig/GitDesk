@@ -155,6 +155,30 @@ pub const views: []const uim.def.View = &.{
             // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
             .{ .name = .@"commit.placeholder.select", .do = .to(.@"Op.Complete"), .payload = t.PlaceholderAt },
             .{ .name = .@"commit.placeholder.fill", .do = .to(.@"Op.Complete"), .payload = t.ValuePick },
+            // The field Co-Authors shown, or hidden with its people; what is typed in it after its
+            // tokens, with each keystroke, whose people the model's `coAuthors` offers; a row of
+            // them picked, or what is typed taken whole as a name and an e-mail; and a token
+            // removed (docs/decisions.md).
+            .{ .name = .@"commit.coAuthors.toggle", .do = .to(.@"Op.EditCoAuthors") },
+            .{
+                .name = .@"commit.coAuthors.type",
+                .do = .to(.@"Op.EditCoAuthors"),
+                .when = .coAuthorsShown,
+                .payload = t.CoAuthorTyped,
+            },
+            .{
+                .name = .@"commit.coAuthors.pick",
+                .do = .to(.@"Op.EditCoAuthors"),
+                .when = .coAuthorsShown,
+                .payload = t.ValuePick,
+            },
+            .{ .name = .@"commit.coAuthors.take", .do = .to(.@"Op.EditCoAuthors"), .when = .coAuthorsShown },
+            .{
+                .name = .@"commit.coAuthors.remove",
+                .do = .to(.@"Op.EditCoAuthors"),
+                .when = .coAuthorsShown,
+                .payload = t.CoAuthorPlace,
+            },
             .{
                 .name = .@"diff.expand",
                 .do = .to(.@"Op.LoadDiff"),

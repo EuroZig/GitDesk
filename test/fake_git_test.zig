@@ -3079,7 +3079,7 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
             },
             .reset => {
                 try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"f.txt"} });
-                try f.call(.@"Git.ResetIndex", .{ .path = "f.txt" });
+                try f.call(.@"Git.ResetIndex", .{ .paths = &.{"f.txt"} });
             },
             .reset_all => {
                 try s.call(.@"Git.ResetIndex", repo, .{});

@@ -415,6 +415,15 @@ fn shownInWindow(world: *World, path: []const u8) bool {
     return false;
 }
 
+/// Whether a window of the app has the working tree at `path` open: its repository's own folder
+/// or a worktree open in it.
+fn openInWindow(world: *World, path: []const u8) bool {
+    for (world.core.windows.values()) |open| if (open.workTree()) |tree| {
+        if (eql(tree, path)) return true;
+    };
+    return false;
+}
+
 /// `repo` changed from outside: the world settles it, and the file watcher reports its status.
 fn watched(world: *World, a: Allocator, repo: *Repo) !S.Disturbed {
     repo.changed_outside = true;
@@ -571,16 +580,18 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         } else if (repo.conflicts.items.len != 0) {
             giveUp(repo);
         } else try world.stopSomewhere(repo, random),
-        // A worktree is added, or the newest removed, unless it is the one the app has open or is
-        // opening.
+        // A worktree is added, or the newest removed, unless a window of the app has it open or is
+        // opening it.
         11 => {
             const main = mainOf(repo);
             const linked = main.worktrees.items;
             if (linked.len < 2) {
                 world.made_outside += 1;
                 _ = try world.addWorktree(main, try w_.print("/r/wt-{d}", .{world.made_outside + 2}), detached);
-            } else if (!eql(linked[linked.len - 1], repo.path) and !world.opening(linked[linked.len - 1])) {
-                world.dropWorktree(main, linked[linked.len - 1]);
+            } else {
+                const newest = linked[linked.len - 1];
+                if (!eql(newest, repo.path) and !world.opening(newest) and !openInWindow(world, newest))
+                    world.dropWorktree(main, newest);
             }
         },
         // The remote is set, or the branch published.

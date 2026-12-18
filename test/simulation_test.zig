@@ -213,6 +213,38 @@ test "a change from outside spares the worktree a switch is opening" {
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
 }
 
+test "a change from outside spares the worktree a window shows, made in another working tree" {
+    const journey = @import("journey.zig");
+    const j = try journey.Journey.start(.{});
+    defer j.destroy();
+    var git: world.World = try .init(std.testing.allocator, j.core, null);
+    defer git.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // The window has the newest worktree of the ordinary state open, and no call is in flight.
+    const listed = [_]journey.t.WorktreeInfo{
+        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = "/r/wt-2", .head = "b2" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
+    j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try git.handCalls(j.rt.calls(a));
+    try std.testing.expect(!git.opening("/r/wt-2"));
+    // A terminal in the main working tree, which another window shows, removes the newest
+    // worktree while there are two: not the one this window shows.
+    var removes: u64 = 0;
+    while (true) : (removes += 1) {
+        var drawn: std.Random.DefaultPrng = .init(removes);
+        if (drawn.random().uintLessThan(u8, 18) == 11) break;
+    }
+    var prng: std.Random.DefaultPrng = .init(removes);
+    try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try std.testing.expect(git.find("/r/wt-2") != null);
+}
+
 test "a fetch told to stop is killed at a stage the seed draws: before it fetched, or after" {
     const journey = @import("journey.zig");
     const repo_file = @import("fake_git/repository.zig");

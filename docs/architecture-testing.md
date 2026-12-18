@@ -552,7 +552,9 @@ past them fails with `error.TestRecordsPastCapacityDropped`.
 day in place of the fixed seeds 2 to 5 of `zig build test`, which stay so that the suite repeats.
 It builds the test, the library, the machine and the app core `ReleaseSafe` whatever `-Doptimize`
 says, as the app ships ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)),
-where the exploration is five to ten times as fast as in Debug. The seeds of a day are four, its
+where the exploration is five to ten times as fast as in Debug. On a rented server of 16 cores,
+Linux on x86-64, its test compiles in some 11 minutes with 10 GB of memory in `ReleaseSafe`, by
+LLVM, and in some 4 minutes in Debug, by Zig's own backend. The seeds of a day are four, its
 number of days since 1970-01-01, in UTC, and a digit: 2026-11-23, day 20780, has 207800 to
 207803. The test reads the day from its clock, and `-Ddate=2026-11-24` names another; the build
 script reads no clock, as a configuration of the build is cached and would keep the seeds of the

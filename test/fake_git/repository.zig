@@ -1792,13 +1792,33 @@ pub fn setUpstream(world: *World, repo: *Repo, branch: []const u8, remote: []con
 
 /// HEAD of `repo`, and its branch if it names one, moves to the commit `target`, with the
 /// working tree, as a fast-forward does: it fails, and nothing changes, where a file that
-/// differs between the two has a change, git says by `command`.
+/// differs between the two has a change, git says by `command`, but for a change `addedAs` the
+/// target's, which is none after it.
 pub fn moveTo(world: *World, a: Allocator, repo: *Repo, target: []const u8, command: []const u8) Error!void {
     const to = world.commitOf(target).?;
     const differing = try diffTrees(a, world.headTree(repo), to.tree);
-    try world.untouched(repo, try pathsOf(a, differing), command);
+    var in_way: std.ArrayList([]const u8) = .empty;
+    var as_target: std.ArrayList([]const u8) = .empty;
+    for (differing) |file| {
+        if (try addedAs(world, a, repo, to.tree, file.path))
+            try as_target.append(a, file.path)
+        else
+            try in_way.append(a, file.path);
+    }
+    try world.untouched(repo, in_way.items, command);
+    for (as_target.items) |path| unchange(repo, path);
     world.dropHidden(repo, to.tree);
     try world.setTip(repo, to.sha);
+}
+
+/// Whether the change of `path` in `repo` was added whole and makes the file what `tree` has: git
+/// keeps such an entry of the index as the new commit's (`twoway_merge` of git's unpack-trees.c),
+/// and it is no change once HEAD is there.
+fn addedAs(world: *World, a: Allocator, repo: *const Repo, tree: []const Entry, path: []const u8) !bool {
+    if (changeOf(repo, path) == null or !has(repo.staged.items, path)) return false;
+    const then = try world.treeText(a, tree, path);
+    return sameText(try world.indexText(a, repo, path), then) and
+        sameText(try world.workingText(a, repo, path), then);
 }
 
 /// Checks out `target` in `repo`, as `git switch` does: on the branch `branch`, or without one
@@ -1808,19 +1828,13 @@ pub fn moveTo(world: *World, a: Allocator, repo: *Repo, target: []const u8, comm
 pub fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, branch: ?[]const u8) Error!void {
     const to = world.commitOf(target).?;
     const differing = try diffTrees(a, world.headTree(repo), to.tree);
-    // A change added whole that makes the file what `target` has is kept, as git keeps an entry of
-    // the index that is the new commit's (`twoway_merge` of git's unpack-trees.c): it is no
-    // change after the switch.
+    // A change added whole that makes the file what `target` has is kept: it is no change after
+    // the switch.
     var as_target: std.ArrayList([]const u8) = .empty;
     for (differing) |file| if (changeOf(repo, file.path)) |change| {
-        if (has(repo.staged.items, file.path)) {
-            const then = try world.treeText(a, to.tree, file.path);
-            if (sameText(try world.indexText(a, repo, file.path), then) and
-                sameText(try world.workingText(a, repo, file.path), then))
-            {
-                try as_target.append(a, change.path);
-                continue;
-            }
+        if (try addedAs(world, a, repo, to.tree, file.path)) {
+            try as_target.append(a, change.path);
+            continue;
         }
         const untracked = change.kind == .new and !world.inIndex(repo, file.path);
         if (untracked) return world.fail(
@@ -1926,11 +1940,8 @@ pub fn mergeIn(
     // holds its lock.
     if (tipOf(repo)) |ours| if (try world.isAncestor(a, merging, ours)) return;
     try world.indexFree(a, repo);
-    // git forgets the conflicts resolved before a merge (`resolve_undo_clear_index`).
-    repo.resolved.clearRetainingCapacity();
-    repo.stages.clearRetainingCapacity();
-    const ours = tipOf(repo) orelse return world.moveTo(a, repo, merging, "merge");
-    if (!squash and !no_ff and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
+    const ours = tipOf(repo) orelse return fastForward(world, a, repo, merging);
+    if (!squash and !no_ff and try world.isAncestor(a, ours, merging)) return fastForward(world, a, repo, merging);
     const base = try world.mergeBase(a, ours, merging);
     const head = world.commitOf(ours).?;
     const theirs = world.commitOf(merging).?;
@@ -1944,6 +1955,7 @@ pub fn mergeIn(
     for (merged.conflicts) |s| try touched.append(a, s.path);
     // Neither overwrites a change of the working tree: git refuses first.
     try world.untouched(repo, touched.items, "merge");
+    forgetResolved(repo);
     const message = if (squash) squashed else try world.keep(summary);
     const log = if (squash) try squashLog(world, merging, ours) else try world.keep(description);
     if (merged.conflicts.len != 0) {
@@ -1986,6 +1998,19 @@ pub fn mergeIn(
     });
     world.dropHidden(repo, tree);
     try world.setTip(repo, made.sha);
+}
+
+/// `git merge` fast-forwards `repo` to the commit `merging`.
+fn fastForward(world: *World, a: Allocator, repo: *Repo, merging: []const u8) Error!void {
+    try world.moveTo(a, repo, merging, "merge");
+    forgetResolved(repo);
+}
+
+/// git forgets the conflicts resolved before a merge in the index the merge writes
+/// (`resolve_undo_clear_index`): one that fails before it writes one keeps them.
+fn forgetResolved(repo: *Repo) void {
+    repo.resolved.clearRetainingCapacity();
+    repo.stages.clearRetainingCapacity();
 }
 
 /// The merge `repo` stopped at waits once the `git am` that waits beside it is over, if one does.

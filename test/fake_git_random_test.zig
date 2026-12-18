@@ -109,6 +109,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.Compare", 1 },
     .{ .@"Git.WorktreeAdd", 1 },
     .{ .@"Git.WorktreeRemove", 1 },
+    .{ .@"Git.WorktreeMove", 1 },
     .{ .@"Git.SetRemote", 1 },
     .{ .@"Git.RenameRemote", 1 },
     .{ .@"Git.RemoveRemote", 1 },
@@ -243,9 +244,9 @@ const View = struct {
     /// read them.
     issues: t.Issues = .{},
 
-    /// A folder where a repository is made, cloned or found, by `n`: one of two beside the
-    /// repository, which a step before may have made one in, the repository's own, or a linked
-    /// worktree's.
+    /// A folder where a repository is made, cloned or found, or a worktree moved, by `n`: one of
+    /// two beside the repository, which a step before may have made one in, the repository's own,
+    /// or a linked worktree's.
     fn folder(view: *const View, a: Allocator, n: u8) ![]const u8 {
         switch (n % 4) {
             0, 1 => return std.fs.path.join(a, &.{ view.root, try a.print("new-{d}", .{n / 4 % 2}) }),
@@ -511,6 +512,21 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             else
                 view.status.worktrees[s.a % view.status.worktrees.len].path,
         },
+        // A worktree of the repository, the main one too, or a folder that is none, moved to a
+        // folder that is not there or to one a step before may have made, which the executor
+        // refuses: one beside the repository, the repository's own or a linked worktree's.
+        .@"Git.WorktreeMove" => .{
+            .worktree = if (s.other())
+                try std.fs.path.join(a, &.{ view.root, "wt-none" })
+            else if (view.status.worktrees.len == 0)
+                return null
+            else
+                view.status.worktrees[s.a % view.status.worktrees.len].path,
+            .path = if (s.b % 2 == 0)
+                try std.fs.path.join(a, &.{ view.root, try a.print("moved-{d}", .{at}) })
+            else
+                try view.folder(a, s.b / 2),
+        },
         // A remote added by one of the names, or its URL set again.
         .@"Git.SetRemote" => .{ .remote = remote_names[s.a % remote_names.len], .remoteUrl = view.url },
         .@"Git.RenameRemote" => .{ .remote = view.remote(s, s.a), .name = remote_names[s.b % remote_names.len] },
@@ -748,8 +764,13 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     for (s.resolved) |path| try w.print(" {s},", .{path});
     try w.print("\n{d} commits:\n", .{s.totalCommits});
     for (s.commits) |c| try describeCommit(w, a, c);
+    // Each with the name of its folder, which is somewhere else on each side, as a move names it.
     try w.writeAll("worktrees:");
-    for (s.worktrees) |wt| try w.print(" {s}{s}", .{ if (wt.main) "main " else "", wt.branch orelse "(detached)" });
+    for (s.worktrees) |wt| try w.print(" {s}{s} in {s},", .{
+        if (wt.main) "main " else "",
+        wt.branch orelse "(detached)",
+        std.fs.path.basename(wt.path),
+    });
     try w.writeByte('\n');
     return out.written();
 }
@@ -2033,6 +2054,32 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.Branch", .a = 167, .b = 214, .c = 120, .cause = .hook },
         .{ .effect = .@"Git.ResetHard", .a = 250, .b = 213, .c = 198 },
         .{ .effect = .@"Git.Merge", .a = 74, .b = 88, .c = 235 },
+    },
+    // A merge that fast-forwards while a reorder waits, over a file resolved as the branch merged
+    // has it: git keeps the entry of the index, which is no change after it.
+    &.{
+        .{ .effect = .@"Git.CreateIssue", .a = 99, .b = 28, .c = 39, .fork = .reorder },
+        .{ .effect = .@"Git.Add", .a = 206, .b = 169, .c = 102 },
+        .{ .effect = .@"Git.Merge", .a = 61, .b = 9, .c = 175 },
+    },
+    // The same merge over the file resolved, untracked after a mixed reset: git refuses it, and the
+    // index it does not write keeps the file resolved.
+    &.{
+        .{ .effect = .@"Git.CreateIssue", .a = 99, .b = 28, .c = 39, .fork = .reorder },
+        .{ .effect = .@"Git.ResetMixed", .a = 21, .b = 157, .c = 230 },
+        .{ .effect = .@"Git.Merge", .a = 61, .b = 9, .c = 175 },
+    },
+    // A continue while a file is conflicted, of a revert, a reorder and a merge, the first two
+    // given up after it: what a seed draws seldom.
+    &.{
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1, .fork = .revert },
+        .{ .effect = .@"Git.Continue", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Abort", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 1, .b = 0, .c = 1, .fork = .reorder },
+        .{ .effect = .@"Git.Continue", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Abort", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 2, .b = 0, .c = 1, .fork = .merge },
+        .{ .effect = .@"Git.Continue", .a = 0, .b = 0, .c = 1 },
     },
     // A revert stopped beside a `git am`, which a continue of the `git am` commits: the revert
     // waits then.

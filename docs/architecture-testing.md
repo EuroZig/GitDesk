@@ -480,7 +480,8 @@ The levels are the library's. GitDesk's tests at each level:
     the changes by kind, the stash and its files, what waits, at an `edit` or a patch not
     applied, the conflicts with what each side did and the conflicts their markers mark, the
     files resolved, the commits of the first
-    page with their summary, merge, pushed, tags, author and description, and the worktrees. A
+    page with their summary, merge, pushed, tags, author and description, and the worktrees,
+    each with its branch and the name of its folder, which a move changes. A
     difference the fake keeps is named in the test with why, holds only where the two part as it
     says, and ends its sequence; one not named fails it with the seed, the sequence and the step,
     and the steps that still part the two, written as a case. What it compares of neither side

@@ -94,7 +94,7 @@ final class CoAuthorsField: NSObject, NSTokenFieldDelegate {
         focusOnShow = false
         offered = GitDesk.list(model.offered, model.offered_len).map {
             CompletionList.Row(kind: GD_CompletionKind_person, insert: text($0.name), detail: text($0.email),
-                               spaced: false, code: false)
+                               spoken: text($0.name), spaced: false, code: false)
         }
         showList()
     }

@@ -134,8 +134,8 @@ final class CompletingFields {
     func show(_ completion: gd_Completion?) {
         guard let completion, let editor = editor(of: completion.completionField) else { return list.close() }
         let rows = GitDesk.list(completion.items, completion.items_len).map {
-            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail), spaced: $0.spaced != 0,
-                               code: $0.code != 0)
+            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail), spoken: text($0.spoken),
+                               spaced: $0.spaced != 0, code: $0.code != 0)
         }
         list.show(Array(rows), word: text(completion.word), in: editor)
     }
@@ -179,6 +179,8 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         let kind: gd_CompletionKind
         let insert: String
         let detail: String
+        /// What VoiceOver says of the row as it is selected, worded by the core.
+        let spoken: String
         let spaced: Bool
         let code: Bool
     }
@@ -369,7 +371,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         table.scrollRowToVisible(row)
         let shown = rows[row]
-        announce(shown.insert)
+        announce(shown.spoken)
     }
 
     @objc private func clicked() {

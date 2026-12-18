@@ -1487,7 +1487,7 @@ menu's item under the pointer; ↓ and ↑ move the selection from the field, Re
 the row selected, a click inserts the row clicked, and the text typed since the trigger, the
 trigger with it, is replaced by what the row inserts and a space, none after a closing word's
 `#`, so the issues list at once; a file's path is set in the rich text editor as code, as Format ›
-Font › Code sets it, the space after it plain. VoiceOver is told the row selected, what it inserts,
+Font › Code sets it, the space after it plain. VoiceOver is told the row selected, what it inserts and its detail,
 as ↓ and ↑ move it, as the focus stays in the field. Escape, a click
 elsewhere, the field losing the focus and a caret moved without typing close the list, in the
 core too, so it shows again only as the field is typed into; it closes by itself while

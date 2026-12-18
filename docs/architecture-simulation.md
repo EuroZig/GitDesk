@@ -314,7 +314,9 @@ from the calls the simulator hands it.
   another commit there, and takes the tags of its commits along, and those it names whatever
   their commit; a fetch brings the remote's branches, tags and HEAD
   ([ADR 0159](adr/index.md#0159)). Its status counts no tag that waits for a push, as the executor
-  counts none, and names those asked about that the repository lacks; its saved state keeps the
+  counts none, and names those asked about that the repository lacks, those the file watcher
+  reports of the repository a window knows the working tree as, which is the folder a missing
+  repository was located at where that is a worktree of another; its saved state keeps the
   tags that wait of each repository
   ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
   `git init` makes a repository on a branch without a commit, and an undo of a branch's first

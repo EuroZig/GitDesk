@@ -245,6 +245,50 @@ test "a change from outside spares the worktree a window shows, made in another 
     try std.testing.expect(git.find("/r/wt-2") != null);
 }
 
+test "a change from outside names the tags gone that wait for a repository located at a worktree" {
+    const journey = @import("journey.zig");
+    const repo_file = @import("fake_git/repository.zig");
+    const j = try journey.Journey.begin();
+    defer j.destroy();
+    var git: world.World = try .init(std.testing.allocator, j.core, null);
+    defer git.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // The window's repository is gone, and is located at a worktree of the ordinary state.
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", journey.demo };
+    saved.windows = &.{"/r/gone"};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    j.send(.@"missing.locate", {});
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/r/wt-2" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/wt-2" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
+    try std.testing.expectEqualStrings("/r/wt-2", j.app.current.get().?);
+    // Each tag of the worktree waits for a push of the repository the window knows it as.
+    const repo = git.find("/r/wt-2").?;
+    var tags: std.ArrayList([]const u8) = .empty;
+    for (repo.git.tags.items) |tag| try tags.append(a, tag.name);
+    try std.testing.expect(tags.items.len != 0);
+    j.app.shared.setTagsWaiting("/r/wt-2", tags.items);
+    // A terminal in it deletes a tag, and the status the watcher reads names it gone.
+    var deletes: u64 = 0;
+    while (true) : (deletes += 1) {
+        var drawn: std.Random.DefaultPrng = .init(deletes);
+        const r = drawn.random();
+        if (r.uintLessThan(u8, 18) == 17 and r.uintLessThan(u8, 7) == 5) break;
+    }
+    var prng: std.Random.DefaultPrng = .init(deletes);
+    const read = (try git.disturb(a, prng.random())).notified.status;
+    try std.testing.expectEqual(tags.items.len - 1, repo.git.tags.items.len);
+    try std.testing.expectEqual(1, read.goneTags.len);
+    try std.testing.expect(repo_file.refIn(repo.git.tags.items, read.goneTags[0]) == null);
+}
+
 test "a fetch told to stop is killed at a stage the seed draws: before it fetched, or after" {
     const journey = @import("journey.zig");
     const repo_file = @import("fake_git/repository.zig");

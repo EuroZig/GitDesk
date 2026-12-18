@@ -32,6 +32,7 @@ const refName = repo_file.refName;
 const setRef = repo_file.setRef;
 const dropRef = repo_file.dropRef;
 const tagOf = repo_file.tagOf;
+const has = repo_file.has;
 const linkNamed = repo_file.linkNamed;
 const upstreamIn = repo_file.upstreamIn;
 const dropUpstream = repo_file.dropUpstream;
@@ -437,14 +438,36 @@ fn watched(world: *World, a: Allocator, repo: *Repo) !S.Disturbed {
     const order = world.app.shared.history_options.order;
     if (commits > t.page_size or order != .date) read.commits = try world.headCommits(a, repo, commits, order);
     read.order = order;
+    // Those are of the repository of the list a window has the working tree open in, as a read the
+    // core asks for names them: the folder a missing repository was located at is that repository
+    // where it is a worktree of another.
     var gone: std.ArrayList([]const u8) = .empty;
-    const waiting = world.app.shared.tagsWaiting(repo_file.mainOf(repo).path);
-    for (waiting) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);
+    var gone_pinned: std.ArrayList([]const u8) = .empty;
+    for (try listedAs(world, a, repo)) |listed| {
+        for (world.app.shared.tagsWaiting(listed)) |tag| {
+            if (refIn(repo.git.tags.items, tag) == null and !has(gone.items, tag)) try gone.append(a, tag);
+        }
+        // And of the branches pinned, those it lacks (ADR 0293).
+        const pinned = world.app.shared.pinnedOf(listed);
+        for (try commands_file.gonePinned(a, read.branches, pinned)) |branch| {
+            if (!has(gone_pinned.items, branch)) try gone_pinned.append(a, branch);
+        }
+    }
     read.goneTags = gone.items;
-    // And of the branches pinned, those it lacks (ADR 0293).
-    const pinned = world.app.shared.pinnedOf(repo_file.mainOf(repo).path);
-    read.gonePinned = try commands_file.gonePinned(a, read.branches, pinned);
+    read.gonePinned = gone_pinned.items;
     return .{ .notified = .{ .status = read } };
+}
+
+/// The repositories of the list that the windows with `repo` open know it as, each the repository
+/// such a window has current; the main worktree of `repo` where no window has it open.
+fn listedAs(world: *World, a: Allocator, repo: *Repo) ![]const []const u8 {
+    var listed: std.ArrayList([]const u8) = .empty;
+    for (world.core.windows.values()) |open| if (open.workTree()) |tree| if (eql(tree, repo.path)) {
+        const current = open.current.get() orelse continue;
+        if (!has(listed.items, current)) try listed.append(a, current);
+    };
+    if (listed.items.len == 0) try listed.append(a, mainOf(repo).path);
+    return listed.items;
 }
 
 /// With no working tree shown, as after a start that failed, a git that is not there or too old is

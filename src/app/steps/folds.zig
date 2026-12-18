@@ -833,12 +833,13 @@ pub fn relocated(app: *Window, move: t.RepositoryMove) void {
         setAlias(app, to, kept_alias);
     }
     keepsOpen(app, from, null);
-    const tags = must(app.gpa.dupe([]const u8, shared.tagsWaiting(from)));
-    defer app.gpa.free(tags);
+    // The names are copied whole: the lists free those of `from` as they forget it.
+    var moved: std.heap.ArenaAllocator = .init(app.gpa);
+    defer moved.deinit();
+    const tags = uim.typed.clone(moved.allocator(), shared.tagsWaiting(from));
     shared.setTagsWaiting(from, &.{});
     shared.setTagsWaiting(to, tags);
-    const pins = must(app.gpa.dupe([]const u8, shared.pinnedOf(from)));
-    defer app.gpa.free(pins);
+    const pins = uim.typed.clone(moved.allocator(), shared.pinnedOf(from));
     shared.setPinned(from, &.{});
     shared.setPinned(to, pins);
     shared.setRemoteUrl(from, null);

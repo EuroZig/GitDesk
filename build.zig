@@ -188,6 +188,7 @@ pub fn build(b: *std.Build) void {
         "every script takes its steps",
         "a day names its seeds",
         "a change from outside spares the worktree",
+        "a change from outside names the tags gone",
         "a fetch told to stop is killed",
         "a read of a call another replaced",
         "a file's history ended over a branch",

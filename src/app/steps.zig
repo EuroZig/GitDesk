@@ -1760,10 +1760,12 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
     const worktree = of.worktree orelse of.repository;
     // A path that came in empty was refused where it came in (check.zig).
     Always.at(.paths_opened_not_empty, worktree.len != 0 and of.repository.len != 0);
-    // The status says which of the tags that wait for a push are gone (ADR 0253).
-    const tags = uim.typed.clone(call.keep, app.shared.tagsWaiting(of.repository));
+    // The status says which of the tags that wait for a push are gone (ADR 0253): of the repository
+    // located, those it had at its old folder, which go with it to the new one.
+    const listed = if (comptime op == .@"Op.RelocateRepository") call.request.repository else of.repository;
+    const tags = uim.typed.clone(call.keep, app.shared.tagsWaiting(listed));
     // And which of the branches pinned are (ADR 0293).
-    const pinned = uim.typed.clone(call.keep, app.shared.pinnedOf(of.repository));
+    const pinned = uim.typed.clone(call.keep, app.shared.pinnedOf(listed));
     // The counts of the branches the window holds of this working tree are not counted again.
     const counted = uim.typed.clone(call.keep, app.countedBranches(call.keep, worktree));
     return .{ .@"Git.Status" = .{

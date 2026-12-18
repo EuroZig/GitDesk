@@ -224,6 +224,40 @@ test "Locate… keeps a repository whose folder is gone at the folder picked, wi
     try expectEqual(null, j.app.shared.remoteUrlOf("/r/gone"));
 }
 
+test "Locate… asks which of the tags that wait and the branches pinned of the repository are gone" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", demo };
+    saved.windows = &.{"/r/gone"};
+    saved.tagsToPush = &.{.{ .repository = "/r/gone", .tags = &.{ "v1", "v2" } }};
+    saved.pinnedBranches = &.{.{ .repository = "/r/gone", .branches = &.{ "main", "old" } }};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    j.send(.@"missing.locate", {});
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/m/gone" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/m/gone" } });
+    // The read asks of those the repository had at its old folder, which go with it.
+    const read = try j.step(.@"Op.RelocateRepository", .@"Git.Status");
+    try expectEqual(2, read.tags.len);
+    try expectEqual(2, read.pinned.len);
+    // A tag deleted while its folder was gone, and a branch, leave them.
+    const gone = j.status(.{ .repository = "/m/gone", .goneTags = &.{"v1"}, .gonePinned = &.{"old"} });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = gone });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings("/m/gone", j.app.current.get().?);
+    // The rest go with it to its new folder, by their names.
+    try expectEqual(1, j.app.status.get().?.unpushedTags);
+    try expectEqual(1, j.app.shared.tagsWaiting("/m/gone").len);
+    try expectEqualStrings("v2", j.app.shared.tagsWaiting("/m/gone")[0]);
+    try expectEqual(1, j.app.shared.pinnedOf("/m/gone").len);
+    try expectEqualStrings("main", j.app.shared.pinnedOf("/m/gone")[0]);
+    try expectEqual(0, j.app.shared.tagsWaiting("/r/gone").len);
+}
+
 test "Locate… refuses a folder that holds a repository GitDesk lists, and a cancel of its panel ends it" {
     const j = try Journey.begin();
     defer j.destroy();

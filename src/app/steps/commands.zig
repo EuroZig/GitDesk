@@ -144,6 +144,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // The commits related to the issue selected; one of them, the page of the search that
         // lists it where the history loaded doesn't, then its diff.
         .@"Op.ReadIssueCommits" => &.{.{ .@"Git.IssueCommits" = r }},
+        // The commits whose messages name the issues the graph of the issues shows.
+        .@"Op.ReadNamingCommits" => &.{.{ .@"Git.NamingCommits" = r }},
         // The tree of the area Files, and the file selected with it; a file of it; its blame shown
         // again. The blame of a file is read after its content while the area shows it.
         .@"Op.ShowFiles" => &.{

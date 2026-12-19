@@ -73,7 +73,10 @@ Why: [ADR 0042](adr/index.md#0042).
       with, `Git.SetLocalConfig`, `Git.SetLocalSigning` and `Git.SetSshKey`
     - the issues the repository keeps: `Git.Issues`, which reads them and its milestones,
       `Git.IssueCommits`, which lists the commits of HEAD's history its `Fixed-By` names and
-      whose message holds its id or its number (`git rev-list --grep`), `Git.CreateIssue`
+      whose message holds its id or its number (`git rev-list --grep`), `Git.NamingCommits`,
+      which lists in one walk of HEAD's history the commits whose message holds the id or the
+      number of any of the issues the graph of the issues shows (`git log --grep` of one
+      alternation of their prefixes and one of their numbers), `Git.CreateIssue`
       and `Git.EditIssue`, which write one, `Git.EditMilestone`, which writes the milestones a
       milestone waits for, `Git.EditWorkflowStates`, which writes the
       workflow states to `.gitissuez` and moves the issues of a state renamed, and

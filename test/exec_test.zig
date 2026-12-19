@@ -1167,6 +1167,49 @@ test "the commits related to an issue: its Fixed-By first, then those whose mess
     try expectEqual(0, none.commits.len);
 }
 
+test "issue commits of the graph: one walk finds the commits whose messages name any of three issues" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "Start on A0C1E2F");
+    const by_id = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Elsewhere b1d2e3f" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the list", "-m", "Closes #040" });
+    const by_number = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Not #400, not #41, not c3e4f5a6x" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Draw b1d2e3f", "-m", "Issue: c3e4f5a" });
+    const both = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Nothing named" });
+    const head = try revParse(s, "work", "HEAD");
+
+    // A prefix of an id, whatever the case of its letters, or a number after `#` and zeros; newest
+    // first, each once, of HEAD's history alone. A word that holds a prefix is found too: the app
+    // core keeps the commits whose messages name an issue as their links do.
+    const found = try s.call(.@"Git.NamingCommits", repo, .{
+        .from = head,
+        .prefixes = &.{ "a0c1e2f", "b1d2e3f", "c3e4f5a" },
+        .numbers = &.{40},
+    });
+    try expectEqual(4, found.commits.len);
+    try expectEqualStrings(both, found.commits[0].sha);
+    try expectEqualStrings("Issue: c3e4f5a", found.commits[0].description.?);
+    try expectEqualStrings("Not #400, not #41, not c3e4f5a6x", found.commits[1].summary);
+    try expectEqualStrings(by_number, found.commits[2].sha);
+    try expectEqualStrings(by_id, found.commits[3].sha);
+
+    // Nothing that names one lists none, and nothing to find runs no git.
+    const none = try s.call(.@"Git.NamingCommits", repo, .{
+        .from = head,
+        .prefixes = &.{"d0000000"},
+        .numbers = &.{7},
+    });
+    try expectEqual(0, none.commits.len);
+    const nothing = try s.call(.@"Git.NamingCommits", repo, .{ .from = "not a commit" });
+    try expectEqual(0, nothing.commits.len);
+}
+
 /// A repository, `work`, whose authors the tests of `exec.authors` read: Ann, by two addresses the
 /// mailmap joins, three commits; Bob, by one address in two cases, two on the current branch and
 /// one on another; Cy, one only a branch of a remote has; and Zed, one of a ref of the issues

@@ -61,8 +61,9 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Show the area Issues, of every milestone or of the one the sidebar selected; where no issues
     // were read in the working tree open, read them, and say why where that fails; beside them,
-    // HEAD's files (`ReadHeadFiles`); then the commits related to the issue selected. A milestone
-    // the issues read hold none of shows nothing, and says nothing
+    // HEAD's files (`ReadHeadFiles`) and the commits that name the issues the graph shows
+    // (`ReadNamingCommits`); then the commits related to the issue selected. A milestone the
+    // issues read hold none of shows nothing, and says nothing
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.ShowIssues",
@@ -73,7 +74,7 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Issues"},
-        .starts = &.{.ReadHeadFiles},
+        .starts = &.{ .ReadHeadFiles, .ReadNamingCommits },
     },
     // Read the files of HEAD's tree, which an issue's text completes after `\` and refers to as a
     // path, as the task `ReadHeadFiles`; a read that fails says nothing
@@ -89,12 +90,14 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Select an issue, of the list or one the detail names, or open a card of the board, which
     // shows the detail beside it again; one the issues read hold none of selects nothing, and
-    // says nothing.
+    // says nothing. Beside it, the commits that name the issues the graph shows, where HEAD moved
+    // since they were read (`ReadNamingCommits`).
     .{
         .name = .@"Op.SelectIssue",
         .then = .to(.@"Op.ReadIssueCommits"),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
+        .starts = &.{.ReadNamingCommits},
     },
     // Read the commits of HEAD's history related to the issue selected, as it is selected and as
     // the area is shown, and as the detail shows again what it hid: one search of the whole
@@ -111,6 +114,20 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.IssueCommits"},
+    },
+    // Read the commits of HEAD's history whose messages name the issues the graph of the issues
+    // shows, as the task `ReadNamingCommits`: one search of the whole history for all of them,
+    // whose commits the graph shows beside the issues they name. A read that fails says nothing
+    // (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).
+    .{
+        .name = .@"Op.ReadNamingCommits",
+        .then = .stay,
+        .mode = .concurrent,
+        .request = t.NamingCommitsRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.NamingCommits"},
     },
     // A commit the detail of an issue or the graph of the issues lists, the blame of the file the
     // area Files shows names, or
@@ -133,14 +150,16 @@ pub const operations: []const uim.def.Operation = &.{
     // they have or the person who wrote them, lay them out as a list, a board or a graph, sort the
     // list or the board, show the graph's commits and people or hide them, or hide the detail
     // beside the board and the graph and show it again, which reads the commits of the issue
-    // selected where the detail shows it again; a label or an author the issues read have none of
-    // filters nothing, and a second criterion that is the first's sorts by nothing, and says
-    // nothing.
+    // selected where the detail shows it again, and beside it the commits that name the issues the
+    // graph shows where it shows more of them (`ReadNamingCommits`); a label or an author the
+    // issues read have none of filters nothing, and a second criterion that is the first's sorts
+    // by nothing, and says nothing.
     .{
         .name = .@"Op.FilterIssues",
         .then = .to(.@"Op.ReadIssueCommits"),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
+        .starts = &.{.ReadNamingCommits},
     },
     // Write the issue of the sheet New Issue, and read the issues again, whether the write failed
     // or not; the issue made is selected. The sheet stays open where its form is not valid, and

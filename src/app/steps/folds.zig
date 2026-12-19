@@ -153,6 +153,7 @@ pub fn fold(
         .@"Git.Authors" => app.takeAuthors(result),
         .@"Git.AuthorWeeks" => app.takeAuthorWeeks(call.step.?.@"Git.AuthorWeeks".email, result),
         .@"Git.IssueCommits" => app.takeIssueCommits(call.step.?.@"Git.IssueCommits".issue, result),
+        .@"Git.NamingCommits" => app.takeNamingCommits(call.step.?.@"Git.NamingCommits", result),
         // The issue made is selected, before it is read (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Git.CreateIssue" => app.selectIssue(result.id),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),

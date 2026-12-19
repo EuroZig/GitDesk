@@ -484,6 +484,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // What names an entry of the reflog is one of the reflog read.
         .@"Op.ResetToEntry" => return Window.resetToEntryRequest(a, app, call),
         .@"Op.ReadIssueCommits" => return Window.issueCommitsRequest(a, app, call),
+        .@"Op.ReadNamingCommits" => return Window.namingCommitsRequest(a, app),
         .@"Op.ShowCommit" => return Window.commitShown(a, app, call),
         // The tree of the area Files, a file of it the tree read holds, and its blame hidden or
         // shown again.

@@ -1659,6 +1659,10 @@ pub fn Of(comptime M: type) type {
             return wanted;
         }
 
+        pub fn namingCommitsWanted(wanted: bool) bool {
+            return wanted;
+        }
+
         pub fn templateSelected(selected: bool) bool {
             return selected;
         }

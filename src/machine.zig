@@ -947,6 +947,10 @@ pub const machine: uim.Machine = .{
         // The window of a repository open holds none of HEAD's files, or those of another commit
         // than HEAD is now: `ReadHeadFiles` reads them.
         .{ .name = .headTreeWanted, .reads = &.{.window(.headTreeWanted)} },
+        // The graph of the issues shows their commits, and the commits whose messages name the
+        // issues it shows were read of no other HEAD or for fewer issues: `ReadNamingCommits`
+        // reads them.
+        .{ .name = .namingCommitsWanted, .reads = &.{.window(.namingCommitsWanted)} },
         // The error the dialog holds is a failure of a command of git in the working tree open,
         // which a terminal there can look into.
         .{ .name = .failedInGit, .reads = &.{ .@"error", .window(.repositoryOpen) } },
@@ -1952,6 +1956,15 @@ pub const machine: uim.Machine = .{
             .result = t.IssueCommits,
             .ends_call = true,
         },
+        // The commits of HEAD's history whose message holds what names one of the issues the graph
+        // of the issues shows, in one walk of it
+        // (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).
+        .{
+            .name = .@"Git.NamingCommits",
+            .request = t.NamingCommitsRequest,
+            .result = t.NamingCommits,
+            .ends_call = true,
+        },
         // Each write is by whom git's identity names, and the issues are read again after it.
         .{ .name = .@"Git.CreateIssue", .request = t.NewIssue, .result = t.CreatedIssue },
         .{ .name = .@"Git.EditIssue", .request = t.IssueEdit },
@@ -2022,6 +2035,18 @@ pub const machine: uim.Machine = .{
             .name = .ReadHeadFiles,
             .op = .@"Op.ReadHeadFiles",
             .when = .headTreeWanted,
+            .while_running = .once_more,
+            .window = .Repository,
+        },
+        // Read the commits whose messages name the issues the graph of the issues shows, started
+        // as the area shows, an issue is selected and the filter changes, where the graph shows
+        // its commits and those read are of another HEAD or of fewer issues. Started while a read
+        // runs, it reads once more after it where it still wants them
+        // (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).
+        .{
+            .name = .ReadNamingCommits,
+            .op = .@"Op.ReadNamingCommits",
+            .when = .namingCommitsWanted,
             .while_running = .once_more,
             .window = .Repository,
         },

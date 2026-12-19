@@ -682,6 +682,9 @@ pub const Window = struct {
     pub const issuesModel = area_issues.model;
     pub const issueCommitsRequest = area_issues.commitsRequest;
     pub const takeIssueCommits = area_issues.takeIssueCommits;
+    pub const namingCommitsRequest = area_issues.namingRequestOf;
+    pub const namingCommitsWanted = area_issues.namingWanted;
+    pub const takeNamingCommits = area_issues.takeNamingCommits;
     pub const commitShown = area_issues.commitShown;
     pub const showCommit = area_issues.showCommit;
     pub const commitShownBy = area_issues.shownBy;
@@ -1015,6 +1018,7 @@ pub const Window = struct {
             .addsUntrusted = app.addsUntrusted() != null,
             .filesAtCommit = app.files.at.get() != null,
             .headTreeWanted = app.workTree() != null and app.headTreeWanted(),
+            .namingCommitsWanted = app.workTree() != null and app.namingCommitsWanted(),
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,

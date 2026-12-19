@@ -1166,6 +1166,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // does: no tag, no branch of a remote and no time of a fetch changes.
         .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.EditMilestone", .@"Git.SyncIssues" => true,
         .@"Git.IssueCommits" => true,
+        .@"Git.NamingCommits" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.Relocate" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
@@ -1309,6 +1310,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.SigningKeys",
         .@"Git.Issues",
         .@"Git.IssueCommits",
+        .@"Git.NamingCommits",
         .@"Git.Clone",
         .@"Git.Fetch",
         .@"Git.Push",
@@ -1551,6 +1553,7 @@ pub fn leaveWork(
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Git.SigningKeys" => {},
         .@"Git.Issues", .@"Git.IssueCommits" => {},
+        .@"Git.NamingCommits" => {},
         // The library writes an issue or a milestone in one transaction of its refs: none, or all of
         // it.
         .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.EditMilestone" => if (random.boolean()) {
@@ -2500,6 +2503,18 @@ fn perform(
             for (commits, found.commits) |*info, c| info.* = try infoOf(a, git, c, false);
             if (commits.len == 0) return .{};
             return .{ .fixedBy = if (found.fixed) |c| c.sha else null, .commits = commits };
+        },
+        // The commits of the history of a commit by its sha whose messages may name the issues the
+        // graph shows; a request that names nothing to find runs no git.
+        .@"Git.NamingCommits" => {
+            const git = (try world.subjectRepo(subject)).git;
+            if (request.prefixes.len == 0 and request.numbers.len == 0) return .{};
+            const from = world.commitOf(request.from) orelse
+                return world.fail("fatal: bad revision '{s}'", .{request.from});
+            const found = try world.naming(a, from, request);
+            const commits = try a.alloc(t.CommitInfo, found.len);
+            for (commits, found) |*info, c| info.* = try infoOf(a, git, c, false);
+            return .{ .commits = commits };
         },
         // A new issue of the repository, by whom git's identity names: where it names no one, git
         // says so, as for a commit, once the library asks for it, after what it checks first.

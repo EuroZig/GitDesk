@@ -400,6 +400,13 @@ pub fn issueCommits(work: *Work, request: t.IssueCommitsRequest) !t.IssueCommits
     return history_of.related(&work.run, request);
 }
 
+/// The commits of HEAD's history whose message may name one of the issues the graph of the issues
+/// shows (`t.NamingCommitsRequest`).
+pub fn namingCommits(work: *Work, request: t.NamingCommitsRequest) !t.NamingCommits {
+    try work.inSubject();
+    return history_of.naming(&work.run, request);
+}
+
 // ---- the index and commits ----
 
 /// Sets the index of the files at `paths`, or of every file, back to what the last

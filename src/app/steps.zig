@@ -208,6 +208,9 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                     // Nor does a read of HEAD's files beside the area Issues: an issue's text
                     // completes and refers to the changed files alone until another read brings them.
                     if (op == .@"Op.ReadHeadFiles") return .done;
+                    // Nor does a read of the commits that name the issues the graph shows: it shows
+                    // the commits read before, or none, until another read brings them.
+                    if (op == .@"Op.ReadNamingCommits") return .done;
                     return stepFailed(app, op, call, effect, err);
                 },
             }
@@ -1665,12 +1668,12 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
 /// diff shown, the comparison, the history, the reflog, the files of the stash selected, the files
-/// of the area Files, the authors, the issues and the commits related to one.
+/// of the area Files, the authors, the issues, the commits related to one and those that name them.
 fn readsOnly(comptime name: []const u8) bool {
     const reads = [_][]const u8{
-        "Git.Status",          "Git.Diff",   "Git.Log",          "Git.Compare",     "Git.Reflog",
-        "Git.Refs",            "Git.Files",  "Git.FileContent",  "Git.Blame",       "Git.Authors",
-        "Git.StashEntryFiles", "Git.Issues", "Git.IssueCommits", "Git.AuthorWeeks",
+        "Git.Status",          "Git.Diff",   "Git.Log",          "Git.Compare",       "Git.Reflog",
+        "Git.Refs",            "Git.Files",  "Git.FileContent",  "Git.Blame",         "Git.Authors",
+        "Git.StashEntryFiles", "Git.Issues", "Git.IssueCommits", "Git.NamingCommits", "Git.AuthorWeeks",
     };
     for (reads) |read| {
         if (std.mem.eql(u8, name, read)) return true;

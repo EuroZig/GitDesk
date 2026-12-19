@@ -203,6 +203,7 @@ pub const routed = [_]M.Effect{
     // The issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .@"Git.Issues",
     .@"Git.IssueCommits",
+    .@"Git.NamingCommits",
     .@"Git.CreateIssue",
     .@"Git.EditIssue",
     .@"Git.EditMilestone",
@@ -426,6 +427,7 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.IssueCommits",
+        .@"Git.NamingCommits",
         .@"Git.Clone",
         .@"Git.Fetch",
         .@"Git.Push",
@@ -561,6 +563,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.RepositorySettings" => remote.readSettings(work),
         .@"Git.Issues" => issues.read(work),
         .@"Git.IssueCommits" => changes.issueCommits(work, request),
+        .@"Git.NamingCommits" => changes.namingCommits(work, request),
         .@"Git.CreateIssue" => issues.create(work, request),
         .@"Git.EditIssue" => issues.edit(work, request),
         .@"Git.EditMilestone" => issues.editMilestone(work, request),

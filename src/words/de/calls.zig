@@ -291,6 +291,7 @@ pub fn de(comptime Area: type) Area {
         .doing_removing_repository = "Repository wird entfernt\u{a0}…",
         .doing_reading_repository_settings = "Repository-Einstellungen werden gelesen\u{a0}…",
         .doing_reading_issue_commits = "Commits des Issues werden gelesen\u{a0}…",
+        .doing_reading_issues_commits = "Commits der Issues werden gelesen\u{a0}…",
         .doing_reading_files = "Dateien werden gelesen\u{a0}…",
         .doing_reading_file = "Datei wird gelesen\u{a0}…",
         .doing_reading_blame = "Blame wird gelesen\u{a0}…",

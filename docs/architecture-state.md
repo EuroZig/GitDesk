@@ -584,7 +584,8 @@ The library's rule, applied to GitDesk:
   - Why: The layout is the core's, so that every shell draws the same graph and its tests hold
     it ([ADR 0316](adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)). After each step
     of a call and each status from outside, the window lays it out again where what it is made
-    of changed since (`keepGraph`): the issues read, the commits loaded, the filter, the list's
+    of changed since (`keepGraph`): the issues read, the commits loaded, the commits read whose
+    messages name the issues, the filter, the list's
     order and whether the commits and the people show, which View's Show Commits and Show
     People change while the graph is the layout (`issues.commits.toggle`,
     `issues.people.toggle`, `issuesGraphed`), choices of the window, off in a new one, kept and
@@ -597,8 +598,14 @@ The library's rule, applied to GitDesk:
     the issue selected name nothing of it, so that a card selected moves none. It is made
     from the issues the filter shows, in the order of the list's rows, what their texts name as
     the detail names it (`references.zig`), against the same reads, with the commit of a
-    `Fixed-By` by the sha of the one commit known it starts, else as written, and the choice of
+    `Fixed-By` by the sha of the one commit known it starts, else as written, the commits whose
+    messages name them as the links of a message resolve them, and the choice of
     showing the commits and the people. The same issues in the same order give the same graph.
+    The commits that may name the issues are read in one search of HEAD's history for all the
+    issues the filter shows, by the task `ReadNamingCommits` while the graph shows the commits,
+    and kept with what was searched for (`IssuesArea.naming`, not saved) until a read for another
+    HEAD or for issues it didn't search for replaces them; a filter that narrows the graph reads
+    nothing, and the cards of the commits find their summaries among them.
     An issue's column is the greater of its parent's and one more than its blockers', the
     blockers taken in the list's order of the issue that waits, and one that would close a
     cycle with those taken before it drawn and setting no column. The issues at the top stand

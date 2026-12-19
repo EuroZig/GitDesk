@@ -582,6 +582,7 @@ fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.Pl
         .@"Op.LoadRepositorySettings" => .doing_reading_repository_settings,
         .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => .doing_reading_issues,
         .@"Op.ReadIssueCommits" => .doing_reading_issue_commits,
+        .@"Op.ReadNamingCommits" => .doing_reading_issues_commits,
         .@"Op.ReadHeadFiles" => .doing_reading_files,
         .@"Op.ShowFiles" => switch (waits_for) {
             .@"Git.FileContent" => .doing_reading_file,

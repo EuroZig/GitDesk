@@ -3,8 +3,9 @@
 //! in the list's order, laid out on a grid, and beside them, where View shows them, the commits and
 //! the people their texts name; the issues stand in the same cells whether these show or not. A
 //! card selected is the issue selected, its detail beside the graph and hidden as the board's; a
-//! commit is shown in the history, and a person's page in the area Authors. The graph is laid out
-//! again only where what it is made of changed, and kept between messages.
+//! commit is shown in the history, and a person's page in the area Authors. The commits whose
+//! messages name the issues shown are read in one search of the history, beside the graph. The
+//! graph is laid out again only where what it is made of changed, and kept between messages.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -14,6 +15,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
+const expectError = std.testing.expectError;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400 };
 const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794839500 };
@@ -146,9 +148,11 @@ test "the graph shows the issues in the list's order, then their commits and the
     try expectEqual(.blocks, graph.layout.edges[0].kind);
     const cells = try issueCells(j, graph);
 
-    // Show Commits: HEAD's commit the parent names, beside it, by its summary; the issues stay.
+    // Show Commits: HEAD's commit the parent names, beside it, by its summary; the issues stay. The
+    // commits whose messages name the issues are read beside it, none here.
     try expect(try j.can(.@"issues.commits.toggle"));
     j.send(.@"issues.commits.toggle", {});
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{} });
     try expectEqual(0, j.unresolved());
     model = try j.modelOf(.IssuesView);
     try expect(model.showCommits);
@@ -190,6 +194,7 @@ test "a card of the graph selects its issue, its commit or its person's page, an
     const j = try graphed();
     defer j.destroy();
     j.send(.@"issues.commits.toggle", {});
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{} });
     j.send(.@"issues.people.toggle", {});
     const laid = j.app.issues_area.graph.changes;
 
@@ -249,6 +254,7 @@ test "a window quit on the graph opens on it, with the commits and the people it
     const j = try graphed();
     defer j.destroy();
     j.send(.@"issues.commits.toggle", {});
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{} });
     j.send(.@"issues.people.toggle", {});
     j.send(.@"app.quit", {});
     const quit = try j.step(.@"Op.SaveWindows", .@"State.Windows");
@@ -267,7 +273,130 @@ test "a window quit on the graph opens on it, with the commits and the people it
     try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
     k.send(.@"area.select", .{ .area = .issues });
     try k.readHeadFiles(&.{});
+    try k.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{} });
+    try expectEqual(0, k.unresolved());
     const model = try k.modelOf(.IssuesView);
     try expect(model.showCommits and model.showPeople);
     try expectEqualDeep(&all_kinds, try kindsOf(k, model.graph.?));
+}
+
+/// Commits of HEAD's history whose messages name the issues of `example`: one names the sub-issue
+/// in its description, one the blocker and the issue no relation joins, and one holds the parent's
+/// prefix in a longer word, which names no issue.
+const naming = [_]t.CommitInfo{
+    .{
+        .sha = "c1000000a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2",
+        .summary = "Draw the cards",
+        .description = "Issue: d200000",
+        .pushed = true,
+        .tags = &.{},
+    },
+    .{
+        .sha = "c2000000a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2",
+        .summary = "Read #d300000 and d400000",
+        .pushed = true,
+        .tags = &.{},
+    },
+    .{ .sha = "c3000000a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2", .summary = "Not d1000009", .pushed = true, .tags = &.{} },
+};
+
+test "the graph shows the commits whose messages name its issues, read once for all of them" {
+    const j = try graphed();
+    defer j.destroy();
+    const cells = try issueCells(j, try graphOf(j));
+    j.send(.@"issues.commits.toggle", {});
+    // One read of HEAD's history for what names any of the issues shown.
+    const asked = try j.step(.@"Op.ReadNamingCommits", .@"Git.NamingCommits");
+    try expectEqualStrings(head_sha, asked.from);
+    try expectEqualDeep(&[_][]const u8{ "d100000", "d200000", "d300000", "d400000" }, asked.prefixes);
+    const laid = j.app.issues_area.graph.changes;
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{ .commits = &naming } });
+    try expectEqual(0, j.unresolved());
+    try expect(laid != j.app.issues_area.graph.changes);
+
+    // Each commit whose message names an issue stands beside the first it names, by its summary,
+    // with a line from each issue it names; the one that names none stands nowhere, and the issues
+    // stay where they stood.
+    const graph = try graphOf(j);
+    const drawn, const drawn_node = try cardOf(graph, naming[0].sha);
+    try expectEqualStrings("Draw the cards", drawn.title);
+    _, const sub_node = try cardOf(graph, sub_id);
+    try expectEqual(sub_node.row, drawn_node.row);
+    _, const read_node = try cardOf(graph, naming[1].sha);
+    _, const blocker_node = try cardOf(graph, blocker_id);
+    try expectEqual(blocker_node.row, read_node.row);
+    try expectError(error.TestExpectedCard, cardOf(graph, naming[2].sha));
+    try expectEqualDeep(cells, try issueCells(j, graph));
+    var lines: usize = 0;
+    for (graph.layout.edges) |edge| if (edge.kind == .commit and edge.to == indexOf(graph, naming[1].sha)) {
+        lines += 1;
+    };
+    try expectEqual(2, lines);
+
+    // A filter that narrows the graph reads nothing, nor one that widens it back; a card selected
+    // reads nothing while HEAD stays.
+    j.send(.@"issues.search", .{ .search = "legend" });
+    j.send(.@"issues.search", .{ .search = "" });
+    j.send(.@"issue.select", .{ .issue = alone_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(0, j.unresolved());
+
+    // A commit found so is shown in the history, searched by its sha.
+    j.send(.@"issue.commit.select", .{ .sha = naming[0].sha });
+    try j.expectStack(&.{.HistoryView});
+    try expect((try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit".page != null);
+}
+
+test "the commits that name the issues are read again for another HEAD, and a read that fails says nothing" {
+    const j = try graphed();
+    defer j.destroy();
+    j.send(.@"issues.commits.toggle", {});
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{ .commits = &naming } });
+
+    // HEAD moved: the next card selected reads them again, from the new HEAD.
+    const moved = "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4";
+    const newer = [_]t.CommitInfo{ .{ .sha = moved, .summary = "Later", .pushed = false, .tags = &.{} }, commits[0] };
+    j.notify(.{ .status = j.status(.{ .commits = &newer }) });
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqualStrings(moved, (try j.step(.@"Op.ReadNamingCommits", .@"Git.NamingCommits")).from);
+    // It fails: the graph keeps the commits read before, and nothing says so.
+    try j.fail(.@"Op.ReadNamingCommits", .{ .name = .@"Git.Failed", .cause = "fatal: bad object" });
+    try expectEqual(0, j.unresolved());
+    const model = try j.modelOf(.IssuesView);
+    try expectEqual(null, model.notice);
+    _ = try cardOf(model.graph.?, naming[0].sha);
+    try j.expectStack(&.{.IssuesView});
+
+    // Hidden, the graph reads none.
+    j.send(.@"issues.commits.toggle", {});
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(0, j.unresolved());
+}
+
+test "a read of the commits that name the issues that HEAD moved under reads them once more" {
+    const j = try graphed();
+    defer j.destroy();
+    j.send(.@"issues.commits.toggle", {});
+    const reading = try j.idOf(.@"Op.ReadNamingCommits");
+    // HEAD moves while they are read, and a card is selected: the read goes on.
+    const moved = "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4";
+    const newer = [_]t.CommitInfo{ .{ .sha = moved, .summary = "Later", .pushed = false, .tags = &.{} }, commits[0] };
+    j.notify(.{ .status = j.status(.{ .commits = &newer }) });
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(reading, try j.idOf(.@"Op.ReadNamingCommits"));
+    // It ends with the commits of HEAD as it was: they are read once more, of HEAD as it is.
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{ .commits = &naming } });
+    try expect(reading != try j.idOf(.@"Op.ReadNamingCommits"));
+    try expectEqualStrings(moved, (try j.step(.@"Op.ReadNamingCommits", .@"Git.NamingCommits")).from);
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{ .commits = &naming } });
+    try expectEqual(0, j.unresolved());
+}
+
+/// The place of the card of `id` among the nodes of `graph`.
+fn indexOf(graph: t.IssueGraphModel, id: []const u8) u32 {
+    for (graph.layout.nodes, 0..) |node, i| if (std.mem.eql(u8, node.id, id)) return @intCast(i);
+    unreachable;
 }

@@ -44,6 +44,10 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   `ReadHeadFiles: {op: Op.ReadHeadFiles, when: headTreeWanted, while_running: once_more}`,
   which `Op.ShowIssues` names in its `starts`, reads HEAD's files beside the issues
   ([ADR 0308](adr/0308-an-operation-or-an-action-starts-and-stops-tasks-beside-its-target.md)).
+  `ReadNamingCommits: {op: Op.ReadNamingCommits, when: namingCommitsWanted, while_running:
+  once_more}`, which `Op.ShowIssues`, `Op.SelectIssue` and `Op.FilterIssues` name in their
+  `starts`, reads the commits whose messages name the issues the graph of the issues shows
+  ([ADR 0316](adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)).
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That withholds the remote's button,
   Fetch, Pull and Push with the reason `busy`, as GitHub Desktop's menu turns them off while
@@ -337,7 +341,13 @@ none crosses as JSON text.
   `Op.ReadIssueCommits`, which lists the commits of HEAD's history related to the issue selected
   (`Git.IssueCommits`), what may name it, as git finds it; the detail keeps those whose message
   names it as a link of the history does (`src/app/links.zig`), and the one its `Fixed-By` names.
-  With no issue selected or no commit, `prepare` fails it with `Input.Invalid`, quiet.
+  With no issue selected or no commit, `prepare` fails it with `Input.Invalid`, quiet. While the
+  graph of the issues shows their commits, the three start the task `ReadNamingCommits`
+  (`Op.ReadNamingCommits`, `Git.NamingCommits`): one search of HEAD's history for what may name
+  any of the issues the filter shows, where those read before are of another HEAD or of fewer
+  issues (the condition `namingCommitsWanted`), so that a filter that narrows the graph reads
+  nothing. The graph keeps those whose message names an issue as a link of the history does, and
+  a read that fails ends quietly.
   `Op.ShowCommit`, which `issue.commit.select` of a commit so listed starts, and
   `files.blame.select` of a commit the blame of the file the area Files shows names, shows the
   History with the commit selected and reads its diff, after a page of a search of the history

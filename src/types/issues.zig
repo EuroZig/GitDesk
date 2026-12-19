@@ -496,6 +496,28 @@ pub const IssueCommits = struct {
     commits: []const CommitInfo = &.{},
 };
 
+/// The commits of the history of a commit whose message may name one of the issues the graph of
+/// the issues shows, which `Git.NamingCommits` finds in one walk of the history: those whose
+/// message holds one of the texts that name an issue, as `IssueCommitsRequest` holds them for one
+/// (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md). The app core keeps those
+/// whose message names an issue as the links of a message resolve them.
+pub const NamingCommitsRequest = struct {
+    /// The sha of the newest commit of the history searched, the whole of it: HEAD's.
+    from: []const u8,
+    /// The first characters of the ids of the issues, each once, whatever the case of their
+    /// letters.
+    prefixes: []const []const u8 = &.{},
+    /// The numbers of the issues on the forges, each once, as `IssueCommitsRequest.numbers`.
+    numbers: []const u64 = &.{},
+};
+
+/// The commits `Git.NamingCommits` found, newest first, each once: those whose message, the summary
+/// or the description, holds one of the prefixes whatever the case of its letters, or `#` and one
+/// of the numbers with no digit after it.
+pub const NamingCommits = struct {
+    commits: []const CommitInfo = &.{},
+};
+
 /// A branch or a tag an issue is about, as git-native-issuez names it: a name git takes for a ref
 /// (`main`, `feature/rows`, `refs/tags/v1`).
 pub const AboutRef = struct {

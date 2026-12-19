@@ -80,6 +80,9 @@ pub const IssuesArea = struct {
     /// The graph as it was laid out last, while the issues are laid out as the graph and were read
     /// (`keepGraph`): made again only where what it is made of changed, and kept between messages.
     graph: Held(KeptGraph) = .{},
+    /// The commits whose messages may name the issues the graph shows, as the task
+    /// `ReadNamingCommits` read them last, and what it asked for.
+    naming: Held(Naming) = .{},
 
     /// Everything but the layout, the detail hidden, the orders and what the graph shows starts
     /// again.
@@ -95,6 +98,7 @@ pub const IssuesArea = struct {
         area.description_read.clear();
         area.commits.clear();
         area.graph.clear();
+        area.naming.clear();
     }
 
     /// Whether the detail of the issue selected shows: on the list always, on the board and the
@@ -154,6 +158,12 @@ pub const IssuesArea = struct {
 pub const Related = struct {
     issue: []const u8,
     read: t.IssueCommits,
+};
+
+/// The commits `Git.NamingCommits` read, and the request they were read for.
+pub const Naming = struct {
+    request: t.NamingCommitsRequest,
+    read: t.NamingCommits,
 };
 
 /// The graph of the issues as it was laid out, and what it was made of as a number (`graphKey`).
@@ -1720,15 +1730,17 @@ pub fn keepGraph(app: *Window) void {
     area.graph.set(app.gpa, .{ .key = key, .graph = layOutGraph(scratch.allocator(), app) });
 }
 
-/// What the graph is made of, as a number: the issues read, as they were read, and the commits
-/// loaded, which their texts name; the filter and the list's order, which pick the issues and
-/// order them; and whether the commits and the people show.
+/// What the graph is made of, as a number: the issues read, as they were read, the commits
+/// loaded, which their texts name, and the commits read whose messages name them; the filter and
+/// the list's order, which pick the issues and order them; and whether the commits and the people
+/// show.
 fn graphKey(app: *const Window) u64 {
     const area = &app.issues_area;
     var h: std.hash.Wyhash = .init(0);
     uim.typed.hash(&h, .{
         app.issues.changes,
         app.history.commits.key,
+        area.naming.changes,
         Filter.of(app),
         area.order,
         app.shared.utc_offset,
@@ -1746,22 +1758,121 @@ fn layOutGraph(a: Allocator, app: *const Window) t.IssueGraph {
     const shown = must(a.alloc(t.Issue, listed.len));
     for (shown, listed) |*issue, at| issue.* = read.issues[at.place];
     const area = &app.issues_area;
-    return issue_graph.layOut(a, shown, graphKnown(a, app), .{
+    return issue_graph.layOut(a, shown, graphKnown(a, app), namingOf(a, app), .{
         .commits = area.show_commits,
         .people = area.show_people,
     });
 }
 
 /// What the texts of the graph's issues are found against: as the detail's (`referencesKnown`), but
-/// of the commits the commits loaded alone, which start with the status's, so that an issue
-/// selected, whose related commits are read, moves no card; and no file, which the graph shows not.
+/// of the commits the commits loaded, which start with the status's, and those read whose messages
+/// name the issues, so that an issue selected, whose related commits are read, moves no card; and
+/// no file, which the graph shows not.
 fn graphKnown(a: Allocator, app: *const Window) references.Known {
     const read = app.issues.get();
     return .{
         .issues = if (read) |all| all.issues else &.{},
         .logins = if (read) |all| all.logins else &.{},
-        .commits = must(a.dupe([]const t.CommitInfo, &.{app.loadedCommits()})),
+        .commits = must(a.dupe([]const t.CommitInfo, &.{ app.loadedCommits(), namingCommits(app) })),
     };
+}
+
+/// The commits read whose messages may name the issues the graph shows; none where none were.
+fn namingCommits(app: *const Window) []const t.CommitInfo {
+    return if (app.issues_area.naming.get()) |naming| naming.read.commits else &.{};
+}
+
+/// Of the commits read whose messages may name the issues, each that names one as the links of a
+/// message resolve them, with the issues it names, newest first; allocated in `a`.
+fn namingOf(a: Allocator, app: *const Window) []const issue_graph.Naming {
+    const context = links.linkContext(a, app);
+    var out: std.ArrayList(issue_graph.Naming) = .empty;
+    for (namingCommits(app)) |commit| {
+        var ids: std.ArrayList([]const u8) = .empty;
+        for ([_][]const u8{ commit.summary, commit.description orelse "" }) |text| {
+            for (links.parts(a, text, context)) |part| if (part.link) |link| switch (link) {
+                .issue => |issue| for (ids.items) |id| {
+                    if (eql(id, issue.id)) break;
+                } else must(ids.append(a, issue.id)),
+                .web => {},
+            };
+        }
+        if (ids.items.len != 0) must(out.append(a, .{ .sha = commit.sha, .issues = ids.items }));
+    }
+    return out.items;
+}
+
+// ---- the commits that name the issues of the graph ----
+
+/// The request of `Op.ReadNamingCommits`, the task `ReadNamingCommits`: what finds the commits of
+/// HEAD's whole history whose messages may name the issues the graph shows, while it shows their
+/// commits (`namingRequest`); none where it doesn't, or HEAD has no commit.
+pub fn namingRequestOf(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.ReadNamingCommits") {
+    const request = namingRequest(a, app) orelse
+        return invalid(.@"Op.ReadNamingCommits", "the graph shows no commit of an issue");
+    return .{ .request = request };
+}
+
+/// What finds the commits of HEAD's whole history whose messages may name an issue the graph
+/// shows: the prefixes and the numbers of the issues the filter shows, each once, as the detail
+/// searches for one (`links.searchedBy`); null while the graph doesn't show the commits, shows no
+/// issue, or HEAD has no commit. Allocated in `a`.
+fn namingRequest(a: Allocator, app: *const Window) ?t.NamingCommitsRequest {
+    const area = &app.issues_area;
+    if (area.layout != .graph or !area.show_commits) return null;
+    const read = app.issues.get() orelse return null;
+    const commits = app.st().commits;
+    if (commits.len == 0) return null;
+    const filter: Filter = .of(app);
+    var prefixes: std.ArrayList([]const u8) = .empty;
+    var numbers: std.ArrayList(u64) = .empty;
+    for (read.issues) |issue| if (filter.shows(issue)) {
+        const searched = links.searchedBy(a, issue);
+        if (!holdsText(prefixes.items, searched.prefix)) must(prefixes.append(a, searched.prefix));
+        for (searched.numbers) |number| {
+            if (std.mem.findScalar(u64, numbers.items, number) == null) must(numbers.append(a, number));
+        }
+    };
+    if (prefixes.items.len == 0) return null;
+    return uim.typed.clone(a, t.NamingCommitsRequest{
+        .from = commits[0].sha,
+        .prefixes = prefixes.items,
+        .numbers = numbers.items,
+    });
+}
+
+fn holdsText(list: []const []const u8, text: []const u8) bool {
+    for (list) |item| if (eql(item, text)) return true;
+    return false;
+}
+
+/// Whether the window wants the commits whose messages name the issues the graph shows, which the
+/// task `ReadNamingCommits` reads: the graph shows their commits, and those read are of another
+/// HEAD, or were read for fewer issues than it shows. A filter that shows fewer issues than those
+/// read for reads none.
+pub fn namingWanted(app: *const Window) bool {
+    const area = &app.issues_area;
+    if (area.layout != .graph or !area.show_commits or app.issues.get() == null) return false;
+    var scratch: std.heap.ArenaAllocator = .init(app.gpa);
+    defer scratch.deinit();
+    const now = namingRequest(scratch.allocator(), app) orelse return false;
+    const kept = area.naming.get() orelse return true;
+    return !covers(kept.request, now);
+}
+
+/// Whether what `before` found holds what `now` would: the same history, and each prefix and number
+/// of `now` among `before`'s.
+fn covers(before: t.NamingCommitsRequest, now: t.NamingCommitsRequest) bool {
+    if (!eql(before.from, now.from)) return false;
+    for (now.prefixes) |prefix| if (!holdsText(before.prefixes, prefix)) return false;
+    for (now.numbers) |number| if (std.mem.findScalar(u64, before.numbers, number) == null) return false;
+    return true;
+}
+
+/// The commits whose messages may name the issues the graph shows were read for `request`: the
+/// graph shows those that name its issues.
+pub fn takeNamingCommits(app: *Window, request: t.NamingCommitsRequest, read: t.NamingCommits) void {
+    app.issues_area.naming.set(app.gpa, .{ .request = request, .read = read });
 }
 
 /// The graph the area shows: the one kept where it is of what the area shows now, else laid out
@@ -1958,10 +2069,13 @@ fn graphModel(
     return .{ .layout = graph, .cards = cards, .notRelated = words.not_related, .legend = legend.items };
 }
 
-/// The summary of the commit `sha`, of the commits loaded, which the graph's texts are found
-/// against (`graphKnown`); null where they hold it not.
+/// The summary of the commit `sha`, of the commits loaded and those read whose messages may name
+/// the issues, which the graph's texts are found against (`graphKnown`); null where they hold it
+/// not.
 fn commitSummary(app: *const Window, sha: []const u8) ?[]const u8 {
-    return if (app.history.commits.of(sha)) |commit| commit.summary else null;
+    if (app.history.commits.of(sha)) |commit| return commit.summary;
+    for (namingCommits(app)) |commit| if (eql(commit.sha, sha)) return commit.summary;
+    return null;
 }
 
 /// The login on the default mirror's forge of the person of the address `email`, where `read`

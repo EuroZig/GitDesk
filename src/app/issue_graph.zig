@@ -19,7 +19,8 @@
 //! - Commits and people: those the cards name, top to bottom and left to right, each card's
 //!   commits first, then its people, stand once, on the row of the first card that names them, in
 //!   the first cell right of it that holds no card and lies in no frame but those that hold the
-//!   card.
+//!   card. A card's commits are those its `Fixed-By` and its texts name, then those whose messages
+//!   name it, each line of them from the card to the commit.
 //! - Lines: of the blockers, then of what the texts name, then of the commits, then of the people,
 //!   each in the order of the cards that wait or name. A text's line to an issue is drawn where
 //!   nothing else joins them: no frame of a parent and no line of a blocker. A line to the card
@@ -55,24 +56,34 @@ pub const Known = references.Known;
 pub const Named = struct {
     /// The ids of the issues its texts name, but its own.
     issues: []const []const u8 = &.{},
-    /// The commits its `Fixed-By` and its texts name, `Fixed-By`'s first.
+    /// The commits its `Fixed-By` and its texts name, `Fixed-By`'s first, then those whose messages
+    /// name it.
     commits: []const []const u8 = &.{},
     /// The e-mail addresses of the people its texts name.
     people: []const []const u8 = &.{},
 };
 
+/// A commit whose message names issues, as the links of a message resolve them.
+pub const Naming = struct {
+    sha: []const u8,
+    /// The ids of the issues it names.
+    issues: []const []const u8,
+};
+
 /// The graph of `shown`, the issues the filter shows in the order of the list's rows, with what
-/// their texts name as `references.zig` finds it against `known`, and what `show` adds beside
-/// them. Allocated in `a`, an arena: the ids point into `shown` and `known`.
-pub fn layOut(a: Allocator, shown: []const t.Issue, known: Known, show: Show) t.IssueGraph {
+/// their texts name as `references.zig` finds it against `known`, the commits of `naming`, newest
+/// first, beside the issues their messages name, and what `show` adds beside them. Allocated in
+/// `a`, an arena: the ids point into `shown`, `known` and `naming`.
+pub fn layOut(a: Allocator, shown: []const t.Issue, known: Known, naming: []const Naming, show: Show) t.IssueGraph {
     const named = must(a.alloc(Named, shown.len));
-    for (shown, named) |issue, *n| n.* = namedBy(a, issue, known);
+    for (shown, named) |issue, *n| n.* = namedBy(a, issue, known, naming);
     return grid(a, shown, named, show);
 }
 
 /// What `issue` names: the commit of its `Fixed-By`, by the sha of the one commit of `known` it
-/// starts, else as it is written, and what its description and its comments refer to.
-pub fn namedBy(a: Allocator, issue: t.Issue, known: Known) Named {
+/// starts, else as it is written, and what its description and its comments refer to; then the
+/// commits of `naming` whose messages name it, in their order.
+pub fn namedBy(a: Allocator, issue: t.Issue, known: Known, naming: []const Naming) Named {
     var issues: std.ArrayList([]const u8) = .empty;
     var commits: std.ArrayList([]const u8) = .empty;
     var people: std.ArrayList([]const u8) = .empty;
@@ -88,6 +99,9 @@ pub fn namedBy(a: Allocator, issue: t.Issue, known: Known) Named {
             .person => once(a, &people, run.refersTo),
             .none, .path => {},
         };
+    };
+    for (naming) |commit| for (commit.issues) |id| {
+        if (std.mem.eql(u8, id, issue.id)) once(a, &commits, commit.sha);
     };
     return .{ .issues = issues.items, .commits = commits.items, .people = people.items };
 }
@@ -897,14 +911,14 @@ test "what an issue names is read from its texts and its Fixed-By, each once" {
         .logins = &.{.{ .email = "grace@example.com", .login = "grace" }},
         .commits = &.{&commits},
     };
-    const named = namedBy(a, one, known);
+    const named = namedBy(a, one, known, &.{});
     try testing.expectEqualDeep(&[_][]const u8{other_id}, named.issues);
     try testing.expectEqualDeep(&[_][]const u8{ commits[0].sha, commits[1].sha }, named.commits);
     try testing.expectEqualDeep(&[_][]const u8{"grace@example.com"}, named.people);
     // A Fixed-By that names no commit the window knows stands as it is written.
     one.fixedBy = "0123abc";
-    try testing.expectEqualStrings("0123abc", namedBy(a, one, known).commits[0]);
-    const graph = layOut(a, &.{ one, other }, known, .{ .commits = true, .people = true });
+    try testing.expectEqualStrings("0123abc", namedBy(a, one, known, &.{}).commits[0]);
+    const graph = layOut(a, &.{ one, other }, known, &.{}, .{ .commits = true, .people = true });
     try expectEdges(a, graph, &.{
         "names " ++ "f0400000-0000-4000-8000-000000000040 " ++ other_id,
         "commit f0400000-0000-4000-8000-000000000040 0123abc",
@@ -912,4 +926,29 @@ test "what an issue names is read from its texts and its Fixed-By, each once" {
         "commit f0400000-0000-4000-8000-000000000040 " ++ commits[0].sha,
         "person f0400000-0000-4000-8000-000000000040 grace@example.com",
     });
+}
+
+test "a commit whose message names issues stands beside the first, after what the issues' texts name" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var one = issueOf("a", null, &.{});
+    one.fixedBy = "c0";
+    const shown = [_]t.Issue{ one, issueOf("b", null, &.{"a"}), issueOf("u", null, &.{}) };
+    const naming = [_]Naming{
+        .{ .sha = "c2", .issues = &.{ "b", "a" } },
+        .{ .sha = "c0", .issues = &.{"a"} },
+        .{ .sha = "c3", .issues = &.{"x"} },
+    };
+    try testing.expectEqualDeep(&[_][]const u8{ "c0", "c2" }, namedBy(a, one, .{}, &naming).commits);
+    const graph = layOut(a, &shown, .{}, &naming, .{ .commits = true });
+    try expectEdges(a, graph, &.{ "blocks a b", "commit a c0", "commit a c2", "commit b c2" });
+    try expectCell(graph, "c0", 1, 0);
+    try expectCell(graph, "c2", 2, 0);
+    // A commit relates no issue: the one it alone names stands apart, and the issues stand where
+    // they stand without the commits.
+    const without = layOut(a, &shown, .{}, &naming, .{});
+    try testing.expectEqualDeep(without.nodes, graph.nodes[0..3]);
+    try testing.expectEqual(without.notRelated, graph.notRelated);
+    try expectCell(graph, "u", 0, 2);
 }

@@ -512,6 +512,8 @@ pub const Milestone = issues.Milestone;
 pub const MilestoneEdit = issues.MilestoneEdit;
 pub const IssueCommitsRequest = issues.IssueCommitsRequest;
 pub const IssueCommits = issues.IssueCommits;
+pub const NamingCommitsRequest = issues.NamingCommitsRequest;
+pub const NamingCommits = issues.NamingCommits;
 pub const IssueCommitShown = effects.IssueCommitShown;
 
 pub const Document = documents.Document;

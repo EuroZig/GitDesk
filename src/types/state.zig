@@ -344,6 +344,9 @@ pub const WindowState = struct {
     /// A repository is open and the window holds none of HEAD's files, or those of another commit
     /// than HEAD is now: an issue's text completes and refers to the changed files alone.
     headTreeWanted: bool = false,
+    /// The graph of the issues shows their commits, and the window holds no commits whose messages
+    /// name the issues it shows, or those of another HEAD or of fewer issues.
+    namingCommitsWanted: bool = false,
     repo: Repo,
     selection: Selection,
     history: History,

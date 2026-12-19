@@ -1690,10 +1690,38 @@ pub fn related(
     return .{ .fixed = fixed, .commits = out.items };
 }
 
+/// The commits of the history of `from` whose message may name one of the issues the graph shows,
+/// as `Git.NamingCommits` finds them (`t.NamingCommitsRequest`): in the order of the log, those
+/// whose summary or description holds one of the prefixes, whatever the case of its letters, or
+/// `#`, zeros or none, and one of the numbers with no digit after it.
+pub fn naming(
+    world: *const World,
+    a: Allocator,
+    from: *const Commit,
+    request: t.NamingCommitsRequest,
+) ![]const *Commit {
+    const history = try world.walk(a, &.{from.sha}, 0, std.math.maxInt(usize));
+    var out: std.ArrayList(*Commit) = .empty;
+    for (history) |c| {
+        const named = for ([_][]const u8{ c.summary, c.description }) |text| {
+            if (holdsAny(text, request.prefixes, request.numbers)) break true;
+        } else false;
+        if (named) try out.append(a, c);
+    }
+    return out.items;
+}
+
 /// Whether `text` holds what names an issue as `request` says: its prefix, whatever the case of
 /// its letters, or `#`, zeros or none, and one of its numbers with no digit after it.
 fn holdsIssue(text: []const u8, request: t.IssueCommitsRequest) bool {
-    if (request.prefix.len != 0 and std.ascii.findIgnoreCase(text, request.prefix) != null) return true;
+    const prefixes: []const []const u8 = if (request.prefix.len != 0) &.{request.prefix} else &.{};
+    return holdsAny(text, prefixes, request.numbers);
+}
+
+/// Whether `text` holds one of `prefixes`, whatever the case of its letters, or `#`, zeros or none,
+/// and one of `numbers` with no digit after it.
+fn holdsAny(text: []const u8, prefixes: []const []const u8, numbers: []const u64) bool {
+    for (prefixes) |prefix| if (std.ascii.findIgnoreCase(text, prefix) != null) return true;
     for (text, 0..) |c, hash| {
         if (c != '#') continue;
         var end = hash + 1;
@@ -1704,7 +1732,7 @@ fn holdsIssue(text: []const u8, request: t.IssueCommitsRequest) bool {
         const digits = if (start == end and start > hash + 1) text[start - 1 .. end] else text[start..end];
         if (digits.len == 0) continue;
         const number = std.fmt.parseInt(u64, digits, 10) catch continue;
-        if (std.mem.findScalar(u64, request.numbers, number) != null) return true;
+        if (std.mem.findScalar(u64, numbers, number) != null) return true;
     }
     return false;
 }

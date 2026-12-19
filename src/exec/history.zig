@@ -319,6 +319,48 @@ pub fn relatedArgs(a: Allocator, request: t.IssueCommitsRequest) Allocator.Error
     return args.items;
 }
 
+/// The commits of the history of a commit whose message may name one of the issues the graph of the
+/// issues shows (`t.NamingCommitsRequest`): newest first, each once. git walks the whole history
+/// once, and writes the commits it found; a request that names nothing to find runs no git.
+pub fn naming(r: *Run, request: t.NamingCommitsRequest) git.Error!t.NamingCommits {
+    if (request.prefixes.len == 0 and request.numbers.len == 0) return .{};
+    return .{ .commits = try parseLog(r.arena, try r.out(try namingArgs(r.arena, request))) };
+}
+
+/// The arguments of the log of the commits of the history of `request.from` whose message holds one
+/// of the prefixes of the issues' ids, whatever the case of its letters, or `#`, zeros or none, and
+/// one of their numbers with no digit after it: one pattern for the prefixes and one for the
+/// numbers, each an alternation, which git matches in one walk.
+pub fn namingArgs(a: Allocator, request: t.NamingCommitsRequest) Allocator.Error![]const []const u8 {
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &.{ "log", "-z", History.format, "--date=raw" });
+    try args.appendSlice(a, &History.decorations);
+    try args.appendSlice(a, &.{ "--no-color", "--no-show-signature", "--regexp-ignore-case", "--extended-regexp" });
+    if (request.prefixes.len != 0) {
+        var pattern: std.ArrayList(u8) = .empty;
+        try pattern.appendSlice(a, "--grep=(");
+        for (request.prefixes, 0..) |prefix, i| {
+            if (i != 0) try pattern.append(a, '|');
+            // A character of an id is matched as it is: any but a letter or a digit is escaped.
+            for (prefix) |c| {
+                if (!std.ascii.isAlphanumeric(c)) try pattern.append(a, '\\');
+                try pattern.append(a, c);
+            }
+        }
+        try pattern.append(a, ')');
+        try args.append(a, pattern.items);
+    }
+    if (request.numbers.len != 0) {
+        var pattern: std.ArrayList(u8) = .empty;
+        try pattern.appendSlice(a, "--grep=#0*(");
+        for (request.numbers, 0..) |number, i| try pattern.print(a, "{s}{d}", .{ if (i == 0) "" else "|", number });
+        try pattern.appendSlice(a, ")([^0-9]|$)");
+        try args.append(a, pattern.items);
+    }
+    try args.appendSlice(a, &.{ "--end-of-options", request.from, "--" });
+    return args.items;
+}
+
 /// `text` in small letters where it can be a prefix of a sha, four hex digits or more and no more
 /// than a sha has; null otherwise.
 pub fn shaPrefix(a: Allocator, text: []const u8) ?[]const u8 {
@@ -655,6 +697,19 @@ test "a search lists the commit its sha names first, and the others found once e
     for ([_][]const u8{ "bbb", "aaa", "ccc" }, both) |sha, got| try expectEqualStrings(sha, got);
     try expectEqual(2, (try listed(a, null, "aaa\nccc\n")).len);
     try expectEqual(1, (try listed(a, "ddd", "")).len);
+}
+
+test "the commits that name issues are found by one pattern of their prefixes and one of their numbers" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const args = try namingArgs(a, .{ .from = "abc", .prefixes = &.{ "a0c1e2f", "b-00.00" }, .numbers = &.{ 40, 7 } });
+    const tail = args[args.len - 5 ..];
+    try expectEqualStrings("--grep=(a0c1e2f|b\\-00\\.00)", tail[0]);
+    try expectEqualStrings("--grep=#0*(40|7)([^0-9]|$)", tail[1]);
+    for ([_][]const u8{ "--end-of-options", "abc", "--" }, tail[2..]) |arg, got| try expectEqualStrings(arg, got);
+    const numbers = try namingArgs(a, .{ .from = "abc", .numbers = &.{3} });
+    try expectEqualStrings("--grep=#0*(3)([^0-9]|$)", numbers[numbers.len - 4]);
 }
 
 test "a file's history has its path in each commit, and a merge the path of the commit before it" {

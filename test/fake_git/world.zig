@@ -463,6 +463,7 @@ pub const World = struct {
     pub const walkIn = repo_file.walkIn;
     pub const searched = repo_file.searched;
     pub const related = repo_file.related;
+    pub const naming = repo_file.naming;
     pub const firstParents = repo_file.firstParents;
     pub const isAncestor = repo_file.isAncestor;
     pub const mergeBase = repo_file.mergeBase;

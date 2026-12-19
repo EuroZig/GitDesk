@@ -56,9 +56,10 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 90 views, 154 operations,
-  108 effects, 31 forms, three background tasks (`AutoFetch`, `ReadChanges` and `ReadHeadFiles`,
-  which showing the area Issues starts beside the read of the issues) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 90 views, 155 operations,
+  109 effects, 31 forms, four background tasks (`AutoFetch`, `ReadChanges`, `ReadHeadFiles`,
+  which showing the area Issues starts beside the read of the issues, and `ReadNamingCommits`,
+  which reads the commits whose messages name the issues the graph shows) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -307,7 +308,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0316](docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)), on a grid, the
   issues the filter shows in the list's order, each parent's sub-issues in its frame, with the
   lines of the blockers and of what a text names, and beside them, where View's Show Commits and
-  Show People show them, the commits and the people their texts name, choices the window keeps
+  Show People show them, the commits and the people their texts name and the commits whose
+  messages name them, found in one search of the history for all the issues shown, choices the
+  window keeps
   as it keeps its layout, the graph laid out again only where what it is made of changed; a card
   of it selects its issue beside the graph as on the board, a commit's shows it in the history
   and a person's their page of the area Authors; the board's columns are edited in the sheet Edit Columns, from a

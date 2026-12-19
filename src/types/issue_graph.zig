@@ -62,15 +62,16 @@ pub const IssueGraphEdgeKind = enum {
     blocks,
     /// An issue's text names another: a dashed line with an arrow into the issue named.
     names,
-    /// An issue names a commit: a dotted line to the commit, with no arrow.
+    /// An issue names a commit, or the commit's message names the issue: a dotted line to the
+    /// commit, with no arrow.
     commit,
     /// An issue's text names a person: a thin dotted line to the person, with no arrow.
     person,
 };
 
 /// A line between two cards, `from` and `to` their places in `IssueGraph.nodes`: of a blocker,
-/// from the issue that blocks to the one that waits; else from the issue that names to what it
-/// names.
+/// from the issue that blocks to the one that waits; of a commit, from the issue to the commit,
+/// whichever names the other; else from the issue that names to what it names.
 pub const IssueGraphEdge = struct {
     kind: IssueGraphEdgeKind,
     from: u32,

@@ -218,7 +218,9 @@
 #                        lines as VoiceOver reads them; a card selected by a click and the arrows,
 #                        light and dark, a double click showing the detail again, a commit's card
 #                        showing it in the History and a person's opening their page; zoomed in,
-#                        scrolled both ways; zoomed out to short ids, light and dark; the search
+#                        scrolled both ways; zoomed out to short ids, light and dark; View's Zoom
+#                        In, Zoom Out and Actual Size and their keys stepping through the scales,
+#                        from one a pinch left too, the card selected kept in view; the search
 #                        and Closed narrowing it, and the core's words for none
 #   issue-order         the order of the issues' list from its pull-down button and View › Sort
 #                        Issues By, light and dark: by priority, then by state, the second
@@ -5596,6 +5598,55 @@ $(light_and_dark $out/issue-graph-4-zoomed-out $out/issue-graph-4-zoomed-out-dar
 magnify issues.graph 1
 wait node:$parent.title
 gone node:$parent.compact
+# View's Zoom In, Zoom Out and Actual Size, by the menu and by their keys, Zoom In's by ⌘= too: each
+# to the next of the scales past the one shown, the card selected kept in view; the detail hidden.
+menubarkey menubar.issues.zoom.in cmd++
+menubarkey menubar.issues.zoom.in.equals cmd+=
+menubarkey menubar.issues.zoom.out cmd+-
+menubarkey menubar.issues.zoom.actual cmd+0
+click issues.detail.toggle
+gone issue.title
+reveal node:$route
+menubar menubar.issues.zoom.in
+magnified issues.graph 1.25
+key cmd+shift+=
+magnified issues.graph 1.5
+key cmd++
+magnified issues.graph 2
+within node:$route issues.graph
+axselected node:$route
+snapshot $out/issue-graph-7-zoom-in
+menubar menubar.issues.zoom.in
+magnified issues.graph 2
+menubar menubar.issues.zoom.actual
+magnified issues.graph 1
+within node:$route issues.graph
+snapshot $out/issue-graph-8-actual-size
+key cmd+-
+magnified issues.graph 0.75
+menubar menubar.issues.zoom.out
+magnified issues.graph 0.5
+wait node:$parent.compact
+within node:$route issues.graph
+snapshot $out/issue-graph-9-zoom-out
+key cmd+-
+magnified issues.graph 0.25
+menubar menubar.issues.zoom.out
+magnified issues.graph 0.25
+key cmd+0
+magnified issues.graph 1
+wait node:$parent.title
+# From a scale a pinch left between two steps, to the next either way.
+magnify issues.graph 0.9
+menubar menubar.issues.zoom.in
+magnified issues.graph 1
+magnify issues.graph 0.9
+key cmd+-
+magnified issues.graph 0.75
+key cmd+0
+magnified issues.graph 1
+click issues.detail.toggle
+wait issue.title
 # The search narrows the graph as it narrows the list; Closed shows none, and says so.
 type issues.search Zoom
 wait node:$zoom

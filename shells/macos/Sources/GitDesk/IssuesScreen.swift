@@ -282,6 +282,11 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     func focusSearch() {
         (layout == GD_IssuesLayout_list ? listFilter : boardFilter).focusSearch()
     }
+
+    /// View's Zoom In, Zoom Out and Actual Size: the graph's canvas zooms.
+    func zoomGraph(_ zoom: IssueGraph.Zoom) {
+        graph.zoom(zoom)
+    }
 }
 
 /// The search, Open and Closed and the pop-ups of the labels and of the authors over the issues,

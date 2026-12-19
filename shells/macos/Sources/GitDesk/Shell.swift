@@ -234,6 +234,12 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         (screen?.screen as? IssuesScreen)?.focusSearch()
     }
 
+    /// View's Zoom In, Zoom Out and Actual Size, once sent: the graph of the issues zooms, its scale
+    /// being the shell's.
+    func zoomGraph(_ zoom: IssueGraph.Zoom) {
+        (screen?.screen as? IssuesScreen)?.zoomGraph(zoom)
+    }
+
     /// Edit › Find › Find…, where no text with a find bar of its own has the focus, as the window's
     /// delegate is last in the responder chain: the focus goes to the search field of the history,
     /// its text selected, while the history is shown and offers its search

@@ -308,7 +308,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the issues out as a graph too
   ([ADR 0316](docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)), on a grid the
   core lays out and the macOS shell draws on a canvas that scrolls both ways and that a pinch
-  zooms, out to cards of their short ids alone, under a legend of the lines' kinds: the
+  and View's Zoom In ⌘+, Zoom Out ⌘− and Actual Size ⌘0 zoom, out to cards of their short ids
+  alone, under a legend of the lines' kinds: the
   issues the filter shows in the list's order, each parent's sub-issues in its frame, with the
   lines of the blockers and of what a text names, and beside them, where View's Show Commits and
   Show People and the buttons over the graph show them, the commits and the people their texts

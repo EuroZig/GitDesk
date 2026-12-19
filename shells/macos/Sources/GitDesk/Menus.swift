@@ -895,6 +895,9 @@ enum MainMenu {
         /// What the item does in the window in place of sending, where it only moves the focus: it is
         /// enabled while the event offers `action`, which the control it focuses sends.
         var focus: ((Shell) -> Void)?
+        /// What the window does once the item sent its action: the graph's zoom, whose scale is the
+        /// shell's.
+        var then: ((Shell) -> Void)?
         /// What the item sends in place of `send`, from what the window shows: Move Up and Move Down
         /// of the card the board has selected.
         var act: ((Core, Shown) -> Void)?
@@ -1516,6 +1519,27 @@ enum MainMenu {
                          Entry(action: GD_ACTION_issues_people_toggle,
                                send: { $0.send(gd_send_issues_people_toggle) }, issues: { $0.showPeople != 0 }),
                          id: text(gd_action_name(GD_ACTION_issues_people_toggle)), key: "", modifiers: .command))
+        // The graph's zoom, enabled while the graph is shown, each sent and then done by the canvas,
+        // whose scale is the shell's: the keys of Preview and Safari, Zoom In's ⌘= too, by an item
+        // hidden beside it, as the key of + takes Shift on many keyboards.
+        for (title, action, send, zoom, key) in [
+            (text(GD_TEXT_zoom_in), GD_ACTION_issues_zoom_in, gd_send_issues_zoom_in, IssueGraph.Zoom.zoomIn, "+"),
+            (text(GD_TEXT_zoom_out), GD_ACTION_issues_zoom_out, gd_send_issues_zoom_out, .zoomOut, "-"),
+            (text(GD_TEXT_actual_size), GD_ACTION_issues_zoom_actual, gd_send_issues_zoom_actual, .actual, "0"),
+        ] {
+            let made = add(title, Entry(action: action, send: { $0.send(send) }, then: { $0.zoomGraph(zoom) }),
+                           id: text(gd_action_name(action)), key: key, modifiers: .command)
+            view.addItem(made)
+            guard zoom == .zoomIn else { continue }
+            let equals = NSMenuItem(title: title, action: made.action, keyEquivalent: "=")
+            equals.keyEquivalentModifierMask = .command
+            equals.target = made.target
+            equals.tag = made.tag
+            equals.isHidden = true
+            equals.allowsKeyEquivalentWhenHidden = true
+            equals.identifier = NSUserInterfaceItemIdentifier("menubar.\(text(gd_action_name(action))).equals")
+            view.addItem(equals)
+        }
         // The order of the list or the board of issues shown, as Finder's View has Sort By: a submenu of the criteria
         // and their directions, each item sending what it holds, and no key
         // (docs/ux/macos-conventions.md, "A list sorted by the person").
@@ -1894,11 +1918,12 @@ enum MainMenu {
     /// (docs/ux/macos-conventions.md, "The list of keyboard shortcuts").
     private(set) static var shortcuts: [(menu: String, items: [Shortcut])] = []
 
-    /// The items of `menu` that have a key, in its order, those of its submenus in their place.
+    /// The items of `menu` that have a key, in its order, those of its submenus in their place; an
+    /// item hidden that gives a shown one a second key, as Zoom In's ⌘=, is not listed.
     private static func keyed(_ menu: NSMenu) -> [Shortcut] {
         menu.items.flatMap { item -> [Shortcut] in
             if let submenu = item.submenu { return keyed(submenu) }
-            if item.keyEquivalent.isEmpty || item.isSeparatorItem { return [] }
+            if item.keyEquivalent.isEmpty || item.isSeparatorItem || item.isHidden { return [] }
             return [Shortcut(title: item.title, keys: keys(of: item), id: item.identifier?.rawValue)]
         }
     }
@@ -1918,6 +1943,6 @@ enum MainMenu {
     /// The keys a menu writes as a symbol.
     private static let keySymbols: [String: String] = [
         "\u{8}": "⌫", "\u{7f}": "⌫", "\u{F728}": "⌦", "\r": "↩", "\u{1b}": "⎋", "\t": "⇥",
-        "\u{F700}": "↑", "\u{F701}": "↓",
+        "\u{F700}": "↑", "\u{F701}": "↓", "-": "−",
     ]
 }

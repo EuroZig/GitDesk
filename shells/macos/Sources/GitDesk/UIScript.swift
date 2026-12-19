@@ -72,7 +72,7 @@
 //                        `key` writes it (shift+cmd+p), or none
 //   menubarlist <id>     until the table with this identifier lists, by a row each, every item of
 //                        the menu bar of an action of GitDesk's (an identifier `menubar.…`) that
-//                        has a key now, and every menu that has one, by their identifiers and
+//                        is shown and has a key now, and every menu that has one, by their identifiers and
 //                        titles after a colon in the identifiers of the rows' views, and lists no
 //                        item or menu the menu bar has not: the list of keyboard shortcuts
 //   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
@@ -143,6 +143,7 @@
 //   wheel <id> <x> <y>   a scroll of the wheel or the trackpad over the view, x points sideways and y
 //                        down, as the view and those around it take it
 //   magnify <id> <scale>  zooms the scroll view to the scale, as a pinch does
+//   magnified <id> <scale>  until the scroll view is zoomed to the scale
 //   scrolled <id> <axis>  until a scroll view around the view is scrolled along x, sideways, or y,
 //                        down, from its start
 //   gutter <id> <row>    a mouse click at the left edge of the row of the diff's text, in its gutter;
@@ -1553,7 +1554,7 @@ final class UIScript {
                     }
                     guard let id = item.identifier?.rawValue else { continue }
                     known.insert(id)
-                    if !item.keyEquivalent.isEmpty, id.hasPrefix("menubar.") {
+                    if !item.keyEquivalent.isEmpty, !item.isHidden, id.hasPrefix("menubar.") {
                         keyed.append(id)
                         has = true
                     }
@@ -1824,6 +1825,12 @@ final class UIScript {
             guard let scroll = find(argument) as? NSScrollView else { return retry("no scroll view \(argument)") }
             guard let scale = Double(rest) else { fail("magnify needs a scale") }
             scroll.magnification = scale
+        case "magnified":
+            guard let scroll = find(argument) as? NSScrollView else { return retry("no scroll view \(argument)") }
+            guard let scale = Double(rest) else { fail("magnified needs a scale") }
+            if abs(scroll.magnification - scale) > 0.001 {
+                return retry("\(argument) is zoomed to \(scroll.magnification), not \(scale)")
+            }
         case "select":
             guard let view = find(argument) else { return retry("no view \(argument)") }
             guard let table = enclosing(view) else { fail("\(argument) is in no table") }

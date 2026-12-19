@@ -295,6 +295,9 @@ Why: [ADR 0045](adr/index.md#0045).
   view (`GraphLines`, `GraphLineStyle`), the heading and the cards (`GraphCardView`), each kept by
   its node's kind and id; under `IssueGraph.compactUnder` of scale, as the scroll view's
   magnification changes or a pinch ends, the cards show their short id and workflow state alone.
+  View's Zoom In, Zoom Out and Actual Size send their actions, which the machine answers by
+  staying, and then zoom the canvas (`IssueGraph.zoom`, through `MainMenu.Entry.then`) to the
+  next of `IssueGraph.steps` around the middle of what it shows.
   The legend (`GraphLegend`) stands over the scroll view, at its trailing bottom corner, drawn from
   `IssueGraphModel.legend`. A card's view is named `node:` and the short id of an issue or a
   commit, or a person's e-mail address, and a frame `frame:` and its parent's short id, which the

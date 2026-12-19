@@ -89,6 +89,9 @@ in dark mode. What was done once says so.
   pointer, smoothly, between a quarter and twice its size; the cards turn to their short ids as
   it passes six tenths, during the pinch or at its end; a two-finger swipe scrolls it both ways,
   and the legend stays in its corner. The smoke test sets the scale, and pinches nothing
+- [ ] View's Zoom In of the graph of the issues by ⌘+ and ⌘= on the keyboard of this Mac, and by
+  ⌘+ on a German one, where + has a key of its own, and Zoom Out by ⌘−: the smoke test posts the
+  keys of a US keyboard alone
 - [ ] The graph of the issues with VoiceOver: VO-arrows read the canvas as "Graph", each card by
   its title with its state, then the lines that leave it as "a card, Blocks, another card", the
   cursor ringing each line's route; VO-Space on a card selects it, on a commit's card shows the

@@ -2,11 +2,12 @@
 // on a canvas"): the cards of the issues, and of the commits and the people they name, in the cells
 // the core gives them (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md), the frames
 // of the parents, and the lines routed through the gaps between the cells, on a canvas that scrolls
-// both ways and zooms by a pinch. The core names no size: the shell gives a cell, a gap and a track
-// their points (`GraphGeometry`). The legend floats in the canvas's trailing bottom corner. A click
-// on an issue's card, or an arrow key of the canvas, which takes the focus, sends `issue.select`,
-// and a double click `issue.open`; a click on a commit's card `issue.commit.select`, on a person's
-// `issue.person.show`. VoiceOver reads each card, and each line in words.
+// both ways and zooms by a pinch and by View's Zoom In, Zoom Out and Actual Size. The core names no
+// size: the shell gives a cell, a gap and a track their points (`GraphGeometry`). The legend floats
+// in the canvas's trailing bottom corner. A click on an issue's card, or an arrow key of the canvas,
+// which takes the focus, sends `issue.select`, and a double click `issue.open`; a click on a
+// commit's card `issue.commit.select`, on a person's `issue.person.show`. VoiceOver reads each card,
+// and each line in words.
 
 import AppKit
 import CGitDesk
@@ -606,6 +607,41 @@ final class IssueGraph {
             }
         }
         return spoken
+    }
+
+    // ---- View's Zoom In, Zoom Out and Actual Size ----
+
+    /// The scales View's Zoom In and Zoom Out step through, within the pinch's bounds: each goes to
+    /// the next one past the scale shown, which a pinch may have left between two.
+    static let steps: [CGFloat] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    enum Zoom {
+        case zoomIn, zoomOut, actual
+    }
+
+    /// The scale `zoom` goes to from `scale`: the next step up or down, or one.
+    static func scale(_ zoom: Zoom, from scale: CGFloat) -> CGFloat {
+        let near: CGFloat = 0.001
+        return switch zoom {
+        case .zoomIn: steps.first { $0 > scale + near } ?? scale
+        case .zoomOut: steps.last { $0 < scale - near } ?? scale
+        case .actual: 1
+        }
+    }
+
+    /// Zooms the canvas around the middle of what it shows. A card selected that was in sight is
+    /// scrolled back into view where the zoom took it out.
+    func zoom(_ zoom: Zoom) {
+        let to = Self.scale(zoom, from: scroll.magnification)
+        guard to != scroll.magnification else { return }
+        let clip = scroll.contentView
+        let inSight = marked.flatMap { cardViews[$0] }.flatMap { card in
+            clip.bounds.intersects(card.frame) ? card : nil
+        }
+        // Unlike a pinch, this sets no `magnification`, which says when the scale changed.
+        scroll.setMagnification(to, centeredAt: NSPoint(x: clip.bounds.midX, y: clip.bounds.midY))
+        compact()
+        if let inSight { reveal(inSight) }
     }
 
     /// Whether the canvas is zoomed out so far that the cards show their short id alone.

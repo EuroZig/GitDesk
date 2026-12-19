@@ -781,6 +781,9 @@ context menu shows no keys.
 - **Zooming is offered where the content gains by it:** a pinch on the trackpad zooms in and out
   around the pointer, within a least and a greatest scale that keep the content useful. A view
   that zooms out may show less of each item, so what is left stays readable.
+- **What a gesture does, a command of the menu bar does too,** so people who don't use a trackpad
+  reach it: the keys of the table make the size larger and smaller, Shift-Command-Equal sign,
+  written ⌘+, and Command-Hyphen, ⌘−; Option with them is the system's zoom of the screen.
 - **A chart's marks are told apart by more than colour:** by their form, a line solid, dashed or
   dotted, beside their colour, and a legend names each kind of mark where there is more than one.
   The legend is near the marks, small, and out of the way of what it explains.
@@ -834,8 +837,14 @@ its colour and form, in small text.
 A pinch zooms the canvas between a quarter and twice its size, around the pointer. Under six
 tenths, the cards show their short id alone, larger, in semibold monospaced text, and under it
 the workflow state, as the ADR has it; a person's shows their login, or their name where the
-issues know no login. While the filter shows no issue, the canvas says the core's words in
-secondary text in its middle, as the list does.
+issues know no login. View has Zoom In ⌘+, Zoom Out ⌘− and Actual Size ⌘0 after Show Commits and
+Show People, enabled while the graph is shown, as Preview and Safari have them: Zoom In takes ⌘=
+too, by an item hidden beside it, as + takes Shift on many keyboards. Each zooms around the middle
+of what the canvas shows, Zoom In and Zoom Out to the next of the scales a quarter, a half, three
+quarters, one, one and a quarter, one and a half and two past the scale shown, which a pinch may
+have left between two, and Actual Size to one; a card selected that was in sight is scrolled back
+into view where the zoom took it out, as a selection out of sight is. While the filter shows no
+issue, the canvas says the core's words in secondary text in its middle, as the list does.
 
 [Focus and selection](https://developer.apple.com/design/human-interface-guidelines/focus-and-selection),
 [Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards),
@@ -3273,11 +3282,13 @@ says that the click was taken.
 | ⌘G, ⇧⌘G | Find the next, the previous | app | Edit › Find › Find Next, Find Previous |
 | ⌘E | Use the selection to find | app | Edit › Find › Use Selection for Find |
 | ⌘J | Scroll to the selection | app | Edit › Find › Jump to Selection |
+| ⌘+ (⇧⌘=), ⌘− | Make the selection larger, smaller | app | View › Zoom In, Zoom Out |
+| ⌥⌘=, ⌥⌘−, ⌥⌘8 | Zoom the screen in, out, on or off | system | — |
 | ⌘? | Help menu | app | — |
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘6,
-⌘7, ⌘8, ⌘R,
+⌘7, ⌘8, ⌘0, ⌘=, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
 ⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘0, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S, ⌘K, ⌘[ and ⌘].
 The table has no key with K or R, and none with [ or ] but ⌘{ and ⌘}, which align a selection
@@ -3322,7 +3333,12 @@ as neither GitHub Desktop nor Tower gives one to the like of them, and each is a
 of what it acts on: Close Issue and Reopen Issue, done once to an issue and under its comments
 beside Comment, which ⌘Return presses; Edit of the title and of the description, beside each,
 whose field Return or ⌘Return saves; and Open and Closed over the list, a choice of two in one
-click. The area itself is ⌘3, as the View menu has it.
+click. The area itself is ⌘3, as the View menu has it. View's Zoom In, Zoom Out and Actual Size of
+the graph of the issues are ⌘+, ⌘− and ⌘0, the keys of Preview and Safari, and of GitHub Desktop's
+zoom of its window (`build-default-menu.ts`): the table gives ⌘+ and
+⌘− the size of what is shown, has no key with 0 (GitDesk's ⌥⌘0 is Hide Issue Details), and keeps
+Option with + and − for the zoom of the screen. Zoom In takes ⌘= too, which types + with Shift on
+a US keyboard, as Safari's does; the list of keyboard shortcuts shows ⌘+ alone.
 
 ## The list of keyboard shortcuts
 

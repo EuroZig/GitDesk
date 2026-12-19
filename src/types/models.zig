@@ -14,6 +14,10 @@ const IssueCriterion = issues.IssueCriterion;
 const IssueOrder = issues.IssueOrder;
 const MirrorForge = issues.MirrorForge;
 const RefKind = issues.RefKind;
+const issue_graph = @import("issue_graph.zig");
+const IssueGraph = issue_graph.IssueGraph;
+const IssueGraphNodeKind = issue_graph.IssueGraphNodeKind;
+const IssueGraphEdgeKind = issue_graph.IssueGraphEdgeKind;
 const Document = @import("documents.zig").Document;
 const ReferenceKind = @import("documents.zig").ReferenceKind;
 const CoAuthor = @import("forms.zig").CoAuthor;
@@ -1069,24 +1073,32 @@ pub const IssuesModel = struct {
     search: []const u8 = "",
     /// Which issues the list shows, Open or Closed (`IssueState.text`).
     state: IssueState = .open,
-    /// How the issues the filter shows are laid out, as a list (`rows`) or as a board (`columns`),
-    /// which `issues.layout` changes: a choice of the window, kept while it is open, whatever
-    /// repository it opens, and saved with it at a quit, as the start opens it again; the item of
-    /// View that names it is checked.
+    /// How the issues the filter shows are laid out, as a list (`rows`), as a board (`columns`) or
+    /// as a graph (`graph`), which `issues.layout` changes: a choice of the window, kept while it
+    /// is open, whatever repository it opens, and saved with it at a quit, as the start opens it
+    /// again; the item of View that names it is checked.
     layout: IssuesLayout = .list,
-    /// Whether the detail of the issue selected is hidden beside the board, which then takes the
-    /// whole width: a choice of the window that `issues.detail.toggle` changes and `issue.open`
-    /// of a card ends, kept and saved as the layout is. The list shows its detail whatever it is.
+    /// Whether the detail of the issue selected is hidden beside the board or the graph, which
+    /// then takes the whole width: a choice of the window that `issues.detail.toggle` changes and
+    /// `issue.open` of a card ends, kept and saved as the layout is. The list shows its detail
+    /// whatever it is.
     detailHidden: bool = false,
     /// The title of View's item that sends `issues.detail.toggle`, and the help of the board's
     /// button that does: "Hide Issue Details", "Show Issue Details" while it is hidden.
     detailToggle: []const u8,
+    /// Whether the graph shows the commits and the people the issues name, View's checked items
+    /// Show Commits and Show People (`texts.show_commits`, `texts.show_people`), which send
+    /// `issues.commits.toggle` and `issues.people.toggle` while the graph is the layout: choices of
+    /// the window, off in a new one, kept and saved as the layout is.
+    showCommits: bool = false,
+    showPeople: bool = false,
     /// The order of the layout shown: of the list's rows, a milestone's too, among the top ones and
-    /// each parent's sub-issues among themselves; or of the cards of each column of the board,
-    /// Manual until the person chooses another. Each layout has its own, a choice of the window,
-    /// kept and saved as the layout is. Its control checks the direction of each criterion, worded
-    /// by `IssueCriterion.natural` and `IssueCriterion.reversed`, which `issues.sort.reversed` and
-    /// `issues.sort.then.reversed` change, the second's while there is one.
+    /// each parent's sub-issues among themselves, which the graph's issues follow; or of the cards
+    /// of each column of the board, Manual until the person chooses another. The list and the
+    /// board have their own, a choice of the window, kept and saved as the layout is. Its control
+    /// checks the direction of each criterion, worded by `IssueCriterion.natural` and
+    /// `IssueCriterion.reversed`, which `issues.sort.reversed` and `issues.sort.then.reversed`
+    /// change, the second's while there is one.
     order: IssueOrder = .{},
     /// The criteria the layout shown is sorted by first, each, in their order, the one it is
     /// selected: `issues.sort` sends one.
@@ -1114,6 +1126,9 @@ pub const IssuesModel = struct {
     /// column per workflow state, in their order, then done work; empty otherwise. The search, the
     /// state, the label and the author filter it as they filter the list. A card dropped sends `issue.move`.
     columns: []const IssueColumnItem = &.{},
+    /// The graph, while it is the layout and the issues of the working tree open were read; null
+    /// otherwise. The filter narrows it as it narrows the list.
+    graph: ?IssueGraphModel = null,
     /// How many issues the list shows, in words: "3 open issues"; "Loading…" while the first read
     /// runs, and empty where it failed, which the notice says.
     rowsLabel: []const u8,
@@ -1268,6 +1283,54 @@ pub const IssueCard = struct {
 pub const IssueGaps = struct {
     first: u32,
     last: u32,
+};
+
+/// The graph of the issues the filter shows, laid out on a grid by the core
+/// (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md): the cells, the frames and the
+/// lines of `layout`, and the card of each of its nodes, which a shell draws in its cell. The
+/// core names no size: a shell gives a cell, a gap and a track their points.
+pub const IssueGraphModel = struct {
+    layout: IssueGraph,
+    /// The card of each node of `layout.nodes`, at its place there.
+    cards: []const IssueGraphCard = &.{},
+    /// The heading over the issues no relation joins, from the row `layout.notRelated`: "Not
+    /// related" (`texts.not_related`).
+    notRelated: []const u8,
+    /// The legend in the corner of the canvas: each kind of line the graph draws, with its words,
+    /// the blockers and what a text names, then the commits and the people while they show.
+    legend: []const IssueGraphLegendItem = &.{},
+};
+
+/// A node of the graph as its card shows it.
+pub const IssueGraphCard = struct {
+    kind: IssueGraphNodeKind,
+    /// What a click on it sends: of an issue, its id, which `issue.select` and `issue.open` name;
+    /// of a commit, its sha as `IssueGraphNode.id` has it, which `issue.commit.select` names and
+    /// the history shows selected; of a person, their e-mail address, which `issue.person.show`
+    /// names and the area Authors shows the page of.
+    id: []const u8,
+    /// Of an issue, its short id; of a commit, the first characters of its sha; of a person, their
+    /// login on the default mirror's forge, "@grace", where the issues read know it, else empty.
+    shortId: []const u8,
+    /// Of an issue, its title; of a commit, its summary, empty where the window knows not the
+    /// commit; of a person, their name, as the newest issue or comment they wrote gives it, else
+    /// their e-mail address.
+    title: []const u8,
+    /// Of an issue: Open or Closed; its workflow state, which a card zoomed out shows beside its
+    /// short id, null for one that is done; how many of its sub-issues are done, as a row says
+    /// it; and whether an open issue blocks it. Of a commit and a person, open and none.
+    state: IssueState = .open,
+    workflow: ?[]const u8 = null,
+    progress: ?[]const u8 = null,
+    blocked: bool = false,
+    /// It is the issue selected, whose lines show strong and the others dim.
+    selected: bool = false,
+};
+
+/// A kind of line as the legend of the graph names it: "Blocks", "Names", "Commit", "Person".
+pub const IssueGraphLegendItem = struct {
+    kind: IssueGraphEdgeKind,
+    text: []const u8,
 };
 
 /// An issue the detail names, as Parent, Blocked by and Blocks list it: a link that sends

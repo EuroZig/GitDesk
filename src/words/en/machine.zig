@@ -148,6 +148,17 @@ no_cards: []const u8,
 // and the help of the board's button that does (`IssuesModel.detailToggle`).
 hide_issue_details: []const u8,
 show_issue_details: []const u8,
+// View's checked items that show the commits and the people the graph of the issues names
+// (`IssuesModel.showCommits`, `showPeople`); the graph's heading over the issues no relation joins
+// (`IssueGraphModel.notRelated`), and the words of its legend, a kind of line each
+// (`IssueGraphModel.legend`).
+show_commits: []const u8,
+show_people: []const u8,
+not_related: []const u8,
+graph_blocks: []const u8,
+graph_names: []const u8,
+graph_commit: []const u8,
+graph_person: []const u8,
 // The control of the order of the list of issues, in View and at the list: its criteria first
 // (`IssuesModel.sortBy`), and its second (`IssuesModel.thenBy`), whose first item is `none`.
 sort_issues_by: []const u8,
@@ -805,6 +816,13 @@ pub const en: Machine = .{
     .no_cards = "No issues",
     .hide_issue_details = "Hide Issue Details",
     .show_issue_details = "Show Issue Details",
+    .show_commits = "Show Commits",
+    .show_people = "Show People",
+    .not_related = "Not related",
+    .graph_blocks = "Blocks",
+    .graph_names = "Names",
+    .graph_commit = "Commit",
+    .graph_person = "Person",
     .sort_issues_by = "Sort Issues By",
     .then_by = "Then By",
     .reorder_by_manual = "Sort by Manual, first or then, to reorder cards",

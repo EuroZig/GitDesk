@@ -187,9 +187,9 @@ pub fn filterAuthors(app: *Window, action: M.CallAction(.@"Op.FilterAuthors")) v
 }
 
 /// `prepare` of `Op.ShowAuthors`: the authors, and the commits of the author selected by week
-/// where they wrote any. A person the text of the issue selected mentions (`issue.person.show`)
-/// is the author selected, by their address, as the area joins the people of the issues; one it
-/// mentions not is refused.
+/// where they wrote any. A person the text of the issue selected mentions, or the graph of the
+/// issues shows (`issue.person.show`), is the author selected, by their address, as the area joins
+/// the people of the issues; one neither names is refused.
 pub fn showRequest(
     a: Allocator,
     app: *const Window,
@@ -197,7 +197,7 @@ pub fn showRequest(
 ) Rt.Prepared(.@"Op.ShowAuthors") {
     switch (call.action) {
         .@"issue.person.show" => |chosen| {
-            if (!Window.mentions(a, app, chosen.author))
+            if (!Window.mentions(a, app, chosen.author) and !Window.issueGraphShows(a, app, .person, chosen.author))
                 return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "the issue mentions no such person" } };
             return .{ .request = .{ .weeks = mentionedWeeks(a, app, chosen.author) } };
         },

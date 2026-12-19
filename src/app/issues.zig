@@ -14,6 +14,7 @@ const forms = @import("forms.zig");
 const fuzzy = @import("fuzzy.zig");
 const links = @import("links.zig");
 const references = @import("references.zig");
+const issue_graph = @import("issue_graph.zig");
 const markdown = @import("gitdesk_markdown");
 const Held = @import("held.zig").Held;
 const M = core.M;
@@ -61,18 +62,27 @@ pub const IssuesArea = struct {
     /// How the issues are laid out: a choice of the window, which another working tree opened
     /// keeps, and which a quit saves with the window, as the start opens it again.
     layout: t.IssuesLayout = .list,
-    /// Whether the detail of the issue selected is hidden beside the board: a choice of the
-    /// window kept and saved as the layout is. The list shows its detail whatever it is.
+    /// Whether the detail of the issue selected is hidden beside the board and the graph: a choice
+    /// of the window kept and saved as the layout is. The list shows its detail whatever it is.
     detail_hidden: bool = false,
-    /// The order of the list, a milestone's too: a choice of the window kept and saved as the
-    /// layout is, the newest made first until the person chooses another. Its second criterion is
-    /// never its first's.
+    /// The order of the list, a milestone's too, which the graph follows: a choice of the window
+    /// kept and saved as the layout is, the newest made first until the person chooses another.
+    /// Its second criterion is never its first's.
     order: t.IssueOrder = .{},
     /// The order of each column of the board, a choice of the window as the list's is, Manual
     /// until the person chooses another.
     board_order: t.IssueOrder = .manual,
+    /// Whether the graph shows the commits and the people the issues name: choices of the window,
+    /// off in a new one, kept and saved as the layout is
+    /// (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).
+    show_commits: bool = false,
+    show_people: bool = false,
+    /// The graph as it was laid out last, while the issues are laid out as the graph and were read
+    /// (`keepGraph`): made again only where what it is made of changed, and kept between messages.
+    graph: Held(KeptGraph) = .{},
 
-    /// Everything but the layout, the detail hidden and the orders starts again.
+    /// Everything but the layout, the detail hidden, the orders and what the graph shows starts
+    /// again.
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
         area.state = .open;
@@ -84,10 +94,11 @@ pub const IssuesArea = struct {
         area.description_changed = false;
         area.description_read.clear();
         area.commits.clear();
+        area.graph.clear();
     }
 
-    /// Whether the detail of the issue selected shows: on the list always, on the board while it
-    /// is not hidden.
+    /// Whether the detail of the issue selected shows: on the list always, on the board and the
+    /// graph while it is not hidden.
     pub fn detailShows(area: *const IssuesArea) bool {
         return area.layout == .list or !area.detail_hidden;
     }
@@ -100,17 +111,19 @@ pub const IssuesArea = struct {
             .detailHidden = area.detail_hidden,
             .order = area.order,
             .boardOrder = area.board_order,
+            .showCommits = area.show_commits,
+            .showPeople = area.show_people,
         };
     }
 
-    /// The order of the layout shown: the list's, or the board's.
+    /// The order of the layout shown: the board's, or the list's, which the graph follows.
     pub fn shownOrder(area: *const IssuesArea) t.IssueOrder {
-        return if (area.layout == .list) area.order else area.board_order;
+        return if (area.layout == .board) area.board_order else area.order;
     }
 
     /// The order of the layout shown, to be changed.
     fn shownOrderPtr(area: *IssuesArea) *t.IssueOrder {
-        return if (area.layout == .list) &area.order else &area.board_order;
+        return if (area.layout == .board) &area.board_order else &area.order;
     }
 
     /// The layout shown is sorted first by `criterion`, in the direction the first criterion had; a
@@ -141,6 +154,12 @@ pub const IssuesArea = struct {
 pub const Related = struct {
     issue: []const u8,
     read: t.IssueCommits,
+};
+
+/// The graph of the issues as it was laid out, and what it was made of as a number (`graphKey`).
+pub const KeptGraph = struct {
+    key: u64,
+    graph: t.IssueGraph,
 };
 
 // ---- what changes them ----
@@ -233,6 +252,8 @@ pub fn commitsRequest(
         .@"issues.sort.reversed",
         .@"issues.sort.then",
         .@"issues.sort.then.reversed",
+        .@"issues.commits.toggle",
+        .@"issues.people.toggle",
         => return invalid(op, "the filter shows no detail again"),
         .@"issues.detail.toggle", .@"issues.layout" => shown: {
             const selected = selectedIssue(app) orelse return invalid(op, "no issue is selected");
@@ -287,10 +308,10 @@ fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.Is
 }
 
 /// `prepare` of `Op.ShowCommit`: the commit is one the detail of the issue lists or its text refers
-/// to, the blame of the file the area Files shows names, the message of the commit the history
-/// shows names, or a tag the area Refs read leads to; the history is searched by its sha where the
-/// commits loaded of HEAD's history don't
-/// hold it, from the newest of them.
+/// to, or the graph of the issues shows, the blame of the file the area Files shows names, the
+/// message of the commit the history shows names, or a tag the area Refs read leads to; the history
+/// is searched by its sha where the commits loaded of HEAD's history don't hold it, from the newest
+/// of them.
 pub fn commitShown(
     a: Allocator,
     app: *const Window,
@@ -302,7 +323,7 @@ pub fn commitShown(
         // The commit of the place Back or Forward goes to, which HEAD's history loaded holds
         // (src/app/trail.zig).
         .@"window.back", .@"window.forward" => {},
-        .@"issue.commit.select" => {
+        .@"issue.commit.select" => if (!graphShows(a, app, .commit, sha)) {
             const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
             const listed = for (relatedCommits(a, app, issue)) |item| {
                 if (eql(item.sha, sha)) break true;
@@ -402,7 +423,7 @@ pub fn selectable(app: *const Window, call: Rt.Call(.@"Op.SelectIssue")) Rt.Prep
 }
 
 /// The issue of a row or a card is selected, and a card opened shows the detail beside the board
-/// again.
+/// or the graph again.
 pub fn pickIssue(app: *Window, action: M.CallAction(.@"Op.SelectIssue")) void {
     switch (action) {
         .@"issue.select" => |choice| selectIssue(app, choice.issue),
@@ -437,6 +458,8 @@ pub fn filterable(
         .@"issues.state",
         .@"issues.layout",
         .@"issues.detail.toggle",
+        .@"issues.commits.toggle",
+        .@"issues.people.toggle",
         .@"issues.sort",
         .@"issues.sort.reversed",
         .@"issues.sort.then.reversed",
@@ -750,10 +773,11 @@ fn forgetSearches(app: *Window) void {
 /// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
 /// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
 /// finds them; what Edit Columns reads, where the workflow states come from; and what the control
-/// of the order reads, whether the layout shown is sorted by a second criterion.
+/// of the order reads, whether the layout shown is sorted by a second criterion; and what Show
+/// Commits and Show People read, whether the issues are laid out as the graph.
 pub fn live(app: *const Window) t.IssuesLive {
     const area = &app.issues_area;
-    const ordered: t.IssuesLive = .{ .sortedThen = area.shownOrder().then != null };
+    const ordered: t.IssuesLive = .{ .sortedThen = area.shownOrder().then != null, .graphed = area.layout == .graph };
     const read = app.issues.get() orelse return ordered;
     var source = ordered;
     source.workflowSource = read.workflowSource;
@@ -1061,7 +1085,8 @@ fn lessThan(_: void, x: []const u8, y: []const u8) bool {
 }
 
 /// The search text, which issues the list shows, the label, the author, the layout, whether the
-/// detail beside the board is hidden, or the order of the layout shown, as `action` sets it.
+/// detail beside the board and the graph is hidden, whether the graph shows the commits and the
+/// people, or the order of the layout shown, as `action` sets it.
 pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) void {
     const area = &app.issues_area;
     switch (action) {
@@ -1079,6 +1104,8 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
         .@"issues.state" => |choice| area.state = choice.state,
         .@"issues.layout" => |choice| area.layout = choice.issuesLayout,
         .@"issues.detail.toggle" => area.detail_hidden = !area.detail_hidden,
+        .@"issues.commits.toggle" => area.show_commits = !area.show_commits,
+        .@"issues.people.toggle" => area.show_people = !area.show_people,
         .@"issues.label" => |choice| if (choice.label) |place| {
             // `prepare` refused a place the labels read don't have, in the same message.
             area.label.set(app.gpa, app.issues.get().?.labels[place]);
@@ -1677,6 +1704,82 @@ fn indexOf(a: Allocator, read: t.Issues) Index {
     return index;
 }
 
+// ---- the graph ----
+
+/// The graph is laid out again where what it is made of changed since it was last
+/// (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md): after each step of a call and
+/// each status from outside, while the issues are laid out as the graph and were read; else none
+/// is kept.
+pub fn keepGraph(app: *Window) void {
+    const area = &app.issues_area;
+    if (area.layout != .graph or app.issues.get() == null) return area.graph.clear();
+    const key = graphKey(app);
+    if (area.graph.get()) |kept| if (kept.key == key) return;
+    var scratch: std.heap.ArenaAllocator = .init(app.gpa);
+    defer scratch.deinit();
+    area.graph.set(app.gpa, .{ .key = key, .graph = layOutGraph(scratch.allocator(), app) });
+}
+
+/// What the graph is made of, as a number: the issues read, as they were read, and the commits
+/// loaded, which their texts name; the filter and the list's order, which pick the issues and
+/// order them; and whether the commits and the people show.
+fn graphKey(app: *const Window) u64 {
+    const area = &app.issues_area;
+    var h: std.hash.Wyhash = .init(0);
+    uim.typed.hash(&h, .{
+        app.issues.changes,
+        app.history.commits.key,
+        Filter.of(app),
+        area.order,
+        app.shared.utc_offset,
+        area.show_commits,
+        area.show_people,
+    });
+    return h.final();
+}
+
+/// The graph of the issues the list shows, in its order, allocated in `a`.
+fn layOutGraph(a: Allocator, app: *const Window) t.IssueGraph {
+    const read = app.issues.get() orelse t.Issues{};
+    const index = indexOf(a, read);
+    const listed = listedOf(a, app, read, &index);
+    const shown = must(a.alloc(t.Issue, listed.len));
+    for (shown, listed) |*issue, at| issue.* = read.issues[at.place];
+    const area = &app.issues_area;
+    return issue_graph.layOut(a, shown, graphKnown(a, app), .{
+        .commits = area.show_commits,
+        .people = area.show_people,
+    });
+}
+
+/// What the texts of the graph's issues are found against: as the detail's (`referencesKnown`), but
+/// of the commits the commits loaded alone, which start with the status's, so that an issue
+/// selected, whose related commits are read, moves no card; and no file, which the graph shows not.
+fn graphKnown(a: Allocator, app: *const Window) references.Known {
+    const read = app.issues.get();
+    return .{
+        .issues = if (read) |all| all.issues else &.{},
+        .logins = if (read) |all| all.logins else &.{},
+        .commits = must(a.dupe([]const t.CommitInfo, &.{app.loadedCommits()})),
+    };
+}
+
+/// The graph the area shows: the one kept where it is of what the area shows now, else laid out
+/// in `a`; null while the issues are not laid out as the graph, or were not read.
+fn shownGraph(a: Allocator, app: *const Window) ?t.IssueGraph {
+    const area = &app.issues_area;
+    if (area.layout != .graph or app.issues.get() == null) return null;
+    if (area.graph.get()) |kept| if (kept.key == graphKey(app)) return kept.graph;
+    return layOutGraph(a, app);
+}
+
+/// Whether the graph the area shows has a card of `kind` for `id`, in `a`.
+pub fn graphShows(a: Allocator, app: *const Window, kind: t.IssueGraphNodeKind, id: []const u8) bool {
+    const graph = shownGraph(a, app) orelse return false;
+    for (graph.nodes) |node| if (node.kind == kind and eql(node.id, id)) return true;
+    return false;
+}
+
 // ---- the view models ----
 
 /// The open milestones of the issues read as the sidebar's group Milestones lists them, in their
@@ -1726,6 +1829,8 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .layout = area.layout,
         .detailHidden = area.detail_hidden,
         .detailToggle = if (area.detail_hidden) app.words().show_issue_details else app.words().hide_issue_details,
+        .showCommits = area.show_commits,
+        .showPeople = area.show_people,
         .order = area.shownOrder(),
         .rowsLabel = "",
         .completionHelp = Window.completionHelp(a, app.shared.language, .IssueForm),
@@ -1762,6 +1867,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     const rows = issueRows(a, app, read, &index, sub_issues);
     out.rows = rows;
     if (area.layout == .board) out.columns = boardColumns(a, app, read, &index, sub_issues, running);
+    if (area.layout == .graph) out.graph = graphModel(a, app, read, &index, sub_issues);
     const in = app.shared.language;
     out.rowsLabel = texts.issueCount(a, in, area.state, rows.len);
     if (rows.len == 0 and read.issues.len != 0) {
@@ -1802,6 +1908,87 @@ const SubIssues = struct {
     }
 };
 
+/// The graph of the issues the list shows, with the card of each of its nodes, of `read`.
+fn graphModel(
+    a: Allocator,
+    app: *const Window,
+    read: t.Issues,
+    index: *const Index,
+    sub_issues: SubIssues,
+) ?t.IssueGraphModel {
+    const graph = shownGraph(a, app) orelse return null;
+    const words = app.words();
+    const selected = app.issues_area.selected.get();
+    const cards = must(a.alloc(t.IssueGraphCard, graph.nodes.len));
+    for (cards, graph.nodes) |*card, node| card.* = switch (node.kind) {
+        .issue => issue: {
+            // The layout places the issues read alone.
+            const place = index.get(node.id).?;
+            const issue = read.issues[place];
+            break :issue .{
+                .kind = .issue,
+                .id = node.id,
+                .shortId = issue.shortId,
+                .title = issue.title,
+                .state = issue.state,
+                .workflow = if (issue.workflow) |state| read.workflowStates[state] else null,
+                .progress = sub_issues.progress(a, place),
+                .blocked = blocked(read, index, issue),
+                .selected = core.optionalEql(selected, node.id),
+            };
+        },
+        .commit => .{
+            .kind = .commit,
+            .id = node.id,
+            .shortId = texts.shortSha(node.id),
+            .title = commitSummary(app, node.id) orelse "",
+        },
+        .person => .{
+            .kind = .person,
+            .id = node.id,
+            .shortId = if (loginOf(read, node.id)) |login| must(a.print("@{s}", .{login})) else "",
+            .title = personName(read, node.id) orelse node.id,
+        },
+    };
+    var legend: std.ArrayList(t.IssueGraphLegendItem) = .empty;
+    must(legend.append(a, .{ .kind = .blocks, .text = words.graph_blocks }));
+    must(legend.append(a, .{ .kind = .names, .text = words.graph_names }));
+    if (app.issues_area.show_commits) must(legend.append(a, .{ .kind = .commit, .text = words.graph_commit }));
+    if (app.issues_area.show_people) must(legend.append(a, .{ .kind = .person, .text = words.graph_person }));
+    return .{ .layout = graph, .cards = cards, .notRelated = words.not_related, .legend = legend.items };
+}
+
+/// The summary of the commit `sha`, of the commits loaded, which the graph's texts are found
+/// against (`graphKnown`); null where they hold it not.
+fn commitSummary(app: *const Window, sha: []const u8) ?[]const u8 {
+    return if (app.history.commits.of(sha)) |commit| commit.summary else null;
+}
+
+/// The login on the default mirror's forge of the person of the address `email`, where `read`
+/// knows it.
+fn loginOf(read: t.Issues, email: []const u8) ?[]const u8 {
+    for (read.logins) |login| if (eql(login.email, email)) return login.login;
+    return null;
+}
+
+/// The name of the person of the address `email`, as the newest of the issues and the comments of
+/// `read` they wrote gives it; null where they wrote none.
+fn personName(read: t.Issues, email: []const u8) ?[]const u8 {
+    var newest: ?t.Author = null;
+    for (read.issues) |issue| {
+        consider(&newest, issue.author, email);
+        for (issue.comments) |comment| consider(&newest, comment.author, email);
+    }
+    return if (newest) |author| author.name else null;
+}
+
+/// `author` in `newest` where they are the person of `email` and wrote after it.
+fn consider(newest: *?t.Author, author: t.Author, email: []const u8) void {
+    if (!eql(author.email, email)) return;
+    if (newest.*) |before| if (before.time >= author.time) return;
+    newest.* = author;
+}
+
 /// The items of the criteria of an order, each but `without`, in their order, `selected`
 /// the one selected.
 fn criterionItems(
@@ -1825,11 +2012,7 @@ fn issueRows(
     index: *const Index,
     sub_issues: SubIssues,
 ) []const t.IssueRow {
-    const shown = must(a.alloc(bool, read.issues.len));
-    const filter: Filter = .of(app);
-    for (shown, read.issues) |*s, issue| s.* = filter.shows(issue);
-    const sorting: Sorting = .{ .order = app.issues_area.order, .utc_offset = app.shared.utc_offset };
-    const places = rowsOf(a, read, index, shown, sorting);
+    const places = listedOf(a, app, read, index);
     const rows = must(a.alloc(t.IssueRow, places.len));
     const selected = app.issues_area.selected.get();
     for (rows, places) |*row, at| {
@@ -1852,6 +2035,15 @@ fn issueRows(
         };
     }
     return rows;
+}
+
+/// The issues of `read` the list shows, in the list's order, as `rowsOf` places them.
+fn listedOf(a: Allocator, app: *const Window, read: t.Issues, index: *const Index) []const Listed {
+    const shown = must(a.alloc(bool, read.issues.len));
+    const filter: Filter = .of(app);
+    for (shown, read.issues) |*s, issue| s.* = filter.shows(issue);
+    const sorting: Sorting = .{ .order = app.issues_area.order, .utc_offset = app.shared.utc_offset };
+    return rowsOf(a, read, index, shown, sorting);
 }
 
 /// An issue the list shows, where its row is.

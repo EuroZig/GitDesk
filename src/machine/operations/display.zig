@@ -112,7 +112,8 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.IssueCommits"},
     },
-    // A commit the detail of an issue lists, the blame of the file the area Files shows names, or
+    // A commit the detail of an issue or the graph of the issues lists, the blame of the file the
+    // area Files shows names, or
     // a tag of the area Refs points at,
     // selected in the history of the branch checked out, with its diff: where the commits loaded
     // don't hold it, the history is searched by its sha, which lists it. One neither names selects
@@ -129,8 +130,9 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },
     },
     // Set the search text of the issues, which of them the list shows, Open or Closed, the label
-    // they have or the person who wrote them, lay them out as a list or as a board, sort the list,
-    // or hide the detail beside the board and show it again, which reads the commits of the issue
+    // they have or the person who wrote them, lay them out as a list, a board or a graph, sort the
+    // list or the board, show the graph's commits and people or hide them, or hide the detail
+    // beside the board and the graph and show it again, which reads the commits of the issue
     // selected where the detail shows it again; a label or an author the issues read have none of
     // filters nothing, and a second criterion that is the first's sorts by nothing, and says
     // nothing.

@@ -296,12 +296,15 @@ pub const IssueState = enum {
 };
 
 /// How the area Issues lays out the issues the filter shows: as a list, nested under their
-/// parents, or as a board, a column per workflow state and done work last.
+/// parents; as a board, a column per workflow state and done work last; or as a graph on a grid,
+/// with the commits and the people they name
+/// (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).
 pub const IssuesLayout = enum {
     list,
     board,
+    graph,
 
-    /// Its words, as the toolbar's control names it: "List", "Board".
+    /// Its words, as the toolbar's control names it: "List", "Board", "Graph".
     pub fn text(layout: IssuesLayout, language: Language) []const u8 {
         const Layout = IssuesLayout;
         return switch (language) {
@@ -309,7 +312,7 @@ pub const IssuesLayout = enum {
         };
     }
 
-    /// The title of its item of View: "Show as List", "Show as Board".
+    /// The title of its item of View: "Show as List", "Show as Board", "Show as Graph".
     pub fn item(layout: IssuesLayout, language: Language) []const u8 {
         const Layout = IssuesLayout;
         return switch (language) {

@@ -25,6 +25,7 @@ pub fn issuesLayoutText(comptime Layout: type) Cases(Layout) {
     return .{
         .list = machine.issues_list,
         .board = "Board",
+        .graph = "Graph",
     };
 }
 
@@ -68,5 +69,6 @@ pub fn issuesLayoutItem(comptime Layout: type) Cases(Layout) {
     return .{
         .list = "Show as List",
         .board = "Show as Board",
+        .graph = "Show as Graph",
     };
 }

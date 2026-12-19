@@ -666,19 +666,26 @@ pub const views: []const uim.def.View = &.{
         .form = .IssueForm,
         .view_model = t.IssuesModel,
         .actions = &.{
-            // A row, or an issue the detail names or its text refers to.
+            // A row, a card of the board or of the graph, or an issue the detail names or its text
+            // refers to.
             .{ .name = .@"issue.select", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
-            // A card of the board double-clicked: selected, and the detail beside the board shown
-            // again where it was hidden.
+            // A card of the board or of the graph double-clicked: selected, and the detail beside
+            // it shown again where it was hidden.
             .{ .name = .@"issue.open", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
             .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
             .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
             .{ .name = .@"issues.author", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueAuthorChoice },
-            // The toolbar's List | Board, and View's Show as List and Show as Board.
+            // The toolbar's List | Board | Graph, and View's Show as List, Show as Board and Show as
+            // Graph.
             .{ .name = .@"issues.layout", .do = .to(.@"Op.FilterIssues"), .payload = t.IssuesLayoutChoice },
             // View's Hide Issue Details and Show Issue Details, and the button over the board.
             .{ .name = .@"issues.detail.toggle", .do = .to(.@"Op.FilterIssues") },
+            // View's Show Commits and Show People, checked items of the graph: the commits and the
+            // people the issues name stand beside them, or go
+            // (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).
+            .{ .name = .@"issues.commits.toggle", .do = .to(.@"Op.FilterIssues"), .when = .issuesGraphed },
+            .{ .name = .@"issues.people.toggle", .do = .to(.@"Op.FilterIssues"), .when = .issuesGraphed },
             // The order of the layout shown, the list's or the board's, View's Sort Issues By and
             // the area's: the first criterion, the second, none or one but the first's, and the
             // direction of each.
@@ -726,11 +733,11 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.completion.close", .do = .to(.@"Op.Complete") },
             .{ .name = .@"issue.close", .do = .to(.@"Op.CloseIssue"), .when = .canCloseIssue },
             .{ .name = .@"issue.reopen", .do = .to(.@"Op.ReopenIssue"), .when = .canReopenIssue },
-            // A commit the detail lists as related to the issue, or its text refers to: the history
-            // shows it selected.
+            // A commit the detail lists as related to the issue, or its text refers to, or a commit
+            // of the graph: the history shows it selected.
             .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
-            // A person the description or a comment mentions, by their address: the area Authors
-            // shows their page (src/app/references.zig).
+            // A person the description or a comment mentions, or a person of the graph, by their
+            // address: the area Authors shows their page (src/app/references.zig).
             .{ .name = .@"issue.person.show", .do = .to(.@"Op.ShowAuthors"), .payload = t.AuthorChoice },
             // A file the text refers to: the area Files shows HEAD's tree with it selected
             // (src/app/references.zig).

@@ -32,6 +32,7 @@ test {
     _ = @import("journey_milestones.zig");
     _ = @import("journey_board.zig");
     _ = @import("journey_issue_order.zig");
+    _ = @import("journey_issue_graph.zig");
     _ = @import("journey_columns.zig");
     _ = @import("journey_mirrors.zig");
     _ = @import("journey_files.zig");

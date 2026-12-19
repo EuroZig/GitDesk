@@ -417,7 +417,7 @@ pub const IssueStateChoice = struct {
     state: IssueState,
 };
 
-/// How the area Issues lays out the issues (`issues.layout`): as a list, or as a board.
+/// How the area Issues lays out the issues (`issues.layout`): as a list, a board or a graph.
 pub const IssuesLayoutChoice = struct {
     issuesLayout: IssuesLayout,
 };

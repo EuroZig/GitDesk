@@ -64,6 +64,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .imagesCompared, "the tabs over the images show only while two are compared" },
     .{ .issuesShown, "View's Show Issues in Sidebar is unchecked above it, and a message links no issue then" },
     .{ .issuesSortedThen, "None is checked above the directions of the second criterion" },
+    .{ .issuesGraphed, "Show Commits and Show People are dimmed beside the layout the area shows" },
     .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
     .{ .moving, "keys of the history while commits are moved, with no control" },
     .{ .notMoving, "a gesture on a commit's row, which has no control" },

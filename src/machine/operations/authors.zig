@@ -9,8 +9,9 @@ const kept = @import("../kept.zig");
 /// steps.
 pub const operations: []const uim.def.Operation = &.{
     // Show the area Authors, its authors read again, and the commits of the author selected by week
-    // with them; what was read before shows until they arrive. A person an issue's text mentions is
-    // the author selected; one it mentions not shows nothing, and says nothing.
+    // with them; what was read before shows until they arrive. A person an issue's text mentions,
+    // or a person of the graph of the issues, is the author selected; one neither names shows
+    // nothing, and says nothing.
     .{
         .name = .@"Op.ShowAuthors",
         .then = .to(.AuthorsView),

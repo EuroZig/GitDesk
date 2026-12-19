@@ -686,6 +686,8 @@ pub const Window = struct {
     pub const showCommit = area_issues.showCommit;
     pub const commitShownBy = area_issues.shownBy;
     pub const mentions = area_issues.mentions;
+    pub const keepIssueGraph = area_issues.keepGraph;
+    pub const issueGraphShows = area_issues.graphShows;
     pub const issueLinkOf = area_issues.textLink;
     pub const presetColumns = edit_columns.presetColumns;
     pub const columnsEditable = edit_columns.columnsEditable;
@@ -1364,6 +1366,8 @@ pub const Window = struct {
         // What a call read for the window is let go of by the window's start, and by any call
         // that took a step after its first.
         if (op == .@"Op.OpenWindow" or last != null) Always.at(.read_for_the_window_let_go, app.handed.get() == null);
+        // The graph of the issues follows what the step changed of what it is made of.
+        app.keepIssueGraph();
         app.consistent();
         return asked;
     }

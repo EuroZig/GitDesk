@@ -51,6 +51,8 @@ pub fn statusShared(app: *Window, data: t.Status) void {
     if (check.problem(data) != null) return;
     app.takeStatus(data);
     app.dropHiddenSelection();
+    // The commits loaded the graph of the issues finds its texts' commits among may have changed.
+    app.keepIssueGraph();
     app.consistent();
 }
 

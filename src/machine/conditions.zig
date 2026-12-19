@@ -1098,6 +1098,11 @@ pub fn Of(comptime M: type) type {
             return sortedThen;
         }
 
+        /// The issues are laid out as the graph, whose commits and people are shown and hidden.
+        pub fn issuesGraphed(graphed: bool) bool {
+            return graphed;
+        }
+
         /// The issue selected is closed, and no issue above it is.
         pub fn canReopenIssue(selected: ?t.IssueState, closedAbove: bool) uim.Holds(t.ReopenIssueWithheld) {
             const state = selected orelse return .{ .no = .noIssue };

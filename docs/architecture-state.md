@@ -455,11 +455,13 @@ The library's rule, applied to GitDesk:
     (`issues.sort.reversed`, `issues.sort.then.reversed`), the second's while there is one
     (`issuesSortedThen`); its control lists the criteria of each (`IssuesModel.sortBy`,
     `thenBy`). The board has an order of its own (`IssuesArea.board_order`), Manual until the
-    person chooses another, which the same actions change while the board is shown. Each is kept
+    person chooses another, which the same actions change while the board is shown; the graph
+    follows the list's. Each is kept
     and saved as the layout is. The area lays the issues
-    out as that list or as a
-    board (`IssuesArea.layout`, `issues.layout`), a choice of the window kept while it is open,
-    whatever working tree it opens, and saved with the window at a quit. Beside the board, the
+    out as that list, as a
+    board or as a graph (`IssuesArea.layout`, `issues.layout`), a choice of the window kept while it is open,
+    whatever working tree it opens, and saved with the window at a quit. Beside the board and the
+    graph, the
     detail of the issue selected is hidden and shown again (`IssuesArea.detail_hidden`,
     `issues.detail.toggle`), a choice of the window kept and saved as the layout is; a card
     double-clicked (`issue.open`) is selected and shows the detail again, and while it is hidden a
@@ -576,10 +578,23 @@ The library's rule, applied to GitDesk:
     (`Window.sync_failed`) keeps the background's fetch from saying it again
 - The graph of the issues: the cell of each issue, commit and person, the frames of the parents
   and the routes of the lines
-  - Owner: core, made from the issues and kept nowhere (`src/app/issue_graph.zig`, a
-    `t.IssueGraph` of `src/types/issue_graph.zig`)
+  - Owner: core, made from the issues (`src/app/issue_graph.zig`, a `t.IssueGraph` of
+    `src/types/issue_graph.zig`), and kept by the window while it lays the issues out as the
+    graph (`IssuesArea.graph`), not saved
   - Why: The layout is the core's, so that every shell draws the same graph and its tests hold
-    it ([ADR 0316](adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)). It is made
+    it ([ADR 0316](adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)). After each step
+    of a call and each status from outside, the window lays it out again where what it is made
+    of changed since (`keepGraph`): the issues read, the commits loaded, the filter, the list's
+    order and whether the commits and the people show, which View's Show Commits and Show
+    People change while the graph is the layout (`issues.commits.toggle`,
+    `issues.people.toggle`, `issuesGraphed`), choices of the window, off in a new one, kept and
+    saved as the layout is (`IssuesArea.show_commits`, `show_people`). The model
+    (`IssuesModel.graph`) holds it with the card of each node: an issue as the board's card, a
+    commit by its short sha and summary, a person by their login and name. A card selects its
+    issue (`issue.select`, `issue.open`), its detail beside the graph hidden as the board's; a
+    commit's shows it in the history (`issue.commit.select`) and a person's their page of the area
+    Authors (`issue.person.show`), each checked against the graph shown. The related commits of
+    the issue selected name nothing of it, so that a card selected moves none. It is made
     from the issues the filter shows, in the order of the list's rows, what their texts name as
     the detail names it (`references.zig`), against the same reads, with the commit of a
     `Fixed-By` by the sha of the one commit known it starts, else as written, and the choice of

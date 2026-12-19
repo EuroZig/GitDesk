@@ -332,12 +332,17 @@ pub const WindowIssuesLayout = struct {
     /// The list's and the board's, the second criterion of each never its first's.
     order: issues.IssueOrder = .{},
     boardOrder: issues.IssueOrder = .manual,
+    /// Whether the graph shows the commits and the people the issues name
+    /// (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md); a file without them shows
+    /// neither.
+    showCommits: bool = false,
+    showPeople: bool = false,
 
-    /// Whether it is what a window shows of none: the list, the detail shown, and each layout in
-    /// its default order.
+    /// Whether it is what a window shows of none: the list, the detail shown, each layout in its
+    /// default order, and the graph without the commits and the people.
     pub fn isDefault(kept: WindowIssuesLayout) bool {
         return kept.layout == .list and !kept.detailHidden and std.meta.eql(kept.order, issues.IssueOrder{}) and
-            std.meta.eql(kept.boardOrder, issues.IssueOrder.manual);
+            std.meta.eql(kept.boardOrder, issues.IssueOrder.manual) and !kept.showCommits and !kept.showPeople;
     }
 };
 

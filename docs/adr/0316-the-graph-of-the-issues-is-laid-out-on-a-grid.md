@@ -9,7 +9,7 @@ one issue at a time, in its detail.
 **What GitHub Desktop and Tower do.** GitHub Desktop has no view of issues, and Tower has
 none. The graph is a choice of GitDesk's own.
 
-**What is recommended.** View offers a third layout, **Graph**, beside List and Board. It
+**What is decided.** View offers a third layout, **Graph**, beside List and Board. It
 shows the issues the filter shows on a canvas that scrolls both ways, each issue a card in a
 cell of a grid. The same issues in the same order give the same picture each time.
 
@@ -90,7 +90,7 @@ layout alone, behind the same model.
 - A blocker that is closed still sets a column while the filter shows it.
 - A person or a commit named by issues of several frames stands in the first, and lines run
   to it across the frames between.
-- [docs/ux/macos-conventions.md](../../ux/macos-conventions.md) gets a section on a canvas of
+- [docs/ux/macos-conventions.md](../ux/macos-conventions.md) gets a section on a canvas of
   nodes before the shell draws it.
 
 ## Considered options

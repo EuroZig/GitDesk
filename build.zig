@@ -296,6 +296,24 @@ pub fn build(b: *std.Build) void {
     // Compiled by `test`, and not run, as the probe is.
     test_step.dependOn(&bench.step);
 
+    // What the layout of the graph of the issues costs with hundreds of issues. It runs only when
+    // asked for, in the mode `-Doptimize` names.
+    const issue_graph_bench = b.addExecutable(.{
+        .name = "issue_graph_bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/issue_graph_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_app", .module = app },
+            },
+        }),
+    });
+    b.step("bench-issue-graph", "Measure what the layout of the graph of the issues costs with hundreds of issues")
+        .dependOn(&b.addRunArtifact(issue_graph_bench).step);
+    test_step.dependOn(&issue_graph_bench.step);
+
     // The askpass helper git and ssh start to ask the person, a program of its own beside the core,
     // installed as `zig-out/bin/gitdesk-askpass`. A shell ships it and names it in the settings
     // (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). The executors read what the two say

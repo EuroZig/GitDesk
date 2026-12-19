@@ -559,6 +559,33 @@ The library's rule, applied to GitDesk:
     (`Window.notice`, `issuesNotSynced`) and ends as done, and a sync that goes through ends that
     notice (`issuesSynced`); the remote whose last sync failed with `Remote.Failed`
     (`Window.sync_failed`) keeps the background's fetch from saying it again
+- The graph of the issues: the cell of each issue, commit and person, the frames of the parents
+  and the routes of the lines
+  - Owner: core, made from the issues and kept nowhere (`src/app/issue_graph.zig`, a
+    `t.IssueGraph` of `src/types/issue_graph.zig`)
+  - Why: The layout is the core's, so that every shell draws the same graph and its tests hold
+    it ([ADR 0316](adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)). It is made
+    from the issues the filter shows, in the order of the list's rows, what their texts name as
+    the detail names it (`references.zig`), against the same reads, with the commit of a
+    `Fixed-By` by the sha of the one commit known it starts, else as written, and the choice of
+    showing the commits and the people. The same issues in the same order give the same graph.
+    An issue's column is the greater of its parent's and one more than its blockers', the
+    blockers taken in the list's order of the issue that waits, and one that would close a
+    cycle with those taken before it drawn and setting no column. The issues at the top stand
+    one under the other, each with its frame; in a frame the parent's card stands alone on its
+    first row, and each sub-issue, with the box of its own frame, on the first row under it
+    whose cells are free. What no frame, blocker or text joins to another issue stands under
+    the rest, from the row `notRelated`, in rows as wide as the widest frame and at least four
+    cards. A commit or a person stands once, beside the first card that names it top to bottom
+    and left to right, in the first cell right of it that holds no card and lies in no frame
+    but those that hold the card: the issues stand in the same cells whatever is shown beside
+    them. A line runs straight to the card right next to its own on the row; any other leaves
+    its card by the right side, runs down or up the gap right of it to the gap above the row
+    it goes to, along that gap to the middle of the column, and into the card's top. Each run
+    takes the first track of its gap no run before it shares a stretch with, the lines of the
+    issues before those of the commits and the people, so these move none of the issues'. A
+    text's line to an issue is drawn where no frame or blocker joins them already. The core
+    names no size: the shell gives a cell, a gap and a track their points
 - The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
   commit
   - Owner: core (`Window.commit_options`), of the working tree open (below), not saved

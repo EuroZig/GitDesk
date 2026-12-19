@@ -11,7 +11,8 @@
 //! says (`status`), the settings (`settings`), the fields of the forms
 //! (`forms`), the params and payloads (`params`), diffs (`diff`), the requests
 //! and results of the effects (`effects`), the issues a repository keeps
-//! (`issues`), an issue's text as a document of blocks (`documents`), the area Files (`files`), the
+//! (`issues`), an issue's text as a document of blocks (`documents`), the graph of the issues laid
+//! out on a grid (`issue_graph`), the area Files (`files`), the
 //! models of the area Authors (`authors`), the live state (`state`) and the view models
 //! (`models`). This file names each, as the machine and the app core read them.
 
@@ -27,6 +28,7 @@ const files = @import("types/files.zig");
 const authors = @import("types/authors.zig");
 const state = @import("types/state.zig");
 const models = @import("types/models.zig");
+const issue_graph = @import("types/issue_graph.zig");
 
 pub const CommitInfo = status.CommitInfo;
 pub const Author = status.Author;
@@ -519,6 +521,16 @@ pub const ListMarker = documents.ListMarker;
 pub const ColumnAlign = documents.ColumnAlign;
 pub const Run = documents.Run;
 pub const ReferenceKind = documents.ReferenceKind;
+
+pub const IssueGraph = issue_graph.IssueGraph;
+pub const IssueGraphNodeKind = issue_graph.IssueGraphNodeKind;
+pub const IssueGraphNode = issue_graph.IssueGraphNode;
+pub const IssueGraphFrame = issue_graph.IssueGraphFrame;
+pub const IssueGraphEdgeKind = issue_graph.IssueGraphEdgeKind;
+pub const IssueGraphEdge = issue_graph.IssueGraphEdge;
+pub const IssueGraphPoint = issue_graph.IssueGraphPoint;
+pub const IssueGraphPlace = issue_graph.IssueGraphPlace;
+pub const IssueGraphOn = issue_graph.IssueGraphOn;
 
 pub const FilesRequest = files.FilesRequest;
 pub const FilesShown = files.FilesShown;

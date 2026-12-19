@@ -91,6 +91,8 @@ const form_hooks = @import("app/form_hooks.zig");
 const windows = @import("app/windows.zig");
 pub const App = windows.App;
 pub const texts = @import("app/texts.zig");
+/// The graph of the issues laid out on a grid, which the bench measures.
+pub const issue_graph = @import("app/issue_graph.zig");
 const must = uim.must;
 
 pub const M = gitdesk.M;
@@ -1872,6 +1874,7 @@ test {
     _ = fixups;
     _ = completions;
     _ = @import("app/references.zig");
+    _ = issue_graph;
     _ = line_picks;
     _ = windows;
     _ = steps;

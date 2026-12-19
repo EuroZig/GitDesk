@@ -7348,14 +7348,13 @@ open_repo
 # only one selected, which Return inserts with a space after it. The description lists the commits
 # after `c:`, the newest first, ↓ selects the older and Tab inserts it; Return inserts the issue
 # by `#` and its short id, as it has no number. git's log has the message with what was inserted.
-# A line under the description names the three prefixes, its tooltip and its label in a sentence.
+# A line under the description names the prefixes that fit beside the buttons Templates and
+# Co-Authors, here two of the three, and its tooltip and its label all three in a sentence.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 is commit.completionHelp.key:0 #
 is commit.completionHelp.word:1 commit
-is commit.completionHelp.key:2 \\
-is commit.completionHelp.word:2 file
-gone commit.completionHelp.key:3
+gone commit.completionHelp.key:2
 help commit.completionHelp Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \\ a
 label commit.completionHelp Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \\ a
 $(light_and_dark $out/14q-completion-help $out/14q-completion-help-dark)

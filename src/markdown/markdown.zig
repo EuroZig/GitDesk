@@ -240,6 +240,29 @@ test "a document is written as markdownz writes it, a run's reference dropped" {
     try std.testing.expectEqualStrings("Read `src/a.zig` and **this**.\n\n- [x] then\n", ticked);
 }
 
+test "a run's text with Markdown's marks reads back as typed, an opaque block's as Markdown reads it" {
+    // Runs typed one after another into a paragraph, and the same text into an opaque block, which
+    // is Markdown: the paragraph's marks are escaped, the opaque block's are its source.
+    const typed: Document = .{ .blocks = &.{
+        .{ .kind = .paragraph, .runs = &.{ .{ .text = "See #a0" }, .{ .text = "*marks* and `code`" } } },
+        .{ .kind = .@"opaque", .runs = &.{ .{ .text = "See #a0" }, .{ .text = "*marks* and `code`" } } },
+    } };
+    const text = try write(gpa_test, typed, "");
+    defer gpa_test.free(text);
+    try std.testing.expectEqualStrings("See #a0\\*marks\\* and \\`code\\`\n\nSee #a0*marks* and `code`", text);
+    const back = try read(gpa_test, text);
+    defer free(gpa_test, back);
+    try std.testing.expectEqualDeep(Document{ .blocks = &.{
+        .{ .kind = .paragraph, .readFrom = 0, .runs = &.{.{ .text = "See #a0*marks* and `code`" }} },
+        .{ .kind = .paragraph, .readFrom = 1, .runs = &.{
+            .{ .text = "See #a0" },
+            .{ .text = "marks", .italic = true },
+            .{ .text = " and " },
+            .{ .text = "code", .code = true },
+        } },
+    } }, back);
+}
+
 fn readAndFree(gpa: Allocator, text: []const u8) !void {
     free(gpa, try read(gpa, text));
 }

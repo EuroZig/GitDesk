@@ -12,6 +12,7 @@
 //! on from the end of each script of test/scripts.zig too, and a test runs each script alone.
 
 const std = @import("std");
+const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const options = @import("simulation_options");
@@ -786,6 +787,80 @@ test "a status that couldn't be read after a command is unread in each window on
         std.debug.print("{s}\n", .{problem});
         return error.TestUnexpectedViolation;
     }
+}
+
+/// The runs the read view shows of the new issue's text: of a paragraph, the text typed as it was
+/// typed, and of an opaque block, which is Markdown, the same text as Markdown reads it.
+const typed_back = [_][]const gitdesk_app.t.Run{
+    &.{.{ .text = "*marks* and `code`" }},
+    &.{ .{ .text = "marks", .italic = true }, .{ .text = " and " }, .{ .text = "code", .code = true } },
+};
+
+/// The languages the sessions that read the issue back spoke.
+var read_back_in: std.EnumSet(std.meta.Tag(world.Speaks)) = .empty;
+
+/// The issue selected shows the runs of `typed_back`.
+fn readBack(a: Allocator, ptr: *anyopaque, _: *S.Rt, shown: *const S.Rt.Shown) Allocator.Error!?[]const u8 {
+    const core: *world.Core = @ptrCast(@alignCast(ptr));
+    read_back_in.insert(std.meta.activeTag(core.speaks));
+    for (shown.windows) |*w| {
+        const model = (w.top() orelse continue).modelOf(.IssuesView) orelse continue;
+        const blocks = (model.issue orelse return "no issue is selected").document.blocks;
+        if (blocks.len != typed_back.len) return try std.fmt.allocPrint(a, "its text has {d} blocks", .{blocks.len});
+        for (blocks, typed_back, 0..) |block, runs, i| {
+            const same = block.runs.len == runs.len and for (block.runs, runs) |got, want| {
+                if (!std.mem.eql(u8, got.text, want.text) or got.italic != want.italic or got.code != want.code or
+                    got.bold != want.bold) break false;
+            } else true;
+            if (!same) return try std.fmt.allocPrint(a, "block {d} reads back as {d} runs, the first \"{s}\"", .{
+                i,
+                block.runs.len,
+                if (block.runs.len > 0) block.runs[0].text else "",
+            });
+        }
+        return null;
+    }
+    return "no window shows the issues";
+}
+
+// An issue's text with Markdown's marks typed into a paragraph and into an opaque block reads back
+// as typed and as Markdown reads it, in English and in German, whose session shows no English word
+// but in what the world made: the opaque block's text is shown styled, its marks gone (seed 10 of
+// 32).
+test "a run's text with Markdown's marks reads back as typed, in English and in German" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    var alone: world.EnglishAlone = try .init(std.testing.allocator);
+    defer alone.deinit();
+    const maker: world.Maker = .{ .histories = &histories, .alone = &alone };
+    const typed = [_]gitdesk_app.t.Block{
+        .{ .kind = .paragraph, .runs = &.{.{ .text = "*marks* and `code`" }} },
+        .{ .kind = .@"opaque", .runs = &.{.{ .text = "*marks* and `code`" }} },
+    };
+    const steps = [_]S.Step{
+        .settle,
+        .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .issues } } } },
+        .settle,
+        .{ .send = .{ .action = .@"issue.new.open", .window = .Repository } },
+        .{ .edit = .{ .fields = .{ .NewIssueDialog = .{ .title = "A", .description = .{ .blocks = &typed } } } } },
+        .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+        .settle,
+        .{ .check = .{ .what = "the issue made reads back as typed", .problem = readBack } },
+    };
+    // The world's seed, which the script's draws, gives the session its language: of the scripts'
+    // seeds that start on the first repository's changes, 0 speaks German and 2 English.
+    read_back_in = .empty;
+    for ([_]u64{ 0, 2 }) |seed| {
+        const script: S.Script = .{ .name = "an issue is made of a text with marks", .seed = seed, .steps = &steps };
+        const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+        defer course.deinit();
+        if (course.problem) |problem| {
+            std.debug.print("seed {d}: {s}\n", .{ seed, problem });
+            return error.TestUnexpectedViolation;
+        }
+    }
+    try std.testing.expect(read_back_in.contains(.english) and read_back_in.contains(.german));
 }
 
 // The graph lays the issues out with no columns, as the list does: only the board has a column per

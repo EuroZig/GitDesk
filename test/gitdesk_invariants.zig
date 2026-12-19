@@ -12,6 +12,8 @@ const g = gitdesk.M;
 const Rt = uim.Runtime(g);
 const words = gitdesk.words;
 const Language = words.Language;
+/// An issue's text read as the app core reads it, which the world's texts are read with.
+const markdown = @import("gitdesk_markdown");
 
 /// Adds each invariant that doesn't hold for `state`, the live state of a window, while `view` is
 /// on top in it to `problems`. `held` says that the views stay as they are, the window closing or
@@ -53,7 +55,8 @@ pub fn check(state: gitdesk.types.WindowState, view: g.View, held: bool, problem
 /// texts, the machine's texts and the words of the cases of the machine's types. The values the
 /// world made are the literals of the source of the fake git, the world and its scripts: the names
 /// of branches, files and people, messages, what the fake git says and what a round types, each
-/// split at the places of a format and at each `/` and line break; and beside them what uim's
+/// split at the places of a format and at each `/` and line break, and one that holds a mark of
+/// Markdown's styles also as an issue's text has it (`addMarkdown`); and beside them what uim's
 /// simulator types, the documents the app ships and the names of the machine's errors and
 /// effects. A word of a name (`Path.Missing`, `my-trunk`), of a request's value as the log names
 /// it and of the cause after an error's name is none of the language's. A word is a run of
@@ -372,6 +375,7 @@ fn madeOf(a: Allocator, source: [:0]const u8, made: *EnglishAlone.Gathered) !voi
             const place = std.mem.findScalar(u8, rest, '{') orelse rest.len;
             const part = rest[0..place];
             try addMade(a, part, made);
+            try addMarkdown(a, part, made);
             // A step of a path or a ref, its last one a file's name, and a line, which the core
             // shows of a value alone, in a sentence of its own.
             if (std.mem.findAny(u8, part, "/\n") != null) {
@@ -381,6 +385,23 @@ fn madeOf(a: Allocator, source: [:0]const u8, made: *EnglishAlone.Gathered) !voi
             const after = std.mem.findScalarPos(u8, rest, place, '}') orelse rest.len;
             rest = rest[@min(after + 1, rest.len)..];
         }
+    }
+}
+
+/// Adds `part`, a part of a literal of the world's that holds a mark of Markdown's styles, as an
+/// issue's text has it, to `made`: as a paragraph's run is written, its marks escaped, which the
+/// description shows; and as Markdown reads it, each block's runs joined, as the world types it
+/// into an opaque block, which is Markdown, and the read view shows it styled, its marks gone (a
+/// round of seed 10 of 32).
+fn addMarkdown(a: Allocator, part: []const u8, made: *EnglishAlone.Gathered) !void {
+    if (std.mem.findAny(u8, part, "*`~") == null) return;
+    const typed: gitdesk.types.Document = .{ .blocks = &.{.{ .kind = .paragraph, .runs = &.{.{ .text = part }} }} };
+    try addMade(a, try markdown.write(a, typed, ""), made);
+    const document = try markdown.read(a, part);
+    for (document.blocks) |block| {
+        var text: std.ArrayList(u8) = .empty;
+        for (block.runs) |run| try text.appendSlice(a, run.text);
+        try addMade(a, text.items, made);
     }
 }
 
@@ -673,6 +694,12 @@ test "a word English's texts have and German's lack is found, but where the worl
     // them.
     try std.testing.expectEqual(null, alone.foreign("See #a0See #a0*marks* and `code`"));
     try std.testing.expectEqualStrings("files", alone.foreign("See #a0See #a0 files").?);
+    // The same text typed into an opaque block, which is Markdown, as the read view joins its runs,
+    // its marks gone (the next round of the seed), and typed into a paragraph, which is written with
+    // its marks escaped. A word after it is no part of it.
+    try std.testing.expectEqual(null, alone.foreign("See #a0See #a0marks and code"));
+    try std.testing.expectEqual(null, alone.foreign("\\*marks\\* and \\`code\\`"));
+    try std.testing.expectEqualStrings("files", alone.foreign("marks and code files").?);
 }
 
 test "the parts of a text the core split are read joined, where a value the world made runs across them" {

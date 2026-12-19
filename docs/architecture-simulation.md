@@ -621,7 +621,10 @@ from the calls the simulator hands it.
   the cases, but where a value the world made holds it. Those values are the literals of the
   source of the fake git, the world and its scripts, split at the places of a format and at
   each `/` and line break, but those of a test, of a
-  problem the world names and of a field's name it compares; what uim's simulator types; the
+  problem the world names and of a field's name it compares, and one that holds a mark of
+  Markdown's styles also as an issue's text has it: written as a paragraph's run, its marks
+  escaped, and read as Markdown, as an opaque block the world typed it into is shown; what uim's
+  simulator types; the
   documents the app ships; the heads of the sections and the keys git-native-issuez writes to
   `.gitissuez`, which a diff of it shows; and the names of the machine's errors. A word is let be
   where such a

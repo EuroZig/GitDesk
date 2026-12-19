@@ -112,6 +112,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
+                .{ .name = "gitdesk_markdown", .module = modules.markdown },
                 .{ .name = "gitdesk_h", .module = header_module },
             },
         }),
@@ -144,6 +145,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "gitdesk_markdown", .module = modules.markdown },
             },
         }),
     });
@@ -197,6 +199,7 @@ pub fn build(b: *std.Build) void {
     const brief_filters: []const []const u8 = &.{
         "an exploration keeps GitDesk's invariants",
         "every script takes its steps",
+        "a run's text with Markdown's marks reads back",
         "a day names its seeds",
         "a change from outside spares the worktree",
         "a change from outside names the tags gone",
@@ -246,6 +249,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "gitdesk_markdown", .module = modules.markdown },
                 .{ .name = "issuez", .module = issuez },
                 .{ .name = "gitdesk_issues", .module = issues },
                 .{ .name = "probe_options", .module = probe_options.createModule() },
@@ -1241,6 +1245,7 @@ fn addSimulationTest(
                 .{ .name = "uim", .module = modules.uim },
                 .{ .name = "gitdesk_machine", .module = modules.machine },
                 .{ .name = "gitdesk_app", .module = modules.app },
+                .{ .name = "gitdesk_markdown", .module = modules.markdown },
                 .{ .name = "gitdesk_build", .module = modules.build_name },
                 .{ .name = "issuez", .module = modules.issuez },
                 .{ .name = "gitdesk_issues", .module = modules.issues },

@@ -614,7 +614,9 @@ from the calls the simulator hands it.
   sessions through a host speak English. In a German session, `EnglishAlone` of
   `test/gitdesk_invariants.zig` reads each text of each open view, its view model but a filter
   or a search it shows back as the person typed it, and why its actions are withheld, what each
-  call in flight is doing and the app's error, after every event: it holds no word English's
+  call in flight is doing and the app's error, after every event, the parts the core splits a
+  text into (a commit's message at what it links, a block of a document at its styles) joined
+  into the text they make: it holds no word English's
   texts have and German's lack, of the tables of the areas, the machine's texts and the words of
   the cases, but where a value the world made holds it. Those values are the literals of the
   source of the fake git, the world and its scripts, split at the places of a format and at

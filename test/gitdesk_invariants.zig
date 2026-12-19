@@ -524,12 +524,21 @@ fn bounded(text: []const u8, at: usize, part: []const u8) bool {
 /// it, such as the start of a file's name, made and no text of the app's is.
 const typed_fields: std.StaticStringMap(void) = .initComptime(.{ .{"filter"}, .{"search"} });
 
+/// The types whose slices are the parts of one text the core split, each part's `text` one after
+/// another: a commit's message at what it links (`MessagePart`), and a block of a document at its
+/// styles and links (`Run`). Their texts are read joined, as a value the world made may run across
+/// them: "Leave app.js" is "Leave " and the path `app.js`.
+fn isSplit(comptime T: type) bool {
+    return T == gitdesk.types.MessagePart or T == gitdesk.types.Run;
+}
+
 fn textsIn(a: Allocator, texts: *std.ArrayList([]const u8), x: anytype) !void {
     const T = @TypeOf(x);
     switch (@typeInfo(T)) {
         .pointer => |p| switch (p.size) {
             .slice => {
                 if (p.child == u8) return texts.append(a, x);
+                if (comptime isSplit(p.child)) return partsIn(a, texts, x);
                 for (x) |item| try textsIn(a, texts, item);
             },
             .one => switch (@typeInfo(p.child)) {
@@ -552,14 +561,41 @@ fn textsIn(a: Allocator, texts: *std.ArrayList([]const u8), x: anytype) !void {
     }
 }
 
-/// Where in `x` the text `text` is, the very slice, by the fields and the items to it; null where
-/// it is nowhere.
+/// Appends the texts of `parts`, the parts of one text (`isSplit`), to `texts`: their `text`s
+/// joined, and the texts of their other fields each alone.
+fn partsIn(a: Allocator, texts: *std.ArrayList([]const u8), parts: anytype) !void {
+    if (parts.len == 1) {
+        try texts.append(a, parts[0].text);
+    } else if (parts.len > 1) {
+        var joined: std.ArrayList(u8) = .empty;
+        for (parts) |part| try joined.appendSlice(a, part.text);
+        try texts.append(a, joined.items);
+    }
+    for (parts) |part| inline for (@typeInfo(@TypeOf(part)).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "text")) continue;
+        try textsIn(a, texts, @field(part, name));
+    };
+}
+
+/// Whether the `text`s of `parts` joined are `text`.
+fn joinedIs(parts: anytype, text: []const u8) bool {
+    var at: usize = 0;
+    for (parts) |part| {
+        if (!std.mem.startsWith(u8, text[at..], part.text)) return false;
+        at += part.text.len;
+    }
+    return at == text.len;
+}
+
+/// Where in `x` the text `text` is, the very slice, by the fields and the items to it, or the
+/// parts of a text whose `text`s joined it is (`isSplit`); null where it is nowhere.
 fn whereIs(a: Allocator, x: anytype, text: []const u8) Allocator.Error!?[]const u8 {
     const T = @TypeOf(x);
     switch (@typeInfo(T)) {
         .pointer => |p| switch (p.size) {
             .slice => {
                 if (p.child == u8) return if (x.ptr == text.ptr and x.len == text.len) "" else null;
+                if (comptime isSplit(p.child)) if (x.len > 1 and joinedIs(x, text)) return "";
                 for (x, 0..) |item, i| if (try whereIs(a, item, text)) |rest|
                     return try std.fmt.allocPrint(a, "[{d}]{s}", .{ i, rest });
                 return null;
@@ -608,4 +644,29 @@ test "a word English's texts have and German's lack is found, but where the worl
     // word in the same place.
     try std.testing.expectEqual(null, alone.foreign("Switch \u{00b7} vor 44 Minuten"));
     try std.testing.expectEqualStrings("files", alone.foreign("3 files \u{00b7} vor 44 Minuten").?);
+}
+
+test "the parts of a text the core split are read joined, where a value the world made runs across them" {
+    var alone: EnglishAlone = try .init(std.testing.allocator);
+    defer alone.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const Part = gitdesk.types.MessagePart;
+    const Details = struct { summaryParts: []const Part, descriptionParts: []const Part };
+    // A summary a script types, split at the path it links, and an English sentence split at the
+    // branch it names.
+    const details: Details = .{
+        .summaryParts = &.{ .{ .text = "Leave " }, .{ .text = "app.js", .reference = .path, .refersTo = "app.js" } },
+        .descriptionParts = &.{ .{ .text = "Commit 3 files to " }, .{ .text = "main", .reference = .none } },
+    };
+    var texts: std.ArrayList([]const u8) = .empty;
+    try textsIn(a, &texts, details);
+    var found: std.ArrayList([]const u8) = .empty;
+    for (texts.items) |text| if (alone.foreign(text)) |word| {
+        try found.append(a, word);
+        try std.testing.expectEqualStrings(".descriptionParts", (try whereIs(a, details, text)).?);
+    };
+    try std.testing.expectEqual(1, found.items.len);
+    try std.testing.expectEqualStrings("files", found.items[0]);
 }

@@ -2054,11 +2054,15 @@ fn graphModel(
             .shortId = texts.shortSha(node.id),
             .title = commitSummary(app, node.id) orelse "",
         },
-        .person => .{
-            .kind = .person,
-            .id = node.id,
-            .shortId = if (loginOf(read, node.id)) |login| must(a.print("@{s}", .{login})) else "",
-            .title = personName(read, node.id) orelse node.id,
+        .person => person: {
+            const name = personName(read, node.id);
+            break :person .{
+                .kind = .person,
+                .id = node.id,
+                .shortId = if (loginOf(read, node.id)) |login| must(a.print("@{s}", .{login})) else "",
+                .title = name orelse node.id,
+                .initials = if (name) |known| texts.initials(a, known) else null,
+            };
         },
     };
     var legend: std.ArrayList(t.IssueGraphLegendItem) = .empty;

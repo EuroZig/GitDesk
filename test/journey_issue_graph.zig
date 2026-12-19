@@ -165,13 +165,16 @@ test "the graph shows the issues in the list's order, then their commits and the
     try expectEqualDeep(cells, try issueCells(j, graph));
     try expectEqual(.commit, graph.legend[2].kind);
 
-    // Show People: Grace, by her login and the name of her comment.
+    // Show People: Grace, by her login and the name of her comment, with its initials for her
+    // avatar.
     j.send(.@"issues.people.toggle", {});
     graph = try graphOf(j);
     const person, _ = try cardOf(graph, "grace@example.com");
     try expectEqual(.person, person.kind);
     try expectEqualStrings("@grace", person.shortId);
     try expectEqualStrings("Grace Hopper", person.title);
+    try expectEqualStrings("GH", person.initials.?);
+    try expectEqual(null, (try cardOf(graph, parent_id))[0].initials);
     try expectEqualDeep(cells, try issueCells(j, graph));
     try expectEqualDeep(&all_kinds, try kindsOf(j, graph));
 

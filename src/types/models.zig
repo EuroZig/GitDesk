@@ -1325,6 +1325,10 @@ pub const IssueGraphCard = struct {
     blocked: bool = false,
     /// It is the issue selected, whose lines show strong and the others dim.
     selected: bool = false,
+    /// Of a person, the initials of their name, for an avatar, as an author's row has them: "GH"
+    /// of "Grace Hopper"; null where no issue nor comment gives their name, and of an issue and a
+    /// commit.
+    initials: ?[]const u8 = null,
 };
 
 /// A kind of line as the legend of the graph names it: "Blocks", "Names", "Commit", "Person".

@@ -36,6 +36,11 @@ pub fn Of(comptime M: type) type {
         /// (docs/adr/index.md#0137).
         status_retried: bool = false,
         status_unread: ?[]const u8 = null,
+        /// Op.RenameWorktree: the error git's move failed with, where the worktree's old folder was
+        /// gone after it, as git moves the folder before it writes where the worktree is. The status
+        /// is read once at the new folder; where it reads, the call opens the worktree there, as
+        /// after a move that went through, and fails with this error once the status is taken.
+        moved_failing: ?M.OpError = null,
         /// What the saved state names as the current working tree, as far as the call knows: what
         /// it read, or what it saved; null where it names none or another than the call opens
         /// (docs/adr/index.md#0138).

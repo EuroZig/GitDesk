@@ -722,6 +722,9 @@ fn succeeded(
             Always.at(.status_read_of_the_first_candidate, eql(read.worktree, first_candidate));
             Always.at(.status_read_of_the_first_candidate, eql(read.repository, candidate.repository));
         }
+        // The worktree git said it failed to move is at its new folder: the call opens it there as
+        // after a move that went through, and fails with git's error once the status is taken.
+        if (readWhereMoved(op, call)) kept.failure = null;
         // What a call opens, the saved state names first, unless it does already.
         if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
             if (opening(op, call, result)) |open| if (!names(kept.saved, open) and !folds.madeKnown(app, op, open)) {
@@ -865,6 +868,10 @@ fn taken(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), result: 
     kept.held = null;
     kept.status_read = true;
     if (!app.dropped(op, call.subject)) takeStatus(app, op, call, result);
+    // A worktree followed to the folder git moved it to, though it said it failed, fails with that.
+    if (comptime op == .@"Op.RenameWorktree") if (kept.failure == null) {
+        kept.failure = kept.moved_failing;
+    };
     if (comptime restoresStash(op)) if (restoresAfter(kept, result)) {
         kept.restoring = true;
         kept.status_read = false;
@@ -1452,6 +1459,7 @@ fn stepFailed(
             kept.candidates = kept.candidates[1..];
             return status(app, op, call) orelse noneOpened(op, call);
         }
+        if (comptime op == .@"Op.RenameWorktree") if (movedAnyway(app, call, err)) |there| return there;
         // After a command that happened, the status is read once more, and then the call says it
         // is not read: what is shown is from before the command
         // (docs/adr/index.md#0137).
@@ -1532,6 +1540,38 @@ fn stepFailed(
         if (indexSetBack(op, call)) |reset| return reset;
     }
     return status(app, op, call) orelse .{ .fail = kept.failure.? };
+}
+
+/// The read of the status at the new folder of the worktree a call of `Op.RenameWorktree` moves,
+/// where git said the move failed and the status of the old folder, which the window shows, failed
+/// with `failed` as one that is gone: git moves the folder before it writes where the worktree is,
+/// and a write that fails after it leaves the folder moved. Null where the call reads it there
+/// already, and where the window shows another working tree.
+fn movedAnyway(
+    app: *const Window,
+    call: Rt.StepCall(.@"Op.RenameWorktree"),
+    failed: OpError,
+) ?M.Next(.@"Op.RenameWorktree") {
+    const kept = call.kept;
+    const r = call.request;
+    if (kept.moved_failing != null or failed.name != .@"Repository.Missing") return null;
+    const failure = kept.failure orelse return null;
+    if (kept.taken != 0) return null;
+    if (!eql(call.step.?.@"Git.Status".worktree, r.worktree)) return null;
+    const repository = r.keptOpenBy orelse return null;
+    kept.moved_failing = failure;
+    return statusOf(app, .@"Op.RenameWorktree", call, .{ .repository = repository, .worktree = r.path });
+}
+
+/// Whether the step of a call of `op` that ended is the read of the status at the new folder of a
+/// worktree git said it failed to move (`movedAnyway`).
+pub fn readWhereMoved(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
+    if (comptime op != .@"Op.RenameWorktree") return false;
+    if (call.kept.moved_failing == null) return false;
+    return switch (call.step orelse return false) {
+        .@"Git.Status" => |read| eql(read.worktree, call.request.path),
+        else => false,
+    };
 }
 
 /// Whether the step `effect` that ended of a call of `op` is the sync of the issues behind a fetch,
@@ -1759,7 +1799,12 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
         .@"Op.RenameWorktree" => listedOf(app, app.workTree() orelse return null),
         else => if ((call.subject orelse return null).repository) |tree| listedOf(app, tree) else null,
     };
-    const of = read orelse return null;
+    return statusOf(app, op, call, read orelse return null);
+}
+
+/// The read of the status of the working tree `of`, of the repository of the list `of.repository`,
+/// that ends a call of `op`.
+fn statusOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), of: t.OpenRepository) M.Next(op) {
     const worktree = of.worktree orelse of.repository;
     // A path that came in empty was refused where it came in (check.zig).
     Always.at(.paths_opened_not_empty, worktree.len != 0 and of.repository.len != 0);

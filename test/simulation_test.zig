@@ -635,6 +635,63 @@ test "a command in a working tree two windows show leaves neither a status from 
     }
 }
 
+/// The linked worktree /r/wt-1 is at /r/x, where its move failed.
+fn movedToX(
+    _: std.mem.Allocator,
+    w: *anyopaque,
+    _: *S.Rt,
+    _: *const S.Rt.Shown,
+) std.mem.Allocator.Error!?[]const u8 {
+    const core: *world.Core = @ptrCast(@alignCast(w));
+    if (core.git.find("/r/x") == null) return "the world left /r/wt-1 where it was";
+    return null;
+}
+
+// git renames the folder of a worktree it moves before it writes where it is now, and a write that
+// fails leaves it moved: the window that shows it, whose status can't be read at its old folder,
+// follows it to the new one (seed 9 of 32, round 1057).
+test "a worktree whose move failed after its folder moved is followed to its new folder" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{
+        .name = "a worktree shown is moved, and git says it failed",
+        // A seed whose world leaves the move done, as it draws whether it was.
+        .seed = 8,
+        .steps = &moved_failing,
+    };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
+/// The window shows the linked worktree /r/wt-1, which is renamed x, and git says the move failed,
+/// having moved it.
+const moved_failing = [_]S.Step{
+    .settle,
+    .{ .send = .{
+        .action = .@"worktree.select",
+        .window = .Repository,
+        .payload = .{ .Worktree = .{ .worktree = "/r/wt-1" } },
+    } },
+    .settle,
+    .{ .send = .{
+        .action = .@"worktree.contextMenu",
+        .window = .Repository,
+        .payload = .{ .Worktree = .{ .worktree = "/r/wt-1" } },
+    } },
+    .{ .send = .{ .action = .@"worktree.rename.open", .window = .Repository } },
+    .{ .edit = .{ .fields = .{ .RenameWorktreeDialog = .{ .name = "x" } }, .window = .Repository } },
+    .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+    .{ .effect = .{ .effect = .@"Git.WorktreeMove", .end = .{ .fail = .@"Git.Failed" } } },
+    .{ .check = .{ .what = "the folder moved, though git said it failed", .problem = movedToX } },
+    .settle,
+};
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in

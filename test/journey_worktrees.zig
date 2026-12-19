@@ -3,13 +3,14 @@
 //! open across a switch and a restart; one that is gone gives way to the
 //! repository's own folder; a worktree is added with a branch no other has
 //! checked out, removed if it is linked and not the one open, and renamed if
-//! it is linked, the one open going on at its new folder
-//! (docs/adr/index.md#0115).
+//! it is linked, the one open going on at its new folder, also where git said
+//! the move failed after it moved the folder (docs/adr/index.md#0115).
 
 const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
+const Rt = journey.Rt;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -611,6 +612,84 @@ test "a worktree git refuses to move, as it is locked, is said in git's words an
     try expect(std.mem.find(u8, (try j.shown()).@"error".?.cause, "cannot move a locked working tree") != null);
     try expectEqualStrings(review, j.app.workTree().?);
     try expectEqualStrings(review, j.app.openWorktreeOf(journey.demo).?);
+}
+
+/// What git says where it moved the folder of the worktree, and couldn't write where it is now.
+const not_written = "fatal: could not open '/r/demo/.git/worktrees/demo-review/gitdir' for writing: Permission denied";
+
+/// The status of `review` read at its old folder once it is gone.
+const review_gone: Rt.OpError = .{
+    .name = .@"Repository.Missing",
+    .cause = "git could not be started in /r/demo-review: it doesn't exist",
+};
+
+/// The open worktree `review` renamed `renamed` in its window, whose move git said failed: the call
+/// waits for the status of its old folder.
+fn renamedAndFailed() !*Journey {
+    const j = try withWorktrees();
+    errdefer j.destroy();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Review" } });
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.rename.open", {});
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "renamed" } });
+    j.send(.@"dialog.submit", {});
+    try j.fail(.@"Op.RenameWorktree", .{ .name = .@"Git.Failed", .cause = not_written });
+    return j;
+}
+
+// git renames the folder before it writes where the worktree is now, and says it failed where that
+// write fails, with the folder moved (`move_worktree` of git's builtin/worktree.c).
+test "a worktree git said it failed to move, whose folder moved all the same, is followed there" {
+    const j = try renamedAndFailed();
+    defer j.destroy();
+    try expectEqualStrings(review, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+    try j.fail(.@"Op.RenameWorktree", review_gone);
+    // Its old folder is gone: the status is read at the new one.
+    const read = try j.step(.@"Op.RenameWorktree", .@"Git.Status");
+    try expectEqualStrings(renamed, read.worktree);
+    try expectEqualStrings(journey.demo, read.repository);
+    try expectEqualStrings(review, j.app.workTree().?);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"Git.Status" = j.status(.{
+        .repository = renamed,
+        .branch = "feature-x",
+        .changes = &.{},
+        .worktrees = &after_rename,
+    }) });
+    // The window goes on there, and the saved state names it there.
+    try expectEqualStrings(renamed, j.app.workTree().?);
+    const saved = try j.step(.@"Op.RenameWorktree", .@"State.Open");
+    try expectEqualStrings(journey.demo, saved.repository);
+    try expectEqualStrings(renamed, saved.worktree.?);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"State.Open" = {} });
+    // The call fails with what git said.
+    try j.expectStack(&.{ .ChangesView, .RenameWorktreeDialog, .ErrorDialog });
+    try expectEqualStrings(not_written, (try j.shown()).@"error".?.cause);
+    try expectEqualStrings(renamed, j.app.workTree().?);
+    try expectEqualStrings(renamed, j.app.openWorktreeOf(journey.demo).?);
+    try expectEqualStrings("feature-x", j.app.st().branch);
+    try expectEqualStrings("Review", j.core.shared.draftOf(renamed).?.summary);
+    try expectEqual(false, j.app.status_unread);
+}
+
+test "a worktree git said it failed to move, at neither folder, stays where it was with its status unread" {
+    const j = try renamedAndFailed();
+    defer j.destroy();
+    try j.fail(.@"Op.RenameWorktree", review_gone);
+    try expectEqualStrings(renamed, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+    try j.fail(.@"Op.RenameWorktree", .{
+        .name = .@"Repository.Missing",
+        .cause = "git could not be started in /r/renamed: it doesn't exist",
+    });
+    // The old folder is read once more, and the window says it couldn't be.
+    try expectEqualStrings(review, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+    try j.fail(.@"Op.RenameWorktree", review_gone);
+    try j.expectStack(&.{ .ChangesView, .RenameWorktreeDialog, .ErrorDialog });
+    try expectEqualStrings(not_written, (try j.shown()).@"error".?.cause);
+    try expectEqualStrings(review, j.app.workTree().?);
+    try expectEqualStrings(review, j.app.openWorktreeOf(journey.demo).?);
+    try expect(j.app.status_unread);
 }
 
 // ---- the commit form of a worktree ----

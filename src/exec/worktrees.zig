@@ -24,13 +24,24 @@ pub fn add(work: *Work, request: t.AddWorktreeRequest) !void {
 /// is, so one that is there is refused before git is asked. git refuses a main
 /// worktree and a locked one, in its words. The worktree the call is in may
 /// be moved: git runs in it, and the calls after it run in the new folder.
+/// git renames the folder before it writes where the worktree is now, and fails where that write
+/// fails, the folder moved: the failure is named by what is at the new folder where the work was in
+/// the worktree moved, which is not gone.
 pub fn move(work: *Work, request: t.MoveWorktreeRequest) !void {
     try work.inSubject();
     const r = &work.run;
-    if (std.Io.Dir.cwd().access(work.io, request.path, .{})) |_| {
+    const cwd = std.Io.Dir.cwd();
+    if (cwd.access(work.io, request.path, .{})) |_| {
         return r.fail("{s} is there already, and the worktree is not moved into it", .{request.path});
     } else |_| {}
-    _ = try r.out(&.{ "worktree", "move", "--", request.worktree, request.path });
+    _ = r.out(&.{ "worktree", "move", "--", request.worktree, request.path }) catch |e| {
+        const tree = work.repository orelse return e;
+        cwd.access(work.io, tree, .{}) catch {
+            cwd.access(work.io, request.path, .{}) catch return e;
+            work.repository = request.path;
+        };
+        return e;
+    };
 }
 
 /// Removes the worktree whose folder is `request.worktree`, with any changes

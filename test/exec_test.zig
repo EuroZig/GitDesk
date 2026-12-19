@@ -8835,6 +8835,28 @@ test "a worktree is moved to a folder that is not there, with its changes, and g
     try expectEqualStrings(moved, status.worktrees[1].path);
 }
 
+// git renames the folder before it writes where the worktree is now: a write that fails fails the
+// move, with the folder moved, whose status reads there (`move_worktree` of builtin/worktree.c).
+test "a worktree move git fails after it renamed the folder leaves the worktree at its new folder" {
+    // A file the owner may not write is one on Windows too, but its rights are not set by a mode.
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    try setMode(s, "work/.git/worktrees/topic/gitdir", 0o400);
+    try setMode(s, "work/.git/worktrees/topic", 0o500);
+    defer setMode(s, "work/.git/worktrees/topic", 0o700) catch {};
+    const moved = try s.path("trees/renamed");
+    const said = try s.expectFailure(.@"Git.WorktreeMove", tree, .{ .worktree = tree, .path = moved });
+    try expect(std.mem.find(u8, said, "gitdir") != null);
+    try expect(!try s.exists("trees/topic"));
+    try expectEqualStrings("topic", (try s.status(moved)).branch);
+}
+
 test "a repository listed through a link names its main worktree as the list does, read in a linked one" {
     // A link to a folder needs rights of its own on Windows.
     if (builtin.os.tag == .windows) return error.SkipZigTest;

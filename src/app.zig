@@ -780,6 +780,8 @@ pub const Window = struct {
         taken_status.movedTo(app, to);
     }
 
+    pub const readWhereMoved = steps.readWhereMoved;
+
     /// Whether the submodule at `path`, relative to the top of the working tree, is one the status
     /// lists as initialized: its folder holds a repository.
     pub fn submoduleInitialized(app: *const Window, path: []const u8) bool {

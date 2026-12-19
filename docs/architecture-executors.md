@@ -893,9 +893,14 @@ Why: [ADR 0042](adr/index.md#0042).
   open are not removed. Moving a linked one (`Git.WorktreeMove`, `git worktree move`) takes its
   folder to one that is not there, which the executor checks first, as git would move it into a
   folder that is; git refuses the main worktree and a locked one, in its words. The one the call
-  is in moves too, and the calls after it run in its new folder. A worktree opens in place of
-  the repository's folder: the app core makes it the working tree the calls act on, as a switch
-  of repositories does, and saves it with the repository ([ADR 0115](adr/index.md#0115)).
+  is in moves too, and the calls after it run in its new folder. git renames the folder before it
+  writes where the worktree is now, and fails where that write fails, the folder moved: the
+  executor names that failure by the new folder, as `Git.Failed`, not as a working tree that is
+  gone. Where the old folder is gone after a move git said failed, the app core reads the status
+  at the new one, and the window goes on there where it reads, the call failing with git's words.
+  A worktree opens in place of the repository's folder: the app core makes it the working tree
+  the calls act on, as a switch of repositories does, and saves it with the repository
+  ([ADR 0115](adr/index.md#0115)).
 - **The stash and tags.** A stash is of the branch it was made on, as GitHub Desktop marks it:
   `Git.StashPush` runs `git stash push --include-untracked -m '!!GitHub_Desktop<branch>'`, and
   an entry of git's stack is a branch's where its message ends with that marker; one without it,

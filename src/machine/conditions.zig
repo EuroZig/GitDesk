@@ -1098,7 +1098,8 @@ pub fn Of(comptime M: type) type {
             return sortedThen;
         }
 
-        /// The issues are laid out as the graph, whose commits and people are shown and hidden.
+        /// The issues are laid out as the graph, whose commits and people are shown and hidden, and
+        /// which zooms in and out.
         pub fn issuesGraphed(graphed: bool) bool {
             return graphed;
         }

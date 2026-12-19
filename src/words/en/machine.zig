@@ -159,6 +159,11 @@ graph_blocks: []const u8,
 graph_names: []const u8,
 graph_commit: []const u8,
 graph_person: []const u8,
+// View's items that zoom the graph of the issues in and out and back to its own size
+// (`issues.zoom.in`, `issues.zoom.out`, `issues.zoom.actual`).
+zoom_in: []const u8,
+zoom_out: []const u8,
+actual_size: []const u8,
 // The control of the order of the list of issues, in View and at the list: its criteria first
 // (`IssuesModel.sortBy`), and its second (`IssuesModel.thenBy`), whose first item is `none`.
 sort_issues_by: []const u8,
@@ -823,6 +828,9 @@ pub const en: Machine = .{
     .graph_names = "Names",
     .graph_commit = "Commit",
     .graph_person = "Person",
+    .zoom_in = "Zoom In",
+    .zoom_out = "Zoom Out",
+    .actual_size = "Actual Size",
     .sort_issues_by = "Sort Issues By",
     .then_by = "Then By",
     .reorder_by_manual = "Sort by Manual, first or then, to reorder cards",

@@ -686,6 +686,11 @@ pub const views: []const uim.def.View = &.{
             // (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).
             .{ .name = .@"issues.commits.toggle", .do = .to(.@"Op.FilterIssues"), .when = .issuesGraphed },
             .{ .name = .@"issues.people.toggle", .do = .to(.@"Op.FilterIssues"), .when = .issuesGraphed },
+            // View's Zoom In, Zoom Out and Actual Size of the graph, which a pinch on its canvas does
+            // too: the scale is the shell's, which zooms its canvas, and the machine stays.
+            .{ .name = .@"issues.zoom.in", .do = .stay, .when = .issuesGraphed },
+            .{ .name = .@"issues.zoom.out", .do = .stay, .when = .issuesGraphed },
+            .{ .name = .@"issues.zoom.actual", .do = .stay, .when = .issuesGraphed },
             // The order of the layout shown, the list's or the board's, View's Sort Issues By and
             // the area's: the first criterion, the second, none or one but the first's, and the
             // direction of each.

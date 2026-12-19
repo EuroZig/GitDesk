@@ -589,7 +589,10 @@ The library's rule, applied to GitDesk:
     order and whether the commits and the people show, which View's Show Commits and Show
     People change while the graph is the layout (`issues.commits.toggle`,
     `issues.people.toggle`, `issuesGraphed`), choices of the window, off in a new one, kept and
-    saved as the layout is (`IssuesArea.show_commits`, `show_people`). The model
+    saved as the layout is (`IssuesArea.show_commits`, `show_people`). Its scale is the shell's,
+    a pinch on its canvas and View's Zoom In, Zoom Out and Actual Size, which the machine offers
+    while the graph is the layout and which leave it as it is (`issues.zoom.in`,
+    `issues.zoom.out`, `issues.zoom.actual`). The model
     (`IssuesModel.graph`) holds it with the card of each node: an issue as the board's card, a
     commit by its short sha and summary, a person by their login and name. A card selects its
     issue (`issue.select`, `issue.open`), its detail beside the graph hidden as the board's; a

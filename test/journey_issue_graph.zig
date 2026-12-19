@@ -193,6 +193,31 @@ test "the graph shows the issues in the list's order, then their commits and the
     try expect(!try j.can(.@"issues.people.toggle"));
 }
 
+test "View zooms the graph in and out while it shows, and the machine stays as it is" {
+    const texts = journey.M.texts.en;
+    try expectEqualStrings("Zoom In", texts.zoom_in);
+    try expectEqualStrings("Zoom Out", texts.zoom_out);
+    try expectEqualStrings("Actual Size", texts.actual_size);
+    try expectEqualStrings("Originalgröße", journey.M.texts.of(.german).actual_size);
+
+    const j = try graphed();
+    defer j.destroy();
+    const laid = j.app.issues_area.graph.changes;
+    const zooms = [_]journey.M.Action{ .@"issues.zoom.in", .@"issues.zoom.out", .@"issues.zoom.actual" };
+    // The scale is the shell's: each item leaves the graph as it was laid out, and the area shown.
+    inline for (zooms) |zoom| {
+        try expect(try j.can(zoom));
+        j.send(zoom, {});
+        try expectEqual(0, j.unresolved());
+        try expectEqual(.graph, (try j.modelOf(.IssuesView)).layout);
+        try expectEqual(laid, j.app.issues_area.graph.changes);
+    }
+
+    // The list and the board are not zoomed.
+    j.send(.@"issues.layout", .{ .issuesLayout = .board });
+    inline for (zooms) |zoom| try expect(!try j.can(zoom));
+}
+
 test "a card of the graph selects its issue, its commit or its person's page, and the graph stays as laid out" {
     const j = try graphed();
     defer j.destroy();

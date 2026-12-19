@@ -1505,7 +1505,7 @@ enum MainMenu {
                              id: "\(text(gd_action_name(GD_ACTION_issues_layout))).\(name)", key: "",
                              modifiers: .command))
         }
-        // The order of the list of issues, as Finder's View has Sort By: a submenu of the criteria
+        // The order of the list or the board of issues shown, as Finder's View has Sort By: a submenu of the criteria
         // and their directions, each item sending what it holds, and no key
         // (docs/ux/macos-conventions.md, "A list sorted by the person").
         sortTags = [GD_ACTION_issues_sort, GD_ACTION_issues_sort_reversed, GD_ACTION_issues_sort_then,

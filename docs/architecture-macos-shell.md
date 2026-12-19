@@ -288,13 +288,20 @@ Why: [ADR 0045](adr/index.md#0045).
   the app alone, a move) once the pointer moved three points from its press, carrying its image
   drawn as a card not selected and its issue's id in `IssueBoard.cardType`; each column is a
   destination of that type, which takes a card of its own board only. Where a card lands is read
-  from the model's fields alone (`CardPlaces`: `takesCards`, `staysOpen`, `staysDone` and the
-  card's own place), and the column draws a `DropLine` there while the drag is over it, scrolling
-  near its top and bottom, the board sideways near its edges; the drop sends `issue.move` with the
-  column's place and the card it lands before (`CardMove`). A card's context menu and the menu bar's
-  Issue (`CardMenu`, `MainMenu.renderMoves`) have Move to, a submenu of the columns, and Move Up
-  and Move Down, built from `IssuesModel.columns` for the card and sending the same move, worded
-  by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`. In the list, the detail's
+  from the model's fields alone (`CardPlaces`, `CardLanding`: `takesCards`, `staysOpen`,
+  `staysDone`, the gaps of its own column the board's order lets it land in, `IssueCard.lands`,
+  and its own place), and the column draws a `DropLine` there while the drag is over it,
+  scrolling near its top and bottom, the board sideways near its edges. Over a gap of its own
+  column outside `lands` the column shows `IssuesModel.reorderRefused` in a `DropRefusal`; over
+  another column it draws the line while `reorderRefused` is null, the board sorted by Manual
+  first, and else a `DropRing` around the column, the card landing where the order puts it. The
+  drop sends `issue.move` with the column's place and the card it lands before, none for a
+  column ringed (`CardMove`). The button of the order (`IssueSortButton`) is in the header of the
+  board as of the list, drawn from the same `IssuesModel.order`, `sortBy` and `thenBy`, which are
+  the board's while it is shown. A card's context menu and the menu bar's
+  Issue (`CardMenu`, `MainMenu.renderMoves`) have Move to, a submenu of the columns, built from
+  `IssuesModel.columns` for the card, and Move Up and Move Down, the card's `up` and `down`,
+  worded by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`. In the list, the detail's
   workflow state is a `PickButton` of `IssueDetails.workflowStates`, the one checked its title
   and one without a move dimmed, and Issue › Move to is built from the same where the board's
   columns are empty (`MainMenu.moveTargets`), each pick sending the option's `move`. The board's `IssuesFilter`

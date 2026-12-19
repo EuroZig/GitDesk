@@ -4,7 +4,8 @@
 // and under a header that names what it lists, counts it and holds the control of its order
 // (`IssueSortButton`), the issues as an outline, a sub-issue under its parent;
 // beside it the issue selected (`IssueDetailView`). The board (`IssueBoard`): the same filter and
-// header over a column per workflow state and done work, beside the sidebar, the issue of the card
+// header, with the control of the board's order, over a column per workflow state and done work,
+// beside the sidebar, the issue of the card
 // selected in a pane at its trailing side, which the button at the end of the filter's row hides and
 // shows again (`issues.detail.toggle`). Everything shown is of the last event; a click or a
 // keystroke sends an action and changes nothing here, but which parents are open, which the shell
@@ -147,7 +148,8 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         select()
         applying = false
         outline.isEnabled = shown.can(GD_ACTION_issue_select)
-        board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labelNames) }, of: shown)
+        board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labelNames) },
+                     reorderRefused: optional(model.has_reorderRefused, model.reorderRefused), of: shown)
         detail.render(model, of: shown)
         // On the board, the detail shows beside it while an issue is selected and the model shows
         // it; the board fills the width otherwise.
@@ -326,9 +328,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     private let editColumns: ActionButton?
     /// The board's button that hides the detail beside it and shows it again; none over the list.
     private let detailToggle: ActionButton?
-    /// The list's control of its order, at the header's trailing end; none over the board, which is
-    /// in the person's order.
-    private let sort: IssueSortButton?
+    /// The control of the order of the list or of the board, at the header's trailing end.
+    private let sort: IssueSortButton
     /// The bars over the issues, the header under them, and the status under the issues.
     let bars: [NSView]
     let header: NSView
@@ -350,8 +351,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             line.widthAnchor.constraint(equalTo: status.widthAnchor, constant: -2 * Metrics.inset).isActive = true
         }
         status.setCustomSpacing(8, after: rule)
-        sort = wide ? nil : IssueSortButton(core: core)
-        header = paneHeader([title, count] + (sort.map { [$0] } ?? []))
+        sort = IssueSortButton(core: core)
+        header = paneHeader([title, count, sort])
         let insets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         if wide {
             // The search as wide as a column of the board, the filter after it; on a narrow board
@@ -456,7 +457,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         showAuthors(authors.map { Author(name: text($0.name), email: text($0.email)) },
                     picked: authors.firstIndex { $0.selected != 0 })
         authorMenu.enable(GD_ACTION_issues_author, in: shown)
-        sort?.render(model, of: shown)
+        sort.render(model, of: shown)
         editColumns?.enable(shown)
         if let detailToggle {
             let said = text(model.detailToggle)
@@ -567,8 +568,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     }
 }
 
-/// What an item of the menu of the list's order sends: the first criterion, its direction, the
-/// second, nil for none, and its direction.
+/// What an item of the menu of the order of the issues sends, of the list or the board shown: the
+/// first criterion, its direction, the second, nil for none, and its direction.
 enum IssueSort: Equatable {
     case first(gd_IssueCriterion)
     case firstReversed(Bool)
@@ -601,7 +602,7 @@ enum IssueSort: Equatable {
     }
 }
 
-/// What an item of a menu of the list's order holds.
+/// What an item of a menu of the order of the issues holds.
 final class IssueSortPick: NSObject {
     let sort: IssueSort
 
@@ -610,8 +611,9 @@ final class IssueSortPick: NSObject {
     }
 }
 
-/// The menu of the list's order, View › Sort Issues By and the list's pull-down button
-/// (docs/ux/macos-conventions.md, "A list sorted by the person"): the criteria to sort by first,
+/// The menu of the order of the list or of the board shown, View › Sort Issues By and the pull-down
+/// button of their header (docs/ux/macos-conventions.md, "A list sorted by the person"): the
+/// criteria to sort by first,
 /// the one in effect checked; after a separator the two directions of that criterion, worded by
 /// it, the one in effect checked; then, under the header Then By, None and the criteria but the
 /// first's, and the two directions of the second while there is one. Items are named under
@@ -643,10 +645,10 @@ enum IssueSortMenu {
         criteria.first { $0.0 == criterion }?.1 ?? ""
     }
 
-    /// The items of the order of `model`, while it lists the criteria, as it does for the list;
-    /// else, on the board or with no issues shown, every criterion and None, none checked and
-    /// each dimmed by its action, without the directions, which name a criterion in effect. With
-    /// `titled`, the header Sort Issues By first, where the menu has no title of its own.
+    /// The items of the order of `model`, the list's or the board's, while it lists the criteria;
+    /// else, with no issues shown, every criterion and None, none checked and each dimmed by its
+    /// action, without the directions, which name a criterion in effect. With `titled`, the header
+    /// Sort Issues By first, where the menu has no title of its own.
     static func items(_ model: gd_IssuesModel?, titled: Bool) -> [Item] {
         var items = titled ? [Item(kind: .header, title: text(GD_TEXT_sort_issues_by))] : []
         let sortBy = model.map { Array(list($0.sortBy, $0.sortBy_len)) } ?? []
@@ -712,8 +714,8 @@ enum IssueSortMenu {
     }
 }
 
-/// The list's control of its order: a borderless pull-down button of a symbol at the trailing end
-/// of the list's header, whose tooltip and VoiceOver label are the core's "Sort Issues By", and
+/// The control of the order of the list or of the board: a borderless pull-down button of a symbol
+/// at the trailing end of their header, whose tooltip and VoiceOver label are the core's "Sort Issues By", and
 /// whose menu is View › Sort Issues By's under that title. An item the event withholds is dimmed,
 /// its reason its help. A choice sends what its item holds, and the next event says what is checked.
 final class IssueSortButton: NSPopUpButton {

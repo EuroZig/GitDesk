@@ -290,7 +290,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   parent's sub-issues are done, marks an issue an open one blocks, and says under it how many
   issues are not pushed to the remote; it is sorted, a milestone's too, by date created or
   updated, priority, state or the person's order, and the issues equal by that by a second, each
-  either way, chosen from View › Sort Issues By and the button of the list's header, an order the
+  either way, chosen from View › Sort Issues By and the button of the header, an order the
   window keeps as it keeps its layout; the toolbar's List | Board and View lay the issues out
   instead as a board, which the window keeps when GitDesk quits and starts again and the
   repository's next window takes after a close, a column per workflow state and done work, each
@@ -299,8 +299,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   keys showing its issue beside the board, a detail View › Hide Issue Details ⌥⌘0 and a button
   over the board hide for the board to take the width, and a double click on a card shows again,
   and dragged to a place in its column, which the board sorted by Manual first, or second among
-  the cards equal by the first, alone lets it, or to another column, a line showing where it
-  lands, done work closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑
+  the cards equal by the first, alone lets it, the column saying why elsewhere, or to another
+  column, a line showing where it lands, or the column ringed where the order puts it, done work
+  closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑
   and Move Down ⌥⌘↓ of its menu and the menu Issue, in the list as on the board, and from the menu of the workflow
   state in the issue's detail; the board's columns are edited in the sheet Edit Columns, from a
   button over the board, a column header's menu and View: the workflow states renamed in place,

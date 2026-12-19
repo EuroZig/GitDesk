@@ -1,6 +1,6 @@
 // The board of the issues (`IssuesModel.columns`; docs/ux/macos-conventions.md, "A board of
 // cards"): a column per workflow state and done work last, side by side, each under its name and
-// count, its cards in the person's order. The board scrolls sideways where the columns don't fit,
+// count, its cards in the board's order. The board scrolls sideways where the columns don't fit,
 // and each column scrolls its cards by itself. A click on a card or an arrow key sends
 // `issue.select`, and a double click `issue.open`; the card selected is drawn as a selected row is.
 // Beside the board, the detail of the issue selected while the model shows it (`IssueBoardPane`).
@@ -44,6 +44,12 @@ struct IssueCardEntry: Equatable {
     /// while it is done and an issue above it is closed.
     let staysOpen: Bool
     let staysDone: Bool
+    /// The gaps of its column a drop of it lands in, the first and the last; nil where the board's
+    /// order reorders it in none.
+    let lands: ClosedRange<Int>?
+    /// Move Up and Move Down, as the board's order lets them; nil where it doesn't.
+    let up: CardMove?
+    let down: CardMove?
 
     init(_ card: gd_IssueCard, labels names: [String]) {
         id = text(card.id)
@@ -58,6 +64,9 @@ struct IssueCardEntry: Equatable {
         selected = card.selected != 0
         staysOpen = card.staysOpen != 0
         staysDone = card.staysDone != 0
+        lands = optional(card.has_lands, card.lands).map { Int($0.first) ... Int($0.last) }
+        up = optional(card.has_up, card.up).map(CardMove.init)
+        down = optional(card.has_down, card.down).map(CardMove.init)
     }
 }
 
@@ -90,10 +99,10 @@ struct CardMove: Equatable {
 }
 
 /// Where the card of an issue lands on the board, as the model's fields say alone: its own column
-/// at another place, and another column that takes a card of another (`takesCards`), but done work
-/// for a card that stays open and a workflow state for one that stays done. The core refuses the
-/// rest quietly. A place is a gap of a column: before its card at that index, its count after the
-/// last.
+/// at another place among the gaps the board's order lets it (`lands`), and another column that
+/// takes a card of another (`takesCards`), but done work for a card that stays open and a workflow
+/// state for one that stays done. The core refuses the rest quietly. A place is a gap of a column:
+/// before its card at that index, its count after the last.
 struct CardPlaces {
     let columns: [IssueColumn]
     /// The card's column, and its place in it.
@@ -124,26 +133,39 @@ struct CardPlaces {
         return target.takesCards && (target.done ? !card.staysOpen : !card.staysDone)
     }
 
-    /// The card lands at the gap `gap` of the column at `to`, somewhere else than it is.
-    func lands(_ to: Int, gap: Int) -> Bool {
-        takes(to) && !(to == column && (gap == index || gap == index + 1))
+    /// Where a drop at the gap `gap` of the column at `to` lands, where the board lands a card of
+    /// another column at the gap it is dropped in (`byGap`) or else where its order puts it.
+    func landing(_ to: Int, gap: Int, byGap: Bool) -> CardLanding {
+        guard takes(to) else { return .none }
+        guard to == column else { return byGap ? .gap(gap) : .column }
+        if gap == index || gap == index + 1 { return .none }
+        return card.lands?.contains(gap) == true ? .gap(gap) : .refused(gap)
     }
 
-    /// The move to the gap `gap` of the column at `to`.
-    func move(_ to: Int, gap: Int) -> CardMove {
+    /// The move to the gap `gap` of the column at `to`, or last in it for none.
+    func move(_ to: Int, gap: Int?) -> CardMove {
         let cards = columns[to].cards
-        return CardMove(issue: card.id, column: to, before: gap < cards.count ? cards[gap].id : nil)
+        return CardMove(issue: card.id, column: to, before: gap.flatMap { $0 < cards.count ? cards[$0].id : nil })
     }
 
     /// Move to: last in another column that takes it; nil for its own and one that doesn't.
     func moveTo(_ to: Int) -> CardMove? {
-        to != column && takes(to) ? move(to, gap: columns[to].cards.count) : nil
+        to != column && takes(to) ? move(to, gap: nil) : nil
     }
 
-    /// Move Up and Move Down: above the card over it, under the card under it; nil at the column's
-    /// end.
-    var up: CardMove? { index > 0 ? move(column, gap: index - 1) : nil }
-    var down: CardMove? { index + 1 < columns[column].cards.count ? move(column, gap: index + 2) : nil }
+    /// Move Up and Move Down, as the model gives them.
+    var up: CardMove? { card.up }
+    var down: CardMove? { card.down }
+}
+
+/// Where a card dropped over a column at a gap lands: at the gap, the line shown there; in the
+/// column where the board's order puts it, the column ringed; nowhere, as the order refuses to
+/// reorder it at the gap, its words shown there; or nowhere else, with nothing shown.
+enum CardLanding: Equatable {
+    case gap(Int)
+    case column
+    case refused(Int)
+    case none
 }
 
 /// The items that move a card, in its context menu and in the menu bar's Issue
@@ -190,8 +212,8 @@ enum CardMenu {
     }
 
     /// The context menu of the card of `places`, which sends to `core`: Move to, then Move Up and
-    /// Move Down where the card has a card above or under it, as a context menu hides what doesn't
-    /// apply, without keys.
+    /// Move Down where the board's order lets the card go up or down, as a context menu hides what
+    /// doesn't apply, without keys.
     static func make(_ places: CardPlaces, core: Core) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -314,6 +336,7 @@ final class IssueBoard {
     private let document = BoardDocument()
     private var shown: Shown?
     private var columns: [IssueColumn] = []
+    private var reorderRefused: String?
     private var columnViews: [BoardColumnView] = []
     /// The constraints that place the columns, made again as their number changes.
     private var placing: [NSLayoutConstraint] = []
@@ -355,34 +378,40 @@ final class IssueBoard {
     private static let edge: CGFloat = 24
     private static let step: CGFloat = 8
 
-    /// Where the card a drag over `columnView` carries lands there: the card's places and the gap;
-    /// nil where it lands not, or the drag carries no card of this board.
-    private func landing(_ info: NSDraggingInfo, on columnView: BoardColumnView) -> (CardPlaces, Int, Int)? {
+    /// Where the card a drag over `columnView` carries lands there: the card's places, the column's
+    /// and where in it; nil where the drag carries no card of this board.
+    private func landing(_ info: NSDraggingInfo, on columnView: BoardColumnView) -> (CardPlaces, Int, CardLanding)? {
         guard let shown, shown.can(GD_ACTION_issue_move),
               let id = info.draggingPasteboard.string(forType: Self.cardType),
               let source = info.draggingSource as? BoardCardView, cardViews[id] === source,
               let column = columnViews.firstIndex(where: { $0 === columnView }), column < columns.count,
               let places = CardPlaces(columns, id: id) else { return nil }
         let gap = columnView.gap(at: info.draggingLocation)
-        return places.lands(column, gap: gap) ? (places, column, gap) : nil
+        // A card of another column lands at the gap where the board reorders every card anywhere.
+        return (places, column, places.landing(column, gap: gap, byGap: reorderRefused == nil))
     }
 
-    /// A drag over a column: it scrolls near its edges, and shows the line where the card lands.
+    /// A drag over a column: it scrolls near its edges, and shows where the card lands, or why the
+    /// order refuses it there.
     private func over(_ info: NSDraggingInfo, _ columnView: BoardColumnView) -> NSDragOperation {
         columnView.scroll(near: info.draggingLocation, edge: Self.edge, step: Self.step)
         sideways(info)
-        guard let (_, _, gap) = landing(info, on: columnView) else {
-            columnView.showLine(at: nil)
-            return []
+        let landing = landing(info, on: columnView)?.2 ?? .none
+        columnView.show(landing, refused: reorderRefused)
+        switch landing {
+        case .gap, .column: return .move
+        case .refused, .none: return []
         }
-        columnView.showLine(at: gap)
-        return .move
     }
 
     private func drop(_ info: NSDraggingInfo, _ columnView: BoardColumnView) -> Bool {
-        columnView.showLine(at: nil)
-        guard let (places, column, gap) = landing(info, on: columnView) else { return false }
-        places.move(column, gap: gap).send(core)
+        columnView.show(.none, refused: nil)
+        guard let (places, column, landing) = landing(info, on: columnView) else { return false }
+        switch landing {
+        case let .gap(gap): places.move(column, gap: gap).send(core)
+        case .column: places.move(column, gap: nil).send(core)
+        case .refused, .none: return false
+        }
         return true
     }
 
@@ -403,8 +432,11 @@ final class IssueBoard {
         return CardMenu.make(places, core: core)
     }
 
-    func render(_ given: [IssueColumn], of shown: Shown) {
+    /// Draws the columns `given`, and keeps the words of a reorder the board's order refuses
+    /// (`IssuesModel.reorderRefused`), nil where it reorders every card anywhere.
+    func render(_ given: [IssueColumn], reorderRefused refused: String?, of shown: Shown) {
         self.shown = shown
+        reorderRefused = refused
         if given != columns {
             columns = given
             lay()
@@ -591,7 +623,7 @@ final class BoardDocument: NSView {
 /// A column of the board: its name and count over its cards, which scroll by themselves, or the
 /// core's words in its middle while it has none.
 final class BoardColumnView: NSView {
-    private let fill = Fill(.quaternarySystemFill, radius: 10)
+    private let fill = Fill(.quaternarySystemFill, radius: BoardColumnView.radius)
     private let done = symbol("checkmark.circle", size: 11)
     private let name = NSTextField(labelWithString: "")
     private let count = IssueMarks.progressText()
@@ -601,7 +633,12 @@ final class BoardColumnView: NSView {
     private let document = FlippedView()
     /// The place a card dragged over the column lands, while it lands there.
     private let line = DropLine()
+    /// The ring around the column while a card dragged over it lands where the board's order puts it.
+    private let ring = DropRing(radius: BoardColumnView.radius)
+    /// Why the board's order reorders not the card dragged at the gap under the drag.
+    private let refusal = DropRefusal()
     private static let spacing: CGFloat = 8
+    private static let radius: CGFloat = 10
 
     /// A card is dragged over the column: what it takes, and its drop.
     var over: (NSDraggingInfo) -> NSDragOperation = { _ in [] }
@@ -616,6 +653,8 @@ final class BoardColumnView: NSView {
         registerForDraggedTypes([IssueBoard.cardType])
         line.isHidden = true
         document.addSubview(line)
+        refusal.isHidden = true
+        document.addSubview(refusal)
         fill.pin(to: self)
         name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         name.lineBreakMode = .byTruncatingTail
@@ -658,6 +697,9 @@ final class BoardColumnView: NSView {
             empty.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.inset),
             empty.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.inset),
         ])
+        // Over the header and the cards.
+        ring.isHidden = true
+        ring.pin(to: self)
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
     }
@@ -687,7 +729,7 @@ final class BoardColumnView: NSView {
     }
 
     override func draggingExited(_: NSDraggingInfo?) {
-        showLine(at: nil)
+        show(.none, refused: nil)
     }
 
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
@@ -719,17 +761,35 @@ final class BoardColumnView: NSView {
         document.convert(NSPoint(x: document.bounds.midX, y: middle(ofGap: gap)), to: nil)
     }
 
-    /// Shows the line at the gap `gap`, across the cards' width, or none for nil.
-    func showLine(at gap: Int?) {
-        guard let gap else {
-            line.isHidden = true
-            return
-        }
+    /// Shows where a card dragged over the column lands: the line at its gap, across the cards'
+    /// width; the ring around the column, where the order puts it; or the words `refused` at the
+    /// gap under the drag, where the order refuses it there. Nothing for `.none`.
+    func show(_ landing: CardLanding, refused: String?) {
+        ring.isHidden = landing != .column
+        line.isHidden = true
+        refusal.isHidden = true
         let width = BoardCardView.width
-        line.frame = NSRect(x: (document.bounds.width - width) / 2, y: middle(ofGap: gap) - DropLine.thickness / 2,
-                            width: width, height: DropLine.thickness)
-        if document.subviews.last !== line { document.addSubview(line, positioned: .above, relativeTo: nil) }
-        line.isHidden = false
+        let x = (document.bounds.width - width) / 2
+        switch landing {
+        case let .gap(gap):
+            line.frame = NSRect(x: x, y: middle(ofGap: gap) - DropLine.thickness / 2, width: width,
+                                height: DropLine.thickness)
+            if document.subviews.last !== line { document.addSubview(line, positioned: .above, relativeTo: nil) }
+            line.isHidden = false
+        case let .refused(gap):
+            guard let refused else { return }
+            refusal.say(refused, within: width)
+            let size = refusal.frame.size
+            // Centred on the gap, within the cards' document.
+            let y = min(max(middle(ofGap: gap) - size.height / 2, 0), max(document.bounds.height - size.height, 0))
+            refusal.setFrameOrigin(NSPoint(x: (document.bounds.width - size.width) / 2, y: y))
+            if document.subviews.last !== refusal {
+                document.addSubview(refusal, positioned: .above, relativeTo: nil)
+            }
+            refusal.isHidden = false
+        case .column, .none:
+            break
+        }
     }
 
     /// The column scrolls its cards while a drag at `point` of the window is within `edge` of its
@@ -767,6 +827,8 @@ final class BoardColumnView: NSView {
         empty.setAccessibilityIdentifier("\(id).empty")
         document.setAccessibilityIdentifier("\(id).cards")
         line.setAccessibilityIdentifier("\(id).drop")
+        ring.setAccessibilityIdentifier("\(id).dropon")
+        refusal.words.setAccessibilityIdentifier("\(id).refused")
         if cards.arrangedSubviews != shown {
             cards.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for card in shown { cards.addArrangedSubview(card) }
@@ -976,6 +1038,92 @@ final class DropLine: NSView {
 
     override func isAccessibilityElement() -> Bool {
         false
+    }
+}
+
+/// The ring around a column a card dragged over lands in where the board's order puts it, as a
+/// sorted table takes a drop on itself: 2 points wide, in the colour of the drop line, following
+/// the column's corners.
+final class DropRing: NSView {
+    static let thickness: CGFloat = 2
+    private let radius: CGFloat
+
+    init(radius: CGFloat) {
+        self.radius = radius
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func draw(_: NSRect) {
+        let inset = Self.thickness / 2
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: radius - inset,
+                                yRadius: radius - inset)
+        path.lineWidth = Self.thickness
+        NSColor.selectedContentBackgroundColor.setStroke()
+        path.stroke()
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        false
+    }
+}
+
+/// Why a card dragged is not reordered at the gap under the drag, in the core's words, drawn as a
+/// tooltip says what is under the pointer: its small text on the system's tooltip material, as
+/// wide as the words within the cards' width.
+final class DropRefusal: NSView {
+    let words = NSTextField(wrappingLabelWithString: "")
+    private let material = NSVisualEffectView()
+    private static let padding = NSSize(width: 8, height: 5)
+
+    init() {
+        super.init(frame: .zero)
+        material.material = .toolTip
+        material.blendingMode = .withinWindow
+        material.state = .active
+        material.wantsLayer = true
+        material.layer?.cornerRadius = 6
+        material.layer?.masksToBounds = true
+        addSubview(material)
+        words.font = .toolTipsFont(ofSize: 0)
+        words.textColor = .labelColor
+        words.alignment = .center
+        words.isSelectable = false
+        material.addSubview(words)
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.25)
+        shadow.shadowOffset = NSSize(width: 0, height: -1)
+        shadow.shadowBlurRadius = 3
+        self.shadow = shadow
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows `said`, wrapped within `width`.
+    func say(_ said: String, within width: CGFloat) {
+        words.stringValue = said
+        let padding = Self.padding
+        let room = NSRect(x: 0, y: 0, width: width - 2 * padding.width, height: .greatestFiniteMagnitude)
+        let size = words.cell?.cellSize(forBounds: room) ?? room.size
+        let text = NSSize(width: ceil(min(size.width, room.width)), height: ceil(size.height))
+        setFrameSize(NSSize(width: text.width + 2 * padding.width, height: text.height + 2 * padding.height))
+        material.frame = bounds
+        words.frame = NSRect(origin: NSPoint(x: padding.width, y: padding.height), size: text)
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
     }
 }
 

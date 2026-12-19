@@ -213,8 +213,15 @@
 #   issue-order          the order of the issues' list from its pull-down button and View › Sort
 #                        Issues By, light and dark: by priority, then by state, the second
 #                        reversed, against the rows' order; a milestone's list in the same order,
-#                        its first reversed; the items dimmed and unchecked on the board; the order
+#                        its first reversed; the board's own order checked on the board; the order
 #                        kept across a launch, and None taking the second away
+#   issue-board-order    the board's order from the button over it and View › Sort Issues By, light
+#                        and dark: by Manual a line in its column and in another; by priority a drop
+#                        in its column refused with the core's words, another column ringed, no
+#                        Move Up or Down; then by Manual a card reordered among its equals by a drag
+#                        and by Move Down, against `git issue ls --sort rank`, refused outside them;
+#                        a card moved to another column; the list's order apart, and the board's
+#                        kept across a launch
 #   issue-workflow       the workflow state of the issue the list has selected: the detail's pop-up,
 #                        its state checked, light and dark, closed and open, a pick read back with
 #                        `git issue ls`, and Issue › Move to for it
@@ -541,7 +548,7 @@ commit-links history-references
 issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues milestone-waits issue-refs issue-authors hidden-issues
-issue-board issue-order issue-workflow issue-columns issue-mirrors
+issue-board issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -5501,17 +5508,14 @@ rows issues.list 2
 order issues.list issue:$sign issue:$tag
 menubar menubar.issues.sort.reversed
 order issues.list issue:$tag issue:$sign
-# The board is in the person's order: View's items are dimmed and none is checked, the submenu
-# still there, and the list's button is gone with the list.
+# The board has an order of its own, Manual until another is chosen: View's items check it, and
+# the list's order is kept for the list.
 choose issues.layout Board
 wait issues.board
-gone issues.sort
-menubartitle menubar.issues.sort Sort Issues By
-menubardisabled menubar.issues.sort:priority
-menubardisabled menubar.issues.sort.then.none
 menubarmenu Sort Issues By
+checked menubar.issues.sort:rank
 unchecked menubar.issues.sort:priority
-noitem menubar.issues.sort.reversed
+checked menubar.issues.sort.then.none
 closemenu
 choose issues.layout List
 wait issues.list
@@ -5539,6 +5543,135 @@ checked issues.sort.then.none
 noitem issues.sort.then.reversed
 closemenu
 order issues.list issue:$docs issue:$tag issue:$sign
+quit
+SCRIPT
+session
+}
+
+# ---- the order of the board of the issues ----
+part_issue_board_order() {
+begin issue-board-order
+numbers_repo
+created() { sed -n 's/^Created issue //p'; }
+# Four cards in the backlog, two of them high, and one ready, each in the person's order by its
+# key, as issues made in one second are in no order of their own.
+plan="$(git issue create -p high --rank b "Plan the board" | created)"
+sort="$(git issue create -p low --rank c "Sort the cards" | created)"
+ring="$(git issue create -p high --rank d "Draw the ring" | created)"
+say="$(git issue create --rank e "Say why" | created)"
+read="$(git issue create -p medium --rank b --workflow ready "Read the order" | created)"
+test -n "$plan" && test -n "$sort" && test -n "$ring" && test -n "$say" && test -n "$read"
+order="git issue ls --sort rank -f oneline"
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+width 1400
+select sidebar.issues
+choose issues.layout Board
+wait card:$say
+# The button over the board: Manual first, top first, and no second.
+help issues.sort Sort Issues By
+popupmenu issues.sort
+checked issues.sort:rank
+item issues.sort.natural Top First
+checked issues.sort.natural
+checked issues.sort.then.none
+snapshot $out/issue-board-order-1-menu
+closemenu
+appearance dark
+popupmenu issues.sort
+snapshot $out/issue-board-order-1-menu-dark
+closemenu
+appearance light
+order column:backlog.cards card:$plan card:$sort card:$ring card:$say
+# By Manual first, a card lands at a gap of its column, and of another.
+cardover card:$say column:backlog 0
+wait column:backlog.drop
+gone column:backlog.refused
+dragend
+cardover card:$say column:ready 0
+wait column:ready.drop
+gone column:ready.dropon
+dragend
+# By priority, the highest first: the cards are reordered not, and their column says why; another
+# column takes a card where the order puts it, ringed.
+popupmenu issues.sort
+pick issues.sort:priority
+order column:backlog.cards card:$plan card:$ring card:$sort card:$say
+cardrefused card:$sort column:backlog 0
+expect column:backlog.refused Sort by Manual, first or then, to reorder cards
+gone column:backlog.drop
+$(light_and_dark $out/issue-board-order-2-refused $out/issue-board-order-2-refused-dark)
+dragend
+gone column:backlog.refused
+cardover card:$sort column:ready 0
+wait column:ready.dropon
+gone column:ready.drop
+$(light_and_dark $out/issue-board-order-3-ring $out/issue-board-order-3-ring-dark)
+dragend
+gone column:ready.dropon
+rightclick card:$ring
+item issue.move.to
+noitem issue.move.up
+noitem issue.move.down
+closemenu
+click card:$ring
+axselected card:$ring
+menubardisabled menubar.issue.move.up
+menubardisabled menubar.issue.move.down
+# Then by Manual, from View: a card is reordered among those of its priority, and refused outside
+# them.
+menubar menubar.issues.sort.then:rank
+menubarmenu Sort Issues By
+checked menubar.issues.sort:priority
+checked menubar.issues.sort.then:rank
+snapshot $out/issue-board-order-4-view-menu
+closemenu
+cardover card:$ring column:backlog 0
+wait column:backlog.drop
+dragend
+cardrefused card:$ring column:backlog 3
+expect column:backlog.refused Cards are reordered among those of the same priority
+dragend
+carddrop card:$ring column:backlog 0
+order column:backlog.cards card:$ring card:$plan card:$sort card:$say
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$ring $plan $sort $say"
+axselected card:$ring
+key alt+cmd+down
+order column:backlog.cards card:$plan card:$ring card:$sort card:$say
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$plan $ring $sort $say"
+menubardisabled menubar.issue.move.down
+rightclick card:$sort
+noitem issue.move.up
+noitem issue.move.down
+closemenu
+# Moved to another column, a card lands where the order puts it: the lowest priority last.
+carddrop card:$sort column:ready 0
+order column:ready.cards card:$read card:$sort
+holds test "\$($order --workflow ready | cut -d' ' -f1 | xargs)" = "$read $sort"
+# The list keeps its own order.
+choose issues.layout List
+wait issues.list
+popupmenu issues.sort
+checked issues.sort:created
+checked issues.sort.then.none
+closemenu
+choose issues.layout Board
+wait card:$sort
+quit
+SCRIPT
+session
+grep -q '"boardOrder"' "$tmp/state/state.json"
+# Opened again, the window sorts the board as it was.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+wait issues.board
+order column:backlog.cards card:$plan card:$ring card:$say
+popupmenu issues.sort
+checked issues.sort:priority
+checked issues.sort.then:rank
+closemenu
 quit
 SCRIPT
 session

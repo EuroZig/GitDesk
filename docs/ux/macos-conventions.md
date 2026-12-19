@@ -710,7 +710,13 @@ read for a card moved (see also [A drop within a list](#a-drop-within-a-list)):
   went.
 - **Every drag has a menu command that does the same,** for people who can't drag, and the keys
   of Full Keyboard Access.
-- The page doesn't say how a board shows where a card lands, nor what a key moves.
+- **A collection sorted by an attribute takes a drop as a whole,** where the order and not the
+  pointer puts the item: AppKit's table, sorted, takes a drop on itself rather than between two
+  rows (`setDropRow(-1, dropOperation: .on)`), and draws a ring around it in place of the line;
+  Finder's window arranged by name highlights itself and shows no insertion point. An insertion
+  point shows only where the item lands at it.
+- The page doesn't say how a board shows where a card lands, nor what a key moves, nor how a
+  destination says why it refuses a drop.
 
 GitDesk: a card is dragged to a place in its column or in another, within the window. The drag
 starts once the pointer moved three points from where it was pressed, which first selected the
@@ -723,7 +729,20 @@ the first or under the last, at the top of a column with none. It shows none, an
 refused, where the card can't land, as the board's model says: at the card's own place, in a
 column that takes no card of another (`takesCards`), in done work for a card that stays open
 (`staysOpen`, an issue under it is open), and in a workflow state for a card that stays done
-(`staysDone`, an issue above it is closed). A column scrolls its cards while the drag is within
+(`staysDone`, an issue above it is closed). The board is in an order the person chooses
+([A list sorted by the person](#a-list-sorted-by-the-person)), and its order says where a card
+lands. In its own column a card is reordered only in the gaps the model gives it (`lands`): all of
+them while the board is sorted by Manual first, those around the cards equal to it by the first
+criterion while Manual is second, and none otherwise. Over another gap of its column the drop is
+refused, and in place of the line the column says why, in the core's words
+(`IssuesModel.reorderRefused`, "Sort by Manual, first or then, to reorder cards"), as a tooltip
+says what is under the pointer: the small text of a tooltip on the system's tooltip material with
+6-point corners and a soft shadow, centred on the gap, as wide as the words and the cards' width
+at most, while the drag stays there; the drag carries the card back once let go. In another column
+a card lands at the gap only while the board is sorted by Manual first, and there the line shows;
+otherwise it lands where the order puts it, and the column takes the drop as a whole, as a sorted
+table does: a ring 2 points wide in `selectedContentBackgroundColor` around the column's field,
+following its corners, and no line. A column scrolls its cards while the drag is within
 24 points of its top or bottom edge, and the board scrolls sideways while it is within 24 points
 of its leading or trailing edge. The drop sends the move, and the card shows at its place at once,
 still selected; Escape, or a drop where none is taken, slides the image back to the card, as the
@@ -734,10 +753,13 @@ menu Issue of the menu bar, after Commit, for the card selected (see
 [The menu bar](#the-menu-bar)), have Move to, a submenu of the board's columns in their order,
 the column the card is in checked and dimmed, as a menu of choices of one value marks the value
 taken, and those where it can't land dimmed; then Move Up and Move Down, which move it one place
-within its column, above the card over it or under the card under it. A card moved to another
-column lands last in it. In the context menu, which hides what doesn't apply, Move Up is absent on
-the first card of its column and Move Down on the last; the menu Issue shows them always, dimmed
-there and while no card is selected or the issues are laid out as the list. While the list is
+within its column, above the card over it or under the card under it, as the model gives them
+(`IssueCard.up`, `down`). A card moved to another column lands last in it, where the order puts
+it unless the board is sorted by Manual first. In the context menu, which hides what doesn't
+apply, Move Up is absent where the card can't go up, on the first card of its column or of its
+cards equal by the first criterion, and on every card while the order keeps the cards from being
+reordered, and Move Down likewise; the menu Issue shows them always, dimmed there and while no
+card is selected or the issues are laid out as the list. While the list is
 shown, its Move to lists the columns for the issue the list has selected, as the detail's
 workflow state does ([Picking the values of a field](#picking-the-values-of-a-field)); with no
 issue selected it has no submenu. Move Up is ⌥⌘↑ and Move Down ⌥⌘↓, keys no item of the
@@ -897,9 +919,12 @@ criteria but the first's, the one in effect checked; and after a separator the t
 the second, while there is one, as their words name it. The second is a section of the menu and no
 submenu of it, as a submenu is one level deep. An item sends its choice and is enabled while the
 event offers it, the reason it is not as its help; the window shows the list sorted at once. The
-board is in the person's order: it has no button, and View's submenu stays, as a submenu stays
+board has an order of its own, each column's cards sorted by it, Manual first until the person
+chooses another: the same button at the trailing end of the board's header, after the count, and
+View's submenu, which while the board is shown change and check the board's order, and the
+list's again once the list is. With no issues shown, the submenu stays, as a submenu stays
 available, with every criterion and None dimmed and none checked, without the directions, which
-name a criterion in effect. The order is the window's, kept and saved as the layout is, and none
+name a criterion in effect. Each order is the window's, kept and saved as the layout is, and none
 of it has a key.
 
 ## A status line under a list

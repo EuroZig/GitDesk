@@ -79,7 +79,9 @@ in dark mode. What was done once says so.
 - [ ] A card of the board dragged with the trackpad, in light and dark: the drag starts once the
   pointer moved a little and a click still selects; the image is the card not selected and
   translucent; a line shows between the cards where it lands, and none over its own place, a
-  column in italics or done work for a parent with an open sub-issue; a column scrolls near its
+  column in italics or done work for a parent with an open sub-issue; sorted by priority, the
+  core's words where the card can't be reordered, following the pointer from gap to gap, and a
+  ring around another column; a column scrolls near its
   top and bottom, the board near its edges; Escape and a drop outside the board slide the image
   back; a drag onto another window of GitDesk or onto another app is refused. The smoke test
   calls the columns' methods of a drop, and draws no drag's image

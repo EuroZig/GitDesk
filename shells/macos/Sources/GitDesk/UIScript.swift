@@ -127,7 +127,8 @@
 //   taller <id>          until the view is taller than its scroll view shows, which scrolls
 //   rows <id> <count>    until the table, or the diff's text, has this many rows
 //   order <id> <ids>     until the rows of the table that hold the views of these identifiers,
-//                        a space between, are in this order, top first
+//                        a space between, are in this order, top first; or, in another view, as a
+//                        column of the board, the views themselves
 //   selected <id> <count>  until the table has this many rows selected
 //   scroll <id> <row>    the table, or the diff's text, shows this row, or its last for `end`
 //   reveal <id>          until the view with this identifier is shown: the row of a table or an
@@ -199,9 +200,11 @@
 //                        the column's methods of a drag destination as a drag of a hand goes; it
 //                        fails where the column refuses the drop
 //   nocarddrop <id> <column> <gap>  until the column refuses that drop, which is not made
-//   cardover <id> <column> <gap>  the same drag held there, which shows the line where the card
-//                        lands, until `dragend`; it fails where the column refuses the drop
-//   dragend             ends the drag `dragover` or `cardover` holds, with no drop
+//   cardover <id> <column> <gap>  the same drag held there, which shows where the card lands,
+//                        until `dragend`; it fails where the column refuses the drop
+//   cardrefused <id> <column> <gap>  the same drag held there where the column refuses it, which
+//                        shows why, until `dragend`; it fails where the column takes the drop
+//   dragend             ends the drag `dragover`, `cardover` or `cardrefused` holds, with no drop
 //   mark <id> <row> <state>  until the check column of the row of the diff's text is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
@@ -307,7 +310,8 @@ final class UIScript {
     /// The menu or popover `closemenu` or `closepopover` closes, and the view it drew: the command
     /// is done once the core shows another view, so the next command acts on what is under it.
     private var closing: (menu: NSMenu?, view: gd_view_id?)?
-    /// The drag `dragover` or `cardover` holds over a table or a column, until `dragend` ends it.
+    /// The drag `dragover`, `cardover` or `cardrefused` holds over a table or a column, until
+    /// `dragend` ends it.
     private var held: (() -> Void)?
     /// The widths and heights of tables, kept by `gridmark` under a name.
     private var grids: [String: ([CGFloat], [CGFloat])] = [:]
@@ -561,7 +565,7 @@ final class UIScript {
         "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "wheel", "gutter",
         "rightgutter", "drag",
         "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "carddrop",
-        "cardover", "width",
+        "cardover", "cardrefused", "width",
         "sidebarwidth", "leave", "toolbar", "activate", "handed", "chooser", "save", "browser", "browserrefuses",
         "openfile", "quit", "driveact",
     ]
@@ -1349,10 +1353,19 @@ final class UIScript {
             let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1
             if rows != Int(rest) { return retry("\(argument) has \(rows) rows, not \(rest)") }
         case "order":
-            guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
-            let rows = rest.split(separator: " ").map { id in find(String(id)).map(table.row(for:)) ?? -1 }
-            if rows.contains(-1) || rows != rows.sorted() || Set(rows).count != rows.count {
-                return retry("the rows of \(rest) in \(argument) are \(rows)")
+            guard let container = find(argument) else { return retry("no view \(argument)") }
+            let ids = rest.split(separator: " ").map(String.init)
+            let places: [CGFloat?] = if let table = container as? NSTableView {
+                ids.map { id in find(id).map(table.row(for:)).flatMap { $0 < 0 ? nil : CGFloat($0) } }
+            } else {
+                // Elsewhere, as the cards of a column, by their tops in the window, which grow upwards.
+                ids.map { id in
+                    find(id).flatMap { $0.isDescendant(of: container) ? -$0.convert($0.bounds, to: nil).maxY : nil }
+                }
+            }
+            let known = places.compactMap { $0 }
+            if known.count != ids.count || zip(known, known.dropFirst()).contains(where: { $0 >= $1 }) {
+                return retry("the places of \(rest) in \(argument) are \(places)")
             }
         case "selected":
             let selected = (find(argument) as? NSTableView)?.selectedRowIndexes.count ?? -1
@@ -2152,7 +2165,7 @@ final class UIScript {
                 fail("\(argument) can't be dropped above row \(row)")
             }
             held = { table.draggingExited(drag) }
-        case "carddrop", "nocarddrop", "cardover":
+        case "carddrop", "nocarddrop", "cardover", "cardrefused":
             // A card dragged over a column at a gap, through the column's methods of a drag
             // destination as a drag of a hand goes.
             let words = rest.split(separator: " ").map(String.init)
@@ -2174,6 +2187,12 @@ final class UIScript {
                 if !taken {
                     column.draggingExited(drag)
                     fail("\(words[0]) refuses \(argument) at the gap \(gap)")
+                }
+                held = { column.draggingExited(drag) }
+            case "cardrefused":
+                if taken {
+                    column.draggingExited(drag)
+                    fail("\(words[0]) takes \(argument) at the gap \(gap)")
                 }
                 held = { column.draggingExited(drag) }
             default:

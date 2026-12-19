@@ -236,6 +236,9 @@ pub const Core = struct {
         // 24ef612 "The dialog Edit Mirrors builds every mirror with each event": a row of every
         // mirror of its form, with no range.
         .EditMirrorsDialog,
+        // 01740a8 "The dialog Edit Columns builds every column with each event": a row of every
+        // workflow state of its form, with no range.
+        .EditColumnsDialog,
     };
 
     /// Per view but those `unbound` names: the rows its view models held in the events since the

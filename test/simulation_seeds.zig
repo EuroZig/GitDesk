@@ -14,9 +14,11 @@ const S = world.S;
 /// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
 /// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
 /// reached, the rounds and messages of each seed, the time and the memory at its peak. 900000
-/// messages a seed, in 4866 to 6747 rounds, reach 5260 to 5562 of the 6235 points, 5889
-/// together, in 6466 s and 24378 s of CPU in Debug on the rented server's 32 cores, holding
-/// 257 MiB at the peak (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
+/// messages a seed, in 5424 to 6203 rounds, reach 5492 to 5717 of the 6384 points, 6012
+/// together, the same rounds and points in Debug and in `ReleaseSafe`: in 305 s and 1166 s of CPU
+/// in `ReleaseSafe` on an M1 Pro, and some 6500 s and 24000 s of CPU in Debug on the rented
+/// server's 32 cores, holding 257 MiB at the peak
+/// (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
 /// More seeds of fewer messages take no less time there: 32 seeds of 450000 reach 6021 points
 /// together, 14 of the four's among those they miss, but take 7082 s, as each of 32 threads
 /// there runs at about half the speed of one of four (36f292e; a1807ca for 8 and 16 seeds).

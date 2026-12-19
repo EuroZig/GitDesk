@@ -119,9 +119,9 @@ the error whose route leads there, and chooses everything else at random
 ([ADR 0282](adr/0282-an-exploration-has-directed-rounds.md)). In `ReleaseSafe`, the seeds 2 to 5
 together reach with it in 600000 messages each what they reach in 900000 at random, and in
 900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
-the run takes about a fifth less time. The machine has some 5300 points, 28 of them in the
-maker's `never`. In `ReleaseSafe`, the suite's seeds and budget reach 4573 to 4751 points a seed,
-4968 together, the others held by journeys, in 397 s and 1108 s of CPU; built in Debug, as the
+the run takes about a fifth less time. The machine has 6384 points, 63 of them in the
+maker's `never`. In `ReleaseSafe`, the suite's seeds and budget reach 5492 to 5717 points a seed,
+6012 together, the others held by journeys, in 305 s and 1166 s of CPU on an M1 Pro; built in Debug, as the
 suite builds it, the exploration takes some 70 minutes on the rented server. A seed comes to a
 merge, a rebase or a pick stopped at a
 conflict only from two branches whose commits conflict, which a session's start and a change from

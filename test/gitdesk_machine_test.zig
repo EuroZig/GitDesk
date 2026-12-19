@@ -63,7 +63,6 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .descriptionToggles, "the button shows only while it is offered" },
     .{ .imagesCompared, "the tabs over the images show only while two are compared" },
     .{ .issuesShown, "View's Show Issues in Sidebar is unchecked above it, and a message links no issue then" },
-    .{ .issuesListed, "Show as Board is checked above it, and the board shows no control of the order" },
     .{ .issuesSortedThen, "None is checked above the directions of the second criterion" },
     .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
     .{ .moving, "keys of the history while commits are moved, with no control" },

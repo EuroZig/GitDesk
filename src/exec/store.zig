@@ -191,12 +191,14 @@ pub const Store = struct {
     }
 };
 
-/// The layouts of `layouts`, each list sorted by its first criterion once: GitDesk writes no
-/// second that is the first's, and one a file edited by hand names is none.
+/// The layouts of `layouts`, each list and board sorted by its first criterion once: GitDesk writes
+/// no second that is the first's, and one a file edited by hand names is none.
 fn sortedOnce(arena: Allocator, layouts: []const t.WindowIssuesLayout) Allocator.Error![]const t.WindowIssuesLayout {
     const out = try arena.dupe(t.WindowIssuesLayout, layouts);
-    for (out) |*kept| if (kept.order.then) |then| if (then.criterion == kept.order.first.criterion) {
-        kept.order.then = null;
+    for (out) |*kept| for ([_]*t.IssueOrder{ &kept.order, &kept.boardOrder }) |order| {
+        if (order.then) |then| if (then.criterion == order.first.criterion) {
+            order.then = null;
+        };
     };
     return out;
 }
@@ -752,10 +754,23 @@ test "a quit saves the order of the list of issues, and a file without it sorts 
     const older = "{\"windows\":[\"/r/one\"],\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\"}]}";
     const read = try std.json.parseFromSliceLeaky(Saved, arena, older, read_options);
     try expectEqual(t.IssueOrder{}, read.issuesLayouts[0].order);
+    // The board's too, and one that saved none sorts the board by Manual.
+    const board: t.IssueOrder = .{ .first = .{ .criterion = .priority }, .then = .{ .criterion = .rank } };
+    try saveWindows(&saved, arena, .{
+        .windows = &.{"/r/one"},
+        .issuesLayouts = &.{.{ .repository = "/r/one", .layout = .board, .boardOrder = board }},
+    });
+    const with_board = try std.json.Stringify.valueAlloc(arena, saved, options);
+    const back_board = try std.json.parseFromSliceLeaky(Saved, arena, with_board, read_options);
+    try expectEqual(board, back_board.issuesLayouts[0].boardOrder);
+    try expectEqual(t.IssueOrder.manual, read.issuesLayouts[0].boardOrder);
     // One edited by hand whose second criterion is its first's sorts by the first alone.
     const twice: t.IssueOrder = .{ .first = .{ .criterion = .state }, .then = .{ .criterion = .state } };
-    const once = try sortedOnce(arena, &.{.{ .repository = "/r/one", .layout = .list, .order = twice }});
+    const once = try sortedOnce(arena, &.{
+        .{ .repository = "/r/one", .layout = .list, .order = twice, .boardOrder = twice },
+    });
     try expectEqual(t.IssueOrder{ .first = .{ .criterion = .state } }, once[0].order);
+    try expectEqual(t.IssueOrder{ .first = .{ .criterion = .state } }, once[0].boardOrder);
 }
 
 test "a file without settings has the defaults, and one with some has the rest by default" {

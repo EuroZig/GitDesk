@@ -679,27 +679,12 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.layout", .do = .to(.@"Op.FilterIssues"), .payload = t.IssuesLayoutChoice },
             // View's Hide Issue Details and Show Issue Details, and the button over the board.
             .{ .name = .@"issues.detail.toggle", .do = .to(.@"Op.FilterIssues") },
-            // The order of the list, View's Sort Issues By and the list's: the first criterion, the
-            // second, none or one but the first's, and the direction of each. The board is in the
-            // person's order, and offers none.
-            .{
-                .name = .@"issues.sort",
-                .do = .to(.@"Op.FilterIssues"),
-                .when = .issuesListed,
-                .payload = t.IssueCriterionChoice,
-            },
-            .{
-                .name = .@"issues.sort.reversed",
-                .do = .to(.@"Op.FilterIssues"),
-                .when = .issuesListed,
-                .payload = t.IssueDirection,
-            },
-            .{
-                .name = .@"issues.sort.then",
-                .do = .to(.@"Op.FilterIssues"),
-                .when = .issuesListed,
-                .payload = t.IssueThenChoice,
-            },
+            // The order of the layout shown, the list's or the board's, View's Sort Issues By and
+            // the area's: the first criterion, the second, none or one but the first's, and the
+            // direction of each.
+            .{ .name = .@"issues.sort", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueCriterionChoice },
+            .{ .name = .@"issues.sort.reversed", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueDirection },
+            .{ .name = .@"issues.sort.then", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueThenChoice },
             .{
                 .name = .@"issues.sort.then.reversed",
                 .do = .to(.@"Op.FilterIssues"),
@@ -726,7 +711,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.milestone", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMilestone },
             .{ .name = .@"issue.parent", .do = .to(.@"Op.EditIssue"), .payload = t.IssueParent },
             .{ .name = .@"issue.blockedBy", .do = .to(.@"Op.EditIssue"), .payload = t.IssueBlockers },
-            // A card of the board dropped in a column, at a place among its cards; and the issue
+            // A card of the board dropped in a column, at a place among its cards, or moved up or
+            // down its own, which only an order by Manual lets it (`IssueCard.lands`); and the issue
             // selected moved to a column by Move to or its workflow state's pop-up, in the list as
             // on the board (`IssueDetails.workflowStates`).
             .{ .name = .@"issue.move", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMoveChoice },

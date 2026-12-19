@@ -686,6 +686,7 @@ pub const IssueAuthorItem = models.IssueAuthorItem;
 pub const IssueRow = models.IssueRow;
 pub const IssueColumnItem = models.IssueColumnItem;
 pub const IssueCard = models.IssueCard;
+pub const IssueGaps = models.IssueGaps;
 pub const IssueLink = models.IssueLink;
 pub const IssuePicker = models.IssuePicker;
 pub const IssueMatch = models.IssueMatch;

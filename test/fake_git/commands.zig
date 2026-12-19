@@ -2099,6 +2099,7 @@ fn perform(
                 .layout = kept.layout,
                 .detailHidden = kept.detailHidden,
                 .order = kept.order,
+                .boardOrder = kept.boardOrder,
             });
         },
         // Without an alias, the state holds none of the repository.

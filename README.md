@@ -292,15 +292,16 @@ core, a library with a C ABI that a shell links, is further along than the shell
   updated, priority, state or the person's order, and the issues equal by that by a second, each
   either way, chosen from View › Sort Issues By and the button of the list's header, an order the
   window keeps as it keeps its layout; the toolbar's List | Board and View lay the issues out
-  instead as a board, which the window keeps
-  when GitDesk quits and starts again and the repository's next window takes after a close, a column per workflow
-  state and done work, each with its count and its cards in the person's order, the same filter
-  picking them, a card selected by a click or the arrow keys showing its issue beside the board,
-  a detail View › Hide Issue Details ⌥⌘0 and a button over the board hide for the board to take the
-  width, and a double click on a card shows again, and dragged to a place in its column or
-  another, a line showing where it lands, done work
-  closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑ and Move Down ⌥⌘↓ of
-  its menu and the menu Issue, in the list as on the board, and from the menu of the workflow
+  instead as a board, which the window keeps when GitDesk quits and starts again and the
+  repository's next window takes after a close, a column per workflow state and done work, each
+  with its count and its cards in an order of the board's own, the person's until another is
+  chosen as the list's is, the same filter picking them, a card selected by a click or the arrow
+  keys showing its issue beside the board, a detail View › Hide Issue Details ⌥⌘0 and a button
+  over the board hide for the board to take the width, and a double click on a card shows again,
+  and dragged to a place in its column, which the board sorted by Manual first, or second among
+  the cards equal by the first, alone lets it, or to another column, a line showing where it
+  lands, done work closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑
+  and Move Down ⌥⌘↓ of its menu and the menu Issue, in the list as on the board, and from the menu of the workflow
   state in the issue's detail; the board's columns are edited in the sheet Edit Columns, from a
   button over the board, a column header's menu and View: the workflow states renamed in place,
   added, removed and moved by a drag, a row's menu or ⌥⌘↑ and ⌥⌘↓, Save writing them to

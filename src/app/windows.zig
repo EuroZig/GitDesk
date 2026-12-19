@@ -343,6 +343,7 @@ pub const App = struct {
                     w.issues_area.layout = kept.layout;
                     w.issues_area.detail_hidden = kept.detailHidden;
                     w.issues_area.order = kept.order;
+                    w.issues_area.board_order = kept.boardOrder;
                     app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, null);
                     break;
                 };

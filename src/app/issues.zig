@@ -68,8 +68,11 @@ pub const IssuesArea = struct {
     /// layout is, the newest made first until the person chooses another. Its second criterion is
     /// never its first's.
     order: t.IssueOrder = .{},
+    /// The order of each column of the board, a choice of the window as the list's is, Manual
+    /// until the person chooses another.
+    board_order: t.IssueOrder = .manual,
 
-    /// Everything but the layout, the detail hidden and the order starts again.
+    /// Everything but the layout, the detail hidden and the orders starts again.
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
         area.state = .open;
@@ -96,28 +99,41 @@ pub const IssuesArea = struct {
             .layout = area.layout,
             .detailHidden = area.detail_hidden,
             .order = area.order,
+            .boardOrder = area.board_order,
         };
     }
 
-    /// The list is sorted first by `criterion`, in the direction the first criterion had; a second
-    /// that is `criterion` goes, as a second is never the first's.
+    /// The order of the layout shown: the list's, or the board's.
+    pub fn shownOrder(area: *const IssuesArea) t.IssueOrder {
+        return if (area.layout == .list) area.order else area.board_order;
+    }
+
+    /// The order of the layout shown, to be changed.
+    fn shownOrderPtr(area: *IssuesArea) *t.IssueOrder {
+        return if (area.layout == .list) &area.order else &area.board_order;
+    }
+
+    /// The layout shown is sorted first by `criterion`, in the direction the first criterion had; a
+    /// second that is `criterion` goes, as a second is never the first's.
     fn sortBy(area: *IssuesArea, criterion: t.IssueCriterion) void {
-        area.order.first.criterion = criterion;
-        if (area.order.then) |then| if (then.criterion == criterion) {
-            area.order.then = null;
+        const order = area.shownOrderPtr();
+        order.first.criterion = criterion;
+        if (order.then) |then| if (then.criterion == criterion) {
+            order.then = null;
         };
     }
 
     /// The issues equal by the first criterion are sorted by `criterion`, in the direction the
     /// second had; none for none. `prepare` refused the first's.
     fn thenBy(area: *IssuesArea, criterion: ?t.IssueCriterion) void {
+        const order = area.shownOrderPtr();
         const by = criterion orelse {
-            area.order.then = null;
+            order.then = null;
             return;
         };
-        Always.at(.second_criterion_never_the_first, by != area.order.first.criterion);
-        const reversed = if (area.order.then) |then| then.reversed else false;
-        area.order.then = .{ .criterion = by, .reversed = reversed };
+        Always.at(.second_criterion_never_the_first, by != order.first.criterion);
+        const reversed = if (order.then) |then| then.reversed else false;
+        order.then = .{ .criterion = by, .reversed = reversed };
     }
 };
 
@@ -398,8 +414,8 @@ pub fn pickIssue(app: *Window, action: M.CallAction(.@"Op.SelectIssue")) void {
 }
 
 /// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have, an
-/// author one in their authors, and the list's second criterion is none or another than its
-/// first.
+/// author one in their authors, and the second criterion of the layout shown is none or another
+/// than its first.
 pub fn filterable(
     a: Allocator,
     app: *const Window,
@@ -414,8 +430,8 @@ pub fn filterable(
             if (place >= authorsOf(a, read).len) return invalid(.@"Op.FilterIssues", "no issue has such an author");
         },
         .@"issues.sort.then" => |choice| if (choice.criterion) |criterion| {
-            if (criterion == app.issues_area.order.first.criterion)
-                return invalid(.@"Op.FilterIssues", "the list is sorted by it first");
+            if (criterion == app.issues_area.shownOrder().first.criterion)
+                return invalid(.@"Op.FilterIssues", "the issues are sorted by it first");
         },
         .@"issues.search",
         .@"issues.state",
@@ -734,11 +750,10 @@ fn forgetSearches(app: *Window) void {
 /// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
 /// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
 /// finds them; what Edit Columns reads, where the workflow states come from; and what the control
-/// of the list's order reads, whether the list is shown and sorted by a second criterion.
+/// of the order reads, whether the layout shown is sorted by a second criterion.
 pub fn live(app: *const Window) t.IssuesLive {
     const area = &app.issues_area;
-    const listed = area.layout == .list;
-    const ordered: t.IssuesLive = .{ .listed = listed, .sortedThen = listed and area.order.then != null };
+    const ordered: t.IssuesLive = .{ .sortedThen = area.shownOrder().then != null };
     const read = app.issues.get() orelse return ordered;
     var source = ordered;
     source.workflowSource = read.workflowSource;
@@ -1046,15 +1061,15 @@ fn lessThan(_: void, x: []const u8, y: []const u8) bool {
 }
 
 /// The search text, which issues the list shows, the label, the author, the layout, whether the
-/// detail beside the board is hidden, or the list's order, as `action` sets it.
+/// detail beside the board is hidden, or the order of the layout shown, as `action` sets it.
 pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) void {
     const area = &app.issues_area;
     switch (action) {
         .@"issues.sort" => |choice| area.sortBy(choice.criterion),
-        .@"issues.sort.reversed" => |direction| area.order.first.reversed = direction.reversed,
+        .@"issues.sort.reversed" => |direction| area.shownOrderPtr().first.reversed = direction.reversed,
         .@"issues.sort.then" => |choice| area.thenBy(choice.criterion),
         // The condition `issuesSortedThen` held: there is a second.
-        .@"issues.sort.then.reversed" => |direction| if (area.order.then) |*then| {
+        .@"issues.sort.then.reversed" => |direction| if (area.shownOrderPtr().then) |*then| {
             then.reversed = direction.reversed;
         },
         .@"issues.search" => |typed| {
@@ -1115,9 +1130,14 @@ fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
 /// the board of the issues read, as git-native-issuez's board checks a drop: the issue is one of
 /// them; the column is one of the board's, and one a card of another column lands in; the card it
 /// lands before is another of that column's; the issue goes to done work only while no issue under
-/// it is open, and out of it only while no issue above it is closed; and it lands somewhere else
-/// than it is, as a write of the place it has would still write its key. Else it fails with
-/// `Input.Invalid`, whose route is quiet.
+/// it is open, and out of it only while no issue above it is closed. Within its own column, a move
+/// reorders it, which only the board's order by Manual lets it, as git-native-issuez's board
+/// reorders cards (`IssueOrder.byHand`): the card lands in a gap of its group (`Board.landing`),
+/// somewhere else than it is, as a write of the place it has would still write its key. Into
+/// another column, it lands before the card named where the board is sorted by Manual first, in
+/// its group where by Manual second, and else last, where the order puts it. Else it fails with
+/// `Input.Invalid`, whose route is quiet, and whose cause is the words of a reorder refused
+/// (`reorderRefusal`).
 fn moveRequest(a: Allocator, app: *const Window, choice: t.IssueMoveChoice) Rt.Prepared(.@"Op.EditIssue") {
     const op = .@"Op.EditIssue";
     const read = app.issues.get() orelse return invalid(op, "no issues were read");
@@ -1127,8 +1147,8 @@ fn moveRequest(a: Allocator, app: *const Window, choice: t.IssueMoveChoice) Rt.P
     const states: u32 = @intCast(read.workflowStates.len);
     if (choice.column > states) return invalid(op, "the board has no such column");
     const done = choice.column == states;
-    const columns = boardOf(a, read);
-    const cards = columns[choice.column].items;
+    const board: Board = .of(a, app, read, &index, &.{});
+    const cards = board.columns[choice.column].items;
     const at = std.mem.findScalar(u32, cards, place);
     if (at == null and !done and choice.column >= @min(read.configuredStates, states))
         return invalid(op, "git's config names no such workflow state");
@@ -1137,22 +1157,175 @@ fn moveRequest(a: Allocator, app: *const Window, choice: t.IssueMoveChoice) Rt.P
         return invalid(op, "an issue under it is open");
     if (!done and issue.state == .closed and family.closed_above[place])
         return invalid(op, "an issue above it is closed");
-    if (choice.before) |id| {
+    const anchor: ?u32 = if (choice.before) |id| anchor: {
         const anchor = index.get(id) orelse return invalid(op, "the repository has no such issue");
         if (anchor == place) return invalid(op, "a card lands before another");
         if (std.mem.findScalar(u32, cards, anchor) == null) return invalid(op, "the column has no such card");
-    }
-    // Where it is: right before the card it names, or last.
-    if (at) |i| {
-        const next: ?[]const u8 = if (i + 1 < cards.len) read.issues[cards[i + 1]].id else null;
-        if (core.optionalEql(next, choice.before)) return invalid(op, "the card would land where it is");
-    }
+        break :anchor anchor;
+    } else null;
+    const order = board.sorting.order;
+    const filter: Filter = .of(app);
+    const lands: t.IssuePlace = if (at) |i| own: {
+        const refused = reorderRefusal(app.words(), order);
+        if (!order.byHand()) return invalid(op, refused.?);
+        const group = board.groupIn(choice.column, cards, place).?;
+        const landed = board.landing(filter, choice.column, cards, group, anchor) orelse return invalid(op, refused.?);
+        const stays = switch (landed) {
+            .before => |id| i + 1 < cards.len and eql(read.issues[cards[i + 1]].id, id),
+            .after => |id| eql(id, issue.id),
+            .last => i + 1 == cards.len,
+        };
+        if (stays) return invalid(op, "the card would land where it is");
+        break :own landed;
+    } else if (!order.byHand())
+        .last
+    else if (order.first.criterion == .rank)
+        if (choice.before) |id| .{ .before = id } else .last
+    else other: {
+        const group = board.groupIn(choice.column, cards, place) orelse break :other .last;
+        break :other board.landing(filter, choice.column, cards, group, anchor) orelse .last;
+    };
     const move: t.IssueMove = .{
         .to = if (done) .done else .{ .workflow = read.workflowStates[choice.column] },
-        .place = if (choice.before) |id| .{ .before = id } else .last,
+        .place = lands,
     };
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = .{ .move = move } }) };
 }
+
+/// Why a card of the board sorted by `order` is not reordered within its column, in `words`: by
+/// Manual neither first nor second; by Manual bottom first; or out of the cards equal to it by the
+/// first criterion, where it is sorted by Manual second. Null where it is sorted by Manual first,
+/// and by Manual second after the state, which every card of a column shares.
+fn reorderRefusal(words: M.texts, order: t.IssueOrder) ?[]const u8 {
+    if (!order.byHand()) {
+        const then_bottom = if (order.then) |then| then.criterion == .rank else false;
+        return if (order.first.criterion == .rank or then_bottom) words.reorder_top_first else words.reorder_by_manual;
+    }
+    return switch (order.first.criterion) {
+        .created => words.reorder_same_day_created,
+        .updated => words.reorder_same_day_updated,
+        .priority => words.reorder_same_priority,
+        .state, .rank => null,
+    };
+}
+
+/// The cards of the board, each column's in the window's order of the board
+/// (`IssuesArea.board_order`), where Manual is the person's order with the moves in flight on it.
+const Board = struct {
+    read: t.Issues,
+    sorting: Sorting,
+    /// Each column's issues, by their places in `read`, a column per workflow state and done work
+    /// last.
+    columns: []std.ArrayList(u32),
+    /// Of each issue on the board, by its place, where it is in its column in the person's order.
+    ranks: []const u32,
+
+    /// The board of `read`, with the moves of `running` on it.
+    fn of(a: Allocator, app: *const Window, read: t.Issues, index: *const Index, running: []const core.Running) Board {
+        const columns = rankedColumns(a, read);
+        withMoves(a, read, index, columns, running);
+        const ranks = must(a.alloc(u32, read.issues.len));
+        @memset(ranks, 0);
+        for (columns) |column| for (column.items, 0..) |place, i| {
+            ranks[place] = @intCast(i);
+        };
+        const board: Board = .{
+            .read = read,
+            .sorting = .{ .order = app.issues_area.board_order, .utc_offset = app.shared.utc_offset },
+            .columns = columns,
+            .ranks = ranks,
+        };
+        for (columns, 0..) |column, c| {
+            const in: InColumn = .{ .board = board, .column = @intCast(c) };
+            std.mem.sort(u32, column.items, in, InColumn.lessThan);
+        }
+        return board;
+    }
+
+    const InColumn = struct {
+        board: Board,
+        column: u32,
+
+        fn lessThan(in: InColumn, x: u32, y: u32) bool {
+            return in.board.compare(in.column, x, y) == .lt;
+        }
+    };
+
+    /// `.lt` where the issue at `x` comes before the one at `y` in the column `column`: by the
+    /// first criterion, then by the second, then in the person's order.
+    fn compare(board: Board, column: u32, x: u32, y: u32) std.math.Order {
+        const order = board.sorting.order;
+        const by_day = order.then != null;
+        if (board.by(column, order.first, x, y, by_day).differ()) |first| return first;
+        if (order.then) |then| if (board.by(column, then, x, y, false).differ()) |second| return second;
+        return std.math.order(board.ranks[x], board.ranks[y]);
+    }
+
+    /// `.lt` where the issue at `x` comes first by `criterion` in the column `column`, in its
+    /// direction: Manual by the places in the person's order.
+    fn by(board: Board, column: u32, criterion: t.IssueSorting, x: u32, y: u32, by_day: bool) std.math.Order {
+        if (criterion.criterion == .rank) {
+            const natural = std.math.order(board.ranks[x], board.ranks[y]);
+            return if (criterion.reversed) natural.invert() else natural;
+        }
+        return board.sorting.by(criterion, board.inColumn(column, x), board.inColumn(column, y), by_day);
+    }
+
+    /// The issue at `place` as the column `column` holds it: open in its workflow state, or done.
+    fn inColumn(board: Board, column: u32, place: u32) t.Issue {
+        var issue = board.read.issues[place];
+        if (column == board.read.workflowStates.len) {
+            issue.state = .closed;
+        } else {
+            issue.state = .open;
+            issue.workflow = column;
+        }
+        return issue;
+    }
+
+    /// Where among `cards`, of the column `column` in the board's order, the cards of the group of
+    /// the issue at `place` are, those equal to it by the first criterion, as git-native-issuez's
+    /// board finds them (`groupIn`): every card where the board is sorted by Manual first; null
+    /// where none is.
+    fn groupIn(board: Board, column: u32, cards: []const u32, place: u32) ?Range {
+        if (board.sorting.order.first.criterion == .rank) return .{ .start = 0, .end = @intCast(cards.len) };
+        const start = for (cards, 0..) |x, n| {
+            if (board.sameGroup(column, x, place)) break n;
+        } else return null;
+        var end = start + 1;
+        while (end < cards.len and board.sameGroup(column, cards[end], place)) end += 1;
+        return .{ .start = @intCast(start), .end = @intCast(end) };
+    }
+
+    /// Whether the issues at `x` and `y` are equal by the first criterion in the column `column`.
+    fn sameGroup(board: Board, column: u32, x: u32, y: u32) bool {
+        const order = board.sorting.order;
+        return board.by(column, order.first, x, y, order.then != null) == .eq;
+    }
+
+    /// Where a card dropped among `cards`, of the column `column`, before the card at `anchor`, or
+    /// under the last for none, lands, as the cards of its group `group` let it: right before a
+    /// card of the group; after its last card, or last, in the gap under it, where `filter` shows
+    /// none of the cards between; null for a gap outside the group.
+    fn landing(
+        board: Board,
+        filter: Filter,
+        column: u32,
+        cards: []const u32,
+        group: Range,
+        anchor: ?u32,
+    ) ?t.IssuePlace {
+        const gap = if (anchor) |x| std.mem.findScalar(u32, cards, x).? else cards.len;
+        if (gap < group.start) return null;
+        if (gap < group.end) return .{ .before = board.read.issues[cards[gap]].id };
+        for (cards[group.end..gap]) |x| if (filter.shows(board.inColumn(column, x))) return null;
+        if (group.end == cards.len) return .last;
+        return .{ .after = board.read.issues[cards[group.end - 1]].id };
+    }
+};
+
+/// Cards of a column, from the place `start` to the place before `end`.
+const Range = struct { start: u32, end: u32 };
 
 /// The column of the board `issue` of `read` is in, by its place in the board's columns: done
 /// work, the last, for one that is done, else its workflow state's; none where `read` names no
@@ -1166,7 +1339,7 @@ fn columnOf(read: t.Issues, issue: t.Issue) ?u32 {
 
 /// The issues of `read` on the board, by their places, a column per workflow state and done work
 /// last, each in the person's order (`rankLess`).
-fn boardOf(a: Allocator, read: t.Issues) []std.ArrayList(u32) {
+fn rankedColumns(a: Allocator, read: t.Issues) []std.ArrayList(u32) {
     const columns = must(a.alloc(std.ArrayList(u32), read.workflowStates.len + 1));
     @memset(columns, .empty);
     for (read.issues, 0..) |issue, place| if (columnOf(read, issue)) |c| must(columns[c].append(a, @intCast(place)));
@@ -1270,7 +1443,8 @@ fn kinOf(a: Allocator, read: t.Issues, index: *const Index) Kin {
 }
 
 /// The columns of the board of `read`, with the moves of `running` on them, of the issues the
-/// filter shows, each card at its place.
+/// filter shows, each card at its place in the board's order, with the gaps of its column a drop of
+/// it lands in, and its moves up and down there.
 fn boardColumns(
     a: Allocator,
     app: *const Window,
@@ -1279,22 +1453,39 @@ fn boardColumns(
     sub_issues: SubIssues,
     running: []const core.Running,
 ) []const t.IssueColumnItem {
-    const columns = boardOf(a, read);
-    withMoves(a, read, index, columns, running);
+    const board: Board = .of(a, app, read, index, running);
+    const by_hand = board.sorting.order.byHand();
     const family = kinOf(a, read, index);
     const states: u32 = @intCast(read.workflowStates.len);
     const selected = app.issues_area.selected.get();
     const filter: Filter = .of(app);
-    const items = must(a.alloc(t.IssueColumnItem, columns.len));
-    for (items, columns, 0..) |*item, column, c| {
+    const items = must(a.alloc(t.IssueColumnItem, board.columns.len));
+    for (items, board.columns, 0..) |*item, column, c| {
         const done = c == states;
-        var cards: std.ArrayList(t.IssueCard) = .empty;
-        for (column.items) |place| {
-            // In done work, or out of it, as its move puts it.
-            var issue = read.issues[place];
-            issue.state = if (done) .closed else .open;
-            if (!filter.shows(issue)) continue;
-            must(cards.append(a, .{
+        const column_place: u32 = @intCast(c);
+        // In done work, or out of it, as its move puts it.
+        var shown: std.ArrayList(u32) = .empty;
+        for (column.items) |place| if (filter.shows(board.inColumn(column_place, place))) must(shown.append(a, place));
+        const cards = must(a.alloc(t.IssueCard, shown.items.len));
+        for (cards, shown.items, 0..) |*card, place, i| {
+            const issue = board.inColumn(column_place, place);
+            const group: ?Range = if (by_hand) board.groupIn(column_place, shown.items, place).? else null;
+            // Up and down: the gaps above the card over it and under the card under it, each as a
+            // drop there sends it, before the card under the gap.
+            var up: ?t.IssueMoveChoice = null;
+            var down: ?t.IssueMoveChoice = null;
+            if (group) |g| {
+                const move: t.IssueMoveChoice = .{ .issue = issue.id, .column = column_place };
+                if (i > g.start) {
+                    up = move;
+                    up.?.before = read.issues[shown.items[i - 1]].id;
+                }
+                if (i + 1 < g.end) {
+                    down = move;
+                    if (i + 2 < shown.items.len) down.?.before = read.issues[shown.items[i + 2]].id;
+                }
+            }
+            card.* = .{
                 .id = issue.id,
                 .shortId = issue.shortId,
                 .forgeIds = texts.forgeIds(a, issue.forgeIds),
@@ -1309,7 +1500,10 @@ fn boardColumns(
                 .selected = core.optionalEql(selected, issue.id),
                 .staysOpen = read.issues[place].state == .open and family.open_under[place],
                 .staysDone = read.issues[place].state == .closed and family.closed_above[place],
-            }));
+                .lands = if (group) |g| .{ .first = g.start, .last = g.end } else null,
+                .up = up,
+                .down = down,
+            };
         }
         const hidden: ?[]const u8 = switch (app.issues_area.state) {
             .open => if (done) app.words().done_work_hidden else null,
@@ -1318,9 +1512,9 @@ fn boardColumns(
         item.* = .{
             .name = if (done) app.words().done_work else read.workflowStates[c],
             .done = done,
-            .count = @intCast(cards.items.len),
-            .cards = cards.items,
-            .empty = if (cards.items.len != 0) null else hidden orelse app.words().no_cards,
+            .count = @intCast(cards.len),
+            .cards = cards,
+            .empty = if (cards.len != 0) null else hidden orelse app.words().no_cards,
             .takesCards = done or c < @min(read.configuredStates, states),
         };
     }
@@ -1339,7 +1533,7 @@ fn workflowOptions(
     running: []const core.Running,
     place: u32,
 ) []const t.WorkflowOption {
-    const columns = boardOf(a, read);
+    const columns = rankedColumns(a, read);
     withMoves(a, read, index, columns, running);
     const family = kinOf(a, read, index);
     const issue = read.issues[place];
@@ -1532,15 +1726,14 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .layout = area.layout,
         .detailHidden = area.detail_hidden,
         .detailToggle = if (area.detail_hidden) app.words().show_issue_details else app.words().hide_issue_details,
-        .order = area.order,
+        .order = area.shownOrder(),
         .rowsLabel = "",
         .completionHelp = Window.completionHelp(a, app.shared.language, .IssueForm),
     };
-    if (area.layout == .list) {
-        out.sortBy = criterionItems(a, area.order.first.criterion, null);
-        const then = if (area.order.then) |then| then.criterion else null;
-        out.thenBy = criterionItems(a, then, area.order.first.criterion);
-    }
+    const order = area.shownOrder();
+    out.sortBy = criterionItems(a, order.first.criterion, null);
+    out.thenBy = criterionItems(a, if (order.then) |then| then.criterion else null, order.first.criterion);
+    if (area.layout == .board) out.reorderRefused = reorderRefusal(app.words(), order);
     const read = app.issues.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowIssues") != null or r.call(.@"Op.ReadIssues") != null or
             r.call(.@"Op.ReadArrivedIssues") != null)
@@ -1609,7 +1802,7 @@ const SubIssues = struct {
     }
 };
 
-/// The items of the criteria of the list's order, each but `without`, in their order, `selected`
+/// The items of the criteria of an order, each but `without`, in their order, `selected`
 /// the one selected.
 fn criterionItems(
     a: Allocator,

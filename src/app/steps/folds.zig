@@ -66,15 +66,17 @@ pub fn fold(
             }
             shared.opens.set(app.gpa, restored.items);
             // Each lays out its Issues as at the quit, with the detail beside the board hidden or
-            // not and the list in its order; one the file says nothing of, as the list with the
-            // detail shown, the newest first.
+            // not and the list and the board in their orders; one the file says nothing of, as the
+            // list with the detail shown, the newest first, and the board by Manual.
             var layouts: std.ArrayList(t.WindowIssuesLayout) = .empty;
             defer layouts.deinit(app.gpa);
             for (saved.issuesLayouts) |kept_layout| {
                 // The executor reads a second criterion that is the first's as none (`Store.read`).
-                const then = kept_layout.order.then;
-                Always.at(.second_criterion_never_the_first, then == null or
-                    then.?.criterion != kept_layout.order.first.criterion);
+                for ([_]t.IssueOrder{ kept_layout.order, kept_layout.boardOrder }) |order| {
+                    const then = order.then;
+                    Always.at(.second_criterion_never_the_first, then == null or
+                        then.?.criterion != order.first.criterion);
+                }
                 if (forms.contains(restored.items, kept_layout.repository)) must(layouts.append(app.gpa, kept_layout));
             }
             shared.issues_layouts.set(app.gpa, layouts.items);

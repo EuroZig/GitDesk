@@ -1092,12 +1092,8 @@ pub fn Of(comptime M: type) type {
             return if (workflowSource == null) .{ .no = .unread } else .yes;
         }
 
-        /// The issues are laid out as the list, whose order the person chooses.
-        pub fn issuesListed(listed: bool) bool {
-            return listed;
-        }
-
-        /// The list's order has a second criterion, whose direction can be chosen.
+        /// The order of the layout shown, the list's or the board's, has a second criterion, whose
+        /// direction can be chosen.
         pub fn issuesSortedThen(sortedThen: bool) bool {
             return sortedThen;
         }

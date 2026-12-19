@@ -721,9 +721,8 @@ pub const machine: uim.Machine = .{
             .reads = &.{ .window(.@"issues.selected"), .window(.@"issues.closedAbove") },
             .why = t.ReopenIssueWithheld,
         },
-        // The control of the list's order: the list alone has one, and the direction of its
-        // second criterion while it has one.
-        .{ .name = .issuesListed, .reads = &.{.window(.@"issues.listed")} },
+        // The control of the order of the layout shown: the direction of its second criterion
+        // while it has one.
         .{ .name = .issuesSortedThen, .reads = &.{.window(.@"issues.sortedThen")} },
         // Sync Issues talks to the remote, as Fetch does.
         .{ .name = .canSyncIssues, .reads = &.{.window(.@"repo.remoteStatus")}, .why = t.SyncIssuesWithheld },

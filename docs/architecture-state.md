@@ -448,8 +448,9 @@ The library's rule, applied to GitDesk:
     second, none or one but the first's (`issues.sort.then`), and the direction of each
     (`issues.sort.reversed`, `issues.sort.then.reversed`), the second's while there is one
     (`issuesSortedThen`); its control lists the criteria of each (`IssuesModel.sortBy`,
-    `thenBy`), and is the list's alone (`issuesListed`), the board being in the person's order.
-    It is kept and saved as the layout is. The area lays the issues
+    `thenBy`). The board has an order of its own (`IssuesArea.board_order`), Manual until the
+    person chooses another, which the same actions change while the board is shown. Each is kept
+    and saved as the layout is. The area lays the issues
     out as that list or as a
     board (`IssuesArea.layout`, `issues.layout`), a choice of the window kept while it is open,
     whatever working tree it opens, and saved with the window at a quit. Beside the board, the
@@ -459,24 +460,32 @@ The library's rule, applied to GitDesk:
     card selected reads no related commits, which are read as the detail shows again. The board,
     as git-native-issuez's terminal UI has it, has a column per workflow state, in their order,
     then done work (`IssuesModel.columns`), the same filter picking its cards, each column's in
-    the person's order (`Issue.rank`); done work says it is hidden while the filter shows the
-    open issues, and the workflow states that open work is while it shows the closed ones.
+    the board's order, where Manual is the person's order (`Issue.rank`); done work says it is
+    hidden while the filter shows the open issues, and the workflow states that open work is
+    while it shows the closed ones.
     `issue.move` names the card's issue, its column by its place
     and the card it lands before, and `Op.EditIssue` writes it as `IssueChange.move`, checked
     against the board read: a workflow state only an issue names (past `Issues.configuredStates`)
     takes no card of another column, done work none with an open sub-issue and the workflow
     states no done one under a closed issue, and a card that would land where it is writes
-    nothing. While its call runs, the board shows the card where its request puts it, read from
-    the calls in flight; once the write failed, the issues read again show it where it was. A
-    move sent while another of the working tree runs is checked against the issues as read
-    before that one is written. The detail of the issue selected, in the list as on the board,
-    holds the board's columns it can be moved to (`IssueDetails.workflowStates`): the one it is
-    in checked, with the moves in flight on the board, and each other the `issue.move` that puts
-    it last there, none where it lands not, which its workflow state's pop-up and Issue › Move to
-    send. The columns are customized as the workflow states the settings
-    name, in the dialog `EditColumnsDialog` (`issues.columns.open`, `src/app/columns.zig`): its
-    form `EditColumnsFields` holds the list, each row with the state it was as the dialog opened,
-    null for one added, which tells a rename from a state removed and another added;
+    nothing. As git-native-issuez's board, a card is reordered within its column only where the
+    board is sorted by Manual first, or by Manual second among the cards equal to it by the first
+    (`IssueOrder.byHand`): each card holds the gaps of its column it lands in and its moves up and
+    down there (`IssueCard.lands`, `up`, `down`), and the model why a drop elsewhere is refused
+    (`IssuesModel.reorderRefused`), which `Op.EditIssue` refuses quietly. A card moved into
+    another column lands before the card named where Manual is first, among the cards of its
+    group where Manual is second, and else last. While its call runs, the board shows the card
+    where its request puts it, read from the calls in flight; once the write failed, the issues
+    read again show it where it was. A move sent while another of the working tree runs is
+    checked against the issues as read before that one is written. The detail of the issue
+    selected, in the list as on the board, holds the board's columns it can be moved to
+    (`IssueDetails.workflowStates`): the one it is in checked, with the moves in flight on the
+    board, and each other the `issue.move` that puts it last there, none where it lands not,
+    which its workflow state's pop-up and Issue › Move to send. The columns are customized as
+    the workflow states the settings name, in the dialog `EditColumnsDialog`
+    (`issues.columns.open`, `src/app/columns.zig`): its form `EditColumnsFields` holds the list,
+    each row with the state it was as the dialog opened, null for one added, which tells a rename
+    from a state removed and another added;
     `issues.columns.add`, `issues.columns.remove` and `issues.columns.move` change it
     (`Op.EditColumns`), and a shell renames a row with an edit of the list. A row is refused in
     the words the executor refuses the write in (`t.WorkflowRefusal`, a type of the machine both

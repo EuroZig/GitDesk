@@ -1081,19 +1081,24 @@ pub const IssuesModel = struct {
     /// The title of View's item that sends `issues.detail.toggle`, and the help of the board's
     /// button that does: "Hide Issue Details", "Show Issue Details" while it is hidden.
     detailToggle: []const u8,
-    /// The order of the list's rows, a milestone's too, among the top ones and each parent's
-    /// sub-issues among themselves: a choice of the window, kept and saved as the layout is. Its
-    /// control checks the direction of each criterion, worded by `IssueCriterion.natural` and
-    /// `IssueCriterion.reversed`, which `issues.sort.reversed` and `issues.sort.then.reversed`
-    /// change, the second's while there is one.
+    /// The order of the layout shown: of the list's rows, a milestone's too, among the top ones and
+    /// each parent's sub-issues among themselves; or of the cards of each column of the board,
+    /// Manual until the person chooses another. Each layout has its own, a choice of the window,
+    /// kept and saved as the layout is. Its control checks the direction of each criterion, worded
+    /// by `IssueCriterion.natural` and `IssueCriterion.reversed`, which `issues.sort.reversed` and
+    /// `issues.sort.then.reversed` change, the second's while there is one.
     order: IssueOrder = .{},
-    /// The criteria the list is sorted by first, each, in their order, the one it is selected:
-    /// `issues.sort` sends one. None on the board, which is in the person's order.
+    /// The criteria the layout shown is sorted by first, each, in their order, the one it is
+    /// selected: `issues.sort` sends one.
     sortBy: []const IssueCriterionItem = &.{},
     /// The criteria the issues equal by the first are sorted by, each but the first's, the one
     /// they are selected: `issues.sort.then` sends one. Before them, `texts.none` sends it with
-    /// none, and is checked while there is no second. None on the board.
+    /// none, and is checked while there is no second.
     thenBy: []const IssueCriterionItem = &.{},
+    /// Why a card of the board lands not in a gap of its own column outside those of `IssueCard.lands`,
+    /// as git-native-issuez's board says it: "Sort by Manual to reorder cards"; null where the
+    /// board is sorted by Manual first, and a card lands in every gap of its column.
+    reorderRefused: ?[]const u8 = null,
     /// The items of the menu Label (`texts.label`), the labels the issues have, by their names;
     /// a row names its labels by their places here. Its first item, `texts.all_labels`, sends
     /// `issues.label` with none, and is checked while no label is.
@@ -1202,9 +1207,10 @@ pub const IssueColumnItem = struct {
     done: bool = false,
     /// How many cards it shows.
     count: u32,
-    /// The issues the filter shows in it, in the order the person gave them (`Issue.rank`): those
-    /// with a key by their keys, then those without, the oldest made first. A card moved shows at
-    /// its place while its write runs, and where it was once the write failed.
+    /// The issues the filter shows in it, in the board's order (`IssuesModel.order`), where Manual
+    /// is the order the person gave them (`Issue.rank`): those with a key by their keys, then those
+    /// without, the oldest made first. A card moved shows at its place while its write runs, and
+    /// where it was once the write failed.
     cards: []const IssueCard = &.{},
     /// What it says while it shows no card: "Done work is hidden" (`texts.done_work_hidden`) for
     /// done work while the filter shows the open issues, "Open work is hidden"
@@ -1245,6 +1251,23 @@ pub const IssueCard = struct {
     /// it is closed.
     staysOpen: bool = false,
     staysDone: bool = false,
+    /// The gaps of its column a drop of it lands in, which reorders it, as git-native-issuez's
+    /// board reorders cards: every gap where the board is sorted by Manual first; those around the
+    /// cards of its group where it is sorted by Manual second, the cards equal to it by the first
+    /// criterion; and none, null, where it is sorted by Manual in neither, or bottom first. A drop
+    /// in another gap of the column is refused (`IssuesModel.reorderRefused`).
+    lands: ?IssueGaps = null,
+    /// Move Up and Move Down: the `issue.move` that puts it right above the card over it, and
+    /// right under the card under it, in its column; null where that gap is not one it lands in.
+    up: ?params.IssueMoveChoice = null,
+    down: ?params.IssueMoveChoice = null,
+};
+
+/// Gaps of a column of the board, the first and the last, by their places: 0 above its first
+/// card, and the number of its cards under its last.
+pub const IssueGaps = struct {
+    first: u32,
+    last: u32,
 };
 
 /// An issue the detail names, as Parent, Blocked by and Blocks list it: a link that sends

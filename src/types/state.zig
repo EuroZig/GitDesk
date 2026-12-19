@@ -379,13 +379,10 @@ pub const TrailPlace = enum {
 };
 
 /// What the area Issues says of the issue selected, which Close Issue and Reopen Issue read
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md), and of the list's order, which its
-/// control reads.
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md), and of the order of the layout shown,
+/// which its control reads.
 pub const IssuesLive = struct {
-    /// The issues are laid out as the list, which is in an order the person chooses; the board is
-    /// in theirs.
-    listed: bool = false,
-    /// The list's order has a second criterion, while the issues are laid out as the list.
+    /// The order of the layout shown, the list's or the board's, has a second criterion.
     sortedThen: bool = false,
     /// Open or closed; null while no issue the issues read hold is selected.
     selected: ?IssueState = null,

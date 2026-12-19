@@ -152,6 +152,15 @@ show_issue_details: []const u8,
 // (`IssuesModel.sortBy`), and its second (`IssuesModel.thenBy`), whose first item is `none`.
 sort_issues_by: []const u8,
 then_by: []const u8,
+// Why a card of the board is not reordered within its column (`IssuesModel.reorderRefused`), as
+// git-native-issuez's board says it: the board is sorted by Manual neither first nor second; by
+// Manual bottom first; or by Manual second, and the card would leave those equal to it by the
+// first criterion, of each that has such groups.
+reorder_by_manual: []const u8,
+reorder_top_first: []const u8,
+reorder_same_day_created: []const u8,
+reorder_same_day_updated: []const u8,
+reorder_same_priority: []const u8,
 // View › Edit Columns… and the board's button that opens the dialog Edit Columns, its title, and
 // the button that writes the workflow states it holds (`EditColumnsModel`), and what + and − under
 // its list do, their help.
@@ -798,6 +807,11 @@ pub const en: Machine = .{
     .show_issue_details = "Show Issue Details",
     .sort_issues_by = "Sort Issues By",
     .then_by = "Then By",
+    .reorder_by_manual = "Sort by Manual, first or then, to reorder cards",
+    .reorder_top_first = "Sort Manual Top First to reorder cards",
+    .reorder_same_day_created = "Cards are reordered among those created on the same day",
+    .reorder_same_day_updated = "Cards are reordered among those updated on the same day",
+    .reorder_same_priority = "Cards are reordered among those of the same priority",
     .edit_columns_item = "Edit Columns…",
     .edit_columns = "Edit Columns",
     .save_columns = "Save",

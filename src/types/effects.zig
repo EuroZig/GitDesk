@@ -329,13 +329,15 @@ pub const WindowIssuesLayout = struct {
     repository: []const u8,
     layout: issues.IssuesLayout,
     detailHidden: bool = false,
-    /// Its second criterion is never the first's.
+    /// The list's and the board's, the second criterion of each never its first's.
     order: issues.IssueOrder = .{},
+    boardOrder: issues.IssueOrder = .manual,
 
-    /// Whether it is what a window shows of none: the list in its default order, and the detail
-    /// shown.
+    /// Whether it is what a window shows of none: the list, the detail shown, and each layout in
+    /// its default order.
     pub fn isDefault(kept: WindowIssuesLayout) bool {
-        return kept.layout == .list and !kept.detailHidden and std.meta.eql(kept.order, issues.IssueOrder{});
+        return kept.layout == .list and !kept.detailHidden and std.meta.eql(kept.order, issues.IssueOrder{}) and
+            std.meta.eql(kept.boardOrder, issues.IssueOrder.manual);
     }
 };
 

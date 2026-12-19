@@ -373,14 +373,26 @@ pub const IssueSorting = struct {
     reversed: bool = false,
 };
 
-/// The order of the list of the issues: by one criterion, and the issues equal by it by a second,
-/// never the first's, as the views of git-native-issuez's terminal UI sort them (`sort`, `reverse`,
-/// `then`, `thenReverse`). With a second, the times of `created` and `updated` are equal on the
-/// same day where the window is, so it orders the issues of a day. Two issues equal by both are in
-/// the order of their ids, as `git issue ls` lists them.
+/// The order of the list of the issues, or of each column of the board: by one criterion, and the
+/// issues equal by it by a second, never the first's, as the views of git-native-issuez's terminal
+/// UI sort them (`sort`, `reverse`, `then`, `thenReverse`). With a second, the times of `created`
+/// and `updated` are equal on the same day where the window is, so it orders the issues of a day.
+/// Two issues equal by both are in the order of their ids, as `git issue ls` lists them.
 pub const IssueOrder = struct {
     first: IssueSorting = .{ .criterion = .created },
     then: ?IssueSorting = null,
+
+    /// The board's order a window starts with: the person's.
+    pub const manual: IssueOrder = .{ .first = .{ .criterion = .rank } };
+
+    /// Whether the person orders the cards of the board by hand in it, as git-native-issuez's
+    /// board lets them (`byHand`): sorted by Manual first, top first; or by Manual second, top
+    /// first, among the cards equal by the first.
+    pub fn byHand(order: IssueOrder) bool {
+        if (order.first.criterion == .rank) return !order.first.reversed;
+        const then = order.then orelse return false;
+        return then.criterion == .rank and !then.reversed;
+    }
 };
 
 /// An issue's priority, as git-native-issuez reads its field `Priority`: one of four levels, the

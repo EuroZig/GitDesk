@@ -1699,6 +1699,28 @@ pub const World = struct {
         }
     }
 
+    /// The branch whose ref was `from` is `to` now, in the repository whose main worktree is
+    /// `main`: the reads of its history in each of its working trees, and the answers git gave
+    /// them, are of `to`, as the history that shows it shows it by its new name (ADR 0215). What
+    /// was read of a branch named `to` before, which is gone, is forgotten.
+    pub fn readsRenamed(world: *World, main: *const Repo, from: []const u8, to: []const u8) !void {
+        const a = world.w();
+        var renamed: std.ArrayList(u64) = .empty;
+        var it = world.asked_of.iterator();
+        while (it.next()) |entry| {
+            const of = entry.value_ptr;
+            if (of.asked != .log or !eql(of.asked.log, from)) continue;
+            if (eql(of.tree, main.path) or has(main.worktrees.items, of.tree)) try renamed.append(a, entry.key_ptr.*);
+        }
+        for (renamed.items) |key| {
+            const of = world.asked_of.fetchRemove(key).?.value;
+            const new_key = readKey(of.tree, .{ .log = try world.keep(to) });
+            try world.asked_of.put(a, new_key, .{ .tree = of.tree, .asked = .{ .log = try world.keep(to) } });
+            try world.reads.put(a, new_key, world.reads.fetchRemove(key).?.value);
+            try world.answers.put(a, new_key, world.answers.fetchRemove(key).?.value);
+        }
+    }
+
     /// The number of what a read asked of the working tree `tree`.
     pub fn readKey(tree: []const u8, asked: Asked) u64 {
         var h: std.hash.Wyhash = .init(0);

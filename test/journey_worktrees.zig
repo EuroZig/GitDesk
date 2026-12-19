@@ -2,7 +2,7 @@
 //! repository; one opens in place of the repository's folder, which keeps it
 //! open across a switch and a restart; one that is gone gives way to the
 //! repository's own folder; a worktree is added with a branch no other has
-//! checked out, removed if it is linked and not the one open, and renamed if
+//! checked out, removed if it is linked and no window shows it, and renamed if
 //! it is linked, the one open going on at its new folder, also where git said
 //! the move failed after it moved the folder (docs/adr/index.md#0115).
 
@@ -392,6 +392,28 @@ test "a worktree is added with a branch no worktree has checked out" {
     try j.finishWith(.@"Op.AddWorktree", j.status(.{ .worktrees = &worktrees }));
 }
 
+// The window that shows it would show a folder that is gone (seed 27 of 32).
+test "a worktree another window shows is not removed, until that window closes" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = review });
+    try j.finishWith(.@"Op.OpenWindow", reviewStatus(j));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    const second = j.window.?;
+    try expect(second != first);
+    j.window = first;
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    try expect(!try j.can(.@"worktree.remove"));
+    j.send(.dismiss, {});
+    j.sendIn(second, .@"window.close", {});
+    j.window = first;
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    try expect(try j.can(.@"worktree.remove"));
+}
+
 test "a worktree is removed by its own menu, after another's menu and as the list changes" {
     const j = try withWorktrees();
     defer j.destroy();
@@ -591,6 +613,35 @@ test "the worktree open is renamed, and its window goes on at its new folder wit
     try expectEqualStrings("Review", (try j.form(.CommitMessageForm)).fields.summary.?);
     try expectEqualStrings("Review", j.core.shared.draftOf(renamed).?.summary);
     try expectEqual(null, j.core.shared.draftOf(review));
+}
+
+// The window goes on at the new folder as the move ends, whatever the read there says: the saved
+// state names the worktree there too, as after a read there that went through (seed 5 of 32,
+// round 1849).
+test "a worktree renamed whose status can't be read at its new folder is saved there, its status unread" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try j.finishWith(.@"Op.SwitchWorktree", reviewStatus(j));
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.rename.open", {});
+    j.edit(.{ .RenameWorktreeDialog = .{ .name = "renamed" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.RenameWorktree", .{ .@"Git.WorktreeMove" = {} });
+    const unreadable: Rt.OpError = .{ .name = .@"Git.Failed", .cause = "fatal: index file corrupt" };
+    // The status is read at the new folder, and once more after it failed.
+    for (0..2) |_| {
+        try expectEqualStrings(renamed, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
+        try j.fail(.@"Op.RenameWorktree", unreadable);
+    }
+    const saved = try j.step(.@"Op.RenameWorktree", .@"State.Open");
+    try expectEqualStrings(journey.demo, saved.repository);
+    try expectEqualStrings(renamed, saved.worktree.?);
+    try j.answer(.@"Op.RenameWorktree", .{ .@"State.Open" = {} });
+    try expect(!j.holds(.@"Op.RenameWorktree"));
+    try expectEqualStrings(renamed, j.app.workTree().?);
+    try expectEqualStrings(renamed, j.app.openWorktreeOf(journey.demo).?);
+    try expect(j.app.status_unread);
 }
 
 test "a worktree git refuses to move, as it is locked, is said in git's words and stays open" {

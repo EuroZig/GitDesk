@@ -428,6 +428,33 @@ test "a file's history ended over a branch not checked out lists the branch as g
     }
 }
 
+// The branch the history shows, renamed, is shown by its new name with the commits git gave it by
+// its old one: the reads of a branch's history go with its rename (seed 15 of 32).
+test "a branch shown and renamed lists what git gave it by its old name" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "feature-x is shown and renamed", .steps = &.{
+        .settle,
+        .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
+        .settle,
+        .{ .send = .{ .action = .@"branch.show", .payload = .{ .Branch = .{ .branch = "feature-x" } } } },
+        .settle,
+        .{ .send = .{ .action = .@"branch.contextMenu", .payload = .{ .Branch = .{ .branch = "feature-x" } } } },
+        .{ .send = .{ .action = .@"branch.rename.open" } },
+        .{ .edit = .{ .fields = .{ .RenameBranchDialog = .{ .name = "renamed" } } } },
+        .{ .send = .{ .action = .@"dialog.submit" } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.testing.allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 // One commit selected in a file's history shows the diff of that file, by the path the history
 // gives it in that commit, and no list of the commit's files that would mark it selected (seeds 6
 // and 20 of 450000 messages).

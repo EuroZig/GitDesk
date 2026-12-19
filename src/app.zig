@@ -756,7 +756,8 @@ pub const Window = struct {
     }
 
     /// Whether the worktree at `path` can be removed: one the status lists, linked, and not the
-    /// one that is open. git removes neither the main worktree nor the one it runs in.
+    /// one that is open. git removes neither the main worktree nor the one it runs in. Nor is one
+    /// another window shows (`App.project`).
     pub fn worktreeRemovable(app: *const Window, path: []const u8) bool {
         if (app.workTree()) |open| if (eql(open, path)) return false;
         for (app.st().worktrees) |listed| if (eql(listed.path, path)) return !listed.main;

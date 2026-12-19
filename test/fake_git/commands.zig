@@ -3212,6 +3212,8 @@ fn perform(
                 if (eql(linked.branch, from)) linked.branch = to;
             };
             dropUpstream(repo.git, from);
+            const from_ref = try std.fmt.allocPrint(a, "refs/heads/{s}", .{from});
+            try world.readsRenamed(main, from_ref, try std.fmt.allocPrint(a, "refs/heads/{s}", .{to}));
             // Its parent goes with it, as git moves its section, and the branches stacked on it
             // are stacked on its new name (ADR 0299).
             for (repo.git.parents.items) |*s| {

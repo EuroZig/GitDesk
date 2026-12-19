@@ -650,6 +650,11 @@ fn succeeded(
         Always.at(.held_status_waits_for_the_save, comptime saves(@tagName(effect)));
         return taken(app, op, call, held);
     }
+    // The saved state names the worktree moved where the window shows it, whose status couldn't be
+    // read there: the call fails as it would have.
+    if (comptime op == .@"Op.RenameWorktree" and effect == .@"State.Open") if (kept.unread_where_moved) |fails| {
+        return .{ .fail = fails };
+    };
     // git asked, and waits: the call asks the person with the dialog of the question. One that
     // can't ask gives git up, and fails as git does where nothing answers (ADR 0252).
     if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
@@ -1443,6 +1448,11 @@ fn stepFailed(
         app.takeStatus(held);
         return .{ .fail = err };
     }
+    // Nor could it be made to name the worktree moved, whose status was unread: the call fails as
+    // it would have.
+    if (comptime op == .@"Op.RenameWorktree" and effect == .@"State.Open") if (kept.unread_where_moved) |fails| {
+        return .{ .fail = fails };
+    };
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
         // So it is at the start, and once the current one was removed and none is current yet.
@@ -1474,10 +1484,15 @@ fn stepFailed(
             // Of the working tree shown, the model says so; one a call makes or opens isn't shown.
             const shown = app.workTree() orelse "";
             if (eql(call.step.?.@"Git.Status".worktree, shown)) kept.status_unread = keep(op, call, err.cause);
-            return .{ .fail = kept.failure orelse .{
+            const fails = kept.failure orelse OpError{
                 .name = if (texts.lasts(err.name)) err.name else .@"Git.Failed",
                 .cause = texts.statusUnread(call.keep, app.shared.language, err.cause),
-            } };
+            };
+            if (comptime op == .@"Op.RenameWorktree") if (unsavedWhereMoved(app, call)) |open| {
+                kept.unread_where_moved = fails;
+                return .{ .@"State.Open" = open };
+            };
+            return .{ .fail = fails };
         }
         return .{ .fail = kept.failure orelse err };
     }
@@ -1561,6 +1576,29 @@ fn movedAnyway(
     const repository = r.keptOpenBy orelse return null;
     kept.moved_failing = failure;
     return statusOf(app, .@"Op.RenameWorktree", call, .{ .repository = repository, .worktree = r.path });
+}
+
+/// What the saved state is made to name where the status of the worktree a call of
+/// `Op.RenameWorktree` moved couldn't be read at its new folder, which the window shows: the worktree
+/// there, as after a read there that went through, with the URL the saved state holds of its
+/// repository. Null where it was asked once already, where the window shows another working tree,
+/// and where the saved state names it there.
+fn unsavedWhereMoved(app: *const Window, call: Rt.StepCall(.@"Op.RenameWorktree")) ?t.OpenRepository {
+    const op = .@"Op.RenameWorktree";
+    const kept = call.kept;
+    const r = call.request;
+    if (kept.unread_where_moved != null) return null;
+    if (!eql(call.step.?.@"Git.Status".worktree, r.path)) return null;
+    if (!eql(app.workTree() orelse return null, r.path)) return null;
+    const repository = r.keptOpenBy orelse return null;
+    const url = app.shared.remoteUrlOf(repository);
+    const open: t.OpenRepository = .{
+        .repository = keep(op, call, repository),
+        .worktree = keep(op, call, r.path),
+        .url = if (url) |u| keep(op, call, u) else null,
+    };
+    if (names(kept.saved, open)) return null;
+    return open;
 }
 
 /// Whether the step of a call of `op` that ended is the read of the status at the new folder of a

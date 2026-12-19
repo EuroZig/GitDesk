@@ -41,6 +41,10 @@ pub fn Of(comptime M: type) type {
         /// is read once at the new folder; where it reads, the call opens the worktree there, as
         /// after a move that went through, and fails with this error once the status is taken.
         moved_failing: ?M.OpError = null,
+        /// Op.RenameWorktree: the error the call fails with where the status of the worktree it
+        /// moved couldn't be read at the new folder the window shows. The saved state is made to
+        /// name the worktree there first, as after a read there that went through.
+        unread_where_moved: ?M.OpError = null,
         /// What the saved state names as the current working tree, as far as the call knows: what
         /// it read, or what it saved; null where it names none or another than the call opens
         /// (docs/adr/index.md#0138).

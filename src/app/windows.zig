@@ -302,6 +302,14 @@ pub const App = struct {
         if (comptime projection == .repositoryElsewhere) {
             return app.windowOf(argument, if (window) |w| w.id else null) != null;
         }
+        // Nor is a worktree another window shows removed: that window would show a folder that is
+        // gone.
+        if (comptime projection == .worktreeRemovable) {
+            const own = app.of(window);
+            for (app.windows.values()) |other| if (other != own) if (other.workTree()) |shown| {
+                if (eql(shown, argument)) return false;
+            };
+        }
         return app.of(window).project(projection, argument);
     }
 

@@ -515,13 +515,27 @@ fn ofName(text: []const u8, word: Word) bool {
         std.ascii.isAlphanumeric(text[word.end + 1]);
 }
 
-/// Whether `part` at `at` of `text` starts and ends at the ends of words.
+/// Whether `part` at `at` of `text` starts and ends at the ends of words. A run of letters and
+/// digits that holds a digit is no word (`nextWord`): a part that starts or ends within one, as
+/// `See #a0` does in `See #a0See`, where two values the world made follow each other, cuts none.
 fn bounded(text: []const u8, at: usize, part: []const u8) bool {
     const end = at + part.len;
-    if (at > 0 and wordByte(part) != 0 and std.ascii.isAlphanumeric(text[at - 1])) return false;
-    if (end < text.len and std.ascii.isAlphanumeric(part[part.len - 1]) and std.ascii.isAlphanumeric(text[end]))
+    if (at > 0 and wordByte(part) != 0 and std.ascii.isAlphanumeric(text[at - 1]) and !runHoldsDigit(text, at))
         return false;
+    if (end < text.len and std.ascii.isAlphanumeric(part[part.len - 1]) and std.ascii.isAlphanumeric(text[end]) and
+        !runHoldsDigit(text, end)) return false;
     return true;
+}
+
+/// Whether the run of ASCII letters and digits of `text` that holds the bytes before and at `at`
+/// holds a digit.
+fn runHoldsDigit(text: []const u8, at: usize) bool {
+    var start = at;
+    while (start > 0 and std.ascii.isAlphanumeric(text[start - 1])) start -= 1;
+    var end = at;
+    while (end < text.len and std.ascii.isAlphanumeric(text[end])) end += 1;
+    for (text[start..end]) |c| if (std.ascii.isDigit(c)) return true;
+    return false;
 }
 
 /// Appends every text `x` holds, a value of a view model or of an event, to `texts`.
@@ -654,6 +668,11 @@ test "a word English's texts have and German's lack is found, but where the worl
     try std.testing.expectEqual(null, alone.foreign("[mirror \"codeberg\"]"));
     try std.testing.expectEqual(null, alone.foreign("[mirrors]"));
     try std.testing.expectEqualStrings("mirror", alone.foreign("Den mirror codeberg entfernen").?);
+    // Runs of an issue's text the world made, one after another, the first ending in a digit: it
+    // ends in a run that is no word (a round of seed 10 of 32). A word after them is no part of
+    // them.
+    try std.testing.expectEqual(null, alone.foreign("See #a0See #a0*marks* and `code`"));
+    try std.testing.expectEqualStrings("files", alone.foreign("See #a0See #a0 files").?);
 }
 
 test "the parts of a text the core split are read joined, where a value the world made runs across them" {

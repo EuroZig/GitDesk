@@ -204,6 +204,7 @@ pub fn build(b: *std.Build) void {
         "a read of a call another replaced",
         "the reads of a worktree moved",
         "a file's history ended over a branch",
+        "a branch shown and renamed lists what git gave it",
         "a commit selected in a file's history",
         "a window reopened where its model was",
         "the columns written to .gitissuez",

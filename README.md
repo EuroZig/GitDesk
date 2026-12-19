@@ -275,8 +275,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and opens its menu, Switch to Worktree its first item
   ([ADR 0225](docs/adr/index.md#0225)), then Rename…, withheld on the main worktree, whose
   dialog moves a linked one's folder to the name typed beside it, the one open too, whose window
-  goes on there with its draft, also where git says the move failed after it moved the folder
-  ([decisions](docs/decisions.md));
+  goes on there with its draft, also where git says the move failed after it moved the folder,
+  and the saved state names it there, also where its status couldn't be read there
+  ([decisions](docs/decisions.md)), and Remove…, withheld on the main worktree, the one open and
+  one another window shows;
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/index.md#0222)), over which Compare to Branch opens the list of the
   branches to compare with in the same press, from any area, its filter focused

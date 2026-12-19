@@ -1127,8 +1127,9 @@ final class DropRefusal: NSView {
     }
 }
 
-/// The board under its filter and header, and beside it the detail of the issue selected, a thin
-/// divider between them; while none is selected or the detail is hidden the board fills the pane.
+/// The board or the graph under its filter and header, and beside it the detail of the issue
+/// selected, a thin divider between them; while none is selected or the detail is hidden the board
+/// or the graph fills the pane.
 @MainActor
 final class IssueBoardPane: NSObject, NSSplitViewDelegate {
     /// The least width of the pane: the board's and the detail's, as the list's and the detail's
@@ -1144,10 +1145,15 @@ final class IssueBoardPane: NSObject, NSSplitViewDelegate {
     private var detailWidth: CGFloat = 420
     /// The detail came back, and takes its width once the split view is laid out.
     private var placing = false
+    /// The filter, the header, the board or the graph, and the status, one under the other.
+    private let stack: NSStackView
+    /// The board or the graph, under the header.
+    private var content: NSView
 
     init(filter: IssuesFilter, board: IssueBoard) {
+        content = board.view
+        stack = column(filter.bars + [filter.header, board.view, filter.status], spacing: 8)
         super.init()
-        let stack = column(filter.bars + [filter.header, board.view, filter.status], spacing: 8)
         stack.setCustomSpacing(4, after: filter.bars[filter.bars.count - 1])
         stack.setCustomSpacing(0, after: filter.header)
         stack.setCustomSpacing(0, after: board.view)
@@ -1171,6 +1177,18 @@ final class IssueBoardPane: NSObject, NSSplitViewDelegate {
         split.addArrangedSubview(main)
         split.laidOut = { [unowned self] in place() }
         split.pin(to: view)
+    }
+
+    /// Shows `view`, the board or the graph, under the header in place of the other.
+    func lay(_ view: NSView) {
+        guard view !== content, let index = stack.arrangedSubviews.firstIndex(of: content) else { return }
+        stack.removeArrangedSubview(content)
+        content.removeFromSuperview()
+        stack.insertArrangedSubview(view, at: index)
+        stack.setCustomSpacing(0, after: view)
+        view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        view.setContentHuggingPriority(.init(1), for: .vertical)
+        content = view
     }
 
     /// Shows `detail` beside the board, or the board alone for nil.

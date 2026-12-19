@@ -78,8 +78,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `StashScreen.swift`, the stashes and the details of the one selected over its files and
     diff, as the history shows a commit, `CommittedFiles.swift`, the files of a commit or of a
     stash, and
-    `IssuesScreen.swift` with `IssueDetail.swift` and `IssuesBoard.swift`, the area Issues as a
-    list or a board, and `RichTextEditor.swift`
+    `IssuesScreen.swift` with `IssueDetail.swift`, `IssuesBoard.swift` and `IssuesGraph.swift`,
+    the area Issues as a list, a board or a graph, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
     document to an attributed string, `RichTextReader.swift`, the same text read,
     `ReferenceChip.swift`, a reference of it, or of a commit's message, drawn as a chip,
@@ -269,17 +269,34 @@ Why: [ADR 0045](adr/index.md#0045).
   the shell's, kept by the issue's id in `issues.folders.<path>` as the sidebar keeps its
   folders, and the parents of the issue selected open as it is newly selected. Open and Closed
   have `gd_IssueState_help` as their segments' help. The search, the filter, the header and the
-  status lines are an `IssuesFilter`, one over the list and one over the board, each drawn from
-  every event. List | Board, the toolbar's
-  `IssuesLayoutControl` in its center while the area is shown, and View's Show as List and Show
-  as Board, checked by `IssuesModel.layout`, send `issues.layout`. On the board
-  (`IssuesBoard.swift`) the screen's content is `ScreenContent.wide`, one pane beside the sidebar
-  that `WindowContent` puts in place of the list and the detail, the window putting a main view's
-  content again whenever its views change; the pane (`IssueBoardPane`) is a split view of the
-  board and, while `IssuesModel.issue` is there and `IssuesModel.detailHidden` is not, the same
-  `IssueDetailView`, moved into it. The board's `IssuesFilter` ends with the button that sends
-  `issues.detail.toggle`, its help `IssuesModel.detailToggle`, which words View's item of the same
-  action too (`MainMenu.render`), enabled while the board is shown. The
+  status lines are an `IssuesFilter`, one over the list and one over the board or the graph, each
+  drawn from every event. List | Board | Graph, the toolbar's
+  `IssuesLayoutControl` in its center while the area is shown, and View's Show as List, Show
+  as Board and Show as Graph, checked by `IssuesModel.layout`, send `issues.layout`. On the board
+  (`IssuesBoard.swift`) and the graph the screen's content is `ScreenContent.wide`, one pane
+  beside the sidebar that `WindowContent` puts in place of the list and the detail, the window
+  putting a main view's content again whenever its views change; the pane (`IssueBoardPane`) is a
+  split view of the board or the graph, under the filter, which it lays in place of the other
+  (`IssueBoardPane.lay`), and, while `IssuesModel.issue` is there and `IssuesModel.detailHidden`
+  is not, the same `IssueDetailView`, moved into it. The wide `IssuesFilter` ends with the button
+  that sends `issues.detail.toggle`, its help `IssuesModel.detailToggle`, which words View's item
+  of the same action too (`MainMenu.render`), enabled while the board or the graph is shown, and
+  shows Edit Columns… over the board alone. The graph (`IssuesGraph.swift`, `IssueGraph`) draws
+  `IssuesModel.graph` again where it differs from what it drew (`IssueGraphEntry`): a scroll view
+  of both orientations, which a pinch zooms (`GraphScrollView`), its document flipped in a flipped
+  clip view (`FlippedClipView`), so a canvas smaller than the view stands at its top. The shell
+  gives the core's grid its points (`GraphGeometry`): each column, row and gap of
+  `IssueGraph.columnGaps` and `rowGaps` from the canvas's leading and top edges, a place of a
+  route a cell's side or middle or a track centred in its gap, and the gap over
+  `IssueGraph.notRelated` room for its heading. The canvas holds the frames (`GraphFrameView`, in
+  the order of `IssueGraph.frames`, so a frame held is drawn over its holder), the lines in one
+  view (`GraphLines`, `GraphLineStyle`), the heading and the cards (`GraphCardView`), each kept by
+  its node's kind and id; under `IssueGraph.compactUnder` of scale, as the scroll view's
+  magnification changes or a pinch ends, the cards show their short id and workflow state alone.
+  The legend (`GraphLegend`) stands over the scroll view, at its trailing bottom corner, drawn from
+  `IssueGraphModel.legend`. A card's view is named `node:` and the short id of an issue or a
+  commit, or a person's e-mail address, and a frame `frame:` and its parent's short id, which the
+  smoke test's `leftof`, `above` and `within` compare. The
   columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
   view (`BoardCardView`) by its issue's id; a click on a card or an arrow key of the board's view
   (`BoardDocument`), which takes the focus, sends `issue.select`, and a double click on a card

@@ -210,7 +210,13 @@
 #                        against `git issue ls --sort rank`, drops refused without a line, the
 #                        line of a drag held, Move to from a card's menu and Move Up and Move
 #                        Down from the menu Issue and its key
-#   issue-order          the order of the issues' list from its pull-down button and View › Sort
+#   issue-graph          the issues as a graph, from the toolbar's List | Board | Graph and from
+#                        View: a blocker left of what waits for it, the sub-issues in their parent's
+#                        frame, the heading over the issues no relation joins, the legend, light
+#                        and dark; the commit and the person a text names shown right of it, light
+#                        and dark; zoomed in, scrolled both ways; zoomed out to short ids, light
+#                        and dark; the search and Closed narrowing it, and the core's words for none
+#   issue-order         the order of the issues' list from its pull-down button and View › Sort
 #                        Issues By, light and dark: by priority, then by state, the second
 #                        reversed, against the rows' order; a milestone's list in the same order,
 #                        its first reversed; the board's own order checked on the board; the order
@@ -548,7 +554,7 @@ commit-links history-references
 issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues milestone-waits issue-refs issue-authors hidden-issues
-issue-board issue-order issue-board-order issue-workflow issue-columns issue-mirrors
+issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -5427,6 +5433,126 @@ click card:$board
 axselected card:$board
 expect issue.title Draw the board
 $(light_and_dark $out/issue-board-8-many-selected $out/issue-board-8-many-selected-dark)
+quit
+SCRIPT
+session
+}
+
+# ---- the graph of the issues ----
+part_issue_graph() {
+begin issue-graph
+numbers_repo
+created() { sed -n 's/^Created issue //p'; }
+# Ada has a login on the mirror's forge by a `[person]`, by which a text names her.
+printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
+printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
+git add .gitissuez
+git commit -q -m "Add the mirror"
+short="$(printf %.7s "$(git rev-parse HEAD~1)")"
+# A blocker; a parent in progress whose description names the commit and Ada; its two sub-issues,
+# the first waiting for the blocker, the second for the first; one whose text names the blocker;
+# and six no relation joins.
+blocker="$(git issue create "Read the relations" | created)"
+parent="$(git issue create --workflow in-progress -m "Begun in $short, as @ada-l asked." "Lay out the graph" |
+    created)"
+place="$(git issue create --parent "$parent" --blocked-by "$blocker" "Place the cards" | created)"
+route="$(git issue create --parent "$parent" --blocked-by "$place" "Route the lines" | created)"
+legend="$(git issue create -m "Explains the lines of #$(printf %.7s "$blocker")" "Draw the legend" | created)"
+zoom="$(git issue create "Zoom out" | created)"
+for title in "Pick the colours" "Head the rest" "Keep the cells" "Scroll both ways" "Name the kinds"; do
+    git issue create "$title" > /dev/null
+done
+open_repo
+# The history is read first, which holds the commit the parent names. The toolbar's Graph: the
+# cards in their cells, a blocker left of what waits for it, the sub-issues in their parent's frame
+# under its card, the issues no relation joins under their heading, and the legend; the commits and
+# the people hidden.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.history
+rows history.commits 3
+select sidebar.issues
+rows issues.list 9
+choose issues.layout Graph
+segment issues.layout Graph
+wait issues.graph
+gone issues.list
+gone issues.board
+gone issues.columns.open
+expect node:$parent.title Lay out the graph
+expect node:$place.title Place the cards
+is node:$parent.workflow in-progress
+is node:$parent.progress 0/2
+expect node:$place.blocked Blocked
+leftof node:$blocker node:$place
+leftof node:$place node:$route
+above node:$parent node:$place
+within node:$parent frame:$parent
+within node:$place frame:$parent
+within node:$route frame:$parent
+expect issues.graph.notRelated Not related
+above node:$legend issues.graph.notRelated
+above issues.graph.notRelated node:$zoom
+expect issues.graph.legend.blocks Blocks
+expect issues.graph.legend.names Names
+gone issues.graph.legend.commit
+gone node:$short
+gone node:ada@example.com
+$(light_and_dark $out/issue-graph-1-issues $out/issue-graph-1-issues-dark)
+# The commit and Ada shown: each a card right of the parent, on its row; the legend names them.
+send issues.commits.toggle
+wait node:$short
+expect node:$short.title Spell a number
+leftof node:$parent node:$short
+send issues.people.toggle
+wait node:ada@example.com
+expect node:ada@example.com.title Ada Lovelace
+expect node:ada@example.com.shortId @ada-l
+leftof node:$parent node:ada@example.com
+expect issues.graph.legend.commit Commit
+expect issues.graph.legend.person Person
+$(light_and_dark $out/issue-graph-2-commits-people $out/issue-graph-2-commits-people-dark)
+# Zoomed in, the canvas scrolls both ways.
+magnify issues.graph 1.5
+wider issues.graph.canvas
+taller issues.graph.canvas
+wheel issues.graph.canvas 300 300
+scrolled node:$parent x
+scrolled node:$parent y
+snapshot $out/issue-graph-3-zoomed-in
+# Zoomed out, the cards show their short id and workflow state alone.
+magnify issues.graph 0.4
+wait node:$parent.compact
+gone node:$parent.title
+$(light_and_dark $out/issue-graph-4-zoomed-out $out/issue-graph-4-zoomed-out-dark)
+magnify issues.graph 1
+wait node:$parent.title
+gone node:$parent.compact
+# The search narrows the graph as it narrows the list; Closed shows none, and says so.
+type issues.search Zoom
+wait node:$zoom
+gone node:$parent
+click issues.search
+key escape
+wait node:$parent
+choose issues.state Closed
+expect issues.graph.empty No closed issues
+gone issues.graph.legend
+choose issues.state Open
+wait node:$parent
+# View's items: Show as Graph checked; Show as List goes back to the list.
+menubarmenu View
+checked menubar.issues.layout.graph
+unchecked menubar.issues.layout.board
+unchecked menubar.issues.layout.list
+snapshot $out/issue-graph-5-view-menu
+closemenu
+menubar menubar.issues.layout.list
+segment issues.layout List
+wait issues.list
+gone issues.graph
+menubar menubar.issues.layout.graph
+wait node:$parent
 quit
 SCRIPT
 session

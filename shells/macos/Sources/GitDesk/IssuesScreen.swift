@@ -1,13 +1,14 @@
 // `IssuesView`: the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md),
-// laid out as a list or as a board, as the model says (docs/ux/macos-conventions.md, "A board of
-// cards"). The list: a search field, Open and Closed, the pop-ups of the labels and of the authors,
-// and under a header that names what it lists, counts it and holds the control of its order
-// (`IssueSortButton`), the issues as an outline, a sub-issue under its parent;
-// beside it the issue selected (`IssueDetailView`). The board (`IssueBoard`): the same filter and
-// header, with the control of the board's order, over a column per workflow state and done work,
-// beside the sidebar, the issue of the card
+// laid out as a list, as a board or as a graph, as the model says (docs/ux/macos-conventions.md, "A
+// board of cards" and "A graph of issues on a canvas"). The list: a search field, Open and Closed,
+// the pop-ups of the labels and of the authors, and under a header that names what it lists,
+// counts it and holds the control of its order (`IssueSortButton`), the issues as an outline, a
+// sub-issue under its parent; beside it the issue selected (`IssueDetailView`). The board
+// (`IssueBoard`): the same filter and header, with the control of the board's order, over a column
+// per workflow state and done work, beside the sidebar, the issue of the card
 // selected in a pane at its trailing side, which the button at the end of the filter's row hides and
-// shows again (`issues.detail.toggle`). Everything shown is of the last event; a click or a
+// shows again (`issues.detail.toggle`). The graph (`IssueGraph`) takes the board's place in that
+// pane, under the same filter. Everything shown is of the last event; a click or a
 // keystroke sends an action and changes nothing here, but which parents are open, which the shell
 // keeps as the sidebar keeps its folders.
 
@@ -30,7 +31,8 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     private let outline = NSOutlineView()
     private let detail: IssueDetailView
     private let board: IssueBoard
-    /// The board, under its filter, beside the detail of the issue selected.
+    private let graph = IssueGraph()
+    /// The board or the graph, under its filter, beside the detail of the issue selected.
     private let boardPane: IssueBoardPane
     /// How the issues are laid out, as the last event says.
     private var layout = GD_IssuesLayout_list
@@ -109,11 +111,11 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         ])
     }
 
-    /// The list beside the detail, or the board, which fills the window beside the sidebar and
-    /// holds the detail itself; the sidebar collapses at the same width for either.
+    /// The list beside the detail, or the board or the graph, which fills the window beside the
+    /// sidebar and holds the detail itself; the sidebar collapses at the same width for each.
     var content: ScreenContent {
-        layout == GD_IssuesLayout_board ? .wide(boardPane.view, least: IssueBoardPane.least)
-            : .panes(list: listPane, detail: detail.view)
+        layout == GD_IssuesLayout_list ? .panes(list: listPane, detail: detail.view)
+            : .wide(boardPane.view, least: IssueBoardPane.least)
     }
 
     func render(_ shown: Shown) {
@@ -150,10 +152,12 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         outline.isEnabled = shown.can(GD_ACTION_issue_select)
         board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labelNames) },
                      reorderRefused: optional(model.has_reorderRefused, model.reorderRefused), of: shown)
+        graph.render(optional(model.has_graph, model.graph).map(IssueGraphEntry.init), empty: none)
         detail.render(model, of: shown)
-        // On the board, the detail shows beside it while an issue is selected and the model shows
-        // it; the board fills the width otherwise.
-        if layout == GD_IssuesLayout_board {
+        // On the board and the graph, the detail shows beside it while an issue is selected and the
+        // model shows it; the board or the graph fills the width otherwise.
+        if layout != GD_IssuesLayout_list {
+            boardPane.lay(layout == GD_IssuesLayout_graph ? graph.view : board.view)
             boardPane.show(model.has_issue != 0 && model.detailHidden == 0 ? detail.view : nil)
         }
     }
@@ -272,10 +276,10 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         keep()
     }
 
-    /// Edit › Find › Search Issues: the field over the list or over the board takes the focus, its
-    /// text selected.
+    /// Edit › Find › Search Issues: the field over the list, or over the board or the graph, takes
+    /// the focus, its text selected.
     func focusSearch() {
-        (layout == GD_IssuesLayout_board ? boardFilter : listFilter).focusSearch()
+        (layout == GD_IssuesLayout_list ? listFilter : boardFilter).focusSearch()
     }
 }
 
@@ -458,6 +462,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
                     picked: authors.firstIndex { $0.selected != 0 })
         authorMenu.enable(GD_ACTION_issues_author, in: shown)
         sort.render(model, of: shown)
+        // The columns are the board's: over the graph, Edit Columns… is absent.
+        editColumns?.isHidden = model.layout != GD_IssuesLayout_board
         editColumns?.enable(shown)
         if let detailToggle {
             let said = text(model.detailToggle)

@@ -3,7 +3,7 @@
 // (docs/adr/index.md#0219): at its leading edge Back and Forward, in one glass, as Finder's; in its
 // center, centered in the window where there is room, the button
 // that opens the list of the branches to compare with while the History is shown, and List |
-// Board while the area Issues is; then at the
+// Board | Graph while the area Issues is; then at the
 // trailing edge New
 // Issue and Sync Issues while the area Issues is shown, the repository open, which opens the list
 // of repositories, the diff settings, and the remote's button with its menu, the primary action
@@ -23,7 +23,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private let remote: RemoteControl
     /// The button that opens the list of the branches to compare with, while the History is shown.
     private let compare: CompareButton
-    /// List | Board, while the area Issues is shown.
+    /// List | Board | Graph, while the area Issues is shown.
     private let issuesLayout: IssuesLayoutControl
     private var issuesLayoutRow = NSStackView()
     private let diffSettings: ActionButton
@@ -253,17 +253,17 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 }
 
-/// List | Board, while the area Issues is shown: a segmented control of one choice, each segment
-/// worded by `IssuesLayout.text` with its item of View as its tooltip, which sends `issues.layout`.
-/// In the overflow menu it is `menuItem`, titled by the layout shown, with the two items of View as
-/// its submenu, the one shown checked.
+/// List | Board | Graph, while the area Issues is shown: a segmented control of one choice, each
+/// segment worded by `IssuesLayout.text` with its item of View as its tooltip, which sends
+/// `issues.layout`. In the overflow menu it is `menuItem`, titled by the layout shown, with the
+/// three items of View as its submenu, the one shown checked.
 @MainActor
 final class IssuesLayoutControl: NSObject, NSMenuItemValidation {
     let control = NSSegmentedControl()
     let menuItem = NSMenuItem(title: text(GD_TEXT_issues_list), action: nil, keyEquivalent: "")
     private let core: Core
     private var shown: Shown?
-    private static let layouts = [GD_IssuesLayout_list, GD_IssuesLayout_board]
+    private static let layouts = [GD_IssuesLayout_list, GD_IssuesLayout_board, GD_IssuesLayout_graph]
 
     init(core: Core) {
         self.core = core

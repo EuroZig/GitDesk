@@ -85,6 +85,10 @@ in dark mode. What was done once says so.
   top and bottom, the board near its edges; Escape and a drop outside the board slide the image
   back; a drag onto another window of GitDesk or onto another app is refused. The smoke test
   calls the columns' methods of a drop, and draws no drag's image
+- [ ] The graph of the issues pinched on a trackpad, in light and dark: it zooms around the
+  pointer, smoothly, between a quarter and twice its size; the cards turn to their short ids as
+  it passes six tenths, during the pinch or at its end; a two-finger swipe scrolls it both ways,
+  and the legend stays in its corner. The smoke test sets the scale, and pinches nothing
 - [ ] A row of the sheet Edit Columns dragged with the trackpad: the table draws its line between
   two rows and none at the row's own place, the row lands there and stays selected; a click on
   the name of the row selected edits it in place, Escape gives the name back, Return ends the

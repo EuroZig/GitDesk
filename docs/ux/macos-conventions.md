@@ -766,6 +766,76 @@ issue selected it has no submenu. Move Up is ⌥⌘↑ and Move Down ⌥⌘↓, 
 system's text editing or of GitDesk takes, as Option with Command is for the rarer commands; the
 context menu shows no keys.
 
+## A graph of issues on a canvas
+
+[Scroll views](https://developer.apple.com/design/human-interface-guidelines/scroll-views),
+[Charts](https://developer.apple.com/design/human-interface-guidelines/charts),
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[Materials](https://developer.apple.com/design/human-interface-guidelines/materials),
+[Layout](https://developer.apple.com/design/human-interface-guidelines/layout),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **A scroll view may scroll both ways,** where its content is wider and taller than the view,
+  and shows that there is more by the content cut at its edges and the scroll bars the system
+  draws as people scroll; one scroll view of both orientations is not put in another.
+- **Zooming is offered where the content gains by it:** a pinch on the trackpad zooms in and out
+  around the pointer, within a least and a greatest scale that keep the content useful. A view
+  that zooms out may show less of each item, so what is left stays readable.
+- **A chart's marks are told apart by more than colour:** by their form, a line solid, dashed or
+  dotted, beside their colour, and a legend names each kind of mark where there is more than one.
+  The legend is near the marks, small, and out of the way of what it explains.
+- **System colours,** which adapt to light and dark and to Increase Contrast, carry the kinds of
+  marks; red is kept for what warns.
+- **A material sets apart what floats over content,** as a legend over a canvas does, and keeps
+  the content under it legible in both appearances.
+- **Related items are grouped by space and by a shared background,** and items aligned on a grid
+  read as one picture; padding keeps each item clear of its neighbours.
+- The pages don't say how large a node of a graph is, how its edges route, nor at what scale its
+  items show less.
+
+GitDesk: the area Issues lays its issues out as a graph (`IssuesGraph.swift`), the third choice
+of List | Board | Graph in the toolbar's center and of View › Show as Graph, checked while it is
+shown. It takes the board's place: one pane beside the sidebar, the same filter and header over it,
+the status lines under it, the detail of the issue selected beside it while it shows, and Edit
+Columns… absent over it, the columns being the board's. The canvas is one scroll view of both
+orientations, its scroll bars the system's, under no other. The core places each card in a cell
+of a grid and routes each line through the gaps between the cells
+([ADR 0316](../adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)); the shell gives the
+sizes: a cell is 240 points wide and 72 tall, a gap 28 points with no line or one, and 6 points
+more for each line beyond the first, the lines 6 points apart and centred in the gap; the gap over
+the issues no relation joins is 28 points taller for their heading, "Not related", in semibold
+secondary text at the canvas's leading side, as a section of a list is headed. The grid stands
+12 points in from the canvas's edges. A card is the board's: a rounded rectangle of the control
+background with a hairline edge, 8-point corners, filling its cell. An issue's card holds its title
+in medium weight, two lines at most, and under it its short id in the list's monospaced secondary
+text, its workflow state in secondary text, "Blocked" on orange as the list draws it, and how many
+of its sub-issues are done at the trailing end. A commit's card holds its summary, and under it
+the start of its sha in the same monospaced text. A person's card holds a circle of the accent
+tint with the system's `person.crop.circle.fill`, their name in medium weight beside it and
+their login under it in secondary text. The issue selected is drawn as the board's card selected,
+on the grey of an unemphasized selection while the canvas has not the focus.
+
+A parent's frame is a rounded rectangle of the quaternary fill, the board's column's, 10-point
+corners, around its own card and its sub-issues' cells, reaching 10 points into the gaps around
+them, 3 points less for each frame that holds it and 2 points at least, so a frame inside another
+shows its edge within it and the fills of frames nested deepen. The lines run over the frames and
+under the cards, 1.5 points wide, their corners rounded with a radius of 4 points, each in a system
+colour and a form of its own: a blocker solid, in orange, as "Blocked" is; what a text names
+dashed, 6 points on and 4 off, in blue; a commit dotted, round dots 4 points apart, in purple; a
+person dotted the same, 1 point wide, in green. A blocker and a name end in a filled arrowhead,
+8 points long, at the card they point into; the commit and the person have none. While an issue
+is selected, the lines that don't touch its card are drawn at a third of their strength. The
+legend stands in the trailing bottom corner of the canvas, 12 points in, over it and still while
+it scrolls: on the popover's material, with 8-point corners and a hairline edge, it lists each
+kind of line the graph draws, as the core words it, beside a sample of its line 24 points long in
+its colour and form, in small text.
+
+A pinch zooms the canvas between a quarter and twice its size, around the pointer. Under six
+tenths, the cards show their short id alone, larger, in semibold monospaced text, and under it
+the workflow state, as the ADR has it; a person's shows their login, or their name where the
+issues know no login. While the filter shows no issue, the canvas says the core's words in
+secondary text in its middle, as the list does.
+
 ## A search field and a filter over a list
 
 [Search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields),

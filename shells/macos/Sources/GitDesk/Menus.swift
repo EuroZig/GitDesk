@@ -1496,7 +1496,8 @@ enum MainMenu {
         view.addItem(.separator())
         // How the issues are laid out, as Finder's View has its layouts, each checked while the
         // issues are so, and no key: ⌘1 to ⌘6 are the areas'.
-        for (layout, name) in [(GD_IssuesLayout_list, "list"), (GD_IssuesLayout_board, "board")] {
+        for (layout, name) in [(GD_IssuesLayout_list, "list"), (GD_IssuesLayout_board, "board"),
+                               (GD_IssuesLayout_graph, "graph")] {
             let choice = gd_IssuesLayoutChoice(issuesLayout: layout)
             view.addItem(add(text(gd_IssuesLayout_item(language, layout)),
                              Entry(action: GD_ACTION_issues_layout,
@@ -1523,13 +1524,16 @@ enum MainMenu {
         renderSort(nil)
         view.addItem(sortMenuItem)
         view.addItem(item(text(GD_TEXT_edit_columns_item), GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
-        // The detail beside the board, hidden and shown again, its title the issues' model's,
-        // enabled while the board is shown; ⌥⌘0, Xcode's key of its inspectors, as a pane that can
-        // be hidden has a key.
+        // The detail beside the board or the graph, hidden and shown again, its title the issues'
+        // model's, enabled while either is shown; ⌥⌘0, Xcode's key of its inspectors, as a pane
+        // that can be hidden has a key.
         let detailItem = add(text(GD_TEXT_hide_issue_details),
                              Entry(action: GD_ACTION_issues_detail_toggle,
                                    send: { $0.send(gd_send_issues_detail_toggle) },
-                                   allows: { gd_model_IssuesView($0.main)?.pointee.layout == GD_IssuesLayout_board }),
+                                   allows: { shown in
+                                       gd_model_IssuesView(shown.main).map { $0.pointee.layout != GD_IssuesLayout_list }
+                                           ?? false
+                                   }),
                              id: text(gd_action_name(GD_ACTION_issues_detail_toggle)), key: "0",
                              modifiers: [.option, .command])
         detailToggle = detailItem

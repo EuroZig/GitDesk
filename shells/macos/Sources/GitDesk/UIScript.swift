@@ -121,6 +121,9 @@
 //   height <id> <other>  until the view is as tall as the other, such as two buttons of the toolbar
 //   trailing <id> <other>  until the view ends where the other does, in the window: a mark at the
 //                        trailing end of its line
+//   leftof <id> <other>  until the view stands wholly left of the other in the window
+//   above <id> <other>   until the view stands wholly above the other in the window
+//   within <id> <other>  until the view stands wholly within the other in the window
 //   state <id> <state>   until the checkbox is on, off or mixed
 //   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways;
 //                        of the diff's text, a side of it
@@ -137,6 +140,7 @@
 //                        scroll view
 //   wheel <id> <x> <y>   a scroll of the wheel or the trackpad over the view, x points sideways and y
 //                        down, as the view and those around it take it
+//   magnify <id> <scale>  zooms the scroll view to the scale, as a pinch does
 //   scrolled <id> <axis>  until a scroll view around the view is scrolled along x, sideways, or y,
 //                        down, from its start
 //   gutter <id> <row>    a mouse click at the left edge of the row of the diff's text, in its gutter;
@@ -1348,6 +1352,17 @@ final class UIScript {
             }
             let (ends, its) = (end(view), end(other))
             if abs(ends - its) > 0.5 { return retry("\(argument) ends at \(ends), \(rest) at \(its)") }
+        case "leftof", "above", "within":
+            // Where two views stand in the window: the first wholly left of the second, wholly above
+            // it, or within it, as the cards and the frames of the graph of the issues.
+            guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }
+            let (frame, its) = (view.convert(view.bounds, to: nil), other.convert(other.bounds, to: nil))
+            let holds = switch command[0] {
+            case "leftof": frame.maxX <= its.minX
+            case "above": frame.minY >= its.maxY
+            default: its.contains(frame)
+            }
+            if !holds { return retry("\(argument) at \(frame) is not \(command[0]) \(rest) at \(its)") }
         case "rows":
             let view = find(argument)
             let rows = (view as? NSTableView)?.numberOfRows ?? (view as? DiffLines)?.rowCount ?? -1
@@ -1797,6 +1812,10 @@ final class UIScript {
                 let event = NSEvent(cgEvent: made)
             else { fail("no event") }
             view.scrollWheel(with: event)
+        case "magnify":
+            guard let scroll = find(argument) as? NSScrollView else { return retry("no scroll view \(argument)") }
+            guard let scale = Double(rest) else { fail("magnify needs a scale") }
+            scroll.magnification = scale
         case "select":
             guard let view = find(argument) else { return retry("no view \(argument)") }
             guard let table = enclosing(view) else { fail("\(argument) is in no table") }

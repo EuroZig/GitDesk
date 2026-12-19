@@ -304,8 +304,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   column, a line showing where it lands, or the column ringed where the order puts it, done work
   closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑
   and Move Down ⌥⌘↓ of its menu and the menu Issue, in the list as on the board, and from the menu of the workflow
-  state in the issue's detail; the core lays the issues out as a graph too
-  ([ADR 0316](docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)), on a grid, the
+  state in the issue's detail; the toolbar's List | Board | Graph and View › Show as Graph lay
+  the issues out as a graph too
+  ([ADR 0316](docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md)), on a grid the
+  core lays out and the macOS shell draws on a canvas that scrolls both ways and that a pinch
+  zooms, out to cards of their short ids alone, under a legend of the lines' kinds: the
   issues the filter shows in the list's order, each parent's sub-issues in its frame, with the
   lines of the blockers and of what a text names, and beside them, where View's Show Commits and
   Show People show them, the commits and the people their texts name and the commits whose

@@ -774,7 +774,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   its parent and of the Branch menu brings the branch and those under it onto their parents,
   each with its own commits alone, in one rebase
   ([ADR 0299](docs/adr/0299-a-branch-is-stacked-on-its-parent.md)), and Branch › Git-Flow sets
-  up git-flow in git-flow's own keys of git's config, as `git flow init` writes them, starts
+  up git-flow in git-flow's own keys of git's config, as `git flow init` writes them, each
+  prefix saved as the start of a name git takes, as the hint under it says, starts
   a feature, a bugfix, a release or a hotfix from its base, stacked on it, and finishes one, there
   and in the branch's menu: a feature or a bugfix merged into its base, fast-forwarded where it is
   one commit, a release or a hotfix merged into the production branch with a merge commit, tagged

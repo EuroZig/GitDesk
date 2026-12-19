@@ -622,7 +622,9 @@ from the calls the simulator hands it.
   source of the fake git, the world and its scripts, split at the places of a format and at
   each `/` and line break, but those of a test, of a
   problem the world names and of a field's name it compares; what uim's simulator types; the
-  documents the app ships; and the names of the machine's errors. A word is let be where such a
+  documents the app ships; the heads of the sections and the keys git-native-issuez writes to
+  `.gitissuez`, which a diff of it shows; and the names of the machine's errors. A word is let be
+  where such a
   part is, whole words at its ends, where it is a part of a name (`Path.Missing`, `my-trunk`,
   `order=date`), and after the name of an error and a colon, where the log puts what a call
   ended with as it came, git's words or uim's. The cause of `Input.Invalid` and of

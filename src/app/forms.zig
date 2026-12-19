@@ -307,6 +307,16 @@ pub fn sanitizeRef(a: Allocator, name: []const u8) []const u8 {
     return std.mem.trim(u8, out.items, "-./");
 }
 
+/// `prefix`, the start of a branch's or a tag's name git-flow puts before what is typed, as git
+/// takes it: `sanitizeRef`'s rules, but at its end, which the name goes on from, a `/` or a `-`
+/// stays. Empty where nothing of it is left.
+pub fn sanitizePrefix(a: Allocator, prefix: []const u8) []const u8 {
+    // A name after it keeps its end from being trimmed: the `x` is the last of what is sanitized,
+    // whatever went before.
+    const started = sanitizeRef(a, must(std.mem.concat(a, u8, &.{ trimmed(prefix), "x" })));
+    return started[0 .. started.len - 1];
+}
+
 /// The last part of a path: what a repository is called in the UI.
 pub fn lastPart(path: []const u8) []const u8 {
     const whole = std.mem.trimEnd(u8, path, "/");
@@ -625,10 +635,17 @@ fn check(
             if (errors.development == null and std.mem.eql(u8, trimmed(v.development), trimmed(v.production))) {
                 errors.development = plain(in, .other_than_production);
             }
-            errors.feature = required(in, v.feature);
-            errors.bugfix = required(in, v.bugfix);
-            errors.release = required(in, v.release);
-            errors.hotfix = required(in, v.hotfix);
+            // A prefix is saved as the start of a name git takes, which the hint says where it is
+            // another than the one typed.
+            inline for (.{ "feature", "bugfix", "release", "hotfix", "versionTag" }) |field| {
+                const typed = trimmed(@field(v, field));
+                const clean = sanitizePrefix(a, typed);
+                if (clean.len == 0 and !comptime std.mem.eql(u8, field, "versionTag")) {
+                    @field(errors, field) = plain(in, .required);
+                } else if (!std.mem.eql(u8, clean, typed)) {
+                    @field(hints, field) = say(a, in, .will_be_saved_as, .{ .name = clean });
+                }
+            }
         },
         // The branch is the kind's prefix and the name, which no branch has.
         .GitFlowStartDialog => {

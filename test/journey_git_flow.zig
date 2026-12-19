@@ -64,6 +64,32 @@ test "the setup names a local branch to release from, and another to develop on,
     try expectEqual(0, j.unresolved());
 }
 
+// A prefix git can't start a name with is saved as one it can, as a branch's name is, which the
+// hint says; its end, which the name goes on from, stays (a round of seed 19 of the exploration,
+// where a feature prefix "two words" made every feature's branch one git refuses).
+test "a prefix is saved as the start of a name git takes, which its hint says" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{"main"} }) });
+    j.send(.@"gitflow.setup.open", {});
+    j.edit(.{ .GitFlowSetupDialog = .{ .feature = "two words", .release = "release-", .versionTag = "v 1" } });
+    const checked = try j.form(.GitFlowSetupDialog);
+    try expectEqualStrings("Will be saved as two-words", checked.hints.feature.?);
+    try expectEqual(null, checked.hints.release);
+    try expectEqual(null, checked.hints.bugfix);
+    try expectEqualStrings("Will be saved as v-1", checked.hints.versionTag.?);
+    j.edit(.{ .GitFlowSetupDialog = .{ .hotfix = "/" } });
+    try expectEqualStrings("Required", (try j.form(.GitFlowSetupDialog)).errors.hotfix.?);
+    j.edit(.{ .GitFlowSetupDialog = .{ .hotfix = "fix~/" } });
+    j.send(.@"dialog.submit", {});
+    const set = try j.step(.@"Op.SetUpGitFlow", .@"Git.SetUpGitFlow");
+    try expectEqualStrings("two-words", set.prefixes.feature);
+    try expectEqualStrings("release-", set.prefixes.release);
+    try expectEqualStrings("fix-/", set.prefixes.hotfix);
+    try expectEqualStrings("v-1", set.prefixes.versionTag);
+    try j.finishWith(.@"Op.SetUpGitFlow", j.status(.{ .branches = branches, .gitFlow = flow }));
+}
+
 test "Edit Git-Flow opens with the setup the repository keeps" {
     const j = try Journey.start(.{});
     defer j.destroy();

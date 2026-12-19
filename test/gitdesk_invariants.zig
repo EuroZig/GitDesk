@@ -123,6 +123,11 @@ pub const EnglishAlone = struct {
             var lines = std.mem.tokenizeScalar(u8, document, '\n');
             while (lines.next()) |line| try addMade(a, line, &made);
         }
+        // What git-native-issuez writes to `.gitissuez` around the values the world gives it, the
+        // heads of its sections and the keys of its mirrors (its src/engine/repo_config.zig),
+        // which a diff of the file shows.
+        for ([_][]const u8{ "[mirror \"", "[mirrors]", "[issue]", "url = ", "alias = ", "default = " }) |written|
+            try addMade(a, written, &made);
         var parts: std.StringHashMapUnmanaged([]const Made) = .empty;
         var it = made.by_word.iterator();
         while (it.next()) |entry| try parts.put(a, entry.key_ptr.*, entry.value_ptr.items);
@@ -644,6 +649,11 @@ test "a word English's texts have and German's lack is found, but where the worl
     // word in the same place.
     try std.testing.expectEqual(null, alone.foreign("Switch \u{00b7} vor 44 Minuten"));
     try std.testing.expectEqualStrings("files", alone.foreign("3 files \u{00b7} vor 44 Minuten").?);
+    // The lines of `.gitissuez` git-native-issuez writes around a mirror the world named, which a
+    // diff shows (a round of seed 18 of the exploration), and the same word in a sentence.
+    try std.testing.expectEqual(null, alone.foreign("[mirror \"codeberg\"]"));
+    try std.testing.expectEqual(null, alone.foreign("[mirrors]"));
+    try std.testing.expectEqualStrings("mirror", alone.foreign("Den mirror codeberg entfernen").?);
 }
 
 test "the parts of a text the core split are read joined, where a value the world made runs across them" {

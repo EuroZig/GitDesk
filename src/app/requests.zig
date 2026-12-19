@@ -318,12 +318,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .production = forms.sanitizeRef(a, forms.trimmed(v.production)),
                 .development = forms.sanitizeRef(a, forms.trimmed(v.development)),
                 .prefixes = .{
-                    .feature = dupe(a, forms.trimmed(v.feature)),
-                    .bugfix = dupe(a, forms.trimmed(v.bugfix)),
-                    .release = dupe(a, forms.trimmed(v.release)),
-                    .hotfix = dupe(a, forms.trimmed(v.hotfix)),
+                    .feature = forms.sanitizePrefix(a, forms.trimmed(v.feature)),
+                    .bugfix = forms.sanitizePrefix(a, forms.trimmed(v.bugfix)),
+                    .release = forms.sanitizePrefix(a, forms.trimmed(v.release)),
+                    .hotfix = forms.sanitizePrefix(a, forms.trimmed(v.hotfix)),
                     .support = if (kept_support) |support| dupe(a, support) else (t.GitFlowPrefixes{}).support,
-                    .versionTag = dupe(a, forms.trimmed(v.versionTag)),
+                    .versionTag = forms.sanitizePrefix(a, forms.trimmed(v.versionTag)),
                 },
             };
         },

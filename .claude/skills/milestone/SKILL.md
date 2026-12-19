@@ -25,7 +25,7 @@ before its first step.
 
 When the last step that touches the machine, the app core or the executors is merged, and
 the shell's steps may still be in the making, the main session runs on a kept rented server,
-in the background, what the fast tests leave out and the full suite would find 25 minutes
+in the background, what the fast tests leave out and the full suite would find 45 minutes
 in: every test against git and the fake git, and the whole exploration, which names the
 points no round and no journey reached.
 
@@ -45,7 +45,8 @@ server after it.
    moves to `docs/limits.md` and is closed as `wontfix`.
 2. **The full suite,** `zig build test`, which the main session runs from this Mac on a
    server rented at Hetzner, with every step of the milestone merged and the checkout clean
-   (below). It takes some 25 minutes, the exploration built `ReleaseSafe` 22 of them.
+   (below). It takes some 45 minutes, the exploration built `ReleaseSafe` 43 of them, within the
+   hour Hetzner bills a server by.
 3. **The whole smoke test,** every part of `shells/macos/smoke.sh`, which the main session
    runs on this Mac beside the full suite (below). It takes some 60 minutes.
 4. What the runs find is fixed before the milestone is marked complete. After a fix, the run

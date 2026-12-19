@@ -445,7 +445,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0040](docs/adr/index.md#0040)). Journey tests drive it through
   the runtime without a host and state the steps of each call, and the simulator explores it
   through `uim.Host` against a fake git that answers each effect on every `zig build test`, with
-  four seeds at once, each round a session on a scheduler of the simulator's that goes on from
+  32 seeds at once, each round a session on a scheduler of the simulator's that goes on from
   the place where an earlier session reached something new, one in two heading by the machine's
   graph for what is not reached yet
   ([ADR 0282](docs/adr/0282-an-exploration-has-directed-rounds.md)), or from the end of a script that
@@ -998,7 +998,7 @@ zig build test
 ```
 
 At a milestone's end it is run on a server rented at Hetzner Cloud, from a Mac
-(`tools/cloud-run.sh`), where it takes some 25 minutes, with the simulation built `ReleaseSafe`.
+(`tools/cloud-run.sh`), where it takes some 45 minutes, with the simulation built `ReleaseSafe`.
 The library's suite is run in its own
 checkout, a job of its repository runs it on each push to its `main`, and a change to it is
 tried against GitDesk before it is pushed, with the checkout in place of the fetched commit:

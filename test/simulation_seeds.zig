@@ -13,16 +13,14 @@ const S = world.S;
 /// The budget is in messages, those a round replays up to its last turn too, so each seed takes
 /// about as long: in rounds, a seed whose prefixes are long takes twice as long as the others. No
 /// seed comes to the rounds. `zig build test -Dthin=N` prints the points fewer than N seeds
-/// reached, the rounds and messages of each seed, the time and the memory at its peak. 900000
-/// messages a seed, in 5424 to 6203 rounds, reach 5492 to 5717 of the 6384 points, 6012
-/// together, the same rounds and points in Debug and in `ReleaseSafe`. `zig build test` builds it
-/// `ReleaseSafe`: there it takes 533 s and 1684 s of CPU on the rented server's 32 cores, holding
-/// 158 MiB at the peak, and 305 s and 1166 s on an M1 Pro; in Debug, 2729 s and 10259 s on the
-/// rented server (docs/adr/0243-the-simulation-runs-through-the-host-alone.md).
-/// More seeds of fewer messages took no less time there in Debug: 32 seeds of 450000 reach 6021
-/// points together, 14 of the four's among those they miss, but took 7082 s against the four's
-/// 6466 s, as each of 32 threads there runs at about half the speed of one of four (36f292e;
-/// a1807ca for 8 and 16 seeds).
+/// reached, the rounds and messages of each seed, the time and the memory at its peak.
+/// The 32 seeds, 2 to 33, one for each core of the rented server, explore 2400000 messages each,
+/// so that the full suite takes some 45 minutes, within the hour the server is billed by: in
+/// 14306 to 17973 rounds a seed reaches 5771 to 6016 of the 6396 points, 6223 together.
+/// `zig build test` builds it `ReleaseSafe`: there it takes 1740 s and 39942 s of CPU, holding
+/// 9966 MiB at the peak (docs/adr/0243-the-simulation-runs-through-the-host-alone.md). Each seed
+/// allocates from an allocator of its own, so that the seeds share no lock. At 900000 messages a
+/// seed the 32 reach 6182 points together in 665 s.
 /// One round in four is replayed through its message log on a fresh app core
 /// (docs/adr/0249-a-value-says-what-a-log-holds-of-it.md): a replay costs about what its round
 /// does, as the brief exploration takes 14 s with none, 17 s with one in four and 27 s to 30 s
@@ -31,13 +29,29 @@ const S = world.S;
 /// nothing in view is new, it heads by the machine's graph for a view where something is left.
 /// Together the seeds reach so in 600000 messages what they reach in 900000 at random, and a
 /// directed round replays less of its prefix, so the run is cheaper too.
-pub const seeds = [_]u64{ 2, 3, 4, 5 };
+pub const seeds = seeds: {
+    var each: [32]u64 = undefined;
+    for (&each, 2..) |*s, seed| s.* = seed;
+    break :seeds each;
+};
+
+/// The seeds the probe for a planted fault explores (test/mutant_probe_test.zig): the first four,
+/// whose results in results/ the probe's runs compare with.
+pub const probe_seeds = seeds[0..4];
 pub const budget: S.Budget = .{
-    .rounds = 20_000,
+    .rounds = 100_000,
     .messages = 100,
-    .total_messages = 900_000,
+    .total_messages = 2_400_000,
     .directed = 2,
     .replay_every = 4,
+};
+
+/// The budget of each of the ten seeds of a day (`zig build test-sim-daily`), which share the four
+/// cores of a runner of GitHub's.
+pub const day_budget: S.Budget = day: {
+    var b = budget;
+    b.total_messages = 900_000;
+    break :day b;
 };
 
 /// The seeds of the sessions through a host, 1 to `sessions`, and how many messages each chooses

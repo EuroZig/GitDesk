@@ -10,8 +10,8 @@ const world = @import("gitdesk_world.zig");
 const S = world.S;
 const fixed = @import("simulation_seeds.zig");
 
-/// The seeds and the budget of the exploration of `zig build test` (test/simulation_seeds.zig),
-/// with the messages of each seed set by `-Dprobe-messages`.
+/// The first four seeds and the budget of the exploration of `zig build test`
+/// (test/simulation_seeds.zig), with the messages of each seed set by `-Dprobe-messages`.
 /// No round is replayed through its message log (docs/adr/0249-a-value-says-what-a-log-holds-of-it.md):
 /// a replay finds a core that decides by more of a value than its log keeps, and the app core reads
 /// a secret only by whether it is empty, which the log keeps, so no fault `tools/mutate.zig` plants
@@ -35,7 +35,7 @@ test "probe" {
 
     {
         const began = std.Io.Timestamp.now(io, .awake);
-        const found = try S.exploreScheduled(gpa, io, &maker, &fixed.seeds, budget);
+        const found = try S.exploreScheduled(gpa, io, &maker, fixed.probe_seeds, budget);
         defer found.deinit();
         const ms = @divTrunc(began.durationTo(std.Io.Timestamp.now(io, .awake)).nanoseconds, std.time.ns_per_ms);
         var messages: usize = 0;

@@ -33,8 +33,9 @@ that can do every case of `ShellCan` (`App.Given.every`), so every action is exp
 
 ## The exploration: its seeds, scripts and points
 
-`zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
-and each in rounds of 100 messages until its rounds chose 900000, those a round replays up to
+`zig build test` explores GitDesk with the seeds 2 to 33, one for each core of the rented server,
+each on a thread of its own and each in rounds of 100 messages until its rounds chose 2400000,
+those a round replays up to
 its own too (`test/simulation_test.zig`, the seeds and budgets in `test/simulation_seeds.zig`,
 which the probe for a planted fault takes too, `S.exploreScheduled`,
 [ADR 0243](adr/0243-the-simulation-runs-through-the-host-alone.md)), and takes the time of the
@@ -87,8 +88,8 @@ onto the other stops at their conflict, and a restore of the stash at its own: b
 lie the reasons an operation that waits gives, which a seed that never comes to one by chance
 misses whole. Each script runs
 first, as a round of its own, and its end weighs as the rarest point it reached; a round from it
-replays its two to five messages, which count in the budget. On the seeds 2 to 5 and the same
-budget they take the points fewer than two seeds reach from 48 to 6, those the journeys alone
+replays its two to five messages, which count in the budget. On the seeds 2 to 5 and 900000
+messages each they take the points fewer than two seeds reach from 48 to 6, those the journeys alone
 hold from 46 to 5, and the points a seed reaches from 2531 to 2723 to 2799 to 2819; with them a
 seed replays 28 to 35 percent of its messages against 49 to 57, and runs 6779 to 7703 rounds
 against 4525 to 5402. A script a change left behind fails the test that runs each,
@@ -120,16 +121,17 @@ the error whose route leads there, and chooses everything else at random
 ([ADR 0282](adr/0282-an-exploration-has-directed-rounds.md)). In `ReleaseSafe`, the seeds 2 to 5
 together reach with it in 600000 messages each what they reach in 900000 at random, and in
 900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
-the run takes about a fifth less time. The machine has 6384 points, 63 of them in the
-maker's `never`. The suite's seeds and budget reach 5492 to 5717 points a seed, 6012 together,
-the others held by journeys, the same rounds and points in Debug and in `ReleaseSafe`. Built
-`ReleaseSafe`, as the suite builds it, the exploration takes 533 s and 1684 s of CPU on the
-rented server's 32 cores, and 305 s and 1166 s on an M1 Pro; built in Debug, 2729 s and
-10259 s on the rented server. A seed comes to a
+the run takes about a fifth less time. The machine has 6396 points, those in the maker's `never`
+among them. The suite's seeds and budget reach 5771 to 6016 points a seed in 14306 to 17973
+rounds, 6223 together, the others held by journeys, the same rounds and points in Debug and in
+`ReleaseSafe`. Built `ReleaseSafe`, as the suite builds it, the exploration takes 1740 s and
+39942 s of CPU on the rented server's 32 cores, with 9966 MiB at the peak, each seed allocating
+from an allocator of its own; at 900000 messages a seed the 32 reach 6182 points in 665 s. A seed
+comes to a
 merge, a rebase or a pick stopped at a
 conflict only from two branches whose commits conflict, which a session's start and a change from
 outside make only with the command that stops at them; the script of the two branches that
-changed `app.js` gives every seed such a place to go on from. What 900000 messages miss, directed
+changed `app.js` gives every seed such a place to go on from. What the suite's messages miss, directed
 or not, is mostly reasons,
 which only a state of the world gives, then error routes, stale reports and closing a window.
 The library tries the ways of each route from each place it is reached from, and a way no place

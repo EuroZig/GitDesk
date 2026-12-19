@@ -63,10 +63,10 @@ const Day = struct {
         try w.print("{d}-{d:0>2}-{d:0>2}", .{ year_day.year, month_day.month.numeric(), month_day.day_index + 1 });
     }
 
-    /// The seeds of the day: four, each its number of days and a digit, as 2026-11-23, day
-    /// 20780, has 207800 to 207803.
-    fn seeds(d: Day) [4]u64 {
-        var out: [4]u64 = undefined;
+    /// The seeds of the day: ten, each its number of days and a digit, as 2026-11-23, day
+    /// 20780, has 207800 to 207809.
+    fn seeds(d: Day) [10]u64 {
+        var out: [10]u64 = undefined;
         for (&out, 0..) |*s, i| s.* = @as(u64, d.days) * 10 + i;
         return out;
     }
@@ -104,7 +104,10 @@ fn seedsOfDay(a: std.mem.Allocator, io: std.Io) !?[]const u64 {
 test "a day names its seeds, and its date names it" {
     const day = Day.parse("2026-11-23").?;
     try std.testing.expectEqual(20780, day.days);
-    try std.testing.expectEqual([4]u64{ 207800, 207801, 207802, 207803 }, day.seeds());
+    try std.testing.expectEqual(
+        [10]u64{ 207800, 207801, 207802, 207803, 207804, 207805, 207806, 207807, 207808, 207809 },
+        day.seeds(),
+    );
     var buf: [16]u8 = undefined;
     try std.testing.expectEqualStrings("2026-11-23", try std.fmt.bufPrint(&buf, "{f}", .{day}));
     try std.testing.expectEqual(0, Day.parse("1970-01-01").?.days);
@@ -926,7 +929,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     const io = std.testing.io;
     var dir = try std.Io.Dir.cwd().createDirPathOpen(io, options.histories, .{});
     defer dir.close(io);
-    var budget = if (options.brief) brief_budget else fixed.budget;
+    var budget = if (options.brief) brief_budget else if (of_day != null) fixed.day_budget else fixed.budget;
     budget.keep = .{ .io = io, .dir = dir, .build = @import("gitdesk_build").build };
     const since: Since = .now();
     const found = try S.exploreScheduled(gpa, io, &maker, explored, budget);

@@ -466,6 +466,25 @@ test "Force Push acts from the menu of a diff's gutter of a branch that diverged
     try sendAndCancel(j, .DiffGutterContextMenu, .@"remote.forcePush", {});
 }
 
+test "Pull and Force Push act from the menu of a stashed file of a branch that diverged, and Push says why not" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    var diverged = behind;
+    diverged.published = branches;
+    diverged.ahead = 1;
+    diverged.behind = 1;
+    j.notify(.{ .status = j.status(diverged) });
+    try settle(j, diverged);
+    try open(j, .StashFileContextMenu, diverged);
+    try expect(!try j.can(.@"remote.push"));
+    try sendAndCancel(j, .StashFileContextMenu, .@"remote.forcePush", {});
+    try home(j, diverged);
+    try open(j, .StashFileContextMenu, diverged);
+    try expect(try j.can(.@"remote.pull"));
+    j.send(.@"remote.pull", {});
+    try expect(j.unresolved() != 0);
+}
+
 test "Remove Alias acts from the stash, the area Files, the changes' filter and the menus of their files" {
     const views = [_]M.View{
         .StashView,

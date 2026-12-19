@@ -149,11 +149,22 @@ pub fn build(b: *std.Build) void {
     });
     fast_step.dependOn(&b.addRunArtifact(journeys_tests).step);
 
+    // The library, the machine and the app core built `ReleaseSafe` whatever `-Doptimize` says, as
+    // the app ships (ADR 0242), for the simulation of `test-sim` and the exploration of the day of
+    // `test-sim-daily`. Under the thread sanitizer they are built under it as well, for `test-sim`.
+    const safe_modules = addModules(b, target, .safe, null, machine_imports, build_name);
+    const sim_modules = if (sanitize_thread orelse false)
+        addModules(b, target, .safe, sanitize_thread, machine_imports, build_name)
+    else
+        safe_modules;
+
     // The simulation of the app core: the exploration of its seeds, sessions through a host on the
     // simulator's scheduler, with the fake git as the executor of an effect. Its binary holds the
     // journeys and the random sessions through a host of test/hosted_simulation_test.zig too, on
     // the host's threads or on a scheduler (docs/adr/index.md#0201), so the world and the app core
-    // are compiled once for them all. `-Dthin=N` prints the points each reaches.
+    // are compiled once for them all, `ReleaseSafe` whatever `-Doptimize` says: on the rented
+    // server the exploration runs five times as fast so, and the suite takes half the time of one
+    // in Debug, its longer compile included. `-Dthin=N` prints the points each reaches.
     // Its seeds are fixed, so that a run repeats.
     // A session or a round that ends at a violation, or at an assertion that ends the process,
     // leaves the file of its history here, which uim's `readKept` reads back and `replayHosted`
@@ -170,7 +181,7 @@ pub fn build(b: *std.Build) void {
     // filter that matches no test fails the run.
     simulation_options.addOption([]const []const u8, "filters", &.{});
     const simulation = simulation_options.createModule();
-    const app_tests = addSimulationTest(b, "test/simulation_test.zig", optimize, sanitize_thread, modules, simulation);
+    const app_tests = addSimulationTest(b, "test/simulation_test.zig", .safe, sanitize_thread, sim_modules, simulation);
 
     // The exploration in brief, in `test-fast`: two seeds and a small budget, held to the
     // invariants alone, where most violations a step brings show in seconds.
@@ -242,7 +253,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&probe_tests.step);
 
     // The exploration with seeds of the day, built `ReleaseSafe` whatever `-Doptimize` says, as
-    // the app ships (ADR 0242), where it runs five to ten times as fast as in Debug. The test
+    // `test-sim` is, on its modules. The test
     // draws its seeds from the day its clock says, or from the day `-Ddate` names, or takes
     // those `-Dseeds` gives, prints them first, and fails on a violation alone. The day is read
     // by the test, not here: the configuration of a build is cached, and one read here would
@@ -263,13 +274,12 @@ pub fn build(b: *std.Build) void {
         "seeds",
         "The seeds test-sim-daily explores, as 207800,207801: a run of a day again",
     ));
-    const daily_modules = addModules(b, target, .safe, null, machine_imports, build_name);
     const daily_tests = addSimulationTest(
         b,
         "test/simulation_test.zig",
         .safe,
         null,
-        daily_modules,
+        safe_modules,
         daily_options.createModule(),
     );
     const daily_run = b.addRunArtifact(daily_tests);

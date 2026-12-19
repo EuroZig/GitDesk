@@ -977,7 +977,8 @@ zig build test
 ```
 
 At a milestone's end it is run on a server rented at Hetzner Cloud, from a Mac
-(`tools/cloud-run.sh`), where it takes some 80 minutes. The library's suite is run in its own
+(`tools/cloud-run.sh`), where it takes some 25 minutes, with the simulation built `ReleaseSafe`.
+The library's suite is run in its own
 checkout, a job of its repository runs it on each push to its `main`, and a change to it is
 tried against GitDesk before it is pushed, with the checkout in place of the fetched commit:
 

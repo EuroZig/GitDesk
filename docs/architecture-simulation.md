@@ -120,9 +120,11 @@ the error whose route leads there, and chooses everything else at random
 together reach with it in 600000 messages each what they reach in 900000 at random, and in
 900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
 the run takes about a fifth less time. The machine has 6384 points, 63 of them in the
-maker's `never`. In `ReleaseSafe`, the suite's seeds and budget reach 5492 to 5717 points a seed,
-6012 together, the others held by journeys, in 305 s and 1166 s of CPU on an M1 Pro; built in Debug, as the
-suite builds it, the exploration takes some 70 minutes on the rented server. A seed comes to a
+maker's `never`. The suite's seeds and budget reach 5492 to 5717 points a seed, 6012 together,
+the others held by journeys, the same rounds and points in Debug and in `ReleaseSafe`. Built
+`ReleaseSafe`, as the suite builds it, the exploration takes 533 s and 1684 s of CPU on the
+rented server's 32 cores, and 305 s and 1166 s on an M1 Pro; built in Debug, 2729 s and
+10259 s on the rented server. A seed comes to a
 merge, a rebase or a pick stopped at a
 conflict only from two branches whose commits conflict, which a session's start and a change from
 outside make only with the command that stops at them; the script of the two branches that
@@ -208,8 +210,9 @@ seeds reached, how many each seed reached in how many rounds and messages, the p
 the wall and CPU time the exploration took, the memory the process held at its peak, and the points the
 journeys alone hold, and prints them where a seed ended at a violation too, that seed's up to
 its round, before it fails. `zig build test-sim` runs the
-exploration and the sessions through the host alone, in a slot as the suite is, and with
-`-Doptimize=ReleaseSafe` is the cheapest run of a check of the world. `zig build test-sim-daily`
+exploration and the sessions through the host alone, in a slot as the suite is, built
+`ReleaseSafe` whatever `-Doptimize` says, and is the cheapest run of a check of the world.
+`zig build test-sim-daily`
 explores seeds of the day in `ReleaseSafe`, and fails on a violation alone
 ([architecture-testing.md](architecture-testing.md)). The exploration runs
 where the scheduler does; under the thread sanitizer, which makes it seven times as slow, it

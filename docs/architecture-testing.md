@@ -551,10 +551,11 @@ past them fails with `error.TestRecordsPastCapacityDropped`.
 `zig build test-sim-daily` runs the exploration of `test/simulation_test.zig` with seeds of the
 day in place of the fixed seeds 2 to 5 of `zig build test`, which stay so that the suite repeats.
 It builds the test, the library, the machine and the app core `ReleaseSafe` whatever `-Doptimize`
-says, as the app ships ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)),
-where the exploration is five to ten times as fast as in Debug. On a rented server of 16 cores,
-Linux on x86-64, its test compiles in some 11 minutes with 10 GB of memory in `ReleaseSafe`, by
-LLVM, and in some 4 minutes in Debug, by Zig's own backend. The seeds of a day are four, its
+says, as the app ships ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md))
+and as `zig build test-sim` does, on the same modules, where the exploration is five to ten times
+as fast as in Debug. On a rented ccx53, Linux on x86-64 with 32 cores, its test compiles in some
+13 minutes with 10 GB of memory in `ReleaseSafe`, by LLVM, and in some 4 minutes in Debug, by
+Zig's own backend. The seeds of a day are four, its
 number of days since 1970-01-01, in UTC, and a digit: 2026-11-23, day 20780, has 207800 to
 207803. The test reads the day from its clock, and `-Ddate=2026-11-24` names another; the build
 script reads no clock, as a configuration of the build is cached and would keep the seeds of the
@@ -580,8 +581,14 @@ history of the round that failed, and the run's log. The day is run again in a c
 commit the summary names, with `-Dseeds`. The job files no issue.
 
 The full suite, `zig build test`, runs at a milestone's end on a server rented at Hetzner
-Cloud, started from a Mac: `tools/cloud-run.sh -t ccx53 zig build test`, some 80 minutes on its
-32 cores, of which the exploration in Debug takes most. It runs no slot: the server runs the
+Cloud, started from a Mac: `tools/cloud-run.sh -t ccx53 zig build test`, some 25 minutes on its
+32 cores with the server's setup. The binary of `test-sim`, the exploration at the suite's budget
+with the journeys and the sessions through a host, is built `ReleaseSafe` whatever `-Doptimize`
+says, and takes the longest: 13 minutes of compiling and 9 of running, the exploration 533 s
+of them, with 1684 s of CPU. Built in Debug, as every other test of the suite is, the suite
+takes some 54 minutes there, the exploration 2729 s of them, with 10259 s of CPU, after 4
+minutes of compiling. Under `-Dsanitize-thread` the binary is built `ReleaseSafe` under the
+sanitizer. It runs no slot: the server runs the
 command alone. The run's log names the seeds of the simulation that failed, with what each
 said, and `tools/slot.sh test zig build test-sim` runs them again, as they are fixed. The
 script fetches `zig-out/histories/`, the histories of the rounds that failed, into

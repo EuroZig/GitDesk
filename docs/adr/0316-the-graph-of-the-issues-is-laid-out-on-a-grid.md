@@ -31,7 +31,8 @@ cell of a grid. The same issues in the same order give the same picture each tim
    "Not related", in rows as wide as the widest frame and at least four cards, in the list's
    order.
 5. *Commits and people stand beside who names them.* A commit an issue names, by its text or
-   its Fixed-By, and a person its text names (`@login`), stand once, on the row of the first
+   its Fixed-By, a commit whose message names the issue, and a person its text names
+   (`@login`), stand once, on the row of the first
    issue that names them, in the first free cell right of it. Issues never move for them: Show
    Commits and Show People, in View, add and take away cells to the right alone. Both are off
    in a new window, and each is kept with the window as the layout is.

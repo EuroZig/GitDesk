@@ -326,6 +326,9 @@ pub const Change = enum {
     /// did: a merge, a rebase or a pick of one onto the other stops at their conflict. A change of
     /// `app.js` in the working tree is given up first, while nothing waits.
     diverged,
+    /// A file over 100 MiB, `large_file`, is saved into the working tree shown, as a video copied
+    /// there: a commit that takes it asks first.
+    large_file_saved,
 };
 
 /// The branch `Change.diverged` makes.
@@ -402,6 +405,14 @@ pub fn disturbAs(world: *World, a: Allocator, change: Change) !S.Disturbed {
             try world.materialize(repo);
             unchange(repo, conflicted);
             _ = try diverge(world, repo, tip, was, diverged_branch);
+            world.changes += 1;
+            return watched(world, a, repo);
+        },
+        .large_file_saved => {
+            const repo = shown orelse return .unchanged;
+            if (try world.workingText(a, repo, repo_file.large_file) != null) return .unchanged;
+            try world.materialize(repo);
+            try world.writeFile(repo, repo_file.large_file);
             world.changes += 1;
             return watched(world, a, repo);
         },

@@ -56,7 +56,8 @@ an effect held in flight past the script, a change from outside the fake git nam
 gone come back, someone pushes to the upstream of the branch checked out and a fetch sees it, a
 branch not checked out is deleted, HEAD moves to a branch without a commit as `git checkout
 --orphan` leaves it, the branch checked out and a new one each get a commit that changes the lines
-of `app.js` its own way), a wait until the calls have ended, a check of what
+of `app.js` its own way, a file over 100 MiB is saved into the working tree), a wait until the
+calls have ended, a check of what
 must hold there, which the fake git answers as it answers any session, with
 the invariants held after every event. Each brings a session to a place the rounds come to by a
 rare conjunction of choices, and the rounds that go on from there reach its points: the

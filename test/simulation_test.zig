@@ -531,6 +531,59 @@ test "a status that fails after the files of a stash were read is no read after 
     }
 }
 
+/// The window of the fake git's first repository asks before a commit of a file over 100 MiB.
+fn asksOverLargeFile(
+    a: std.mem.Allocator,
+    w: *anyopaque,
+    _: *S.Rt,
+    shown: *const S.Rt.Shown,
+) std.mem.Allocator.Error!?[]const u8 {
+    const core: *world.Core = @ptrCast(@alignCast(w));
+    const first = core.git.repos.items[0].path;
+    for (shown.windows) |*each| if (each.kind == .Repository) {
+        if (!std.mem.eql(u8, each.params.Repository.repository orelse continue, first)) continue;
+        const top = each.top() orelse return "the first repository's window shows no view";
+        if (top.view == .ConfirmCommitLargeFilesDialog) return null;
+        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    };
+    return "no window is open on the first repository";
+}
+
+// A commit reads the sizes of the files it takes before it changes anything, and asks before one
+// over 100 MiB: the read changes nothing a status holds, so a status another window reads since is
+// no newer than the one the window holds. Here a new window adds the repository the first shows,
+// and reads its status (seed 208032, round 4547).
+test "a commit that asks before a file over 100 MiB leaves the window's status as new as any" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "a commit asks before a large file, a window adds its repository", .steps = &.{
+        .settle,
+        .{ .change = .as(world.Core.Change.large_file_saved) },
+        .settle,
+        .{ .edit = .{ .fields = .{ .CommitMessageForm = .{ .summary = "Add the footage" } }, .window = .Repository } },
+        .{ .send = .{ .action = .@"commit.submit", .window = .Repository } },
+        .settle,
+        .{ .check = .{ .what = "the commit asks before the file over 100 MiB", .problem = asksOverLargeFile } },
+        .{ .send = .{ .action = .@"window.new" } },
+        .settle,
+        .{ .send = .{ .action = .@"repository.addLocal.open", .window = .Repository } },
+        .{ .edit = .{
+            .fields = .{ .AddLocalRepositoryDialog = .{ .path = "/r/gitdesk-ux-test" } },
+            .window = .Repository,
+        } },
+        .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in

@@ -1154,6 +1154,8 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Reflog", .@"Git.Refs" => true,
         // The objects of a commit, which no status reads.
         .@"Git.Files", .@"Git.FileContent", .@"Git.Blame", .@"Git.StashEntryFiles" => true,
+        // The sizes of the files a commit takes, read before it changes anything.
+        .@"Git.LargeFiles" => true,
         .@"Git.Authors", .@"Git.AuthorWeeks" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         .@"Git.Trust" => true,

@@ -17,6 +17,7 @@ const OpError = core.OpError;
 const Running = core.Running;
 const Shared = core.Shared;
 const Window = core.Window;
+const Kept = @import("gitdesk_machine").Kept;
 const must = uim.must;
 const Always = uim.Always;
 const eql = core.eql;
@@ -526,7 +527,23 @@ pub const App = struct {
             },
             else => {},
         };
+        // The status after the call's command couldn't be read, which its window says: so does
+        // every other window that shows that working tree.
+        if (comptime @TypeOf(call.kept.*) == Kept) if (asked == .fail and w.status_unread) {
+            if (call.kept.status_unread) |cause| app.shareUnread(w, call.id, cause);
+        };
         return asked;
+    }
+
+    /// The status after a command a call of `w` ran couldn't be read, as `cause` says: every other
+    /// window that shows its working tree says so too. The executors count the read that failed
+    /// for the watcher of each window, which then reads nothing of the change
+    /// (`src/exec/watcher.zig`).
+    fn shareUnread(app: *App, w: *const Window, call: u64, cause: []const u8) void {
+        const tree = w.workTree() orelse return;
+        for (app.windows.values()) |other| if (other != w) {
+            if (eql(other.workTree() orelse continue, tree)) other.statusNotReadShared(call, cause);
+        };
     }
 
     /// A status a call of `w` read is of its working tree, whichever window shows it: every other

@@ -202,6 +202,7 @@ pub fn build(b: *std.Build) void {
         "a change from outside names the tags gone",
         "a fetch told to stop is killed",
         "a read of a call another replaced",
+        "the reads of a worktree moved",
         "a file's history ended over a branch",
         "a commit selected in a file's history",
         "a window reopened where its model was",
@@ -210,6 +211,8 @@ pub fn build(b: *std.Build) void {
         "a commit that asks before a file over 100 MiB",
         "a command in a working tree two windows show",
         "a worktree whose move failed after its folder moved",
+        "the issues laid out as a graph",
+        "a status that couldn't be read after a command is unread",
         "a word English's texts have and German's lack",
     };
     brief_options.addOption([]const []const u8, "filters", brief_filters);

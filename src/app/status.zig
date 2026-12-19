@@ -27,12 +27,26 @@ const Window = core.Window;
 /// that as its only failure and an error dialog says it next, which then shows no notice that
 /// repeats it. `call` is the id of the call that couldn't read it.
 pub fn statusNotRead(app: *Window, call: u64, cause: []const u8, said: ?[]const u8) void {
+    const text = noticeUnread(app, call, cause, said);
+    defer app.gpa.free(text);
+    app.shared.logged(.notice, text);
+}
+
+/// The status after a command a call of another window ran couldn't be read, as `cause` says,
+/// and the window shows the same working tree: it says so as that window does, since the
+/// executors count the read for the watcher of each window, which then reads nothing of the
+/// change (`src/exec/watcher.zig`). The log has the notice once, of the window of the call.
+pub fn statusNotReadShared(app: *Window, call: u64, cause: []const u8) void {
+    app.gpa.free(noticeUnread(app, call, cause, null));
+}
+
+/// The window says its status is unread, with a notice of `cause`, whose text it returns, owned.
+fn noticeUnread(app: *Window, call: u64, cause: []const u8, said: ?[]const u8) []const u8 {
     // The status that is not read is of the working tree open.
     Always.at(.status_unread_of_a_working_tree, app.workTree() != null);
     app.status_unread = true;
     const err: OpError = .{ .name = .@"Git.Failed", .cause = cause };
     const text = texts.notice(app.gpa, app.shared.language, .@"Op.RefreshStatus", cause);
-    defer app.gpa.free(text);
     // A copy of `said`, which points into the call.
     app.notice.set(app.gpa, .{
         .op = .@"Op.RefreshStatus",
@@ -42,7 +56,7 @@ pub fn statusNotRead(app: *Window, call: u64, cause: []const u8, said: ?[]const 
         .unread = true,
         .said = said,
     });
-    app.shared.logged(.notice, text);
+    return text;
 }
 
 /// A status from outside, or one a call of another window read: the window takes it if it is of

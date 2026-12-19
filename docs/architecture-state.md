@@ -65,8 +65,10 @@ The library's rule, applied to GitDesk:
     by every window that shows that working tree, unless it holds a newer one (`App.shareStatus`),
     as two windows show one where a repository of the list is a linked worktree of another. The
     executors count a read for every run that watches the working tree, so the other window's
-    watcher reads nothing again. A read asks which tags that wait and branches pinned are gone of
-    each repository of the list a window may show the working tree as
+    watcher reads nothing again; where the read after a command fails, each window that shows
+    that working tree says its status is unread (`App.shareUnread`). A read asks which tags that
+    wait and branches pinned are gone of each repository of the list a window may show the
+    working tree as
 - Selection: the file, commits, compare branch
   - Owner: core
   - Why: Operations act on it. A file is selected when the call that loads its diff starts, not

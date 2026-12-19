@@ -337,6 +337,9 @@ pub const World = struct {
     /// and its answer, null where it failed; and every answer given, oldest first (`heard`).
     reads: std.AutoHashMapUnmanaged(u64, std.ArrayList(Read)) = .empty,
     answers: std.AutoHashMapUnmanaged(u64, std.ArrayList(Answer)) = .empty,
+    /// Of each number of `reads`, the working tree and what was asked of it, which a worktree
+    /// moved takes along (`readsMoved`).
+    asked_of: std.AutoHashMapUnmanaged(u64, AskedOf) = .empty,
     /// The calls a newer call of their operation and their working tree replaced while their effect
     /// was in flight (docs/adr/0287-latest-wins-of-one-subject.md), as the
     /// runtime's calls handed to the world name them: it hands the outcome of that effect to nobody
@@ -402,6 +405,9 @@ pub const World = struct {
     /// What a read a view keeps asks: the first page of a branch's history by its full ref, or the
     /// comparison with a branch.
     pub const Asked = union(enum) { log: []const u8, compare: []const u8 };
+
+    /// What a read asked of which working tree, by its folder.
+    pub const AskedOf = struct { tree: []const u8, asked: Asked };
 
     /// A diff `check` took of a repository, of the request numbered `key`; null where the fake
     /// failed it.
@@ -1627,7 +1633,12 @@ pub const World = struct {
         const a = world.w();
         const key = readKey(tree, asked);
         const read = try world.reads.getOrPut(a, key);
-        if (!read.found_existing) read.value_ptr.* = .empty;
+        if (!read.found_existing) {
+            read.value_ptr.* = .empty;
+            try world.asked_of.put(a, key, .{ .tree = try world.keep(tree), .asked = switch (asked) {
+                inline else => |name, tag| @unionInit(Asked, @tagName(tag), try world.keep(name)),
+            } });
+        }
         const given = try world.answers.getOrPut(a, key);
         if (!given.found_existing) given.value_ptr.* = .empty;
         const counted: ?Answer = if (answer) |given_now| counted: {
@@ -1669,6 +1680,23 @@ pub const World = struct {
             if (world.reaches(heard_reads[i].call)) return &heard_reads[i];
         }
         return null;
+    }
+
+    /// The worktree at `from` moved to `to`: the reads of it, and the answers git gave them, are
+    /// of it at `to`, as the windows that show it go on there. What was read of a working tree
+    /// at `to` before, which is gone, is forgotten.
+    pub fn readsMoved(world: *World, from: []const u8, to: []const u8) !void {
+        const a = world.w();
+        var moved: std.ArrayList(u64) = .empty;
+        var it = world.asked_of.iterator();
+        while (it.next()) |entry| if (eql(entry.value_ptr.tree, from)) try moved.append(a, entry.key_ptr.*);
+        for (moved.items) |key| {
+            const of = world.asked_of.fetchRemove(key).?.value;
+            const new_key = readKey(to, of.asked);
+            try world.asked_of.put(a, new_key, .{ .tree = try world.keep(to), .asked = of.asked });
+            try world.reads.put(a, new_key, world.reads.fetchRemove(key).?.value);
+            try world.answers.put(a, new_key, world.answers.fetchRemove(key).?.value);
+        }
     }
 
     /// The number of what a read asked of the working tree `tree`.
@@ -2778,10 +2806,11 @@ fn checkIssuesView(
     ))) try problems.add("the list says \"{s}\", and {d} issues could not be merged", .{ left, read.unmerged });
 }
 
-/// The board, while it is the layout, has a column per workflow state of `read`, then done work,
-/// and a card for each of the `shown` issues the filter shows, once: an open one in its workflow
-/// state's column, a done one in done work's, each column's in the order of `git issue ls --sort
-/// rank`. With nothing in flight, no move is on its way.
+/// The list and the graph have no columns. The board, while it is the layout, has a column per
+/// workflow state of `read`, then done work, and a card for each of the `shown` issues the filter
+/// shows, once: an open one in its workflow state's column, a done one in done work's, each
+/// column's in the order of `git issue ls --sort rank`. With nothing in flight, no move is on its
+/// way.
 fn checkBoard(
     app: *const Window,
     model: t.IssuesModel,
@@ -2789,8 +2818,8 @@ fn checkBoard(
     shown: usize,
     problems: *uim.sim.Problems,
 ) !void {
-    if (model.layout == .list) {
-        if (model.columns.len != 0) try problems.add("the list has the board's columns", .{});
+    if (model.layout != .board) {
+        if (model.columns.len != 0) try problems.add("the {t} has the board's columns", .{model.layout});
         return;
     }
     const states = read.workflowStates.len;

@@ -377,6 +377,26 @@ test "a read of a call another replaced is shown nowhere, and the read before it
     try std.testing.expectEqual(null, w.mayShow(key));
 }
 
+// A worktree renamed is the same working tree in another folder, which the windows that show it
+// follow, keeping the history of a branch not checked out they list: git's answers to the reads of
+// it are of the worktree at its new folder (seed 24, round 1098).
+test "the reads of a worktree moved are of it in its new folder" {
+    const gpa = std.testing.allocator;
+    const app = gitdesk_app.App.create(gpa, .every(world.started));
+    defer app.destroy();
+    var w: world.World = try .init(gpa, app, null);
+    defer w.deinit();
+    const main = try w.addEmpty("/fake/main");
+    _ = try w.addWorktree(main, "/fake/wt-1", "topic");
+    const asked: gitdesk_app.t.HistoryPage = .{ .from = "refs/remotes/origin/main", .offset = 0, .limit = 50 };
+    const commits: []const gitdesk_app.t.CommitInfo = &.{.{ .sha = "a", .summary = "A", .pushed = true, .tags = &.{} }};
+    try w.heard(.@"Git.Log", 1, .{ .repository = "/fake/wt-1" }, asked, .{ .commits = commits, .total = 1 });
+    try w.moveWorktree(main, "/fake/wt-1", "/fake/topic");
+    const moved = world.World.readKey("/fake/topic", .{ .log = asked.from });
+    try std.testing.expectEqual(1, w.mayShow(moved).?.len);
+    try std.testing.expectEqual(0, w.mayShow(world.World.readKey("/fake/wt-1", .{ .log = asked.from })).?.len);
+}
+
 // A file's history shown over a branch not checked out lists what the search found; Show All
 // Commits lists the branch's commits again, as git gave them before the file's history: the
 // property of a step holds the branch's list alone to its first page (seed 5, round 261).
@@ -691,6 +711,81 @@ const moved_failing = [_]S.Step{
     .{ .check = .{ .what = "the folder moved, though git said it failed", .problem = movedToX } },
     .settle,
 };
+
+// As above, two windows show one working tree, and a command in the one changes it; both reads of
+// its status after it fail. The executors counted the read for the watcher of either, which reads
+// nothing of the change: both windows say the status is unread (seed 12, round 581).
+test "a status that couldn't be read after a command is unread in each window on its working tree" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{
+        .name = "two windows show a worktree, and the status after a command in one fails",
+        .steps = &.{
+            .settle,
+            .{ .send = .{
+                .action = .@"worktree.select",
+                .window = .Repository,
+                .payload = .{ .Worktree = .{ .worktree = "/r/wt-2" } },
+            } },
+            .settle,
+            .{ .change = .as(world.Core.Change.repository_gone) },
+            .settle,
+            .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
+            .{ .send = .{
+                .action = .@"repository.openInNewWindow",
+                .window = .Repository,
+                .payload = .{ .Repository = .{ .repository = "/work/other" } },
+            } },
+            .settle,
+            .{ .send = .{ .action = .@"missing.locate", .window = .Repository } },
+            .settle,
+            .{ .send = .{
+                .action = .@"remote.remove.open",
+                .window = .Repository,
+                .payload = .{ .Remote = .{ .remote = "origin" } },
+            } },
+            .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+            .{ .effect = .{ .effect = .@"Git.RemoveRemote" } },
+            .{ .effect = .{ .effect = .@"Git.Status", .end = .{ .fail = .@"Git.Failed" } } },
+            .{ .effect = .{ .effect = .@"Git.Status", .end = .{ .fail = .@"Git.Failed" } } },
+            .settle,
+        },
+    };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
+// The graph lays the issues out with no columns, as the list does: only the board has a column per
+// workflow state (seed 2, round 5756).
+test "the issues laid out as a graph have none of the board's columns" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "the issues are laid out as a graph", .steps = &.{
+        .settle,
+        .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .issues } } } },
+        .settle,
+        .{ .send = .{
+            .action = .@"issues.layout",
+            .window = .Repository,
+            .payload = .{ .IssuesLayoutChoice = .{ .issuesLayout = .graph } },
+        } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
 
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;

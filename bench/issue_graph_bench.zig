@@ -100,7 +100,7 @@ const Case = struct {
 };
 
 fn withTexts(a: Allocator, case: *const Case) t.IssueGraph {
-    return issue_graph.layOut(a, case.shown, case.known, .{ .commits = true, .people = true });
+    return issue_graph.layOut(a, case.shown, case.known, &.{}, .{ .commits = true, .people = true });
 }
 
 fn gridBoth(a: Allocator, case: *const Case) t.IssueGraph {
@@ -140,7 +140,7 @@ pub fn main(init: std.process.Init) !void {
             .commits = must(a.dupe([]const t.CommitInfo, &.{commits})),
         };
         const named = must(a.alloc(issue_graph.Named, shown.len));
-        for (shown, named) |issue, *n| n.* = issue_graph.namedBy(a, issue, known);
+        for (shown, named) |issue, *n| n.* = issue_graph.namedBy(a, issue, known, &.{});
         const case: Case = .{ .shown = shown, .known = known, .named = named };
         const graph = withTexts(a, &case);
         // Each issue once, and what the texts name beside them.

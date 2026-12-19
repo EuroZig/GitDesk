@@ -337,11 +337,17 @@ final class IssueDetailView {
             drawn = details
             // The page stays, empty under the placeholder, as the toolbar draws over a view that scrolls.
             // A field being typed into keeps the focus and its caret while the page is laid out anew
-            // around it, as when the minute of a date the page says turns.
+            // around it, as when the minute of a date the page says turns. Another issue shown, as the
+            // one New Issue created, takes the focus out of the page: what was typed was for the other.
             let typing = typedInto()
+            let another = details?.id != was?.id
             if let details { draw(details) } else { clear() }
-            if let typing { keepTyping(typing) }
-            if details?.id != was?.id {
+            if typing != nil, another {
+                view.window?.makeFirstResponder(nil)
+            } else if let typing {
+                keepTyping(typing)
+            }
+            if another {
                 scroll.contentView.scroll(to: .zero)
                 scroll.reflectScrolledClipView(scroll.contentView)
             }

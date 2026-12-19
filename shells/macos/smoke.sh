@@ -7779,8 +7779,8 @@ test "$(grep -oF '[a link](https://example.com/a)' <<< "$raw" | wc -l | tr -d ' 
 # empty, shows its placeholder and dims Comment; a word made bold and a list of two items, Tab
 # nesting an item and ⇧Tab taking it back, are written as Markdown by ⌘Return, and the field is
 # empty again. In New Issue, Tab takes the focus from the title to the description and out of its
-# body text; a heading and a task are written, and ⌘Return creates the issue, after which ⌘I is New
-# Issue…'s again.
+# body text; a heading and a task are written, and ⌘Return creates the issue, which the page shows
+# with the focus out of the comment field it had, so that ⌘I is New Issue…'s again.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -7856,6 +7856,7 @@ $(light_and_dark $out/issue-rich-text-10-new-issue $out/issue-rich-text-10-new-i
 key cmd+return
 gone dialog.title
 expect issue.title Say every number
+unfocused issue.comment.field
 menubarkey menubar.issue.new.open cmd+i
 quit
 SCRIPT

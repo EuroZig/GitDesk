@@ -408,7 +408,9 @@ Why: [ADR 0045](adr/index.md#0045).
   the echo of what is typed keeps its caret. Its bar of format controls and the Format menu send
   to it; ⌘I, New Issue's elsewhere, is Italic's while it has the focus (`MainMenu.italicTakesKey`),
   as one item holds it at a time, and a window that becomes key gives it by its own focus, as a
-  sheet that ends resigns no focus. The comment's field is the same editor, with the core's
+  sheet that ends resigns no focus. The page of another issue, as the one New Issue created,
+  takes the focus out of the page, where a field being typed into keeps it while the same issue
+  is drawn anew. The comment's field is the same editor, with the core's
   placeholder over it while it is empty and its paragraph body text, and so is New Issue's
   description (`FormFields.Form.document`), whose ⌘Return presses the sheet's default button.
   Tab and ⇧Tab outside a list and a code block move the focus to the next or the previous

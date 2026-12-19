@@ -1603,7 +1603,9 @@ sheet keeps its height while people type. It stands second, after the title: Tab
 gives it the focus, and Tab in its body text the next field, Labels, or New Labels where full
 keyboard access is off. ⌘Return presses Create Issue while it is enabled, as Return presses it
 in the title; Escape closes the completion list first, then the sheet. ⌘I is Italic's while the
-description has the focus, and New Issue…'s again once the sheet ends.
+description has the focus, and New Issue…'s again once the sheet ends: the window shows the issue
+created with the focus out of its page, as a field of the page that had it was typed into for
+another issue.
 
 ## Icons
 

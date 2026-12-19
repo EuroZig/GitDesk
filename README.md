@@ -311,12 +311,15 @@ core, a library with a C ABI that a shell links, is further along than the shell
   zooms, out to cards of their short ids alone, under a legend of the lines' kinds: the
   issues the filter shows in the list's order, each parent's sub-issues in its frame, with the
   lines of the blockers and of what a text names, and beside them, where View's Show Commits and
-  Show People show them, the commits and the people their texts name and the commits whose
+  Show People and the buttons over the graph show them, the commits and the people their texts
+  name and the commits whose
   messages name them, found in one search of the history for all the issues shown, choices the
   window keeps
   as it keeps its layout, the graph laid out again only where what it is made of changed; a card
-  of it selects its issue beside the graph as on the board, a commit's shows it in the history
-  and a person's their page of the area Authors; the board's columns are edited in the sheet Edit Columns, from a
+  of it selects its issue beside the graph as on the board, by a click or the arrow keys across
+  the grid, scrolled into view and kept where it stands as the graph is laid out again, a
+  commit's shows it in the history and a person's their page of the area Authors, and VoiceOver
+  reads each card and each line; the board's columns are edited in the sheet Edit Columns, from a
   button over the board, a column header's menu and View: the workflow states renamed in place,
   added, removed and moved by a drag, a row's menu or ⌥⌘↑ and ⌥⌘↓, Save writing them to
   `.gitissuez` and moving the issues of a state renamed, a state removed that issues are in

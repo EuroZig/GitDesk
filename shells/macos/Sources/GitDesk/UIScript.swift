@@ -118,6 +118,8 @@
 //   axchildren <id> <n>  until the view has n children for accessibility, as the bars of a chart
 //   axchild <id> <n> <text>  until the accessibility label of the child at place n of the view
 //                        contains this text
+//   axhas <id> <text>    until an accessibility child of the view has a label that contains this
+//                        text, as a line of the graph of the issues
 //   height <id> <other>  until the view is as tall as the other, such as two buttons of the toolbar
 //   trailing <id> <other>  until the view ends where the other does, in the window: a mark at the
 //                        trailing end of its line
@@ -1338,6 +1340,12 @@ final class UIScript {
             let said = child.accessibilityLabel() ?? ""
             if !said.contains(parts[1]) {
                 return retry("child \(place) of \(argument) has the label \"\(said)\", not \"\(parts[1])\"")
+            }
+        case "axhas":
+            let children = find(argument)?.accessibilityChildren() ?? []
+            let said = children.compactMap { ($0 as? NSAccessibilityProtocol)?.accessibilityLabel() }
+            if !said.contains(where: { $0.contains(rest) }) {
+                return retry("no accessibility child of \(argument) has the label \"\(rest)\": \(said)")
             }
         case "height":
             guard let view = find(argument), let other = find(rest) else { return retry("no \(argument) or \(rest)") }

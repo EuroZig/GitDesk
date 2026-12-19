@@ -1506,6 +1506,16 @@ enum MainMenu {
                              id: "\(text(gd_action_name(GD_ACTION_issues_layout))).\(name)", key: "",
                              modifiers: .command))
         }
+        // The commits and the people the graph shows beside its issues, each checked while it shows
+        // them, enabled while the graph is shown, and no key.
+        view.addItem(add(text(GD_TEXT_show_commits),
+                         Entry(action: GD_ACTION_issues_commits_toggle,
+                               send: { $0.send(gd_send_issues_commits_toggle) }, issues: { $0.showCommits != 0 }),
+                         id: text(gd_action_name(GD_ACTION_issues_commits_toggle)), key: "", modifiers: .command))
+        view.addItem(add(text(GD_TEXT_show_people),
+                         Entry(action: GD_ACTION_issues_people_toggle,
+                               send: { $0.send(gd_send_issues_people_toggle) }, issues: { $0.showPeople != 0 }),
+                         id: text(gd_action_name(GD_ACTION_issues_people_toggle)), key: "", modifiers: .command))
         // The order of the list or the board of issues shown, as Finder's View has Sort By: a submenu of the criteria
         // and their directions, each item sending what it holds, and no key
         // (docs/ux/macos-conventions.md, "A list sorted by the person").

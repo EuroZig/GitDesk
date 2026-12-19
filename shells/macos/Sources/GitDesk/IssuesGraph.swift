@@ -3,7 +3,10 @@
 // the core gives them (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md), the frames
 // of the parents, and the lines routed through the gaps between the cells, on a canvas that scrolls
 // both ways and zooms by a pinch. The core names no size: the shell gives a cell, a gap and a track
-// their points (`GraphGeometry`). The legend floats in the canvas's trailing bottom corner.
+// their points (`GraphGeometry`). The legend floats in the canvas's trailing bottom corner. A click
+// on an issue's card, or an arrow key of the canvas, which takes the focus, sends `issue.select`,
+// and a double click `issue.open`; a click on a commit's card `issue.commit.select`, on a person's
+// `issue.person.show`. VoiceOver reads each card, and each line in words.
 
 import AppKit
 import CGitDesk
@@ -98,6 +101,9 @@ struct GraphCardEntry: Equatable {
     let progress: String?
     let blocked: Bool
     let selected: Bool
+    /// Of a person, the initials of their name; null where it is not known, and of an issue and a
+    /// commit.
+    let initials: String?
 
     init(_ card: gd_IssueGraphCard) {
         kind = card.kind
@@ -109,11 +115,15 @@ struct GraphCardEntry: Equatable {
         progress = optional(card.has_progress, card.progress)
         blocked = card.blocked != 0
         selected = card.selected != 0
+        initials = optional(card.has_initials, card.initials)
     }
 
     /// What names its view: an issue and a commit by their short ids, a person by their e-mail
     /// address, as their login may be unknown.
     var name: String { kind == GD_IssueGraphNodeKind_person ? id : shortId }
+
+    /// What VoiceOver names it by: its title, or its short id where the window knows not the commit.
+    var spoken: String { title.isEmpty ? shortId : title }
 }
 
 /// An item of the legend: a kind of line and the core's words for it.
@@ -218,6 +228,14 @@ struct GraphGeometry {
         return first.union(last).insetBy(dx: -reach, dy: -reach)
     }
 
+    /// The box around a line through `points`, `outset` points wider on each side; nil for no point.
+    static func box(_ points: [CGPoint], outset: CGFloat) -> CGRect? {
+        let xs = points.map(\.x)
+        let ys = points.map(\.y)
+        guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { return nil }
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top).insetBy(dx: -outset, dy: -outset)
+    }
+
     /// Where the heading of the issues no relation joins stands: in the room over their first row,
     /// from the first column.
     func heading(_ row: Int) -> CGRect {
@@ -316,26 +334,40 @@ enum GraphLineStyle {
 final class IssueGraph {
     /// The scale under which the cards show their short id and workflow state alone.
     static let compactUnder: CGFloat = 0.6
+    /// How far clear of the canvas's edge a card newly selected is scrolled into view.
+    private static let clearance: CGFloat = 12
 
     let view = NSView()
+    private let core: Core
+    /// The last event: which actions are offered.
+    private var event: Shown?
     private let scroll = GraphScrollView()
-    private let canvas = GraphCanvas()
+    private let canvas = GraphDocument()
     private let frames = GraphCanvas()
     private let lines = GraphLines()
     private let heading = NSTextField(labelWithString: "")
     private let cards = GraphCanvas()
     private let legend = GraphLegend()
     private let empty = label(size: NSFont.smallSystemFontSize)
-    private var shown: IssueGraphEntry?
+    private var drawn: IssueGraphEntry?
     /// A card's view by its kind and id, kept between events.
     private var cardViews: [CardKey: GraphCardView] = [:]
     private struct CardKey: Hashable {
         let kind: UInt32
         let id: String
+
+        init(_ card: GraphCardEntry) {
+            kind = card.kind.rawValue
+            id = card.id
+        }
     }
     private var frameViews: [GraphFrameView] = []
+    /// The card selected when the graph was last drawn: one newly selected is scrolled into view, and
+    /// one that stays selected keeps its place on the screen as the graph is laid out again.
+    private var marked: CardKey?
 
-    init() {
+    init(core: Core) {
+        self.core = core
         scroll.hasHorizontalScroller = true
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -350,6 +382,9 @@ final class IssueGraph {
         scroll.documentView = canvas
         scroll.setAccessibilityIdentifier("issues.graph")
         canvas.setAccessibilityIdentifier("issues.graph.canvas")
+        canvas.setAccessibilityLabel(text(gd_IssuesLayout_text(language, GD_IssuesLayout_graph)))
+        canvas.moved = { [unowned self] in move($0) }
+        canvas.focused = { [unowned self] in emphasize() }
         scroll.magnified = { [unowned self] in compact() }
         for part in [frames, lines, heading, cards] as [NSView] { canvas.addSubview(part) }
         heading.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
@@ -380,18 +415,120 @@ final class IssueGraph {
     }
 
     /// Draws `graph`, null before the issues are read; `empty` is what the canvas says while the
-    /// filter shows no issue.
-    func render(_ graph: IssueGraphEntry?, empty said: String?) {
+    /// filter shows no issue. A card newly selected is scrolled into view; one that stays selected
+    /// while the graph is laid out again stays where it stood on the screen.
+    func render(_ graph: IssueGraphEntry?, empty said: String?, of event: Shown) {
+        self.event = event
         let nodes = graph?.layout.nodes.count ?? 0
         empty.stringValue = nodes == 0 ? said ?? "" : ""
         empty.isHidden = nodes != 0 || said == nil
         legend.isHidden = nodes == 0
-        guard graph != shown else { return }
-        shown = graph
+        guard graph != drawn else { return }
+        let before = drawn
+        drawn = graph
+        let selected = graph?.cards.first(where: \.selected).map(CardKey.init)
+        let stood = selected != nil && selected == marked && before?.layout != graph?.layout
+            ? selected.flatMap { cardViews[$0]?.frame.origin } : nil
         place(graph)
+        if let selected, let card = cardViews[selected] {
+            if let stood {
+                hold(card, from: stood)
+            } else if selected != marked {
+                reveal(card)
+            }
+        }
+        marked = selected
     }
 
-    /// Lays the canvas out for `graph`: its size, the frames, the lines, the heading and the cards.
+    /// Scrolls the canvas as far as `card` moved from `origin`, so it stands where it stood on the
+    /// screen, within what the canvas can scroll.
+    private func hold(_ card: NSView, from origin: NSPoint) {
+        let clip = scroll.contentView
+        var bounds = clip.bounds
+        bounds.origin.x += card.frame.minX - origin.x
+        bounds.origin.y += card.frame.minY - origin.y
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    /// Scrolls `card` into view, as far as needed and clear of the canvas's edge, once the canvas
+    /// is laid out.
+    private func reveal(_ card: NSView) {
+        DispatchQueue.main.async { [weak self, weak card] in
+            guard let self, let card, card.superview != nil else { return }
+            canvas.scrollToVisible(card.frame.insetBy(dx: -Self.clearance, dy: -Self.clearance))
+        }
+    }
+
+    // ---- a card clicked, and the arrow keys ----
+
+    /// A click on a card: an issue's selects it and gives the canvas the focus; a commit's shows it
+    /// in the History, a person's their page.
+    private func click(_ card: GraphCardEntry) {
+        guard let event else { return }
+        switch card.kind {
+        case GD_IssueGraphNodeKind_issue:
+            canvas.window?.makeFirstResponder(canvas)
+            select(card.id)
+        case GD_IssueGraphNodeKind_commit:
+            if event.can(GD_ACTION_issue_commit_select) { core.send(card.id, gd_send_issue_commit_select) }
+        default:
+            if event.can(GD_ACTION_issue_person_show) {
+                core.send(gd_send_issue_person_show) { text in gd_AuthorChoice(author: text(card.id)) }
+            }
+        }
+    }
+
+    /// A double click on an issue's card: selected, and its detail shown again where it was hidden.
+    private func open(_ card: GraphCardEntry) {
+        guard card.kind == GD_IssueGraphNodeKind_issue, let event, event.can(GD_ACTION_issue_open) else { return }
+        core.send(card.id, gd_send_issue_open)
+    }
+
+    private func select(_ id: String) {
+        guard let event, event.can(GD_ACTION_issue_select),
+              drawn?.cards.contains(where: { $0.kind == GD_IssueGraphNodeKind_issue && $0.id == id && $0.selected })
+              == false else { return }
+        core.send(id, gd_send_issue_select)
+    }
+
+    /// An arrow key: the nearest issue's card in its direction across the grid. Left and right, the
+    /// nearest column that way, then the nearest row, the upper first; up and down, the nearest row
+    /// that way, then the nearest column, the leading first. The first issue where none is selected.
+    private func move(_ way: BoardDocument.Way) {
+        guard let drawn else { return }
+        let issues = zip(drawn.layout.nodes, drawn.cards).filter { $0.1.kind == GD_IssueGraphNodeKind_issue }
+        guard let at = issues.first(where: { $0.1.selected })?.0 else {
+            if let first = issues.min(by: { ($0.0.row, $0.0.column) < ($1.0.row, $1.0.column) }) { select(first.1.id) }
+            return
+        }
+        let across = way == .left || way == .right
+        let ahead: (GraphLayout.Node) -> Bool = switch way {
+        case .left: { $0.column < at.column }
+        case .right: { $0.column > at.column }
+        case .up: { $0.row < at.row }
+        case .down: { $0.row > at.row }
+        }
+        func rank(_ node: GraphLayout.Node) -> (Int, Int, Int) {
+            let (columns, rows) = (abs(node.column - at.column), abs(node.row - at.row))
+            return across ? (columns, rows, node.row) : (rows, columns, node.column)
+        }
+        if let next = issues.filter({ ahead($0.0) }).min(by: { rank($0.0) < rank($1.0) }) { select(next.1.id) }
+    }
+
+    /// The selection is drawn as a row's is: emphasized while the canvas has the focus in the key
+    /// window.
+    private var emphasized: Bool {
+        canvas.window?.isKeyWindow == true && canvas.window?.firstResponder === canvas
+    }
+
+    private func emphasize() {
+        let emphasized = emphasized
+        for card in cardViews.values { card.emphasize(emphasized) }
+    }
+
+    /// Lays the canvas out for `graph`: its size, the frames, the lines, the heading and the cards,
+    /// and what VoiceOver reads of them.
     private func place(_ graph: IssueGraphEntry?) {
         let layout = graph?.layout
         let geometry = layout.map(GraphGeometry.init)
@@ -423,19 +560,52 @@ final class IssueGraph {
         if let row = layout?.notRelated, let geometry { heading.frame = geometry.heading(row) }
         // The cards, each view kept by its kind and id.
         var kept: [CardKey: GraphCardView] = [:]
+        var placed: [GraphCardView] = []
         if let graph, let geometry {
+            let emphasized = emphasized
             for (node, card) in zip(graph.layout.nodes, graph.cards) {
-                let key = CardKey(kind: card.kind.rawValue, id: card.id)
+                let key = CardKey(card)
                 let view = cardViews[key] ?? GraphCardView()
                 if view.superview == nil { cards.addSubview(view) }
                 view.frame = geometry.cell(node.column, node.row)
-                view.show(card, compact: compacted)
+                view.show(card, compact: compacted, emphasized: emphasized)
+                view.clicked = { [unowned self] in click(card) }
+                view.opened = { [unowned self] in open(card) }
                 kept[key] = view
+                placed.append(view)
             }
         }
         for (key, view) in cardViews where kept[key] == nil { view.removeFromSuperview() }
         cardViews = kept
         legend.show(graph?.legend ?? [])
+        canvas.spoken = graph.flatMap { graph in geometry.map { spoken(graph, $0, placed) } } ?? []
+    }
+
+    /// What VoiceOver reads in the canvas, in the grid's order, top to bottom and left to right: each
+    /// card, then the lines that leave it, each said as the card it leaves, its kind as the legend
+    /// words it and the card it goes to; the heading before the first card under it.
+    private func spoken(_ graph: IssueGraphEntry, _ geometry: GraphGeometry, _ views: [GraphCardView]) -> [Any] {
+        let nodes = graph.layout.nodes
+        let words = Dictionary(graph.legend.map { ($0.kind.rawValue, $0.text) },
+                               uniquingKeysWith: { first, _ in first })
+        let order = nodes.indices.filter { views.indices.contains($0) && graph.cards.indices.contains($0) }
+            .sorted { (nodes[$0].row, nodes[$0].column) < (nodes[$1].row, nodes[$1].column) }
+        var spoken: [Any] = []
+        var headed = graph.layout.notRelated == nil
+        for index in order {
+            if !headed, let row = graph.layout.notRelated, nodes[index].row >= row {
+                spoken.append(heading)
+                headed = true
+            }
+            spoken.append(views[index])
+            for edge in graph.layout.edges where edge.from == index && graph.cards.indices.contains(edge.to) {
+                let said = [graph.cards[index].spoken, words[edge.kind.rawValue] ?? "", graph.cards[edge.to].spoken]
+                    .filter { !$0.isEmpty }.joined(separator: ", ")
+                guard let box = GraphGeometry.box(edge.route.map(geometry.point), outset: 4) else { continue }
+                spoken.append(GraphLineElement(said, box: box, in: canvas))
+            }
+        }
+        return spoken
     }
 
     /// Whether the canvas is zoomed out so far that the cards show their short id alone.
@@ -462,10 +632,98 @@ final class FlippedClipView: NSClipView {
     override var isFlipped: Bool { true }
 }
 
-/// The canvas: the frames, the lines over them, the heading and the cards over the lines, each a
-/// layer of its own, top to bottom as the grid's rows go.
+/// A layer of the canvas, top to bottom as the grid's rows go: the frames, the cards.
 final class GraphCanvas: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// The canvas: the frames, the lines over them, the heading and the cards over the lines, each a
+/// layer of its own. It takes the focus and the arrow keys, and is the group VoiceOver reads the
+/// cards and the lines in.
+final class GraphDocument: NSView {
+    var moved: (BoardDocument.Way) -> Void = { _ in }
+    /// The focus came or went, or the window became the key one or stopped being it.
+    var focused: () -> Void = {}
+    /// What VoiceOver reads in it, in order: the cards, the lines and the heading.
+    var spoken: [Any] = []
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        DispatchQueue.main.async { [weak self] in self?.focused() }
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        DispatchQueue.main.async { [weak self] in self?.focused() }
+        return true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let window else { return }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyChanged), name: name, object: window)
+        }
+    }
+
+    @objc private func keyChanged() {
+        focused()
+    }
+
+    override func mouseDown(with _: NSEvent) {
+        window?.makeFirstResponder(self)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let way: BoardDocument.Way? = switch event.specialKey {
+        case .upArrow: .up
+        case .downArrow: .down
+        case .leftArrow: .left
+        case .rightArrow: .right
+        default: nil
+        }
+        if let way { moved(way) } else { super.keyDown(with: event) }
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .group
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        spoken
+    }
+}
+
+/// A line of the graph as VoiceOver reads it: an image named by the card it leaves, its kind and
+/// the card it goes to, over the box of its route.
+final class GraphLineElement: NSAccessibilityElement {
+    private let box: CGRect
+    private weak var canvas: NSView?
+
+    init(_ said: String, box: CGRect, in canvas: NSView) {
+        self.box = box
+        self.canvas = canvas
+        super.init()
+        setAccessibilityRole(.image)
+        setAccessibilityLabel(said)
+        setAccessibilityParent(canvas)
+    }
+
+    /// Asked on the main thread, as AppKit asks its views.
+    override func accessibilityFrame() -> NSRect {
+        let (canvas, box) = (canvas, box)
+        return MainActor.assumeIsolated {
+            guard let canvas, canvas.window != nil else { return .zero }
+            return NSAccessibility.screenRect(fromView: canvas, rect: box)
+        }
+    }
 }
 
 /// A parent's frame: a rounded box of the quaternary fill around its cells.
@@ -496,11 +754,7 @@ final class GraphLines: NSView {
 
     override func draw(_ dirty: NSRect) {
         for route in routes {
-            let xs = route.points.map(\.x)
-            let ys = route.points.map(\.y)
-            guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { continue }
-            let bounds = CGRect(x: left, y: top, width: right - left, height: bottom - top).insetBy(dx: -8, dy: -8)
-            guard bounds.intersects(dirty) else { continue }
+            guard let bounds = GraphGeometry.box(route.points, outset: 8), bounds.intersects(dirty) else { continue }
             let color = GraphLineStyle.color(route.kind)
             GraphLineStyle.draw(route.kind, through: route.points,
                                 color: dims && !route.strong ? color.withAlphaComponent(0.33) : color)
@@ -512,11 +766,16 @@ final class GraphLines: NSView {
 /// short id, its workflow state, "Blocked" and how many of its sub-issues are done. A commit: its
 /// summary, and under it the start of its sha. A person: their avatar and name, and under them
 /// their login. Zoomed out, each shows its short id alone, larger, with an issue's workflow state
-/// under it. The issue selected is drawn as the board's card selected.
+/// under it. The issue selected is drawn as the board's card selected. A click and VoiceOver's press
+/// run `clicked`, a second click `opened`.
 final class GraphCardView: NSView {
     private static let inset: CGFloat = 10
+    var clicked: () -> Void = {}
+    var opened: () -> Void = {}
+    private var emphasized = false
     private let title = NSTextField(wrappingLabelWithString: "")
-    private let avatar = GraphAvatar()
+    private static let avatarSize: CGFloat = 28
+    private let avatar = Avatar(size: GraphCardView.avatarSize)
     private let shortId = IssueMarks.idText()
     private let workflow = NSTextField(labelWithString: "")
     private let blocked = Badge(text(GD_TEXT_blocked), tint: .systemOrange)
@@ -570,6 +829,8 @@ final class GraphCardView: NSView {
             small.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Self.inset),
             small.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
     }
 
     @available(*, unavailable)
@@ -577,17 +838,40 @@ final class GraphCardView: NSView {
         fatalError("not used")
     }
 
-    func show(_ card: GraphCardEntry, compact: Bool) {
+    /// The card takes the clicks on its texts.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { opened() } else { clicked() }
+    }
+
+    override func isAccessibilitySelected() -> Bool {
+        entry?.selected == true
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        clicked()
+        return true
+    }
+
+    func show(_ card: GraphCardEntry, compact: Bool, emphasized: Bool) {
         let name = card.name
         let id = "node:\(name)"
         setAccessibilityIdentifier(id)
+        setAccessibilityLabel(card.spoken)
         let person = card.kind == GD_IssueGraphNodeKind_person
         let issue = card.kind == GD_IssueGraphNodeKind_issue
+        setAccessibilityValue(issue ? card.state : nil)
         title.stringValue = card.title
         title.maximumNumberOfLines = person ? 1 : 2
-        title.preferredMaxLayoutWidth = GraphGeometry.cell.width - 2 * Self.inset - (person ? GraphAvatar.size + 8 : 0)
+        // A person's avatar of their initials beside their name; none where the issues know no name.
+        avatar.show(person ? card.initials : nil)
+        avatar.text.setAccessibilityIdentifier("\(id).initials")
+        title.preferredMaxLayoutWidth = GraphGeometry.cell.width - 2 * Self.inset
+            - (avatar.isHidden ? 0 : Self.avatarSize + 8)
         title.setAccessibilityIdentifier("\(id).title")
-        avatar.isHidden = !person
         shortId.stringValue = card.shortId
         shortId.isHidden = card.shortId.isEmpty
         shortId.font = person ? .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -605,8 +889,8 @@ final class GraphCardView: NSView {
         compactId.setAccessibilityIdentifier("\(id).compact")
         compactWorkflow.stringValue = card.workflow ?? ""
         compactWorkflow.isHidden = card.workflow == nil
-        if card.selected != entry?.selected { needsDisplay = true }
         entry = card
+        emphasize(emphasized)
         self.compact(compact)
     }
 
@@ -616,44 +900,28 @@ final class GraphCardView: NSView {
         small.isHidden = !compact
     }
 
+    /// Draws the selection for a canvas that has the focus in the key window, or not.
+    func emphasize(_ given: Bool) {
+        emphasized = given
+        let style: NSView.BackgroundStyle = entry?.selected == true && given ? .emphasized : .normal
+        for field in [title, shortId, workflow, progress, compactId, compactWorkflow] {
+            field.cell?.backgroundStyle = style
+        }
+        needsDisplay = true
+    }
+
     override func draw(_: NSRect) {
         let selected = entry?.selected == true
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-        (selected ? NSColor.unemphasizedSelectedContentBackgroundColor : .controlBackgroundColor).setFill()
+        let color: NSColor = !selected ? .controlBackgroundColor
+            : emphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
+        color.setFill()
         shape.fill()
         if !selected {
             NSColor.separatorColor.setStroke()
             shape.lineWidth = 1
             shape.stroke()
         }
-    }
-}
-
-/// A person's avatar on a card of the graph: the system's person in a circle, in the accent tint.
-final class GraphAvatar: NSView {
-    static let size: CGFloat = 28
-
-    init() {
-        super.init(frame: .zero)
-        let image = symbol("person.crop.circle.fill", size: Self.size - 4, color: .controlAccentColor)
-        let fill = Fill(NSColor.controlAccentColor.withAlphaComponent(0.18), radius: Self.size / 2)
-        fill.pin(to: self)
-        image.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(image)
-        translatesAutoresizingMaskIntoConstraints = false
-        width(Self.size)
-        height(Self.size)
-        NSLayoutConstraint.activate([
-            image.centerXAnchor.constraint(equalTo: centerXAnchor),
-            image.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        setContentHuggingPriority(.required, for: .horizontal)
-        setContentCompressionResistancePriority(.required, for: .horizontal)
-    }
-
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) {
-        fatalError("not used")
     }
 }
 

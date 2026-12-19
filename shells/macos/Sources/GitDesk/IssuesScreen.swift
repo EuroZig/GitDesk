@@ -31,7 +31,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     private let outline = NSOutlineView()
     private let detail: IssueDetailView
     private let board: IssueBoard
-    private let graph = IssueGraph()
+    private let graph: IssueGraph
     /// The board or the graph, under its filter, beside the detail of the issue selected.
     private let boardPane: IssueBoardPane
     /// How the issues are laid out, as the last event says.
@@ -66,6 +66,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         listFilter = IssuesFilter(core: core, wide: false)
         boardFilter = IssuesFilter(core: core, wide: true)
         board = IssueBoard(core: core)
+        graph = IssueGraph(core: core)
         boardPane = IssueBoardPane(filter: boardFilter, board: board)
         super.init()
         empty.textColor = .secondaryLabelColor
@@ -152,7 +153,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         outline.isEnabled = shown.can(GD_ACTION_issue_select)
         board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labelNames) },
                      reorderRefused: optional(model.has_reorderRefused, model.reorderRefused), of: shown)
-        graph.render(optional(model.has_graph, model.graph).map(IssueGraphEntry.init), empty: none)
+        graph.render(optional(model.has_graph, model.graph).map(IssueGraphEntry.init), empty: none, of: shown)
         detail.render(model, of: shown)
         // On the board and the graph, the detail shows beside it while an issue is selected and the
         // model shows it; the board or the graph fills the width otherwise.
@@ -332,6 +333,10 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     private let editColumns: ActionButton?
     /// The board's button that hides the detail beside it and shows it again; none over the list.
     private let detailToggle: ActionButton?
+    /// The graph's Show Commits and Show People, buttons on while the graph shows what they name;
+    /// none over the list.
+    private let commitsToggle: ActionButton?
+    private let peopleToggle: ActionButton?
     /// The control of the order of the list or of the board, at the header's trailing end.
     private let sort: IssueSortButton
     /// The bars over the issues, the header under them, and the status under the issues.
@@ -386,13 +391,24 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             toggle.image = NSImage(systemSymbolName: "sidebar.trailing", accessibilityDescription: nil)
             toggle.imagePosition = .imageOnly
             detailToggle = toggle
-            let bar = row([search, state, labelMenu, authorMenu, NSView(), edit, toggle], spacing: 8)
+            // Over the graph, in Edit Columns…'s place, Show Commits and Show People: quiet buttons
+            // of symbols that stay pressed, each titled as View's item.
+            let commits = Self.toggle("smallcircle.filled.circle", GD_TEXT_show_commits,
+                                      GD_ACTION_issues_commits_toggle) { core.send(gd_send_issues_commits_toggle) }
+            let people = Self.toggle("person.2", GD_TEXT_show_people, GD_ACTION_issues_people_toggle) {
+                core.send(gd_send_issues_people_toggle)
+            }
+            commitsToggle = commits
+            peopleToggle = people
+            let bar = row([search, state, labelMenu, authorMenu, NSView(), edit, commits, people, toggle], spacing: 8)
             bar.setCustomSpacing(12, after: search)
             bar.edgeInsets = insets
             bars = [bar]
         } else {
             editColumns = nil
             detailToggle = nil
+            commitsToggle = nil
+            peopleToggle = nil
             search.setContentHuggingPriority(.init(1), for: .horizontal)
             let searchBar = row([search], spacing: 6)
             searchBar.edgeInsets = insets
@@ -442,6 +458,21 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         }
     }
 
+    /// A quiet button of the symbol `symbol` that stays pressed while what it shows is shown, its
+    /// tooltip and its VoiceOver label `title`, which sends `action`.
+    private static func toggle(_ symbol: String, _ title: gd_text_id, _ action: gd_action_id,
+                               run: @escaping () -> Void) -> ActionButton {
+        let button = ActionButton("", identifier: text(gd_action_name(action)), stands: action, run: run)
+        button.setButtonType(.pushOnPushOff)
+        button.isBordered = false
+        button.bezelStyle = .accessoryBarAction
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        button.imagePosition = .imageOnly
+        button.help = text(title)
+        button.setAccessibilityLabel(text(title))
+        return button
+    }
+
     func render(_ model: gd_IssuesModel, of shown: Shown) {
         self.shown = shown
         title.stringValue = text(model.title)
@@ -470,6 +501,14 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             detailToggle.help = said
             detailToggle.setAccessibilityLabel(said)
             detailToggle.enable(shown)
+        }
+        // Show Commits and Show People, over the graph alone, on while it shows what they name.
+        for (toggle, on) in [(commitsToggle, model.showCommits != 0), (peopleToggle, model.showPeople != 0)] {
+            guard let toggle else { continue }
+            toggle.isHidden = model.layout != GD_IssuesLayout_graph
+            toggle.state = on ? .on : .off
+            toggle.contentTintColor = on ? .controlAccentColor : nil
+            toggle.enable(shown)
         }
         let notPushedSaid = optional(model.has_notPushed, model.notPushed)
         let unmergedSaid = optional(model.has_unmerged, model.unmerged)

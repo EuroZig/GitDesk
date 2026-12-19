@@ -810,9 +810,10 @@ background with a hairline edge, 8-point corners, filling its cell. An issue's c
 in medium weight, two lines at most, and under it its short id in the list's monospaced secondary
 text, its workflow state in secondary text, "Blocked" on orange as the list draws it, and how many
 of its sub-issues are done at the trailing end. A commit's card holds its summary, and under it
-the start of its sha in the same monospaced text. A person's card holds a circle of the accent
-tint with the system's `person.crop.circle.fill`, their name in medium weight beside it and
-their login under it in secondary text. The issue selected is drawn as the board's card selected,
+the start of its sha in the same monospaced text. A person's card holds their avatar, 28 points,
+as the area Authors draws one: their initials in the accent colour on a circle of its tint, none
+where the issues know no name; their name in medium weight beside it and their login under it in
+secondary text. The issue selected is drawn as the board's card selected,
 on the grey of an unemphasized selection while the canvas has not the focus.
 
 A parent's frame is a rounded rectangle of the quaternary fill, the board's column's, 10-point
@@ -835,6 +836,64 @@ tenths, the cards show their short id alone, larger, in semibold monospaced text
 the workflow state, as the ADR has it; a person's shows their login, or their name where the
 issues know no login. While the filter shows no issue, the canvas says the core's words in
 secondary text in its middle, as the list does.
+
+[Focus and selection](https://developer.apple.com/design/human-interface-guidelines/focus-and-selection),
+[Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards),
+[Collections](https://developer.apple.com/design/human-interface-guidelines/collections),
+[Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles),
+[Menus](https://developer.apple.com/design/human-interface-guidelines/menus),
+[VoiceOver](https://developer.apple.com/design/human-interface-guidelines/voiceover), as read
+for a node selected and the graph's choices:
+
+- **A click selects an item and gives its view the focus;** a double click opens it. The
+  selection is drawn in the accent colour while its view has the focus in the key window, and in
+  the grey of an unemphasized selection otherwise, as a list draws it.
+- **The arrow keys move the selection to the next item in their direction,** as a collection
+  view's do, and people who use the keyboard alone reach every item: Full Keyboard Access and the
+  arrows, beside the pointer.
+- **A selection made out of sight is scrolled into view,** only as far as needed; a view laid out
+  again keeps what people were looking at where it was.
+- **A toggle shows its state:** a button that turns a part of the view on or off is drawn
+  highlighted while it is on, and a menu item that does the same is checked; every button of a
+  bar over a view is a command of the menu bar too.
+- **VoiceOver says what each element is,** by a short label of its content, and what state it is
+  in by its value; a chart's marks are elements of their own, in the order people read them, so
+  what a picture shows by lines is said in words.
+- The pages don't say in what order the arrows cross a grid whose cells stand apart, nor how a
+  line between two items is spoken.
+
+GitDesk: a click on an issue's card selects the issue and gives the canvas the focus, as a card of
+the board does: its lines show strong and the others dim, and its detail shows beside the graph
+unless it is hidden; a double click selects it and shows the detail again where it was hidden. A
+click on a commit's card shows the commit selected in the History, as a commit the detail lists
+does; a click on a person's card opens their page in the area Authors, as a person the text names
+does. The card selected is drawn as the board's: on the accent colour with white text while the
+canvas has the focus in the key window, on the grey of an unemphasized selection otherwise. The
+arrow keys move the selection among the issues' cards, across the grid in their direction: left
+and right to the nearest column on that side that holds an issue, and in it the card on the
+nearest row, the upper on a tie; up and down to the nearest row on that side that holds an issue,
+and in it the card in the nearest column, the leading on a tie. A commit and a person, whose click
+leaves the graph, are passed over: VoiceOver and the pointer reach them. With no issue selected,
+an arrow selects the first issue, top left. A card newly selected is scrolled into view, as far as
+needed and 12 points clear of the canvas's edge; when the graph is laid out again, as the filter,
+the order or the two choices below change it, the canvas keeps the card selected where it stood
+on the screen.
+
+View has Show Commits and Show People after Show as Graph, each checked while the graph shows what
+it names, enabled while the graph is shown, without keys. The filter's row over the graph has
+them too, at its trailing end before the detail's button, in the place of the board's Edit
+Columns…: two square buttons of symbols without a border, the system's `smallcircle.filled.circle`
+for the commits, as the completion list marks a commit, and `person.2` for the people, each
+tinted in the accent colour while it is on, its tooltip and its VoiceOver label the item's title,
+and its state on or off for VoiceOver.
+
+VoiceOver reads the canvas as a group named by the core's word for the layout, "Graph", and in it,
+in the grid's order, top to bottom and left to right, each card, then the lines that leave it. A
+card is a group named by its title, a commit's summary or a person's name, with an issue's state as
+its value, and says whether it is selected; VoiceOver's press does what a click does. A line is an
+image named by the title of the card it leaves, the core's word of its kind in the legend, and the
+title of the card it goes to, apart by commas: "Read the relations, Blocks, Place the cards". The
+heading "Not related" is read before the first card under it.
 
 ## A search field and a filter over a list
 

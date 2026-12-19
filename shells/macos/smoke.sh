@@ -213,9 +213,13 @@
 #   issue-graph          the issues as a graph, from the toolbar's List | Board | Graph and from
 #                        View: a blocker left of what waits for it, the sub-issues in their parent's
 #                        frame, the heading over the issues no relation joins, the legend, light
-#                        and dark; the commit and the person a text names shown right of it, light
-#                        and dark; zoomed in, scrolled both ways; zoomed out to short ids, light
-#                        and dark; the search and Closed narrowing it, and the core's words for none
+#                        and dark; the commit and the person a text names shown right of it by the
+#                        filter's buttons and View's items, and hidden again, light and dark; the
+#                        lines as VoiceOver reads them; a card selected by a click and the arrows,
+#                        light and dark, a double click showing the detail again, a commit's card
+#                        showing it in the History and a person's opening their page; zoomed in,
+#                        scrolled both ways; zoomed out to short ids, light and dark; the search
+#                        and Closed narrowing it, and the core's words for none
 #   issue-order         the order of the issues' list from its pull-down button and View › Sort
 #                        Issues By, light and dark: by priority, then by state, the second
 #                        reversed, against the rows' order; a milestone's list in the same order,
@@ -5498,20 +5502,84 @@ expect issues.graph.legend.names Names
 gone issues.graph.legend.commit
 gone node:$short
 gone node:ada@example.com
+state issues.commits.toggle off
+state issues.people.toggle off
+help issues.commits.toggle Show Commits
+label issues.people.toggle Show People
+label issues.graph.canvas Graph
+label node:$place Place the cards
+axhas issues.graph.canvas Read the relations, Blocks, Place the cards
+axhas issues.graph.canvas Place the cards, Blocks, Route the lines
+axhas issues.graph.canvas Draw the legend, Names, Read the relations
 $(light_and_dark $out/issue-graph-1-issues $out/issue-graph-1-issues-dark)
-# The commit and Ada shown: each a card right of the parent, on its row; the legend names them.
-send issues.commits.toggle
+# The commit shown by the filter's button, Ada by View's item: each a card right of the parent, on
+# its row; the legend names them, and VoiceOver their lines.
+click issues.commits.toggle
 wait node:$short
+state issues.commits.toggle on
 expect node:$short.title Spell a number
 leftof node:$parent node:$short
-send issues.people.toggle
+axhas issues.graph.canvas Lay out the graph, Commit, Spell a number
+menubarmenu View
+checked menubar.issues.commits.toggle
+unchecked menubar.issues.people.toggle
+closemenu
+menubar menubar.issues.people.toggle
 wait node:ada@example.com
+state issues.people.toggle on
 expect node:ada@example.com.title Ada Lovelace
 expect node:ada@example.com.shortId @ada-l
+is node:ada@example.com.initials AL
 leftof node:$parent node:ada@example.com
 expect issues.graph.legend.commit Commit
 expect issues.graph.legend.person Person
+axhas issues.graph.canvas Lay out the graph, Person, Ada Lovelace
 $(light_and_dark $out/issue-graph-2-commits-people $out/issue-graph-2-commits-people-dark)
+# A click on an issue's card selects it, its detail beside the graph; the arrows move across the
+# grid: down from the parent to its first sub-issue, right along the blockers, and back.
+click node:$parent
+axselected node:$parent
+expect issue.title Lay out the graph
+key down
+axselected node:$place
+axunselected node:$parent
+expect issue.title Place the cards
+$(light_and_dark $out/issue-graph-6-selected $out/issue-graph-6-selected-dark)
+key right
+axselected node:$route
+expect issue.title Route the lines
+key left
+axselected node:$place
+# The detail hidden, a double click on a card selects it and shows the detail again.
+click issues.detail.toggle
+gone issue.title
+doubleclick node:$route
+axselected node:$route
+expect issue.title Route the lines
+# A commit's card shows the commit in the History; a person's card opens their page.
+reveal node:$short
+click node:$short
+wait history.summary
+expect history.summary Spell a number
+select sidebar.issues
+reveal node:ada@example.com
+click node:ada@example.com
+wait author.name
+is author.name Ada Lovelace
+select sidebar.issues
+wait node:$route
+axselected node:$route
+# Both hidden again, by View's item and the filter's button.
+menubar menubar.issues.commits.toggle
+gone node:$short
+state issues.commits.toggle off
+click issues.people.toggle
+gone node:ada@example.com
+state issues.people.toggle off
+gone issues.graph.legend.person
+click issues.commits.toggle
+click issues.people.toggle
+wait node:ada@example.com
 # Zoomed in, the canvas scrolls both ways.
 magnify issues.graph 1.5
 wider issues.graph.canvas

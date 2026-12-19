@@ -89,6 +89,10 @@ in dark mode. What was done once says so.
   pointer, smoothly, between a quarter and twice its size; the cards turn to their short ids as
   it passes six tenths, during the pinch or at its end; a two-finger swipe scrolls it both ways,
   and the legend stays in its corner. The smoke test sets the scale, and pinches nothing
+- [ ] The graph of the issues with VoiceOver: VO-arrows read the canvas as "Graph", each card by
+  its title with its state, then the lines that leave it as "a card, Blocks, another card", the
+  cursor ringing each line's route; VO-Space on a card selects it, on a commit's card shows the
+  History. The smoke test reads the labels, and runs no VoiceOver
 - [ ] A row of the sheet Edit Columns dragged with the trackpad: the table draws its line between
   two rows and none at the row's own place, the row lands there and stays selected; a click on
   the name of the row selected edits it in place, Escape gives the name back, Return ends the

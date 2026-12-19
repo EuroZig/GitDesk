@@ -281,7 +281,9 @@ Why: [ADR 0045](adr/index.md#0045).
   is not, the same `IssueDetailView`, moved into it. The wide `IssuesFilter` ends with the button
   that sends `issues.detail.toggle`, its help `IssuesModel.detailToggle`, which words View's item
   of the same action too (`MainMenu.render`), enabled while the board or the graph is shown, and
-  shows Edit Columns… over the board alone. The graph (`IssuesGraph.swift`, `IssueGraph`) draws
+  shows Edit Columns… over the board alone, and over the graph alone the buttons that send
+  `issues.commits.toggle` and `issues.people.toggle`, on as `IssuesModel.showCommits` and
+  `showPeople` are, as View's items of the same actions are checked. The graph (`IssuesGraph.swift`, `IssueGraph`) draws
   `IssuesModel.graph` again where it differs from what it drew (`IssueGraphEntry`): a scroll view
   of both orientations, which a pinch zooms (`GraphScrollView`), its document flipped in a flipped
   clip view (`FlippedClipView`), so a canvas smaller than the view stands at its top. The shell
@@ -296,7 +298,15 @@ Why: [ADR 0045](adr/index.md#0045).
   The legend (`GraphLegend`) stands over the scroll view, at its trailing bottom corner, drawn from
   `IssueGraphModel.legend`. A card's view is named `node:` and the short id of an issue or a
   commit, or a person's e-mail address, and a frame `frame:` and its parent's short id, which the
-  smoke test's `leftof`, `above` and `within` compare. The
+  smoke test's `leftof`, `above` and `within` compare. The canvas (`GraphDocument`) takes the
+  focus and the arrow keys, which move to the nearest issue's card that way across the grid
+  (`IssueGraph.move`), and sends `issue.select`; a click on a card sends what its kind takes:
+  `issue.select` and on a double click `issue.open` for an issue, `issue.commit.select` for a
+  commit, `issue.person.show` for a person. A card newly selected is scrolled into view; one that
+  stays selected as the graph is laid out again keeps its place on the screen
+  (`IssueGraph.hold`). For VoiceOver the canvas is a group whose children are the cards and the
+  lines in the grid's order, each line an element of its own (`GraphLineElement`) over the box of
+  its route. The
   columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
   view (`BoardCardView`) by its issue's id; a click on a card or an arrow key of the board's view
   (`BoardDocument`), which takes the focus, sends `issue.select`, and a double click on a card

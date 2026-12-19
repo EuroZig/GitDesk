@@ -6,7 +6,8 @@
 //! docs/adr/index.md#0158). A status read that fails after a
 //! command is read again, and then said
 //! (docs/adr/index.md#0137). What runs by itself, and what changes in the repository from outside,
-//! brings no window to the front, shows no error of the app and opens no view.
+//! brings no window to the front, shows no error of the app and opens no view. A status read by a
+//! call of one window is taken by every window that shows its working tree, as one from outside.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -409,6 +410,44 @@ test "what agents do in a repository from outside brings no window to the front 
     }
     try j.post(.{ .minute = .{ .milliseconds = 60 * std.time.ms_per_s } });
     try nothingOpened(j, before, on_top);
+}
+
+test "a status one window's call read is taken by the other window that shows its working tree" {
+    // The window switches to a linked worktree, and a second window shows the same worktree as a
+    // repository of the list at its folder. A tag made in the first window waits for a push of its
+    // repository.
+    const j = try Journey.start(.{ .tags_to_push = &.{.{ .repository = journey.demo, .tags = &.{"v2"} }} });
+    defer j.destroy();
+    const first = j.window.?;
+    const wt = "/r/wt-2";
+    const listed = [_]t.WorktreeInfo{
+        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = wt, .head = "b2" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
+    j.send(.@"worktree.select", .{ .worktree = wt });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = wt, .worktrees = &listed }) });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = wt });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = wt, .worktrees = &listed }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    const second = j.window.?;
+    try expect(second != first);
+
+    // A stash in the second window: the status read after it is the first window's too, and asks
+    // whether the tag the first window's repository waits with is gone.
+    j.send(.@"changes.stashAll", {});
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .made = "5a5a5a5a" } });
+    const read = try j.step(.@"Op.StashAll", .@"Git.Status");
+    try expectEqualStrings(wt, read.worktree);
+    try expectEqual(1, read.tags.len);
+    try expectEqualStrings("v2", read.tags[0]);
+    const after = j.status(.{ .repository = wt, .worktrees = &listed, .changes = &.{}, .stashes = journey.main_stash });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = after });
+    try expectEqual(after.version, j.core.ofId(second).status.get().?.version);
+    try expectEqual(after.version, j.core.ofId(first).status.get().?.version);
+    try expectEqual(1, j.core.ofId(first).st().stashes.len);
 }
 
 test "an error after which the status was read offers no reading again" {

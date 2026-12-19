@@ -1763,9 +1763,9 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
     // The status says which of the tags that wait for a push are gone (ADR 0253): of the repository
     // located, those it had at its old folder, which go with it to the new one.
     const listed = if (comptime op == .@"Op.RelocateRepository") call.request.repository else of.repository;
-    const tags = uim.typed.clone(call.keep, app.shared.tagsWaiting(listed));
+    const tags = ofListings(call.keep, app, .tags, listed, worktree);
     // And which of the branches pinned are (ADR 0293).
-    const pinned = uim.typed.clone(call.keep, app.shared.pinnedOf(listed));
+    const pinned = ofListings(call.keep, app, .pinned, listed, worktree);
     // The counts of the branches the window holds of this working tree are not counted again.
     const counted = uim.typed.clone(call.keep, app.countedBranches(call.keep, worktree));
     return .{ .@"Git.Status" = .{
@@ -1777,6 +1777,36 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
         .commits = app.commitsToRead(worktree),
         .order = app.shared.history_options.order,
     } };
+}
+
+/// The tags that wait for a push, or the branches pinned, that the list keeps of the working tree
+/// `worktree`, in `a`: of `listed`, the repository of the list it is read as, and of each other a
+/// window may show it as, the one listed at its folder and those that keep it open. Every window
+/// that shows the working tree takes the status read (`App.shareStatus`), and finds which of its
+/// own are gone among them.
+fn ofListings(
+    a: std.mem.Allocator,
+    app: *const Window,
+    kind: enum { tags, pinned },
+    listed: []const u8,
+    worktree: []const u8,
+) []const []const u8 {
+    var repositories: std.ArrayList([]const u8) = .empty;
+    must(repositories.append(a, listed));
+    if (!eql(worktree, listed)) must(repositories.append(a, worktree));
+    for (app.shared.open_worktrees.get() orelse &.{}) |open| {
+        if (eql(open.worktree, worktree) and !forms.contains(repositories.items, open.repository))
+            must(repositories.append(a, open.repository));
+    }
+    var all: std.ArrayList([]const u8) = .empty;
+    for (repositories.items) |repository| {
+        const kept = switch (kind) {
+            .tags => app.shared.tagsWaiting(repository),
+            .pinned => app.shared.pinnedOf(repository),
+        };
+        for (kept) |name| if (!forms.contains(all.items, name)) must(all.append(a, must(a.dupe(u8, name))));
+    }
+    return all.items;
 }
 
 /// The working tree `tree` with the repository of the list it is of: the current repository where

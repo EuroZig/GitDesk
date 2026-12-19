@@ -60,7 +60,13 @@ The library's rule, applied to GitDesk:
     newest first, in `Status.stashes`, each a `StashEntry` with its commit, place, message,
     branch and date, the current branch's `ofBranch`: `repo.hasStash` holds while there is one,
     `repo.branchHasStash` while the branch has its own, which Stash All Changes overwrites
-    ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md))
+    ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)). A status is of a working
+    tree, whichever window shows it: one a call of any window read, as one from outside, is taken
+    by every window that shows that working tree, unless it holds a newer one (`App.shareStatus`),
+    as two windows show one where a repository of the list is a linked worktree of another. The
+    executors count a read for every run that watches the working tree, so the other window's
+    watcher reads nothing again. A read asks which tags that wait and branches pinned are gone of
+    each repository of the list a window may show the working tree as
 - Selection: the file, commits, compare branch
   - Owner: core
   - Why: Operations act on it. A file is selected when the call that loads its diff starts, not

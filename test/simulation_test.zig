@@ -584,6 +584,57 @@ test "a commit that asks before a file over 100 MiB leaves the window's status a
     }
 }
 
+// A window shows a linked worktree of the repository another window shows, as a repository of the
+// list located at its folder, and the other window has switched to it: both show one working
+// tree. A command in the one, a remote removed, writes the config the worktrees share, and the
+// status it reads after it is the other's too, which the read covers for the watcher of either
+// (seed 208051 of the daily run, where the other window switched to the worktree after the
+// command, and read it).
+test "a command in a working tree two windows show leaves neither a status from before it" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{
+        .name = "two windows show a worktree, and one removes a remote",
+        .steps = &.{
+            .settle,
+            .{ .send = .{
+                .action = .@"worktree.select",
+                .window = .Repository,
+                .payload = .{ .Worktree = .{ .worktree = "/r/wt-2" } },
+            } },
+            .settle,
+            .{ .change = .as(world.Core.Change.repository_gone) },
+            .settle,
+            .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
+            .{ .send = .{
+                .action = .@"repository.openInNewWindow",
+                .window = .Repository,
+                .payload = .{ .Repository = .{ .repository = "/work/other" } },
+            } },
+            .settle,
+            // The folder picked is the newest repository of the world, the worktree the first window
+            // shows.
+            .{ .send = .{ .action = .@"missing.locate", .window = .Repository } },
+            .settle,
+            .{ .send = .{
+                .action = .@"remote.remove.open",
+                .window = .Repository,
+                .payload = .{ .Remote = .{ .remote = "origin" } },
+            } },
+            .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+            .settle,
+        },
+    };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in

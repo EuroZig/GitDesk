@@ -1394,7 +1394,7 @@ pub const Window = struct {
     // ---- the status the window holds (app/status.zig) ----
 
     pub const statusNotRead = taken_status.statusNotRead;
-    pub const statusFromOutside = taken_status.statusFromOutside;
+    pub const statusShared = taken_status.statusShared;
     pub const countedBranches = taken_status.countedBranches;
     pub const commitsToRead = taken_status.commitsToRead;
     pub const recountTagsWaiting = taken_status.recountTagsWaiting;

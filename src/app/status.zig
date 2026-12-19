@@ -45,8 +45,9 @@ pub fn statusNotRead(app: *Window, call: u64, cause: []const u8, said: ?[]const 
     app.shared.logged(.notice, text);
 }
 
-/// A status from outside: the window takes it if it is of its working tree.
-pub fn statusFromOutside(app: *Window, data: t.Status) void {
+/// A status from outside, or one a call of another window read: the window takes it if it is of
+/// its working tree.
+pub fn statusShared(app: *Window, data: t.Status) void {
     if (check.problem(data) != null) return;
     app.takeStatus(data);
     app.dropHiddenSelection();
@@ -289,8 +290,9 @@ pub fn toggleReviewPick(app: *Window, branch: []const u8) void {
 }
 
 /// Folds a status snapshot into the model. A snapshot of another working tree than the one open is
-/// not the window's: a status from outside goes to every window, and the window that shows its
-/// working tree takes it (`App.onExternal`). One older than the snapshot held is not taken either:
+/// not the window's: a status from outside, and one a call read, goes to every window, and each
+/// window that shows its working tree takes it (`App.onExternal`, `App.shareStatus`). One older
+/// than the snapshot held is not taken either:
 /// a read that ended after a newer one did.
 pub fn takeStatus(app: *Window, status: t.Status) void {
     defer app.consistent();

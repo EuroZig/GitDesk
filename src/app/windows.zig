@@ -512,7 +512,27 @@ pub const App = struct {
         // A worktree removed has no form left, whether its window stayed or closed.
         if (comptime op == .@"Op.RemoveWorktree") if (asked == .done) app.shared.dropDraft(call.request.worktree);
         app.shareDraft(w);
+        // The other windows take the status after the draft the step left, which they show.
+        if (comptime @hasField(M.Last(op), "Git.Status")) if (last) |ended| switch (ended) {
+            .@"Git.Status" => |how| switch (how) {
+                .result => |read| app.shareStatus(w, read),
+                .failure => {},
+            },
+            else => {},
+        };
         return asked;
+    }
+
+    /// A status a call of `w` read is of its working tree, whichever window shows it: every other
+    /// window that shows that working tree takes it, as one from outside, and none holds a status
+    /// older than a read that ended. The executors count a read of a working tree for each run
+    /// watching it, so a change the read covers starts no read in another window
+    /// (`src/exec/watcher.zig`).
+    fn shareStatus(app: *App, w: *const Window, s: t.Status) void {
+        for (app.windows.values()) |other| if (other != w) {
+            other.statusShared(s);
+            app.shareDraft(other);
+        };
     }
 
     /// The worktree whose folder was `from` is at `to`, in what every window shares and in each
@@ -578,7 +598,7 @@ pub const App = struct {
         switch (kind) {
             // A status that ends amend mode changes the draft of its working tree.
             .status => for (app.windows.values()) |w| {
-                w.statusFromOutside(data);
+                w.statusShared(data);
                 app.shareDraft(w);
             },
             // A minute passed: the model keeps the time it carries, and the views shown again

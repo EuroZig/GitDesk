@@ -813,8 +813,10 @@ from the calls the simulator hands it.
   own, and the first repository of the ordinary state was fetched as the newest commits of its
   second author were written.
 - **Sources.** A run of `Folder.Watch` starts `ReadChanges` once `disturb` changed its working
-  tree since a run on it last started it, and else posts nothing; `disturb` reports the status
-  it left with `notify` as well. A run of `Clock.Minute` posts the world's time. `Fetch.Due`
+  tree since a run on it last started it, or a change from outside or a command in another
+  worktree of its repository changed what the worktrees share, as the executors' watcher sees
+  the git folder they share; and else posts nothing. `disturb` reports the status it left with
+  `notify` as well. A run of `Clock.Minute` posts the world's time. `Fetch.Due`
   starts `AutoFetch` when the exploration says it is due (ADR 0157). The simulator ends a run of
   `Folder.Watch` by itself now and then, as `Watcher.run` ends one where it can't watch its folder
   (`src/exec/watcher.zig`), with `Git.Failed`, any other error an effect can end with, or none;

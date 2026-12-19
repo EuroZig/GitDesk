@@ -1206,15 +1206,15 @@ pub fn changing(world: *World, effect: M.Effect, call: u64, subject: ?M.Subject)
 
 /// What the worktrees of the repository of `repo` share may have changed: the status read
 /// of each since is no longer its. Where `outside` says a change from outside made it, `repo`
-/// reports its status, and the others are told by their file watchers, which watch the git
-/// folders they share.
+/// reports its status; a command's call reads it after the command. The others are told by their
+/// file watchers, which watch the git folder they share, whoever wrote it.
 pub fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
     for (world.repos.items) |other| if (other.git == repo.git) {
         if (outside and other == repo) continue;
         other.read_at = null;
         // A command's own call reads the status of its working tree after it (ADR 0137).
         other.after_command = if (!outside and other == repo) .changed else .read;
-        if (outside) other.changed_outside = true;
+        if (outside or other != repo) other.changed_outside = true;
     };
 }
 

@@ -456,6 +456,26 @@ test "a linked worktree is told of a branch its repository makes" {
     _ = try w.startFor(before);
 }
 
+test "a linked worktree is told of a remote a command of the main worktree removes" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const main = try s.init("main");
+    try s.commitFile("main", "a.txt", "a\n", "Add a");
+    _ = try s.git("main", &.{ "remote", "add", "upstream", "https://example.com/upstream.git" });
+    const linked = try s.path("linked");
+    _ = try s.git("main", &.{ "worktree", "add", "--quiet", "--detach", linked });
+    const w = try Watching.start(s, linked);
+    defer w.destroy();
+    _ = try w.watches(linked, "linked/a.txt");
+    _ = try w.caughtUp(linked, "linked/a.txt");
+    // The config is in the git folder the worktrees share. GitDesk reads the status of the main
+    // worktree after its command, which is no read of the linked one: the run starts the task.
+    const before = w.seen();
+    try s.call(.@"Git.RemoveRemote", main, .{ .remote = "upstream" });
+    _ = try s.status(main);
+    _ = try w.startFor(before);
+}
+
 test "a run on a folder that is no working tree ends with why" {
     const s = try Sandbox.create();
     defer s.destroy();

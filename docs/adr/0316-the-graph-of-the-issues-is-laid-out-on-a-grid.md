@@ -27,7 +27,7 @@ cell of a grid. The same issues in the same order give the same picture each tim
    other, each with its frame, in the order the list sorts them, and the sub-issues in a
    frame in that order too.
 4. *What has no relation stands apart.* An issue with no parent, no sub-issue, no blocker,
-   that blocks none, names none and is named by none stands under the rest, below the heading
+   that blocks none, names no issue and is named by none stands under the rest, below the heading
    "Not related", in rows as wide as the widest frame and at least four cards, in the list's
    order.
 5. *Commits and people stand beside who names them.* A commit an issue names, by its text or
@@ -40,7 +40,7 @@ cell of a grid. The same issues in the same order give the same picture each tim
    form, not by its colour alone:
    - *blocks:* a solid line with an arrow into the issue that waits;
    - *names:* a dashed line with an arrow into the issue named, where an issue's text names
-     another;
+     another that is neither its parent, nor its sub-issue, nor joined to it by a blocker;
    - *commit:* a dotted line, no arrow, to the commit;
    - *person:* a thin dotted line, no arrow, to the person.
    A legend in the corner of the canvas names the four.

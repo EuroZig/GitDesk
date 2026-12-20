@@ -1253,6 +1253,9 @@ pub const IssueCard = struct {
     /// where the issues read know it, else by the part of the e-mail address before its `@`, as
     /// git-native-issuez's board names them: "@ada".
     assignees: []const []const u8 = &.{},
+    /// Those in a line, as the card shows them, apart by the language's separator: "@ada,
+    /// @grace"; null where it is assigned to no one.
+    assigned: ?[]const u8 = null,
     /// How many of its sub-issues are done, of how many, and in words, as a row says them.
     subIssuesDone: u32 = 0,
     subIssuesTotal: u32 = 0,
@@ -1299,6 +1302,11 @@ pub const IssueGraphModel = struct {
     /// The legend in the corner of the canvas: each kind of line the graph draws, with its words,
     /// the blockers and what a text names, then the commits and the people while they show.
     legend: []const IssueGraphLegendItem = &.{},
+    /// What VoiceOver reads of each line of `layout.edges`, at its place there: the card it goes
+    /// from, the legend's words of its kind and the card it goes to, each card by its title, or its
+    /// short id where it has none, apart by the language's separator: "Read the relations, Blocks,
+    /// Cards stand on a grid".
+    spoken: []const []const u8 = &.{},
 };
 
 /// A node of the graph as its card shows it.
@@ -1562,6 +1570,13 @@ pub const NewIssueModel = struct {
     refPicker: RefPicker,
     parentPicker: IssuePicker,
     blockerPicker: IssuePicker,
+    /// What the buttons of the fields `labels`, `refs` and `blockedBy` are titled by: the names
+    /// of the labels checked, of the branches and tags and the titles of the issues, in the
+    /// field's order and apart by the language's separator, "bug, docs"; or "None" while the field
+    /// holds none.
+    labelsHeld: []const u8,
+    refsHeld: []const u8,
+    blockedByHeld: []const u8,
     /// The list under the caret of the field `description`, of what completes the word being typed
     /// there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,

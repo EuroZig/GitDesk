@@ -170,6 +170,8 @@ test "the board has a column per workflow state, then done work, each with its c
     // A card has what a row has, and who it is assigned to, by the login the issues know.
     const blocker = backlog.cards[0];
     try expectEqualDeep(@as([]const []const u8, &.{ "@ada-l", "@grace" }), blocker.assignees);
+    try expectEqualStrings("@ada-l, @grace", blocker.assigned.?);
+    try expectEqual(null, backlog.cards[1].assigned);
     try expectEqualDeep(@as([]const u32, &.{0}), blocker.labels);
     try expect(backlog.cards[1].blocked);
     const parent = model.columns[1].cards[0];

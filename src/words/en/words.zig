@@ -8,6 +8,10 @@ thousands: []const u8,
 /// The mark between the whole and the part of a number: "1.5 KiB".
 decimal_point: []const u8,
 
+/// What stands between two names of a list, in a field, on a card, and before the last two of a
+/// sentence: "@ada, @grace".
+separator: []const u8,
+
 /// Several names in a sentence, the last two joined: "v1 and v2", and "v1, v2 and v3" with the
 /// others before them, `head`.
 listed: []const u8,
@@ -35,6 +39,7 @@ applying_patches_title: []const u8,
 pub const en: @This() = .{
     .thousands = ",",
     .decimal_point = ".",
+    .separator = ", ",
     .listed = "{[head]s} and {[last]s}",
     .commit_named = "{[sha]s} \u{201c}{[summary]s}\u{201d}",
     .quoted = "\u{201c}{[text]s}\u{201d}",

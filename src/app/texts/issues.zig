@@ -1,9 +1,9 @@
 //! The words of the area Issues: how many issues the list shows, what it says while it shows
 //! none, what a field that finds an issue says while it lists none, a branch or a tag an issue is
 //! about that the repository has none of, how many are not pushed or could not be merged, and how
-//! many of a milestone's issues or of an issue's sub-issues are done
-//! (docs/adr/0286-issues-are-an-area-of-the-window.md). Their words in each language are in
-//! `src/words/en/issues.zig`.
+//! many of a milestone's issues or of an issue's sub-issues are done, the names a field, a card
+//! and a line of the graph list (docs/adr/0286-issues-are-an-area-of-the-window.md). Their words
+//! in each language are in `src/words/en/issues.zig`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -17,6 +17,8 @@ const plain = words.plain;
 const count = words.count;
 const Language = t.Language;
 const listed = @import("words.zig").listed;
+const joined = @import("words.zig").joined;
+const M = core.M;
 
 /// How many issues the list shows, by what it shows: "1 open issue", "3 closed issues".
 pub fn issueCount(a: Allocator, language: Language, state: t.IssueState, issues: usize) []const u8 {
@@ -63,6 +65,51 @@ pub fn unmerged(a: Allocator, language: Language, issues: u32) []const u8 {
 /// Who an issue is assigned to, as a card of the board names them, by their `login`: "@ada".
 pub fn assignee(a: Allocator, login: []const u8) []const u8 {
     return must(a.print("@{s}", .{login}));
+}
+
+/// Who an issue is assigned to, as a card of the board lists them, by their `names`: "@ada,
+/// @grace"; null for no one.
+pub fn assignees(a: Allocator, language: Language, names: []const []const u8) ?[]const u8 {
+    if (names.len == 0) return null;
+    return joined(a, language, names);
+}
+
+/// What a field of the sheet New Issue holds, as the button that picks it names it, by the
+/// `names` it holds: "bug, docs", or "None".
+pub fn held(a: Allocator, language: Language, names: []const []const u8) []const u8 {
+    if (names.len == 0) return M.texts.of(language).none;
+    return joined(a, language, names);
+}
+
+/// A line of the graph as VoiceOver reads it: the card it goes `from`, the legend's words of its
+/// `kind`, and the card it goes `to`, each card by its title, or its short id where it has none:
+/// "Read the relations, Blocks, Cards stand on a grid".
+pub fn graphLine(
+    a: Allocator,
+    language: Language,
+    kind: t.IssueGraphEdgeKind,
+    from: t.IssueGraphCard,
+    to: t.IssueGraphCard,
+) []const u8 {
+    const words_of = M.texts.of(language);
+    const said = switch (kind) {
+        .blocks => words_of.graph_blocks,
+        .names => words_of.graph_names,
+        .commit => words_of.graph_commit,
+        .person => words_of.graph_person,
+    };
+    var parts: [3][]const u8 = undefined;
+    var len: usize = 0;
+    for ([_][]const u8{ cardNamed(from), said, cardNamed(to) }) |part| if (part.len != 0) {
+        parts[len] = part;
+        len += 1;
+    };
+    return joined(a, language, parts[0..len]);
+}
+
+/// A card of the graph as a line names it: by its title, or by its short id where it has none.
+fn cardNamed(card: t.IssueGraphCard) []const u8 {
+    return if (card.title.len != 0) card.title else card.shortId;
 }
 
 /// How many of some issues are done, of how many: "3/9".
@@ -214,6 +261,25 @@ test "an issue's forge ids are listed by their labels" {
         .{ .mirror = "github", .label = "gh", .number = 40 },
         .{ .mirror = "codeberg", .label = "codeberg", .number = 7 },
     }).?);
+}
+
+test "the names a field, a card and a line of the graph list are apart by the language's separator" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqual(null, assignees(a, .english, &.{}));
+    try std.testing.expectEqualStrings("@ada", assignees(a, .english, &.{"@ada"}).?);
+    try std.testing.expectEqualStrings("@ada, @grace", assignees(a, .german, &.{ "@ada", "@grace" }).?);
+    try std.testing.expectEqualStrings("None", held(a, .english, &.{}));
+    try std.testing.expectEqualStrings("Keine", held(a, .german, &.{}));
+    try std.testing.expectEqualStrings("bug, docs", held(a, .english, &.{ "bug", "docs" }));
+    const blocker: t.IssueGraphCard = .{ .kind = .issue, .id = "d3", .shortId = "d300000", .title = "Read them" };
+    const commit: t.IssueGraphCard = .{ .kind = .commit, .id = "b2c3", .shortId = "b2c3d4e", .title = "" };
+    try std.testing.expectEqualStrings(
+        "Read them, Blocks, Read them",
+        graphLine(a, .english, .blocks, blocker, blocker),
+    );
+    try std.testing.expectEqualStrings("Read them, Commit, b2c3d4e", graphLine(a, .english, .commit, blocker, commit));
 }
 
 test "a branch or a tag an issue is about says where the repository has none of it" {

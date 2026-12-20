@@ -933,10 +933,14 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     const v = app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog);
     const read = app.issues.get() orelse t.Issues{};
     const labels = must(a.alloc(t.LabelItem, read.labels.len));
-    for (labels, read.labels, 0..) |*item, name, place| item.* = .{
-        .name = name,
-        .selected = std.mem.findScalar(u32, v.labels orelse &.{}, @intCast(place)) != null,
-    };
+    var labels_held: std.ArrayList([]const u8) = .empty;
+    for (labels, read.labels, 0..) |*item, name, place| {
+        item.* = .{
+            .name = name,
+            .selected = std.mem.findScalar(u32, v.labels orelse &.{}, @intCast(place)) != null,
+        };
+        if (item.selected) must(labels_held.append(a, name));
+    }
     const milestone = forms.idOf(v.milestone);
     var milestones: std.ArrayList(t.MilestoneOption) = .empty;
     for (read.milestones) |m| if (m.status == .open) must(milestones.append(a, .{
@@ -954,8 +958,11 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         blocker.* = .{ .issue = issue, .picked = holdsId(blocked_by, issue.id) };
     }
     var blocked_links: std.ArrayList(t.IssueLink) = .empty;
-    for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place|
+    var blocked_titles: std.ArrayList([]const u8) = .empty;
+    for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place| {
         must(blocked_links.append(a, linkOf(read.issues[place])));
+        must(blocked_titles.append(a, read.issues[place].title));
+    };
     const refs = pickedRefs(a, v);
     const about = must(a.alloc(t.AboutRef, refs.len));
     for (about, refs) |*ref, name| ref.* = .{ .name = name, .there = forms.refNamed(read.refs, name) != null };
@@ -970,6 +977,9 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         .refPicker = refPicker(a, app.shared.language, read.refs, refs, v.refsSearch),
         .parentPicker = picker(a, app.shared.language, parents.items, v.parentSearch, .one),
         .blockerPicker = picker(a, app.shared.language, blockers, v.blockedBySearch, .several),
+        .labelsHeld = texts.held(a, app.shared.language, labels_held.items),
+        .refsHeld = texts.held(a, app.shared.language, refs),
+        .blockedByHeld = texts.held(a, app.shared.language, blocked_titles.items),
         .completion = Window.completion(a, app, .NewIssueDialog),
         .completionHelp = Window.completionHelp(a, app.shared.language, .NewIssueDialog),
     };
@@ -1538,6 +1548,7 @@ fn boardColumns(
                     if (i + 2 < shown.len) down.?.before = read.issues[shown[i + 2]].id;
                 }
             }
+            const assignees = assigneesOf(a, read, issue);
             card.* = .{
                 .id = issue.id,
                 .shortId = issue.shortId,
@@ -1545,7 +1556,8 @@ fn boardColumns(
                 .title = issue.title,
                 .state = issue.state,
                 .labels = issue.labels,
-                .assignees = assigneesOf(a, read, issue),
+                .assignees = assignees,
+                .assigned = texts.assignees(a, app.shared.language, assignees),
                 .subIssuesDone = sub_issues.done[place],
                 .subIssuesTotal = sub_issues.total[place],
                 .progress = sub_issues.progress(a, place),
@@ -2141,7 +2153,16 @@ fn graphModel(
     must(legend.append(a, .{ .kind = .names, .text = words.graph_names }));
     if (app.issues_area.show_commits) must(legend.append(a, .{ .kind = .commit, .text = words.graph_commit }));
     if (app.issues_area.show_people) must(legend.append(a, .{ .kind = .person, .text = words.graph_person }));
-    return .{ .layout = graph, .cards = cards, .notRelated = words.not_related, .legend = legend.items };
+    const spoken = must(a.alloc([]const u8, graph.edges.len));
+    for (spoken, graph.edges) |*said, edge|
+        said.* = texts.graphLine(a, app.shared.language, edge.kind, cards[edge.from], cards[edge.to]);
+    return .{
+        .layout = graph,
+        .cards = cards,
+        .notRelated = words.not_related,
+        .legend = legend.items,
+        .spoken = spoken,
+    };
 }
 
 /// The summary of the commit `sha`, of the commits loaded and those read whose messages may name

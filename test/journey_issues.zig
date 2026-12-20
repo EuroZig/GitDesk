@@ -806,6 +806,10 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
         try linkIds(j, sheet.parentPicker.matches),
     );
     try expectEqual(example.issues.len, sheet.blockerPicker.matches.len);
+    // A field that holds none says so on its button.
+    try expectEqualStrings("None", sheet.labelsHeld);
+    try expectEqualStrings("None", sheet.refsHeld);
+    try expectEqualStrings("None", sheet.blockedByHeld);
 
     // The title is needed: quiet while it was never typed, said once it was.
     var form = try j.form(.NewIssueDialog);
@@ -847,6 +851,14 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     const picked = try j.modelOf(.NewIssueDialog);
     try expect(!picked.labels[0].selected and picked.labels[1].selected);
     try expect(picked.milestones[0].selected);
+    // A button names what its field holds, in the field's order, apart by the language's separator.
+    try expectEqualStrings("ui", picked.labelsHeld);
+    j.edit(.{ .NewIssueDialog = .{ .labels = &.{ 0, 1 }, .refs = &.{ "main", "v0.9" }, .blockedBy = &.{blocker_id} } });
+    const held = try j.modelOf(.NewIssueDialog);
+    try expectEqualStrings("bug, ui", held.labelsHeld);
+    try expectEqualStrings("main, v0.9", held.refsHeld);
+    try expectEqualStrings("The library reads the issues", held.blockedByHeld);
+    j.edit(.{ .NewIssueDialog = .{ .labels = &.{1}, .refs = &.{} } });
 
     // The labels by their names, each once; a blank one is none.
     j.send(.@"dialog.submit", {});

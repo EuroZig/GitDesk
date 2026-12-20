@@ -6,6 +6,7 @@ pub fn de(comptime Area: type) Area {
     return .{
         .thousands = ".",
         .decimal_point = ",",
+        .separator = ", ",
         .listed = "{[head]s} und {[last]s}",
         .commit_named = "{[sha]s} „{[summary]s}“",
         .quoted = "„{[text]s}“",

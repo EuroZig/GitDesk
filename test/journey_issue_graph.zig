@@ -146,6 +146,9 @@ test "the graph shows the issues in the list's order, then their commits and the
     try expectEqual(2, graph.legend.len);
     try expectEqualStrings("Blocks", graph.legend[0].text);
     try expectEqual(.blocks, graph.layout.edges[0].kind);
+    // VoiceOver reads a line as its cards and the legend's words of its kind.
+    try expectEqual(graph.layout.edges.len, graph.spoken.len);
+    try expectEqualStrings("Read the relations, Blocks, Cards stand on a grid", graph.spoken[0]);
     const cells = try issueCells(j, graph);
 
     // Show Commits: HEAD's commit the parent names, beside it, by its summary; the issues stay. The
@@ -164,6 +167,9 @@ test "the graph shows the issues in the list's order, then their commits and the
     try expectEqual(parent_node.row, commit_node.row);
     try expectEqualDeep(cells, try issueCells(j, graph));
     try expectEqual(.commit, graph.legend[2].kind);
+    const to_commit = graph.spoken[graph.spoken.len - 1];
+    try expectEqual(.commit, graph.layout.edges[graph.spoken.len - 1].kind);
+    try expectEqualStrings("The issues show as a graph, Commit, Add the grid", to_commit);
 
     // Show People: Grace, by her login and the name of her comment, with its initials for her
     // avatar.

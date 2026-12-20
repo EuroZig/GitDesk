@@ -14,8 +14,14 @@ const plain = words.plain;
 pub fn listed(a: Allocator, language: t.Language, names: []const []const u8) []const u8 {
     if (names.len == 0) return "";
     if (names.len == 1) return names[0];
-    const head = must(std.mem.join(a, ", ", names[0 .. names.len - 1]));
+    const head = joined(a, language, names[0 .. names.len - 1]);
     return say(a, language, .listed, .{ .head = head, .last = names[names.len - 1] });
+}
+
+/// Several names one after another, as a field or a card lists them, each two apart by the
+/// language's separator: "v1", "v1, v2"; empty for none.
+pub fn joined(a: Allocator, language: t.Language, names: []const []const u8) []const u8 {
+    return must(std.mem.join(a, plain(language, .separator), names));
 }
 
 /// How the texts name an operation that waits to be continued or aborted.

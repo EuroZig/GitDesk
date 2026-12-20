@@ -1535,8 +1535,8 @@ test "a new issue is written the same, but for its id and when, and with no iden
     const real_now = try s.call(.@"Git.Issues", repo, {});
     const fake_now = try f.call(.@"Git.Issues", {});
     try expectEqualStringLists(&.{ "bug", "design", "ui" }, real_now.labels);
-    try std.testing.expectEqualStrings("1.0", milestoneName(real_now, real_new.milestone.?));
-    try std.testing.expectEqualStrings("1.0", milestoneName(fake_now, fake_new.milestone.?));
+    try std.testing.expectEqualStrings("1.0", milestoneName(real_now, real_new.milestone).?);
+    try std.testing.expectEqualStrings("1.0", milestoneName(fake_now, fake_new.milestone).?);
 
     // Where git names no one, the write fails, as a commit does, and writes nothing.
     _ = try s.git("work", &.{ "config", "--unset", "user.name" });
@@ -1734,21 +1734,16 @@ fn expectEqualDeepLabels(x: []const u32, y: []const u32) !void {
     try std.testing.expectEqualSlices(u32, &.{ 1, 2 }, x);
 }
 
-fn milestoneName(read: t.Issues, id: []const u8) []const u8 {
-    for (read.milestones) |m| if (std.mem.eql(u8, m.id, id)) return m.name;
+/// The name of the milestone of `read` whose id is `id`; null for no id.
+fn milestoneName(read: t.Issues, id: ?[]const u8) ?[]const u8 {
+    const named = id orelse return null;
+    for (read.milestones) |m| if (std.mem.eql(u8, m.id, named)) return m.name;
     return "(not there)";
 }
 
 /// `real` and `faked` are the same, but for the ids of their milestones, which git-native-issuez
 /// draws at random: a milestone is named by its name.
 fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
-    const strings = struct {
-        fn milestone(of: t.Issues, id: ?[]const u8) ?[]const u8 {
-            const named = id orelse return null;
-            for (of.milestones) |m| if (std.mem.eql(u8, m.id, named)) return m.name;
-            return "(not there)";
-        }
-    };
     try expectEqualStringLists(real.labels, faked.labels);
     try expectEqualStringLists(real.workflowStates, faked.workflowStates);
     try expectEqual(real.configuredStates, faked.configuredStates);
@@ -1763,7 +1758,7 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
         // Those it waits for, by their names, as the ids of milestones differ.
         try expectEqual(x.blockedBy.len, y.blockedBy.len);
         for (x.blockedBy, y.blockedBy) |a, b| {
-            try std.testing.expectEqualDeep(strings.milestone(real, a), strings.milestone(faked, b));
+            try std.testing.expectEqualDeep(milestoneName(real, a), milestoneName(faked, b));
         }
     }
     try expectEqual(real.issues.len, faked.issues.len);
@@ -1775,7 +1770,7 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
         try std.testing.expectEqualDeep(x.author, y.author);
         try expectEqual(x.priority, y.priority);
         try std.testing.expectEqualDeep(x.comments, y.comments);
-        try std.testing.expectEqualDeep(strings.milestone(real, x.milestone), strings.milestone(faked, y.milestone));
+        try std.testing.expectEqualDeep(milestoneName(real, x.milestone), milestoneName(faked, y.milestone));
     }
 }
 

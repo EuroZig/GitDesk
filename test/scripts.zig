@@ -33,11 +33,48 @@ fn firstWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow 
     return null;
 }
 
+/// The problem where `firstWindow` finds none.
+const no_first_window = "no window is open on the first repository";
+
+/// The window of the fake git's first repository, where `shown` shows it with a view on top; null
+/// where it doesn't, which `noTop` names.
+fn firstWithTop(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
+    const w = firstWindow(world, shown) orelse return null;
+    _ = w.top() orelse return null;
+    return w;
+}
+
+/// What `shown` lacks where `firstWithTop` finds nothing.
+fn noTop(world: *anyopaque, shown: *const Rt.Shown) []const u8 {
+    const w = firstWindow(world, shown) orelse return no_first_window;
+    std.debug.assert(w.top() == null);
+    return "the first repository's window shows no view";
+}
+
+/// The diff with lines the first repository's window shows on its changes, where `shown` shows
+/// one; null where it doesn't, which `noDiff` names.
+fn diffShown(world: *anyopaque, shown: *const Rt.Shown) ?t.DiffView {
+    const w = firstWithTop(world, shown) orelse return null;
+    const model = w.top().?.modelOf(.ChangesView) orelse return null;
+    return switch (model.diff) {
+        .lines => |lines| lines,
+        else => null,
+    };
+}
+
+/// What `shown` lacks where `diffShown` finds nothing.
+fn noDiff(a: Allocator, world: *anyopaque, shown: *const Rt.Shown) Allocator.Error![]const u8 {
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const model = w.top().?.modelOf(.ChangesView) orelse
+        return "the first repository's window doesn't show its changes";
+    return std.fmt.allocPrint(a, "the diff area shows {t}", .{model.diff});
+}
+
 /// The first repository's window shows its changes: the welcome is done, as no view of it is on
 /// top.
 fn onChanges(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const top = w.top() orelse return "the first repository's window shows no view";
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const top = w.top().?;
     if (top.view != .ChangesView) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     return null;
 }
@@ -54,15 +91,10 @@ const picked_row = 4;
 /// The diff of `app.js` shows a changed line at `picked_row`, which the pick left out of the next
 /// commit.
 fn rowPicked(a: Allocator, world: *anyopaque, rt: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const model = (w.top() orelse return "the first repository's window shows no view").modelOf(.ChangesView) orelse
-        return "the first repository's window doesn't show its changes";
-    const diff = switch (model.diff) {
-        .lines => |lines| lines,
-        else => |area| return try std.fmt.allocPrint(a, "the diff area shows {t}", .{area}),
-    };
+    const diff = diffShown(world, shown) orelse return try noDiff(a, world, shown);
     if (!std.mem.eql(u8, diff.name, "app.js")) return try std.fmt.allocPrint(a, "the diff is of {s}", .{diff.name});
-    const items = rt.slice(a, w.id, .diffLines, picked_row - 1, 1, null) orelse return "the diff has no rows";
+    const id = firstWindow(world, shown).?.id;
+    const items = rt.slice(a, id, .diffLines, picked_row - 1, 1, null) orelse return "the diff has no rows";
     if (items.len == 0) return try std.fmt.allocPrint(a, "the diff of app.js has no row {d}", .{picked_row});
     const row = items[0].diffLines;
     if (row.kind != .added and row.kind != .removed)
@@ -125,13 +157,7 @@ const tab_size: t.TabSize = .eight;
 
 /// The diff of `app.js` is shown with `tab_size`.
 fn diffWithTabSize(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const model = (w.top() orelse return "the first repository's window shows no view").modelOf(.ChangesView) orelse
-        return "the first repository's window doesn't show its changes";
-    const diff = switch (model.diff) {
-        .lines => |lines| lines,
-        else => |area| return try std.fmt.allocPrint(a, "the diff area shows {t}", .{area}),
-    };
+    const diff = diffShown(world, shown) orelse return try noDiff(a, world, shown);
     if (diff.tabSize != tab_size.columns())
         return try std.fmt.allocPrint(a, "a tab of the diff is {d} columns wide", .{diff.tabSize});
     return null;
@@ -249,8 +275,8 @@ fn otherWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow 
 
 /// The first repository's window asks whether to remove `other_repo`, whose folder is gone.
 fn asksToRemove(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const top = w.top() orelse return "the first repository's window shows no view";
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const top = w.top().?;
     const params = top.paramsOf(.RemoveMissingRepositoryDialog) orelse
         return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     if (!std.mem.eql(u8, params.repository, other_repo))
@@ -269,7 +295,7 @@ fn asksWhileShown(a: Allocator, world: *anyopaque, rt: *Rt, shown: *const Rt.Sho
 /// window asks no more, and GitDesk knows the repository still.
 fn broughtForward(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
     const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
-    const first = firstWindow(world, shown) orelse return "no window is open on the first repository";
+    const first = firstWindow(world, shown) orelse return no_first_window;
     if (first.find(.RemoveMissingRepositoryDialog) != null) return "the first repository's window still asks";
     const other = otherWindow(world, shown) orelse return "no other window shows " ++ other_repo;
     for (shown.windows) |*w| if (w.front > other.front)
@@ -307,8 +333,8 @@ const repository_gone: []const S.Step = &.{
 /// The first repository's window shows the rebase dialog under the warning of a force push, and
 /// the dialog's base is not valid: the rebase failed before any step with `Form.Invalid`.
 fn baseInvalid(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const top = w.top() orelse return "the first repository's window shows no view";
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const top = w.top().?;
     if (top.view != .RebaseDialog) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     const failure = w.@"error" orelse return "the rebase dialog shows no error";
     if (failure.name != .@"Form.Invalid") return try std.fmt.allocPrint(a, "it shows {t}", .{failure.name});
@@ -317,8 +343,8 @@ fn baseInvalid(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) 
 
 /// The first repository's window shows the warning of a force push over the rebase dialog.
 fn warns(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const top = w.top() orelse return "the first repository's window shows no view";
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const top = w.top().?;
     if (top.view != .ConfirmRebaseForcePushDialog)
         return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     if (w.find(.RebaseDialog) == null) return "the warning is over no rebase dialog";
@@ -374,8 +400,8 @@ fn onOrphan(a: Allocator, world: *anyopaque, shown: *const Rt.Shown, view: M.Vie
     const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
     const tip = repo_file.tipStateOf(core.git.repos.items[0]);
     if (tip != .unborn) return try std.fmt.allocPrint(a, "HEAD is {t}", .{tip});
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const top = w.top() orelse return "the first repository's window shows no view";
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const top = w.top().?;
     if (top.view != view) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     return null;
 }
@@ -462,8 +488,8 @@ fn describedShown(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Show
     const head = repo_file.tipOf(core.git.repos.items[0]) orelse "none";
     if (!std.mem.eql(u8, head, described_sha))
         return try std.fmt.allocPrint(a, "HEAD names {s}, not {s}", .{ head, described_sha });
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const top = w.top() orelse return "the first repository's window shows no view";
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const top = w.top().?;
     const model = top.modelOf(.HistoryView) orelse
         return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     const commit = model.commit orelse return "the history shows no commit's details";
@@ -503,8 +529,8 @@ const described_commit: []const S.Step = &.{
 
 /// The first repository's window shows its changes, of which the filter hides the one there is.
 fn hidesTheOne(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWindow(world, shown) orelse return "no window is open on the first repository";
-    const top = w.top() orelse return "the first repository's window shows no view";
+    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
+    const top = w.top().?;
     const model = top.modelOf(.ChangesView) orelse
         return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
     const said = model.filterHidesAll orelse return "the filter hides no change";

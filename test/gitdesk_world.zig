@@ -30,8 +30,9 @@
 //!
 //! The fake is the folder `fake_git/`: its repositories (`repository.zig`), the text of their
 //! files (`text.zig`), its commands (`commands.zig`), what changes outside (`outside.zig`), the
-//! causes that last (`causes.zig`), the syncs of the issues and the notice they leave (`syncs.zig`)
-//! and the world that holds them (`world.zig`). This file is what the simulation is given.
+//! causes that last (`causes.zig`), the issues a repository keeps (`issues.zig`), the syncs of the
+//! issues and the notice they leave (`syncs.zig`) and the world that holds them (`world.zig`). This
+//! file is what the simulation is given.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

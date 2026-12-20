@@ -4774,7 +4774,7 @@ test "a squash merge's message left from outside with nothing to commit waits as
     try commitOn(s, "work", "side", "s.txt", "s\n", "Add s on side");
     const before = try revParse(s, "work", "HEAD");
 
-    for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
+    inline for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
         // A squash merge in a terminal, whose changes are thrown away: git keeps its message.
         _ = try s.git("work", &.{ "merge", "--quiet", "--squash", "side" });
         _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "s.txt" });
@@ -4785,10 +4785,7 @@ test "a squash merge's message left from outside with nothing to commit waits as
         try expectEqual(0, left.conflicts.len);
         try expectEqual(0, left.changes.len);
         // Continuing commits nothing, and giving up sets back nothing: either ends it.
-        switch (effect) {
-            inline .@"Git.Continue", .@"Git.Abort" => |e| try s.call(e, repo, {}),
-            else => unreachable,
-        }
+        try s.call(effect, repo, {});
         const ended = try s.status(repo);
         try expectEqual(null, ended.operation);
         try expectEqual(0, ended.changes.len);
@@ -4857,7 +4854,7 @@ test "after a hard reset in a pick of several commits, git's sequencer waits: co
     const start = try revParse(s, "work", "HEAD");
     const picks: []const []const u8 = &.{ try revParse(s, "work", "topic~1"), try revParse(s, "work", "topic") };
 
-    for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
+    inline for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
         _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
         // The first conflicts; a hard reset throws its conflict away, with `CHERRY_PICK_HEAD`.
         _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
@@ -4868,10 +4865,7 @@ test "after a hard reset in a pick of several commits, git's sequencer waits: co
         try expectEqual(.cherryPick, reset.operation.?);
         try expectEqual(0, reset.conflicts.len);
         try expectEqual(0, reset.changes.len);
-        switch (effect) {
-            inline .@"Git.Continue", .@"Git.Abort" => |e| try s.call(e, repo, {}),
-            else => unreachable,
-        }
+        try s.call(effect, repo, {});
         const ended = try s.status(repo);
         try expectEqual(null, ended.operation);
         try expectEqual(0, ended.changes.len);

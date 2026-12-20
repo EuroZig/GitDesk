@@ -35,15 +35,15 @@ const Events = struct {
     /// The number of the first message of a runner that started a task, once its event came.
     runner_task: ?u64 = null,
 
-    /// The view of the one window, by its id, which a message to it names.
-    const Seen = struct { answers: u64, window: u64, view: u32, revision: u64 };
+    /// The view of the one window, by its id, which a message to it names, and its form.
+    const Seen = struct { answers: u64, window: u64, view: u32, revision: u64, form_valid: bool, form_edits: u64 };
 
     fn deinit(e: *Events) void {
         e.seen.deinit(gpa);
         e.answered.deinit(gpa);
     }
 
-    fn onEvent(ctx: ?*anyopaque, event: [*c]const h.gd_event) callconv(.c) void {
+    pub fn onEvent(ctx: ?*anyopaque, event: [*c]const h.gd_event) callconv(.c) void {
         const shell: *Shell = @ptrCast(@alignCast(ctx.?));
         defer h.gd_release_event(event);
         const e = shell.lock();
@@ -60,20 +60,21 @@ const Events = struct {
         // added for its own.
         const window = recorder.frontOf(recorder.windowsOf(event.*.shown)) orelse return;
         if (window.stack_len == 0) return;
+        const top: *const h.gd_open_view = h.gd_top(window);
+        const form: ?*const h.gd_form = top.form;
         e.seen.add(gpa, .{
             .answers = answers.number,
             .window = window.id,
-            .view = h.gd_top(window).*.view_id,
+            .view = top.view_id,
             .revision = window.revision,
+            .form_valid = if (form) |f| f.valid != 0 else false,
+            .form_edits = if (form) |f| f.edits else 0,
         });
     }
 
-    fn after(e: *Events, number: u64) !?Seen {
-        return e.seen.next(number, answersFrom);
-    }
-
-    fn answersFrom(number: u64, seen: Seen) bool {
-        return seen.answers >= number;
+    /// The view shown once the message `number` was handled (`Recorder.after`).
+    pub fn after(e: *Events, number: u64) !?Seen {
+        return e.seen.after(number);
     }
 
     fn answering(e: *Events, number: u64) ?c_uint {
@@ -81,12 +82,6 @@ const Events = struct {
     }
 };
 const Shell = recorder.Recorder(Events);
-
-/// The view shown with nothing in flight once the message `number` was handled: the first that
-/// answers it or a later message, an executor's that ends what it began among them.
-fn after(shell: *Shell, number: u64) !Events.Seen {
-    return shell.wait(number, Events.after);
-}
 
 /// The type of the event that answers the message `number`, once it came.
 fn answering(shell: *Shell, number: u64) !c_uint {
@@ -123,23 +118,16 @@ fn record(s: *Sandbox) !Recorded {
     const gd = h.gd_create(&settings, null) orelse return error.NoCore;
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
-    var seen = try after(&shell, h.gd_start(gd, Events.onEvent, null, null, null, &shell));
-    try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
-    seen = try after(&shell, h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
-    seen = try after(&shell, h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
+    var seen = try recorder.onboard(&shell, gd);
     const welcome = seen.revision;
     const first = seen.window;
-    seen = try after(&shell, h.gd_send_dialog_submit(gd, seen.window, seen.revision));
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
-    seen = try after(&shell, h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
-    const path = try s.arena().dupeSentinel(u8, repo, 0);
-    seen = try after(&shell, h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.window, seen.revision, path));
-    seen = try after(&shell, h.gd_send_dialog_submit(gd, seen.window, seen.revision));
-    try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
+    seen = try recorder.addRepository(&shell, gd, seen, try s.arena().dupeSentinel(u8, repo, 0));
     // Stale: the event that answers it refuses it.
     try expect(try answering(&shell, h.gd_send_dialog_submit(gd, first, welcome)) == h.GD_EVENT_REJECTED);
     const file: h.gd_Path = .{ .path = "a.txt" };
-    seen = try after(&shell, h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
+    seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     // Each line came before the event of its message.
     return .{ .text = try recording.copy(), .revision = seen.revision };
@@ -355,15 +343,9 @@ test "a change from outside a session recorded replays without its watcher" {
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
 
-    var seen = try after(&shell, h.gd_start(gd, Events.onEvent, null, null, null, &shell));
-    seen = try after(&shell, h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
-    seen = try after(&shell, h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
-    seen = try after(&shell, h.gd_send_dialog_submit(gd, seen.window, seen.revision));
-    seen = try after(&shell, h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
-    const path = try s.arena().dupeSentinel(u8, repo, 0);
-    seen = try after(&shell, h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.window, seen.revision, path));
-    seen = try after(&shell, h.gd_send_dialog_submit(gd, seen.window, seen.revision));
-    try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
+    var seen = try recorder.onboard(&shell, gd);
+    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
+    seen = try recorder.addRepository(&shell, gd, seen, try s.arena().dupeSentinel(u8, repo, 0));
 
     // A file written in an editor: the run of `Folder.Watch` starts `ReadChanges`, the only task
     // a runner starts here, with no remote to fetch. The file is written again until it does, the
@@ -376,7 +358,7 @@ test "a change from outside a session recorded replays without its watcher" {
     }
     try expect(recording.holds("ReadChanges"));
     // The read ends with nothing in flight, after the runner's message that started it.
-    seen = try after(&shell, runnerTask(&shell).?);
+    seen = try shell.after(runnerTask(&shell).?);
     const text = try recording.copy();
     defer gpa.free(text);
 

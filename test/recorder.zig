@@ -1,6 +1,7 @@
 //! What the tests of a host share as its shell: the recorder of what the host hands them on its
 //! threads, which the test thread reads and waits for, each wait to a deadline; the window in
-//! front of what is shown; and the settings a shell passes to `gd_create`.
+//! front of what is shown; the settings a shell passes to `gd_create`; and the first start of a
+//! shell of the C ABI, to the changes of a repository it adds.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -8,6 +9,8 @@ const Io = std.Io;
 const h = @import("gitdesk_h");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
 
 /// How long a wait waits at most, in seconds, from when it begins, however often it is woken.
 const timeout_seconds = 60;
@@ -56,6 +59,16 @@ pub fn Recorder(comptime T: type) type {
                     else => return err,
                 };
             }
+        }
+
+        /// What a shell of the C ABI was shown, as `T.after` keeps it.
+        pub const Shown = Found(@TypeOf(T.after));
+
+        /// The view shown with nothing in flight once the message `number` was handled: the first
+        /// that answers it or a later message, an executor's that ends what it began among them,
+        /// which `T.after(number)` finds in what was recorded, waited for.
+        pub fn after(r: *Self, number: u64) !Shown {
+            return r.wait(number, T.after);
         }
     };
 }
@@ -114,6 +127,16 @@ pub fn Records(comptime Record: type) type {
         pub fn any(_: void, _: Record) bool {
             return true;
         }
+
+        /// The next record not read yet that answers the message `number` or a later one, by its
+        /// field `answers`, as `next` reads it.
+        pub fn after(l: *Self, number: u64) !?Record {
+            return l.next(number, answersFrom);
+        }
+
+        fn answersFrom(number: u64, record: Record) bool {
+            return record.answers >= number;
+        }
     };
 }
 
@@ -156,6 +179,37 @@ pub fn settingsOf(s: *Sandbox, can: []const h.gd_ShellCan) !h.gd_settings {
         .can = can.ptr,
         .can_len = can.len,
     };
+}
+
+/// The first start of `gd` through the C ABI, with `shell`, a `Recorder` of the test's events, as
+/// the shell it reports to: the onboarding's form, filled with a name and an email as a person
+/// fills it, valid once both are, which the caller submits.
+pub fn onboard(shell: anytype, gd: *h.gd_core) !@TypeOf(shell.*).Shown {
+    var seen = try shell.after(h.gd_start(gd, @TypeOf(shell.seen).onEvent, null, null, null, shell));
+    try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
+    try expect(!seen.form_valid);
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
+    try expect(!seen.form_valid); // no email yet
+    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
+    try expect(seen.form_valid);
+    try expectEqual(2, seen.form_edits);
+    return seen;
+}
+
+/// The repository at `path` added from `seen`, the view of a window that shows no repository,
+/// with the dialog that adds one and the path a folder picker would give: the view of its changes.
+pub fn addRepository(
+    shell: anytype,
+    gd: *h.gd_core,
+    seen: @TypeOf(shell.*).Shown,
+    path: [:0]const u8,
+) !@TypeOf(seen) {
+    var added = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
+    try expectEqual(@as(u32, h.GD_VIEW_AddLocalRepositoryDialog), added.view);
+    added = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, added.window, added.revision, path));
+    added = try shell.after(h.gd_send_dialog_submit(gd, added.window, added.revision));
+    try expectEqual(@as(u32, h.GD_VIEW_ChangesView), added.view);
+    return added;
 }
 
 test "a wait past the records kept fails, once it has read them" {

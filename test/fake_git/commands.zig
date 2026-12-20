@@ -684,14 +684,19 @@ pub fn stopNotApplied(
     repo.patch = try world.keep(subject);
     repo.patch_author = null;
     repo.patches.clearRetainingCapacity();
-    for (left) |patch| try repo.patches.append(world.w(), .{
+    for (left) |patch| try repo.patches.append(world.w(), try keepPatch(world, patch));
+}
+
+/// `patch` with its texts kept by the world, as a patch that waits past the call is.
+fn keepPatch(world: *World, patch: Patch) !Patch {
+    return .{
         .subject = try world.keep(patch.subject),
         .does = patch.does,
         .path = try world.keep(patch.path),
         .before = if (patch.before) |text| try world.keep(text) else null,
         .after = if (patch.after) |text| try world.keep(text) else null,
         .author = patch.author,
-    });
+    };
 }
 
 /// A `git am` of `patches` run in a terminal in `repo`, which is at rest with the index as HEAD
@@ -705,14 +710,7 @@ pub fn amIn(world: *World, repo: *Repo, patches: []const Patch) Error!void {
     repo.operation = .am;
     repo.conflicts.clearRetainingCapacity();
     repo.applied.clearRetainingCapacity();
-    for (patches) |patch| try repo.patches.append(world.w(), .{
-        .subject = try world.keep(patch.subject),
-        .does = patch.does,
-        .path = try world.keep(patch.path),
-        .before = if (patch.before) |text| try world.keep(text) else null,
-        .after = if (patch.after) |text| try world.keep(text) else null,
-        .author = patch.author,
-    });
+    for (patches) |patch| try repo.patches.append(world.w(), try keepPatch(world, patch));
     repo.pending = @intCast(patches.len);
     try nextPatches(world, repo);
 }
@@ -1036,6 +1034,16 @@ pub fn identified(world: *World, repo: *Repo) Failed!void {
     const who = mainOf(repo).local_identity orelse world.identity;
     if (who == null or who.?.name.len == 0 or who.?.email.len == 0)
         return world.fail("Author identity unknown\n\n*** Please tell me who you are.", .{});
+}
+
+/// Fails where the rebase that writes commits of `repo` again doesn't start, as the executors of
+/// a squash, a fold and a reword find it: the index is locked, a rebase or a `git am` waits, a
+/// file is conflicted or changed, or git knows no one to write the commits as.
+fn mayRewrite(world: *World, a: Allocator, repo: *Repo) !void {
+    try world.indexFree(a, repo);
+    try world.noRebase(repo);
+    try world.noTrackedChanges(repo, "rebase");
+    try world.identified(repo);
 }
 
 /// Who writes an issue of `repo`, now: whom git's identity names, or no one, with no name and no
@@ -3818,11 +3826,8 @@ fn perform(
             try world.identified(repo);
             const oldest = try world.rewritable(chain, named);
             var steps: std.ArrayList(Pick) = .empty;
-            var k = oldest + 1;
-            while (k > 0) {
-                k -= 1;
-                try steps.append(a, .{ .commit = after.items[k] });
-            }
+            var walk = std.mem.reverseIterator(after.items[0 .. oldest + 1]);
+            while (walk.next()) |c| try steps.append(a, .{ .commit = c });
             try rebaseSteps(world, a, repo, effect, chain, oldest, steps.items);
         },
         // As the executor does: the commits become part of `onto`, which keeps its place and
@@ -3846,23 +3851,15 @@ fn perform(
                 .summary = try world.keep(summary),
                 .description = try world.keep(std.mem.trim(u8, request.description, " \t\r\n")),
             };
-            try world.indexFree(a, repo);
-            try world.noRebase(repo);
-            try world.noTrackedChanges(repo, "rebase");
-            try world.identified(repo);
+            try mayRewrite(world, a, repo);
             var squashed: std.ArrayList(Pick) = .empty;
-            var i = oldest + 1;
             // From the oldest: the squashed commits are taken into `onto` in their order.
-            while (i > 0) {
-                i -= 1;
-                if (has(request.shas, chain[i].sha) and !eql(chain[i].sha, request.onto))
-                    try squashed.append(a, .{ .commit = chain[i], .how = .squash, .message = message });
-            }
+            var to_squash = std.mem.reverseIterator(chain[0 .. oldest + 1]);
+            while (to_squash.next()) |c| if (has(request.shas, c.sha) and !eql(c.sha, request.onto))
+                try squashed.append(a, .{ .commit = c, .how = .squash, .message = message });
             var steps: std.ArrayList(Pick) = .empty;
-            i = oldest + 1;
-            while (i > 0) {
-                i -= 1;
-                const c = chain[i];
+            var walk = std.mem.reverseIterator(chain[0 .. oldest + 1]);
+            while (walk.next()) |c| {
                 if (has(request.shas, c.sha) and !eql(c.sha, request.onto)) continue;
                 try steps.append(a, .{ .commit = c });
                 if (eql(c.sha, request.onto)) try steps.appendSlice(a, squashed.items);
@@ -3890,15 +3887,10 @@ fn perform(
                 if (placeIn(chain, folded.sha).? > placeIn(chain, fold.onto).?)
                     return world.refuse("{s} is older than {s}, which it is folded into", .{ folded.sha, fold.onto });
             };
-            try world.indexFree(a, repo);
-            try world.noRebase(repo);
-            try world.noTrackedChanges(repo, "rebase");
-            try world.identified(repo);
+            try mayRewrite(world, a, repo);
             var steps: std.ArrayList(Pick) = .empty;
-            var i = oldest + 1;
-            while (i > 0) {
-                i -= 1;
-                const c = chain[i];
+            var walk = std.mem.reverseIterator(chain[0 .. oldest + 1]);
+            while (walk.next()) |c| {
                 if (has(named.items, c.sha) and !isOnto(request.folds, c.sha)) continue;
                 try steps.append(a, .{ .commit = c });
                 for (request.folds) |fold| if (eql(fold.onto, c.sha)) {
@@ -3943,16 +3935,11 @@ fn perform(
             }
             const chain = try world.firstParents(a, tipOf(repo));
             const oldest = try world.rewritable(chain, &.{request.sha});
-            try world.indexFree(a, repo);
-            try world.noRebase(repo);
-            try world.noTrackedChanges(repo, "rebase");
-            try world.identified(repo);
+            try mayRewrite(world, a, repo);
             var steps: std.ArrayList(Pick) = .empty;
-            var i = oldest + 1;
-            while (i > 0) {
-                i -= 1;
-                try steps.append(a, .{ .commit = chain[i], .message = if (i == oldest) message else null });
-            }
+            var walk = std.mem.reverseIterator(chain[0 .. oldest + 1]);
+            while (walk.next()) |c|
+                try steps.append(a, .{ .commit = c, .message = if (c == chain[oldest]) message else null });
             try rebaseSteps(world, a, repo, effect, chain, oldest, steps.items);
         },
 

@@ -393,6 +393,17 @@ pub const Sandbox = struct {
         return trimmed(try s.git(sub, &.{ "rev-parse", "--verify", rev }));
     }
 
+    /// The commit `rev` of the repository in the folder `sub` names, or null where it names none,
+    /// as HEAD of a repository without a commit: a read that says nothing where there is none.
+    pub fn tryRevParse(s: *Sandbox, sub: []const u8, rev: []const u8) !?[]const u8 {
+        var run = try s.runIn(sub);
+        const sha = run.out(&.{ "rev-parse", "--verify", "--quiet", rev }) catch |e| switch (e) {
+            error.GitFailed => return null,
+            else => return e,
+        };
+        return trimmed(sha);
+    }
+
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
     pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
         var run = try s.runIn(sub);

@@ -5,7 +5,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const gitdesk_app = @import("gitdesk_app");
-const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
 const world_file = @import("world.zig");
@@ -1254,11 +1253,7 @@ pub fn resolvedOf(a: Allocator, repo: *const Repo) ![]const []const u8 {
     for (repo.resolved.items) |c| if (conflictAt(repo.conflicts.items, c.path) == null) {
         if (!has(paths.items, c.path)) try paths.append(a, c.path);
     };
-    std.mem.sort([]const u8, paths.items, {}, struct {
-        fn lessThan(_: void, x: []const u8, y: []const u8) bool {
-            return std.mem.lessThan(u8, x, y);
-        }
-    }.lessThan);
+    std.mem.sort([]const u8, paths.items, {}, lessThan);
     return paths.items;
 }
 

@@ -547,7 +547,9 @@ The tests through a host and through the C functions (`test/host_git_test.zig`,
 `test/recorder.zig`: what the host hands them on its threads is recorded under a lock, and the
 test thread waits for what it looks for there until 60 seconds have passed since the wait began,
 however often it is woken. The records of what was shown keep the first 1024; a wait that reads
-past them fails with `error.TestRecordsPastCapacityDropped`.
+past them fails with `error.TestRecordsPastCapacityDropped`. The tests through the C functions
+start the core there, with its onboarding and the repository they add (`onboard`,
+`addRepository`).
 
 ## The full runs: the daily simulation, the full suite and the smoke test
 

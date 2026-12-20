@@ -1492,7 +1492,7 @@ const Pair = struct {
     /// The commit HEAD names on each side, the fake's first; a sha neither has where it names none.
     fn heads(pair: *Pair, a: Allocator) ![2][]const u8 {
         const fake_tip = if (pair.world.headCommit(pair.world.find(pair.fake_path).?)) |c| c.sha else missing_sha;
-        const real_tip = pair.s.revParse(pair.real_name, "HEAD") catch missing_sha;
+        const real_tip = try pair.s.tryRevParse(pair.real_name, "HEAD") orelse missing_sha;
         return .{ try a.dupe(u8, fake_tip), real_tip };
     }
 

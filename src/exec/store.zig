@@ -398,9 +398,13 @@ fn renamed(
 pub fn relocate(saved: *Saved, arena: Allocator, move: t.RepositoryMove) Allocator.Error!void {
     const from = move.repository;
     const to = move.to;
-    if (!std.mem.eql(u8, from, to)) {
+    if (std.mem.eql(u8, from, to)) {
+        // It stays where it is.
+    } else if (saved.knows(to)) {
+        try forget(saved, arena, .{ .repository = from });
+    } else {
         saved.worktrees = (try withoutRepository(t.RepositoryWorktree, arena, saved.worktrees, from)).items;
-        saved.repositories = try withoutDoubles(arena, try renamed([]const u8, arena, saved.repositories, from, to));
+        saved.repositories = try renamed([]const u8, arena, saved.repositories, from, to);
         saved.aliases = try renamed(t.RepositoryAlias, arena, saved.aliases, from, to);
         saved.tagsToPush = try renamed(t.RepositoryTags, arena, saved.tagsToPush, from, to);
         saved.pinnedBranches = try renamed(t.RepositoryBranches, arena, saved.pinnedBranches, from, to);
@@ -541,6 +545,34 @@ test "the state keeps a repository's URL as it opens, and a repository relocated
     // Forgotten, it keeps no URL.
     try forget(&saved, arena, .{ .repository = "/m/one" });
     try expectEqual(0, saved.remoteUrls.len);
+}
+
+test "a repository relocated to a folder the state knows already leaves one entry of it in each list" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var saved: Saved = .{};
+    for ([_][]const u8{ "/r/one", "/m/one" }) |repository| {
+        try open(&saved, arena, .{ .repository = repository, .url = "https://example.com/one.git" });
+        try rename(&saved, arena, .{ .repository = repository, .alias = repository });
+        try saveTagsToPush(&saved, arena, .{ .repository = repository, .tags = &.{"v1"} });
+        try savePinnedBranches(&saved, arena, .{ .repository = repository, .branches = &.{"main"} });
+    }
+    saved.repositoryGroups = &.{.{ .name = "Work", .repositories = &.{ "/r/one", "/m/one" } }};
+    try relocate(&saved, arena, .{ .repository = "/r/one", .to = "/m/one", .url = "https://example.com/moved.git" });
+    // The one it knows keeps what it had, and the one whose folder is gone leaves.
+    try expectEqual(1, saved.repositories.len);
+    try expectEqualStrings("/m/one", saved.repositories[0]);
+    try expectEqual(1, saved.aliases.len);
+    try expectEqualStrings("/m/one", saved.aliases[0].alias);
+    try expectEqual(1, saved.tagsToPush.len);
+    try expectEqualStrings("/m/one", saved.tagsToPush[0].repository);
+    try expectEqual(1, saved.pinnedBranches.len);
+    try expectEqualStrings("/m/one", saved.pinnedBranches[0].repository);
+    try expectEqual(1, saved.repositoryGroups[0].repositories.len);
+    try expectEqualStrings("/m/one", saved.repositoryGroups[0].repositories[0]);
+    try expectEqual(1, saved.remoteUrls.len);
+    try expectEqualStrings("https://example.com/moved.git", saved.remoteUrls[0].url);
 }
 
 test "the changes to the state keep the list of repositories and their aliases" {

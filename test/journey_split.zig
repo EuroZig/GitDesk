@@ -28,7 +28,7 @@ fn split(j: *Journey) !void {
 
 /// The diff the changes view shows.
 fn shown(j: *Journey) !t.DiffView {
-    return linesOf((try j.shown()).top().view_model.ChangesView);
+    return linesOf((try j.topModel(.ChangesView)));
 }
 
 /// A hunk of `app.js` whose lines are `lines`, as many of the old file and the new as they hold.
@@ -251,7 +251,7 @@ test "a click on one side of a pair names that side's line, and a drag the rows 
     const left = now[2].left.?.row;
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = left, .to = left });
     try j.expectStack(&.{ .ChangesView, .DiffGutterContextMenu });
-    const menu = (try j.shown()).top().view_model.DiffGutterContextMenu;
+    const menu = try j.topModel(.DiffGutterContextMenu);
     try expectEqualStrings("Discard Line\u{2026}", menu.discardLines.?);
     j.send(.dismiss, {});
 
@@ -340,7 +340,7 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try expect((try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).hideWhitespace);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
-    try expectEqual(.onlyWhitespace, (try j.shown()).top().view_model.ChangesView.diff);
+    try expectEqual(.onlyWhitespace, (try j.topModel(.ChangesView)).diff);
     try expectEqual(0, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null).?.len);
 }
 
@@ -350,13 +350,13 @@ test "a binary file and a diff without lines have no pairs, and say why" {
     _ = try showSplit(j, &.{.{ .kind = .added, .newLine = 1, .text = "x" }});
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try showDiff(j, .{ .path = "notes.txt", .content = .binary });
-    try expectEqual(.binary, (try j.shown()).top().view_model.ChangesView.diff);
+    try expectEqual(.binary, (try j.topModel(.ChangesView)).diff);
     try expectEqual(0, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null).?.len);
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     // While the diff is read, there is none to slice.
     try expectEqual(null, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null));
     try showDiff(j, .{ .path = "app.js" });
-    try expectEqual(.noLinesChanged, (try j.shown()).top().view_model.ChangesView.diff);
+    try expectEqual(.noLinesChanged, (try j.topModel(.ChangesView)).diff);
     try expectEqual(0, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null).?.len);
 }
 
@@ -382,7 +382,7 @@ test "the history pairs the lines of a commit's file" {
         })},
     } }, j.status(.{ .commits = commits }));
     try split(j);
-    const diff = switch ((try j.shown()).top().view_model.HistoryView.diff) {
+    const diff = switch ((try j.topModel(.HistoryView)).diff) {
         .lines => |lines| lines,
         else => return error.TestExpectedLines,
     };

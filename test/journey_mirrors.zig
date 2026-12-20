@@ -262,7 +262,7 @@ test "a name or an alias another row has is refused on its row in the executor's
 
 /// The request Save made.
 fn written(j: *Journey) !t.MirrorsEdit {
-    return (try j.request(.@"Op.EditMirrors")).request.@"Op.EditMirrors";
+    return try j.params(.@"Op.EditMirrors");
 }
 
 const third = "d3000000-0000-4000-8000-000000000003";

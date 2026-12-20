@@ -427,7 +427,7 @@ fn compare(j: *Journey, view: M.View) !void {
         .StashFileContextMenu, .TreeFileContextMenu => try expect(!try j.can(.@"file.openInDiffTool")),
         else => if (try j.can(.@"file.openInDiffTool")) {
             j.send(.@"file.openInDiffTool", {});
-            const call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+            const call = try j.params(.@"Op.OpenInDiffTool");
             // The gutter of the changes' diff compares the change of the working tree.
             if (view == .DiffGutterContextMenu) try std.testing.expectEqualStrings("app.js", call.of.working.path);
             try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
@@ -448,7 +448,7 @@ test "Open in Diff Tool acts from the views of a file of the changes or of the c
     try settle(j, behind);
     try expect(try j.can(.@"file.openInDiffTool"));
     j.send(.@"file.openInDiffTool", {});
-    const call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    const call = try j.params(.@"Op.OpenInDiffTool");
     try std.testing.expectEqualStrings("app.js", call.of.commit.path);
     try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
 }

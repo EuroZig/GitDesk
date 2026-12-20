@@ -48,7 +48,7 @@ test "the area Files lists the tree of HEAD, folders first, and reads it once it
     try j.expectStack(&.{.FilesView});
     try expectEqualStrings("Loading\u{2026}", (try j.modelOf(.FilesView)).count);
     try expectEqual(null, (try j.modelOf(.FilesView)).rows);
-    const asked = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+    const asked = try j.params(.@"Op.ShowFiles");
     try expectEqualStrings("HEAD", asked.rev);
     try expectEqual(null, asked.path);
     try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = tree });
@@ -127,7 +127,7 @@ test "a file selected shows its lines, then the commit that last changed each, w
 
     // The area shown again reads the tree again, and the file selected with it.
     j.send(.@"area.select", .{ .area = .files });
-    const again = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+    const again = try j.params(.@"Op.ShowFiles");
     try expectEqualStrings("src/app.js", again.path.?);
 }
 
@@ -152,7 +152,7 @@ test "a commit's menu shows the files as they were at it, with their blame, unti
     try expect(try j.can(.@"commit.viewFiles"));
     j.send(.@"commit.viewFiles", {});
     try j.expectStack(&.{.FilesView});
-    const asked = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+    const asked = try j.params(.@"Op.ShowFiles");
     try expectEqualStrings(old_sha, asked.rev);
     try expectEqualStrings("src/app.js", asked.path.?);
     // Nothing of HEAD's tree shows meanwhile.
@@ -183,14 +183,14 @@ test "a commit's menu shows the files as they were at it, with their blame, unti
     // The area shown again stays at the commit.
     j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"area.select", .{ .area = .files });
-    try expectEqualStrings(old_sha, (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles".rev);
+    try expectEqualStrings(old_sha, (try j.params(.@"Op.ShowFiles")).rev);
     try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = old_tree });
     try j.answer(.@"Op.ShowFiles", .{ .@"Git.FileContent" = old_lines });
     try j.answer(.@"Op.ShowFiles", .{ .@"Git.Blame" = old_blame });
 
     // Show Current Files reads HEAD's again, and the bar is gone.
     j.send(.@"files.end", {});
-    try expectEqualStrings("HEAD", (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles".rev);
+    try expectEqualStrings("HEAD", (try j.params(.@"Op.ShowFiles")).rev);
     model = try j.modelOf(.FilesView);
     try expectEqual(null, model.atCommit);
     try expect(!try j.can(.@"files.end"));

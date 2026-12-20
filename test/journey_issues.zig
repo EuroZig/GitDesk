@@ -1424,7 +1424,7 @@ test "an item picked of the labels, the branches and tags or the blockers of the
         (try j.form(.NewIssueDialog)).fields.newLabels.?,
     );
     j.send(.@"dialog.submit", {});
-    const request = (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue";
+    const request = try j.params(.@"Op.CreateIssue");
     try expectEqualDeep(@as([]const []const u8, &.{ "bug", "design", "ui" }), request.labels);
     try expectEqualDeep(@as([]const []const u8, &.{"v0.9"}), request.refs);
     try expectEqualDeep(@as([]const []const u8, &.{ closed_id, blocker_id }), request.blockedBy);

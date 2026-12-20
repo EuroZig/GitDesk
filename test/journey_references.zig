@@ -187,7 +187,7 @@ test "a reference clicked selects its issue, shows the file or the commit" {
     // The file: the area Files reads HEAD's tree, with it selected.
     j.send(.@"issue.path.show", .{ .path = first[2].refersTo });
     try j.expectStack(&.{.FilesView});
-    const shown = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+    const shown = try j.params(.@"Op.ShowFiles");
     try expectEqualStrings("HEAD", shown.rev);
     try expectEqualStrings("app.js", shown.path.?);
     try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha, .entries = &.{
@@ -202,7 +202,7 @@ test "a reference clicked selects its issue, shows the file or the commit" {
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.send(.@"issue.commit.select", .{ .sha = first[3].refersTo });
     try j.expectStack(&.{.HistoryView});
-    try expectEqual(null, (try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit".page);
+    try expectEqual(null, (try j.params(.@"Op.ShowCommit")).page);
     try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
     try expectEqualStrings(head_sha, (try j.modelOf(.HistoryView)).commit.?.sha);
 }
@@ -307,7 +307,7 @@ test "a reference of a commit's message clicked shows the issue, the person's co
         defer j.destroy();
         j.send(.@"commit.link.commit", .{ .sha = (try citedBy(j))[2].refersTo });
         try j.expectStack(&.{.HistoryView});
-        try expectEqual(null, (try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit".page);
+        try expectEqual(null, (try j.params(.@"Op.ShowCommit")).page);
         try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
         try expectEqualStrings(old_sha, (try j.modelOf(.HistoryView)).commit.?.sha);
     }
@@ -317,7 +317,7 @@ test "a reference of a commit's message clicked shows the issue, the person's co
         defer j.destroy();
         j.send(.@"commit.link.path", .{ .path = (try citedBy(j))[3].refersTo });
         try j.expectStack(&.{.FilesView});
-        const shown = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+        const shown = try j.params(.@"Op.ShowFiles");
         try expectEqualStrings("HEAD", shown.rev);
         try expectEqualStrings("app.js", shown.path.?);
         try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha, .entries = &.{
@@ -342,7 +342,7 @@ test "a commit or a file a commit's message doesn't name shows nothing of it" {
     // A file the window doesn't know: HEAD's tree, no file selected.
     j.send(.@"commit.link.path", .{ .path = "gone.js" });
     try j.expectStack(&.{.FilesView});
-    try expectEqual(null, (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles".path);
+    try expectEqual(null, (try j.params(.@"Op.ShowFiles")).path);
 }
 
 test "a commit or a file the text doesn't refer to shows nothing of it, and the edited text names nothing" {
@@ -356,7 +356,7 @@ test "a commit or a file the text doesn't refer to shows nothing of it, and the 
     // A file the window doesn't know: HEAD's tree, no file selected.
     j.send(.@"issue.path.show", .{ .path = "gone.js" });
     try j.expectStack(&.{.FilesView});
-    try expectEqual(null, (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles".path);
+    try expectEqual(null, (try j.params(.@"Op.ShowFiles")).path);
     try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha } });
 
     // The description edited is its Markdown's document, which refers to nothing.

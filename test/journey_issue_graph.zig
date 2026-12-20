@@ -276,7 +276,7 @@ test "a card of the graph selects its issue, its commit or its person's page, an
     // A commit, which the issue selected names not: the history shows it selected.
     j.send(.@"issue.commit.select", .{ .sha = head_sha });
     try j.expectStack(&.{.HistoryView});
-    try expectEqual(null, (try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit".page);
+    try expectEqual(null, (try j.params(.@"Op.ShowCommit")).page);
     try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
     try expectEqualStrings(head_sha, (try j.modelOf(.HistoryView)).commit.?.sha);
 
@@ -286,7 +286,7 @@ test "a card of the graph selects its issue, its commit or its person's page, an
     try expectEqual(0, j.unresolved());
     j.send(.@"issue.person.show", .{ .author = "grace@example.com" });
     try j.expectStack(&.{.AuthorsView});
-    const asked = (try j.request(.@"Op.ShowAuthors")).request.@"Op.ShowAuthors";
+    const asked = try j.params(.@"Op.ShowAuthors");
     try expectEqualStrings("grace@example.com", asked.weeks.?.email);
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = .{} });
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.AuthorWeeks" = .{} });
@@ -393,7 +393,7 @@ test "the graph shows the commits whose messages name its issues, read once for 
     // A commit found so is shown in the history, searched by its sha.
     j.send(.@"issue.commit.select", .{ .sha = naming[0].sha });
     try j.expectStack(&.{.HistoryView});
-    try expect((try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit".page != null);
+    try expect((try j.params(.@"Op.ShowCommit")).page != null);
 }
 
 test "the commits that name the issues are read again for another HEAD, and a read that fails says nothing" {

@@ -71,7 +71,7 @@ test "gitdesk history in a linked worktree switches the window to it and shows i
     try expectEqual(1, j.windows().len);
     // The worktree opens as Repository › Worktrees opens it, before the history is shown.
     try expectEqual(t.Arrival.worktree, j.state().window.arrival);
-    const opens = (try j.request(.@"Op.ArriveInWorktree")).request.@"Op.ArriveInWorktree";
+    const opens = try j.params(.@"Op.ArriveInWorktree");
     try expectEqualStrings(demo, opens.repository);
     try expectEqualStrings("/r/wt-2", opens.worktree.?);
     try expectEqualStrings("/r/wt-2", (try j.step(.@"Op.ArriveInWorktree", .@"Git.Status")).worktree);
@@ -92,7 +92,7 @@ test "gitdesk history in a linked worktree switches the window to it and shows i
 
     // gitdesk in the repository's own folder switches back to it.
     _ = try arrive(j, "x-gitdesk://open?path=/r/demo", .{ .top = demo });
-    try expectEqual(null, (try j.request(.@"Op.ArriveInWorktree")).request.@"Op.ArriveInWorktree".worktree);
+    try expectEqual(null, (try j.params(.@"Op.ArriveInWorktree")).worktree);
     try j.finishWith(.@"Op.ArriveInWorktree", j.status(.{ .worktrees = &listed }));
     try j.answer(.@"Op.ReadArrivedIssues", .{ .@"Git.Issues" = .{} });
     try j.expectRunning(&.{});
@@ -111,7 +111,7 @@ test "gitdesk blame shows the file in the area Files, each line beside the commi
     });
     try expectEqual(.file, asked.look);
     try j.expectView(.FilesView);
-    const shown = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+    const shown = try j.params(.@"Op.ShowFiles");
     try expectEqualStrings("src/app.js", shown.path.?);
     try expect(shown.blame and j.app.files.blame_shown);
     try expectEqualStrings("src/app.js", j.app.files.selected.get().?);

@@ -39,7 +39,7 @@ fn open(j: *Journey, read: t.RepositorySettings) !void {
 }
 
 fn model(j: *Journey) !t.FormDialogModel {
-    return (try j.shown()).top().view_model.RepositorySettingsDialog;
+    return try j.topModel(.RepositorySettingsDialog);
 }
 
 test "the repository settings show the key ssh resolves, and pick one into the repository's config" {
@@ -63,7 +63,7 @@ test "the repository settings show the key ssh resolves, and pick one into the r
     );
     // Saved untouched, nothing is written of it.
     j.send(.@"dialog.submit", {});
-    var saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    var saved = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqual(null, saved.sshKey);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
 
@@ -94,7 +94,7 @@ test "the repository settings show the key ssh resolves, and pick one into the r
         try itemNames(j, shown.sshKeys.?),
     );
     j.send(.@"dialog.submit", {});
-    saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    saved = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqual(null, saved.sshKey);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
 
@@ -129,7 +129,7 @@ test "a key the config names that none found is is marked, and a key of no id wr
     // A key that is none of the keys found is not written.
     j.edit(.{ .RepositorySettingsDialog = .{ .sshKey = .{ .key = "/tmp/elsewhere" } } });
     j.send(.@"dialog.submit", {});
-    const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    const saved = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqual(null, saved.sshKey);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
 }
@@ -153,7 +153,7 @@ test "a core.sshCommand GitDesk didn't write is shown as it is, and kept unless 
         try itemNames(j, shown.sshKeys.?),
     );
     j.send(.@"dialog.submit", {});
-    const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    const saved = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqual(null, saved.sshKey);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
 

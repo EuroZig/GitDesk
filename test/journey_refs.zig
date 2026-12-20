@@ -112,7 +112,7 @@ fn listed(j: *Journey) !bool {
 fn showRefs(j: *Journey, shown_after: bool) !void {
     j.send(.@"sidebar.refs.toggle", {});
     try expectEqual(shown_after, j.state().settings.showRefs);
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?;
+    const saved = (try j.params(.@"Op.SaveSettings")).settings.?;
     try expectEqual(shown_after, saved.showRefs);
     try expect(saved.showIssues and saved.showMilestones and saved.showReflog);
     try j.finishEmpty(.@"Op.SaveSettings");
@@ -258,7 +258,7 @@ test "a branch's row shows its history, a remote branch's too, and a tag's row i
     const j = try shown();
     defer j.destroy();
     j.send(.@"branch.show", .{ .branch = "feature-x" });
-    try expectEqualStrings("refs/heads/feature-x", (try j.request(.@"Op.ShowBranch")).request.@"Op.ShowBranch".from);
+    try expectEqualStrings("refs/heads/feature-x", (try j.params(.@"Op.ShowBranch")).from);
     try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = j.status(.{}).commits, .total = 2 } });
     try j.expectStack(&.{.HistoryView});
 
@@ -267,7 +267,7 @@ test "a branch's row shows its history, a remote branch's too, and a tag's row i
     j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "main" });
     try expectEqualStrings(
         "refs/remotes/origin/main",
-        (try j.request(.@"Op.ShowBranch")).request.@"Op.ShowBranch".from,
+        (try j.params(.@"Op.ShowBranch")).from,
     );
     try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = j.status(.{}).commits, .total = 2 } });
     try j.expectStack(&.{.HistoryView});

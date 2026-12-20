@@ -84,7 +84,7 @@ test "a patch picked in the open panel is applied, and the changes read again" {
         .{ .path = "notes.txt", .kind = .untracked },
     } }));
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(3, (try j.shown()).top().view_model.ChangesView.files.?.len);
+    try expectEqual(3, (try j.topModel(.ChangesView)).files.?.len);
 }
 
 test "a panel cancelled does nothing and shows no error, and a patch git refuses shows git's words" {

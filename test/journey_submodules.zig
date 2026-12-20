@@ -99,7 +99,7 @@ test "Remove of a submodule's menu asks first, then removes it" {
     try expect(try j.can(.@"submodule.remove"));
     j.send(.@"submodule.remove", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveSubmoduleDialog });
-    const asked = (try j.shown()).top().view_model.ConfirmRemoveSubmoduleDialog.confirmation;
+    const asked = (try j.topModel(.ConfirmRemoveSubmoduleDialog)).confirmation;
     try expectEqualStrings("Remove Submodule", asked.title);
     try expect(std.mem.indexOf(u8, asked.message, "libs/core") != null);
     try expect(asked.destructive);
@@ -174,7 +174,7 @@ test "an update of a submodule that fails says so" {
         j.status(.{ .submodules = &submodules }),
     );
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
-    try expectEqualStrings("Couldn't Update the Submodule", (try j.shown()).top().view_model.ErrorDialog.title);
+    try expectEqualStrings("Couldn't Update the Submodule", (try j.topModel(.ErrorDialog)).title);
     try expectEqual(0, j.unresolved());
 }
 

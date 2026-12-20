@@ -18,12 +18,12 @@ const kept: []const []const u8 = &.{ journey.demo, engine, tools };
 
 /// The pane Repositories as the settings' window shows it.
 fn pane(j: *Journey) !t.FormDialogModel {
-    return (try j.shown()).top().view_model.AppSettingsDialog;
+    return try j.topModel(.AppSettingsDialog);
 }
 
 /// The groups the newest call of `Op.SaveSettings` writes.
 fn written(j: *Journey) ![]const t.RepositoryGroup {
-    return (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".repositoryGroups.?.groups;
+    return (try j.params(.@"Op.SaveSettings")).repositoryGroups.?.groups;
 }
 
 /// The place of the group of `path` the pane shows, null for none.

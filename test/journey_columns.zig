@@ -78,7 +78,7 @@ fn rename(j: *Journey, at: usize, name: []const u8) !void {
 
 /// The request Save made.
 fn written(j: *Journey) !t.WorkflowStatesEdit {
-    return (try j.request(.@"Op.EditWorkflowStates")).request.@"Op.EditWorkflowStates";
+    return try j.params(.@"Op.EditWorkflowStates");
 }
 
 /// The refusal's words, as the app core says them in English.

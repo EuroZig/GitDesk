@@ -305,7 +305,7 @@ test "a card dropped into another column lands where the board's order puts it" 
     defer j.destroy();
     // Among those of its priority, before the card it is dropped on.
     j.send(.@"issue.move", .{ .issue = early_id, .column = 1, .before = late_id });
-    try expectEqualStrings(early_id, (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue".issue);
+    try expectEqualStrings(early_id, (try j.params(.@"Op.EditIssue")).issue);
     try expectEqualStrings(late_id, (try movedTo(j)).before);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = read });

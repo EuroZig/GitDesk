@@ -346,7 +346,7 @@ test "a prompt turned off in a repository's window shows off in the settings ope
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
     j.ev = j.eventOf(j.rt.edit(settings, .{ .AppSettingsDialog = .{ .undoCommit = false } }, null));
     j.ev = j.eventOf(j.rt.send(settings, .@"settings.apply", .{ .field = .undoCommit }, null));
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?;
+    const saved = (try j.params(.@"Op.SaveSettings")).settings.?;
     try expect(!saved.prompts.discardingChanges and !saved.prompts.undoCommit);
 }
 
@@ -354,7 +354,7 @@ test "the settings open at the pane shown last, after a restart too" {
     const j = try Journey.start(.{ .settings = .{ .pane = .git } });
     defer j.destroy();
     try j.openSettings(.{});
-    var model = (try j.shown()).top().view_model.AppSettingsDialog;
+    var model = try j.topModel(.AppSettingsDialog);
     try expectEqual(.git, model.pane.?);
     try expectEqualStrings("Git", model.title);
     j.send(.@"settings.pane.select", .{ .pane = .prompts });
@@ -363,7 +363,7 @@ test "the settings open at the pane shown last, after a restart too" {
     const k = try Journey.start(.{ .settings = j.state().settings });
     defer k.destroy();
     try k.openSettings(.{});
-    model = (try k.shown()).top().view_model.AppSettingsDialog;
+    model = try k.topModel(.AppSettingsDialog);
     try expectEqual(.prompts, model.pane.?);
     try expectEqualStrings("Prompts", model.title);
 }

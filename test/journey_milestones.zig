@@ -75,7 +75,7 @@ fn expectOffered(j: *Journey, id: []const u8, names: []const []const u8) !void {
 
 /// The change of the milestone the newest call of `Op.EditMilestone` writes.
 fn edited(j: *Journey) !t.MilestoneEdit {
-    return (try j.request(.@"Op.EditMilestone")).request.@"Op.EditMilestone";
+    return try j.params(.@"Op.EditMilestone");
 }
 
 test "a milestone waits for one its menu offers, and stops waiting for it" {

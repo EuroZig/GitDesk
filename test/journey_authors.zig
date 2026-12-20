@@ -91,7 +91,7 @@ test "the area Authors lists the authors of the commits, then the people of the 
     try expectEqualStrings("Loading\u{2026}", (try j.modelOf(.AuthorsView)).count);
     try expectEqual(null, (try j.modelOf(.AuthorsView)).rows);
     // With no author selected, the weeks of none are read.
-    try expectEqual(null, (try j.request(.@"Op.ShowAuthors")).request.@"Op.ShowAuthors".weeks);
+    try expectEqual(null, (try j.params(.@"Op.ShowAuthors")).weeks);
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = read });
     try expectEqual(0, j.unresolved());
 
@@ -334,7 +334,7 @@ test "a person an issue's text or a comment mentions shows their page of the are
     try expectEqualStrings("grace@example.com", grace_run.refersTo);
     j.send(.@"issue.person.show", .{ .author = grace_run.refersTo });
     try j.expectStack(&.{.AuthorsView});
-    const asked = (try j.request(.@"Op.ShowAuthors")).request.@"Op.ShowAuthors";
+    const asked = try j.params(.@"Op.ShowAuthors");
     try expectEqualStrings("grace@example.com", asked.weeks.?.email);
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = read });
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.AuthorWeeks" = .{ .weeks = &.{.{ .monday = 19674, .commits = 2 }} } });
@@ -351,7 +351,7 @@ test "a person an issue's text or a comment mentions shows their page of the are
     try expect(edsger_run.bold);
     j.send(.@"issue.person.show", .{ .author = edsger_run.refersTo });
     try j.expectStack(&.{.AuthorsView});
-    try expectEqual(null, (try j.request(.@"Op.ShowAuthors")).request.@"Op.ShowAuthors".weeks);
+    try expectEqual(null, (try j.params(.@"Op.ShowAuthors")).weeks);
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = read });
     try expectEqual(0, j.unresolved());
     model = try j.modelOf(.AuthorsView);

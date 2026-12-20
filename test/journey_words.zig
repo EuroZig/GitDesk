@@ -16,7 +16,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 fn showIn(j: *Journey, layout: t.Layout) !void {
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = layout });
-    const settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
+    const settings = try j.params(.@"Op.SaveDiffSettings");
     try expectEqual(layout, settings.layout);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     j.send(.dismiss, {});
@@ -24,7 +24,7 @@ fn showIn(j: *Journey, layout: t.Layout) !void {
 
 /// The diff the changes view shows.
 fn shown(j: *Journey) !t.DiffView {
-    return linesOf((try j.shown()).top().view_model.ChangesView);
+    return linesOf((try j.topModel(.ChangesView)));
 }
 
 /// Whether the next commit includes each changed line of the unified rows shown, in their order.
@@ -91,7 +91,7 @@ test "Words draws a changed line once, picks by the run, and switching back chan
     rows = (try shown(j)).words.items;
     try expectEqual(t.TextSpan{ .start = 0, .end = @intCast(rows[4].text.len) }, rows[4].selected.?);
     j.send(.@"diff.copy", {});
-    const text = (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text;
+    const text = (try j.params(.@"Op.CopyToClipboard")).text;
     try expectEqualStrings(
         "@@ -1,5 +1,4 @@\nlet total = 0;\ntotal += countamount;\nreturn total;\none\u{23CE} two",
         text,

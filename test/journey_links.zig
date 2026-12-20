@@ -154,7 +154,7 @@ test "a link to an address opens it in the browser, and the history stays" {
 
     // A page that doesn't open says so, titled by what failed.
     j.send(.@"commit.link.open", .{ .message = .description, .part = 5 });
-    try expectEqualStrings("https://example.com/notes", (try j.request(.@"Op.OpenLink")).request.@"Op.OpenLink".web);
+    try expectEqualStrings("https://example.com/notes", (try j.params(.@"Op.OpenLink")).web);
     try j.fail(.@"Op.OpenLink", .{ .name = .@"Shell.Refused", .cause = "No browser is set." });
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
     try expectEqualStrings("Couldn't Open the Link", (try j.modelOf(.ErrorDialog)).title);
@@ -271,7 +271,7 @@ test "an issue lists the commit its Fixed-By names and those whose message names
 
     // An issue selected searches HEAD's history by what names it, and its Fixed-By.
     j.send(.@"issue.select", .{ .issue = linked_id });
-    const asked = (try j.request(.@"Op.ReadIssueCommits")).request.@"Op.ReadIssueCommits";
+    const asked = try j.params(.@"Op.ReadIssueCommits");
     try expectEqualStrings(linked_id, asked.issue);
     try expectEqualStrings("b2c3d4e5f6", asked.from);
     try expectEqualStrings("c3d4e5f", asked.fixedBy.?);
@@ -306,7 +306,7 @@ test "an issue lists the commit its Fixed-By names and those whose message names
     // Another issue shows none of them; its own are read by its number on the forge.
     j.send(.@"issue.select", .{ .issue = mirrored_id });
     try expectEqual(0, (try j.modelOf(.IssuesView)).issue.?.commits.len);
-    const numbers = (try j.request(.@"Op.ReadIssueCommits")).request.@"Op.ReadIssueCommits".numbers;
+    const numbers = (try j.params(.@"Op.ReadIssueCommits")).numbers;
     try std.testing.expectEqualSlices(u64, &.{40}, numbers);
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{linked[1]} } });
     try expectEqual(1, (try j.modelOf(.IssuesView)).issue.?.commits.len);
@@ -348,7 +348,7 @@ test "a commit an issue lists is selected in the history, by a search of its sha
     // One the history loaded is selected there, and its diff read.
     j.send(.@"issue.commit.select", .{ .sha = "b2c3d4e5f6" });
     try j.expectStack(&.{.HistoryView});
-    const loaded = (try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit";
+    const loaded = try j.params(.@"Op.ShowCommit");
     try expectEqual(null, loaded.page);
     try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
     var history = try j.modelOf(.HistoryView);

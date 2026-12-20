@@ -4,6 +4,7 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
+const errors = @import("errors.zig");
 
 /// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
@@ -135,7 +136,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.OpenLink",
         .effects = &.{.@"External.Open"},
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .request = t.OpenRequest,
     },
     // A request from outside GitDesk, in no window: git says which working tree holds the folder,

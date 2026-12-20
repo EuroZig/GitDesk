@@ -4,6 +4,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const head_moves = @import("head_moves.zig");
+const errors = @import("errors.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
 
 /// The operations of the area.
@@ -62,7 +63,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.ShowIssues",
         .then = .to(.@"Op.ReadIssueCommits"),
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
         .subject = true,
         .reads = true,
@@ -88,7 +89,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.SelectIssue",
         .then = .to(.@"Op.ReadIssueCommits"),
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
         .request = t.IssueChoice,
         .starts = &.{.ReadNamingCommits},
@@ -130,7 +131,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.ShowCommit",
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
         .request = t.IssueCommitShown,
         .subject = true,
@@ -148,7 +149,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.FilterIssues",
         .then = .to(.@"Op.ReadIssueCommits"),
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
         .starts = &.{.ReadNamingCommits},
     },
@@ -169,7 +170,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.EditIssueText",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
     },
     // Write a change of the issue selected: the title or the description edited, its labels, its
@@ -195,7 +196,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.EditMilestone",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .request = t.MilestoneEdit,
         .subject = true,
         .effects = &.{ .@"Git.EditMilestone", .@"Git.Issues", .@"Git.Refs" },
@@ -205,7 +206,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.EditColumns",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
     },
     // Write the workflow states the dialog Edit Columns holds to the work tree's `.gitissuez`, and
@@ -225,7 +226,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.EditMirrorRows",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
     },
     // Write the mirrors the dialog Edit Mirrors holds to the work tree's `.gitissuez`; then read the
@@ -271,7 +272,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.CloseIssue",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .request = t.IssueEdit,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
@@ -279,7 +280,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.ReopenIssue",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .request = t.IssueEdit,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
@@ -302,7 +303,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.LoadCompare",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
         .params = t.MaybeBranch,
         .request = t.MaybeBranch,
@@ -331,7 +332,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.SelectDiffText",
         .then = .back,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
     },
     // Select changed files together, which reads no diff. Fewer than two, one named twice, or one
@@ -340,7 +341,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.SelectChangedFiles",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
     },
     // Update which files/hunks/lines are included in the next commit: the changed files of an item
@@ -359,7 +360,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.ReadDiffLeft",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
         .request = t.DiffRequest,
         .subject = true,

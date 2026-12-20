@@ -1,0 +1,15 @@
+//! The routes of errors that operations of more than one area take.
+
+const uim = @import("uim");
+
+/// A payload that names what the view doesn't hold, as a part of a text that is no link: the view
+/// stays as it was, and says nothing.
+pub const invalid_input_stays: []const uim.def.ErrorRoute = &.{
+    .{ .name = .@"Input.Invalid", .do = .stay, .quiet = true },
+};
+
+/// A call that stashed and stops at a conflict: `StashConflict.Route` chooses what shows the
+/// conflicts once the top view closed.
+pub const conflict_after_stash: []const uim.def.ErrorRoute = &.{
+    .{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") },
+};

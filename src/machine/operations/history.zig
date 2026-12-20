@@ -6,6 +6,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const head_moves = @import("head_moves.zig");
+const errors = @import("errors.zig");
 
 /// A save panel cancelled closes the menu it was asked from, with no error.
 const saved_cancelled: []const uim.def.ErrorRoute = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }};
@@ -60,7 +61,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .home,
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .errors = errors.conflict_after_stash,
         .params = t.MaybeSha,
         .request = t.Commit,
         .subject = true,
@@ -107,7 +108,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .errors = errors.conflict_after_stash,
         .params = t.StashedDrop,
         .request = t.CommitsBefore,
         .subject = true,
@@ -123,7 +124,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .errors = errors.conflict_after_stash,
         .params = t.StashedDrop,
         .request = t.SquashRequest,
         .subject = true,
@@ -154,7 +155,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .errors = errors.conflict_after_stash,
         .params = t.MaybeSha,
         .request = t.MessageEdit,
         .subject = true,
@@ -203,7 +204,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .errors = errors.conflict_after_stash,
         .request = t.AutosquashRequest,
         .subject = true,
     },

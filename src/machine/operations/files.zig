@@ -3,6 +3,7 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
+const errors = @import("errors.zig");
 
 /// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
@@ -25,7 +26,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.ShowFile",
         .then = .stay,
-        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .errors = errors.invalid_input_stays,
         .mode = .concurrent,
         .request = t.FileShown,
         .subject = true,

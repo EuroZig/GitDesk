@@ -5,6 +5,7 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
 const head_moves = @import("head_moves.zig");
+const errors = @import("errors.zig");
 
 /// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
@@ -267,7 +268,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .home,
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .errors = errors.conflict_after_stash,
         .params = t.RestackParams,
         .request = t.RestackRequest,
         .subject = true,
@@ -302,7 +303,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         }),
         .then = .home,
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .errors = errors.conflict_after_stash,
         .params = t.CherryPickParams,
         .request = t.CherryPickRequest,
         .subject = true,

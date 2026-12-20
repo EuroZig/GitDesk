@@ -154,10 +154,10 @@ test "Git.Locate finds the working tree of a folder or a file, a branch and a co
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("work", &.{ "branch", "topic" });
     try s.commitFile("work", "b.txt", "b\n", "Add b");
-    const head = try s.git("work", &.{ "rev-parse", "HEAD" });
+    const head = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
     try s.commitFile("work", "c.txt", "c\n", "Add c");
-    const on_topic = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const on_topic = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.write("work/src/x.txt", "x\n");
 
@@ -182,7 +182,7 @@ test "Git.Locate finds the working tree of a folder or a file, a branch and a co
     // A revision of HEAD's history; one of another branch, with the branches that hold it; none.
     const back = try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .commit, .ref = "HEAD~1" });
     try expect(back.inHead);
-    try expect(!std.mem.eql(u8, std.mem.trimEnd(u8, head, "\n"), back.sha.?));
+    try expect(!std.mem.eql(u8, head, back.sha.?));
     const elsewhere = try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .commit, .ref = on_topic[0..7] });
     try expectEqualStrings(on_topic, elsewhere.sha.?);
     try expect(!elsewhere.inHead);
@@ -389,7 +389,7 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try expectEqual(0, binary.hunks.len);
 
     // The diff of a commit is of all its files and has no lines; that of a file of it has.
-    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const head = try s.revParse("work", "HEAD");
     const commit = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{head} } }));
     try expectEqual(null, commit.path);
     try expectEqual(0, commit.hunks.len);
@@ -446,7 +446,7 @@ test "a hunk says whether it grows up and down: to the first line, the last, and
     try s.write("work/end.txt", try numbered(s, 40, &.{37}, true));
     try expectEqualSlices([2]bool, &.{.{ true, false }}, try growthOf(s, repo, "end.txt"));
     _ = try s.git("work", &.{ "commit", "-qam", "Change the end" });
-    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const head = try s.revParse("work", "HEAD");
     const of_commit: t.DiffOf = .{ .commit = .{ .shas = &.{head}, .path = "end.txt" } };
     const commit = try s.call(.@"Git.Diff", repo, plainDiff(of_commit));
     try expectEqual(.{ true, false }, .{ commit.hunks[0].growsUp, commit.hunks[0].growsDown });
@@ -733,9 +733,9 @@ test "hidden white space: the diff of a commit, of commits and of the stash" {
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "one\ntwo\nthree\n", "Add a");
     try s.commitFile("work", "a.txt", "one\n  two\nthree\n", "Indent a");
-    const indent = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const indent = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "one\n  two\nthree\nfour\n", "Add four");
-    const four = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const four = try s.revParse("work", "HEAD");
 
     // A commit that changed white space alone: its file has no lines, and says so. The commit still
     // lists it among its files.
@@ -1296,7 +1296,7 @@ test "the authors' fixes of issues are the commits the Fixed-By names whose auth
     defer s.destroy();
     try authorsRepo(s);
     var run = try s.runIn("work");
-    const tip = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const tip = try s.revParse("work", "HEAD");
     const old = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }), "\n");
     // Bob's tip in full and in part; Ann's first commit under the address the mailmap replaces; a
     // sha of no commit, a ref and an option, which name none.
@@ -2265,15 +2265,10 @@ test "the current branch is deleted where a tag has its name: it is left first, 
 
 // ---- the branches of the sidebar and of the remotes (ADR 0215) ----
 
-/// The value of `key` in the config of the repository `name`, which must be set.
-fn configOf(s: *Sandbox, name: []const u8, key: []const u8) ![]const u8 {
-    return std.mem.trimEnd(u8, try s.git(name, &.{ "config", "--get", key }), "\n");
-}
-
 /// The remote and the branch to merge that the config of the repository `name` gives `branch`.
 fn expectUpstream(s: *Sandbox, name: []const u8, branch: []const u8, remote: []const u8, merge: []const u8) !void {
-    try expectEqualStrings(remote, try configOf(s, name, try s.arena().print("branch.{s}.remote", .{branch})));
-    try expectEqualStrings(merge, try configOf(s, name, try s.arena().print("branch.{s}.merge", .{branch})));
+    try expectEqualStrings(remote, (try configValue(s, name, try s.arena().print("branch.{s}.remote", .{branch}))).?);
+    try expectEqualStrings(merge, (try configValue(s, name, try s.arena().print("branch.{s}.merge", .{branch}))).?);
 }
 
 /// The branch `branch` of the repository `name` has no upstream in its config.
@@ -2844,7 +2839,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     try expect(page.commits[0].merge and !page.commits[1].merge);
     // Each commit names its parents, the merge both, the first commit none; the graph lays them out.
     try expectEqual(2, merged.commits[0].parents.len);
-    const second = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD^2" }), "\n");
+    const second = try s.revParse("work", "HEAD^2");
     try expectEqualStrings(second, merged.commits[0].parents[1]);
     try expectEqual(0, merged.commits[merged.commits.len - 1].parents.len);
     try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, merged.changes);
@@ -3192,7 +3187,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
 
 /// `refs/stash` of the repository `work`, which must be there.
 fn stashRef(s: *Sandbox) ![]const u8 {
-    return std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "--verify", "--quiet", "refs/stash" }), "\n");
+    return s.revParse("work", "refs/stash");
 }
 
 /// `refs/stash` of the repository `work` is not there: `rev-parse --verify --quiet` fails.
@@ -4328,14 +4323,7 @@ fn unmergedPaths(s: *Sandbox) ![]const u8 {
 /// <place> unmerged:<paths> head:<subject>`.
 fn goOnInSeries(s: *Sandbox, series: Series, option: []const u8) ![]const u8 {
     const before = try placeIn(s, series);
-    var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = try s.path("work"),
-        .env = &s.harness_env,
-    };
-    const output = try run.exec(&.{ series.command(), option });
+    const output = try s.gitOutput("work", &.{ series.command(), option });
     return s.arena().print("{s} -> exit:{d} {s} unmerged:{s} head:{s}", .{
         before,
         output.code,
@@ -5476,7 +5464,7 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
     try s.commitFile("work", "a.txt", "one\n", "One");
     try s.commitFile("work", "a.txt", "two\n", "Two");
     try s.commitFile("work", "a.txt", "three\n", "Three");
-    const two = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD~1" }), "\n");
+    const two = try s.revParse("work", "HEAD~1");
 
     // Undoing "Two" conflicts with "Three", which changed the same line after it.
     const cause = try s.expectFailure(.@"Git.Revert", repo, .{ .sha = two });
@@ -5523,7 +5511,7 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
     try expect(!try s.exists("work/.git/REVERT_HEAD"));
 
     // Undoing "Three" now conflicts with that revert, and is given up: nothing of it is left.
-    const three = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD~1" }), "\n");
+    const three = try s.revParse("work", "HEAD~1");
     _ = try s.expectFailure(.@"Git.Revert", repo, .{ .sha = three });
     try expectEqual(.revert, (try s.status(repo)).operation.?);
     try s.call(.@"Git.Abort", repo, {});
@@ -6510,7 +6498,7 @@ test "the diff of an image holds its versions, in the changes, a commit and the 
     // A commit: the blobs before and after it.
     try s.write("work/art/logo.PNG", after);
     _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Change the logo" });
-    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const head = try s.revParse("work", "HEAD");
     const of_commit: t.DiffOf = .{ .commit = .{ .shas = &.{head}, .path = "art/logo.PNG" } };
     const committed = try s.call(.@"Git.Diff", repo, plainDiff(of_commit));
     try expectEqual(.image, committed.content);
@@ -7574,8 +7562,8 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
 
     // A commit is signed; git checks no SSH signature without a file of the allowed signers.
     try s.write("work/a.txt", "a\n");
-    _ = try s.commit(repo, commitOf("Signed"), &.{"a.txt"});
-    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    _ = try s.commit(repo, message("Signed"), &.{"a.txt"});
+    const head = try s.revParse("work", "HEAD");
     var signature = (try signatureIn(s, repo, head)).?;
     try expectEqual(.ssh, signature.format);
     try expectEqual(.unchecked, signature.check);
@@ -7599,8 +7587,8 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = .{} });
     try expectEqual(t.Signing{}, (try s.call(.@"Git.RepositorySettings", repo, {})).signing.?);
     try s.write("work/b.txt", "b\n");
-    _ = try s.commit(repo, commitOf("Not signed"), &.{"b.txt"});
-    const unsigned = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    _ = try s.commit(repo, message("Not signed"), &.{"b.txt"});
+    const unsigned = try s.revParse("work", "HEAD");
     try expectEqual(null, try signatureIn(s, repo, unsigned));
     // Its own file of the allowed signers is read back as it was written.
     try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = .{ .allowedSigners = allowed } });
@@ -7624,10 +7612,6 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
 }
 
 /// The message of a plain commit whose summary is `summary`.
-fn commitOf(summary: []const u8) t.CommitMessage {
-    return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
-}
-
 /// The signature of the commit `sha` of `repo`, as the diff of it reads it.
 fn signatureIn(s: *Sandbox, repo: []const u8, sha: []const u8) !?t.Signature {
     return (try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{sha} } }))).signature;
@@ -8188,7 +8172,7 @@ test "an issue closed by HEAD is closed with the sha of HEAD's commit as its Fix
     try expectEqual(.closed, before.state);
     try expectEqual(null, before.fixedBy);
     try s.commitFile("work", "a.txt", "a\n", "Closes the issue");
-    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), " \r\n");
+    const head = try s.revParse("work", "HEAD");
     try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[1], .change = .closedByHead });
     const after = try issueOf(try s.call(.@"Git.Issues", repo, {}), ids[1]);
     try expectEqual(.closed, after.state);
@@ -9705,7 +9689,7 @@ test "a diff says a line holds a bidirectional control, in the working tree, a c
     try expect((try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.txt" } }))).hiddenBidi);
 
     _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Turn a" });
-    const head = try headOf(s, "work");
+    const head = try s.revParse("work", "HEAD");
     const commit = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &.{head}, .path = "a.txt" } }));
     try expect(commit.hiddenBidi);
 
@@ -9741,7 +9725,7 @@ test "a diff of the working tree names the line endings git converts, of a file 
 
     // git reads no file of the working tree for a commit's diff, and warns of nothing.
     _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Two" });
-    const head = try headOf(s, "work");
+    const head = try s.revParse("work", "HEAD");
     const commit = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &.{head}, .path = "a.txt" } }));
     try expectEqual(null, commit.lineEndings);
 }
@@ -9790,7 +9774,7 @@ test "syntax: a diff's lines carry their language's colours, in the working tree
 
     // A commit's file: the old side and the new are its blobs.
     _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Change a" });
-    const sha = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const sha = try s.revParse("work", "HEAD");
     const of_commit: t.DiffOf = .{ .commit = .{ .shas = &.{sha}, .path = "a.ts" } };
     try expectColouredChange(try s.call(.@"Git.Diff", repo, plainDiff(of_commit)));
 
@@ -9873,13 +9857,7 @@ test "in a repository of sha256, a file of a branch without a commit is diffed a
     const s = try Sandbox.create();
     defer s.destroy();
     try std.Io.Dir.cwd().createDirPath(s.io, try s.path("wide"));
-    var init: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = try s.path("wide"),
-        .env = &s.harness_env,
-    };
+    var init = try s.runIn("wide");
     // A git that can't make one is skipped.
     if (!try init.succeeds(&.{ "init", "--quiet", "--object-format=sha256" })) return error.SkipZigTest;
     const repo = try s.path("wide");
@@ -10314,18 +10292,13 @@ fn allowLocalSubmodules(s: *Sandbox) !void {
     try s.write(sandbox.global_config, allowed);
 }
 
-/// The sha of HEAD in the folder `name` of the sandbox.
-fn headOf(s: *Sandbox, name: []const u8) ![]const u8 {
-    return std.mem.trimEnd(u8, try s.git(name, &.{ "rev-parse", "HEAD" }), "\n");
-}
-
 test "the status lists the submodules with their state, and a clone, a switch and a pull bring them along" {
     const s = try Sandbox.create();
     defer s.destroy();
     try allowLocalSubmodules(s);
     _ = try s.init("core");
     try s.commitFile("core", "core.txt", "one\n", "Core one");
-    const first = try headOf(s, "core");
+    const first = try s.revParse("core", "HEAD");
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     // Without a `.gitmodules` the status lists none.
     try expectEqual(0, (try s.status(repo)).submodules.len);
@@ -10360,7 +10333,7 @@ test "the status lists the submodules with their state, and a clone, a switch an
 
     // The submodule moved on in another clone: a pull checks out the commit it records now.
     try s.commitFile("core", "core.txt", "two\n", "Core two");
-    const second = try headOf(s, "core");
+    const second = try s.revParse("core", "HEAD");
     _ = try s.git("other/libs/core", &.{ "pull", "--quiet", "origin", "main" });
     _ = try s.git("other", &.{ "commit", "--quiet", "-am", "Core two" });
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
@@ -10383,7 +10356,7 @@ test "a submodule update clones one not initialized, and a submodule is removed 
     try allowLocalSubmodules(s);
     _ = try s.init("core");
     try s.commitFile("core", "core.txt", "one\n", "Core one");
-    const first = try headOf(s, "core");
+    const first = try s.revParse("core", "HEAD");
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
     _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
     _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add core" });
@@ -10401,7 +10374,7 @@ test "a submodule update clones one not initialized, and a submodule is removed 
     try expectEqual(.newCommits, (try s.status(repo)).submodules[0].state);
     try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "libs/core" });
     try expectEqual(.current, (try s.status(repo)).submodules[0].state);
-    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+    try expectEqualStrings(first, try s.revParse("work/libs/core", "HEAD"));
 
     // Added at another path, git clones it there, staged with .gitmodules.
     try s.call(.@"Git.SubmoduleAdd", repo, .{ .url = try s.path("core"), .path = "vendor/core" });
@@ -10432,7 +10405,7 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     try allowLocalSubmodules(s);
     _ = try s.init("core");
     try s.commitFile("core", "core.txt", "one\n", "Core one");
-    const first = try headOf(s, "core");
+    const first = try s.revParse("core", "HEAD");
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "First");
     _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
@@ -10445,7 +10418,7 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     try expectEqual(.newCommits, (try s.status(repo)).submodules[0].state);
     try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"libs/core"} });
     try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"libs/core"} });
-    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+    try expectEqualStrings(first, try s.revParse("work/libs/core", "HEAD"));
     try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
     try expectEqual(0, (try s.status(repo)).changes.len);
 
@@ -10454,7 +10427,7 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     _ = try s.git("work", &.{ "add", "--", "libs/core" });
     try s.call(.@"Git.ResetIndex", repo, .{ .paths = &.{"libs/core"} });
     try s.call(.@"Git.RestoreFiles", repo, .{ .paths = &.{"libs/core"} });
-    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+    try expectEqualStrings(first, try s.revParse("work/libs/core", "HEAD"));
     try expectEqual(0, (try s.status(repo)).changes.len);
 
     // All changes discarded: the submodule's commit and the changes of its working tree.
@@ -10463,7 +10436,7 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     try s.write("work/a.txt", "changed\n");
     try s.call(.@"Git.ResetHard", repo, {});
     try s.call(.@"Git.Clean", repo, .{});
-    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+    try expectEqualStrings(first, try s.revParse("work/libs/core", "HEAD"));
     try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
     try expectEqual(0, (try s.status(repo)).changes.len);
 }

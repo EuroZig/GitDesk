@@ -347,13 +347,7 @@ pub const Sandbox = struct {
 
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
     pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
-        var run: exec.git.Run = .{
-            .git = &s.executors.shared.git,
-            .io = s.io,
-            .arena = s.arena(),
-            .cwd = try s.path(sub),
-            .env = &s.harness_env,
-        };
+        var run = try s.runIn(sub);
         try std.testing.expectError(error.GitFailed, run.out(args));
     }
 

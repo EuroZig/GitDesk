@@ -564,7 +564,7 @@ test "a fetch from a remote over HTTP that wants a password asks in its dialog, 
     try expectEqual(.ChangesView, fetched.view);
     try expectEqual(null, fetched.failed);
     try expectEqual(null, fetched.failure);
-    try expectEqualStrings(sha, std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "origin/main" }), "\n"));
+    try expectEqualStrings(sha, try s.revParse("work", "origin/main"));
     try expectEqual(0, s.executors.asking.?.commands.items.len);
 }
 
@@ -1008,8 +1008,8 @@ test "a rebase stopped to edit in a terminal says what it waits for, and is cont
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.commitFile("work", "c.txt", "c\n", "Add c");
-    const b = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD~1" }), "\n");
-    const c_sha = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const b = try s.revParse("work", "HEAD~1");
+    const c_sha = try s.revParse("work", "HEAD");
     const editor = try s.arena().print("sequence.editor=f() {{ printf 'edit {s}\\npick {s}\\n' > \"$1\"; }}; f", .{
         b, c_sha,
     });

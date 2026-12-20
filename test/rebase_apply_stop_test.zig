@@ -49,18 +49,6 @@ const Stop = enum {
     resolved_ours,
 };
 
-/// Runs `git <args>` in the repository: its output and exit code.
-fn run(s: *Sandbox, args: []const []const u8) !sandbox.exec.git.Output {
-    var r: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = try s.path(repo_name),
-        .env = &s.harness_env,
-    };
-    return r.exec(args);
-}
-
 fn trimmed(text: []const u8) []const u8 {
     return std.mem.trimEnd(u8, text, "\n");
 }
@@ -155,7 +143,7 @@ fn yesNo(b: bool) []const u8 {
 /// what GitDesk's status says: `status:<operation> conflicts:<n> not-applied:<y|n> patch:<subject>`.
 fn describe(s: *Sandbox, repo: []const u8) ![]const u8 {
     const unmerged = try s.git(repo_name, &.{ "ls-files", "--unmerged" });
-    const index_same = (try run(s, &.{ "diff-index", "--cached", "--quiet", "HEAD", "--" })).code == 0;
+    const index_same = (try s.gitOutput(repo_name, &.{ "diff-index", "--cached", "--quiet", "HEAD", "--" })).code == 0;
     const final = try s.read(folder ++ "/final-commit");
     const status = try s.status(repo);
     return s.arena().print(
@@ -185,7 +173,7 @@ fn after(s: *Sandbox) ![]const u8 {
 
 /// What `git rebase <command>` did: `ok` or `fails:<why>`, and `after`.
 fn terminal(s: *Sandbox, command: []const u8) ![]const u8 {
-    const output = try run(s, &.{ "rebase", command });
+    const output = try s.gitOutput(repo_name, &.{ "rebase", command });
     const said = try s.arena().print("{s}{s}", .{ output.stdout, output.stderr });
     const why: []const u8 = if (output.code == 0)
         "ok"
@@ -344,7 +332,7 @@ test "a skip whose next commit stops too exits non-zero, and the place is the ne
         try onMain(s, "z.txt", "z\n", "Add z");
         try s.gitFails(repo_name, &.{ "rebase", "--quiet", "--apply", "--whitespace=error", "main" });
         try expectEqualStrings("1", trimmed(try s.read(folder ++ "/next")));
-        const output = try run(s, &.{ "rebase", "--skip" });
+        const output = try s.gitOutput(repo_name, &.{ "rebase", "--skip" });
         const unmerged = try s.git(repo_name, &.{ "ls-files", "--unmerged" });
         const status = try s.status(repo);
         const got = try s.arena().print("exit:{d} at:{s} unmerged:{d} not-applied:{s} patch:{s}", .{

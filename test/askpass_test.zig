@@ -105,7 +105,7 @@ test "git asks for a username and a password once, and the clone ends with the a
     // git's second question, for the password, is answered with the password kept.
     const answered = try answer(s, try credentials(s, "ada", "secret"));
     try expectEqual(null, (try answered.ended).prompt);
-    try expectEqualStrings(h.sha, std.mem.trimEnd(u8, try s.git("clone", &.{ "rev-parse", "HEAD" }), "\n"));
+    try expectEqualStrings(h.sha, try s.revParse("clone", "HEAD"));
     // The executors overwrote their copy of the password once git had it.
     for (answered.job.job.payload.@"Git.Answer".credentials.password.text) |c| try expectEqual(0, c);
     try expectNoneWaits(s);
@@ -125,7 +125,7 @@ test "a credential helper of the person's that knows the answer leaves git askin
 
     // `call` fails where git asks.
     try s.call(.@"Git.Fetch", repo, .{ .branch = "main", .mayAsk = true });
-    try expectEqualStrings(h.sha, std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "origin/main" }), "\n"));
+    try expectEqualStrings(h.sha, try s.revParse("work", "origin/main"));
     try expectNoneWaits(s);
 }
 
@@ -195,7 +195,7 @@ test "the answers a fetch went through with serve the sync of its call, and no o
     _ = (try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", repo, request))).prompt.?.credentials;
     const answered = try answer(s, try credentials(s, "ada", "secret"));
     try expectEqual(null, (try answered.ended).prompt);
-    try expectEqualStrings(h.sha, std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "origin/main" }), "\n"));
+    try expectEqualStrings(h.sha, try s.revParse("work", "origin/main"));
     // The sync that follows in the call asks the same questions, and they are answered.
     const synced = try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request));
     try expectEqual(null, synced.prompt);

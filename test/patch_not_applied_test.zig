@@ -258,15 +258,8 @@ fn describe(s: *Sandbox) ![]const u8 {
 /// (`same`), and after it, `waits` or `over` with HEAD's subject and the third line of `a.txt`.
 fn afterCommand(s: *Sandbox, command: []const u8) ![]const u8 {
     const before = try snapshot(s);
-    var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = try s.path(repo_name),
-        .env = &s.harness_env,
-    };
     // git says why on stderr and stdout both: the hints on the one, the reason on the other.
-    const output = try run.exec(&.{ "am", command });
+    const output = try s.gitOutput(repo_name, &.{ "am", command });
     const failure: ?[]const u8 = if (output.code == 0) null else try s.arena().print("{s}{s}", .{
         output.stdout,
         output.stderr,
@@ -440,14 +433,7 @@ test "nothing a stop leaves tells a patch that didn't apply from one resolved to
 
 /// What `git am --skip` did: `exit:<code> at:<next>` or `over`, and the conflicted files.
 fn skipped(s: *Sandbox) ![]const u8 {
-    var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = try s.path(repo_name),
-        .env = &s.harness_env,
-    };
-    const output = try run.exec(&.{ "am", "--skip" });
+    const output = try s.gitOutput(repo_name, &.{ "am", "--skip" });
     const at = if (try s.exists(am_folder)) trimmed(try amFile(s, "next")) else "over";
     return s.arena().print("exit:{d} at:{s} unmerged:{s}", .{ output.code, at, try unmerged(s) });
 }

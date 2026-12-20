@@ -106,7 +106,7 @@ pub fn makeConflict(s: *Sandbox, operation: Operation, kind: Kind) ![]const u8 {
             try commitAll(s, "Theirs");
             if (sides.base) |base| try setFile(s, base) else try setFile(s, null);
             try commitAll(s, "Base");
-            const reverted = std.mem.trimEnd(u8, try s.git(repo_name, &.{ "rev-parse", "HEAD" }), "\n");
+            const reverted = try s.revParse(repo_name, "HEAD");
             if (sides.ours) |ours| try setFile(s, ours) else try setFile(s, null);
             try commitAll(s, "Ours");
             try s.gitFails(repo_name, &.{ "revert", "--no-edit", reverted });
@@ -585,14 +585,7 @@ fn noUndo(operation: Operation, file: NotHeld) ![]const u8 {
     const s = try Sandbox.create();
     defer s.destroy();
     _ = try makeConflict(s, operation, .both_modified);
-    var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = try s.path(repo_name),
-        .env = &s.harness_env,
-    };
-    const output = try run.exec(&.{ "update-index", "--unresolve", "--", path });
+    const output = try s.gitOutput(repo_name, &.{ "update-index", "--unresolve", "--", path });
     const said = std.mem.trimEnd(u8, try s.arena().print("{s}{s}", .{ output.stdout, output.stderr }), "\n");
     const after = try s.git(repo_name, &.{ "status", "--porcelain=v1", "--", path });
 

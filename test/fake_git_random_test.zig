@@ -1457,11 +1457,8 @@ const Pair = struct {
                 const paths = try al.dupe([]const u8, &.{file});
                 _ = try p.both(al, .@"Git.Add", .{ .paths = paths }, .{ .paths = paths });
                 const summary = try al.print("Change {s}", .{file});
-                _ = try p.both(al, .@"Git.Commit", message(summary), message(summary));
-            }
-
-            fn message(summary: []const u8) t.CommitMessage {
-                return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
+                const request = sandbox.message(summary);
+                _ = try p.both(al, .@"Git.Commit", request, request);
             }
         };
         // No commit is made in a folder that is gone; no reorder beside a pick that waits, as

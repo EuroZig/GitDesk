@@ -1247,12 +1247,10 @@ pub const IssueCard = struct {
     state: IssueState,
     /// Its labels, by their places in `IssuesModel.labels`.
     labels: []const u32 = &.{},
-    /// Who it is assigned to, in their order, each by the login of the default mirror's forge
-    /// where the issues read know it, else by the part of the e-mail address before its `@`, as
-    /// git-native-issuez's board names them: "@ada".
-    assignees: []const []const u8 = &.{},
-    /// Those in a line, as the card shows them, apart by the language's separator: "@ada,
-    /// @grace"; null where it is assigned to no one.
+    /// Who it is assigned to, in their order, in a line, as the card shows them, apart by the
+    /// language's separator, each by the login of the default mirror's forge where the issues read
+    /// know it, else by the part of the e-mail address before its `@`, as git-native-issuez's board
+    /// names them: "@ada, @grace"; null where it is assigned to no one.
     assigned: ?[]const u8 = null,
     /// How many of its sub-issues are done, of how many, as a row says them.
     progress: ?[]const u8 = null,
@@ -1581,12 +1579,13 @@ pub const NewIssueModel = struct {
     refPicker: RefPicker,
     parentPicker: IssuePicker,
     blockerPicker: IssuePicker,
-    /// What the buttons of the fields `labels`, `refs` and `blockedBy` are titled by: the names
-    /// of the labels checked, of the branches and tags and the titles of the issues, in the
+    /// What the buttons of the fields `labels`, `refs`, `parent` and `blockedBy` are titled by: the
+    /// names of the labels checked, of the branches and tags and the titles of the issues, in the
     /// field's order and apart by the language's separator, "bug, docs"; or "None" while the field
-    /// holds none.
+    /// holds none, or no issue the issues read hold.
     labelsHeld: []const u8,
     refsHeld: []const u8,
+    parentHeld: []const u8,
     blockedByHeld: []const u8,
     /// The list under the caret of the field `description`, of what completes the word being typed
     /// there; null while none shows (docs/decisions.md).

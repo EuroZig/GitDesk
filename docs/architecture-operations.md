@@ -357,14 +357,12 @@ none crosses as JSON text.
   and it writes it (`Git.CreateIssue`), selects the issue made, and reads the issues again
   (`Git.Issues`), which ends it. `Op.EditIssue` writes a change of the issue selected the same
   way (`Git.EditIssue`): a title or a description the form `IssueForm` holds, which
-  `Op.EditIssueText`, reading nothing, begins and ends, or a field the detail picked; `prepare`
-  turns labels, branches and tags and blockers into what is given and taken away, and fails a
-  title that is not
-  valid with `Form.Invalid`, which its field shows, and what the issues read hold none of, a
-  branch or a tag the window read none of that the issue is not about already, a name with a
-  comma, which git-native-issuez refuses among several and reads back alone as the names between
-  its commas, or
-  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. An item
+  `Op.EditIssueText`, reading nothing, begins and ends, and whose Save the machine withholds
+  while the title is not valid (`titleSavable`), or a field the detail picked; `prepare` fails
+  what the issues read hold none of, a branch or a tag the window read none of that the issue is
+  not about already, a name with a comma, which git-native-issuez refuses among several and reads
+  back alone as the names between its commas, or a save of a text not edited, with
+  `Input.Invalid`, whose route is quiet; done, an edit of a text ends. An item
   of a picker, a label, a branch or a tag, or a blocker, toggles alone: `issue.label.toggle`,
   `issue.ref.toggle` and `issue.blocker.toggle` give it to the issue selected or take it away,
   and `issue.new.label.toggle`, `issue.new.ref.toggle` and `issue.new.blocker.toggle` put it in

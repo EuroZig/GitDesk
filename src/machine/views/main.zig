@@ -685,23 +685,20 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.mirrors.open", .do = .to(.EditMirrorsDialog), .when = .canEditMirrors },
             // The toolbar's Sync Issues: merges the remote's issues and pushes them.
             .{ .name = .@"issues.sync", .do = .to(.@"Op.SyncIssues"), .when = .canSyncIssues },
-            // The detail's title and description, edited in place in the form: begun, written,
-            // or ended unwritten.
+            // The detail's title and description, edited in place in the form: begun, or ended
+            // unwritten.
             .{ .name = .@"issue.text.edit", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
-            .{ .name = .@"issue.text.save", .do = .to(.@"Op.EditIssue"), .payload = t.IssueTextChoice },
             .{ .name = .@"issue.text.cancel", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
-            // Save of each, the title's withheld while the form says it is wrong.
+            // Save of each, which writes what the form holds of it, the title's withheld while the
+            // form says it is wrong.
             .{ .name = .@"issue.title.save", .do = .to(.@"Op.EditIssue"), .when = .titleSavable },
             .{ .name = .@"issue.description.save", .do = .to(.@"Op.EditIssue") },
-            // The detail's fields, each written as it is picked; the branches and tags it is about,
-            // of the repository's (`IssueDetails.refPicker`).
-            .{ .name = .@"issue.labels", .do = .to(.@"Op.EditIssue"), .payload = t.IssueLabels },
-            .{ .name = .@"issue.refs", .do = .to(.@"Op.EditIssue"), .payload = t.IssueRefs },
+            // The detail's milestone and parent, each written as it is picked.
             .{ .name = .@"issue.milestone", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMilestone },
             .{ .name = .@"issue.parent", .do = .to(.@"Op.EditIssue"), .payload = t.IssueParent },
-            .{ .name = .@"issue.blockedBy", .do = .to(.@"Op.EditIssue"), .payload = t.IssueBlockers },
-            // An item of a picker of the labels, the branches and tags or the blockers: the issue
-            // has it no more where it has it, and has it where not.
+            // An item of a picker of the labels, the branches and tags of the repository's
+            // (`IssueDetails.refPicker`) or the blockers: the issue has it no more where it has it,
+            // and has it where not.
             .{ .name = .@"issue.label.toggle", .do = .to(.@"Op.EditIssue"), .payload = t.LabelToggle },
             .{ .name = .@"issue.ref.toggle", .do = .to(.@"Op.EditIssue"), .payload = t.RefToggle },
             .{ .name = .@"issue.blocker.toggle", .do = .to(.@"Op.EditIssue"), .payload = t.BlockerToggle },

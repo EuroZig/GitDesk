@@ -802,6 +802,7 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     // A field that holds none says so on its button.
     try expectEqualStrings("None", sheet.labelsHeld);
     try expectEqualStrings("None", sheet.refsHeld);
+    try expectEqualStrings("None", sheet.parentHeld);
     try expectEqualStrings("None", sheet.blockedByHeld);
 
     // The title is needed: quiet while it was never typed, said once it was.
@@ -850,8 +851,12 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     const held = try j.modelOf(.NewIssueDialog);
     try expectEqualStrings("bug, ui", held.labelsHeld);
     try expectEqualStrings("main, v0.9", held.refsHeld);
+    try expectEqualStrings("The list shows every issue", held.parentHeld);
     try expectEqualStrings("The library reads the issues", held.blockedByHeld);
-    j.edit(.{ .NewIssueDialog = .{ .labels = &.{1}, .refs = &.{} } });
+    // A parent the issues read hold none of is none.
+    j.edit(.{ .NewIssueDialog = .{ .parent = "gone" } });
+    try expectEqualStrings("None", (try j.modelOf(.NewIssueDialog)).parentHeld);
+    j.edit(.{ .NewIssueDialog = .{ .labels = &.{1}, .refs = &.{}, .parent = parent_id } });
 
     // The labels by their names, each once; a blank one is none.
     j.send(.@"dialog.submit", {});
@@ -1056,10 +1061,9 @@ test "the title and the description are edited in place, and the title is needed
     try expect(try j.can(.@"issue.title.save"));
     j.edit(.{ .IssueForm = .{ .title = " " } });
     try expectEqualStrings("Required", (try j.form(.IssueForm)).errors.title.?);
-    // Save of a title that is not valid is withheld, with the field's error as its reason; sent all
-    // the same, the title stays in its field, and nothing is written.
+    // Save of a title that is not valid is withheld, with the field's error as its reason: the
+    // title stays in its field, and nothing is written.
     try expectEqualStrings("Required", (try j.withheld(.@"issue.title.save")).?.why);
-    j.send(.@"issue.text.save", .{ .issueText = .title });
     try expectEqual(0, j.unresolved());
     try expect((try issues(j)).issue.?.editingTitle);
     j.edit(.{ .IssueForm = .{ .title = "One\nline" } });
@@ -1103,8 +1107,6 @@ test "the title and the description are edited in place, and the title is needed
     try expect(!(try issues(j)).issue.?.editingDescription);
     try expectEqual(null, (try j.form(.IssueForm)).fields.description);
     // A save of a text not edited does nothing, and says nothing.
-    j.send(.@"issue.text.save", .{ .issueText = .description });
-    try expectEqual(0, j.unresolved());
     j.send(.@"issue.description.save", {});
     try expectEqual(0, j.unresolved());
     j.send(.@"issue.title.save", {});
@@ -1137,11 +1139,11 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     );
     try expectEqualDeep(@as([]const []const u8, &.{parent_id}), try pickedIds(j, detail.parentPicker));
     try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try pickedIds(j, detail.blockerPicker));
-    // Labels given and taken away, by their names: `bug` off, `ui` and `design` on.
-    j.send(.@"issue.labels", .{ .labels = &.{1}, .newLabels = &.{ "design", "" } });
+    // A label given, by its name: `ui` on.
+    j.send(.@"issue.label.toggle", .{ .label = 1 });
     const labels = (try change(j)).labels;
-    try expectEqualDeep(@as([]const []const u8, &.{ "ui", "design" }), labels.add);
-    try expectEqualDeep(@as([]const []const u8, &.{"bug"}), labels.remove);
+    try expectEqualDeep(@as([]const []const u8, &.{"ui"}), labels.add);
+    try expectEqual(0, labels.remove.len);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
     // A milestone, none, a parent, none.
@@ -1154,23 +1156,21 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
     // The blockers: the one it has stays, another is added.
-    j.send(.@"issue.blockedBy", .{ .blockedBy = &.{ blocker_id, closed_id } });
+    j.send(.@"issue.blocker.toggle", .{ .blocker = closed_id });
     const blockers = (try change(j)).blockedBy;
     try expectEqualDeep(@as([]const []const u8, &.{closed_id}), blockers.add);
     try expectEqual(0, blockers.remove.len);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
 
-    // What can't be written does nothing, and says nothing: a label that is not there, a comma, a
-    // milestone that is done, a parent under it, a blocker it blocks, and no change at all.
-    j.send(.@"issue.labels", .{ .labels = &.{9} });
-    j.send(.@"issue.labels", .{ .newLabels = &.{"a,b"} });
+    // What can't be written does nothing, and says nothing: a label that is not there, a milestone
+    // that is done, a parent under it, and a blocker it blocks.
+    j.send(.@"issue.label.toggle", .{ .label = 9 });
     j.send(.@"issue.milestone", .{ .milestone = old_id });
     j.send(.@"issue.parent", .{ .parent = sub_id });
-    j.send(.@"issue.blockedBy", .{ .blockedBy = &.{blocker_id} });
     j.send(.@"issue.select", .{ .issue = blocker_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
-    j.send(.@"issue.blockedBy", .{ .blockedBy = &.{sub_id} });
+    j.send(.@"issue.blocker.toggle", .{ .blocker = sub_id });
     try expectEqual(0, j.unresolved());
 }
 
@@ -1237,26 +1237,23 @@ test "the branches and tags an issue is about are picked of the repository's, an
     try expectEqual(0, detail.refPicker.matches.len);
     try expectEqualStrings("No branch or tag matches", detail.refPicker.empty.?);
 
-    // Given and taken away by their names: one it keeps stays, the others go, the new ones come
-    // after it in their order.
-    j.send(.@"issue.refs", .{ .refs = &.{ "feature-x", "origin/main", "v0.9" } });
-    const refs = (try change(j)).refs;
-    try expectEqualDeep(@as([]const []const u8, &.{ "origin/main", "v0.9" }), refs.add);
-    try expectEqualDeep(@as([]const []const u8, &.{ "refs/tags/v1.0", "old-idea" }), refs.remove);
+    // Given and taken away by their names: a remote's branch comes; a tag it is about by its whole
+    // ref goes by the name the picker gives it.
+    j.send(.@"issue.ref.toggle", .{ .ref = "origin/main" });
+    try expectEqualDeep(@as([]const []const u8, &.{"origin/main"}), (try change(j)).refs.add);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = about_refs });
-    // A name it is about stays, though the repository has none of it.
-    j.send(.@"issue.refs", .{ .refs = &.{"old-idea"} });
-    try expectEqual(2, (try change(j)).refs.remove.len);
+    j.send(.@"issue.ref.toggle", .{ .ref = "refs/tags/v1.0" });
+    const refs = (try change(j)).refs;
+    try expectEqual(0, refs.add.len);
+    try expectEqualDeep(@as([]const []const u8, &.{"refs/tags/v1.0"}), refs.remove);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = about_refs });
 
-    // What can't be written does nothing, and says nothing: a name the repository has none of, a
-    // name with a comma, alone or not, and no change at all.
-    j.send(.@"issue.refs", .{ .refs = &.{ "feature-x", "nope" } });
-    j.send(.@"issue.refs", .{ .refs = &.{ "feature-x", "a,b" } });
-    j.send(.@"issue.refs", .{ .refs = &.{"a,b"} });
-    j.send(.@"issue.refs", .{ .refs = &.{ "old-idea", "refs/tags/v1.0", "feature-x" } });
+    // What can't be written does nothing, and says nothing: a name the repository has none of, and
+    // a name with a comma.
+    j.send(.@"issue.ref.toggle", .{ .ref = "nope" });
+    j.send(.@"issue.ref.toggle", .{ .ref = "a,b" });
     try expectEqual(0, j.unresolved());
 
     // An issue about none is offered every one, and another issue selected empties the search.
@@ -1268,7 +1265,7 @@ test "the branches and tags an issue is about are picked of the repository's, an
         "feature-x", "main", "origin/feature-x", "origin/main", "v0.9", "v1.0",
     }), names[0]);
     try expectEqual(0, names[1].len);
-    j.send(.@"issue.refs", .{ .refs = &.{"v1.0"} });
+    j.send(.@"issue.ref.toggle", .{ .ref = "v1.0" });
     try expectEqualDeep(@as([]const []const u8, &.{"v1.0"}), (try change(j)).refs.add);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = about_refs });
@@ -1444,7 +1441,7 @@ test "a tag on a commit that is not loaded is picked, as the issues are read wit
     try expectEqual(1, matches.len);
     try expectEqualStrings("v0.9", matches[0].name);
     try expectEqual(t.RefKind.tag, matches[0].kind.?);
-    j.send(.@"issue.refs", .{ .refs = &.{"v0.9"} });
+    j.send(.@"issue.ref.toggle", .{ .ref = "v0.9" });
     try expectEqualDeep(@as([]const []const u8, &.{"v0.9"}), (try change(j)).refs.add);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
@@ -1458,7 +1455,7 @@ test "a tag on a commit that is not loaded is picked, as the issues are read wit
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = untagged });
     try expectEqual(0, (try issues(j)).issue.?.refPicker.matches.len);
-    j.send(.@"issue.refs", .{ .refs = &.{"v0.9"} });
+    j.send(.@"issue.ref.toggle", .{ .ref = "v0.9" });
     try expectEqual(0, j.unresolved());
 }
 
@@ -1554,7 +1551,7 @@ test "a description another edited since it was read is not written over, and th
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = theirs });
     j.edit(.{ .IssueForm = .{ .description = j.plain("Mine.") } });
-    j.send(.@"issue.text.save", .{ .issueText = .description });
+    j.send(.@"issue.description.save", {});
     try expectEqual(1, (try change(j)).description.edits);
     try j.fail(.@"Op.EditIssue", .{ .name = .@"Issue.Changed", .cause = "the issue changed since it was read" });
     // The issues are read again, and the call fails then, worded for the person.
@@ -1570,7 +1567,7 @@ test "a description another edited since it was read is not written over, and th
     try expectEqualStrings(plain(.english, .description_changed), detail.descriptionChanged.?);
     try expectEqualStrings("Mine.", (try j.form(.IssueForm)).fields.description.?.blocks[0].runs[0].text);
     // Saved again, it writes mine over theirs, which the person has seen.
-    j.send(.@"issue.text.save", .{ .issueText = .description });
+    j.send(.@"issue.description.save", {});
     try expectEqual(2, (try change(j)).description.edits);
     try expectEqualStrings("Mine.", (try change(j)).description.text);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
@@ -1580,7 +1577,7 @@ test "a description another edited since it was read is not written over, and th
     try expectEqual(null, done.descriptionChanged);
 
     // A change of the labels applies as it is, whatever changed meanwhile: it expects nothing.
-    j.send(.@"issue.labels", .{ .labels = &.{ 0, 1 } });
+    j.send(.@"issue.label.toggle", .{ .label = 0 });
     try expectEqualDeep(@as([]const []const u8, &.{"bug"}), (try change(j)).labels.add);
 }
 
@@ -1627,7 +1624,7 @@ test "a description is edited as a document: a block edited is written anew, the
     const blocks = try a.dupe(t.Block, (try j.form(.IssueForm)).fields.description.?.blocks);
     blocks[0].runs = &.{ .{ .text = "First " }, .{ .text = "two", .italic = true }, .{ .text = "." } };
     j.edit(.{ .IssueForm = .{ .description = .{ .blocks = blocks } } });
-    j.send(.@"issue.text.save", .{ .issueText = .description });
+    j.send(.@"issue.description.save", {});
     try expectEqualStrings("First *two*.\n\n* a\n* b\n\nLast _one_.\n", (try change(j)).description.text);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
@@ -1697,7 +1694,7 @@ test "a description begun and not edited takes the text another wrote since" {
     // as it was begun.
     var twice: [example.issues.len]t.Issue = undefined;
     const theirs = describedAs(&twice, "Theirs.", 2);
-    j.send(.@"issue.text.save", .{ .issueText = .description });
+    j.send(.@"issue.description.save", {});
     try expectEqualStrings("Mine.", (try change(j)).description.text);
     try j.fail(.@"Op.EditIssue", .{ .name = .@"Issue.Changed", .cause = "the issue changed since it was read" });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
@@ -1706,7 +1703,7 @@ test "a description begun and not edited takes the text another wrote since" {
     try expectEqualStrings(plain(.english, .description_changed), (try issues(j)).issue.?.descriptionChanged.?);
     const now = (try j.form(.IssueForm)).fields.description.?.blocks;
     try expectEqualStrings("Theirs.", now[0].runs[0].text);
-    j.send(.@"issue.text.save", .{ .issueText = .description });
+    j.send(.@"issue.description.save", {});
     try expectEqual(2, (try change(j)).description.edits);
     try expectEqualStrings("Theirs.", (try change(j)).description.text);
 }

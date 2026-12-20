@@ -182,19 +182,16 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = errors.invalid_input_stays,
         .mode = .concurrent,
     },
-    // Write a change of the issue selected: the title or the description edited, its labels, its
-    // milestone, its parent or what blocks it; or move the issue of a card of the board to a place
-    // in a column, which shows there while the call runs; then read the issues again, whether the
-    // write failed or not. A title that is not valid stays in its field, which says why; a change
-    // that names what the issues read hold none of, or changes nothing, and a move where the card
-    // can't land or would land where it is, do nothing, and say nothing.
+    // Write a change of the issue selected: the title or the description edited, a label, a branch
+    // or a tag, or a blocker given or taken away, its milestone or its parent; or move the issue of
+    // a card of the board to a place in a column, which shows there while the call runs; then read
+    // the issues again, whether the write failed or not. A change that names what the issues read
+    // hold none of, or a text not edited, and a move where the card can't land or would land where
+    // it is, do nothing, and say nothing.
     .{
         .name = .@"Op.EditIssue",
         .then = .stay,
-        .errors = &.{
-            .{ .name = .@"Form.Invalid", .do = .stay },
-            .{ .name = .@"Input.Invalid", .do = .stay, .quiet = true },
-        },
+        .errors = errors.invalid_input_stays,
         .request = t.IssueEdit,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },

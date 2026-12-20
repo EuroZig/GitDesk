@@ -1084,33 +1084,35 @@ hold: before the issues are read, and where git's config sets `issue.workflowSta
     `GD_TEXT_milestone`, `GD_TEXT_parent_issue`, `GD_TEXT_blocked_by`, `GD_TEXT_blocks`). An
     issue named there is an `IssueLink`, whose click selects it, the filter showing it or not.
     Labels, Milestone, Parent and Blocked by are changed there, each written as it is picked:
-    the labels of `IssuesModel.labels` by their places and new ones by their names
-    (`issue.labels`), which gives and takes away only what changed, so a label another gave
-    meanwhile stays; an open milestone of `IssueDetails.milestones`, or none, not even the
-    parent's (`issue.milestone`); a parent of `parentPicker`, none under the issue and, for an
-    open one, none that is done or under one that is, or none (`issue.parent`); and the blockers
-    of `blockerPicker`, none the issue blocks itself or through others (`issue.blockedBy`), given
-    and taken away as the labels are. The parent and the blockers are found by typing some
+    a label of `IssuesModel.labels` by its place (`issue.label.toggle`), given where the issue
+    lacks it and taken away where it has it, alone, so a label another gave meanwhile stays; an
+    open milestone of `IssueDetails.milestones`, or none, not even the parent's
+    (`issue.milestone`); a parent of `parentPicker`, none under the issue and, for an open one,
+    none that is done or under one that is, or none (`issue.parent`); and a blocker of
+    `blockerPicker`, none the issue blocks itself or through others (`issue.blocker.toggle`),
+    given and taken away as a label is. The parent and the blockers are found by typing some
     characters of a title or of a short id in the search field of each (`IssueForm`'s
     `parentSearch` and `blockedBySearch`, placeholder "Search by title or ID"), an
     `IssuePicker`: the issues the field can take that match, the closest first, as
     `IssuePicker.matches` ranks them, those the issue has checked, None first in Parent's while
     nothing is typed, and "No issue matches" while none does. Another issue selected empties
     both. What the issues read hold none of, or no change, writes nothing and says nothing
-  - Actions: `issue.select`, `issue.labels`, `issue.milestone`, `issue.parent`, `issue.blockedBy`
+  - Actions: `issue.select`, `issue.label.toggle`, `issue.milestone`, `issue.parent`,
+    `issue.blocker.toggle`
 - `IssueTitle` and `IssueDescription` edited
   - Kind: text field, text view
   - Notes: `issue.text.edit` with `title` or `description` begins an edit in place: the form
     `IssueForm` holds the text as it is (`IssueDetails.editingTitle`, `editingDescription`),
-    `issue.text.save` writes what it holds, and `issue.text.cancel` ends the edit unwritten.
-    The title is needed and one line, which its field says, and a save of one that is not
-    writes nothing; another issue selected ends an edit. A description another edited since the
+    `issue.title.save` and `issue.description.save` write what it holds, and
+    `issue.text.cancel` ends the edit unwritten. The title is needed and one line, which its
+    field says, and its Save is withheld while it is not, with the field's error as its reason
+    (`titleSavable`); another issue selected ends an edit. A description another edited since the
     edit began is not written over: the save fails ("The description changed since you began
     editing it…", in `ErrorDialog` and in `IssueDetails.descriptionChanged` over the field), the
     detail shows the description as it is now and the field keeps the text typed, and a save
     after that writes it over what is shown. A change of the labels, the milestone, the parent,
     the blockers or the state applies as it is
-  - Actions: `issue.text.edit`, `issue.text.save`, `issue.text.cancel`
+  - Actions: `issue.text.edit`, `issue.title.save`, `issue.description.save`, `issue.text.cancel`
 - `IssueDescription`, `IssueComment`
   - Kind: text
   - Notes: As they were written, Markdown shown as text; the comments oldest first, each with

@@ -350,23 +350,10 @@ pub const IssueStep = struct {
 };
 
 /// The title or the description of the issue selected, which the detail edits in place:
-/// `issue.text.edit` begins, `issue.text.save` writes what the form `IssueForm` holds of it, and
-/// `issue.text.cancel` ends without writing.
+/// `issue.text.edit` begins, and `issue.text.cancel` ends without writing; `issue.title.save` and
+/// `issue.description.save` write what the form `IssueForm` holds of it.
 pub const IssueTextChoice = struct {
     issueText: issues.IssueText,
-};
-
-/// The labels the issue selected is to have (`issue.labels`): those the issues have, by their
-/// places in `IssuesModel.labels`, and new ones by their names.
-pub const IssueLabels = struct {
-    labels: []const u32 = &.{},
-    newLabels: []const []const u8 = &.{},
-};
-
-/// The branches and tags the issue selected is to be about (`issue.refs`), by their names as
-/// `IssueDetails.refPicker` offers them, in their order.
-pub const IssueRefs = struct {
-    refs: []const []const u8 = &.{},
 };
 
 /// The milestone the issue selected is to be in (`issue.milestone`): an open one, by its id; null
@@ -378,11 +365,6 @@ pub const IssueMilestone = struct {
 /// The issue the issue selected is to be a sub-issue of (`issue.parent`), by its id; null for none.
 pub const IssueParent = struct {
     parent: ?[]const u8 = null,
-};
-
-/// The issues that are to block the issue selected (`issue.blockedBy`), by their ids.
-pub const IssueBlockers = struct {
-    blockedBy: []const []const u8 = &.{},
 };
 
 /// A label the issues have, by its place in `IssuesModel.labels`, which the issue selected

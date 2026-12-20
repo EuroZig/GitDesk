@@ -601,9 +601,9 @@ fn ofTheWeb(address: []const u8) bool {
 // ---- the detail's changes ----
 
 /// The request of `Op.EditIssue`: the change of the issue selected that `call` asks for, checked
-/// against the issues read, in `a`. A title that is not valid fails with `Form.Invalid`, which its
-/// field says; a change that names what the issues read hold none of, or changes nothing, with
-/// `Input.Invalid`, whose route is quiet.
+/// against the issues read, in `a`. A change that names what the issues read hold none of, or a
+/// save of a text not edited, fails with `Input.Invalid`, whose route is quiet. Save of a title
+/// that is not valid is withheld (`titleSavable`).
 pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue")) Rt.Prepared(.@"Op.EditIssue") {
     const op = .@"Op.EditIssue";
     // A card names its issue, selected or not.
@@ -611,7 +611,6 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
     const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
     const read = app.issues.get().?;
     const saved: ?t.IssueText = switch (call.action) {
-        .@"issue.text.save" => |choice| choice.issueText,
         .@"issue.title.save" => .title,
         .@"issue.description.save" => .description,
         else => null,
@@ -620,44 +619,14 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
         const values = app.formValues(.IssueForm);
         if (!app.issues_area.editing.contains(text)) return invalid(op, "the text is not edited");
         break :change switch (text) {
-            .title => title: {
-                if (forms.titleError(app.shared.language, values.title)) |why| return .{ .fail = .{
-                    .name = .@"Form.Invalid",
-                    .cause = must(a.print("title: {s}", .{why})),
-                } };
-                break :title .{ .title = forms.trimmed(values.title) };
-            },
+            .title => .{ .title = forms.trimmed(values.title) },
             .description => .{ .description = .{
                 .text = written(a, values.description, app.issues_area.description_read.get() orelse ""),
                 .edits = app.issues_area.description_edits,
             } },
         };
     } else switch (call.action) {
-        .@"issue.text.save", .@"issue.title.save", .@"issue.description.save" => unreachable,
-        .@"issue.labels" => |picked| labels: {
-            var wanted: Names = .empty;
-            for (picked.labels) |place| {
-                if (place >= read.labels.len) return invalid(op, plain(app.shared.language, .no_such_label));
-                must(wanted.put(a, read.labels[place], {}));
-            }
-            for (picked.newLabels) |name| {
-                if (forms.labelError(app.shared.language, name)) |why| return invalid(op, why);
-                const label = forms.trimmed(name);
-                if (label.len != 0) must(wanted.put(a, label, {}));
-            }
-            var had: Names = .empty;
-            for (issue.labels) |place| must(had.put(a, read.labels[place], {}));
-            break :labels .{ .labels = additions(a, had.keys(), wanted.keys()) };
-        },
-        .@"issue.refs" => |picked| refs: {
-            var wanted: Names = .empty;
-            for (picked.refs) |name| must(wanted.put(a, name, {}));
-            const had = aboutNames(a, issue.refs);
-            // One it is about already stays, whatever the repository has of it.
-            if (forms.refsError(app.shared.language, read.refs, wanted.keys(), had)) |why|
-                return invalid(op, why);
-            break :refs .{ .refs = additions(a, had, wanted.keys()) };
-        },
+        .@"issue.title.save", .@"issue.description.save" => unreachable,
         .@"issue.milestone" => |picked| .{ .milestone = .{ .id = if (forms.idOf(picked.milestone)) |id| id: {
             if (forms.openMilestone(read, id) == null) {
                 return invalid(op, plain(app.shared.language, .not_open_milestone));
@@ -668,17 +637,6 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
             if (forms.parentError(app.shared.language, read, issue.id, id)) |why| return invalid(op, why);
             break :id id;
         } else null } },
-        .@"issue.blockedBy" => |picked| blockers: {
-            var wanted: Names = .empty;
-            for (picked.blockedBy) |id| {
-                // One that blocks it already stays, whatever else changed.
-                const kept = forms.contains(issue.blockedBy, id);
-                if (!kept) if (forms.blockerError(a, app.shared.language, read, issue.id, id)) |why|
-                    return invalid(op, why);
-                must(wanted.put(a, id, {}));
-            }
-            break :blockers .{ .blockedBy = additions(a, issue.blockedBy, wanted.keys()) };
-        },
         .@"issue.label.toggle" => |picked| label: {
             if (picked.label >= read.labels.len) return invalid(op, plain(app.shared.language, .no_such_label));
             const name = must(a.dupe([]const u8, &.{read.labels[picked.label]}));
@@ -701,11 +659,6 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
         },
         .@"issue.move" => unreachable,
     };
-    switch (change) {
-        .labels, .refs, .blockedBy => |both| if (both.add.len == 0 and both.remove.len == 0)
-            return invalid(op, "nothing changes"),
-        else => {},
-    }
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = change }) };
 }
 
@@ -873,15 +826,6 @@ pub fn live(app: *const Window) t.IssuesLive {
     return out;
 }
 
-/// What `wanted` gives that `had` lacks, and takes away of `had`.
-fn additions(a: Allocator, had: []const []const u8, wanted: []const []const u8) t.Additions {
-    var add: std.ArrayList([]const u8) = .empty;
-    var remove: std.ArrayList([]const u8) = .empty;
-    for (wanted) |x| if (!forms.contains(had, x)) must(add.append(a, x));
-    for (had) |x| if (!forms.contains(wanted, x)) must(remove.append(a, x));
-    return .{ .add = add.items, .remove = remove.items };
-}
-
 /// A write of the description failed as it was edited since it was read, and the issues were read
 /// again: the detail shows it as it is now, the field keeps the document edited, and a write of it
 /// expects it as it is now. A document with nothing edited, which writes as the text it was read
@@ -901,7 +845,6 @@ pub fn descriptionReread(app: *Window) void {
 /// A call of `Op.EditIssue` is done: the text it wrote is edited no more.
 pub fn issueEdited(app: *Window, action: M.CallAction(.@"Op.EditIssue")) void {
     switch (action) {
-        .@"issue.text.save" => |choice| endIssueEdit(app, choice.issueText),
         .@"issue.title.save" => endIssueEdit(app, .title),
         .@"issue.description.save" => endIssueEdit(app, .description),
         else => {},
@@ -1065,19 +1008,26 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     const refs = pickedRefs(a, v);
     const about = must(a.alloc(t.AboutRef, refs.len));
     for (about, refs) |*ref, name| ref.* = .{ .name = name, .there = forms.refNamed(read.refs, name) != null };
+    const parent_at = if (parent) |id| forms.issueIndex(read, id) else null;
+    const parent_link: ?t.IssueLink = if (parent_at) |at| linkOf(read.issues[at]) else null;
+    const parent_title: []const []const u8 = if (parent_at) |at|
+        must(a.dupe([]const u8, &.{read.issues[at].title}))
+    else
+        &.{};
     return .{
         .title = app.words().new_issue,
         .primary = app.words().create_issue,
         .labels = labels,
         .milestones = milestones.items,
         .refs = texts.aboutRefs(a, app.shared.language, about),
-        .parent = if (parent) |id| if (forms.issueIndex(read, id)) |at| linkOf(read.issues[at]) else null else null,
+        .parent = parent_link,
         .blockedBy = blocked_links.items,
         .refPicker = refPicker(a, app.shared.language, read.refs, refs, v.refsSearch),
         .parentPicker = picker(a, app.shared.language, parents.items, v.parentSearch, .one),
         .blockerPicker = picker(a, app.shared.language, blockers, v.blockedBySearch, .several),
         .labelsHeld = texts.held(a, app.shared.language, labels_held.items),
         .refsHeld = texts.held(a, app.shared.language, refs),
+        .parentHeld = texts.held(a, app.shared.language, parent_title),
         .blockedByHeld = texts.held(a, app.shared.language, blocked_titles.items),
         .completion = Window.completion(a, app, .NewIssueDialog),
         .completionHelp = Window.completionHelp(a, app.shared.language, .NewIssueDialog),
@@ -1622,7 +1572,6 @@ fn boardColumns(
                     if (i + 2 < shown.len) down.?.before = read.issues[shown[i + 2]].id;
                 }
             }
-            const assignees = assigneesOf(a, read, issue);
             card.* = .{
                 .id = issue.id,
                 .shortId = issue.shortId,
@@ -1630,8 +1579,7 @@ fn boardColumns(
                 .title = issue.title,
                 .state = issue.state,
                 .labels = issue.labels,
-                .assignees = assignees,
-                .assigned = texts.assignees(a, app.shared.language, assignees),
+                .assigned = texts.assignees(a, app.shared.language, assigneesOf(a, read, issue)),
                 .progress = sub_issues.progress(a, place),
                 .blocked = blocked(read, index, issue),
                 .selected = core.optionalEql(selected, issue.id),

@@ -436,20 +436,6 @@ final class RichTextView: NSTextView {
         }
     }
 
-    /// Whether the selection, or the typing where nothing is selected, has `style`.
-    func holds(_ style: Style) -> Bool {
-        let selection = selectedRange()
-        guard selection.length > 0 else { return typingAttributes[style.key] != nil }
-        var all = true
-        storage.enumerateAttribute(style.key, in: selection) { value, _, stop in
-            if value == nil {
-                all = false
-                stop.pointee = true
-            }
-        }
-        return all
-    }
-
     /// The style the bar's pop-up names of each paragraph of the selection: a heading's level, or 0,
     /// Body, for every other block, as a list's item, a quote and a code block are the bar's lists
     /// and blocks.
@@ -531,21 +517,11 @@ final class RichTextView: NSTextView {
     /// Turns `style` on over the selection, or off where all of it has it; with nothing selected,
     /// for what is typed next.
     func toggle(_ style: Style) {
-        let selection = selectedRange()
-        let on = !holds(style)
-        guard selection.length > 0 else {
+        toggle(style) { on in
             typingAttributes[style.key] = on ? true : nil
-            typingAttributes = RichText.typing(caretStyle, typingAttributes, first: selection.location == 0)
+            typingAttributes = RichText.typing(caretStyle, typingAttributes, first: selectedRange().location == 0)
             changed()
-            return
         }
-        guard shouldChangeText(in: selection, replacementString: nil) else { return }
-        storage.beginEditing()
-        if on { storage.addAttribute(style.key, value: true, range: selection) } else {
-            storage.removeAttribute(style.key, range: selection)
-        }
-        storage.endEditing()
-        didChangeText()
     }
 
     /// Whether a style of text can be set where the selection is: not in a code block, in what the
@@ -638,7 +614,7 @@ final class RichTextView: NSTextView {
     override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         if type == .richBlocks {
             guard let blocks = RichBlocks.read(board) else {
-                let rich = (board.types ?? []).first { [.rtf, .rtfd, .html].contains($0) }
+                let rich = (board.types ?? []).first(where: NSPasteboard.PasteboardType.richText.contains)
                 return readSelection(from: board, type: rich ?? .string)
             }
             if blocks.contains(where: { $0.kind == GD_BlockKind_tableCell }) { return paste(blocks) }
@@ -650,8 +626,7 @@ final class RichTextView: NSTextView {
             }
             return insertPasted(runs)
         }
-        let rich: [NSPasteboard.PasteboardType] = [.rtf, .rtfd, .html, .init("com.apple.flat-rtfd")]
-        guard rich.contains(type),
+        guard NSPasteboard.PasteboardType.richText.contains(type),
               let pasted = board.readObjects(forClasses: [NSAttributedString.self])?.first as? NSAttributedString
         else { return super.readSelection(from: board, type: type) }
         return insertPasted(RichText.reduced(pasted))
@@ -991,6 +966,66 @@ extension NSTextView {
         }
         storage.endEditing()
         didChangeText()
+    }
+}
+
+/// The styles, the caret and the selection of the editor's text, of its cells and of the text read.
+extension NSTextView {
+    /// Whether the selection, or the typing where nothing is selected, has `style`.
+    func holds(_ style: RichTextView.Style) -> Bool {
+        let selection = selectedRange()
+        guard selection.length > 0, let storage = textStorage else { return typingAttributes[style.key] != nil }
+        var all = true
+        storage.enumerateAttribute(style.key, in: selection) { value, _, stop in
+            if value == nil {
+                all = false
+                stop.pointee = true
+            }
+        }
+        return all
+    }
+
+    /// Turns `style` on over the selection, or off where all of it has it; with nothing selected,
+    /// `typing` sets it on or off for what is typed next.
+    func toggle(_ style: RichTextView.Style, typing: (_ on: Bool) -> Void) {
+        let selection = selectedRange()
+        let on = !holds(style)
+        guard selection.length > 0 else { return typing(on) }
+        guard let storage = textStorage, shouldChangeText(in: selection, replacementString: nil) else { return }
+        storage.beginEditing()
+        if on { storage.addAttribute(style.key, value: true, range: selection) } else {
+            storage.removeAttribute(style.key, range: selection)
+        }
+        storage.endEditing()
+        didChangeText()
+    }
+
+    /// The caret's x in the window: where a move up or down keeps it.
+    func caretX() -> CGFloat {
+        guard let manager = layoutManager, let container = textContainer else { return 0 }
+        let at = selectedRange().location
+        let length = (string as NSString).length
+        var x: CGFloat = 0
+        if at < length {
+            let glyph = manager.glyphIndexForCharacter(at: at)
+            x = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minX
+                + manager.location(forGlyphAt: glyph).x
+        } else if at > 0 {
+            let glyph = manager.glyphIndexForCharacter(at: at - 1)
+            x = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).maxX
+        }
+        return convert(NSPoint(x: x + textContainerOrigin.x, y: 0), to: nil).x
+    }
+
+    /// The text of the selected ranges, one after another on lines of their own.
+    var selectedAttributedText: NSAttributedString? {
+        guard let storage = textStorage else { return nil }
+        let selected = NSMutableAttributedString()
+        for (place, range) in selectedRanges.map(\.rangeValue).enumerated() {
+            if place > 0 { selected.append(NSAttributedString(string: "\n")) }
+            selected.append(storage.attributedSubstring(from: range))
+        }
+        return selected
     }
 }
 

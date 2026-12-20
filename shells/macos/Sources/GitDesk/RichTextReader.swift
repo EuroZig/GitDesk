@@ -191,12 +191,7 @@ final class RichTextReader: NSTextView, NSTextViewDelegate {
 
     /// The text selected, each table it holds as its rows of cells separated by tabs.
     override func writeSelection(to board: NSPasteboard, types _: [NSPasteboard.PasteboardType]) -> Bool {
-        guard let storage = textStorage else { return false }
-        let selected = NSMutableAttributedString()
-        for (place, range) in selectedRanges.map(\.rangeValue).enumerated() {
-            if place > 0 { selected.append(NSAttributedString(string: "\n")) }
-            selected.append(storage.attributedSubstring(from: range))
-        }
+        guard let selected = selectedAttributedText else { return false }
         return TableGrid.write(TableLooks.copied(selected), to: board)
     }
 

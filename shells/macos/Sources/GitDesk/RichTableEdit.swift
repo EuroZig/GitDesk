@@ -355,23 +355,6 @@ extension TableCellView {
             .replacingOccurrences(of: RichText.lineBreak, with: "\n")
     }
 
-    /// The caret's x in the window: where a move up or down keeps it.
-    func caretX() -> CGFloat {
-        guard let manager = layoutManager, let container = textContainer else { return 0 }
-        let at = selectedRange().location
-        let length = (string as NSString).length
-        var x: CGFloat = 0
-        if length > 0, at < length {
-            let glyph = manager.glyphIndexForCharacter(at: at)
-            x = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minX
-                + manager.location(forGlyphAt: glyph).x
-        } else if length > 0 {
-            let glyph = manager.glyphIndexForCharacter(at: length - 1)
-            x = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).maxX
-        }
-        return convert(NSPoint(x: x + textContainerOrigin.x, y: 0), to: nil).x
-    }
-
     /// Whether the caret is on the first, or the last, line of the cell.
     func caretOnLine(first: Bool) -> Bool {
         guard let manager = layoutManager, let container = textContainer else { return true }
@@ -386,42 +369,18 @@ extension TableCellView {
 
     // ---- the format commands, which reach a cell through the responder chain ----
 
-    /// Whether the selection, or the typing where nothing is selected, has `style`.
-    func holds(_ style: RichTextView.Style) -> Bool {
-        let selection = selectedRange()
-        guard selection.length > 0, let storage = textStorage else { return typingAttributes[style.key] != nil }
-        var all = true
-        storage.enumerateAttribute(style.key, in: selection) { value, _, stop in
-            if value == nil {
-                all = false
-                stop.pointee = true
-            }
-        }
-        return all
-    }
-
     /// Turns `style` on over the selection, or off where all of it has it; with nothing selected,
     /// for what is typed next.
     func toggle(_ style: RichTextView.Style) {
-        guard let grid, let storage = textStorage else { return }
-        let selection = selectedRange()
-        let on = !holds(style)
-        guard selection.length > 0 else {
+        guard let grid else { return }
+        toggle(style) { on in
             var styles = typingAttributes.filter { RichText.inline.contains($0.key) }
             styles[style.key] = on ? true : nil
             let block = grid.style(row: row, column: column)
             styles[.richBlock] = block
             typingAttributes = styles.merging(TableLooks.looks(block, styles, align: grid.aligns[column])) { $1 }
             grid.attachment?.host?.moved()
-            return
         }
-        guard shouldChangeText(in: selection, replacementString: nil) else { return }
-        storage.beginEditing()
-        if on { storage.addAttribute(style.key, value: true, range: selection) } else {
-            storage.removeAttribute(style.key, range: selection)
-        }
-        storage.endEditing()
-        didChangeText()
     }
 
     @objc func formatStyle(_ sender: Any?) {
@@ -493,7 +452,6 @@ extension TableCellView {
     /// their runs one after another, rich text what the editor knows of it, plain text as it is.
     override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         guard isEditable, let grid else { return super.readSelection(from: board, type: type) }
-        let rich: [NSPasteboard.PasteboardType] = [.rtf, .rtfd, .html, .init("com.apple.flat-rtfd")]
         let pasted = NSMutableAttributedString()
         if type == .richBlocks, let blocks = RichBlocks.read(board) {
             for block in blocks where !block.runs.isEmpty {
@@ -502,7 +460,7 @@ extension TableCellView {
                     pasted.append(NSAttributedString(string: run.text, attributes: RichText.styles(of: run)))
                 }
             }
-        } else if rich.contains(type),
+        } else if NSPasteboard.PasteboardType.richText.contains(type),
                   let read = board.readObjects(forClasses: [NSAttributedString.self])?.first as? NSAttributedString {
             pasted.append(RichText.reduced(read))
         } else if let plain = board.string(forType: .string) {
@@ -552,22 +510,6 @@ extension RichTextView {
         var glyphs = NSRange()
         _ = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: at), effectiveRange: &glyphs)
         return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-    }
-
-    /// The caret's x in the window.
-    private func caretX() -> CGFloat {
-        guard let manager = layoutManager, let container = textContainer else { return 0 }
-        let at = selectedRange().location
-        var x: CGFloat = 0
-        if at < text16.length {
-            let glyph = manager.glyphIndexForCharacter(at: at)
-            x = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minX
-                + manager.location(forGlyphAt: glyph).x
-        } else if at > 0 {
-            let glyph = manager.glyphIndexForCharacter(at: at - 1)
-            x = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).maxX
-        }
-        return convert(NSPoint(x: x + textContainerOrigin.x, y: 0), to: nil).x
     }
 
     /// Whether the caret is beside a table, in its line: what is typed there is a paragraph of its own.
@@ -789,13 +731,9 @@ extension RichTextView {
     /// The selection as its blocks, which a paste into an editor makes again, a table a table; and as
     /// rich and plain text, each table as its rows of cells separated by tabs.
     override func writeSelection(to board: NSPasteboard, types _: [NSPasteboard.PasteboardType]) -> Bool {
-        guard let storage = textStorage else { return false }
-        let selected = NSMutableAttributedString()
-        for (place, range) in selectedRanges.map(\.rangeValue).enumerated() {
-            if place > 0 { selected.append(NSAttributedString(string: "\n")) }
-            selected.append(storage.attributedSubstring(from: range))
+        guard let selected = selectedAttributedText, TableGrid.write(TableLooks.copied(selected), to: board) else {
+            return false
         }
-        guard TableGrid.write(TableLooks.copied(selected), to: board) else { return false }
         board.addTypes([.richBlocks], owner: nil)
         return RichBlocks.write(RichText.blocks(of: selected, trailing: nil), to: board)
     }
@@ -814,6 +752,9 @@ extension RichBlock {
 extension NSPasteboard.PasteboardType {
     /// The blocks of an editor's text, as `RichBlocks` writes them.
     static let richBlocks = NSPasteboard.PasteboardType("org.gitdesk.blocks")
+
+    /// The types of rich text from elsewhere, of which a paste keeps what the editor knows.
+    static let richText: [NSPasteboard.PasteboardType] = [.rtf, .rtfd, .html, .init("com.apple.flat-rtfd")]
 }
 
 /// The blocks of a document on a pasteboard, as a list of their fields, each enum its number.

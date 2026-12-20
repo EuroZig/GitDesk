@@ -5,6 +5,7 @@ const std = @import("std");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
+const plainDiff = sandbox.plainDiff;
 const expect = std.testing.expect;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
@@ -65,10 +66,18 @@ const Reads = struct {
         status.version = 0;
         const file = "notes.txt";
         return .{
-            .working = try s.call(.@"Git.Diff", repo, plain(.{ .working = .{ .path = file } })),
-            .first_file = try s.call(.@"Git.Diff", repo, plain(.{ .commit = .{ .shas = &.{first}, .path = file } })),
-            .first_files = try s.call(.@"Git.Diff", repo, plain(.{ .commits = .{ .shas = &.{first} } })),
-            .second_file = try s.call(.@"Git.Diff", repo, plain(.{ .commit = .{ .shas = &.{second}, .path = file } })),
+            .working = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = file } })),
+            .first_file = try s.call(
+                .@"Git.Diff",
+                repo,
+                plainDiff(.{ .commit = .{ .shas = &.{first}, .path = file } }),
+            ),
+            .first_files = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{first} } })),
+            .second_file = try s.call(
+                .@"Git.Diff",
+                repo,
+                plainDiff(.{ .commit = .{ .shas = &.{second}, .path = file } }),
+            ),
             .history = try s.call(.@"Git.Log", repo, .{ .from = "HEAD", .offset = 0, .limit = 50 }),
             .status = status,
             .compared = try s.call(.@"Git.Compare", repo, .{ .branch = "topic" }),
@@ -94,20 +103,10 @@ fn signCommits(s: *Sandbox, name: []const u8) !void {
     const search_path = s.git_environment.searchPath orelse return;
     const keygen = try sandbox.findProgram(s.arena(), s.io, search_path, "ssh-keygen") orelse return;
     const key = try s.path("signing-key");
-    var child = try std.process.spawn(s.io, .{
-        .argv = &.{ keygen, "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key },
-        .stdin = .ignore,
-        .stdout = .ignore,
-        .stderr = .ignore,
-    });
-    _ = try child.wait(s.io);
+    _ = try s.runProgram(&s.harness_env, &.{ keygen, "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key }, null);
     _ = try s.git(name, &.{ "config", "gpg.format", "ssh" });
     _ = try s.git(name, &.{ "config", "user.signingKey", try s.arena().print("{s}.pub", .{key}) });
     _ = try s.git(name, &.{ "config", "commit.gpgSign", "true" });
-}
-
-fn plain(of: t.DiffOf) t.DiffRequest {
-    return .{ .extent = .{ .plain = of } };
 }
 
 test "a person's git config changes nothing of a diff, the history, the status or a comparison" {
@@ -197,9 +196,9 @@ test "the first commit's file has its patch by the arguments of its command, wha
     ));
     s.git_program = try s.path("git-with-config");
     try s.restart();
-    const file = try s.call(.@"Git.Diff", repo, plain(.{ .commit = .{ .shas = &.{first}, .path = "a.txt" } }));
+    const file = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commit = .{ .shas = &.{first}, .path = "a.txt" } }));
     try std.testing.expectEqual(1, file.hunks.len);
     try std.testing.expectEqual(2, file.hunks[0].lines.len);
-    const files = try s.call(.@"Git.Diff", repo, plain(.{ .commits = .{ .shas = &.{first} } }));
+    const files = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{first} } }));
     try sandbox.expectFiles(&.{.{ .path = "a.txt", .kind = .new }}, files.files);
 }

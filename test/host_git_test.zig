@@ -350,8 +350,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
 
     // A commit a hook refuses fails with what the hook printed, and the change stays.
-    try s.write("work/.git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no' >&2\nexit 1\n");
-    try s.makeExecutable("work/.git/hooks/pre-commit");
+    try s.writeScript("work/.git/hooks/pre-commit", "echo 'the hook says no' >&2\nexit 1");
     const failed = try c.commit("Change a");
     try expectEqualStrings("Git.Failed", failed.failed.?);
     try expect(std.mem.find(u8, failed.cause, "the hook says no") != null);

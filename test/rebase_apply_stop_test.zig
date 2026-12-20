@@ -18,17 +18,14 @@ const std = @import("std");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const M = sandbox.M;
+const linesWith = sandbox.linesWith;
+const trimmed = sandbox.trimmed;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
 const repo_name = "work";
 const folder = repo_name ++ "/.git/rebase-apply";
-
-/// The five lines of `a.txt`, with `word` the third.
-fn linesWith(comptime word: []const u8) []const u8 {
-    return "one\ntwo\n" ++ word ++ "\nfour\nfive\n";
-}
 
 /// How a rebase that applies patches stops.
 const Stop = enum {
@@ -48,10 +45,6 @@ const Stop = enum {
     /// onto, as ADR 0092 has it.
     resolved_ours,
 };
-
-fn trimmed(text: []const u8) []const u8 {
-    return std.mem.trimEnd(u8, text, "\n");
-}
 
 /// The subjects of the current branch, newest first, joined by commas.
 fn subjects(s: *Sandbox) ![]const u8 {

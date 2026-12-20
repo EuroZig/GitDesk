@@ -785,23 +785,8 @@ fn describeCommit(w: *std.Io.Writer, a: Allocator, c: t.CommitInfo) !void {
     // A squash merge's description is git's log of the commits it squashed, which the fake writes
     // none of.
     const squashed = std.mem.eql(u8, c.summary, "Squashed commit of the following:");
-    if (c.description) |text| if (!squashed) try w.print("\n    {s}", .{try withoutShas(a, text)});
+    if (c.description) |text| if (!squashed) try w.print("\n    {s}", .{try sandbox.withoutShas(a, text)});
     try w.writeByte('\n');
-}
-
-/// `text` with each run of seven or more hexadecimal digits said as `<sha>`.
-fn withoutShas(a: Allocator, text: []const u8) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    var i: usize = 0;
-    while (i < text.len) {
-        var j = i;
-        while (j < text.len and std.ascii.isHex(text[j])) j += 1;
-        if (j - i >= 7) {
-            try out.appendSlice(a, "<sha>");
-        } else try out.appendSlice(a, text[i..@max(j, i + 1)]);
-        i = @max(j, i + 1);
-    }
-    return out.items;
 }
 
 /// `summary` with the URL a pull's merge message names said as `<remote>`: each side's remote is

@@ -10,6 +10,7 @@ const std = @import("std");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
+const dash = sandbox.dash;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -208,10 +209,6 @@ fn observe(operation: Operation, kind: Kind, way: Way, remake: Remake) ![]const 
         try fileState(s),
         dash(left),
     }));
-}
-
-fn dash(text: []const u8) []const u8 {
-    return if (text.len == 0) "-" else text;
 }
 
 const Case = struct { Kind, Way, Remake, []const u8 };

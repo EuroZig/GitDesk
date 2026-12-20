@@ -127,13 +127,12 @@ pub const SshServer = struct {
         try s.write("authorized_keys", try s.read(key_folder ++ "/id_ed25519.pub"));
         // `256 SHA256:… host (ED25519)`
         const listed = try run(s, &.{ keygen, "-l", "-f", try a.print("{s}.pub", .{host_key}) });
-        var fields = std.mem.tokenizeScalar(u8, listed, ' ');
+        var fields = std.mem.tokenizeScalar(u8, listed.stdout, ' ');
         _ = fields.next();
         const fingerprint = fields.next().?;
         // The ssh git starts says the fingerprint in the words of its version.
         const ssh = try sandbox.findProgram(a, s.io, search, "ssh") orelse return error.SkipZigTest;
-        _ = try run(s, &.{ ssh, "-V" });
-        const fingerprint_line = try fingerprintLine(a, try s.read("stderr"), fingerprint);
+        const fingerprint_line = try fingerprintLine(a, (try run(s, &.{ ssh, "-V" })).stderr, fingerprint);
 
         _ = try s.git("", &.{ "init", "--quiet", "--bare", "r.git" });
         try s.write("sshd_config", try a.print(
@@ -152,8 +151,9 @@ pub const SshServer = struct {
             \\
         , .{ host_key, try s.path("authorized_keys") }));
         const config = try s.path("sshd_config");
-        if ((try runCode(s, &.{ sshd, "-t", "-f", config })) != 0) {
-            std.debug.print("{s} doesn't take the config of the test: {s}\n", .{ sshd, try s.read("stderr") });
+        const checked = try runWithPath(s, &.{ sshd, "-t", "-f", config });
+        if (checked.code != 0) {
+            std.debug.print("{s} doesn't take the config of the test: {s}\n", .{ sshd, checked.stderr });
             return error.SkipZigTest;
         }
 
@@ -346,13 +346,13 @@ pub const SshAgent = struct {
         try env.put("PATH", s.git_environment.searchPath.?);
         var child = try SshServer.spawnHeld(s, &env, &.{ agent, "-D", "-a", socket }, "agent.log");
         errdefer SshServer.endShell(s.io, &child);
-        var tries: usize = 0;
-        while (!try s.exists("agent.sock")) : (tries += 1) {
-            if (tries == 1000 or std.mem.find(u8, try s.read("agent.log"), ended_line) != null) {
-                std.debug.print("ssh-agent didn't start: {s}\n", .{try s.read("agent.log")});
+        var wait: sandbox.Wait = .seconds(s.io, 10);
+        while (!try s.exists("agent.sock")) {
+            const log = try s.read("agent.log");
+            if (std.mem.find(u8, log, ended_line) != null or !try wait.more()) {
+                std.debug.print("ssh-agent didn't start: {s}\n", .{log});
                 return error.AgentNeverListened;
             }
-            try s.io.sleep(.fromMilliseconds(10), .awake);
         }
         return .{ .s = s, .child = child, .socket = socket };
     }
@@ -370,11 +370,8 @@ pub const SshAgent = struct {
         try env.put("SSH_AUTH_SOCK", agent.socket);
         const program = try sandbox.findProgram(s.arena(), s.io, s.git_environment.searchPath.?, "ssh-add") orelse
             return error.SkipZigTest;
-        const added = try std.process.run(s.arena(), s.io, .{
-            .argv = &.{ program, "-q", file },
-            .environ_map = &env,
-        });
-        if (!added.term.success()) {
+        const added = try s.runProgram(&env, &.{ program, "-q", file }, null);
+        if (added.code != 0) {
             std.debug.print("ssh-add failed: {s}\n", .{added.stderr});
             return error.CommandFailed;
         }
@@ -391,38 +388,22 @@ pub const knowing_helper =
 ;
 
 /// Runs `argv` in the sandbox and returns what it printed, failing where it failed.
-pub fn run(s: *Sandbox, argv: []const []const u8) ![]const u8 {
-    if ((try runCode(s, argv)) != 0) {
-        std.debug.print("{s} failed: {s}\n", .{ argv[0], try s.read("stderr") });
+pub fn run(s: *Sandbox, argv: []const []const u8) !sandbox.exec.git.Output {
+    const out = try runWithPath(s, argv);
+    if (out.code != 0) {
+        std.debug.print("{s} failed: {s}\n", .{ argv[0], out.stderr });
         return error.CommandFailed;
     }
-    return s.read("stdout");
+    return out;
 }
 
-/// Runs `argv` in the sandbox with nothing but `PATH`, and returns its exit code; what it printed
-/// is in the files `stdout` and `stderr` of the sandbox.
-pub fn runCode(s: *Sandbox, argv: []const []const u8) !u8 {
-    const cwd = Io.Dir.cwd();
+/// Runs `argv` in the sandbox with nothing but `PATH`, and returns what it printed and its exit
+/// code.
+fn runWithPath(s: *Sandbox, argv: []const []const u8) !sandbox.exec.git.Output {
     var env: Env = .init(s.gpa);
     defer env.deinit();
     try env.put("PATH", s.git_environment.searchPath.?);
-    const stdout = try cwd.createFile(s.io, try s.path("stdout"), .{});
-    defer stdout.close(s.io);
-    const stderr = try cwd.createFile(s.io, try s.path("stderr"), .{});
-    defer stderr.close(s.io);
-    var child = try std.process.spawn(s.io, .{
-        .exe = .{ .path = cwd },
-        .argv = argv,
-        .cwd = .{ .path = s.root },
-        .environ_map = &env,
-        .stdin = .ignore,
-        .stdout = .{ .file = stdout },
-        .stderr = .{ .file = stderr },
-    });
-    return switch (try child.wait(s.io)) {
-        .exited => |code| code,
-        else => 255,
-    };
+    return s.runProgram(&env, argv, null);
 }
 
 /// A port of the loopback no one listens on now.
@@ -438,21 +419,21 @@ const ended_line = "sshd ended with";
 
 /// Waits until `sshd` says it listens, or the shell says it ended, some ten seconds at most.
 fn awaitListening(s: *Sandbox) !enum { listening, ended } {
-    var tries: usize = 0;
-    while (tries < 1000) : (tries += 1) {
+    var wait: sandbox.Wait = .seconds(s.io, 10);
+    while (true) {
         const log = try s.read("sshd.log");
         if (std.mem.find(u8, log, "Server listening") != null) return .listening;
         if (std.mem.find(u8, log, ended_line) != null) return .ended;
-        try s.io.sleep(.fromMilliseconds(10), .awake);
+        if (!try wait.more()) {
+            std.debug.print("sshd didn't start: {s}\n", .{log});
+            return error.SshdNeverListened;
+        }
     }
-    std.debug.print("sshd didn't start: {s}\n", .{try s.read("sshd.log")});
-    return error.SshdNeverListened;
 }
 
 /// The name of the person who runs the test, which `sshd` lets in.
 pub fn userName(s: *Sandbox) ![]const u8 {
     const id = try sandbox.findProgram(s.arena(), s.io, s.git_environment.searchPath.?, "id") orelse
         return error.SkipZigTest;
-    const out = try run(s, &.{ id, "-un" });
-    return std.mem.trimEnd(u8, out, "\n");
+    return sandbox.trimmed((try run(s, &.{ id, "-un" })).stdout);
 }

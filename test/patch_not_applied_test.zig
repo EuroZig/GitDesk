@@ -14,6 +14,9 @@
 const std = @import("std");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const linesWith = sandbox.linesWith;
+const trimmed = sandbox.trimmed;
+const dash = sandbox.dash;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -27,11 +30,6 @@ const change_a = "../patches/0001-Change-a-on-topic.patch";
 const add_e = "../patches/0002-Add-e-on-topic.patch";
 /// Changes `a.txt` of another repository, whose blobs this one lacks.
 const alien = "../foreign/0001-Change-alien-a.patch";
-
-/// The five lines of `a.txt`, with `word` the third.
-fn linesWith(comptime word: []const u8) []const u8 {
-    return "one\ntwo\n" ++ word ++ "\nfour\nfive\n";
-}
 
 /// The way a `git am` stops, with or without `--3way`.
 const Stop = enum {
@@ -60,10 +58,6 @@ const Stop = enum {
 /// Runs `git <args>` in the repository: null if it succeeded, or what git said if it failed.
 fn tryGit(s: *Sandbox, args: []const []const u8) !?[]const u8 {
     return s.tryGit(repo_name, args);
-}
-
-fn trimmed(text: []const u8) []const u8 {
-    return std.mem.trimEnd(u8, text, "\n");
 }
 
 /// The subject of HEAD's commit.
@@ -194,10 +188,6 @@ fn resolveUndo(s: *Sandbox) ![]const u8 {
         last = path;
     }
     return dash(paths.items);
-}
-
-fn dash(text: []const u8) []const u8 {
-    return if (text.len == 0) "-" else text;
 }
 
 /// Everything of the repository a command could change: HEAD, the index, the working tree, the

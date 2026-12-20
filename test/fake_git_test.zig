@@ -19,6 +19,8 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectChanges = sandbox.expectChanges;
 const expectFiles = sandbox.expectFiles;
+const expectEqualStringLists = sandbox.expectEqualStringLists;
+const withoutShas = sandbox.withoutShas;
 
 const message = sandbox.message;
 
@@ -360,27 +362,6 @@ const Both = struct {
         return out.written();
     }
 };
-
-/// `text` with each run of seven or more hexadecimal digits said as `<sha>`.
-fn withoutShas(a: Allocator, text: []const u8) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    var i: usize = 0;
-    while (i < text.len) {
-        var j = i;
-        while (j < text.len and std.ascii.isHex(text[j])) j += 1;
-        if (j - i >= 7) {
-            try out.appendSlice(a, "<sha>");
-            i = j;
-        } else if (j > i) {
-            try out.appendSlice(a, text[i..j]);
-            i = j;
-        } else {
-            try out.append(a, text[i]);
-            i += 1;
-        }
-    }
-    return out.items;
-}
 
 /// The twelve lines of `f.txt`, its second line `second`.
 fn twelve(a: Allocator, second: []const u8) ![]const u8 {
@@ -1553,7 +1534,7 @@ test "a new issue is written the same, but for its id and when, and with no iden
     try expectEqual(2, real_new.refs.len);
     const real_now = try s.call(.@"Git.Issues", repo, {});
     const fake_now = try f.call(.@"Git.Issues", {});
-    try expectSameStrings(&.{ "bug", "design", "ui" }, real_now.labels);
+    try expectEqualStringLists(&.{ "bug", "design", "ui" }, real_now.labels);
     try std.testing.expectEqualStrings("1.0", milestoneName(real_now, real_new.milestone.?));
     try std.testing.expectEqualStrings("1.0", milestoneName(fake_now, fake_new.milestone.?));
 
@@ -1753,11 +1734,6 @@ fn expectEqualDeepLabels(x: []const u32, y: []const u32) !void {
     try std.testing.expectEqualSlices(u32, &.{ 1, 2 }, x);
 }
 
-fn expectSameStrings(x: []const []const u8, y: []const []const u8) !void {
-    try expectEqual(x.len, y.len);
-    for (x, y) |a, b| try std.testing.expectEqualStrings(a, b);
-}
-
 fn milestoneName(read: t.Issues, id: []const u8) []const u8 {
     for (read.milestones) |m| if (std.mem.eql(u8, m.id, id)) return m.name;
     return "(not there)";
@@ -1767,18 +1743,14 @@ fn milestoneName(read: t.Issues, id: []const u8) []const u8 {
 /// draws at random: a milestone is named by its name.
 fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     const strings = struct {
-        fn expect(x: []const []const u8, y: []const []const u8) !void {
-            try expectEqual(x.len, y.len);
-            for (x, y) |a, b| try std.testing.expectEqualStrings(a, b);
-        }
         fn milestone(of: t.Issues, id: ?[]const u8) ?[]const u8 {
             const named = id orelse return null;
             for (of.milestones) |m| if (std.mem.eql(u8, m.id, named)) return m.name;
             return "(not there)";
         }
     };
-    try strings.expect(real.labels, faked.labels);
-    try strings.expect(real.workflowStates, faked.workflowStates);
+    try expectEqualStringLists(real.labels, faked.labels);
+    try expectEqualStringLists(real.workflowStates, faked.workflowStates);
     try expectEqual(real.configuredStates, faked.configuredStates);
     try expectEqual(real.workflowSource, faked.workflowSource);
     try expectEqual(real.notPushed, faked.notPushed);

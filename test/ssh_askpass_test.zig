@@ -26,24 +26,15 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
 /// Writes the script `name`: it writes each question to `asked`, followed by a line `--`, and
-/// answers with what `answers` says for the start of the question.
+/// answers with what `cases` says for the start of the question.
 fn writeAskpass(s: *Sandbox, name: []const u8, cases: []const u8) !void {
-    const body = try s.arena().print(
-        \\#!/bin/sh
+    try s.writeScript(name, try s.arena().print(
         \\printf '%s\n--\n' "$1" >> "$(dirname "$0")/asked"
         \\case "$1" in
         \\{s}
         \\*) exit 1 ;;
         \\esac
-        \\
-    , .{cases});
-    try s.write(name, body);
-    try s.makeExecutable(name);
-}
-
-fn asked(s: *Sandbox) ![]const u8 {
-    if (!try s.exists("asked")) return "";
-    return s.read("asked");
+    , .{cases}));
 }
 
 test "ssh asks the askpass program whether to trust a new host, then for the key's passphrase" {
@@ -65,7 +56,7 @@ test "ssh asks the askpass program whether to trust a new host, then for the key
     ), out.stderr);
     try expectEqualStrings(
         try s.arena().print("{s}\n--\n{s}\n--\n", .{ try server.hostQuestion(), try server.passphraseQuestion() }),
-        try asked(s),
+        try s.readOrEmpty("asked"),
     );
     const known = try s.arena().print("[127.0.0.1]:{d} ", .{server.port});
     try expect(std.mem.startsWith(u8, try s.read("known_hosts"), known));
@@ -92,7 +83,7 @@ test "ssh takes the fingerprint for yes, and a host refused fails the command" {
     const out = try server.list("refusing");
     try expectEqual(128, out.code);
     try expectEqualStrings("Host key verification failed.\r\n" ++ could_not_read, out.stderr);
-    try expectEqualStrings(try s.arena().print("{s}\n--\n", .{try server.hostQuestion()}), try asked(s));
+    try expectEqualStrings(try s.arena().print("{s}\n--\n", .{try server.hostQuestion()}), try s.readOrEmpty("asked"));
     try expect(!try s.exists("known_hosts"));
 }
 
@@ -115,14 +106,15 @@ test "a wrong passphrase is asked for three times, and no answer fails the comma
     var out = try server.list("wrong");
     try expectEqual(128, out.code);
     try expectEqualStrings(denied, out.stderr);
-    try expectEqualStrings(try std.mem.concat(s.arena(), u8, &.{ question, question, question }), try asked(s));
+    const thrice = try std.mem.concat(s.arena(), u8, &.{ question, question, question });
+    try expectEqualStrings(thrice, try s.readOrEmpty("asked"));
 
     try s.remove("asked");
     try writeAskpass(s, "refusing", "");
     out = try server.list("refusing");
     try expectEqual(128, out.code);
     try expectEqualStrings(denied, out.stderr);
-    try expectEqualStrings(question, try asked(s));
+    try expectEqualStrings(question, try s.readOrEmpty("asked"));
 }
 
 test "with no askpass helper, ssh asks the executors' refusal and no terminal" {

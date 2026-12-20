@@ -20,7 +20,6 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
-const Io = std.Io;
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const remotes = @import("remotes_that_ask.zig");
@@ -71,44 +70,11 @@ fn askingEnv(s: *Sandbox, askpass: []const u8) !std.process.Environ.Map {
     return env;
 }
 
-/// The lines of the file `sub`, or none where it is not there.
-fn linesOf(s: *Sandbox, sub: []const u8) ![]const u8 {
-    if (!try s.exists(sub)) return "";
-    return s.read(sub);
-}
-
 /// Runs `git <args>` in the sandbox with `env`, `input` on its standard input, and returns what it
-/// printed and its exit code. The input and the output go through files of the sandbox.
+/// printed and its exit code.
 fn gitWithInput(s: *Sandbox, env: *const Env, args: []const []const u8, input: []const u8) !Output {
-    try s.write("input", input);
-    const cwd = Io.Dir.cwd();
-    var stdin = try cwd.openFile(s.io, try s.path("input"), .{});
-    defer stdin.close(s.io);
-    var stdout = try cwd.createFile(s.io, try s.path("stdout"), .{});
-    defer stdout.close(s.io);
-    var stderr = try cwd.createFile(s.io, try s.path("stderr"), .{});
-    defer stderr.close(s.io);
-    const argv = try s.arena().alloc([]const u8, args.len + 1);
-    argv[0] = s.git_program;
-    @memcpy(argv[1..], args);
-    var child = try std.process.spawn(s.io, .{
-        .exe = .{ .path = cwd },
-        .argv = argv,
-        .cwd = .{ .path = s.root },
-        .environ_map = env,
-        .stdin = .{ .file = stdin },
-        .stdout = .{ .file = stdout },
-        .stderr = .{ .file = stderr },
-    });
-    const term = try child.wait(s.io);
-    return .{
-        .stdout = try s.read("stdout"),
-        .stderr = try s.read("stderr"),
-        .code = switch (term) {
-            .exited => |code| code,
-            else => 255,
-        },
-    };
+    const argv = try std.mem.concat(s.arena(), []const u8, &.{ &.{s.git_program}, args });
+    return s.runProgram(env, argv, input);
 }
 
 const Output = sandbox.exec.git.Output;
@@ -132,8 +98,8 @@ test "git asks a credential helper that knows the answer, and starts no askpass 
     const out = try gitWithInput(s, &env, &.{ "-c", helper, "credential", "fill" }, asking);
     try expectEqual(0, out.code);
     try expectEqualStrings("protocol=https\nhost=example.com\nusername=ada\npassword=secret\n", out.stdout);
-    try expectEqualStrings("", try linesOf(s, "asked"));
-    try expectEqualStrings("get\nprotocol=https\nhost=example.com\n", try linesOf(s, "helped"));
+    try expectEqualStrings("", try s.readOrEmpty("asked"));
+    try expectEqualStrings("get\nprotocol=https\nhost=example.com\n", try s.readOrEmpty("helped"));
 }
 
 test "with no helper that knows the answer git asks the askpass program for the username, then the password" {
@@ -151,10 +117,10 @@ test "with no helper that knows the answer git asks the askpass program for the 
     var out = try gitWithInput(s, &env, &.{ "-c", helper, "credential", "fill" }, "url=https://example.com/r.git\n\n");
     try expectEqual(0, out.code);
     try expectEqualStrings("protocol=https\nhost=example.com\nusername=ada\npassword=secret\n", out.stdout);
-    try expectEqualStrings("get\nprotocol=https\nhost=example.com\n", try linesOf(s, "helped"));
+    try expectEqualStrings("get\nprotocol=https\nhost=example.com\n", try s.readOrEmpty("helped"));
     try expectEqualStrings(
         "Username for 'https://example.com': \nPassword for 'https://ada@example.com': \n",
-        try linesOf(s, "asked"),
+        try s.readOrEmpty("asked"),
     );
 
     // No helper at all; a username in the URL is not asked for.
@@ -162,7 +128,7 @@ test "with no helper that knows the answer git asks the askpass program for the 
     out = try gitWithInput(s, &env, &.{ "credential", "fill" }, "url=https://bob@example.com/r.git\n\n");
     try expectEqual(0, out.code);
     try expectEqualStrings("protocol=https\nhost=example.com\nusername=bob\npassword=secret\n", out.stdout);
-    try expectEqualStrings("Password for 'https://bob@example.com': \n", try linesOf(s, "asked"));
+    try expectEqualStrings("Password for 'https://bob@example.com': \n", try s.readOrEmpty("asked"));
 
     // A port and a path: the question names the scheme, the host and the port, and no path.
     try s.remove("asked");
@@ -170,7 +136,7 @@ test "with no helper that knows the answer git asks the askpass program for the 
     try expectEqual(0, out.code);
     try expectEqualStrings(
         "Username for 'http://127.0.0.1:8080': \nPassword for 'http://ada@127.0.0.1:8080': \n",
-        try linesOf(s, "asked"),
+        try s.readOrEmpty("asked"),
     );
 }
 
@@ -185,10 +151,10 @@ test "git tells the helpers to store credentials the remote took, and to erase t
     const typed = "protocol=https\nhost=example.com\nusername=ada\npassword=secret\n";
 
     try expectEqual(0, (try gitWithInput(s, &env, &.{ "-c", helper, "credential", "approve" }, typed ++ "\n")).code);
-    try expectEqualStrings("store\n" ++ typed, try linesOf(s, "helped"));
+    try expectEqualStrings("store\n" ++ typed, try s.readOrEmpty("helped"));
     try s.remove("helped");
     try expectEqual(0, (try gitWithInput(s, &env, &.{ "-c", helper, "credential", "reject" }, typed ++ "\n")).code);
-    try expectEqualStrings("erase\n" ++ typed, try linesOf(s, "helped"));
+    try expectEqualStrings("erase\n" ++ typed, try s.readOrEmpty("helped"));
 }
 
 test "an askpass program that exits with 1 makes git give up, as with no program" {
@@ -208,7 +174,7 @@ test "an askpass program that exits with 1 makes git give up, as with no program
         .{try s.path("refusing")},
     ), out.stderr);
     // Asked once: git gives up at the first question it has no answer to.
-    try expectEqualStrings("Username for 'https://example.com': \n", try linesOf(s, "asked"));
+    try expectEqualStrings("Username for 'https://example.com': \n", try s.readOrEmpty("asked"));
 
     // No program, as the executors run a command that asks nothing: `GIT_ASKPASS` set and empty.
     try env.put("GIT_ASKPASS", "");
@@ -253,11 +219,11 @@ test "against a remote that asks: the helper, then the program, then the helper 
     try expectEqualStrings(try s.arena().print(
         "Username for 'http://127.0.0.1:{d}': \nPassword for 'http://ada@127.0.0.1:{d}': \n",
         .{ port, port },
-    ), try linesOf(s, "asked"));
+    ), try s.readOrEmpty("asked"));
     // The helper is asked first, with what the remote's 401 said; after the remote took the
     // password, it is told to store it. git adds lines of its capabilities to `get`, which differ
     // between versions.
-    const helped = try linesOf(s, "helped");
+    const helped = try s.readOrEmpty("helped");
     try expect(std.mem.startsWith(u8, helped, "get\n"));
     try expect(std.mem.find(u8, helped, "\nwwwauth[]=Basic realm=\"r\"\nstore\n") != null);
     try expect(std.mem.endsWith(u8, helped, try s.arena().print(
@@ -286,8 +252,8 @@ test "against a remote that asks: a password it refuses, and the helper told to 
     try expectEqualStrings(try s.arena().print(
         "Username for 'http://127.0.0.1:{d}': \nPassword for 'http://ada@127.0.0.1:{d}': \n",
         .{ port, port },
-    ), try linesOf(s, "asked"));
-    const helped = try linesOf(s, "helped");
+    ), try s.readOrEmpty("asked"));
+    const helped = try s.readOrEmpty("helped");
     try expect(std.mem.find(u8, helped, try s.arena().print(
         "\nerase\nprotocol=http\nhost=127.0.0.1:{d}\nusername=ada\npassword=wrong\n",
         .{port},

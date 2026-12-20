@@ -70,22 +70,12 @@ fn holdLine(s: *Sandbox) ![]const u8 {
 }
 
 const writeScript = Sandbox.writeScript;
+const awaitFile = sandbox.awaitFile;
 
 /// Installs the hook `name` in the repository `repo`, which holds git where it runs.
 fn holdingHook(s: *Sandbox, repo: []const u8, name: []const u8) !void {
     const sub = try std.fs.path.join(s.arena(), &.{ repo, ".git", "hooks", name });
     try writeScript(s, sub, try holdLine(s));
-}
-
-/// Waits until the file at the absolute path `path` is there. It reads nothing of the sandbox's
-/// arena, which is the test thread's.
-fn awaitFile(io: Io, path: []const u8) !void {
-    var tries: usize = 0;
-    while (true) : (tries += 1) {
-        if (Io.Dir.cwd().access(io, path, .{})) |_| return else |_| {}
-        if (tries == 4000) return error.TestFileNeverWritten;
-        try io.sleep(.fromMilliseconds(5), .awake);
-    }
 }
 
 /// Lets the held command go on.

@@ -230,7 +230,7 @@ pub const Sandbox = struct {
     }
 
     /// Makes the file `sub` of the sandbox a program that runs.
-    pub fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
+    fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
         var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
         defer file.close(s.io);
         try file.setPermissions(s.io, .executable_file);
@@ -238,6 +238,54 @@ pub const Sandbox = struct {
 
     pub fn read(s: *Sandbox, sub: []const u8) ![]const u8 {
         return Io.Dir.cwd().readFileAlloc(s.io, try s.path(sub), s.arena(), .limited(1 << 20));
+    }
+
+    /// The file `sub` of the sandbox, or nothing where it is not there.
+    pub fn readOrEmpty(s: *Sandbox, sub: []const u8) ![]const u8 {
+        return s.read(sub) catch |e| switch (e) {
+            error.FileNotFound => "",
+            else => return e,
+        };
+    }
+
+    /// Runs `argv` in the sandbox's folder with `env`, `input` on its standard input or nothing,
+    /// and returns what it printed and its exit code. What goes in and out passes through the files
+    /// `input`, `stdout` and `stderr` of the sandbox, which a test may read after.
+    pub fn runProgram(
+        s: *Sandbox,
+        env: *const Environ.Map,
+        argv: []const []const u8,
+        input: ?[]const u8,
+    ) !exec.git.Output {
+        const cwd = Io.Dir.cwd();
+        var stdin: ?Io.File = null;
+        if (input) |text| {
+            try s.write("input", text);
+            stdin = try cwd.openFile(s.io, try s.path("input"), .{});
+        }
+        defer if (stdin) |file| file.close(s.io);
+        var stdout = try cwd.createFile(s.io, try s.path("stdout"), .{});
+        defer stdout.close(s.io);
+        var stderr = try cwd.createFile(s.io, try s.path("stderr"), .{});
+        defer stderr.close(s.io);
+        var child = try std.process.spawn(s.io, .{
+            .exe = .{ .path = cwd },
+            .argv = argv,
+            .cwd = .{ .path = s.root },
+            .environ_map = env,
+            .stdin = if (stdin) |file| .{ .file = file } else .ignore,
+            .stdout = .{ .file = stdout },
+            .stderr = .{ .file = stderr },
+        });
+        const term = try child.wait(s.io);
+        return .{
+            .stdout = try s.read("stdout"),
+            .stderr = try s.read("stderr"),
+            .code = switch (term) {
+                .exited => |code| code,
+                else => 255,
+            },
+        };
     }
 
     /// A shell command, on one line, that writes the id of the shell that runs it to the file
@@ -254,14 +302,14 @@ pub const Sandbox = struct {
         if (builtin.os.tag == .windows) return error.SkipZigTest;
         const text = std.mem.trim(u8, try s.read(sub), " \n");
         const pid = try std.fmt.parseInt(std.posix.pid_t, text, 10);
-        for (0..600) |_| {
+        var wait: Wait = .seconds(s.io, 3);
+        while (true) {
             std.posix.kill(pid, @fromBackingInt(@intCast(0))) catch |e| switch (e) {
                 error.ProcessNotFound => return,
                 else => |other| return other,
             };
-            try s.io.sleep(.fromMilliseconds(5), .awake);
+            if (!try wait.more()) return error.TestProcessLivedOn;
         }
-        return error.TestProcessLivedOn;
     }
 
     pub fn exists(s: *Sandbox, sub: []const u8) !bool {
@@ -342,7 +390,7 @@ pub const Sandbox = struct {
 
     /// The commit `rev` of the repository in the folder `sub` names.
     pub fn revParse(s: *Sandbox, sub: []const u8, rev: []const u8) ![]const u8 {
-        return std.mem.trimEnd(u8, try s.git(sub, &.{ "rev-parse", "--verify", rev }), "\n");
+        return trimmed(try s.git(sub, &.{ "rev-parse", "--verify", rev }));
     }
 
     /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
@@ -537,6 +585,76 @@ pub fn message(summary: []const u8) t.CommitMessage {
 /// The read of the status of the working tree `path`, which the list names as its repository.
 pub fn readIn(path: []const u8) t.StatusRead {
     return .{ .worktree = path, .repository = path };
+}
+
+/// The read of the diff of `of`: its changes and the context around them, white space shown.
+pub fn plainDiff(of: t.DiffOf) t.DiffRequest {
+    return .{ .extent = .{ .plain = of } };
+}
+
+/// The five lines of `a.txt` of the tests of a rebase and of `git am`, with `word` the third.
+pub fn linesWith(comptime word: []const u8) []const u8 {
+    return "one\ntwo\n" ++ word ++ "\nfour\nfive\n";
+}
+
+/// `text` without the newlines at its end, as git prints a line.
+pub fn trimmed(text: []const u8) []const u8 {
+    return std.mem.trimEnd(u8, text, "\n");
+}
+
+/// `text`, or `-` where it is empty: a field of a line that compares what git did.
+pub fn dash(text: []const u8) []const u8 {
+    return if (text.len == 0) "-" else text;
+}
+
+/// `text` with each run of seven or more hexadecimal digits said as `<sha>`.
+pub fn withoutShas(a: Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    while (i < text.len) {
+        var j = i;
+        while (j < text.len and std.ascii.isHex(text[j])) j += 1;
+        if (j - i >= 7) {
+            try out.appendSlice(a, "<sha>");
+        } else try out.appendSlice(a, text[i..@max(j, i + 1)]);
+        i = @max(j, i + 1);
+    }
+    return out.items;
+}
+
+/// A wait of some time at most, which a loop asks for more after each look at what it waits for.
+pub const Wait = struct {
+    io: Io,
+    /// The steps of 10 ms left.
+    left: usize,
+
+    pub fn seconds(io: Io, count: usize) Wait {
+        return .{ .io = io, .left = count * 100 };
+    }
+
+    /// Sleeps a step and is true, or is false once the time is up.
+    pub fn more(w: *Wait) !bool {
+        if (w.left == 0) return false;
+        w.left -= 1;
+        try w.io.sleep(.fromMilliseconds(10), .awake);
+        return true;
+    }
+};
+
+/// Waits, some twenty seconds at most, until the file at the absolute path `path` is there. It
+/// takes nothing of a sandbox's arena, which a call may use on its own thread meanwhile.
+pub fn awaitFile(io: Io, path: []const u8) !void {
+    var wait: Wait = .seconds(io, 20);
+    while (true) {
+        if (Io.Dir.cwd().access(io, path, .{})) |_| return else |_| {}
+        if (!try wait.more()) return error.TestFileNeverWritten;
+    }
+}
+
+/// The strings `actual` are `expected`, in their order.
+pub fn expectEqualStringLists(expected: []const []const u8, actual: []const []const u8) !void {
+    try std.testing.expectEqual(expected.len, actual.len);
+    for (expected, actual) |want, got| try std.testing.expectEqualStrings(want, got);
 }
 
 /// What git or an executor said, `said`, holds `words`: the words of the case a test is about,

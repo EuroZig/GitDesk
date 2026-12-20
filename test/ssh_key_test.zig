@@ -41,11 +41,6 @@ fn fetch(s: *Sandbox, agent: *const remotes.SshAgent, command: []const u8) !sand
     return s.gitOutputWith("work", &map, &.{ "fetch", "origin" });
 }
 
-fn asked(s: *Sandbox) ![]const u8 {
-    if (!try s.exists("asked")) return "";
-    return s.read("asked");
-}
-
 test "a key picked in the repository settings is the one key a fetch offers, the agent's not" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -67,16 +62,13 @@ test "a key picked in the repository settings is the one key a fetch offers, the
         try s.read("keys/held.pub"),
     }));
     try agent.add(held);
-    try s.write("askpass",
-        \\#!/bin/sh
+    try s.writeScript("askpass",
         \\printf '%s\n' "$1" >> "$(dirname "$0")/asked"
         \\case "$1" in
         \\Enter\ passphrase*) echo 'pass phrase' ;;
         \\*) exit 1 ;;
         \\esac
-        \\
     );
-    try s.makeExecutable("askpass");
     const repo = try s.init("work");
     _ = try s.git("work", &.{ "remote", "add", "origin", server.url });
     const options = try testOptions(s);
@@ -88,7 +80,7 @@ test "a key picked in the repository settings is the one key a fetch offers, the
     }));
     errdefer std.debug.print("{s}\n", .{out.stderr});
     try expectEqual(0, out.code);
-    try expectEqualStrings("", try asked(s));
+    try expectEqualStrings("", try s.readOrEmpty("asked"));
 
     // The refused key picked: the fetch offers it alone, and fails, the agent's key not offered.
     try s.call(.@"Git.SetSshKey", repo, .{ .key = refused });
@@ -96,12 +88,13 @@ test "a key picked in the repository settings is the one key a fetch offers, the
     out = try fetch(s, &agent, try std.mem.concat(s.arena(), u8, &.{ command, options }));
     try expectEqual(128, out.code);
     try expect(std.mem.find(u8, out.stderr, "Permission denied (publickey)") != null);
-    try expectEqualStrings("", try asked(s));
+    try expectEqualStrings("", try s.readOrEmpty("asked"));
 
     // The server's key with a passphrase picked: it is asked for, and lets the fetch in.
     try s.call(.@"Git.SetSshKey", repo, .{ .key = server.user_key });
     const with_passphrase = std.mem.trimEnd(u8, try s.git("work", &.{ "config", "core.sshCommand" }), "\n");
     out = try fetch(s, &agent, try std.mem.concat(s.arena(), u8, &.{ with_passphrase, options }));
     try expectEqual(0, out.code);
-    try expectEqualStrings(try s.arena().print("{s}\n", .{try server.passphraseQuestion()}), try asked(s));
+    const question = try server.passphraseQuestion();
+    try expectEqualStrings(try s.arena().print("{s}\n", .{question}), try s.readOrEmpty("asked"));
 }

@@ -14,6 +14,8 @@ const t = sandbox.t;
 const expectChanges = sandbox.expectChanges;
 const expectFiles = sandbox.expectFiles;
 const expectSays = sandbox.expectSays;
+const expectEqualStringLists = sandbox.expectEqualStringLists;
+const plainDiff = sandbox.plainDiff;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualDeep = std.testing.expectEqualDeep;
@@ -22,12 +24,6 @@ const expectEqualSlices = std.testing.expectEqualSlices;
 
 /// Twenty lines, so that a change of one of them leaves lines no diff shows.
 const ten_lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
-
-/// A commit with `summary` and nothing else to it.
-/// The read of the diff of `of`: its changes and the context around them, white space shown.
-fn plainDiff(of: t.DiffOf) t.DiffRequest {
-    return .{ .extent = .{ .plain = of } };
-}
 
 /// A commit git's stash holds none of, as a stash that is gone names.
 const gone_stash = "0000000000000000000000000000000000000000";
@@ -6280,13 +6276,15 @@ test "a stash of some files leaves the others" {
 /// Waits, some ten seconds at most, until the tool of the test noted `line`: a diff tool starts
 /// beside the call, which ends first.
 fn toolNoted(s: *Sandbox, line: []const u8) !void {
-    for (0..1000) |_| {
-        const noted = s.read("code.log") catch "";
+    var wait: sandbox.Wait = .seconds(s.io, 10);
+    while (true) {
+        const noted = try s.readOrEmpty("code.log");
         if (std.mem.find(u8, noted, line) != null) return;
-        try s.io.sleep(.fromMilliseconds(10), .awake);
+        if (!try wait.more()) {
+            std.debug.print("the tool noted: {s}\n", .{noted});
+            return error.TestToolNotedNothing;
+        }
     }
-    std.debug.print("the tool noted: {s}\n", .{s.read("code.log") catch ""});
-    return error.TestToolNotedNothing;
 }
 
 test "a diff tool is handed the change and a merge tool the conflict" {
@@ -7360,12 +7358,7 @@ test "a clone that is cancelled while git runs is killed, and its folder deleted
     const made = try s.path("work/.git");
     var running = try s.io.concurrent(cloneWith, .{ s, job });
     // git talks to the remote once it made the folder.
-    var waited: usize = 0;
-    while (true) : (waited += 1) {
-        if (std.Io.Dir.cwd().access(s.io, said, .{})) |_| break else |_| {}
-        if (waited == 500) return error.CloneNeverStarted;
-        try s.io.sleep(.fromMilliseconds(10), .awake);
-    }
+    try sandbox.awaitFile(s.io, said);
     try std.Io.Dir.cwd().access(s.io, made, .{});
     job.cancel(try s.executor(.@"Git.Clone"));
     try std.testing.expectError(error.OpFailed, running.await(s.io));
@@ -7668,7 +7661,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectEqual(0, none.issues.len);
     try expectEqual(0, none.milestones.len);
     try expectEqual(0, none.labels.len);
-    try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, none.workflowStates);
+    try expectEqualStringLists(&.{ "backlog", "ready", "in-progress", "review" }, none.workflowStates);
     try expectEqual(4, none.configuredStates);
 
     try s.writeIssues(repo);
@@ -7682,9 +7675,9 @@ test "the issues a repository keeps are read with their labels, milestones, pare
         try expectEqualStrings(id, issue.id);
         try expectEqualStrings(id[0..7], issue.shortId);
     }
-    try expectStrings(&.{ "bug", "ui" }, read.labels);
+    try expectEqualStringLists(&.{ "bug", "ui" }, read.labels);
     // The states git's config names, then the one only an issue is in.
-    try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, read.workflowStates);
+    try expectEqualStringLists(&.{ "backlog", "ready", "in-progress", "review" }, read.workflowStates);
     try expectEqual(3, read.configuredStates);
     // By their names, each with how many of its issues are done.
     try expectEqual(2, read.milestones.len);
@@ -7721,7 +7714,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
 
     const rows = read.issues[3];
     try expectEqualStrings(ids[0], rows.parent.?);
-    try expectStrings(&.{ids[2]}, rows.blockedBy);
+    try expectEqualStringLists(&.{ids[2]}, rows.blockedBy);
     try expectEqualSlices(u32, &.{1}, rows.labels);
     // No milestone of its own: it is in its parent's.
     try expectEqualStrings(next.id, rows.milestone.?);
@@ -7807,17 +7800,17 @@ test "a milestone that waits for others is read after them, blocked while one of
     var names: [4][]const u8 = undefined;
     try expectEqual(names.len, read.milestones.len);
     for (&names, read.milestones) |*name, m| name.* = m.name;
-    try expectStrings(&.{ "Design", "Pipeline", "Launch", "Polish" }, &names);
+    try expectEqualStringLists(&.{ "Design", "Pipeline", "Launch", "Polish" }, &names);
     const design, const pipeline, const launch, const polish = read.milestones[0..4].*;
     for ([_]t.Milestone{ design, pipeline }) |m| {
         try expectEqual(0, m.blockedBy.len);
         try expect(!m.blocked);
     }
     // Launch waits for Pipeline, which is open, and Design, as they were given.
-    try expectStrings(&.{ pipeline.id, design.id }, launch.blockedBy);
+    try expectEqualStringLists(&.{ pipeline.id, design.id }, launch.blockedBy);
     try expect(launch.blocked);
     // Polish waits for Design alone, which is completed.
-    try expectStrings(&.{design.id}, polish.blockedBy);
+    try expectEqualStringLists(&.{design.id}, polish.blockedBy);
     try expect(!polish.blocked);
 }
 
@@ -7833,7 +7826,7 @@ test "a milestone is made to wait for another and stops, and one that waits for 
     try s.call(.@"Git.EditMilestone", repo, .{ .milestone = polish.id, .blockedBy = .{ .add = &.{launch.id} } });
     const waiting = try s.call(.@"Git.Issues", repo, {});
     try expectEqualStrings(polish.id, waiting.milestones[3].id);
-    try expectStrings(&.{ design.id, launch.id }, waiting.milestones[3].blockedBy);
+    try expectEqualStringLists(&.{ design.id, launch.id }, waiting.milestones[3].blockedBy);
     try expect(waiting.milestones[3].blocked);
     // Pipeline can't wait for Polish, which waits for it through Launch, nor for itself: nothing is
     // written, and the library says why.
@@ -7846,7 +7839,7 @@ test "a milestone is made to wait for another and stops, and one that waits for 
     try s.call(.@"Git.EditMilestone", repo, .{ .milestone = launch.id, .blockedBy = .{ .remove = &.{pipeline.id} } });
     const after = try s.call(.@"Git.Issues", repo, {});
     for (after.milestones) |m| if (std.mem.eql(u8, m.id, launch.id)) {
-        try expectStrings(&.{design.id}, m.blockedBy);
+        try expectEqualStringLists(&.{design.id}, m.blockedBy);
         try expect(!m.blocked);
     };
 }
@@ -7873,7 +7866,10 @@ test "the issues are read with their forge ids, by the mirrors of the work tree'
     var issue = for (read.issues) |each| {
         if (std.mem.eql(u8, each.id, forged.id)) break each;
     } else return error.TestExpectedIssue;
-    try expectStrings(&.{ "github:ada/engine#40", "forgejo:ada/engine#7", "github:grace/other#3" }, issue.providerIds);
+    try expectEqualStringLists(
+        &.{ "github:ada/engine#40", "forgejo:ada/engine#7", "github:grace/other#3" },
+        issue.providerIds,
+    );
     try expectEqual(0, issue.forgeIds.len);
     try expectEqual(null, issue.number);
 
@@ -7925,7 +7921,7 @@ test "the issues are read with their assignees, and the logins of their people o
     // Without `.gitissuez` no one has a login.
     var read = try s.call(.@"Git.Issues", repo, {});
     const assignees = [_][]const u8{ "ada@example.com", "grace@users.noreply.github.com", "bob@example.com" };
-    try expectStrings(&assignees, read.issues[0].assignees);
+    try expectEqualStringLists(&assignees, read.issues[0].assignees);
     try expectEqual(0, read.logins.len);
 
     // Ada, the author and an assignee, by her `[person]`'s login on the default mirror, once; Grace
@@ -8032,14 +8028,14 @@ test "a new issue is written by git's identity, with its labels, milestone, pare
     try expectEqualStrings(made.id[0..7], issue.shortId);
     try expectEqualStrings("Rows show their labels", issue.title);
     try expectEqualStrings("As tokens.", issue.description);
-    try expectStrings(&.{ "bug", "design", "ui" }, read.labels);
+    try expectEqualStringLists(&.{ "bug", "design", "ui" }, read.labels);
     try expectEqualSlices(u32, &.{ 1, 2 }, issue.labels);
     try expectEqual(2, issue.refs.len);
     try expectEqualStrings("feature/labels", issue.refs[0].name);
     try expectEqualStrings("refs/tags/v1.1", issue.refs[1].name);
     try expectEqualStrings(next.id, issue.milestone.?);
     try expectEqualStrings(ids[0], issue.parent.?);
-    try expectStrings(&.{ids[3]}, issue.blockedBy);
+    try expectEqualStringLists(&.{ids[3]}, issue.blockedBy);
     try expectEqualStrings("Ada Lovelace", issue.author.name);
     try expectEqual(.{ 0, 3 }, .{ read.milestones[1].done, read.milestones[1].total });
 
@@ -8093,7 +8089,7 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
     try expectEqualStrings("Every issue is a row", issue.title);
     try expectEqualStrings("Rows.\n\nNested.", issue.description);
     // `ui` it had stays beside `design`.
-    try expectStrings(&.{ "bug", "design", "ui" }, read.labels);
+    try expectEqualStringLists(&.{ "bug", "design", "ui" }, read.labels);
     try expectEqualSlices(u32, &.{ 1, 2 }, issue.labels);
     // Those given come after those it is about, and one taken away goes.
     try expectEqual(3, issue.refs.len);
@@ -8102,7 +8098,7 @@ test "a change of an issue gives and takes labels and blockers, and sets its tit
     // No milestone, not even its parent's, which it is no sub-issue of any more.
     try expectEqual(null, issue.milestone);
     try expectEqual(null, issue.parent);
-    try expectStrings(&.{ids[4]}, issue.blockedBy);
+    try expectEqualStringLists(&.{ids[4]}, issue.blockedBy);
     // A change is no comment.
     try expectEqual(0, issue.comments.len);
     // An edit of the description counts; one that expects another count fails as
@@ -8376,7 +8372,7 @@ test "workflow states are written to .gitissuez, its comments kept, read back wi
     var read = try s.call(.@"Git.Issues", repo, {});
     try expectEqual(.defaults, read.workflowSource);
     try expectEqual(4, read.configuredStates);
-    try expectStrings(&defaults, read.workflowStates);
+    try expectEqualStringLists(&defaults, read.workflowStates);
 
     // The defaults make no file only to unset what it doesn't set.
     try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &defaults });
@@ -8390,7 +8386,7 @@ test "workflow states are written to .gitissuez, its comments kept, read back wi
     read = try s.call(.@"Git.Issues", repo, {});
     try expectEqual(.file, read.workflowSource);
     try expectEqual(3, read.configuredStates);
-    try expectStrings(&own, read.workflowStates);
+    try expectEqualStringLists(&own, read.workflowStates);
     var written = try s.read("work/.gitissuez");
     for ([_][]const u8{ "# Shared by everyone.", "# What counts as done.", "doneStates = wontfix" }) |kept| {
         try expect(std.mem.indexOf(u8, written, kept) != null);
@@ -8404,7 +8400,7 @@ test "workflow states are written to .gitissuez, its comments kept, read back wi
     try expect(std.mem.indexOf(u8, written, "doneStates = wontfix") != null);
     read = try s.call(.@"Git.Issues", repo, {});
     try expectEqual(.defaults, read.workflowSource);
-    try expectStrings(&defaults, read.workflowStates);
+    try expectEqualStringLists(&defaults, read.workflowStates);
 
     // git's config overrides the file.
     try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &own });
@@ -8412,7 +8408,7 @@ test "workflow states are written to .gitissuez, its comments kept, read back wi
     read = try s.call(.@"Git.Issues", repo, {});
     try expectEqual(.gitConfig, read.workflowSource);
     try expectEqual(2, read.configuredStates);
-    try expectStrings(&.{ "next", "now" }, read.workflowStates);
+    try expectEqualStringLists(&.{ "next", "now" }, read.workflowStates);
 }
 
 test "a workflow state renamed moves its issues, those that name none in the first state among them" {
@@ -8435,7 +8431,7 @@ test "a workflow state renamed moves its issues, those that name none in the fir
     const read = try s.call(.@"Git.Issues", repo, {});
     try expectEqual(.file, read.workflowSource);
     try expectEqual(4, read.configuredStates);
-    try expectStrings(&.{ "todo", "ready", "doing", "review" }, read.workflowStates);
+    try expectEqualStringLists(&.{ "todo", "ready", "doing", "review" }, read.workflowStates);
     try expectEqualStrings("doing", read.workflowStates[(try issueIn(read, list)).workflow.?]);
     try expect(std.mem.indexOf(u8, try issueTip(s, list), "X-Workflow-State: doing") != null);
     try expectEqualStrings("todo", read.workflowStates[(try issueIn(read, rows)).workflow.?]);
@@ -8746,11 +8742,6 @@ test "an edit of the mirrors is refused, and writes nothing, for each reason of 
 /// What the clone in the folder `work` trusts of the mirrors, as `git config --get-regexp` lists it.
 fn trustedMirrors(s: *Sandbox) ![]const u8 {
     return (try s.gitOutput("work", &.{ "config", "--get-regexp", "^issue\\.mirror\\." })).stdout;
-}
-
-fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
-    try expectEqual(expected.len, actual.len);
-    for (expected, actual) |e, a| try expectEqualStrings(e, a);
 }
 
 test "a worktree is added with a branch checked out, and removed with its changes" {
@@ -10288,7 +10279,7 @@ test "files: the blame names the commit that last changed each line, with its au
 /// The global config of the sandbox, with git's `file` protocol allowed for submodules, which
 /// git refuses by default since 2.38.1: the submodules of the tests are folders of the sandbox.
 fn allowLocalSubmodules(s: *Sandbox) !void {
-    const before = s.read(sandbox.global_config) catch "";
+    const before = try s.readOrEmpty(sandbox.global_config);
     const allowed = try std.mem.concat(s.arena(), u8, &.{ before, "\n[protocol \"file\"]\n\tallow = always\n" });
     try s.write(sandbox.global_config, allowed);
 }

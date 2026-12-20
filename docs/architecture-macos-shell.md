@@ -101,8 +101,10 @@ Why: [ADR 0045](adr/index.md#0045).
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
     `DiffGutter.swift` (a side's gutter, on `RowGutter`, the gutter it shares with a file's lines)
   - the dialogs and menus: `Sheets.swift` (the dialogs), `ColumnsSheet.swift` (the sheet Edit
-    Columns of the board), `MirrorsSheet.swift` (the sheet Edit Mirrors), `Forms.swift` (the
-    fields of a form),
+    Columns of the board), `ReorderedList.swift` (a list renamed in place and reordered: the
+    states of Edit Columns and the values of a placeholder in the settings, each its owner's sends
+    and identifiers), `MirrorsSheet.swift` (the sheet Edit Mirrors), `Forms.swift` (the fields of
+    a form),
     `Menus.swift` (the menus and the menu bar), `Controls.swift` (small controls the views
     share) and `Placeholders.swift` (a placeholder of a text drawn as a pill)
 

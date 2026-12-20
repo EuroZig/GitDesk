@@ -57,7 +57,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     /// How many rows of one line the table shows without scrolling.
     private static let shownRows: CGFloat = 5
 
-    private let table = MirrorsTable()
+    private let table = EditedTable()
     private let scroll = NSScrollView()
     private let add: ActionButton
     private let remove: ActionButton
@@ -83,22 +83,13 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         noteText.setAccessibilityIdentifier("mirrors.note")
         note = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), noteText], spacing: 4)
         note.alignment = .firstBaseline
-        let buttons = row([add, remove, NSView()], spacing: 0)
+        let buttons = listButtons(add: add, adding: text(GD_TEXT_add_mirror),
+                                  remove: remove, removing: text(GD_TEXT_remove_mirror))
         let list = column([scroll, buttons], spacing: 0)
         for part in [scroll, buttons] { part.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
         super.init(core: core, body: [list, note], width: DialogFrame.wide)
         add.run = { [unowned self] in addRow() }
         remove.run = { [unowned self] in removeRow(table.selectedRow) }
-        for (button, image, words) in [(add, NSImage.addTemplateName, text(GD_TEXT_add_mirror)),
-                                       (remove, NSImage.removeTemplateName, text(GD_TEXT_remove_mirror))] {
-            button.bezelStyle = .smallSquare
-            button.image = NSImage(named: image)
-            button.imagePosition = .imageOnly
-            button.setAccessibilityLabel(words)
-            button.help = words
-            button.width(24)
-            button.height(22)
-        }
         // Name, Address, Alias and Default, the address taking what the others leave.
         let columns: [(NSTableColumn, String, CGFloat)] = [
             (NSTableColumn(identifier: .init(MirrorCell.Part.name.rawValue)), text(GD_TEXT_mirror_name), 120),
@@ -169,7 +160,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         if given.count == entries.count, offered == forges {
             let resized = IndexSet(given.indices.filter { height(given[$0]) != height(entries[$0]) })
             entries = given
-            let edited = editedField
+            let edited = editedField(in: table)
             for place in entries.indices {
                 for column in table.tableColumns.indices {
                     guard let cell = table.view(atColumn: column, row: place, makeIfNecessary: false) as? MirrorCell
@@ -286,17 +277,10 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         typed(field)
     }
 
-    /// The field being edited, whose delegate the field editor is; none while no field is.
-    private var editedField: NSTextField? {
-        guard let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField,
-              field.isDescendant(of: table) else { return nil }
-        return field
-    }
-
     /// Return saves, but while a field is edited it ends that edit and leaves the sheet open; a
     /// click on Save saves at once.
     override func submit() {
-        if NSApp.currentEvent?.type == .keyDown, editedField != nil {
+        if NSApp.currentEvent?.type == .keyDown, editedField(in: table) != nil {
             window.makeFirstResponder(table)
             return
         }
@@ -392,34 +376,6 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
 
     func tableViewSelectionDidChange(_: Notification) {
         enableRemove()
-    }
-}
-
-/// The table of the rows, which takes Tab to edit the row selected and Return for the sheet's
-/// default button while it has the focus.
-private final class MirrorsTable: NSTableView {
-    /// Tab: the first field of the row selected is edited; false where none is, and Tab goes on.
-    var tabbed: () -> Bool = { false }
-    /// Return: the sheet's default button, which a table would take to edit the row selected.
-    var returned: () -> Void = {}
-
-    override func keyDown(with event: NSEvent) {
-        let keys = event.modifierFlags.intersection([.command, .option, .shift, .control])
-        if event.charactersIgnoringModifiers == "\t", keys.isEmpty, tabbed() { return }
-        if event.charactersIgnoringModifiers == "\r", keys.isEmpty {
-            returned()
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let keys = event.modifierFlags.intersection([.command, .option, .shift, .control])
-        if window?.firstResponder === self, keys.isEmpty, event.charactersIgnoringModifiers == "\r" {
-            returned()
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
     }
 }
 

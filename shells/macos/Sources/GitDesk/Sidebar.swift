@@ -873,16 +873,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             let action = option.checked ? GD_ACTION_milestone_stopWaiting : GD_ACTION_milestone_waitFor
             guard shown.can(action) else { continue }
             let core = core
-            let run = MenuRun {
+            let item = MenuRun.item(title: option.name, id: "menu.waitsFor:\(option.id)") {
                 core.send(option.checked ? gd_send_milestone_stopWaiting : gd_send_milestone_waitFor) {
                     gd_MilestoneWaitChoice(milestone: $0(milestone.id), waitsFor: $0(option.id))
                 }
             }
-            let item = NSMenuItem(title: option.name, action: #selector(MenuRun.picked(_:)), keyEquivalent: "")
-            item.target = run
-            item.representedObject = run
             item.state = option.checked ? .on : .off
-            item.identifier = NSUserInterfaceItemIdentifier("menu.waitsFor:\(option.id)")
             submenu.addItem(item)
         }
         guard !submenu.items.isEmpty else { return nil }

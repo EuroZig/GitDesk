@@ -594,6 +594,102 @@ final class MenuTable: NSTableView {
     }
 }
 
+/// The table of a list whose rows are edited in place: the names of Edit Columns, the values of a
+/// placeholder and the mirrors. While it has the focus, Tab edits the row selected, Return is the
+/// owner's, ⌥⌘↑ and ⌥⌘↓ move the row selected where `moved` is set, and a row has the menu
+/// `menuOf` gives.
+final class EditedTable: NSTableView {
+    /// The row selected is moved, up where true; none where the list is not reordered.
+    var moved: ((Bool) -> Void)?
+    /// The context menu of the row at a place.
+    var menuOf: (Int) -> NSMenu? = { _ in nil }
+    /// Tab: the row selected is edited; false where none is, and Tab goes on.
+    var tabbed: () -> Bool = { false }
+    /// Return: a sheet's default button, or the row selected edited where there is none, which a
+    /// table would take to edit the row selected.
+    var returned: () -> Void = {}
+
+    override func keyDown(with event: NSEvent) {
+        let keys = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        if event.charactersIgnoringModifiers == "\t", keys.isEmpty, tabbed() { return }
+        if event.charactersIgnoringModifiers == "\r", keys.isEmpty {
+            returned()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let place = row(at: convert(event.locationInWindow, from: nil))
+        return place >= 0 ? menuOf(place) : nil
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let keys = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        if window?.firstResponder === self, keys.isEmpty, event.charactersIgnoringModifiers == "\r" {
+            returned()
+            return true
+        }
+        guard let moved, window?.firstResponder === self, keys == [.command, .option],
+              event.specialKey == .upArrow || event.specialKey == .downArrow else {
+            return super.performKeyEquivalent(with: event)
+        }
+        moved(event.specialKey == .upArrow)
+        return true
+    }
+}
+
+/// The field of `table` being edited, whose delegate the field editor is; none while none is.
+@MainActor
+func editedField(in table: NSTableView) -> NSTextField? {
+    guard let field = (table.window?.firstResponder as? NSTextView)?.delegate as? NSTextField,
+          field.isDescendant(of: table) else { return nil }
+    return field
+}
+
+/// + and − joined under a list, then the room to its trailing end: `add` and `remove` as small
+/// square buttons of their symbol alone, `adding` and `removing` their help and their VoiceOver
+/// labels (docs/ux/macos-conventions.md, "A list that people add to").
+@MainActor
+func listButtons(add: ActionButton, adding: String, remove: ActionButton, removing: String) -> NSStackView {
+    for (button, image, words) in [(add, NSImage.addTemplateName, adding),
+                                   (remove, NSImage.removeTemplateName, removing)] {
+        button.bezelStyle = .smallSquare
+        button.image = NSImage(named: image)
+        button.imagePosition = .imageOnly
+        button.setAccessibilityLabel(words)
+        button.help = words
+        button.width(24)
+        button.height(22)
+    }
+    return row([add, remove, NSView()], spacing: 0)
+}
+
+/// What an item of a menu the shell makes of its own runs: of a row of a list renamed in place and
+/// reordered, or of a milestone's row in the sidebar.
+@MainActor
+final class MenuRun: NSObject {
+    private let run: () -> Void
+    private init(_ run: @escaping () -> Void) {
+        self.run = run
+    }
+
+    @objc private func picked(_: NSMenuItem) {
+        run()
+    }
+
+    /// An item titled `title`, its identifier `id`, that runs `run`. The item holds its run as its
+    /// `representedObject`, as its target is held weakly.
+    static func item(title: String, id: String, run: @escaping () -> Void) -> NSMenuItem {
+        let runner = MenuRun(run)
+        let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
+        item.target = runner
+        item.representedObject = runner
+        item.identifier = .init(id)
+        return item
+    }
+}
+
 /// Makes `table` a list of one column, `column` its identifier, without a header, in the style
 /// `style`, in `scroll`, a scroll view without a border or a background of its own, whose
 /// scroller shows while it scrolls. A list of the inset style has no background of its own

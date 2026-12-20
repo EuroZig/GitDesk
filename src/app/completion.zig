@@ -31,6 +31,7 @@ const fuzzy = @import("fuzzy.zig");
 const texts = @import("texts.zig");
 const words = @import("gitdesk_machine").words;
 const links = @import("links.zig");
+const loginOf = @import("references.zig").loginOf;
 const Window = core.Window;
 
 /// What the shell reported last of a field that completes a word, and the form of the view it is
@@ -552,7 +553,7 @@ fn persons(a: Allocator, signatures: []const Signature, logins: []const t.Login)
     for (signatures, 0..) |signature, i| {
         up[i] = i;
         if (signature.email.len == 0) continue;
-        const login = loginOf(signature.email, logins);
+        const login = loginOf(logins, signature.email);
         const keys = [_]?[]const u8{
             must(std.ascii.allocLowerString(a, signature.email)),
             letters(a, signature.name),
@@ -594,7 +595,7 @@ fn persons(a: Allocator, signatures: []const Signature, logins: []const t.Login)
         }
     }
     for (out.items) |*person| person.login = for (person.emails.items) |e| {
-        if (loginOf(e, logins)) |l| break l;
+        if (loginOf(logins, e)) |l| break l;
     } else null;
     return out.items;
 }
@@ -617,12 +618,6 @@ fn join(up: []usize, x: usize, y: usize) void {
 fn lists(list: []const []const u8, text: []const u8) bool {
     for (list) |item| if (std.ascii.eqlIgnoreCase(item, text)) return true;
     return false;
-}
-
-/// The login on the default mirror's forge the issues name for `email`, whatever its case.
-fn loginOf(email: []const u8, logins: []const t.Login) ?[]const u8 {
-    for (logins) |l| if (std.ascii.eqlIgnoreCase(l.email, email)) return l.login;
-    return null;
 }
 
 /// The login a forge's noreply address holds: of GitHub's `login@users.noreply.github.com` and

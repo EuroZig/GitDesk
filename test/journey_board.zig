@@ -26,9 +26,9 @@ const under_closed_id = "b7000000-0000-4000-8000-000000000007";
 
 /// The issues of the board, each made by Ada at the same time: an open parent in progress with
 /// two sub-issues, one in the backlog that an open issue blocks, one done; that blocker, in the
-/// backlog too, assigned to Ada and to Grace; a done issue, and a done one under it; and one in a
-/// workflow state only it names. The parent, the sub-issue and the blocker have keys of the
-/// person's order, the blocker's first.
+/// backlog too, assigned to Ada, by her address in letters of another case, and to Grace; a done
+/// issue, and a done one under it; and one in a workflow state only it names. The parent, the
+/// sub-issue and the blocker have keys of the person's order, the blocker's first.
 const example: t.Issues = .{
     .issues = &.{
         .{
@@ -68,7 +68,7 @@ const example: t.Issues = .{
             .labels = &.{0},
             .workflow = 0,
             .rank = "c",
-            .assignees = &.{ "ada@example.com", "grace@example.com" },
+            .assignees = &.{ "Ada@Example.com", "grace@example.com" },
             .author = ada,
         },
         .{ .id = closed_id, .shortId = "b500000", .title = "A list", .state = .closed, .author = ada },
@@ -166,7 +166,8 @@ test "the board has a column per workflow state, then done work, each with its c
     try expect(done.done and done.takesCards);
     try expectEqual(0, done.count);
     try expectEqualStrings(gitdesk_texts.done_work_hidden, done.empty.?);
-    // A card has what a row has, and who it is assigned to, by the login the issues know.
+    // A card has what a row has, and who it is assigned to, by the login the issues know for the
+    // address whatever the case of its letters.
     const blocker = backlog.cards[0];
     try expectEqualDeep(@as([]const []const u8, &.{ "@ada-l", "@grace" }), blocker.assignees);
     try expectEqualStrings("@ada-l, @grace", blocker.assigned.?);

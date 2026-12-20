@@ -1680,9 +1680,8 @@ fn workflowOptions(
 fn assigneesOf(a: Allocator, read: t.Issues, issue: t.Issue) []const []const u8 {
     const names = must(a.alloc([]const u8, issue.assignees.len));
     for (names, issue.assignees) |*name, email| {
-        const login = for (read.logins) |known| {
-            if (eql(known.email, email)) break known.login;
-        } else email[0 .. std.mem.findScalar(u8, email, '@') orelse email.len];
+        const login = references.loginOf(read.logins, email) orelse
+            email[0 .. std.mem.findScalar(u8, email, '@') orelse email.len];
         name.* = texts.assignee(a, login);
     }
     return names;
@@ -2142,7 +2141,10 @@ fn graphModel(
             break :person .{
                 .kind = .person,
                 .id = node.id,
-                .shortId = if (loginOf(read, node.id)) |login| must(a.print("@{s}", .{login})) else "",
+                .shortId = if (references.loginOf(read.logins, node.id)) |login|
+                    must(a.print("@{s}", .{login}))
+                else
+                    "",
                 .title = name orelse node.id,
                 .initials = if (name) |known| texts.initials(a, known) else null,
             };
@@ -2174,15 +2176,8 @@ fn commitSummary(app: *const Window, sha: []const u8) ?[]const u8 {
     return null;
 }
 
-/// The login on the default mirror's forge of the person of the address `email`, where `read`
-/// knows it.
-fn loginOf(read: t.Issues, email: []const u8) ?[]const u8 {
-    for (read.logins) |login| if (eql(login.email, email)) return login.login;
-    return null;
-}
-
-/// The name of the person of the address `email`, as the newest of the issues and the comments of
-/// `read` they wrote gives it; null where they wrote none.
+/// The name of the person of the address `email`, whatever the case of its letters, as the newest
+/// of the issues and the comments of `read` they wrote gives it; null where they wrote none.
 fn personName(read: t.Issues, email: []const u8) ?[]const u8 {
     var newest: ?t.Author = null;
     for (read.issues) |issue| {
@@ -2192,9 +2187,10 @@ fn personName(read: t.Issues, email: []const u8) ?[]const u8 {
     return if (newest) |author| author.name else null;
 }
 
-/// `author` in `newest` where they are the person of `email` and wrote after it.
+/// `author` in `newest` where they are the person of `email`, whatever the case of its letters, and
+/// wrote after it.
 fn consider(newest: *?t.Author, author: t.Author, email: []const u8) void {
-    if (!eql(author.email, email)) return;
+    if (!std.ascii.eqlIgnoreCase(author.email, email)) return;
     if (newest.*) |before| if (before.time >= author.time) return;
     newest.* = author;
 }

@@ -604,7 +604,9 @@ The library's rule, applied to GitDesk:
     while the graph is the layout and which leave it as it is (`issues.zoom.in`,
     `issues.zoom.out`, `issues.zoom.actual`). The model
     (`IssuesModel.graph`) holds it with the card of each node: an issue as the board's card, a
-    commit by its short sha and summary, a person by their login and name. A card selects its
+    commit by its short sha and summary, a person by their login and name, each found by their
+    e-mail address whatever the case of its letters, as a card of the board finds the login of an
+    assignee (`references.loginOf`). A card selects its
     issue (`issue.select`, `issue.open`), its detail beside the graph hidden as the board's; a
     commit's shows it in the history (`issue.commit.select`) and a person's their page of the area
     Authors (`issue.person.show`), each checked against the graph shown. The related commits of

@@ -174,6 +174,13 @@ fn person(text: []const u8, at: usize, logins: []const t.Login) ?Found {
     return null;
 }
 
+/// The login on the default mirror's forge of the person of the address `email` of `logins`,
+/// whatever the case of its letters, as the area Authors takes an address as one; null for none.
+pub fn loginOf(logins: []const t.Login, email: []const u8) ?[]const u8 {
+    for (logins) |l| if (std.ascii.eqlIgnoreCase(l.email, email)) return l.login;
+    return null;
+}
+
 /// A sha at `at`, 7 to 40 hexadecimal digits that end the word: the one commit of those known whose
 /// sha starts with them, whatever their case.
 fn commit(text: []const u8, at: usize, lists: []const []const t.CommitInfo) ?Found {

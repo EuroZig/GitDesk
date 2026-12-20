@@ -79,10 +79,16 @@ const example: t.Issues = .{
 /// The kinds of the cards of the graph of `example` with its commits and its people.
 const all_kinds = [_]t.IssueGraphNodeKind{ .issue, .issue, .issue, .issue, .commit, .person };
 
-/// A session whose status lists `commits`, showing the area Issues, which read HEAD's files at
-/// HEAD's commit, laid out as the graph.
+/// A session whose status lists `commits`, showing the area Issues of `example`, which read HEAD's
+/// files at HEAD's commit, laid out as the graph.
 fn graphed() !*Journey {
-    const j = try Journey.start(.{ .issues = example });
+    return graphedOf(example);
+}
+
+/// A session whose status lists `commits`, showing the area Issues of `read`, which read HEAD's
+/// files at HEAD's commit, laid out as the graph.
+fn graphedOf(read: t.Issues) !*Journey {
+    const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = &commits }) });
     j.send(.@"area.select", .{ .area = .issues });
@@ -197,6 +203,20 @@ test "the graph shows the issues in the list's order, then their commits and the
     j.send(.@"issues.layout", .{ .issuesLayout = .list });
     try expectEqual(null, (try j.modelOf(.IssuesView)).graph);
     try expect(!try j.can(.@"issues.people.toggle"));
+}
+
+test "a person of the graph has the name of what they wrote whatever the case of their address's letters" {
+    // The forge knows Grace by her address in capitals, which `@grace` names; her comment is
+    // signed by it in small letters.
+    var read = example;
+    read.logins = &.{.{ .email = "Grace@Example.com", .login = "grace" }};
+    const j = try graphedOf(read);
+    defer j.destroy();
+    j.send(.@"issues.people.toggle", {});
+    const person, _ = try cardOf(try graphOf(j), "Grace@Example.com");
+    try expectEqualStrings("@grace", person.shortId);
+    try expectEqualStrings("Grace Hopper", person.title);
+    try expectEqualStrings("GH", person.initials.?);
 }
 
 test "View zooms the graph in and out while it shows, and the machine stays as it is" {

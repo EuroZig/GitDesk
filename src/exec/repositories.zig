@@ -55,7 +55,7 @@ pub fn readIdentity(work: *Work) !t.MaybeIdentity {
     return .{
         .identity = if (name.len == 0 and email.len == 0) null else .{ .name = name, .email = email },
         .defaultBranch = if (branch.len == 0) null else branch,
-        .signing = try signing.configured(&work.run, "--global") orelse .{},
+        .signing = try signing.configured(&work.run, .global) orelse .{},
     };
 }
 
@@ -67,7 +67,7 @@ fn configValue(work: *Work, key: []const u8) ![]const u8 {
 /// Writes a value of git's global config; an empty key to sign with, or kind of it, is unset.
 pub fn setGlobalConfig(work: *Work, value: t.ConfigValue) !void {
     try work.inGlobalConfig();
-    try signing.write(&work.run, "--global", value.key, value.value);
+    try signing.write(&work.run, .global, value.key, value.value);
 }
 
 /// Adds the folder `folder` to those git trusts though another user owns them, `safe.directory` of
@@ -181,11 +181,7 @@ fn mainOf(work: *Work) !?[]const u8 {
 
 /// The local branches that hold the commit `sha`, by their names.
 fn holdersOf(work: *Work, sha: []const u8) ![]const []const u8 {
-    const said = try work.run.out(&.{ "branch", "--format=%(refname:short)", "--contains", sha });
-    var names: std.ArrayList([]const u8) = .empty;
-    var lines = std.mem.tokenizeAny(u8, said, "\r\n");
-    while (lines.next()) |name| try names.append(work.arena, name);
-    return names.items;
+    return work.run.lines(&.{ "branch", "--format=%(refname:short)", "--contains", sha });
 }
 
 /// Makes the folder `path` a repository, on the branch `init.defaultBranch` of the global config

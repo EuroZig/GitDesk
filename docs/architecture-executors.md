@@ -150,8 +150,10 @@ Why: [ADR 0042](adr/index.md#0042).
   (CLAUDE.md, "Commands"), in this order:
   - `git.zig`, `disk.zig`, `lfs_patterns.zig`, `store.zig`, `patch.zig`, `stash_entries.zig`,
     `refs.zig`, `branch_config.zig`, `waiting.zig`, `history.zig`, `authors.zig` and
-    `status.zig`: running git,
-    the words of a disk's error, the patterns `.gitattributes` stores with Git LFS, the saved
+    `status.zig`: running git, and other programs to their end (`git.runProgram`), with what
+    more than one command needs of it (a key of git's config of a scope unset, set or not,
+    `Run.unsetConfig`; the lines a command printed, `Run.lines`; a word quoted for the shell,
+    `git.shellQuoted`), the words of a disk's error, the patterns `.gitattributes` stores with Git LFS, the saved
     state, a patch read into the machine's types, git's stack of
     stashes read into the entries that name a branch, what the status reads, each by what it
     reads, into the machine's types (the refs and the counts of the branches against HEAD, what

@@ -13,6 +13,7 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const shared = @import("shared.zig");
+const git = @import("git.zig");
 const signing = @import("signing.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
@@ -60,33 +61,17 @@ pub fn set(work: *Work, request: t.SshKeyRequest) !void {
     const r = &work.run;
     if (request.key) |file| {
         _ = try r.out(&.{ "config", "--local", "core.sshCommand", try commandOf(work.arena, file) });
-    } else {
-        // git says a key that is not set with exit code 5.
-        const args = [_][]const u8{ "config", "--local", "--unset-all", "core.sshCommand" };
-        const output = try r.exec(&args);
-        if (output.code != 0 and output.code != 5) return r.failed(&args, output);
-    }
+    } else try r.unsetConfig(.local, "core.sshCommand");
     try work.x.environments.ownsSshCommand(work.io, work.repository.?, request.key != null);
 }
 
 /// The `core.sshCommand` GitDesk writes to connect with the key of the file `file` alone.
 pub fn commandOf(a: Allocator, file: []const u8) ![]const u8 {
-    return std.mem.concat(a, u8, &.{ command_start, try quoted(a, file), command_end });
+    return std.mem.concat(a, u8, &.{ command_start, try git.shellQuoted(a, file), command_end });
 }
 
 const command_start = "ssh -i ";
 const command_end = " -o IdentitiesOnly=yes";
-
-/// `text` in single quotes, for the shell: each of its own as `'\''`.
-fn quoted(a: Allocator, text: []const u8) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    try out.append(a, '\'');
-    for (text) |byte| {
-        if (byte == '\'') try out.appendSlice(a, "'\\''") else try out.append(a, byte);
-    }
-    try out.append(a, '\'');
-    return out.items;
-}
 
 /// The key's file of `command`, where it is a `core.sshCommand` GitDesk wrote; null where not.
 pub fn keyOf(a: Allocator, command: []const u8) !?[]const u8 {

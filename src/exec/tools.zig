@@ -208,7 +208,7 @@ fn commandOf(work: *Work, tool: t.CompareTool, of: enum { diff, merge }) !Comman
                 .merge => found.merge,
             };
             return .{
-                .line = try std.mem.concat(work.arena, u8, &.{ try quoted(work.arena, program), " ", after }),
+                .line = try std.mem.concat(work.arena, u8, &.{ try git.shellQuoted(work.arena, program), " ", after }),
                 .trusts_exit_code = found.trusts_exit_code,
                 .custom = false,
             };
@@ -254,18 +254,11 @@ fn programOf(work: *Work, tool: Tool) !?[]const u8 {
 fn developerFolder(work: *Work) !?[]const u8 {
     const program = "/usr/bin/xcode-select";
     if (!runs(work.io, program)) return null;
-    const ran = std.process.run(work.arena, work.io, .{
-        .exe = .{ .path = Io.Dir.cwd() },
+    const ran = try git.runProgram(work.arena, work.io, .{
         .argv = &.{ program, "--print-path" },
-        .environ_map = &work.run.git.env,
-        .stdout_limit = .limited(64 * 1024),
-        .stderr_limit = .limited(64 * 1024),
-    }) catch |e| switch (e) {
-        error.OutOfMemory, error.Canceled => |other| return other,
-        else => return null,
-    };
-    if (!ran.term.success()) return null;
-    const folder = std.mem.trim(u8, ran.stdout, " \r\n");
+        .env = &work.run.git.env,
+    }) orelse return null;
+    const folder = std.mem.trim(u8, ran.succeeded() orelse return null, " \r\n");
     return if (std.fs.path.isAbsolute(folder)) folder else null;
 }
 
@@ -276,16 +269,6 @@ fn tracked(r: *git.Run, path: []const u8) !bool {
         &.{ literal, "ls-files", "--error-unmatch", "--with-tree=HEAD", "--", path }
     else
         &.{ literal, "ls-files", "--error-unmatch", "--", path });
-}
-
-/// `text` as one word of `sh`: in single quotes, each of its own written as `'\''`.
-fn quoted(a: std.mem.Allocator, text: []const u8) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(a);
-    try out.append(a, '\'');
-    for (text) |c| if (c == '\'') try out.appendSlice(a, "'\\''") else try out.append(a, c);
-    try out.append(a, '\'');
-    return out.toOwnedSlice(a);
 }
 
 fn concat(a: std.mem.Allocator, parts: []const []const []const u8) ![]const []const u8 {
@@ -318,11 +301,4 @@ fn beside(work: *Work, args: []const []const u8) !void {
     };
     const term = try child.wait(work.io);
     if (!term.success()) return r.fail("git could not be started in {s}, as sh could not", .{r.cwd});
-}
-
-test "a word of sh keeps its quotes" {
-    const a = std.testing.allocator;
-    const word = try quoted(a, "/Apps/It's here/code");
-    defer a.free(word);
-    try std.testing.expectEqualStrings("'/Apps/It'\\''s here/code'", word);
 }

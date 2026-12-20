@@ -107,7 +107,7 @@ fn oldestFirst(work: *Work, shas: []const []const u8) ![]const []const u8 {
     const r = &work.run;
     const a = work.arena;
     const named_args: []const []const u8 = &.{ "rev-list", "--no-walk=unsorted", "--end-of-options" };
-    const full = try lines(a, try r.out(try std.mem.concat(a, []const u8, &.{ named_args, shas })));
+    const full = try r.lines(try std.mem.concat(a, []const u8, &.{ named_args, shas }));
     if (full.len < 2) return full;
 
     // The walk goes back to the newest commit they all descend from, and no further; commits
@@ -119,21 +119,13 @@ fn oldestFirst(work: *Work, shas: []const []const u8) ![]const []const u8 {
     const common = std.mem.trim(u8, base.stdout, " \r\n");
     const bound: []const []const u8 = if (common.len != 0) &.{try a.print("^{s}^@", .{common})} else &.{};
     const walk_args: []const []const u8 = &.{ "rev-list", "--topo-order", "--reverse", "--end-of-options" };
-    const history = try lines(a, try r.out(try std.mem.concat(a, []const u8, &.{ walk_args, full, bound })));
+    const history = try r.lines(try std.mem.concat(a, []const u8, &.{ walk_args, full, bound }));
 
     var wanted: std.StringHashMapUnmanaged(void) = .empty;
     for (full) |sha| try wanted.put(a, sha, {});
     var ordered: std.ArrayList([]const u8) = .empty;
     for (history) |sha| if (wanted.remove(sha)) try ordered.append(a, sha);
     return ordered.items;
-}
-
-/// The lines of `text` that are not empty, without their ends.
-fn lines(a: std.mem.Allocator, text: []const u8) ![]const []const u8 {
-    var list: std.ArrayList([]const u8) = .empty;
-    var it = std.mem.tokenizeAny(u8, text, "\r\n");
-    while (it.next()) |line| try list.append(a, line);
-    return list.items;
 }
 
 /// Sets the current branch and the index back to the commit `sha`: what the

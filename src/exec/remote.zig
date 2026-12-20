@@ -149,7 +149,7 @@ pub fn readSettings(work: *Work) !t.RepositorySettings {
         .remoteUrl = url,
         .ignored = ignored,
         .identity = if (name == null and email == null) null else .{ .name = name orelse "", .email = email orelse "" },
-        .signing = try signing.configured(&work.run, "--local"),
+        .signing = try signing.configured(&work.run, .local),
         .sshKey = ssh.key,
         .sshCommand = ssh.command,
         .connection = ssh.connection,
@@ -167,12 +167,7 @@ pub fn setLocalConfig(work: *Work, request: t.LocalConfig) !void {
         _ = try r.out(&.{ "config", "--local", "user.email", who.email });
         return;
     }
-    // git says a key that is not set with exit code 5.
-    for ([_][]const u8{ "user.name", "user.email" }) |key| {
-        const args = [_][]const u8{ "config", "--local", "--unset-all", key };
-        const output = try r.exec(&args);
-        if (output.code != 0 and output.code != 5) return r.failed(&args, output);
-    }
+    for ([_][]const u8{ "user.name", "user.email" }) |key| try r.unsetConfig(.local, key);
 }
 
 /// Fetches the remotes `request.remotes` names: the remote of `request.branch`, one by its name, or

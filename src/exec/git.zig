@@ -171,9 +171,9 @@ pub const Git = struct {
     /// works with no `git lfs install`, and nothing is written into the person's config
     /// (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
     const lfs_filters = [_][2][]const u8{
-        .{ "filter.lfs.clean", "git-lfs clean -- %f" },
-        .{ "filter.lfs.smudge", "git-lfs smudge -- %f" },
-        .{ "filter.lfs.process", "git-lfs filter-process" },
+        .{ "filter.lfs.clean", lfs_program ++ " clean -- %f" },
+        .{ "filter.lfs.smudge", lfs_program ++ " smudge -- %f" },
+        .{ "filter.lfs.process", lfs_program ++ " filter-process" },
         .{ "filter.lfs.required", "true" },
     };
 
@@ -183,28 +183,19 @@ pub const Git = struct {
         var arena: std.heap.ArenaAllocator = .init(git.gpa);
         defer arena.deinit();
         const a = arena.allocator();
-        if (try git.searched(io, a, "git-lfs") == null) return;
+        if (try git.searched(io, a, lfs_program) == null) return;
         // In the root folder, where no repository is, git reads the system's and the person's config.
-        const ran = std.process.run(a, io, .{
-            // `argv[0]` is the file to start, and no path is searched.
-            .exe = .{ .path = Io.Dir.cwd() },
+        const read = runProgram(a, io, .{
             .argv = &.{ git.program, "config", "--get", "filter.lfs.process" },
-            .cwd = .{ .path = std.fs.path.sep_str },
-            .environ_map = &git.env,
-            .stdout_limit = .limited(64 * 1024),
-            .stderr_limit = .limited(64 * 1024),
+            .cwd = std.fs.path.sep_str,
+            .env = &git.env,
         }) catch |e| switch (e) {
             error.OutOfMemory => |other| return other,
-            else => return,
+            error.Canceled => return io.recancel(),
         };
         // git config exits with 1 where the key is not set.
-        if (ran.term != .exited or ran.term.exited != 1) return;
-        const count = fixed_config.len;
-        try git.env.put("GIT_CONFIG_COUNT", std.fmt.comptimePrint("{d}", .{count + lfs_filters.len}));
-        inline for (lfs_filters, count..) |pair, n| {
-            try git.env.put(std.fmt.comptimePrint("GIT_CONFIG_KEY_{d}", .{n}), pair[0]);
-            try git.env.put(std.fmt.comptimePrint("GIT_CONFIG_VALUE_{d}", .{n}), pair[1]);
-        }
+        if ((read orelse return).code != 1) return;
+        for (comptime configVariables(&(fixed_config ++ lfs_filters))) |pair| try git.env.put(pair[0], pair[1]);
     }
 
     pub fn deinit(git: *Git) void {
@@ -315,7 +306,7 @@ pub const Environments = struct {
         // git is asked outside the lock, so that no other repository waits for it.
         const map = try e.build(path, false);
         errdefer e.destroy(map);
-        if (map.get(ssh_command) != null and e.readsOwnSshCommand(io, path, map)) _ = map.swapRemove(ssh_command);
+        if (map.get(ssh_command) != null and try e.readsOwnSshCommand(io, path, map)) _ = map.swapRemove(ssh_command);
         try e.mutex.lock(io);
         defer e.mutex.unlock(io);
         // Another command built it meanwhile: the first one stays.
@@ -366,21 +357,89 @@ pub const Environments = struct {
 
     /// Whether the repository at `path` has a `core.sshCommand` of its own, as git, run with
     /// `env`, reads it; not where git can't be run, or `path` is no repository yet.
-    fn readsOwnSshCommand(e: *Environments, io: Io, path: []const u8, env: *const Environ.Map) bool {
+    fn readsOwnSshCommand(
+        e: *Environments,
+        io: Io,
+        path: []const u8,
+        env: *const Environ.Map,
+    ) (Allocator.Error || Io.Cancelable)!bool {
         var arena: std.heap.ArenaAllocator = .init(e.gpa);
         defer arena.deinit();
-        const ran = std.process.run(arena.allocator(), io, .{
-            // `argv[0]` is the file to start, and no path is searched.
-            .exe = .{ .path = Io.Dir.cwd() },
+        const read = try runProgram(arena.allocator(), io, .{
             .argv = &.{ e.git.program, "config", "--local", "--get", "core.sshCommand" },
-            .cwd = .{ .path = path },
-            .environ_map = env,
-            .stdout_limit = .limited(64 * 1024),
-            .stderr_limit = .limited(64 * 1024),
-        }) catch return false;
-        return ran.term == .exited and ran.term.exited == 0 and std.mem.trim(u8, ran.stdout, "\r\n").len != 0;
+            .cwd = path,
+            .env = env,
+        }) orelse return false;
+        return std.mem.trim(u8, read.succeeded() orelse return false, "\r\n").len != 0;
     }
 };
+
+/// The program of Git LFS, as git starts it for `git lfs` and for the filters of its files.
+pub const lfs_program = "git-lfs";
+
+/// A program the executors run to its end beside the commands of a piece of work (`Run`): git
+/// asked as they start, and the other programs whose output they read.
+pub const Program = struct {
+    /// The file to start, an absolute path, as no search path is searched for it, and its
+    /// arguments.
+    argv: []const []const u8,
+    /// The folder it runs in; GitDesk's own where null.
+    cwd: ?[]const u8 = null,
+    /// Its environment, and nothing else.
+    env: *const Environ.Map,
+    /// How much it may print on stdout; on stderr it may print 64 KiB.
+    limit: usize = 64 * 1024,
+};
+
+/// What a program run to its end (`runProgram`) printed on stdout, and its exit code.
+pub const Ran = struct {
+    stdout: []const u8,
+    /// Null for a program a signal ended.
+    code: ?u8,
+
+    /// What it printed where it exited with 0; null where it didn't.
+    pub fn succeeded(ran: Ran) ?[]const u8 {
+        return if (ran.code == 0) ran.stdout else null;
+    }
+};
+
+/// Runs `program` to its end, what it prints allocated in `a`; null where it can't be started, or
+/// fails as it runs, printing more than its limits among it.
+pub fn runProgram(a: Allocator, io: Io, program: Program) (Allocator.Error || Io.Cancelable)!?Ran {
+    const ran = std.process.run(a, io, .{
+        // `argv[0]` is the file to start, and no path is searched.
+        .exe = .{ .path = Io.Dir.cwd() },
+        .argv = program.argv,
+        .cwd = if (program.cwd) |path| .{ .path = path } else .inherit,
+        .environ_map = program.env,
+        .stdout_limit = .limited(program.limit),
+        .stderr_limit = .limited(64 * 1024),
+    }) catch |e| switch (e) {
+        error.OutOfMemory, error.Canceled => |other| return other,
+        else => return null,
+    };
+    return .{ .stdout = ran.stdout, .code = switch (ran.term) {
+        .exited => |code| code,
+        else => null,
+    } };
+}
+
+/// `text` as one word of `sh`: in single quotes, each single quote of its own written as `'\''`.
+pub fn shellQuoted(a: Allocator, text: []const u8) Allocator.Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    try out.append(a, '\'');
+    for (text) |c| if (c == '\'') try out.appendSlice(a, "'\\''") else try out.append(a, c);
+    try out.append(a, '\'');
+    return out.toOwnedSlice(a);
+}
+
+test "a word of sh keeps its quotes" {
+    const a = std.testing.allocator;
+    const word = try shellQuoted(a, "/Apps/It's here/code");
+    defer a.free(word);
+    try std.testing.expectEqualStrings("'/Apps/It'\\''s here/code'", word);
+}
 
 test "a repository keeps the environment of git in it, built once" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
@@ -421,6 +480,21 @@ pub const Error = error{
     /// It printed more than the limit allows.
     OutputTooLong,
 } || Allocator.Error || std.process.RunError;
+
+/// The config a command of git's config reads or writes: the repository's own, or the person's
+/// global one.
+pub const ConfigScope = enum {
+    local,
+    global,
+
+    /// The option of `git config` that names it.
+    pub fn option(scope: ConfigScope) []const u8 {
+        return switch (scope) {
+            .local => "--local",
+            .global => "--global",
+        };
+    }
+};
 
 /// How far a command that reports its progress has come.
 pub const Progress = struct {
@@ -644,7 +718,8 @@ pub const Run = struct {
     }
 
     /// Runs a command of git's config and returns its stdout; null where no key matches, which git
-    /// says with exit code 1.
+    /// says with exit code 1. It fits any command that says so that what it was asked for is not
+    /// there, as `rev-parse --verify --quiet` of a ref.
     pub fn config(r: *Run, args: []const []const u8) Error!?[]const u8 {
         const output = try r.exec(args);
         return switch (output.code) {
@@ -657,6 +732,22 @@ pub const Run = struct {
     /// Like `config`, for a command that prints one value: the value without the line end git adds.
     pub fn configLine(r: *Run, args: []const []const u8) Error!?[]const u8 {
         return std.mem.trimEnd(u8, try r.config(args) orelse return null, "\r\n");
+    }
+
+    /// Unsets every value of `key` in the config of `scope`; one that is not set is no failure,
+    /// which git says with exit code 5.
+    pub fn unsetConfig(r: *Run, scope: ConfigScope, key: []const u8) Error!void {
+        const args = [_][]const u8{ "config", scope.option(), "--unset-all", key };
+        const output = try r.exec(&args);
+        if (output.code != 0 and output.code != 5) return r.failed(&args, output);
+    }
+
+    /// Like `out`, as its lines that are not empty, without their ends.
+    pub fn lines(r: *Run, args: []const []const u8) Error![]const []const u8 {
+        var found: std.ArrayList([]const u8) = .empty;
+        var each = std.mem.tokenizeAny(u8, try r.out(args), "\r\n");
+        while (each.next()) |one| try found.append(r.arena, one);
+        return found.items;
     }
 
     /// `path`, which git names from the folder the commands run in, as an absolute path.

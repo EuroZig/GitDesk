@@ -35,23 +35,14 @@ pub fn keepBase(work: *Work, branch: []const u8, base: []const u8) !void {
 /// `git flow feature rename` keeps it.
 pub fn followRename(work: *Work, from: []const u8, to: []const u8) !void {
     if (std.mem.eql(u8, from, to)) return;
-    const r = &work.run;
-    const args: []const []const u8 = &.{ "config", "--local", "--get", try baseKey(work, from) };
-    const read = try r.exec(args);
-    // git says with 1 that the key is not set.
-    if (read.code == 1) return;
-    if (read.code != 0) return r.failed(args, read);
-    try keepBase(work, to, std.mem.trim(u8, read.stdout, " \r\n"));
+    const base = try work.run.configLine(&.{ "config", "--local", "--get", try baseKey(work, from) }) orelse return;
+    try keepBase(work, to, base);
     try forgetBase(work, from);
 }
 
 /// The base git-flow keeps of `branch` goes, as the branch is deleted.
 pub fn forgetBase(work: *Work, branch: []const u8) !void {
-    const r = &work.run;
-    const args: []const []const u8 = &.{ "config", "--local", "--unset-all", try baseKey(work, branch) };
-    const unset = try r.exec(args);
-    // git says with 5 that the key was not set.
-    if (unset.code != 0 and unset.code != 5) return r.failed(args, unset);
+    try work.run.unsetConfig(.local, try baseKey(work, branch));
 }
 
 /// Finishes `request.branch` as `git flow <kind> finish` does: its base is checked out and the

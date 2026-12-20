@@ -212,11 +212,7 @@ pub fn entryFiles(work: *Work, sha: []const u8) !t.StashContents {
 
 /// The commit `refs/stash` names, without the end of its line; null where there is none.
 fn newest(r: *git.Run) !?[]const u8 {
-    const args: []const []const u8 = &.{ "rev-parse", "--verify", "--quiet", "refs/stash" };
-    const read = try r.exec(args);
-    if (read.code == 1) return null;
-    if (read.code != 0) return r.failed(args, read);
-    return std.mem.trim(u8, read.stdout, " \r\n");
+    return r.configLine(&.{ "rev-parse", "--verify", "--quiet", "refs/stash" });
 }
 
 /// Drops the stash whose commit is `sha`, by its place on git's stack now. One that is gone fails,

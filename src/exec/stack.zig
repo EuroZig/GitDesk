@@ -10,7 +10,6 @@ const git = @import("git.zig");
 const branch_config = @import("branch_config.zig");
 const rewrite = @import("rewrite.zig");
 const Work = @import("work.zig").Work;
-const Run = git.Run;
 const Stacked = branch_config.Stacked;
 const t = @import("shared.zig").t;
 
@@ -30,10 +29,10 @@ pub fn keep(work: *Work, branch: []const u8, parent: ?[]const u8, base: ?[]const
     const base_name = try keyOf(work.arena, branch, base_key);
     if (parent) |name| {
         _ = try r.out(&.{ "config", parent_name, name });
-    } else try unset(r, parent_name);
+    } else try r.unsetConfig(.local, parent_name);
     if (parent != null and base != null) {
         _ = try r.out(&.{ "config", base_name, base.? });
-    } else try unset(r, base_name);
+    } else try r.unsetConfig(.local, base_name);
 }
 
 /// Stacks `request.branch` on `request.parent`, or on none: its base stays where it is in the
@@ -89,7 +88,7 @@ pub fn restack(work: *Work, request: t.RestackRequest) !void {
     for (request.steps, 0..) |step, i| {
         if (i != 0) try w.print("label gitdesk-restack-{d}\n", .{i});
         if (i != 0) try bases.writer.writeAll(" && ");
-        try bases.writer.print("git config {s} ", .{try quoted(a, try keyOf(a, step.branch, base_key))});
+        try bases.writer.print("git config {s} ", .{try git.shellQuoted(a, try keyOf(a, step.branch, base_key))});
         if (i == 0) {
             try bases.writer.writeAll(onto);
         } else try bases.writer.print("\"$(git rev-parse refs/rewritten/gitdesk-restack-{d})\"", .{i});
@@ -115,19 +114,7 @@ fn ownCommits(work: *Work, step: t.RestackStep) ![]const []const u8 {
     });
     if (step.base) |base| try args.append(a, try a.print("^{s}", .{base}));
     try args.append(a, "--");
-    var commits: std.ArrayList([]const u8) = .empty;
-    var lines = std.mem.tokenizeAny(u8, try work.run.out(args.items), "\r\n");
-    while (lines.next()) |sha| try commits.append(a, sha);
-    return commits.items;
-}
-
-/// `text` as one word of the shell that runs a rebase's `exec`, in single quotes.
-fn quoted(a: Allocator, text: []const u8) Allocator.Error![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    try out.append(a, '\'');
-    for (text) |c| if (c == '\'') try out.appendSlice(a, "'\\''") else try out.append(a, c);
-    try out.append(a, '\'');
-    return out.items;
+    return work.run.lines(args.items);
 }
 
 /// The parents and bases of the repository's branches, as its config names them.
@@ -172,11 +159,4 @@ pub fn beforeDelete(work: *Work, branch: []const u8) !void {
 /// The key `name` of the section of `branch`.
 fn keyOf(a: Allocator, branch: []const u8, name: []const u8) Allocator.Error![]const u8 {
     return a.print("branch.{s}.{s}", .{ branch, name });
-}
-
-/// Unsets every value of `key`; one not set is no failure, as `git config` says with exit code 5.
-fn unset(r: *Run, key: []const u8) !void {
-    const args = [_][]const u8{ "config", "--unset-all", key };
-    const out = try r.exec(&args);
-    if (out.code != 0 and out.code != 5) return r.failed(&args, out);
 }

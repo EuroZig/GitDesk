@@ -46,17 +46,8 @@ fn gpgProgram(work: *Work) !?[]const u8 {
 
 /// What `argv` printed, run with git's environment; null where it could not start or failed.
 pub fn ran(work: *Work, argv: []const []const u8) !?[]const u8 {
-    const output = std.process.run(work.arena, work.io, .{
-        .exe = .{ .path = Io.Dir.cwd() },
-        .argv = argv,
-        .environ_map = &work.run.git.env,
-        .stdout_limit = .limited(4 * 1024 * 1024),
-        .stderr_limit = .limited(64 * 1024),
-    }) catch |e| switch (e) {
-        error.OutOfMemory, error.Canceled => |other| return other,
-        else => return null,
-    };
-    return if (output.term.success()) output.stdout else null;
+    const program: git.Program = .{ .argv = argv, .env = &work.run.git.env, .limit = 4 * 1024 * 1024 };
+    return (try git.runProgram(work.arena, work.io, program) orelse return null).succeeded();
 }
 
 /// The keys of `listed`, as `gpg --list-secret-keys --with-colons` prints them, that can sign: a
@@ -195,14 +186,15 @@ pub fn publicKey(text: []const u8) ?PublicKey {
     return .{ .type = kind, .data = data, .comment = std.mem.trim(u8, parts.rest(), " \t") };
 }
 
-/// What the config of `scope`, `--global` or `--local`, says of signing; null where it sets none of
-/// its five keys. The file of the allowed signers is the path as it is written, `~` and all.
-pub fn configured(r: *git.Run, scope: []const u8) !?t.Signing {
-    const commits = try r.configLine(&.{ "config", scope, "--type=bool", "--get", "commit.gpgSign" });
-    const tags = try r.configLine(&.{ "config", scope, "--type=bool", "--get", "tag.gpgSign" });
-    const key = try r.configLine(&.{ "config", scope, "--get", "user.signingKey" });
-    const format = try r.configLine(&.{ "config", scope, "--get", "gpg.format" });
-    const allowed = try r.configLine(&.{ "config", scope, "--get", "gpg.ssh.allowedSignersFile" });
+/// What the config of `scope` says of signing; null where it sets none of its five keys. The file
+/// of the allowed signers is the path as it is written, `~` and all.
+pub fn configured(r: *git.Run, scope: git.ConfigScope) !?t.Signing {
+    const option = scope.option();
+    const commits = try r.configLine(&.{ "config", option, "--type=bool", "--get", "commit.gpgSign" });
+    const tags = try r.configLine(&.{ "config", option, "--type=bool", "--get", "tag.gpgSign" });
+    const key = try r.configLine(&.{ "config", option, "--get", "user.signingKey" });
+    const format = try r.configLine(&.{ "config", option, "--get", "gpg.format" });
+    const allowed = try r.configLine(&.{ "config", option, "--get", "gpg.ssh.allowedSignersFile" });
     if (commits == null and tags == null and key == null and format == null and allowed == null) return null;
     return .{
         .commits = if (commits) |on| std.mem.eql(u8, on, "true") else false,
@@ -246,19 +238,13 @@ pub fn nameOf(key: t.ConfigKey) []const u8 {
 
 /// Sets `key` of the config of `scope` to `value`; an empty value of the key, its kind or the file
 /// of the allowed signers unsets it, and unsetting one that is not set is nothing.
-pub fn write(r: *git.Run, scope: []const u8, key: t.ConfigKey, value: []const u8) !void {
+pub fn write(r: *git.Run, scope: git.ConfigScope, key: t.ConfigKey, value: []const u8) !void {
     const unsets = value.len == 0 and switch (key) {
         .userSigningKey, .gpgFormat, .gpgSshAllowedSignersFile => true,
         else => false,
     };
-    if (!unsets) {
-        _ = try r.out(&.{ "config", scope, nameOf(key), value });
-        return;
-    }
-    // git says a key that is not set with exit code 5.
-    const args = [_][]const u8{ "config", scope, "--unset-all", nameOf(key) };
-    const output = try r.exec(&args);
-    if (output.code != 0 and output.code != 5) return r.failed(&args, output);
+    if (unsets) return r.unsetConfig(scope, nameOf(key));
+    _ = try r.out(&.{ "config", scope.option(), nameOf(key), value });
 }
 
 /// The keys of signing, in the order they are written.
@@ -272,14 +258,10 @@ pub fn setLocal(work: *Work, request: t.LocalSigning) !void {
     try work.inSubject();
     const r = &work.run;
     if (request.signing) |signing| {
-        for (signing_keys) |key| try write(r, "--local", key, valueOf(signing, key));
+        for (signing_keys) |key| try write(r, .local, key, valueOf(signing, key));
         return;
     }
-    for (signing_keys) |key| {
-        const args = [_][]const u8{ "config", "--local", "--unset-all", nameOf(key) };
-        const output = try r.exec(&args);
-        if (output.code != 0 and output.code != 5) return r.failed(&args, output);
-    }
+    for (signing_keys) |key| try r.unsetConfig(.local, nameOf(key));
 }
 
 /// The signature of the commit `sha`, as git checks it; null where it is not signed. git checks no

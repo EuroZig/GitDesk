@@ -49,12 +49,9 @@ pub fn patternOf(line: []const u8) ?[]const u8 {
 /// with Git LFS, and the search path git runs with holds no `git-lfs`, which git starts as their
 /// filter, and the hooks Git LFS installs start.
 pub fn missingIn(io: Io, a: Allocator, g: *const git.Git, tree: []const u8) Allocator.Error!bool {
-    if (try g.searched(io, a, program) != null) return false;
+    if (try g.searched(io, a, git.lfs_program) != null) return false;
     return (try read(io, a, tree)).len != 0;
 }
-
-/// The program of Git LFS, as git starts it for `git lfs` and for the filters of its files.
-pub const program = "git-lfs";
 
 test "the patterns that set filter=lfs, as written, each once" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);

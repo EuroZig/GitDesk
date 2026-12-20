@@ -1,6 +1,6 @@
 //! The executors of Git LFS: a pattern tracked with it, or untracked, in the top `.gitattributes`
 //! of the working tree of the call's subject. `git lfs` is run where `git-lfs` is on the search
-//! path git runs with, and fails as `LfsNotFound` where it is not (`lfs_patterns.program`).
+//! path git runs with, and fails as `LfsNotFound` where it is not (`git.lfs_program`).
 
 const std = @import("std");
 const Io = std.Io;
@@ -39,7 +39,7 @@ pub fn track(work: *Work, request: t.LfsTrackRequest) !void {
 /// none, or where git-lfs is not there, where git checked out the pointers.
 pub fn installInClone(work: *Work, path: []const u8) !void {
     if ((try lfs_patterns.read(work.io, work.arena, path)).len == 0) return;
-    if (try work.run.git.searched(work.io, work.arena, lfs_patterns.program) == null) return;
+    if (try work.run.git.searched(work.io, work.arena, git.lfs_program) == null) return;
     try work.in(path);
     const r = &work.run;
     const filtered = try r.config(&.{ "config", "--get", "filter.lfs.process" }) != null;
@@ -80,7 +80,7 @@ fn untrack(work: *Work, pattern: []const u8) !void {
 /// cause, as no git ran to say one, and the words of the failure say it all.
 fn need(work: *Work) git.Error!void {
     const r = &work.run;
-    if (try r.git.searched(work.io, work.arena, lfs_patterns.program) != null) return;
+    if (try r.git.searched(work.io, work.arena, git.lfs_program) != null) return;
     r.cause = "";
     r.git_failed = false;
     return error.LfsNotFound;

@@ -586,7 +586,7 @@ enum FormFields {
                 if let shownConnection = connection(shown) {
                     host.value.stringValue = GitDesk.text(shownConnection.host)
                     key.value.stringValue = GitDesk.text(shownConnection.key)
-                    let offered = list(shownConnection.files, shownConnection.files_len).map { GitDesk.text($0) }
+                    let offered = texts(shownConnection.files, shownConnection.files_len)
                     files.value.stringValue = offered.joined(separator: "\n")
                     grid.row(at: 2).isHidden = offered.isEmpty
                 }
@@ -759,7 +759,7 @@ enum FormFields {
                 f.combo("branch", GD_AddWorktreeDialog_branch, has: \.has_branch, value: \.branch, choices: { shown in
                     guard let model = gd_model_AddWorktreeDialog(shown.top)?.pointee, model.has_branches != 0
                     else { return [] }
-                    return list(model.branches, model.branches_len).map { text($0) }
+                    return texts(model.branches, model.branches_len)
                 }, edit: gd_edit_AddWorktreeDialog_branch),
             ]
         case GD_FORM_RenameWorktreeDialog:
@@ -789,7 +789,7 @@ enum FormFields {
                 f.named("remote", GD_PushBranchDialog_remote, has: \.has_remote, value: \.remote, names: { shown in
                     guard let model = gd_model_PushBranchDialog(shown.top)?.pointee, model.has_remotes != 0
                     else { return [] }
-                    return list(model.remotes, model.remotes_len).map { text($0) }
+                    return texts(model.remotes, model.remotes_len)
                 }, edit: gd_edit_PushBranchDialog_remote),
                 f.text("branch", GD_PushBranchDialog_branch, has: \.has_branch, value: \.branch,
                        edit: gd_edit_PushBranchDialog_branch),
@@ -973,7 +973,7 @@ enum FormFields {
                     core.send(gd_LabelToggle(label: place), gd_send_issue_new_label_toggle)
                 }),
                 f.tokens("newLabels", GD_NewIssueDialog_newLabels, value: { fields in
-                    fields.has_newLabels != 0 ? list(fields.newLabels, fields.newLabels_len).map { text($0) } : []
+                    fields.has_newLabels != 0 ? texts(fields.newLabels, fields.newLabels_len) : []
                 }, edit: { core.edit(form, texts: $0, gd_edit_NewIssueDialog_newLabels) }),
                 f.found("refs", GD_NewIssueDialog_refs, holds: .several,
                         placeholder: placeholder(GD_NewIssueDialog_refsSearch),
@@ -988,14 +988,13 @@ enum FormFields {
                             core.send(gd_send_issue_new_ref_toggle) { text in gd_RefToggle(ref: text(name)) }
                         }),
                 f.one("milestone", GD_NewIssueDialog_milestone, picks: { shown in
-                    list(model(shown)?.milestones, model(shown)?.milestones_len ?? 0).map {
-                        Pick(id: text($0.name), value: text($0.id), title: text($0.name), checked: $0.selected != 0)
-                    }
+                    list(model(shown)?.milestones, model(shown)?.milestones_len ?? 0).map(Pick.init)
                 }, edit: { core.edit(form, $0?.value ?? "", gd_edit_NewIssueDialog_milestone) }),
                 f.found("parent", GD_NewIssueDialog_parent, holds: .one,
                         placeholder: placeholder(GD_NewIssueDialog_parentSearch),
                         search: { optional($0.has_parentSearch, $0.parentSearch) ?? "" },
-                        title: { held($0, \.parentHeld) }, picker: { model($0).map { IssuePicker.Model($0.parentPicker) } },
+                        title: { held($0, \.parentHeld) },
+                        picker: { model($0).map { IssuePicker.Model($0.parentPicker) } },
                         typed: { core.edit(form, $0, gd_edit_NewIssueDialog_parentSearch) },
                         picked: { core.edit(form, $0 ?? "", gd_edit_NewIssueDialog_parent) }),
                 f.found("blockedBy", GD_NewIssueDialog_blockedBy, holds: .several,

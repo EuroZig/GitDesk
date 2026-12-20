@@ -207,7 +207,7 @@ struct RepositoryModel {
         parentBranches = list(chrome.parentBranches, chrome.parentBranches_len).map(ParentPick.init)
         gitFlowFinish = optional(chrome.has_gitFlowFinish, chrome.gitFlowFinish)
         pushBranch = text(chrome.pushBranch)
-        remotes = list(chrome.remotes, chrome.remotes_len).map(text)
+        remotes = texts(chrome.remotes, chrome.remotes_len)
         back = text(chrome.back)
         forward = text(chrome.forward)
     }
@@ -287,4 +287,9 @@ func optional<T>(_ has: UInt8, _ value: T) -> T? {
 func list<T>(_ pointer: UnsafePointer<T>?, _ count: Int) -> UnsafeBufferPointer<T> {
     guard count != 0, let pointer else { return UnsafeBufferPointer(start: nil, count: 0) }
     return UnsafeBufferPointer(start: pointer, count: count)
+}
+
+/// The strings of a C array of texts; the pointer is not read when the count is 0.
+func texts(_ pointer: UnsafePointer<UnsafePointer<CChar>?>?, _ count: Int) -> [String] {
+    list(pointer, count).map { text($0) }
 }

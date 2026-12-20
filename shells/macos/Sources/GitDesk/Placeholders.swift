@@ -28,7 +28,7 @@ struct Pill: Equatable {
             let from = bytes.index(bytes.startIndex, offsetBy: start)
             let to = bytes.index(bytes.startIndex, offsetBy: end)
             return Pill(range: NSRange(from ..< to, in: text), name: GitDesk.text(placeholder.name),
-                        values: GitDesk.list(placeholder.values, placeholder.values_len).map { GitDesk.text($0) })
+                        values: texts(placeholder.values, placeholder.values_len))
         }
     }
 

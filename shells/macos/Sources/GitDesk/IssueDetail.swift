@@ -954,8 +954,6 @@ private struct Details: Equatable {
         labelPicks = names.enumerated().map { place, name in
             Pick(id: name, value: String(place), title: name, checked: places.contains(place))
         }
-        milestones = list(issue.milestones, issue.milestones_len).map {
-            Pick(id: text($0.name), value: text($0.id), title: text($0.name), checked: $0.selected != 0)
-        }
+        milestones = list(issue.milestones, issue.milestones_len).map(Pick.init)
     }
 }

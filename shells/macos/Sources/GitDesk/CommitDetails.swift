@@ -184,7 +184,7 @@ final class CommitDetailsView {
         dateItem.isHidden = when == nil
         sha.stringValue = text(commit.shortSha)
         tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for name in list(commit.tags, commit.tags_len).map({ text($0) }) {
+        for name in texts(commit.tags, commit.tags_len) {
             tags.addArrangedSubview(TagBadge(name, identifier: "detailTag:\(name)"))
         }
         showSignature(optional(commit.has_signature, commit.signature))

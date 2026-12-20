@@ -236,7 +236,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         read.reserveCapacity(count)
         var offset = 0
         while offset < count {
-            guard let range = core.fileTreeRows(offset: offset, limit: Self.chunk) else {
+            guard let range = core.rows(GD_LIST_fileTree, offset: offset, limit: Self.chunk) else {
                 // The view changed since the event: the next one reads them again.
                 rowsShown = nil
                 return
@@ -308,7 +308,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         read.reserveCapacity(count)
         var offset = 0
         while offset < count {
-            guard let range = core.fileLineRows(offset: offset, limit: Self.chunk) else {
+            guard let range = core.rows(GD_LIST_fileLines, offset: offset, limit: Self.chunk) else {
                 linesShown = nil
                 return
             }

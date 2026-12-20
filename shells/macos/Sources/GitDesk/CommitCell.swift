@@ -193,7 +193,7 @@ final class CommitCell: NSTableCellView {
         avatar.show(commit.flatMap { optional($0.has_initials, $0.initials) })
         avatar.text.setAccessibilityIdentifier("initials:\(sha)")
         tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for name in list(commit?.tags, commit?.tags_len ?? 0).map({ text($0) }) {
+        for name in texts(commit?.tags, commit?.tags_len ?? 0) {
             tags.addArrangedSubview(TagBadge(name, identifier: "tag:\(name)"))
         }
         emphasize()

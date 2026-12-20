@@ -103,18 +103,22 @@ final class LogFile: Sendable {
     }
 }
 
-/// The C copies of Swift strings for the length of one call to the core: `lend` hands its body a
-/// `CText`, each string the body passes to it is copied, and every copy is freed when the body
-/// returns. A pointer it hands out is valid only inside that body.
+/// The C copies of Swift strings and arrays for the length of one call to the core: `lend` hands
+/// its body a `CText`, each string or array the body passes to it is copied, and every copy is
+/// freed when the body returns. A pointer it hands out is valid only inside that body.
 final class CText {
     private var owned: [UnsafeMutablePointer<CChar>] = []
+    private var arrays: [UnsafeMutableRawPointer] = []
 
     private init() {}
 
     /// Runs `body` with a `CText`, and frees each copy it made when `body` returns.
     static func lend<Result>(_ body: (CText) throws -> Result) rethrows -> Result {
         let text = CText()
-        defer { text.owned.forEach { free($0) } }
+        defer {
+            text.owned.forEach { free($0) }
+            text.arrays.forEach { $0.deallocate() }
+        }
         return try body(text)
     }
 
@@ -123,6 +127,22 @@ final class CText {
         let copy = strdup(value)!
         owned.append(copy)
         return UnsafePointer(copy)
+    }
+
+    /// A C array of the C copies of `values`, a list of texts of the header with `values.count`
+    /// as its length.
+    func callAsFunction(_ values: [String]) -> UnsafePointer<UnsafePointer<CChar>?> {
+        array(values.map { self($0) })
+    }
+
+    /// A C copy of `items`, a list of the header with `items.count` as its length, or one struct a
+    /// field points to. It is never NULL, not even for no items. The items are C structs, which
+    /// are freed without being deinitialized.
+    func array<Item>(_ items: [Item]) -> UnsafePointer<Item> {
+        let copy = UnsafeMutableBufferPointer<Item>.allocate(capacity: max(items.count, 1))
+        _ = copy.initialize(from: items)
+        arrays.append(UnsafeMutableRawPointer(copy.baseAddress!))
+        return UnsafePointer(copy.baseAddress!)
     }
 
     /// An optional string of the header: whether there is one, and its C copy or NULL.
@@ -481,39 +501,29 @@ extension Core {
     /// `GD_DropTarget_commitList` right before the commit `sha`, the one of the row above, or at
     /// the newest end without one; with `GD_DropTarget_commit` onto it.
     func drag(commits shas: [String], _ tag: gd_DropTarget_tag, sha: String?) {
-        drag(commits: shas) { text, send in
-            let named = sha.map { text($0) }
-            withUnsafePointer(to: gd_MaybeSha(has_sha: sha == nil ? 0 : 1, sha: named)) { place in
-                withUnsafePointer(to: gd_Commit(sha: named)) { commit in
-                    send(gd_DropTarget(tag: tag, commitList: tag == GD_DropTarget_commitList ? place : nil,
-                                       commit: tag == GD_DropTarget_commit ? commit : nil, branch: nil))
-                }
-            }
+        drag(commits: shas) { text in
+            let (has, named) = text.optional(sha)
+            let place = gd_MaybeSha(has_sha: has, sha: named)
+            return gd_DropTarget(tag: tag, commitList: tag == GD_DropTarget_commitList ? text.array([place]) : nil,
+                                 commit: tag == GD_DropTarget_commit ? text.array([gd_Commit(sha: named)]) : nil,
+                                 branch: nil)
         }
     }
 
     /// `commit.drag` of the commits `shas` dropped on the row of the local branch `branch`, which
     /// picks them onto it.
     func drag(commits shas: [String], onto branch: String) {
-        drag(commits: shas) { text, send in
-            withUnsafePointer(to: gd_Branch(branch: text(branch))) { branch in
-                send(gd_DropTarget(tag: GD_DropTarget_branch, commitList: nil, commit: nil, branch: branch))
-            }
+        drag(commits: shas) { text in
+            gd_DropTarget(tag: GD_DropTarget_branch, commitList: nil, commit: nil,
+                          branch: text.array([gd_Branch(branch: text(branch))]))
         }
     }
 
-    /// `commit.drag` of the commits `shas` to the target `target` makes, with the C copies of its
-    /// `CText`, and hands to its `send`, which is valid inside it alone.
-    private func drag(commits shas: [String], _ target: (CText, (gd_DropTarget) -> Void) -> Void) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
-            pointers.withUnsafeBufferPointer { buffer in
-                target(text) { drop in
-                    var payload = gd_CommitDrag(shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: drop)
-                    gd_send_commit_drag(core, window, revision, &payload)
-                }
-            }
+    /// `commit.drag` of the commits `shas` to the target `target` makes with the C copies of its
+    /// `CText`.
+    private func drag(commits shas: [String], _ target: (CText) -> gd_DropTarget) {
+        send(gd_send_commit_drag) { text in
+            gd_CommitDrag(shas: text(shas), shas_len: shas.count, dropTarget: target(text))
         }
     }
 
@@ -532,67 +542,55 @@ extension Core {
 
     /// `commit.select`: the shas of the selected commits, in the order of the list.
     func select(commits shas: [String]) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
-            pointers.withUnsafeBufferPointer { buffer in
-                var payload = gd_Shas(shas: buffer.baseAddress, shas_len: buffer.count)
-                gd_send_commit_select(core, window, revision, &payload)
-            }
-        }
+        send(gd_send_commit_select) { text in gd_Shas(shas: text(shas), shas_len: shas.count) }
     }
 
     /// `changes.files.select`: the paths of the changed files selected together, two or more, in the
     /// order of the list.
     func select(changedFiles paths: [String]) {
-        guard case let (window, revision)? = shown else { return }
-        CText.lend { text in
-            let pointers: [UnsafePointer<CChar>?] = paths.map { text($0) }
-            pointers.withUnsafeBufferPointer { buffer in
-                var payload = gd_Paths(paths: buffer.baseAddress, paths_len: buffer.count)
-                gd_send_changes_files_select(core, window, revision, &payload)
-            }
-        }
+        send(gd_send_changes_files_select) { text in gd_Paths(paths: text(paths), paths_len: paths.count) }
     }
 
     /// An edit of a field of `form` that is a list of texts, such as names, with `edit`.
     func edit(_ form: gd_form_id, texts: [String],
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<UnsafePointer<CChar>?>?, Int) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
-        CText.lend { text in
-            let pointers: [UnsafePointer<CChar>?] = texts.map { text($0) }
-            pointers.withUnsafeBufferPointer { _ = edit(core, window, revision, $0.baseAddress, $0.count) }
-        }
+        self.edit(form, list: { text in texts.map { text($0) } }, edit)
     }
 
     /// An edit of the list of the dialog Edit Columns with `edit`: each row's name, and the state
     /// it was as the dialog opened, none for one added.
     func edit(_ form: gd_form_id, columns: [(name: String, was: String?)],
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_WorkflowColumn>?, Int) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
-        CText.lend { text in
-            let rows = columns.map {
-                gd_WorkflowColumn(name: text($0.name), has_was: $0.was == nil ? 0 : 1, was: $0.was.map { text($0) })
+        self.edit(form, list: { text in
+            columns.map {
+                let (has, was) = text.optional($0.was)
+                return gd_WorkflowColumn(name: text($0.name), has_was: has, was: was)
             }
-            rows.withUnsafeBufferPointer { _ = edit(core, window, revision, $0.baseAddress, $0.count) }
-        }
+        }, edit)
     }
 
     /// An edit of the list of the dialog Edit Mirrors with `edit`: each row as the form holds it.
     func edit(_ form: gd_form_id,
               mirrors: [(name: String, address: String, alias: String, forge: gd_MirrorForge?, isDefault: Bool)],
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_MirrorRow>?, Int) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
-        CText.lend { text in
-            let rows = mirrors.map {
+        self.edit(form, list: { text in
+            mirrors.map {
                 gd_MirrorRow(name: text($0.name), address: text($0.address), alias: text($0.alias),
                              has_forge: $0.forge == nil ? 0 : 1, forge: $0.forge ?? GD_MirrorForge_github,
                              isDefault: $0.isDefault ? 1 : 0)
             }
-            rows.withUnsafeBufferPointer { _ = edit(core, window, revision, $0.baseAddress, $0.count) }
+        }, edit)
+    }
+
+    /// An edit of a field of `form` that is a list with `edit`: the items `items` makes with the C
+    /// copies of its `CText`.
+    private func edit<Item>(_ form: gd_form_id, list items: (CText) -> [Item],
+                            _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<Item>?, Int) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        CText.lend { text in
+            let made = items(text)
+            _ = edit(core, window, revision, text.array(made), made.count)
         }
     }
 
@@ -612,28 +610,20 @@ extension Core {
         guard case let (window, revision)? = shown else { return }
         edits[form.rawValue, default: 0] += 1
         CText.lend { text in
-            let runs = blocks.map { block in
-                let runs = UnsafeMutableBufferPointer<gd_Run>.allocate(capacity: max(block.runs.count, 1))
-                _ = runs.initialize(from: block.runs.map {
+            let made = blocks.map { block in
+                let runs = block.runs.map {
                     gd_Run(text: text($0.text), bold: $0.bold ? 1 : 0, italic: $0.italic ? 1 : 0,
                            strike: $0.strike ? 1 : 0, code: $0.code ? 1 : 0, link: text($0.link),
                            reference: GD_ReferenceKind_none, refersTo: text(""))
-                })
-                return runs
+                }
+                return gd_Block(kind: block.kind, level: block.level, listDepth: block.listDepth,
+                                quoteDepth: block.quoteDepth, marker: block.marker, number: block.number,
+                                language: text(block.language), row: block.row, column: block.column,
+                                columnAlign: block.columnAlign, has_readFrom: block.readFrom == nil ? 0 : 1,
+                                readFrom: block.readFrom ?? 0, runs: text.array(runs), runs_len: runs.count)
             }
-            defer { runs.forEach { $0.deallocate() } }
-            let made = zip(blocks, runs).map { block, runs in
-                gd_Block(kind: block.kind, level: block.level, listDepth: block.listDepth,
-                         quoteDepth: block.quoteDepth, marker: block.marker, number: block.number,
-                         language: text(block.language), row: block.row, column: block.column,
-                         columnAlign: block.columnAlign, has_readFrom: block.readFrom == nil ? 0 : 1,
-                         readFrom: block.readFrom ?? 0, runs: UnsafePointer(runs.baseAddress),
-                         runs_len: block.runs.count)
-            }
-            made.withUnsafeBufferPointer { made in
-                var document = gd_Document(blocks: made.baseAddress, blocks_len: made.count)
-                _ = edit(core, window, revision, &document)
-            }
+            var document = gd_Document(blocks: text.array(made), blocks_len: made.count)
+            _ = edit(core, window, revision, &document)
         }
     }
 
@@ -696,67 +686,14 @@ extension Core {
 
     // ---- queries ----
 
-    /// The rows `offset` to `offset + limit` of the diff that is shown. Nil if the view changed
-    /// since the event that was rendered. On the main thread only.
-    func diffRows(offset: Int, limit: Int) -> ListRange? {
+    /// The rows `offset` to `offset + limit` of the long list `list` of the view shown: the rows of
+    /// the diff, of its split layout, each a pair, or of its layout Words; the commits of the
+    /// history; the rows of the tree of the area Files or the lines of the file it shows; the rows
+    /// of the area Authors or of the area Refs. Nil if the view changed since the event that was
+    /// rendered. On the main thread only.
+    func rows(_ list: gd_list_id, offset: Int, limit: Int) -> ListRange? {
         dispatchPrecondition(condition: .onQueue(.main))
         guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(ListRange.init)
-    }
-
-    /// The rows `offset` to `offset + limit` of the split layout of the diff that is shown, each a
-    /// pair. Nil if the view changed since the event that was rendered. On the main thread only.
-    func diffPairs(offset: Int, limit: Int) -> ListRange? {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_diffPairs, UInt32(offset), UInt32(limit)).map(ListRange.init)
-    }
-
-    /// The rows `offset` to `offset + limit` of the layout Words of the diff that is shown. Nil if
-    /// the view changed since the event that was rendered. On the main thread only.
-    func diffWords(offset: Int, limit: Int) -> ListRange? {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_diffWords, UInt32(offset), UInt32(limit)).map(ListRange.init)
-    }
-
-    /// The commits `offset` to `offset + limit` of the history that is shown. Nil if the view
-    /// changed since the event that was rendered. On the main thread only.
-    func commitRows(offset: Int, limit: Int) -> ListRange? {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_commits, UInt32(offset), UInt32(limit)).map(ListRange.init)
-    }
-
-    /// The rows `offset` to `offset + limit` of the tree of the area Files. Nil if the view
-    /// changed since the event that was rendered. On the main thread only.
-    func fileTreeRows(offset: Int, limit: Int) -> ListRange? {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_fileTree, UInt32(offset), UInt32(limit)).map(ListRange.init)
-    }
-
-    /// The lines `offset` to `offset + limit` of the file the area Files shows. Nil if the view
-    /// changed since the event that was rendered. On the main thread only.
-    func fileLineRows(offset: Int, limit: Int) -> ListRange? {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_fileLines, UInt32(offset), UInt32(limit)).map(ListRange.init)
-    }
-
-    /// The rows `offset` to `offset + limit` of the list of the area Authors. Nil if the view
-    /// changed since the event that was rendered. On the main thread only.
-    func authorRows(offset: Int, limit: Int) -> ListRange? {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_authors, UInt32(offset), UInt32(limit)).map(ListRange.init)
-    }
-
-    /// The rows `offset` to `offset + limit` of the list of the area Refs. Nil if the view changed
-    /// since the event that was rendered. On the main thread only.
-    func refRows(offset: Int, limit: Int) -> ListRange? {
-        dispatchPrecondition(condition: .onQueue(.main))
-        guard case let (window, revision)? = shown else { return nil }
-        return gd_slice(core, window, revision, GD_LIST_refs, UInt32(offset), UInt32(limit)).map(ListRange.init)
+        return gd_slice(core, window, revision, list, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
 }

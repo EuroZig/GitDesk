@@ -163,7 +163,10 @@ Why: [ADR 0045](adr/index.md#0045).
   [ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
   The views read the window, `gd_shown_<View>(window)` and `gd_form_<Form>(window)`, and the
   overlay the call it waits for, `gd_blocking(event, window)`.
-  `gd_slice` is called on the main thread, and a range is kept like an event.
+  The strings and the arrays a message carries are C copies a `CText` lends for the length of
+  the call and frees after it (`CText.lend`); the views read a list of texts of the core with
+  `texts`. `gd_slice` is called on the main thread, through `Core.rows` with the list it names,
+  and a range is kept like an event.
 - **Threads and actors.** The shell is built in Swift 6 language mode (`Package.swift`), so the
   compiler checks its use of the main actor and its data races, and fails on either. What draws, sends or keeps
   the state of a window is the main actor's: the views and their controllers, the windows, the

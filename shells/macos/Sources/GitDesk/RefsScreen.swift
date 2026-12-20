@@ -174,7 +174,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         read.reserveCapacity(count)
         var offset = 0
         while offset < count {
-            guard let range = core.refRows(offset: offset, limit: Self.chunk) else {
+            guard let range = core.rows(GD_LIST_refs, offset: offset, limit: Self.chunk) else {
                 // The view changed since the event: the next one reads them again.
                 rowsShown = nil
                 return

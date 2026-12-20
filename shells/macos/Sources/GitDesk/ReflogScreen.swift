@@ -194,7 +194,7 @@ final class ReflogCell: NSTableCellView {
         byline.setAccessibilityIdentifier("entryByline:\(entry.entry)")
         avatar.show(optional(entry.has_initials, entry.initials))
         tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for name in list(entry.tags, entry.tags_len).map({ text($0) }) {
+        for name in texts(entry.tags, entry.tags_len) {
             tags.addArrangedSubview(TagBadge(name, identifier: "entryTag:\(name)"))
         }
         emphasize()

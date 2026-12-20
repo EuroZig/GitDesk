@@ -313,7 +313,7 @@ final class DiffLines: NSView {
         if split {
             var pairs = list(diff.pairs.items, diff.pairs.items_len)
             let total = Int(diff.pairs.total)
-            if pairs.count < total, let range = core?.diffPairs(offset: 0, limit: total) {
+            if pairs.count < total, let range = core?.rows(GD_LIST_diffPairs, offset: 0, limit: total) {
                 read = range
                 pairs = list(gd_items_diffPairs(range.c), range.c.pointee.items_len)
             }
@@ -333,7 +333,7 @@ final class DiffLines: NSView {
             var rows = list(first.items, first.items_len)
             let total = Int(first.total)
             if rows.count < total,
-               let range = words ? core?.diffWords(offset: 0, limit: total) : core?.diffRows(offset: 0, limit: total) {
+               let range = core?.rows(words ? GD_LIST_diffWords : GD_LIST_diffLines, offset: 0, limit: total) {
                 read = range
                 rows = list(words ? gd_items_diffWords(range.c) : gd_items_diffLines(range.c),
                             range.c.pointee.items_len)

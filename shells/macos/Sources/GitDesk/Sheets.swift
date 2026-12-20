@@ -259,7 +259,7 @@ final class ConfirmSheet: DialogFrame {
             // The box of the trash is the remove dialog's, whose submit carries its state.
             let moveToTrash = optional(model.has_moveToTrash, model.moveToTrash)
             submits = moveToTrash == nil ? .confirm : .removeRepository
-            paths = list(model.files, model.files_len).map(text)
+            paths = texts(model.files, model.files_len)
             if let moveToTrash {
                 boxShown = true
                 box.title = moveToTrash
@@ -622,7 +622,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
 
     override func render(_ shown: Shown) {
         guard let model = gd_model_as_BranchPickModel(shown.top)?.pointee else { return }
-        branches = list(model.branches, model.branches_len).map { text($0) }
+        branches = texts(model.branches, model.branches_len)
         let (branch, fieldError) = picked(shown)
         applying = true
         table.reloadData()

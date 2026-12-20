@@ -331,7 +331,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private func commit(_ index: Int) -> gd_CommitInfo? {
         if index < first.count { return first[index] }
         let offset = index / HistoryScreen.chunk * HistoryScreen.chunk
-        if ranges[offset] == nil { ranges[offset] = core.commitRows(offset: offset, limit: HistoryScreen.chunk) }
+        if ranges[offset] == nil {
+            ranges[offset] = core.rows(GD_LIST_commits, offset: offset, limit: HistoryScreen.chunk)
+        }
         guard let range = ranges[offset]?.c.pointee else {
             rowsShown = nil
             return nil
@@ -462,7 +464,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         placeGap = gap
         placeLine.frame = PlaceLine.frame(over: gap, in: table.bounds)
         table.addSubview(placeLine, positioned: .above, relativeTo: nil)
-        carry(list(move.shas, move.shas_len).map { text($0) })
+        carry(texts(move.shas, move.shas_len))
         // The place and what is carried there show; another event leaves the list where it is
         // scrolled.
         if loaded != 0, started || row != placeRow { table.scrollToVisible(carriedSight(gap)) }

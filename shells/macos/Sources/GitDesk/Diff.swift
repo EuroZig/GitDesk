@@ -109,7 +109,7 @@ final class DiffPane {
         let file = diff.map { text($0.path) }
         lines.render(diff, of: shown, path: file, commit: commit)
         lines.isHidden = diff == nil
-        warnings.show(diff.map { list($0.warnings, $0.warnings_len).map { text($0) } } ?? [])
+        warnings.show(diff.map { texts($0.warnings, $0.warnings_len) } ?? [])
         place()
         if let diff, let file {
             path.show(folder: optional(diff.has_folder, diff.folder), name: text(diff.name), path: file,

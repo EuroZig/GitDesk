@@ -214,7 +214,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             add: (GD_ACTION_settings_template_add, gd_send_settings_template_add, text(GD_TEXT_add_template)),
             remove: (GD_ACTION_settings_template_remove, gd_send_settings_template_remove,
                      text(GD_TEXT_remove_template)),
-            names: { $0.has_templates != 0 ? list($0.templates, $0.templates_len).map { text($0) } : [] },
+            names: { $0.has_templates != 0 ? texts($0.templates, $0.templates_len) : [] },
             selected: { optional($0.has_selectedTemplate, $0.selectedTemplate).map(Int.init) },
             select: { $0.send(gd_TemplateChoice(place: $1), gd_send_settings_template_select) }) }
 
@@ -222,7 +222,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             one: "group", label: text(gd_SettingsPane_text(language, GD_SettingsPane_repositories)),
             add: (GD_ACTION_settings_group_add, gd_send_settings_group_add, text(GD_TEXT_add_group)),
             remove: (GD_ACTION_settings_group_remove, gd_send_settings_group_remove, text(GD_TEXT_remove_group)),
-            names: { $0.has_groups != 0 ? list($0.groups, $0.groups_len).map { text($0) } : [] },
+            names: { $0.has_groups != 0 ? texts($0.groups, $0.groups_len) : [] },
             selected: { optional($0.has_selectedGroup, $0.selectedGroup).map(Int.init) },
             select: { $0.send(gd_GroupChoice(place: $1), gd_send_settings_group_select) },
             // A repository's row dropped on a group moves it there, as its pop-up does.
@@ -232,7 +232,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             one: "customTool", label: text(GD_TEXT_custom_tools),
             add: (GD_ACTION_customTool_add, gd_send_customTool_add, text(GD_TEXT_add_tool)),
             remove: (GD_ACTION_customTool_remove, gd_send_customTool_remove, text(GD_TEXT_remove_tool)),
-            names: { $0.has_customTools != 0 ? list($0.customTools, $0.customTools_len).map { text($0) } : [] },
+            names: { $0.has_customTools != 0 ? texts($0.customTools, $0.customTools_len) : [] },
             selected: { optional($0.has_selectedCustomTool, $0.selectedCustomTool).map(Int.init) },
             select: { $0.send(gd_CustomToolChoice(place: $1), gd_send_customTool_select) }) }
     }
@@ -444,7 +444,7 @@ final class PlaceholderValueList: NSObject {
         let named = model.has_templatePlaceholders != 0
             ? list(model.templatePlaceholders, model.templatePlaceholders_len) : list(nil, 0)
         var given = placeholder.flatMap { named.indices.contains($0) ? named[$0] : nil }
-            .map { list($0.values, $0.values_len).map { text($0) } } ?? []
+            .map { texts($0.values, $0.values_len) } ?? []
         // The value selected as the form holds it, renamed and not applied, or refused.
         if current, let selected, given.indices.contains(selected),
            let fields = gd_form_AppSettingsDialog(shown.window)?.pointee,

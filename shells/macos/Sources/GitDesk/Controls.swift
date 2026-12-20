@@ -382,6 +382,14 @@ struct Pick: Equatable {
     var enabled = true
 }
 
+extension Pick {
+    /// A milestone of the model's: picked by its id, titled by its name.
+    init(_ milestone: gd_MilestoneOption) {
+        self.init(id: text(milestone.name), value: text(milestone.id), title: text(milestone.name),
+                  checked: milestone.selected != 0)
+    }
+}
+
 /// A pull-down button of the picks of the model, those in effect checked
 /// (docs/ux/macos-conventions.md, "Picking the values of a field"), after None where the model
 /// may hold none of them. The button shows `title` with its chevron, or `image` alone where it has

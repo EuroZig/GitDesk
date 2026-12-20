@@ -34,33 +34,26 @@ enum Effects {
             return trash(text(folder.path)) { core.finish(effect, failure: $0, gd_resolve_Folder_Trash) }
         }
         if let request = gd_effect_External_SaveAs(effect.c)?.pointee {
-            return SavePanel.save(request) { url in
-                guard let url else { return core.fail(effect, Failure(error: GD_ERROR_Cancelled)) }
-                CText.lend { text in
-                    var result = gd_Path(path: text(url.path))
-                    core.finish(effect, result: &result, gd_resolve_External_SaveAs)
-                }
-            }
+            return SavePanel.save(request) { resolve(effect, on: core, with: $0, gd_resolve_External_SaveAs) }
         }
         if let request = gd_effect_External_PickFile(effect.c)?.pointee {
-            return FilePicker.pick(request) { url in
-                guard let url else { return core.fail(effect, Failure(error: GD_ERROR_Cancelled)) }
-                CText.lend { text in
-                    var result = gd_Path(path: text(url.path))
-                    core.finish(effect, result: &result, gd_resolve_External_PickFile)
-                }
-            }
+            return FilePicker.pick(request) { resolve(effect, on: core, with: $0, gd_resolve_External_PickFile) }
         }
         if let request = gd_effect_External_PickFolder(effect.c)?.pointee {
-            return FilePicker.pick(request) { url in
-                guard let url else { return core.fail(effect, Failure(error: GD_ERROR_Cancelled)) }
-                CText.lend { text in
-                    var result = gd_Path(path: text(url.path))
-                    core.finish(effect, result: &result, gd_resolve_External_PickFolder)
-                }
-            }
+            return FilePicker.pick(request) { resolve(effect, on: core, with: $0, gd_resolve_External_PickFolder) }
         }
         core.fail(effect, Failure(error: GD_ERROR_Shell_Unsupported))
+    }
+
+    /// Resolves an effect that asks for a path, through `resolve`, its typed function, with the
+    /// path of `url`, the one a panel chose; fails it as cancelled where the panel was cancelled.
+    private static func resolve(_ effect: Effect, on core: Core, with url: URL?,
+                                _ resolve: (OpaquePointer?, UInt64, UInt32, UnsafePointer<gd_Path>?) -> UInt64) {
+        guard let url else { return core.fail(effect, Failure(error: GD_ERROR_Cancelled)) }
+        CText.lend { text in
+            var result = gd_Path(path: text(url.path))
+            core.finish(effect, result: &result, resolve)
+        }
     }
 
     /// The editors this shell knows, by their bundle identifiers, in the order the settings list
@@ -103,17 +96,12 @@ enum Effects {
     private static func listPrograms(_ effect: Effect, on core: Core) {
         let (editors, terminals) = (installed(editors), installed(terminals))
         CText.lend { text in
-            let programs: ([(id: String, name: String)]) -> [gd_Program] = { found in
-                found.map { gd_Program(id: text($0.id), name: text($0.name)) }
+            let programs: ([(id: String, name: String)]) -> UnsafePointer<gd_Program> = { found in
+                text.array(found.map { gd_Program(id: text($0.id), name: text($0.name)) })
             }
-            let (editorList, terminalList) = (programs(editors), programs(terminals))
-            editorList.withUnsafeBufferPointer { editorItems in
-                terminalList.withUnsafeBufferPointer { terminalItems in
-                    var result = gd_Programs(editors: editorItems.baseAddress, editors_len: editorItems.count,
-                                             terminals: terminalItems.baseAddress, terminals_len: terminalItems.count)
-                    core.finish(effect, result: &result, gd_resolve_External_Programs)
-                }
-            }
+            var result = gd_Programs(editors: programs(editors), editors_len: editors.count,
+                                     terminals: programs(terminals), terminals_len: terminals.count)
+            core.finish(effect, result: &result, gd_resolve_External_Programs)
         }
     }
 
@@ -136,7 +124,7 @@ enum Effects {
     /// The first of the files of git's global config `config` names that is there; nil where none
     /// is.
     private static func gitConfig(_ config: gd_GitConfigIn) -> String? {
-        list(config.paths, config.paths_len).map { text($0) }.first { FileManager.default.fileExists(atPath: $0) }
+        texts(config.paths, config.paths_len).first { FileManager.default.fileExists(atPath: $0) }
     }
 
     /// Opens what `request` names, and calls `done` on the main thread with why it couldn't, or nil.

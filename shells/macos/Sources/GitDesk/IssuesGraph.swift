@@ -26,7 +26,7 @@ struct IssueGraphEntry: Equatable {
         cards = list(model.cards, model.cards_len).map(GraphCardEntry.init)
         notRelated = text(model.notRelated)
         legend = list(model.legend, model.legend_len).map { GraphLegendEntry(kind: $0.kind, text: text($0.text)) }
-        spoken = list(model.spoken, model.spoken_len).map { text($0) }
+        spoken = texts(model.spoken, model.spoken_len)
     }
 }
 

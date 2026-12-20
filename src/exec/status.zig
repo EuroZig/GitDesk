@@ -1,18 +1,14 @@
 //! The status snapshot of a repository: what `Git.Status` reads after the
-//! commands of an operation (docs/architecture-message-cycle.md). It is read
-//! with a handful of git commands whose output is made for programs, and
-//! numbered by the executors. The commands that don't need each other's
-//! output run at the same time: eight, the commit template's and the submodules' among them, then
-//! the count and the
-//! newest commits
-//! of the history the read asks for with those of it no branch of a remote has, the stashes if
-//! git has any, the files resolved
-//! while an operation waits or conflicts are left, the conflicts the markers of
-//! each conflicted file mark, and while a `git am` or a
-//! rebase that applies patches waits with no file conflicted whether its patch
-//! is applied. The working tree, its worktrees and the stash are read
-//! here; the refs (`refs.zig`), what git's config says of the branches (`branch_config.zig`), what
-//! waits (`waiting.zig`) and the history (`history.zig`) are read by the files of their own.
+//! commands of an operation (docs/architecture-message-cycle.md). It is read with a handful of git
+//! commands whose output is made for programs, and numbered by the executors. The commands that
+//! don't need each other's output run at the same time: eight, the commit template's and the
+//! submodules' among them, then the count and the newest commits of the history the read asks for
+//! with those of it no branch of a remote has, the stashes if git has any, the files resolved
+//! while an operation waits or conflicts are left, the conflicts the markers of each conflicted
+//! file mark, and while a `git am` or a rebase that applies patches waits with no file conflicted
+//! whether its patch is applied. The working tree, its worktrees and the stash are read here; the
+//! refs (`refs.zig`), what git's config says of the branches (`branch_config.zig`), what waits
+//! (`waiting.zig`) and the history (`history.zig`) are read by the files of their own.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

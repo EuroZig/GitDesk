@@ -3,9 +3,9 @@
 //! environment of the working tree of the call's subject
 //! (docs/adr/0286-issues-are-an-area-of-the-window.md). A read and a sync stop once the call is
 //! told to; a write runs to its end. A sync talks to the remote as a fetch and a push do, and asks
-//! through the askpass helper as they do. The module `gitdesk_issues` (src/issues.zig) turns what was read into
-//! the machine's types and a request into the library's write, and nothing of the library's
-//! leaves this file.
+//! through the askpass helper as they do. The module `gitdesk_issues` (src/issues.zig) turns what
+//! was read into the machine's types and a request into the library's write, and nothing of the
+//! library's leaves this file.
 
 const std = @import("std");
 const issuez = @import("issuez");

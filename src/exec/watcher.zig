@@ -1,26 +1,20 @@
 //! Changes from outside the app: the runner of the source `Folder.Watch`
-//! (docs/adr/index.md#0157). A run watches the
-//! working tree of its request and its git folders, from on to off
-//! (docs/adr/index.md#0136),
-//! and starts the task `ReadChanges` once a change settled.
+//! (docs/adr/index.md#0157). A run watches the working tree of its request and its git folders,
+//! from on to off (docs/adr/index.md#0136), and starts the task `ReadChanges` once a change
+//! settled.
 //!
-//! A change is an event that no status read covers: a read that began after
-//! it has it. The backend tells of an event up to a tenth of a second after
-//! it (FSEvents' latency), so a command of GitDesk's own calls, which read the
-//! status after them, starts nothing where its event came before that read
-//! began, and a second read of the status where the read began sooner, as it
-//! does after most commands that write. A change settled once no event came for a
-//! moment, or a while passed since its first, and the run starts the task once
-//! for it: not again until an event comes after that start. A start while a
-//! read runs, which may have begun before the change, makes the task run once
-//! more after it
-//! (docs/adr/index.md#0198).
-//! In a git folder, what git
-//! writes beside a change that matters is no change: its objects, its logs,
-//! its lock files and another working tree's own files, its index and its
-//! `FETCH_HEAD` among them, but its `HEAD` and its lock; the `FETCH_HEAD` of the
-//! working tree watched is the time of its last fetch, and a change
-//! (docs/adr/index.md#0182).
+//! A change is an event that no status read covers: a read that began after it has it. The backend
+//! tells of an event up to a tenth of a second after it (FSEvents' latency), so a command of
+//! GitDesk's own calls, which read the status after them, starts nothing where its event came
+//! before that read began, and a second read of the status where the read began sooner, as it does
+//! after most commands that write. A change settled once no event came for a moment, or a while
+//! passed since its first, and the run starts the task once for it: not again until an event comes
+//! after that start. A start while a read runs, which may have begun before the change, makes the
+//! task run once more after it (docs/adr/index.md#0198).
+//! In a git folder, what git writes beside a change that matters is no change: its objects, its
+//! logs, its lock files and another working tree's own files, its index and its `FETCH_HEAD` among
+//! them, but its `HEAD` and its lock. The `FETCH_HEAD` of the working tree watched is the time of
+//! its last fetch, and a change of it is a change (docs/adr/index.md#0182).
 //! A run whose folder can't be watched ends with the error, and is on again
 //! once its folder is opened again.
 

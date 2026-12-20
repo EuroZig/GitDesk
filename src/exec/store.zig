@@ -1,12 +1,9 @@
 //! The app state that survives a restart: whether the onboarding is done,
 //! the repositories GitDesk knows, their aliases, the URL of each one's default remote, the
-//! worktree each has open,
-//! the windows open at the last quit and how their Issues were laid out, how a diff is shown, how
-//! the history
-//! lists its commits, the app's
-//! settings, the tags made in GitDesk that wait for a push and the branches
-//! pinned to the top of the sidebar. It is one JSON file, `state.json`, in
-//! the folder the core is given
+//! worktree each has open, the windows open at the last quit and how their Issues were laid out,
+//! how a diff is shown, how the history lists its commits, the app's settings, the tags made in
+//! GitDesk that wait for a push and the branches pinned to the top of the sidebar. It is one JSON
+//! file, `state.json`, in the folder the core is given
 //! (docs/adr/0235-what-gitdesk-saves-on-disk.md,
 //! docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md,
 //! docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
@@ -56,8 +53,7 @@ pub const Saved = struct {
     history: t.HistoryOptions = .{},
     /// The repositories that have another of their worktrees open in place of their own folder.
     worktrees: []const t.RepositoryWorktree = &.{},
-    /// The app's settings; a file without them has the defaults, and a setting it lacks has its
-    /// own
+    /// The app's settings; a file without them has the defaults, and a setting it lacks has its own
     /// (docs/adr/index.md#0119).
     settings: t.StateSettings = .{},
     /// The tags made in GitDesk that wait for the next push, of each repository that has any

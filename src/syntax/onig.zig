@@ -28,7 +28,6 @@ pub const option_capture_group: c_uint = 1 << 8;
 /// `ONIG_REGSET_POSITION_LEAD`: a set's search finds the match that starts first.
 pub const regset_position_lead: c_int = 0;
 pub const normal: c_int = 0;
-pub const mismatch: c_int = -1;
 
 extern var OnigEncodingUTF8: Encoding;
 extern var OnigDefaultSyntax: *Syntax;

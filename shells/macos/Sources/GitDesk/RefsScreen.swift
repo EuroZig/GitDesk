@@ -460,7 +460,7 @@ final class RefCell: NSTableCellView {
         // The kind is said where what the ref points at is no commit, as a tree or an annotated tag.
         kind.stringValue = entry.kind
         kind.setAccessibilityIdentifier("refKind:\(id)")
-        kind.isHidden = entry.kind.isEmpty || entry.kind == "commit"
+        kind.isHidden = entry.kind.isEmpty
         subject.stringValue = entry.subject
         // Empty, the subject still fills the row, so the sha stays at its trailing end.
         subject.setAccessibilityIdentifier("refSubject:\(id)")

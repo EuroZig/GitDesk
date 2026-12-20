@@ -60,7 +60,7 @@ smoke="${start}${script}(smoke|mutants(-run)?)\\.sh"
 # `smoke.sh --list` prints the names of the parts and runs none, and `sh -n` reads the script.
 asked=$(printf '%s' "$bare" | sed -E \
     -e 's/smoke\.sh +--list([[:space:];&|)]|$)/\1/g' \
-    -e 's/(ba|z|da)?sh +-n +[^[:space:]]*smoke\.sh//g')
+    -e 's/(ba|z|da)?sh +-n +[^[:space:]]*(smoke|mutants(-run)?)\.sh//g')
 if printf '%s' "$asked" | grep -Eq -e "$suite|$smoke"; then
     deny "Run the tests and the smoke test in a slot: tools/slot.sh test zig build test-fast, \
 tools/slot.sh test zig build test, in ~/repos/uim \

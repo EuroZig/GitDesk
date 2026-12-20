@@ -50,6 +50,7 @@ expect refused 'zig build probe -Dprobe-messages=40'
 expect refused 'tools/mutants-run.sh a 40 1 2'
 expect refused 'sh tools/mutants-run.sh a 40 1'
 expect refused 'tools/mutants.sh fast a 1'
+expect passed 'bash -n tools/mutants.sh'
 
 # A slot of the other kind.
 expect refused 'tools/slot.sh test zig build smoke'

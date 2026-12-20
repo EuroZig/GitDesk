@@ -700,7 +700,9 @@ worktree of its own, plants each in turn and runs `zig build test-fast` on it
 (`tools/mutants.sh fast`), then `zig build probe` (`tools/mutants.sh probe`) on those it let
 through: the exploration of `zig build test` at <messages> a seed, with no round replayed
 through its message log, which finds no fault the mutator plants, and 128 sessions through a
-host (`test/mutant_probe_test.zig`). `results/` keeps the runs, each with a summary of the
+host (`test/mutant_probe_test.zig`). Each fault builds anew in the worktree's own `.zig-cache`,
+which is emptied past 8 GB, and never in the cache a session names, which other builds use.
+`results/` keeps the runs, each with a summary of the
 faults no test caught. A fault no input can show marks code that is dead, which is deleted, or
 an assertion, which stays.
 

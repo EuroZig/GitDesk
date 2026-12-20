@@ -31,8 +31,10 @@ probe)
 *) echo "$usage" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
-# The cache the builds go to: a session sets ZIG_LOCAL_CACHE_DIR.
-cache=${ZIG_LOCAL_CACHE_DIR:-.zig-cache}
+# The cache the builds go to, the worktree's own: the one a session names in ZIG_LOCAL_CACHE_DIR
+# is every other build's too, which the cap below would empty under them.
+cache=$PWD/.zig-cache
+export ZIG_LOCAL_CACHE_DIR=$cache
 
 fast() {
     local n=$1 log status

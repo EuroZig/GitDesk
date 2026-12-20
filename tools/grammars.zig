@@ -19,6 +19,11 @@
 //! notices of the grammars and of the table, and those of Git LFS, which the macOS app carries,
 //! from `third_party/git-lfs/licenses`: `zig build notices`; or fails where the file is not so,
 //! which `zig build test-fast` checks.
+//!
+//!     gitdesk-grammars list <tm-grammars> <yaml> <taplo> <linguist>
+//!
+//! prints the path of each grammar shipped, a line each: what `zig build syntax-reference` hands
+//! vscode-textmate.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

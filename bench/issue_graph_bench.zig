@@ -18,6 +18,7 @@ const core = @import("gitdesk_app");
 const t = core.t;
 const issue_graph = core.issue_graph;
 const must = uim.must;
+const timeCalls = @import("timing.zig").timeCalls;
 
 /// The commits the window knows, which the texts name.
 fn commitsOf(a: Allocator, count: usize) []const t.CommitInfo {
@@ -73,24 +74,6 @@ fn issuesOf(a: Allocator, count: usize, commits: []const t.CommitInfo) []const t
         }
     }
     return out;
-}
-
-/// Nanoseconds per call of `call`, over `calls` calls, each in an arena of its own.
-fn timeCalls(io: Io, gpa: Allocator, calls: usize, context: anytype, comptime call: anytype) f64 {
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    for (0..2) |_| {
-        std.mem.doNotOptimizeAway(call(arena.allocator(), context));
-        _ = arena.reset(.retain_capacity);
-    }
-    var ns: i96 = 0;
-    for (0..calls) |_| {
-        const began = Io.Timestamp.now(io, .awake);
-        std.mem.doNotOptimizeAway(call(arena.allocator(), context));
-        ns += began.durationTo(Io.Timestamp.now(io, .awake)).nanoseconds;
-        _ = arena.reset(.retain_capacity);
-    }
-    return @as(f64, @floatFromInt(ns)) / @as(f64, @floatFromInt(calls));
 }
 
 const Case = struct {

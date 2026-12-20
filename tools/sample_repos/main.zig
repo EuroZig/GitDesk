@@ -155,14 +155,6 @@ pub const Repo = struct {
         return std.mem.trimEnd(u8, result.stdout, "\n");
     }
 
-    /// Runs `git <args>`, which is to fail, as a merge that conflicts does.
-    pub fn gitFails(r: *Repo, args: []const []const u8) !void {
-        if (try r.tryGit(args) != null) {
-            std.debug.print("in {s}: git {s} was to fail\n", .{ r.path, try std.mem.join(r.arena, " ", args) });
-            return error.GitDidNotFail;
-        }
-    }
-
     /// Makes `who` the author and committer of what git writes next, `minutes` after the last.
     pub fn as(r: *Repo, who: Person, minutes: i64) !void {
         r.clock += minutes * 60;

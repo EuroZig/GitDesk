@@ -22,6 +22,7 @@ const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
+const timing = @import("timing.zig");
 
 const repository = "/bench/repository";
 /// A window of the repository, which every view is shown in; the model reads nothing of it.
@@ -161,23 +162,14 @@ fn timeView(
     params: M.ViewParamsOf(view),
     calls: usize,
 ) f64 {
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    // The view holds no error.
-    const held = uim.typed.blank(M.ErrorHeld(view));
-    // Warm up: the arena grows to what a call takes.
-    for (0..2) |_| {
-        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, held, &.{}));
-        _ = arena.reset(.retain_capacity);
-    }
-    var ns: i96 = 0;
-    for (0..calls) |_| {
-        const began = Io.Timestamp.now(io, .awake);
-        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, held, &.{}));
-        ns += began.durationTo(Io.Timestamp.now(io, .awake)).nanoseconds;
-        _ = arena.reset(.retain_capacity);
-    }
-    return @as(f64, @floatFromInt(ns)) / @as(f64, @floatFromInt(calls));
+    const Context = struct { app: *const App, params: M.ViewParamsOf(view) };
+    const call = struct {
+        fn of(a: Allocator, c: Context) M.ViewModelOf(view) {
+            // The view holds no error.
+            return c.app.viewModel(a, view, window, c.params, uim.typed.blank(M.ErrorHeld(view)), &.{});
+        }
+    }.of;
+    return timing.timeCalls(io, gpa, calls, Context{ .app = app, .params = params }, call);
 }
 
 /// Calls enough to take about the same time whatever the size, and at least 5.

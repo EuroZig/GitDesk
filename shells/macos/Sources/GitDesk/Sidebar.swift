@@ -389,7 +389,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// Draws the rows of the sidebar of the main view `main` draws, as its model lists them.
     func render(_ main: Shown) {
         shown = main
-        let sidebar = RepositoryModel(main.main)?.sidebar
+        let sidebar = main.repository?.sidebar
         // The areas and the milestones, which are few, are read in every event: the one selected is
         // not in the key.
         areas = sidebar.map { list($0.areas, $0.areas_len).map(AreaEntry.init) } ?? []

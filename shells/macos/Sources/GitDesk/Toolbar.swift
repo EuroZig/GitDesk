@@ -161,7 +161,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         repository.enable(shown)
         remote.enable(shown)
         // The repository open and the remote's button, as the model of the main view words them now.
-        let model = RepositoryModel(main.main)
+        let model = main.repository
         let repositoryName = model?.repository
         let button = model?.remote
         remote.render(button)

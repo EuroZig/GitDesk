@@ -41,6 +41,8 @@ final class Shown {
     /// `drawing` names. And that of the main view at the bottom.
     let top: UnsafePointer<gd_open_view>
     let main: UnsafePointer<gd_open_view>
+    /// The `RepositoryModel` of `main`, read once for the event, which every view drawing it shares.
+    private let model: RepositoryRead
 
     /// The window `window` of `event`; nil for an event that is not `shown`, one that doesn't list
     /// the window, and while the window shows no view yet.
@@ -55,6 +57,7 @@ final class Shown {
         all = shown.pointee
         self.top = top
         main = window.pointee.stack
+        model = RepositoryRead(main)
     }
 
     private init(_ shown: Shown, drawing entry: UnsafePointer<gd_open_view>) {
@@ -64,7 +67,12 @@ final class Shown {
         all = shown.all
         top = entry
         main = shown.main
+        model = shown.model
     }
+
+    /// What the main view at the bottom of the stack carries beside its own model; nil for a main
+    /// view of no repository. It is read at its first use and kept with the event.
+    var repository: RepositoryModel? { model.value }
 
     /// This event as the view of `entry`, an entry of its stack, draws it: what it shows and its
     /// controls, from its entry, whatever is over it (uim's docs/shells.md, section 6).
@@ -160,7 +168,8 @@ final class Shown {
 /// What every main view of a repository carries in its model beside its own, the `chrome` of
 /// `ChangesModel`, `HistoryModel`, `StashModel` and `IssuesModel`: the sidebar, the repository open, the remote's
 /// button, the help of Back and Forward and the items of the Branch menu the model words. It points
-/// into the event it is read from, and is read for as long as the `Shown` that keeps the event.
+/// into the event it is read from, and is read for as long as the `Shown` that keeps the event, which
+/// reads it once (`Shown.repository`).
 struct RepositoryModel {
     let sidebar: gd_Sidebar
     let repository: String?
@@ -201,6 +210,17 @@ struct RepositoryModel {
         remotes = list(chrome.remotes, chrome.remotes_len).map(text)
         back = text(chrome.back)
         forward = text(chrome.forward)
+    }
+}
+
+/// The `RepositoryModel` of the main view of a `Shown`, read at its first use, which the `Shown`
+/// and those it makes for the views it draws share.
+private final class RepositoryRead {
+    private let main: UnsafePointer<gd_open_view>
+    private(set) lazy var value: RepositoryModel? = RepositoryModel(main)
+
+    init(_ main: UnsafePointer<gd_open_view>) {
+        self.main = main
     }
 }
 

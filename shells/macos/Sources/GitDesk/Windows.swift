@@ -177,7 +177,9 @@ final class Windows: NSObject, NSMenuItemValidation {
     /// history has it. One whose key the system's text editing uses is not
     /// while a text is being edited: a disabled item lets its key through, so ⌘⌫ deletes to the
     /// start of the line there, as the Finder's does while a name is edited. A disabled item whose
-    /// action the key window's event withholds says why as its help.
+    /// action the key window's event withholds says why as its help. Each item validated renders the
+    /// menu bar with the key window's event, which `MainMenu.render` skips where it rendered that
+    /// event last, and reads the model of its main view the event read once (`Shown.repository`).
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let entry = MainMenu.entry(of: item) else { return true }
         if Windows.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }

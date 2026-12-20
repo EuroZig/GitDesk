@@ -953,12 +953,21 @@ enum MainMenu {
     /// View › Hide Issue Details or Show Issue Details, whose title the model of the issues gives.
     private static var detailToggle: NSMenuItem?
 
+    /// The event the menu bar was rendered with last, or none where `renderedNone`: one rendered
+    /// again is skipped, as each item validated renders the menu bar with the key window's.
+    private static weak var rendered: Shown?
+    private static var renderedNone = false
+
     /// Words the items a model names: that of the main view at the bottom of every stack, from its
     /// entry, under a view over it too. With no such main view, as with no window, the items have
-    /// the core's words alone: "Update from Default Branch" and "Check Out".
+    /// the core's words alone: "Update from Default Branch" and "Check Out". An event the menu bar
+    /// was rendered with last is not rendered again.
     static func render(_ shown: Shown?) {
+        if let shown { if shown === rendered { return } } else if renderedNone { return }
+        rendered = shown
+        renderedNone = shown == nil
         let main = shown?.main
-        let model = main.flatMap(RepositoryModel.init)
+        let model = shown?.repository
         updateFromDefault?.title = model?.updateFromDefault ?? text(GD_TEXT_update_from_default_branch)
         checkOut?.title = model?.checkoutSelected ?? text(GD_TEXT_check_out)
         gitFlowFinish?.title = model?.gitFlowFinish ?? text(GD_TEXT_finish_branch_ellipsis)
@@ -993,9 +1002,10 @@ enum MainMenu {
     /// View › Sort Issues By, its items those of the order of the issues' model (`IssueSortMenu`):
     /// always a submenu, as one stays available while its items are not, each item enabled while the
     /// event offers what it sends. Its items are made again only where they changed, and not while a
-    /// menu tracks: an item validated then renders the menu bar with the key window's event or none,
-    /// in turn, and a submenu made again each time stalls the window server on Darwin 27.2. They
-    /// are made once the last menu has ended tracking.
+    /// menu tracks: the items validated then render the menu bar with the key window's event and
+    /// with none in turn, each another than the one rendered last, and a submenu made again each
+    /// time stalls the window server on Darwin 27.2. They are made once the last menu has ended
+    /// tracking.
     private static var sortItem: NSMenuItem?
     /// The tags of the entries of the four actions of the order.
     private static var sortTags: [(action: gd_action_id, tag: Int)] = []
@@ -1072,7 +1082,8 @@ enum MainMenu {
 
     /// Branch › Parent Branch, its items those the model of the main view gives for the branch
     /// checked out; with none, the item has no submenu and is dimmed. Its items are made again
-    /// only where they changed, as each item validated renders the menu bar.
+    /// only where they changed, as the menu bar is rendered with each event of the key window, and
+    /// with it and with none in turn while a menu tracks.
     private static var parentBranch: NSMenuItem?
     private static var parentTag = 0
     private static var parentsShown: [ParentPick.Key] = []
@@ -1176,8 +1187,8 @@ enum MainMenu {
     /// it, as many as the core lists at most, each the extension of the changed files selected the
     /// changes' model lists in its place; the first says `ignore_extension_of_selected`, dimmed,
     /// while it lists none, and the others are hidden while it lists fewer. They are made once and
-    /// only titled and hidden, as an item validated renders the menu bar and a menu changed while it
-    /// is validated may stall.
+    /// only titled and hidden, as an item validated may render the menu bar with another event and
+    /// a menu changed while it is validated may stall.
     private static var ignoreExtensions: [NSMenuItem] = []
     private static var ignoreExtensionsShown: [ExtensionPick] = []
     /// The most extensions the core lists (`FilesItems.ignoreExtensions`).
@@ -1224,7 +1235,7 @@ enum MainMenu {
         guard shown.can(entry.action) else { return false }
         if let allows = entry.allows, !allows(shown) { return false }
         guard let area = entry.area else { return true }
-        guard let sidebar = RepositoryModel(shown.main)?.sidebar else { return false }
+        guard let sidebar = shown.repository?.sidebar else { return false }
         return list(sidebar.areas, sidebar.areas_len).contains { $0.area == area }
     }
 
@@ -1237,7 +1248,7 @@ enum MainMenu {
         if let option = entry.issues {
             return shown.flatMap { gd_model_IssuesView($0.main) }.map { option($0.pointee) } ?? false
         }
-        guard let section = entry.section, let sidebar = shown.flatMap({ RepositoryModel($0.main)?.sidebar }) else {
+        guard let section = entry.section, let sidebar = shown?.repository?.sidebar else {
             return false
         }
         return list(sidebar.sections, sidebar.sections_len).contains { $0.section == section && $0.shown != 0 }

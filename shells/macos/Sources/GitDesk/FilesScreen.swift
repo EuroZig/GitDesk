@@ -212,7 +212,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         atBar.isHidden = atCommit == nil
         atLabel.stringValue = atCommit ?? ""
         atEnd.enable(shown)
-        let givenRepository = RepositoryModel(shown.main).flatMap {
+        let givenRepository = shown.repository.flatMap {
             optional($0.sidebar.has_repository, $0.sidebar.repository)
         }
         applying = true

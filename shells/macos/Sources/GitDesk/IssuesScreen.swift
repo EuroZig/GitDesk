@@ -132,7 +132,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
 
         let given = model.has_rows != 0
             ? list(model.rows, model.rows_len).map { IssueEntry($0, labels: labelNames) } : []
-        let givenRepository = RepositoryModel(shown.main).flatMap {
+        let givenRepository = shown.repository.flatMap {
             optional($0.sidebar.has_repository, $0.sidebar.repository)
         }
         applying = true

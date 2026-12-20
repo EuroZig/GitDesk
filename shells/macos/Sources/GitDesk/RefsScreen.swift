@@ -171,7 +171,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         noMatch.stringValue = said ?? ""
         noMatch.isHidden = said == nil
         // Another repository: its groups closed are those it had.
-        let givenRepository = RepositoryModel(shown.main).flatMap {
+        let givenRepository = shown.repository.flatMap {
             optional($0.sidebar.has_repository, $0.sidebar.repository)
         }
         if givenRepository != repository {

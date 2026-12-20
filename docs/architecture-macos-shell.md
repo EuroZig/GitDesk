@@ -1016,7 +1016,10 @@ Why: [ADR 0045](adr/index.md#0045).
   as the smoke part `behind` holds ([conventions](ux/macos-conventions.md#windows)). A close
   button and ⌘W send `window.close` and keep the window; the core closes it. The app stays
   with no window open. The menu bar sends to the key window, and with none to the app (`Core`
-  of the window 0); Edit › Find › Search Issues sends nothing, and gives the focus to the issues'
+  of the window 0). Each item validated renders the menu bar with the key window's event,
+  which `MainMenu.render` skips where it rendered that `Shown` last, and the `RepositoryModel`
+  of a main view is read once per `Shown` (`Shown.repository`), which the views drawing it share;
+  Edit › Find › Search Issues sends nothing, and gives the focus to the issues'
   search field, enabled while the event offers `issues.search` (`Entry.focus`); Edit › Find ›
   Find…, where no text with a find bar has the focus, reaches the window's delegate,
   `Shell.performTextFinderAction`, which gives the focus to the history's search field, enabled

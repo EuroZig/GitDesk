@@ -582,7 +582,8 @@ final class UIScript {
         "click", "link", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
         "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "wheel", "gutter",
         "rightgutter", "drag",
-        "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "carddrop",
+        "text", "righttext", "textdrag", "textword", "findtype", "typeat", "textclick", "linedrag", "textfind",
+        "textafter", "drop", "dragover", "dragend", "carddrop",
         "cardover", "cardrefused", "width",
         "sidebarwidth", "leave", "toolbar", "activate", "handed", "chooser", "save", "browser", "browserrefuses",
         "openfile", "quit", "driveact",
@@ -790,7 +791,7 @@ final class UIScript {
     /// How long `capture` waits for `screencapture`, in seconds.
     private static let captureLimit = 10.0
 
-    /// What a snapshot waited for in vain, which fails it: `screencapture` ended at its limit.
+    /// What a snapshot or `drawn` waited for in vain, which fails it: `screencapture` ended at its limit.
     private var captureStalled: String?
 
     /// How long the tries of a snapshot may take, in seconds, before it fails.
@@ -967,6 +968,7 @@ final class UIScript {
     /// as the table's data source writes them. It fails where the table drags none of them.
     private func drag(_ view: NSView, of table: NSTableView) -> NSPasteboard {
         let row = table.row(for: view)
+        if row < 0 { fail("\(view.accessibilityIdentifier()) is in no row") }
         let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
         let writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
         if writers.isEmpty { fail("\(view.accessibilityIdentifier()) is not dragged") }
@@ -1236,8 +1238,9 @@ final class UIScript {
             let shown = (grid.widths, grid.heights)
             if command[0] == "gridmark" {
                 grids[rest] = shown
-            } else if let kept = grids[rest], kept != shown {
-                return retry("\(argument) is \(shown), not \(kept)")
+            } else {
+                guard let kept = grids[rest] else { fail("no grid kept as \(rest)") }
+                if kept != shown { return retry("\(argument) is \(shown), not \(kept)") }
             }
         case "tableselected":
             guard let grid = find(argument) as? TableGrid else { return retry("no table \(argument)") }
@@ -1309,7 +1312,9 @@ final class UIScript {
             }
         case "drawn":
             guard let view = find(argument), let window = view.window else { return retry("no \(argument) shown") }
-            guard let png = capture(window) ?? windowImage(window), let picture = NSBitmapImageRep(data: png) else {
+            let captured = capture(window)
+            if let stalled = captureStalled { fail(stalled) }
+            guard let png = captured ?? windowImage(window), let picture = NSBitmapImageRep(data: png) else {
                 fail("no picture of the window of \(argument)")
             }
             // The view's frame in the picture, whose rows go down, within its edges: the glass's rim
@@ -1486,10 +1491,13 @@ final class UIScript {
             closing = nil
         case "closepicker":
             // A picker of issues is the shell's own popover: it closes with no view of the core's.
-            if let picker = IssuePicker.opened {
+            if closing == nil {
+                guard let picker = IssuePicker.opened else { return retry("no picker is open") }
+                closing = (nil, nil)
                 picker.performClose(nil)
-                return retry("the picker did not close")
             }
+            if IssuePicker.opened != nil { return retry("the picker did not close") }
+            closing = nil
         case "closepopover":
             if closing == nil {
                 guard let popover = shell?.openedPopover else { return retry("no popover is open") }
@@ -1661,6 +1669,9 @@ final class UIScript {
                 if command[0] == "choose" {
                     if (view as? NSControl)?.isEnabled == false { return retry("\(argument) is disabled") }
                     if let box { box.selectItem(at: index) }
+                    if popup?.action == nil, segments?.action == nil, box == nil {
+                        return retry("\(argument) sends no action")
+                    }
                     if let popup, let action = popup.action {
                         // As a choice from its menu: the popup selects the item and sends its action.
                         popup.selectItem(at: index + skipped)
@@ -1716,8 +1727,8 @@ final class UIScript {
             // The click lands on the view: one that still covers it, such as the screen it replaces,
             // or a view under it while it is not laid out yet takes it otherwise. A table takes the
             // clicks of its rows' views.
-            if let hit = frameView(of: window)?.hitTest(at), !hit.isDescendant(of: view),
-               !(hit is NSTableView && view.isDescendant(of: hit)) {
+            guard let hit = frameView(of: window)?.hitTest(at) else { return retry("no view is under \(argument)") }
+            if !hit.isDescendant(of: view), !(hit is NSTableView && view.isDescendant(of: hit)) {
                 return retry("\(argument) is covered by \(hit.accessibilityIdentifier()) \(type(of: hit))")
             }
             let clicks: [(NSEvent.EventType, Int)] = switch command[0] {
@@ -2012,7 +2023,9 @@ final class UIScript {
             guard let lines = find(argument) as? DiffLines, let (row, side, _) = UIScript.sideOf(Substring(rest)) else {
                 return retry("no diff \(argument)")
             }
-            let selected = lines.textSelected(row: row, side: side)
+            guard let selected = lines.textSelected(row: row, side: side) else {
+                return retry("\(argument) has no row \(rest)")
+            }
             if selected != (command[0] == "textselected") {
                 return retry("the text of row \(rest) is \(selected ? "" : "not ")selected")
             }
@@ -2138,13 +2151,14 @@ final class UIScript {
             guard let table = enclosing(view), let target = enclosing(onto) else {
                 fail("\(argument) or \(rest) is in no table")
             }
+            let on = target.row(for: onto)
+            if on < 0 { fail("\(rest) is in no row") }
             let board = drag(view, of: table)
             let taken: NSDragOperation
             let accept: () -> Bool?
             if !(target is NSOutlineView) {
                 // On a row of a table, as the history's commits are dropped on a commit and a
                 // repository of the settings on a group.
-                let on = target.row(for: onto)
                 let drag = ScriptedDrag(board, from: table, over: target,
                                         at: NSPoint(x: target.bounds.midX, y: target.rect(ofRow: on).midY))
                 taken = target.dataSource?.tableView?(target, validateDrop: drag, proposedRow: on,
@@ -2153,7 +2167,7 @@ final class UIScript {
             } else {
                 guard let outline = target as? NSOutlineView else { fail("\(rest) is in no outline") }
                 let drag = ScriptedDrag(board, from: table, over: outline)
-                let item = outline.item(atRow: outline.row(for: onto))
+                let item = outline.item(atRow: on)
                 let index = NSOutlineViewDropOnItemIndex
                 taken = outline.dataSource?.outlineView?(outline, validateDrop: drag, proposedItem: item,
                                                          proposedChildIndex: index) ?? []
@@ -2171,8 +2185,10 @@ final class UIScript {
                   let target = enclosing(onto) else {
                 return retry("no view \(argument) or \(rest) in a table")
             }
+            let on = target.row(for: onto)
+            if on < 0 { fail("\(rest) is in no row") }
             let board = drag(view, of: table)
-            let at = NSPoint(x: target.bounds.midX, y: target.rect(ofRow: target.row(for: onto)).midY)
+            let at = NSPoint(x: target.bounds.midX, y: target.rect(ofRow: on).midY)
             let drag = ScriptedDrag(board, from: table, over: target, at: at)
             if target.draggingEntered(drag).isEmpty || target.draggingUpdated(drag).isEmpty {
                 target.draggingExited(drag)

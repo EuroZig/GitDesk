@@ -1118,9 +1118,10 @@ final class DiffLines: NSView {
         return struck || tint != nil ? "other" : "none"
     }
 
-    /// Whether the core says the selection reaches the line of `side` in the row at `index`.
-    func textSelected(row index: Int, side: DiffSide) -> Bool {
-        line(index, side)?.selected != nil
+    /// Whether the core says the selection reaches the line of `side` in the row at `index`; nil
+    /// where the diff has no such row.
+    func textSelected(row index: Int, side: DiffSide) -> Bool? {
+        line(index, side).map { $0.selected != nil }
     }
 
     /// The text a side selects, the side that has the focus first: what its text view shows

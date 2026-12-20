@@ -156,14 +156,15 @@ Why: [ADR 0042](adr/index.md#0042).
     `git.shellQuoted`; the commit a rev names, `Run.commitOf`; the ref and the branch HEAD is on,
     `Run.headRef` and `Run.currentBranch`, and a switch to a branch that is not it,
     `Run.switchUnlessCurrent`; the name git reads as a branch or a tag where a ref of the other
-    kind has its name, `Run.refName`), the words of a disk's error, the patterns
-    `.gitattributes` stores with Git LFS, the saved state, a patch read into the machine's
-    types, git's stack of stashes read into the entries that name a branch, what the status reads, each by what it
-    reads, into the machine's types (the refs and the counts of the branches against HEAD, what
-    git's config says of the branches, the parent each is stacked on and what it lacks of it
-    among it, what waits and where it stands, the history and its count), the authors of every
-    branch and one author's commits by week, and the status snapshot, which reads the working
-    tree, its worktrees and the stash and puts those together;
+    kind has its name, `Run.refName`; texts sorted by their bytes, `git.sortTexts`; a remote's URL
+    in its parts, its user, its host and its port, `git.urlOf`), the words of a disk's error, the
+    patterns `.gitattributes` stores with Git LFS, the saved state, a patch read into the
+    machine's types, git's stack of stashes read into the entries that name a branch, what the
+    status reads, each by what it reads, into the machine's types (the refs and the counts of the
+    branches against HEAD, what git's config says of the branches, the parent each is stacked on
+    and what it lacks of it among it, what waits and where it stands, the history and its count),
+    the authors of every branch and one author's commits by week, and the status snapshot, which
+    reads the working tree, its worktrees and the stash and puts those together;
   - `diff_syntax.zig`: the colours of a diff's lines, its two files read and tokenised, on the
     tokeniser (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
   - `images.zig`: the versions of an image a diff shows, its format by its extension, its bytes
@@ -173,7 +174,8 @@ Why: [ADR 0042](adr/index.md#0042).
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
   - `command_line_tool.zig`: the link to the command line tool, made by the person or by the
     administrator;
-  - `work.zig`: `Work`, one effect on its way through its executor;
+  - `work.zig`: `Work`, one effect on its way through its executor, with the files it writes in
+    the git folder for git to read, the paths of a command among them (`Work.pathspecFile`);
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
     `remote.zig`; `stack.zig` writes the parent of a branch and its base in git's config as a

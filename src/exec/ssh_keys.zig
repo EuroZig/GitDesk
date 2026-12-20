@@ -95,43 +95,15 @@ pub const Target = struct {
 /// `git+ssh://` and `ssh+git://`, and of scp's `[user@]host:path`. Null for any other, HTTPS, a
 /// path and `file://` among them, and for a host or a user that starts with `-`, which git refuses.
 pub fn targetOf(url: []const u8) ?Target {
-    var user: ?[]const u8 = null;
-    var host: []const u8 = undefined;
-    var port: ?[]const u8 = null;
-    if (std.mem.find(u8, url, "://")) |scheme| {
-        const name = url[0..scheme];
+    const parts = git.urlOf(url) orelse return null;
+    if (parts.scheme) |name| {
         const ssh = std.mem.eql(u8, name, "ssh") or std.mem.eql(u8, name, "git+ssh") or
             std.mem.eql(u8, name, "ssh+git");
         if (!ssh) return null;
-        var rest = url[scheme + 3 ..];
-        rest = rest[0 .. std.mem.findScalar(u8, rest, '/') orelse rest.len];
-        if (std.mem.findScalarLast(u8, rest, '@')) |at| {
-            user = rest[0..at];
-            rest = rest[at + 1 ..];
-        }
-        if (std.mem.startsWith(u8, rest, "[")) {
-            const end = std.mem.findScalar(u8, rest, ']') orelse return null;
-            host = rest[1..end];
-            const after = rest[end + 1 ..];
-            if (std.mem.startsWith(u8, after, ":") and after.len > 1) port = after[1..];
-        } else if (std.mem.findScalarLast(u8, rest, ':')) |colon| {
-            host = rest[0..colon];
-            if (colon + 1 < rest.len) port = rest[colon + 1 ..];
-        } else host = rest;
-    } else {
-        // scp's: a colon before any slash; a drive of Windows, `C:\r`, is a path.
-        const colon = std.mem.findScalar(u8, url, ':') orelse return null;
-        if (colon <= 1 or std.mem.findScalar(u8, url[0..colon], '/') != null) return null;
-        host = url[0..colon];
-        if (std.mem.findScalarLast(u8, host, '@')) |at| {
-            user = host[0..at];
-            host = host[at + 1 ..];
-        }
-        if (host.len > 2 and host[0] == '[' and host[host.len - 1] == ']') host = host[1 .. host.len - 1];
     }
-    if (host.len == 0 or host[0] == '-') return null;
-    if (user) |name| if (name.len == 0 or name[0] == '-') return null;
-    return .{ .user = user, .host = host, .port = port };
+    if (parts.host.len == 0 or parts.host[0] == '-') return null;
+    if (parts.user) |name| if (name.len == 0 or name[0] == '-') return null;
+    return .{ .user = parts.user, .host = parts.host, .port = parts.port };
 }
 
 /// How ssh connects to `target`, as `ssh -G` prints it, held to the key of the file `key` where
@@ -207,27 +179,14 @@ fn expanded(a: Allocator, home: ?[]const u8, named: []const u8) !?[]const u8 {
 /// order of their names; none where the home or the folder is not there.
 fn keyFiles(work: *Work) ![]const t.SshKey {
     const a = work.arena;
-    const home = work.run.git.env.get("HOME") orelse return &.{};
-    const folder = try std.fs.path.join(a, &.{ home, ".ssh" });
-    var dir = Io.Dir.cwd().openDir(work.io, folder, .{ .iterate = true }) catch return &.{};
-    defer dir.close(work.io);
-    var names: std.ArrayList([]const u8) = .empty;
-    var entries = dir.iterate();
-    while (entries.next(work.io) catch null) |entry| {
-        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".pub")) continue;
-        try names.append(a, try a.dupe(u8, entry.name));
-    }
-    std.mem.sort([]const u8, names.items, {}, signing.lessThan);
     var found: std.ArrayList(t.SshKey) = .empty;
-    for (names.items) |pub_name| {
-        const name = pub_name[0 .. pub_name.len - ".pub".len];
-        const file = try std.fs.path.join(a, &.{ folder, name });
-        dir.access(work.io, name, .{}) catch continue;
-        const text = dir.readFileAlloc(work.io, pub_name, a, .limited(64 * 1024)) catch continue;
-        const key = signing.publicKey(text) orelse continue;
+    for (try signing.publicFiles(work)) |public| {
+        const name = public.name[0 .. public.name.len - ".pub".len];
+        const file = try std.fs.path.join(a, &.{ public.folder, name });
+        Io.Dir.cwd().access(work.io, file, .{}) catch continue;
         try found.append(a, .{
             .file = file,
-            .name = if (key.comment.len != 0) key.comment else name,
+            .name = if (public.key.comment.len != 0) public.key.comment else name,
             .detail = try std.fs.path.join(a, &.{ "~", ".ssh", name }),
         });
     }

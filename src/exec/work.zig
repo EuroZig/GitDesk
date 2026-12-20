@@ -34,6 +34,17 @@ fn gitFolder(io: Io, arena: Allocator, tree: []const u8) ?[]const u8 {
     return folder;
 }
 
+/// A file of the git folder that names paths to git (`Work.pathspecFile`).
+pub const PathspecFile = struct {
+    path: []const u8,
+    /// `--pathspec-from-file=<path>`, which names it to git, with `--pathspec-file-nul` after it.
+    option: []const u8,
+
+    pub fn delete(file: PathspecFile, io: Io) void {
+        Io.Dir.cwd().deleteFile(io, file.path) catch {};
+    }
+};
+
 /// One effect on its way through its executor.
 pub const Work = struct {
     x: *shared.Shared,
@@ -214,6 +225,17 @@ pub const Work = struct {
         Io.Dir.cwd().writeFile(work.io, .{ .sub_path = where, .data = data }) catch |e|
             return r.fail("{s} can't be written to {s}, as {s}", .{ what, where, disk.why(e, .write) orelse return e });
         return where;
+    }
+
+    /// Writes `paths` to the file `name` of the git folder, each after `magic` and ended by a NUL,
+    /// as git reads a pathspec file with `--pathspec-file-nul`; the caller deletes it. git reads
+    /// the paths from a file, so their number is not held to what the system takes as the
+    /// arguments of a program.
+    pub fn pathspecFile(work: *Work, name: []const u8, magic: []const u8, paths: []const []const u8) !PathspecFile {
+        var text: std.Io.Writer.Allocating = .init(work.arena);
+        for (paths) |path| try text.writer.print("{s}{s}\x00", .{ magic, path });
+        const where = try work.writeInGitFolder(name, "the paths", text.written());
+        return .{ .path = where, .option = try work.arena.print("--pathspec-from-file={s}", .{where}) };
     }
 
     /// The program `name` in the first folder of git's search path that has one that runs; null

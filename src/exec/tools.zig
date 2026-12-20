@@ -111,10 +111,13 @@ pub fn diff(work: *Work, request: t.DiffToolRequest) !void {
     // the last commit, or against nothing on a branch without one or of a file not tracked, and a
     // file of commits from before the oldest to the newest.
     const compared: []const []const u8 = switch (request.of) {
-        .working => if (try tracked(r, path))
-            &.{ if (try changes.hasHead(r)) "HEAD" else try changes.emptyTree(r), "--", path }
-        else
-            &.{ "--no-index", "--", "/dev/null", path },
+        .working => working: {
+            const head = try changes.hasHead(r);
+            break :working if (try changes.tracked(r, head, path))
+                &.{ if (head) "HEAD" else try changes.emptyTree(r), "--", path }
+            else
+                &.{ "--no-index", "--", "/dev/null", path };
+        },
         .commit => |commits| shas: {
             if (commits.shas.len == 0) return r.fail("no commit is named", .{});
             break :shas &.{ try changes.beforeOldest(r, commits.shas), commits.shas[0], "--", path };
@@ -271,15 +274,6 @@ fn developerFolder(work: *Work) !?[]const u8 {
     }) orelse return null;
     const folder = std.mem.trim(u8, ran.succeeded() orelse return null, " \r\n");
     return if (std.fs.path.isAbsolute(folder)) folder else null;
-}
-
-/// Whether the index or the last commit has the file `path`, as the diff of a change has it
-/// (`changes.diff`).
-fn tracked(r: *git.Run, path: []const u8) !bool {
-    return r.succeeds(if (try changes.hasHead(r))
-        &.{ literal, "ls-files", "--error-unmatch", "--with-tree=HEAD", "--", path }
-    else
-        &.{ literal, "ls-files", "--error-unmatch", "--", path });
 }
 
 fn concat(a: std.mem.Allocator, parts: []const []const []const u8) ![]const []const u8 {

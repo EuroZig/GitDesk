@@ -445,6 +445,101 @@ test "a word of sh keeps its quotes" {
     try std.testing.expectEqualStrings("'/Apps/It'\\''s here/code'", word);
 }
 
+/// Sorts `texts` by their bytes.
+pub fn sortTexts(texts: [][]const u8) void {
+    std.mem.sort([]const u8, texts, {}, struct {
+        fn before(_: void, one: []const u8, other: []const u8) bool {
+            return std.mem.lessThan(u8, one, other);
+        }
+    }.before);
+}
+
+/// The parts of a remote's URL as git reads it: of a scheme's, `ssh://ada@example.com:2222/r.git`,
+/// or of scp's, `ada@example.com:r.git`.
+pub const Url = struct {
+    /// `ssh`, `https`; null for scp's.
+    scheme: ?[]const u8 = null,
+    /// What is before the last `@` of the host's part, empty where nothing is; null for no `@`.
+    user: ?[]const u8 = null,
+    /// The host with its port, as the URL writes them: `example.com:2222`, `[::1]:22`.
+    address: []const u8,
+    /// The host alone, an address of IPv6 without its brackets: `::1`.
+    host: []const u8,
+    port: ?[]const u8 = null,
+};
+
+/// The parts of `url`; null for a local path, `file://` and a drive of Windows, `C:\r`, among
+/// them, and for a URL that names no host.
+pub fn urlOf(url: []const u8) ?Url {
+    var out: Url = .{ .address = undefined, .host = undefined };
+    if (std.mem.find(u8, url, "://")) |scheme| {
+        out.scheme = url[0..scheme];
+        if (std.mem.eql(u8, url[0..scheme], "file")) return null;
+        var rest = url[scheme + 3 ..];
+        rest = rest[0 .. std.mem.findScalar(u8, rest, '/') orelse rest.len];
+        if (std.mem.findScalarLast(u8, rest, '@')) |at| {
+            out.user = rest[0..at];
+            rest = rest[at + 1 ..];
+        }
+        out.address = rest;
+        if (std.mem.startsWith(u8, rest, "[")) {
+            const end = std.mem.findScalar(u8, rest, ']') orelse return null;
+            out.host = rest[1..end];
+            const after = rest[end + 1 ..];
+            if (std.mem.startsWith(u8, after, ":") and after.len > 1) out.port = after[1..];
+        } else if (std.mem.findScalarLast(u8, rest, ':')) |colon| {
+            out.host = rest[0..colon];
+            if (colon + 1 < rest.len) out.port = rest[colon + 1 ..];
+        } else out.host = rest;
+    } else {
+        // scp's: a colon before any slash, after more than one character.
+        const colon = std.mem.findScalar(u8, url, ':') orelse return null;
+        if (colon <= 1 or std.mem.findScalar(u8, url[0..colon], '/') != null) return null;
+        var host = url[0..colon];
+        if (std.mem.findScalarLast(u8, host, '@')) |at| {
+            out.user = host[0..at];
+            host = host[at + 1 ..];
+        }
+        out.address = host;
+        if (host.len > 2 and host[0] == '[' and host[host.len - 1] == ']') host = host[1 .. host.len - 1];
+        out.host = host;
+    }
+    return if (out.address.len == 0) null else out;
+}
+
+test urlOf {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const expectEqual = std.testing.expectEqual;
+    const https = urlOf("https://example.com/ada/r.git").?;
+    try expectEqualStrings("https", https.scheme.?);
+    try expectEqual(null, https.user);
+    try expectEqualStrings("example.com", https.address);
+    try expectEqualStrings("example.com", https.host);
+    try expectEqual(null, https.port);
+    const ssh = urlOf("ssh://ada@127.0.0.1:2222/tmp/r.git").?;
+    try expectEqualStrings("ada", ssh.user.?);
+    try expectEqualStrings("127.0.0.1:2222", ssh.address);
+    try expectEqualStrings("127.0.0.1", ssh.host);
+    try expectEqualStrings("2222", ssh.port.?);
+    const v6 = urlOf("git+ssh://[::1]:22/r").?;
+    try expectEqualStrings("[::1]:22", v6.address);
+    try expectEqualStrings("::1", v6.host);
+    try expectEqualStrings("22", v6.port.?);
+    const scp = urlOf("git@github.com:ada/r.git").?;
+    try expectEqual(null, scp.scheme);
+    try expectEqualStrings("git", scp.user.?);
+    try expectEqualStrings("github.com", scp.address);
+    try expectEqualStrings("github.com", scp.host);
+    try expectEqualStrings("example.com", urlOf("example.com:r.git").?.address);
+    try expectEqualStrings("", urlOf("https://@example.com").?.user.?);
+    try expectEqual(null, urlOf("/tmp/r.git"));
+    try expectEqual(null, urlOf("file:///tmp/r.git"));
+    try expectEqual(null, urlOf("../r.git"));
+    try expectEqual(null, urlOf("../r:x"));
+    try expectEqual(null, urlOf("C:\\r.git"));
+    try expectEqual(null, urlOf("https:///r.git"));
+}
+
 test "a repository keeps the environment of git in it, built once" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const gpa = std.testing.allocator;

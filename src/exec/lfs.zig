@@ -39,7 +39,7 @@ pub fn track(work: *Work, request: t.LfsTrackRequest) !void {
 /// none, or where git-lfs is not there, where git checked out the pointers.
 pub fn installInClone(work: *Work, path: []const u8) !void {
     if ((try lfs_patterns.read(work.io, work.arena, path)).len == 0) return;
-    if (try work.run.git.searched(work.io, work.arena, git.lfs_program) == null) return;
+    if (try work.onSearchPath(git.lfs_program) == null) return;
     try work.in(path);
     const r = &work.run;
     const filtered = try r.config(&.{ "config", "--get", "filter.lfs.process" }) != null;
@@ -79,8 +79,8 @@ fn untrack(work: *Work, pattern: []const u8) !void {
 /// Fails as `LfsNotFound` where the search path holds no `git-lfs`, which `git lfs` runs: with no
 /// cause, as no git ran to say one, and the words of the failure say it all.
 fn need(work: *Work) git.Error!void {
+    if (try work.onSearchPath(git.lfs_program) != null) return;
     const r = &work.run;
-    if (try r.git.searched(work.io, work.arena, git.lfs_program) != null) return;
     r.cause = "";
     r.git_failed = false;
     return error.LfsNotFound;

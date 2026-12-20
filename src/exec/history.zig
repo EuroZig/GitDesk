@@ -568,7 +568,7 @@ fn commitOf(a: Allocator, record: [History.fields][]const u8) Allocator.Error!t.
     var tags: std.ArrayList([]const u8) = .empty;
     var names = std.mem.tokenizeSequence(u8, refs, ", ");
     while (names.next()) |ref| if (cut(ref, "tag: refs/tags/")) |tag| try tags.append(a, tag);
-    std.mem.sort([]const u8, tags.items, {}, before);
+    git.sortTexts(tags.items);
     const description = std.mem.trimEnd(u8, body, "\r\n");
     var shas: std.ArrayList([]const u8) = .empty;
     var each = std.mem.tokenizeScalar(u8, parents, ' ');
@@ -601,10 +601,6 @@ pub fn authorOf(name: []const u8, email: []const u8, date: []const u8) ?t.Author
     const hours: i16 = (zone[1] - '0') * 10 + (zone[2] - '0');
     const minutes: i16 = (zone[3] - '0') * 10 + (zone[4] - '0');
     return .{ .name = name, .email = email, .time = time, .offset = sign * (hours * 60 + minutes) };
-}
-
-fn before(_: void, a: []const u8, b: []const u8) bool {
-    return std.mem.lessThan(u8, a, b);
 }
 
 // ---- tests ----

@@ -111,11 +111,9 @@ fn pushMarkedOf(r: *git.Run, branch: []const u8, from: ?[]const u8) !?[]const u8
 /// others").
 fn pushAlone(work: *Work, branch: []const u8, paths: []const []const u8) !?[]const u8 {
     const r = &work.run;
-    var text: std.Io.Writer.Allocating = .init(work.arena);
-    for (paths) |path| try text.writer.print(":(literal){s}\x00", .{path});
-    const where = try work.writeInGitFolder(git.paths_file, "the paths", text.written());
-    defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
-    const from = try work.arena.print("--pathspec-from-file={s}", .{where});
+    const file = try work.pathspecFile(git.paths_file, ":(literal)", paths);
+    defer file.delete(work.io);
+    const from = file.option;
 
     const index = try r.line(&.{"write-tree"});
     const made = pushOfIndex(r, branch, paths, from, index) catch |e| {

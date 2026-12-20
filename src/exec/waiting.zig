@@ -243,11 +243,9 @@ fn stoppedToEdit(r: *Run, folder: []const u8) Allocator.Error!bool {
 /// `edit`. git writes each step there with its command in full.
 pub fn lastStepEdits(done: []const u8) bool {
     var lines = std.mem.splitBackwardsAny(u8, done, "\r\n");
-    while (lines.next()) |raw| {
-        const line = std.mem.trim(u8, raw, " \t");
-        if (line.len == 0 or line[0] == '#') continue;
-        const end = std.mem.findAny(u8, line, " \t") orelse line.len;
-        return std.mem.eql(u8, line[0..end], "edit");
+    while (lines.next()) |line| {
+        const word = commandOf(line) orelse continue;
+        return std.mem.eql(u8, word, "edit");
     }
     return false;
 }
@@ -256,16 +254,21 @@ pub fn lastStepEdits(done: []const u8) bool {
 /// reverts. An empty list has nothing left.
 pub fn sequencerKind(todo: []const u8) ?Waiting {
     var lines = std.mem.tokenizeAny(u8, todo, "\r\n");
-    while (lines.next()) |raw| {
-        const line = std.mem.trim(u8, raw, " \t");
-        if (line.len == 0 or line[0] == '#') continue;
-        const end = std.mem.findAny(u8, line, " \t") orelse line.len;
-        const word = line[0..end];
+    while (lines.next()) |line| {
+        const word = commandOf(line) orelse continue;
         if (std.mem.eql(u8, word, "pick") or std.mem.eql(u8, word, "p")) return .picks_left;
         if (std.mem.eql(u8, word, "revert")) return .reverts_left;
         return null;
     }
     return null;
+}
+
+/// The command of a step of a list of git's sequencer, the first word of its line `line`; null for
+/// a blank line and a comment.
+fn commandOf(line: []const u8) ?[]const u8 {
+    const step = std.mem.trim(u8, line, " \t");
+    if (step.len == 0 or step[0] == '#') return null;
+    return step[0 .. std.mem.findAny(u8, step, " \t") orelse step.len];
 }
 
 // ---- a patch a `git am` or a rebase that applies patches stopped at ----

@@ -118,13 +118,36 @@ fn unescaped(a: std.mem.Allocator, field: []const u8) ![]const u8 {
 }
 
 /// The SSH public keys of the files `~/.ssh/*.pub`, by the path of each, in the order of their
-/// names, added to `found`, and the data of each to `data`; none where the home or the folder is
-/// not there.
+/// names, added to `found`, and the data of each to `data`.
 fn sshFiles(work: *Work, found: *std.ArrayList(t.SigningKey), data: *std.ArrayList([]const u8)) !void {
     const a = work.arena;
-    const home = work.run.git.env.get("HOME") orelse return;
+    for (try publicFiles(work)) |file| {
+        try found.append(a, .{
+            .key = .{ .format = .ssh, .id = file.path },
+            .name = if (file.key.comment.len != 0) file.key.comment else file.name,
+            .detail = try std.fs.path.join(a, &.{ "~", ".ssh", file.name }),
+        });
+        try data.append(a, file.key.data);
+    }
+}
+
+/// A file of `~/.ssh` that holds an SSH public key.
+pub const PublicFile = struct {
+    /// The folder `~/.ssh`.
+    folder: []const u8,
+    /// The file's name, `.pub` and all.
+    name: []const u8,
+    path: []const u8,
+    key: PublicKey,
+};
+
+/// The files `~/.ssh/*.pub` whose first line is an SSH public key, in the order of their names;
+/// none where the home or the folder is not there.
+pub fn publicFiles(work: *Work) ![]const PublicFile {
+    const a = work.arena;
+    const home = work.run.git.env.get("HOME") orelse return &.{};
     const folder = try std.fs.path.join(a, &.{ home, ".ssh" });
-    var dir = Io.Dir.cwd().openDir(work.io, folder, .{ .iterate = true }) catch return;
+    var dir = Io.Dir.cwd().openDir(work.io, folder, .{ .iterate = true }) catch return &.{};
     defer dir.close(work.io);
     var names: std.ArrayList([]const u8) = .empty;
     var entries = dir.iterate();
@@ -132,22 +155,15 @@ fn sshFiles(work: *Work, found: *std.ArrayList(t.SigningKey), data: *std.ArrayLi
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".pub")) continue;
         try names.append(a, try a.dupe(u8, entry.name));
     }
-    std.mem.sort([]const u8, names.items, {}, lessThan);
+    git.sortTexts(names.items);
+    var found: std.ArrayList(PublicFile) = .empty;
     for (names.items) |name| {
-        const path = try std.fs.path.join(a, &.{ folder, name });
-        const text = Io.Dir.cwd().readFileAlloc(work.io, path, a, .limited(64 * 1024)) catch continue;
+        const text = dir.readFileAlloc(work.io, name, a, .limited(64 * 1024)) catch continue;
         const key = publicKey(text) orelse continue;
-        try found.append(a, .{
-            .key = .{ .format = .ssh, .id = path },
-            .name = if (key.comment.len != 0) key.comment else name,
-            .detail = try std.fs.path.join(a, &.{ "~", ".ssh", name }),
-        });
-        try data.append(a, key.data);
+        const path = try std.fs.path.join(a, &.{ folder, name });
+        try found.append(a, .{ .folder = folder, .name = name, .path = path, .key = key });
     }
-}
-
-pub fn lessThan(_: void, one: []const u8, other: []const u8) bool {
-    return std.mem.order(u8, one, other) == .lt;
+    return found.items;
 }
 
 /// The keys the agent holds, as `ssh-add -L` lists them, but those whose data is one of `files`,

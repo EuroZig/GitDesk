@@ -32,6 +32,7 @@ const Environ = std.process.Environ;
 const uim = @import("uim");
 const protocol = @import("gitdesk_askpass");
 const shared = @import("shared.zig");
+const git = @import("git.zig");
 const M = shared.M;
 const t = shared.t;
 const Job = shared.Job;
@@ -511,23 +512,21 @@ pub const Command = struct {
     /// What `question` asks, as an effect ends with it. Under `mutex`.
     fn promptOf(command: *Command, arena_: Allocator, question: []const u8) Allocator.Error!t.GitPrompt {
         const read = readQuestion(question);
-        const dupe = struct {
-            fn of(a: Allocator, text: []const u8) Allocator.Error![]const u8 {
-                return a.dupe(u8, text);
-            }
-        }.of;
-        if (read.username) |host| return .{ .credentials = .{ .host = try dupe(arena_, host) } };
+        if (read.username) |host| return .{ .credentials = .{ .host = try arena_.dupe(u8, host) } };
         if (read.password) |asked| return .{ .credentials = .{
-            .host = try dupe(arena_, asked.host),
-            .username = if (asked.username) |name| try dupe(arena_, name) else null,
+            .host = try arena_.dupe(u8, asked.host),
+            .username = if (asked.username) |name| try arena_.dupe(u8, name) else null,
         } };
-        if (read.passphrase) |key| return .{ .passphrase = .{ .key = try dupe(arena_, key) } };
-        if (read.host) |host| return .{ .host = .{
-            .host = try dupe(arena_, if (command.url) |url| hostOf(url) orelse host.named else host.named),
-            .keyType = try dupe(arena_, host.key_type),
-            .fingerprint = try dupe(arena_, host.fingerprint),
-        } };
-        return .{ .other = .{ .text = try dupe(arena_, question) } };
+        if (read.passphrase) |key| return .{ .passphrase = .{ .key = try arena_.dupe(u8, key) } };
+        if (read.host) |host| {
+            const remote = if (command.url) |url| git.urlOf(url) else null;
+            return .{ .host = .{
+                .host = try arena_.dupe(u8, if (remote) |named| named.address else host.named),
+                .keyType = try arena_.dupe(u8, host.key_type),
+                .fingerprint = try arena_.dupe(u8, host.fingerprint),
+            } };
+        }
+        return .{ .other = .{ .text = try arena_.dupe(u8, question) } };
     }
 
     /// Tells the job of the effect that waits of the progress of the work, as its own.
@@ -674,12 +673,12 @@ pub const Question = struct {
 pub fn readQuestion(question: []const u8) Question {
     const text = std.mem.trimEnd(u8, question, "\r\n");
     if (quoted(text, "Username for '")) |url| {
-        const host = namedHost(url) orelse return .{};
-        return .{ .username = host.host };
+        const named = git.urlOf(url) orelse return .{};
+        return .{ .username = named.address };
     }
     if (quoted(text, "Password for '")) |url| {
-        const host = namedHost(url) orelse return .{};
-        return .{ .password = .{ .host = host.host, .username = host.username } };
+        const named = git.urlOf(url) orelse return .{};
+        return .{ .password = .{ .host = named.address, .username = named.user } };
     }
     if (quoted(text, "Enter passphrase for key '")) |key| return .{ .passphrase = key };
     if (std.mem.startsWith(u8, text, "The authenticity of host '")) {
@@ -713,36 +712,6 @@ fn quoted(text: []const u8, prefix: []const u8) ?[]const u8 {
     const rest = std.mem.trimEnd(u8, text[prefix.len..], " ");
     if (!std.mem.endsWith(u8, rest, "':")) return null;
     return rest[0 .. rest.len - 2];
-}
-
-/// The host and the username of a URL as git names it in a question: `https://ada@example.com`.
-fn namedHost(url: []const u8) ?struct { host: []const u8, username: ?[]const u8 } {
-    const scheme = std.mem.find(u8, url, "://") orelse return null;
-    var rest = url[scheme + 3 ..];
-    rest = rest[0 .. std.mem.findScalar(u8, rest, '/') orelse rest.len];
-    const at = std.mem.findScalarLast(u8, rest, '@') orelse return .{ .host = rest, .username = null };
-    return .{ .host = rest[at + 1 ..], .username = rest[0..at] };
-}
-
-/// The host of the remote at `url`, with its port where it names one: `example.com`,
-/// `127.0.0.1:2222`. Null for a local path.
-pub fn hostOf(url: []const u8) ?[]const u8 {
-    if (std.mem.find(u8, url, "://")) |scheme| {
-        if (std.mem.startsWith(u8, url, "file://")) return null;
-        var rest = url[scheme + 3 ..];
-        rest = rest[0 .. std.mem.findScalar(u8, rest, '/') orelse rest.len];
-        if (std.mem.findScalarLast(u8, rest, '@')) |at| rest = rest[at + 1 ..];
-        return if (rest.len == 0) null else rest;
-    }
-    // scp's `ada@example.com:r.git`: a colon before any slash.
-    const colon = std.mem.findScalar(u8, url, ':') orelse return null;
-    if (std.mem.findScalar(u8, url[0..colon], '/') != null) return null;
-    // A drive of Windows, `C:\r`, is a path.
-    if (colon == 1) return null;
-    const host = url[0..colon];
-    const at = std.mem.findScalarLast(u8, host, '@');
-    const named = if (at) |i| host[i + 1 ..] else host;
-    return if (named.len == 0) null else named;
 }
 
 test "a question of git or ssh is read by its words" {
@@ -781,17 +750,4 @@ test "a question of git or ssh is read by its words" {
     try expectEqual(null, other.password);
     try expectEqual(null, other.passphrase);
     try expectEqual(null, other.host);
-}
-
-test "the host of a remote is read from its URL" {
-    const expectEqualStrings = std.testing.expectEqualStrings;
-    const expectEqual = std.testing.expectEqual;
-    try expectEqualStrings("example.com", hostOf("https://example.com/ada/r.git").?);
-    try expectEqualStrings("127.0.0.1:2222", hostOf("ssh://ada@127.0.0.1:2222/tmp/r.git").?);
-    try expectEqualStrings("github.com", hostOf("git@github.com:ada/r.git").?);
-    try expectEqualStrings("example.com", hostOf("example.com:r.git").?);
-    try expectEqual(null, hostOf("/tmp/r.git"));
-    try expectEqual(null, hostOf("file:///tmp/r.git"));
-    try expectEqual(null, hostOf("../r.git"));
-    try expectEqual(null, hostOf("C:\\r.git"));
 }

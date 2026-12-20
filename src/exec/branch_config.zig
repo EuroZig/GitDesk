@@ -144,11 +144,7 @@ pub fn remotesOf(a: Allocator, configured: []const u8, remotes: []const u8) Allo
     var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
     while (names.next()) |name| {
         const tracking: [][]const u8 = if (tracked.get(name)) |branches| branches.items else &.{};
-        std.mem.sort([]const u8, tracking, {}, struct {
-            fn lessThan(_: void, x: []const u8, y: []const u8) bool {
-                return std.mem.lessThan(u8, x, y);
-            }
-        }.lessThan);
+        git.sortTexts(tracking);
         try out.append(a, .{ .name = name, .url = urls.get(name), .trackedBy = tracking });
     }
     return out.items;

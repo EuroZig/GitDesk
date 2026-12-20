@@ -20,16 +20,21 @@ const t = shared.t;
 /// The variable of the environment that holds the steps of the rebase.
 const steps_variable = "GITDESK_REBASE_STEPS";
 
-/// git runs the sequence editor with a shell, with the file of the steps after it.
-const sequence_editor = "f() { printf '%s' \"$" ++ steps_variable ++ "\" > \"$1\"; }; f";
+/// The sequence editor, which writes the steps over git's, with the file of the steps after it.
+const sequence_editor = overwriting(steps_variable);
 
 /// The variable of the environment that holds the message of a squash.
 const message_variable = "GITDESK_SQUASH_MESSAGE";
 
-/// git runs the editor of a commit's message with a shell as it does the sequence editor, with the
-/// file of the message after it: the squash's message is written over git's, as GitHub Desktop
-/// writes its file over it.
-const message_editor = "f() { printf '%s' \"$" ++ message_variable ++ "\" > \"$1\"; }; f";
+/// The editor of a commit's message, with the file of the message after it: the squash's message
+/// is written over git's, as GitHub Desktop writes its file over it.
+const message_editor = overwriting(message_variable);
+
+/// An editor git runs with a shell, with the file to edit after it, that writes the variable
+/// `variable` of the environment over that file.
+fn overwriting(comptime variable: []const u8) []const u8 {
+    return "f() { printf '%s' \"$" ++ variable ++ "\" > \"$1\"; }; f";
+}
 
 /// Moves the commits `request.shas` to right before the commit
 /// `request.before` in the history of the current branch, so that it is the

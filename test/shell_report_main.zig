@@ -9,10 +9,6 @@ const std = @import("std");
 const report = @import("shell_report.zig");
 const M = @import("gitdesk_machine").M;
 
-/// The todo that covers a view or an action the shell does not draw or send, by its name in the
-/// machine.
-const todos = [_]report.Todo{};
-
 /// The file of the shell that is no part of what it draws.
 const apart = "UIScript.swift";
 
@@ -60,7 +56,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
     var buffer: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(io, &buffer);
-    try report.write(a, &stdout.interface, shell, views, actions, &todos);
+    try report.write(a, &stdout.interface, shell, views, actions);
     try stdout.interface.flush();
     return 0;
 }

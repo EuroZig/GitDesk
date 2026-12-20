@@ -123,9 +123,7 @@ pub const Prompt = enum {
 
     /// The checkbox of the prompt in the settings, under "Show a confirmation dialog before".
     pub fn text(prompt: Prompt, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(Prompt, words.in(in).types.settings.promptText(Prompt), prompt),
-        };
+        return words.wordIn(Prompt, .settings, .promptText, language, prompt);
     }
 };
 
@@ -137,14 +135,7 @@ pub const BranchSwitchBehavior = enum {
 
     /// The choice as the settings offer it.
     pub fn text(behavior: BranchSwitchBehavior, language: Language) []const u8 {
-        const Behavior = BranchSwitchBehavior;
-        return switch (language) {
-            inline else => |in| words.word(
-                Behavior,
-                words.in(in).types.settings.branchSwitchBehaviorText(Behavior),
-                behavior,
-            ),
-        };
+        return words.wordIn(BranchSwitchBehavior, .settings, .branchSwitchBehaviorText, language, behavior);
     }
 };
 
@@ -216,10 +207,7 @@ pub const AppSettingsFields = struct {
     /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
     /// (`BranchSwitchBehavior.text`).
     pub fn label(field: std.meta.FieldEnum(AppSettingsFields), language: Language) []const u8 {
-        const Field = std.meta.FieldEnum(AppSettingsFields);
-        return switch (language) {
-            inline else => |in| words.word(Field, words.in(in).types.settings.appSettingsLabel(Field, Prompt), field),
-        };
+        return words.wordIn(.{ @TypeOf(field), Prompt }, .settings, .appSettingsLabel, language, field);
     }
 };
 
@@ -307,10 +295,7 @@ pub const SidebarSection = enum {
 
     /// The title of its item of View, the same whether it is checked or not.
     pub fn text(section: SidebarSection, language: Language) []const u8 {
-        const Section = SidebarSection;
-        return switch (language) {
-            inline else => |in| words.word(Section, words.in(in).types.settings.sidebarSectionText(Section), section),
-        };
+        return words.wordIn(SidebarSection, .settings, .sidebarSectionText, language, section);
     }
 };
 
@@ -354,9 +339,7 @@ pub const TabSize = enum {
 
     /// The size as the pop-up of the settings offers it, the default marked: "4 (default)".
     pub fn text(size: TabSize, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(TabSize, words.in(in).types.settings.tabSizeText(TabSize), size),
-        };
+        return words.wordIn(TabSize, .settings, .tabSizeText, language, size);
     }
 
     pub fn jsonStringify(size: TabSize, jw: anytype) !void {
@@ -409,10 +392,7 @@ pub const CustomToolFields = struct {
     pub const initial: CustomToolFields = .{ .name = "", .diff = "", .merge = "", .trustsExitCode = false };
 
     pub fn label(field: std.meta.FieldEnum(CustomToolFields), language: Language) []const u8 {
-        const Field = std.meta.FieldEnum(CustomToolFields);
-        return switch (language) {
-            inline else => |in| words.word(Field, words.in(in).types.settings.customToolLabel(Field), field),
-        };
+        return words.wordIn(@TypeOf(field), .settings, .customToolLabel, language, field);
     }
 };
 
@@ -620,13 +600,7 @@ pub const SettingsPane = enum {
     repositories,
 
     pub fn text(pane: SettingsPane, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(
-                SettingsPane,
-                words.in(in).types.settings.settingsPaneText(SettingsPane),
-                pane,
-            ),
-        };
+        return words.wordIn(SettingsPane, .settings, .settingsPaneText, language, pane);
     }
 
     /// The pane the saved state names: one this GitDesk doesn't know, which a newer one wrote, is
@@ -707,10 +681,7 @@ pub const SigningFormat = enum {
 
     /// The kind as the settings and the history name it.
     pub fn text(format: SigningFormat, language: Language) []const u8 {
-        const Format = SigningFormat;
-        return switch (language) {
-            inline else => |in| words.word(Format, words.in(in).types.settings.signingFormatText(Format), format),
-        };
+        return words.wordIn(SigningFormat, .settings, .signingFormatText, language, format);
     }
 };
 

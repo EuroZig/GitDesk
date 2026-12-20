@@ -61,9 +61,7 @@ pub const Inclusion = enum {
     /// The help of the mark that shows it, in the gutter of a diff: what the mark says, and what a
     /// click on it does (docs/adr/index.md#0141).
     pub fn text(inclusion: Inclusion, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(Inclusion, words.in(in).types.diff.inclusionText(Inclusion), inclusion),
-        };
+        return words.wordIn(Inclusion, .diff, .inclusionText, language, inclusion);
     }
 };
 
@@ -77,9 +75,7 @@ pub const Layout = enum {
 
     /// The layout as a choice of the diff settings.
     pub fn text(layout: Layout, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(Layout, words.in(in).types.diff.layoutText(Layout), layout),
-        };
+        return words.wordIn(Layout, .diff, .layoutText, language, layout);
     }
 };
 
@@ -460,10 +456,7 @@ pub const ImageCompare = enum {
 
     /// Its name, as a tab over the images has it.
     pub fn text(compare: ImageCompare, language: Language) []const u8 {
-        const Compare = ImageCompare;
-        return switch (language) {
-            inline else => |in| words.word(Compare, words.in(in).types.diff.imageCompareText(Compare), compare),
-        };
+        return words.wordIn(ImageCompare, .diff, .imageCompareText, language, compare);
     }
 };
 
@@ -552,10 +545,7 @@ pub const DiffArea = union(enum) {
     /// What the diff area says in place of the rows: nothing for `lines`,
     /// which shows the rows.
     pub fn text(area: std.meta.Tag(DiffArea), language: Language) []const u8 {
-        const Area = std.meta.Tag(DiffArea);
-        return switch (language) {
-            inline else => |in| words.word(Area, words.in(in).types.diff.diffAreaText(Area), area),
-        };
+        return words.wordIn(@TypeOf(area), .diff, .diffAreaText, language, area);
     }
 };
 
@@ -712,9 +702,7 @@ pub const LineEnding = enum {
 
     /// Its name, as git names it: "CR", "LF", "CRLF".
     pub fn text(ending: LineEnding, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(LineEnding, words.in(in).types.diff.lineEndingText(LineEnding), ending),
-        };
+        return words.wordIn(LineEnding, .diff, .lineEndingText, language, ending);
     }
 };
 

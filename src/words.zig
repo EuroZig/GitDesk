@@ -28,10 +28,35 @@ pub fn in(comptime language: Language) type {
     };
 }
 
-/// The word of `value` in `cases`, a language's table of the cases of `E`. An enum words its cases
-/// with it, passing itself to the table, `word(E, in(language).types.<file>.<table>(E), value)`, so
-/// that the table is compiled against the enum and `words/` imports nothing of `types/`.
-pub fn word(comptime E: type, comptime cases: Cases(E), value: E) []const u8 {
+/// The word of `value` in `language`, from the table `table` of each language's
+/// `types/<file>.zig`. An enum words its cases with it, `wordIn(E, .<file>, .<table>, language,
+/// value)`, passing itself to the table, so that the table is compiled against the enum and
+/// `words/` imports nothing of `types/`. `against` is the enum, or a tuple of it and the further
+/// types the table takes.
+pub fn wordIn(
+    comptime against: anytype,
+    comptime file: @EnumLiteral(),
+    comptime table: @EnumLiteral(),
+    language: Language,
+    value: EnumOf(against),
+) []const u8 {
+    const args = if (@TypeOf(against) == type) .{against} else against;
+    switch (language) {
+        inline else => |lang| {
+            const tables = @field(in(lang).types, @tagName(file));
+            const cases = comptime @call(.auto, @field(tables, @tagName(table)), args);
+            return word(EnumOf(against), cases, value);
+        },
+    }
+}
+
+/// The enum a table of `wordIn` is compiled against: `against`, or the first of its types.
+fn EnumOf(comptime against: anytype) type {
+    return if (@TypeOf(against) == type) against else against[0];
+}
+
+/// The word of `value` in `cases`, a language's table of the cases of `E`.
+fn word(comptime E: type, comptime cases: Cases(E), value: E) []const u8 {
     const table = comptime std.enums.EnumArray(E, []const u8).init(cases);
     return table.get(value);
 }

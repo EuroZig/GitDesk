@@ -187,10 +187,7 @@ pub const FilterOption = enum {
 
     /// The option as the popover offers it, before its count.
     pub fn text(option: FilterOption, language: Language) []const u8 {
-        const Option = FilterOption;
-        return switch (language) {
-            inline else => |in| words.word(Option, words.in(in).types.params.filterOptionText(Option), option),
-        };
+        return words.wordIn(FilterOption, .params, .filterOptionText, language, option);
     }
 };
 
@@ -296,16 +293,12 @@ pub const Area = enum {
 
     /// The title of its row and of its item of the View menu.
     pub fn text(area: Area, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(Area, words.in(in).types.params.areaText(Area), area),
-        };
+        return words.wordIn(Area, .params, .areaText, language, area);
     }
 
     /// The help of its row.
     pub fn help(area: Area, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(Area, words.in(in).types.params.areaHelp(Area), area),
-        };
+        return words.wordIn(Area, .params, .areaHelp, language, area);
     }
 };
 
@@ -730,10 +723,7 @@ pub const MergeStrategy = enum {
     /// The strategy as the menu under the comparison's button offers it, and the button while it
     /// is picked.
     pub fn text(strategy: MergeStrategy, language: Language) []const u8 {
-        const Strategy = MergeStrategy;
-        return switch (language) {
-            inline else => |in| words.word(Strategy, words.in(in).types.params.mergeStrategyText(Strategy), strategy),
-        };
+        return words.wordIn(MergeStrategy, .params, .mergeStrategyText, language, strategy);
     }
 };
 
@@ -825,10 +815,7 @@ pub const LeaveOrBring = enum {
 
     /// The choice without the branches it names, which the dialog's model words.
     pub fn text(choice: LeaveOrBring, language: Language) []const u8 {
-        const Choice = LeaveOrBring;
-        return switch (language) {
-            inline else => |in| words.word(Choice, words.in(in).types.params.leaveOrBringText(Choice), choice),
-        };
+        return words.wordIn(LeaveOrBring, .params, .leaveOrBringText, language, choice);
     }
 };
 

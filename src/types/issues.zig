@@ -282,16 +282,12 @@ pub const IssueState = enum {
 
     /// Its words: "Open", "Closed", the list's choice of what it shows and the detail's state.
     pub fn text(state: IssueState, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(IssueState, words.in(in).types.issues.issueStateText(IssueState), state),
-        };
+        return words.wordIn(IssueState, .issues, .issueStateText, language, state);
     }
 
     /// The help of its choice over the list: "Show the open issues".
     pub fn help(state: IssueState, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(IssueState, words.in(in).types.issues.issueStateHelp(IssueState), state),
-        };
+        return words.wordIn(IssueState, .issues, .issueStateHelp, language, state);
     }
 };
 
@@ -306,18 +302,12 @@ pub const IssuesLayout = enum {
 
     /// Its words, as the toolbar's control names it: "List", "Board", "Graph".
     pub fn text(layout: IssuesLayout, language: Language) []const u8 {
-        const Layout = IssuesLayout;
-        return switch (language) {
-            inline else => |in| words.word(Layout, words.in(in).types.issues.issuesLayoutText(Layout), layout),
-        };
+        return words.wordIn(IssuesLayout, .issues, .issuesLayoutText, language, layout);
     }
 
     /// The title of its item of View: "Show as List", "Show as Board", "Show as Graph".
     pub fn item(layout: IssuesLayout, language: Language) []const u8 {
-        const Layout = IssuesLayout;
-        return switch (language) {
-            inline else => |in| words.word(Layout, words.in(in).types.issues.issuesLayoutItem(Layout), layout),
-        };
+        return words.wordIn(IssuesLayout, .issues, .issuesLayoutItem, language, layout);
     }
 };
 
@@ -338,35 +328,17 @@ pub const IssueCriterion = enum {
 
     /// Its words, as a control names what the list is sorted by: "Date Created", "Manual".
     pub fn text(criterion: IssueCriterion, language: Language) []const u8 {
-        const Criterion = IssueCriterion;
-        return switch (language) {
-            inline else => |in| {
-                const cases = comptime words.in(in).types.issues.issueCriterionText(Criterion);
-                return words.word(Criterion, cases, criterion);
-            },
-        };
+        return words.wordIn(IssueCriterion, .issues, .issueCriterionText, language, criterion);
     }
 
     /// The words of its natural order, as a control names that direction: "Newest First".
     pub fn natural(criterion: IssueCriterion, language: Language) []const u8 {
-        const Criterion = IssueCriterion;
-        return switch (language) {
-            inline else => |in| {
-                const cases = comptime words.in(in).types.issues.issueCriterionNatural(Criterion);
-                return words.word(Criterion, cases, criterion);
-            },
-        };
+        return words.wordIn(IssueCriterion, .issues, .issueCriterionNatural, language, criterion);
     }
 
     /// The words of its order reversed (`IssueSorting.reversed`): "Oldest First".
     pub fn reversed(criterion: IssueCriterion, language: Language) []const u8 {
-        const Criterion = IssueCriterion;
-        return switch (language) {
-            inline else => |in| {
-                const cases = comptime words.in(in).types.issues.issueCriterionReversed(Criterion);
-                return words.word(Criterion, cases, criterion);
-            },
-        };
+        return words.wordIn(IssueCriterion, .issues, .issueCriterionReversed, language, criterion);
     }
 };
 

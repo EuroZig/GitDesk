@@ -73,10 +73,7 @@ pub const WeekChartArea = union(enum) {
 
     /// What the page says in place of the chart: nothing for `weeks`.
     pub fn text(area: @import("std").meta.Tag(WeekChartArea), language: Language) []const u8 {
-        const Area = @import("std").meta.Tag(WeekChartArea);
-        return switch (language) {
-            inline else => |in| words.word(Area, words.in(in).types.authors.weekChartAreaText(Area), area),
-        };
+        return words.wordIn(@TypeOf(area), .authors, .weekChartAreaText, language, area);
     }
 };
 

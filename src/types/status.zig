@@ -135,9 +135,7 @@ pub const ChangeKind = enum {
     /// The words of the mark of the kind, its help and what VoiceOver says of it, in GitHub
     /// Desktop's words.
     pub fn text(kind: ChangeKind, language: Language) []const u8 {
-        return switch (language) {
-            inline else => |in| words.word(ChangeKind, words.in(in).types.status.changeKindText(ChangeKind), kind),
-        };
+        return words.wordIn(ChangeKind, .status, .changeKindText, language, kind);
     }
 };
 

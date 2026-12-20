@@ -211,10 +211,7 @@ pub const FileArea = union(enum) {
 
     /// What the detail says in place of the lines: nothing for `lines`.
     pub fn text(area: @import("std").meta.Tag(FileArea), language: Language) []const u8 {
-        const Area = @import("std").meta.Tag(FileArea);
-        return switch (language) {
-            inline else => |in| words.word(Area, words.in(in).types.files.fileAreaText(Area), area),
-        };
+        return words.wordIn(@TypeOf(area), .files, .fileAreaText, language, area);
     }
 };
 

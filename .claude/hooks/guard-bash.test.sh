@@ -98,6 +98,46 @@ expect passed 'git diff shells/macos/smoke.sh'
 expect passed 'grep -n "zig build test" CLAUDE.md'
 expect passed 'git commit -m "The suite runs as zig build test in a slot"'
 expect passed 'git commit -m "It doesn'"'"'t run; zig build test does"'
+expect passed 'git commit -m "A subject
+
+zig build test-fast passes"'
+expect passed 'git commit -F - <<EOF
+A subject
+
+zig build test-fast passes
+EOF'
+expect passed 'git commit -F - <<'"'"'EOF'"'"'
+It doesn'"'"'t run
+	zig build smoke -- split
+EOF'
+expect passed 'cat > /tmp/msg <<-EOF
+	zig build test
+	EOF
+git commit -F /tmp/msg'
+expect passed 'git commit -F - <<A <<B
+zig build test
+A
+shells/macos/smoke.sh
+B'
+expect passed '# it doesn'"'"'t run zig build test
+tools/slot.sh test zig build test-fast'
+expect refused 'git commit -F - <<EOF
+A subject
+EOF
+zig build test'
+expect refused 'cat <<< "a" > f
+zig build test'
+expect refused 'zig build \
+  test'
+expect refused 'bash <<EOF
+zig build test
+EOF'
+expect refused 'sh -s <<'"'"'EOF'"'"'
+zig build smoke
+EOF'
+expect refused 'cat <<EOF | sh
+zig build test
+EOF'
 
 # An edit of a file by sed, perl, awk or python.
 expect refused 'sed -i s/a/b/ file'

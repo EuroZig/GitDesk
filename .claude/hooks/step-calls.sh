@@ -82,38 +82,9 @@ esac
 
 line=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null) || pass
 
-# The line with what is quoted and the bodies of here-documents left out, a `;` where a line
-# ended, and `2>&1` and `&>` as no `&`.
-bare=$(printf '%s\n' "$line" | awk '
-    BEGIN { quote = ""; ending = ""; out = "" }
-    {
-        if (ending != "") {
-            l = $0; sub(/^\t+/, "", l)
-            if (l == ending) ending = ""
-            next
-        }
-        s = $0
-        for (i = 1; i <= length(s); i++) {
-            c = substr(s, i, 1)
-            if (quote == "") {
-                if (c == "\\") { i++; out = out "_" }
-                else if (c == "\"" || c == "\047") quote = c
-                else if (c == "<" && substr(s, i, 2) == "<<" && substr(s, i, 3) != "<<<") {
-                    rest = substr(s, i + 2); sub(/^-/, "", rest); sub(/^[ \t]*/, "", rest)
-                    match(rest, /^["\047]?[A-Za-z0-9_]+/)
-                    word = substr(rest, 1, RLENGTH); gsub(/["\047]/, "", word)
-                    if (word != "") pending = word
-                    out = out "<<"; i++
-                }
-                else out = out c
-            } else if (quote == "\"" && c == "\\") i++
-            else if (c == quote) { quote = ""; out = out "_" }
-        }
-        out = out ";"
-        if (pending != "" && quote == "") { ending = pending; pending = "" }
-    }
-    END { print out }
-') || pass
+# The line with what is quoted, the bodies of here-documents and the comments left out, a `;`
+# where a line ended (bare.awk), and `2>&1` and `&>` as no `&`.
+bare=$(printf '%s\n' "$line" | awk -f "$(dirname "$0")/bare.awk") || pass
 bare=$(printf '%s' "$bare" | sed -E -e 's/[0-9]*>&[0-9-]+/ /g' -e 's/&>/>/g') || pass
 
 allowed='^(cd|echo|grep|tail|head|wc)([[:space:]]|$)'

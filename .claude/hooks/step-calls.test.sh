@@ -86,6 +86,13 @@ expect passed Bash "$(bash_ 'git commit -F - <<'"'"'EOF'"'"'
 A subject
 rm -rf src; ls
 EOF')"
+expect passed Bash "$(bash_ 'git commit -m "A subject
+
+rm -rf src; ls" -m "Issue: x"')"
+expect passed Bash "$(bash_ 'git commit \
+  -m "A subject"')"
+expect passed Bash "$(bash_ '# what is left'"'"'s in the log
+grep -n FAIL /tmp/fast.log')"
 expect passed Bash "$(bash_ 'cd /x/worktree && git rebase main && git log --oneline -3')"
 expect passed Bash "$(bash_ 'git -C /x/worktree show --stat HEAD')"
 expect passed Bash "$(bash_ 'zig fmt src/app.zig')"

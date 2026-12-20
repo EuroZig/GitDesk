@@ -25,27 +25,16 @@ matches() {
 # The command as one line, a `;` where a line ended.
 flat=$(printf '%s' "$command" | tr '\n' ';')
 
-# What is quoted is no command: a pattern of grep or a commit's message may name a suite. It is
-# read from the left, so that an apostrophe within double quotes opens nothing; each quoted text
-# leaves a `_`, which is an argument still. What a shell is handed with -c, and eval, is a command:
-# there the quotes are where a command starts.
-handed='(^|[^[:alnum:]_.-])((ba|z|da)?sh +(-[[:alnum:]]+ +)*-[[:alnum:]]*c|eval)([[:space:]]|$)'
+# What is quoted, the body of a here-document and a comment are no command: a pattern of grep or a
+# commit's message may name a suite (bare.awk). What a shell is handed with -c, and eval, is a
+# command, and so is what a shell reads from its input: there the quotes are where a command
+# starts, and the body of a here-document is commands.
+handed='(^|[^[:alnum:]_.-])((ba|z|da)?sh +(-[[:alnum:]]+ +)*-[[:alnum:]]*c([[:space:]]|$)|eval([[:space:]]|$)'
+handed="$handed|(ba|z|da)?sh( +-[[:alnum:]]+)* *(<<|[;&|)]|\$))"
 if printf '%s' "$flat" | grep -Eq -e "$handed"; then
     bare=$(printf '%s' "$flat" | tr "\"'" ';;')
 else
-    bare=$(printf '%s' "$flat" | awk '{
-        out = ""; quote = ""
-        for (i = 1; i <= length($0); i++) {
-            c = substr($0, i, 1)
-            if (quote == "") {
-                if (c == "\\") { i++; out = out "_" }
-                else if (c == "\"" || c == "\047") quote = c
-                else out = out c
-            } else if (quote == "\"" && c == "\\") i++
-            else if (c == quote) { quote = ""; out = out "_" }
-        }
-        print out
-    }')
+    bare=$(printf '%s\n' "$command" | awk -f "$(dirname "$0")/bare.awk")
 fi
 
 in_bare() {

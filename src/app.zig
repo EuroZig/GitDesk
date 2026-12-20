@@ -1732,20 +1732,6 @@ pub fn optionalEql(a: ?[]const u8, b: ?[]const u8) bool {
     return eql(x, b orelse return false);
 }
 
-/// Two values of one field of the settings say the same.
-pub fn sameSetting(x: anytype, y: @TypeOf(x)) bool {
-    const T = @TypeOf(x);
-    if (T == []const u8) return eql(x, y);
-    if (T == t.ProgramChoice) return switch (x) {
-        .default => y == .default,
-        .program => |id| switch (y) {
-            .default => false,
-            .program => |other| eql(id, other),
-        },
-    };
-    return x == y;
-}
-
 pub fn eql(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
 }

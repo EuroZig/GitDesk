@@ -174,7 +174,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // (docs/adr/index.md#0115).
         .@"Op.SwitchRepository" => .{
             .repository = dupe(a, p.repository),
-            .worktree = if (app.openWorktreeOf(p.repository)) |open| dupe(a, open) else null,
+            .worktree = uim.typed.clone(a, app.openWorktreeOf(p.repository)),
         },
         // The worktree opens in place of the current repository's folder; its own folder is no other.
         .@"Op.SwitchWorktree" => worktree: {
@@ -274,7 +274,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // ---- branches ----
         .@"Op.CreateBranch" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
-            .from = if (p.startPoint) |start| dupe(a, start) else null,
+            .from = uim.typed.clone(a, p.startPoint),
             .parent = stackedOn(a, app, p.startPoint),
         },
         // A remote's branch checks out the local branch that tracks it, or makes one (ADR 0215).
@@ -305,7 +305,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             };
             break :pick .{
                 .branch = dupe(a, pick.branch),
-                .parent = if (pick.parent) |parent| dupe(a, parent) else null,
+                .parent = uim.typed.clone(a, pick.parent),
             };
         },
         // git-flow's branches and prefixes as the sheet holds them; the prefix of support branches,
@@ -588,7 +588,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             for (steps, line) |*step, of| step.* = .{
                 .branch = dupe(a, of.branch),
                 .parent = dupe(a, of.parent),
-                .base = if (of.base) |base| dupe(a, base) else null,
+                .base = uim.typed.clone(a, of.base),
             };
             const back = s.tip == .branch and !std.mem.eql(u8, s.branch, branch);
             break :restack .{ .steps = steps, .back = if (back) dupe(a, s.branch) else null };
@@ -644,14 +644,14 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             .@"commit.drag" => |drag| .{
                 .shas = uim.typed.clone(a, p.shas orelse drag.shas),
                 .before = switch (drag.dropTarget) {
-                    .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
+                    .commitList => |place| uim.typed.clone(a, place.sha),
                     .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
                 },
             },
             // The commits moved by the keyboard, to the place the app core holds (ADR 0184).
             .@"reorder.drop" => .{
                 .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
-                .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
+                .before = uim.typed.clone(a, app.placeBefore()),
             },
             // What the drag that the warning of a force push confirmed dropped, else the commits
             // moved by the keyboard.
@@ -702,15 +702,15 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const loaded = app.pagedList().get() orelse &.{};
             if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
             const search = app.history.search;
-            const page: t.HistoryPage = .{
-                .from = dupe(a, search.from.get() orelse loaded[0].sha),
+            const page = uim.typed.clone(a, t.HistoryPage{
+                .from = search.from.get() orelse loaded[0].sha,
                 .offset = @intCast(loaded.len),
                 .limit = t.page_size,
-                .search = if (search.text.get()) |searched| dupe(a, searched) else null,
-                .file = if (search.file.get()) |path| dupe(a, path) else null,
-                .author = if (search.author.get()) |email| dupe(a, email) else null,
+                .search = search.text.get(),
+                .file = search.file.get(),
+                .author = search.author.get(),
                 .order = app.pagedOrder(),
-            };
+            });
             // The page asked for is one the model takes, should nothing change before it arrives.
             Always.at(.page_asked_is_one_taken, folds.wanted(app, op, page));
             break :page page;
@@ -736,17 +736,14 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // nothing for a history without a commit, or without a text, which read nothing. Of the
         // file whose history is shown, its commits the text finds, or all of them without one; so
         // of the person whose commits are shown.
-        .@"Op.SearchHistory" => .{
-            .from = if (app.searchFrom(a)) |from| dupe(a, from) else "",
+        .@"Op.SearchHistory" => uim.typed.clone(a, t.HistoryPage{
+            .from = app.searchFrom(a) orelse "",
             .offset = 0,
             .limit = t.page_size,
-            .search = if (core.Window.searchedBy(call.action.@"history.search".search)) |searched|
-                dupe(a, searched)
-            else
-                null,
-            .file = if (app.fileHistory()) |path| dupe(a, path) else null,
-            .author = if (app.authorHistory()) |email| dupe(a, email) else null,
-        },
+            .search = core.Window.searchedBy(call.action.@"history.search".search),
+            .file = app.fileHistory(),
+            .author = app.authorHistory(),
+        }),
         .@"Op.ShowFileHistory" => return fileHistoryPage(a, app, call),
         .@"Op.ShowAuthorHistory" => return authorHistoryPage(a, app, call),
         // The app core builds it of every window (`App.prepare`).
@@ -772,13 +769,13 @@ fn fileHistoryPage(
             const typed = app.searchText();
             const author = app.authorHistory();
             const from = if (typed != null or author != null) app.searchFrom(a) else null;
-            return .{ .request = .{
-                .from = if (from) |sha| dupe(a, sha) else "",
+            return .{ .request = uim.typed.clone(a, t.HistoryPage{
+                .from = from orelse "",
                 .offset = 0,
                 .limit = t.page_size,
-                .search = if (typed) |searched| dupe(a, searched) else null,
-                .author = if (author) |email| dupe(a, email) else null,
-            } };
+                .search = typed,
+                .author = author,
+            }) };
         },
         .@"file.history", .@"window.back", .@"window.forward" => {},
     }
@@ -789,13 +786,13 @@ fn fileHistoryPage(
     const head = app.loadedCommits();
     const in_history = way == null and core.Window.madeInHistory(call.stack);
     const from = if (in_history) app.searchFrom(a) else if (head.len != 0) head[0].sha else null;
-    return .{ .request = .{
-        .from = if (from) |sha| dupe(a, sha) else "",
+    return .{ .request = uim.typed.clone(a, t.HistoryPage{
+        .from = from orelse "",
         .offset = 0,
         .limit = t.page_size,
-        .file = dupe(a, path),
-        .author = if (in_history) if (app.authorHistory()) |email| dupe(a, email) else null else null,
-    } };
+        .file = path,
+        .author = if (in_history) app.authorHistory() else null,
+    }) };
 }
 
 /// The first page of one person's commits: of the history listed, with the search's text and of
@@ -814,25 +811,24 @@ fn authorHistoryPage(
     switch (call.action) {
         .@"history.author.clear" => {
             const from = if (typed != null or file != null) app.searchFrom(a) else null;
-            return .{ .request = .{
-                .from = if (from) |sha| dupe(a, sha) else "",
+            return .{ .request = uim.typed.clone(a, t.HistoryPage{
+                .from = from orelse "",
                 .offset = 0,
                 .limit = t.page_size,
-                .search = if (typed) |searched| dupe(a, searched) else null,
-                .file = if (file) |path| dupe(a, path) else null,
-            } };
+                .search = typed,
+                .file = file,
+            }) };
         },
         .@"history.author" => |chosen| {
             const email = core.Window.authorAsked(chosen.author) orelse return invalid(op, "no person is named");
-            const from = app.searchFrom(a);
-            return .{ .request = .{
-                .from = if (from) |sha| dupe(a, sha) else "",
+            return .{ .request = uim.typed.clone(a, t.HistoryPage{
+                .from = app.searchFrom(a) orelse "",
                 .offset = 0,
                 .limit = t.page_size,
-                .search = if (typed) |searched| dupe(a, searched) else null,
-                .file = if (file) |path| dupe(a, path) else null,
-                .author = dupe(a, email),
-            } };
+                .search = typed,
+                .file = file,
+                .author = email,
+            }) };
         },
     }
 }
@@ -906,15 +902,15 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     const v: t.AppSettingsFields = shared.pending.get() orelse .{};
     const keys = if (shared.signing_keys.get()) |found| found.keys else &.{};
     var out: t.AppSettingsRequest = .{
-        .name = if (v.name) |name| dupe(a, name) else null,
-        .email = if (v.email) |email| dupe(a, email) else null,
-        .defaultBranch = if (v.defaultBranch) |branch| dupe(a, branch) else null,
+        .name = uim.typed.clone(a, v.name),
+        .email = uim.typed.clone(a, v.email),
+        .defaultBranch = uim.typed.clone(a, v.defaultBranch),
         .signCommits = v.signCommits,
         .signTags = v.signTags,
         .signingKey = if (v.signingKey) |choice| .{
             .key = uim.typed.clone(a, forms.keyOf(choice, keys, shared.globalSigning().key)),
         } else null,
-        .allowedSigners = if (v.allowedSigners) |path| dupe(a, path) else null,
+        .allowedSigners = uim.typed.clone(a, v.allowedSigners),
         // The groups of the repositories, which the saved state keeps beside the settings (ADR 0296).
         .repositoryGroups = if (shared.repository_groups.pending.get()) |groups|
             .{ .groups = uim.typed.clone(a, groups) }
@@ -977,8 +973,10 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
     const local = v.gitConfig == .local;
     const was_identity = read.identity orelse if (read.signing != null) shared.identity.get() else null;
     const now_identity: ?t.Identity = if (local) identity(a, .{ .name = v.name, .email = v.email }) else null;
-    const same_identity = if (now_identity) |now| (if (was_identity) |was| core.eql(now.name, was.name) and
-        core.eql(now.email, was.email) else false) else read.identity == null;
+    const same_identity = if (now_identity) |now|
+        (if (was_identity) |was| uim.typed.eql(now, was) else false)
+    else
+        read.identity == null;
     if (!same_identity) out.localConfig = .{ .identity = now_identity };
     const was_signing: t.Signing = read.signing orelse shared.globalSigning();
     const keys = if (shared.signing_keys.get()) |found| found.keys else &.{};
@@ -994,7 +992,7 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
     if (!same_signing) out.localSigning = .{ .signing = now_signing };
     // The key it connects over SSH with, where another was picked (docs/decisions.md).
     if (forms.sshKeyRequestOf(v.sshKey orelse forms.sshKeyChoiceOf(read), read)) |key| {
-        out.sshKey = .{ .key = if (key.key) |file| dupe(a, file) else null };
+        out.sshKey = .{ .key = uim.typed.clone(a, key.key) };
     }
     // The current branch, while it is one the remote doesn't have, once a remote is set.
     const s = app.st();
@@ -1342,12 +1340,12 @@ fn squash(a: Allocator, app: *const Window, shas: []const []const u8, onto: []co
 fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: t.StashedDrop) Rt.Prepared(op) {
     const target = dropped.dropTarget orelse return .{ .request = .{
         .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
-        .before = if (app.placeBefore()) |sha| dupe(a, sha) else null,
+        .before = uim.typed.clone(a, app.placeBefore()),
     } };
     return .{ .request = .{
         .shas = uim.typed.clone(a, dropped.shas orelse return invalid(op, "no commits were dropped")),
         .before = switch (target) {
-            .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
+            .commitList => |place| uim.typed.clone(a, place.sha),
             .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
         },
     } };

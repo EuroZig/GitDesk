@@ -21,7 +21,6 @@ const Kept = @import("gitdesk_machine").Kept;
 const must = uim.must;
 const Always = uim.Always;
 const eql = core.eql;
-const sameSetting = core.sameSetting;
 
 /// GitDesk's app core, as the runtime calls it (`Rt.App.of(&app)`): one for every window of the
 /// app. It keeps what is no window's (`Shared`) and the model of each open window by its id, and
@@ -204,7 +203,7 @@ pub const App = struct {
         var changed: t.AppSettingsFields = .{};
         var any = false;
         inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
-            if (!sameSetting(@field(now, name).?, @field(was, name).?)) {
+            if (!uim.typed.eql(@field(now, name).?, @field(was, name).?)) {
                 @field(changed, name) = @field(now, name);
                 any = true;
             }

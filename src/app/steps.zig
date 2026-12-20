@@ -549,7 +549,7 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
             // commit twice (requests.zig).
             Always.at(.commits_selected_some_once_each, picked.shas.len != 0 and !core.namesTwice(picked.shas));
             // Other commits selected collapse the description again (docs/decisions.md).
-            const same = if (selection.commits.get()) |before| eqlShas(before, picked.shas) else false;
+            const same = if (selection.commits.get()) |before| uim.typed.eql(before, picked.shas) else false;
             if (!same) selection.description = .{};
             selection.commits.set(app.gpa, picked.shas);
             // Their files come with their diff.
@@ -569,7 +569,7 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
         .@"reflog.entry.select" => |choice| {
             app.clearFileSelection();
             const shas = call.request.extent.plain.commits.shas;
-            const same = if (selection.commits.get()) |before| eqlShas(before, shas) else false;
+            const same = if (selection.commits.get()) |before| uim.typed.eql(before, shas) else false;
             if (!same) selection.description = .{};
             selection.commits.set(app.gpa, shas);
             selection.commit_files.clear();
@@ -593,13 +593,6 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
     }
     selection.file.set(app.gpa, path);
     selection.file_of = of;
-}
-
-/// Whether `x` and `y` name the same commits in the same order.
-fn eqlShas(x: []const []const u8, y: []const []const u8) bool {
-    if (x.len != y.len) return false;
-    for (x, y) |a, b| if (!eql(a, b)) return false;
-    return true;
 }
 
 /// The first step: the first command, or the status, or nothing at all.
@@ -1270,14 +1263,14 @@ fn searchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Wind
     const tip = app.searchFrom(call.keep) orelse return null;
     if (eql(tip, app.history.search.from.get() orelse "")) return null;
     const found: []const t.CommitInfo = app.history.search.found.get() orelse &.{};
-    return .{ .@"Git.Log" = .{
-        .from = keep(op, call, tip),
+    return .{ .@"Git.Log" = uim.typed.clone(call.keep, t.HistoryPage{
+        .from = tip,
         .offset = 0,
         .limit = @max(t.page_size, @as(u32, @intCast(found.len))),
-        .search = if (app.searchText()) |text| keep(op, call, text) else null,
-        .file = if (app.fileHistory()) |path| keep(op, call, path) else null,
-        .author = if (app.authorHistory()) |email| keep(op, call, email) else null,
-    } };
+        .search = app.searchText(),
+        .file = app.fileHistory(),
+        .author = app.authorHistory(),
+    }) };
 }
 
 /// Whether a call of `op` reads the first page of the branch the history shows, and the search of

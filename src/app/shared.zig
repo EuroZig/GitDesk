@@ -2,8 +2,9 @@
 //! commit form of each working tree (`Draft`), which a window's commit form shows (app/drafts.zig).
 
 const std = @import("std");
-const Always = @import("uim").Always;
-const must = @import("uim").must;
+const uim = @import("uim");
+const Always = uim.Always;
+const must = uim.must;
 const Allocator = std.mem.Allocator;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
@@ -18,7 +19,6 @@ const Log = @import("log.zig").Log;
 const t = core.t;
 const eql = core.eql;
 const optionalEql = core.optionalEql;
-const sameSetting = core.sameSetting;
 
 /// What the app core holds that is no window's: what every window reads of the app, and what the
 /// saved state keeps of it. One for the app core, which each window's model points to.
@@ -608,7 +608,7 @@ pub const Shared = struct {
         const name = @tagName(field);
         var waiting = shared.pending.get() orelse t.AppSettingsFields{};
         const saved = @field(shared.savedFields(), name).?;
-        if (@field(waiting, name) == null and sameSetting(value, saved)) return;
+        if (@field(waiting, name) == null and uim.typed.eql(value, saved)) return;
         @field(waiting, name) = value;
         shared.pending.set(shared.gpa, waiting);
     }
@@ -703,7 +703,7 @@ pub const Shared = struct {
         var left = false;
         inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
             if (@field(waiting, name)) |value| {
-                if (sameSetting(value, @field(saved, name).?)) @field(waiting, name) = null else left = true;
+                if (uim.typed.eql(value, @field(saved, name).?)) @field(waiting, name) = null else left = true;
             }
         }
         if (left) shared.pending.set(shared.gpa, waiting) else shared.pending.clear();
@@ -880,17 +880,7 @@ pub const Draft = struct {
     /// The two show the same form. Two empty ones do, whatever is touched of them.
     pub fn same(x: Draft, y: Draft) bool {
         if (x.isEmpty() and y.isEmpty()) return true;
-        return eql(x.summary, y.summary) and eql(x.description, y.description) and
-            x.touched.eql(y.touched) and x.options.eql(y.options) and optionalEql(x.amends, y.amends) and
-            sameCoAuthors(x.coAuthors, y.coAuthors);
-    }
-
-    fn sameCoAuthors(x: ?[]const t.CoAuthor, y: ?[]const t.CoAuthor) bool {
-        const one = x orelse return y == null;
-        const other = y orelse return false;
-        if (one.len != other.len) return false;
-        for (one, other) |a, b| if (!eql(a.name, b.name) or !eql(a.email, b.email)) return false;
-        return true;
+        return uim.typed.eql(x, y);
     }
 };
 

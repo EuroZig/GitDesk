@@ -6,7 +6,11 @@
 //!
 //! Only output git makes for programs is parsed: porcelain formats, `-z`,
 //! formats the caller spells out, and the numbers of `git --version`. What
-//! git prints for people is passed on as the cause of a failure and never read.
+//! git prints for people is passed on as the cause of a failure and never read, but for one line
+//! where git offers no other way: `git mergetool`, a script of sh, prints what a merge tool the
+//! person added printed to its error output, then a line of its own that says the merge failed,
+//! `merge of <file> failed`, which it doesn't translate; that line is left out of the cause it
+//! passes on (`tools.zig`).
 
 const std = @import("std");
 const builtin = @import("builtin");

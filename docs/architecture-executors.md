@@ -235,9 +235,12 @@ Why: [ADR 0042](adr/index.md#0042).
   the way to it; the repository's own folder, which the executor finds by resolving the list's
   path of it, is named by the list's path, so that its row opens the repository itself
   ([ADR 0244](adr/0244-the-main-worktree-is-named-as-the-list-names-it.md)).
-  Where the working tree has a `.gitmodules`, `git submodule status` lists its submodules, each
-  with its commit and its state against the commit recorded; without one, no command is run
-  ([decisions](decisions.md)).
+  Where the working tree has a `.gitmodules`, its submodules are the entries of mode 160000 of
+  `git ls-files --stage -z`, each with its commit and its state against the commit recorded, as
+  `git submodule status` tells them apart: conflicted where the index holds stages of it, not
+  initialized where its folder holds no `.git`, with new commits where `git diff-files
+  --ignore-submodules=dirty` names it, at the commit its own `git rev-parse HEAD` names, and else
+  current; without one, no command is run ([decisions](decisions.md)).
   It holds the branch, the default
   branch (the one `origin/HEAD` names, else `main` or `master`), the branches and which of them
   have an upstream, the remote the branch's fetch, pull and push use (the one
@@ -273,7 +276,8 @@ Why: [ADR 0042](adr/index.md#0042).
   --name-only --no-messages -z`, which writes objects and no ref, index or file: `Git.MergeTree`
   for the branch the merge or the rebase dialog picks, and `Git.Compare` for the branch compared,
   where it brings a commit. Its answer, `Mergeability`, is `clean`, the number of files that
-  would conflict, `unrelated` where git refuses to merge unrelated histories, or `unknown` where
+  would conflict, `unrelated` where git refuses to merge and `git merge-base` ends with 1, as it
+  does for histories with no commit in common, or `unknown` where
   the branch has no commit or git's answer is none of those: a git older than 2.38, which has no
   `--write-tree`, foresees nothing, and the dialogs and the comparison say what they say without
   it ([decisions](decisions.md)).

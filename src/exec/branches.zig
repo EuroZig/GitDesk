@@ -340,19 +340,21 @@ pub fn mergeTree(work: *Work, branch: []const u8) !t.Mergeability {
 /// neither the working tree, the index nor a ref, as GitHub Desktop's `determineMergeability`
 /// runs it. It ends with 0 for a clean merge, and with 1 for one that conflicts, after the tree
 /// and each file that conflicts, once, each ended by a NUL; it refuses histories with no commit
-/// in common. A git older than 2.38 has no `--write-tree`, and any other failure, as a branch
+/// in common, which `git merge-base` then tells by its exit code, 1 where it finds no commit
+/// both have. A git older than 2.38 has no `--write-tree`, and any other failure, as a branch
 /// that is gone, foresees nothing: the preview is not the operation, which says what fails
 /// (`test/exec_test.zig`, "merge-tree").
 fn mergeabilityOf(work: *Work, theirs: []const u8) !t.Mergeability {
     const output = try work.run.exec(&.{
         "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "--end-of-options", "HEAD", theirs,
     });
-    return parseMergeTree(output);
+    if (output.code <= 1) return parseMergeTree(output);
+    const base = try work.run.exec(&.{ "merge-base", "--end-of-options", "HEAD", theirs });
+    return if (base.code == 1) .unrelated else .unknown;
 }
 
 /// What `git merge-tree --write-tree --name-only --no-messages -z` said (`mergeabilityOf`).
 fn parseMergeTree(output: git.Output) t.Mergeability {
-    if (std.mem.indexOf(u8, output.stderr, "refusing to merge unrelated histories") != null) return .unrelated;
     if (output.code > 1) return .unknown;
     var fields = std.mem.splitScalar(u8, output.stdout, 0);
     // The tree of the merge comes first: a command that failed before it printed none.
@@ -372,8 +374,6 @@ test "git merge-tree says a merge is clean, conflicts in files, or can't be done
     try expectEqual(t.Mergeability.clean, parseMergeTree(.{ .stdout = tree ++ "\x00", .stderr = "", .code = 0 }));
     const three = parseMergeTree(.{ .stdout = tree ++ "\x00f\x00g\x00k\x00", .stderr = "", .code = 1 });
     try expectEqual(t.Mergeability{ .conflicts = 3 }, three);
-    const unrelated = "fatal: refusing to merge unrelated histories\n";
-    try expectEqual(t.Mergeability.unrelated, parseMergeTree(.{ .stdout = "", .stderr = unrelated, .code = 128 }));
     // A name that is no commit ends with 1 too, and prints no tree.
     const gone = "merge-tree: nosuch - not something we can merge\n";
     try expectEqual(t.Mergeability.unknown, parseMergeTree(.{ .stdout = "", .stderr = gone, .code = 1 }));

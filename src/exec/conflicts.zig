@@ -88,6 +88,9 @@ pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
 /// (git's ours), 3 the incoming side (git's theirs).
 pub const Stages = struct {
     held: [4]bool = @splat(false),
+    /// What a stage of it is where it is no file of lines: a symbolic link, of mode 120000, or a
+    /// submodule, of mode 160000; null where each is a file.
+    special: ?enum { link, submodule } = null,
 
     pub fn has(s: Stages, stage: u2) bool {
         return s.held[stage];
@@ -107,6 +110,8 @@ pub fn stagesOf(r: *git.Run, path: []const u8) !Stages {
     while (entries.next()) |entry| {
         const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
         if (tab == 0 or !std.mem.eql(u8, entry[tab + 1 ..], path)) continue;
+        if (std.mem.startsWith(u8, entry, "120000 ")) stages.special = .link;
+        if (std.mem.startsWith(u8, entry, "160000 ")) stages.special = .submodule;
         switch (entry[tab - 1]) {
             '1' => stages.held[1] = true,
             '2' => stages.held[2] = true,

@@ -149,6 +149,14 @@ pub fn merge(work: *Work, request: t.MergeToolRequest) !void {
     if (!stages.conflicted()) return r.fail("{s} is not conflicted", .{path});
     if (!stages.has(2) or !stages.has(3))
         return r.fail("{s} was deleted on one side, and has nothing to merge", .{path});
+    // git asks which side to keep of a link or a submodule, and opens no tool.
+    if (stages.special) |special| {
+        const kind = switch (special) {
+            .link => "symbolic link",
+            .submodule => "submodule",
+        };
+        return r.fail("{s} is a {s}, and has no lines to merge", .{ path, kind });
+    }
     const args: []const []const u8 = &.{
         literal,
         "-c",
@@ -172,10 +180,12 @@ pub fn merge(work: *Work, request: t.MergeToolRequest) !void {
     };
     const output = try r.exec(args);
     if (output.code == 0) return;
-    // A tool whose exit code says nothing, closed with the file unsaved: git asks whether the merge
-    // succeeded, and reads no answer. The file stays conflicted, which the status read after says.
-    // A command of the person's that the shell couldn't run, or that said why it failed, says so.
-    if (std.mem.find(u8, output.stdout, "seems unchanged") != null) {
+    // Of a tool whose exit code git doesn't trust, git compares the file with what it was before
+    // the tool, and where the tool didn't save it asks whether the merge succeeded, reads no answer
+    // and fails: once the checks above leave git nothing else to refuse, that is the only way it
+    // fails. The file stays conflicted, which the status read after says. A command of the
+    // person's that the shell couldn't run, or that said why it failed, says so.
+    if (!cmd.trusts_exit_code) {
         if (!cmd.custom) return;
         const said = try shellSaid(a, output.stderr);
         if (said.len == 0) return;
@@ -217,7 +227,8 @@ fn commandOf(work: *Work, tool: t.CompareTool, of: enum { diff, merge }) !Comman
 }
 
 /// What the shell and the person's command printed to the error output of `git mergetool`: its
-/// lines but git's own, which say the merge failed.
+/// lines but git's own, which say the merge failed, the one line of git's for people GitDesk reads
+/// (`git.zig`).
 fn shellSaid(a: std.mem.Allocator, stderr: []const u8) ![]const u8 {
     var kept: std.ArrayList(u8) = .empty;
     var lines = std.mem.splitScalar(u8, stderr, '\n');

@@ -6376,6 +6376,21 @@ test "a diff tool is handed the change and a merge tool the conflict" {
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
     const deleted = try s.expectFailure(.@"Git.MergeTool", repo, .{ .tool = code, .path = "same.txt" });
     try expectEqualStrings("same.txt was deleted on one side, and has nothing to merge", deleted);
+
+    // A symbolic link each side added to another target: git would ask which to keep, and no tool
+    // opens.
+    try s.call(.@"Git.Abort", repo, {});
+    _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+    try std.Io.Dir.cwd().symLink(s.io, "a.txt", try s.path("work/to"), .{});
+    _ = try s.git("work", &.{ "add", "--", "to" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Link to a" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try std.Io.Dir.cwd().symLink(s.io, "m.txt", try s.path("work/to"), .{});
+    _ = try s.git("work", &.{ "add", "--", "to" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Link to m" });
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    const link = try s.expectFailure(.@"Git.MergeTool", repo, .{ .tool = code, .path = "to" });
+    try expectEqualStrings("to is a symbolic link, and has no lines to merge", link);
 }
 
 test "a diff tool and a merge tool the person added run their command as written, read by git alone" {
@@ -10334,6 +10349,27 @@ test "the status lists the submodules with their state, and a clone, a switch an
     const other_commit = (try s.status(repo)).submodules;
     try expectEqual(.newCommits, other_commit[0].state);
     try expectEqualStrings(first, other_commit[0].sha);
+
+    // Moved one way on a branch and another on HEAD, a merge leaves it conflicted, at no commit.
+    try s.identify("work/libs/core");
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "side" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--all", "-m", "Core back" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work/libs/core", "core.txt", "three\n", "Core three");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--all", "-m", "Core three" });
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "side", .strategy = .merge });
+    const torn = (try s.status(repo)).submodules;
+    try expectEqual(1, torn.len);
+    try expectEqual(.conflicted, torn[0].state);
+    try expectEqualStrings(&@as([40]u8, @splat('0')), torn[0].sha);
+    try s.call(.@"Git.Abort", repo, {});
+
+    // Changes of its working tree alone leave it current, at the commit recorded.
+    const third = try s.revParse("work/libs/core", "HEAD");
+    try s.write("work/libs/core/core.txt", "changed\n");
+    const dirty = (try s.status(repo)).submodules;
+    try expectEqual(.current, dirty[0].state);
+    try expectEqualStrings(third, dirty[0].sha);
 }
 
 test "a submodule update clones one not initialized, and a submodule is removed and added again" {

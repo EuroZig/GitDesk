@@ -13,6 +13,7 @@ const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
 const remotes = @import("remotes_that_ask.zig");
+const protocol = @import("gitdesk_askpass");
 const HttpRemote = remotes.HttpRemote;
 const SshServer = remotes.SshServer;
 const expect = std.testing.expect;
@@ -142,6 +143,27 @@ test "a password the remote refuses ends the answer as Remote.Failed, with git's
     try expect(std.mem.find(u8, s.failure.?.cause, "Authentication failed") != null);
     try expect(!try s.exists("clone"));
     try expectNoneWaits(s);
+}
+
+test "an answer longer than the helper reads is refused, says why, and ends its git given up" {
+    var h: Http = undefined;
+    try h.start();
+    defer h.stop();
+    const s = h.s;
+
+    _ = (try h.clone()).prompt.?.credentials;
+    const long = try s.arena().alloc(u8, protocol.max_answer + 1);
+    @memset(long, 'x');
+    const answered = try answer(s, .{ .credentials = .{ .username = "ada", .password = .{ .text = long } } });
+    try std.testing.expectError(error.OpFailed, answered.ended);
+    try expectEqual(.@"Git.Failed", s.failure.?.name);
+    try expect(std.mem.find(u8, s.failure.?.cause, "64 KiB") != null);
+    // The executors overwrote their copy of the password all the same.
+    for (answered.job.job.payload.@"Git.Answer".credentials.password.text) |c| try expectEqual(0, c);
+    try expectNoneWaits(s);
+    try expect(!try s.exists("clone"));
+    h.stopServing();
+    try expectEqual(0, h.remote.served);
 }
 
 test "a command given up ends its git, and the clone leaves nothing" {

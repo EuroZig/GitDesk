@@ -1020,6 +1020,8 @@ Why: [ADR 0042](adr/index.md#0042).
     and `other` it hands the secret, to `host` "yes". The executors overwrite the request's copy
     of the secret and their own once the helper has it. A wrong password ends as `Remote.Failed`
     with git's words; a wrong passphrase ends with the question again, as ssh asks three times.
+    An answer longer than the helper reads, 64 KiB (`max_answer`), is refused: the command is
+    given up, as `Git.GiveUp` does, and the effect fails as `Git.Failed` and says why.
   - **The answers a fetch, a pull or a push went through with serve the sync of the issues that
     follows in its call,** which asks the same remote the same questions: a username, a password
     or a passphrase asked again in the same words is answered without ending an effect, so the

@@ -728,6 +728,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_h", .module = header_module },
                 .{ .name = "gitdesk_replay", .module = replay },
                 .{ .name = "askpass_paths", .module = askpass_paths.createModule() },
+                .{ .name = "gitdesk_askpass", .module = askpass_module },
                 .{ .name = "http_remote", .module = http_remote_module },
                 .{ .name = "filter_options", .module = git_filter_options.createModule() },
             },

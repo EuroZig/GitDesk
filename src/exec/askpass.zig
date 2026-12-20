@@ -190,9 +190,15 @@ pub const Asking = struct {
     }
 
     /// Hands `answer` to the question the command of `job`'s call waits on, and waits for it as
-    /// `wait` does. The secret of `answer` is overwritten once the helper has it.
+    /// `wait` does. The secret of `answer` is overwritten once the helper has it. An answer longer
+    /// than the helper reads is refused: the command is given up, as `giveUp` does, and the effect
+    /// fails and says why.
     pub fn answer(a: *Asking, job: *Job, given: t.Answer) !t.RemoteEnd {
         defer forgetSecret(given);
+        if (!fits(given)) {
+            a.giveUpCommand(job.id, .drop);
+            return job.fail(.@"Git.Failed", too_long);
+        }
         const command = found: {
             a.mutex.lockUncancelable(a.io);
             defer a.mutex.unlock(a.io);
@@ -614,8 +620,9 @@ pub const End = union(enum) {
 };
 
 /// Writes `text` to the helper on `stream` as its answer; the helper takes it once the stream is
-/// closed.
+/// closed. `text` is as long as the helper reads, or shorter (`fits`).
 fn reply(io: Io, stream: Io.net.Stream, text: []const u8) void {
+    std.debug.assert(text.len <= protocol.max_answer);
     var buffer: [1024]u8 = undefined;
     defer std.crypto.secureZero(u8, &buffer);
     var writer = stream.writer(io, &buffer);
@@ -623,6 +630,22 @@ fn reply(io: Io, stream: Io.net.Stream, text: []const u8) void {
     w.writeByte(protocol.answered) catch return;
     w.writeAll(text) catch return;
     w.flush() catch return;
+}
+
+/// Why an answer longer than the helper reads is refused.
+const too_long = std.fmt.comptimePrint(
+    "the answer is longer than {d} KiB, the most the askpass helper hands git",
+    .{protocol.max_answer / 1024},
+);
+
+/// Whether each text of `given` the helper may be handed is as long as it reads, or shorter.
+fn fits(given: t.Answer) bool {
+    return switch (given) {
+        .credentials => |both| both.username.len <= protocol.max_answer and
+            both.password.text.len <= protocol.max_answer,
+        .secret => |secret| secret.text.len <= protocol.max_answer,
+        .trust => true,
+    };
 }
 
 /// Overwrites the secret of `given`, the job's copy, once the helper has it.

@@ -24,7 +24,8 @@ pub const answered = '=';
 /// The most bytes a number may have, and a question.
 pub const max_number = 64;
 pub const max_question = 64 * 1024;
-/// The most bytes of an answer, after `answered`.
+/// The most bytes of an answer, after `answered`: the executors refuse a longer one, and the helper
+/// exits with 1 where it is handed one all the same.
 pub const max_answer = 64 * 1024;
 
 /// What the helper sends: the number, a line end, the question and a NUL, which no argument holds.

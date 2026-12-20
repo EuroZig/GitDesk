@@ -32,19 +32,6 @@ fn written(j: *Journey) ![]const t.CustomTool {
     return (try j.params(.@"Op.SaveSettings")).settings.?.customTools;
 }
 
-/// The choices of a pop-up of the settings by name, the one chosen marked `*`, a mark after `/`.
-fn itemNames(j: *Journey, items: []const t.ProgramItem) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    const a = j.arena.allocator();
-    for (items, 0..) |item, i| {
-        if (i != 0) try out.appendSlice(a, ", ");
-        try out.appendSlice(a, item.name);
-        if (item.mark) |mark| try out.print(a, "/{s}", .{mark});
-        if (item.chosen) try out.append(a, '*');
-    }
-    return out.items;
-}
-
 const diff_cmd = "bcomp \"$LOCAL\" \"$REMOTE\" -title1=\"it's mine\"";
 const merge_cmd = "bcomp \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"";
 
@@ -122,17 +109,15 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.AppSettingsDialog});
     var settings = try j.topModel(.AppSettingsDialog);
-    try expectEqualStrings("None*, Visual Studio Code, Beyond Compare", try itemNames(j, settings.diffTools.?));
+    try expectEqualStrings("None*, Visual Studio Code, Beyond Compare", try j.itemNames(settings.diffTools.?));
     try expectEqualStrings(
         "None*, Visual Studio Code, Beyond Compare, Merger",
-        try itemNames(j, settings.mergeTools.?),
+        try j.itemNames(settings.mergeTools.?),
     );
-    j.edit(.{ .AppSettingsDialog = .{ .diffTool = .{ .program = "custom-1" } } });
-    j.send(.@"settings.apply", .{ .field = .diffTool });
+    j.applySetting(.{ .diffTool = .{ .program = "custom-1" } }, .diffTool);
     try expectEqualStrings("Beyond Compare", (try j.params(.@"Op.SaveSettings")).settings.?.diffTool.?.name);
     try j.finishEmpty(.@"Op.SaveSettings");
-    j.edit(.{ .AppSettingsDialog = .{ .mergeTool = .{ .program = "custom-2" } } });
-    j.send(.@"settings.apply", .{ .field = .mergeTool });
+    j.applySetting(.{ .mergeTool = .{ .program = "custom-2" } }, .mergeTool);
     try j.finishEmpty(.@"Op.SaveSettings");
 
     // A file opens in the diff tool with its command, which the request carries in place of an id.
@@ -162,7 +147,7 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     settings = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings(
         "None, Visual Studio Code, Beyond Compare/Not found*",
-        try itemNames(j, settings.diffTools.?),
+        try j.itemNames(settings.diffTools.?),
     );
     j.sendIn(repository, .@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.sendIn(repository, .@"file.openInDiffTool", {});

@@ -51,8 +51,7 @@ test "a name of one letter is a name: the welcome and the settings write it" {
     try expectEqualStrings("A", name.value);
     try j.finishEmpty(.@"Op.CompleteWelcome");
     try j.openSettings(.{});
-    j.edit(.{ .AppSettingsDialog = .{ .name = "B" } });
-    j.send(.@"settings.apply", .{ .field = .name });
+    j.applySetting(.{ .name = "B" }, .name);
     const again = try j.step(.@"Op.SaveSettings", .@"Git.SetGlobalConfig");
     try expectEqual(.userName, again.key);
     try expectEqualStrings("B", again.value);
@@ -1113,7 +1112,7 @@ test "a repository whose folder is gone is kept by Cancel, and the one open stay
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(.ahead, j.state().repo.remoteStatus);
     try expectEqual(2, j.app.repositoryList().len);
-    try expect(listed(j.app.repositoryList(), "/r/gone"));
+    try expect(j.listed("/r/gone"));
 }
 
 test "with a repository open, the global actions that act on it are offered" {
@@ -1165,12 +1164,6 @@ test "a report of the forgetting of a repository that comes once the removal wen
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(0, j.unresolved());
     try expectEqualStrings(demo, j.app.current.get().?);
-    try expect(!listed(j.app.repositoryList(), "/r/gone"));
+    try expect(!j.listed("/r/gone"));
     try expectEqual(.ahead, j.state().repo.remoteStatus);
-}
-
-/// Whether `list` holds `path`.
-fn listed(list: []const []const u8, path: []const u8) bool {
-    for (list) |item| if (std.mem.eql(u8, item, path)) return true;
-    return false;
 }

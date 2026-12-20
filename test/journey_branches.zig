@@ -1022,8 +1022,7 @@ test "a rebase warns of the force push only where the upstream holds a commit it
             .behind = case.behind,
             .branchCounts = &.{.{ .branch = "feature-x", .tip = "f1", .counts = case.counts }},
         }) });
-        j.send(.@"branch.rebase.open", {});
-        try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+        try pickFeatureX(j);
         try expectEqual(case.warns, j.state().repo.rebaseRewritesUpstream);
         j.send(.@"dialog.submit", {});
         if (case.warns) {
@@ -1038,8 +1037,7 @@ test "a rebase warns of the force push only where the upstream holds a commit it
     }
     // A branch without an upstream warns of nothing, whatever the counts.
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .published = main_unpublished }) });
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try pickFeatureX(j);
     try expect(!j.state().repo.rebaseRewritesUpstream);
     j.send(.@"dialog.submit", {});
     _ = try j.request(.@"Op.Rebase");
@@ -1050,9 +1048,7 @@ test "the warning of a force push ticked not to show again turns its prompt off 
     defer j.destroy();
     // Over changes: confirmed, the warning turns the prompt off, then the question to stash
     // takes its place; cancelled there, the prompt stays off, as GitHub Desktop saves it on Begin.
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
     const box = (try j.topModel(.ConfirmRebaseForcePushDialog)).dontShowAgain.?;
     try expectEqualStrings("Do not show this message again", box.text);
@@ -1082,9 +1078,7 @@ test "the warning of a force push confirmed with its box clear turns nothing off
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     j.send(.@"dialog.submit", {});
     // The confirmation's call asks for nothing, and the rebase goes on in the same message.
     _ = try j.request(.@"Op.Rebase");
@@ -1097,9 +1091,7 @@ test "a rebase that stops at a conflict fails as one, and shows the conflicts in
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .published = &.{"feature-x"} }) });
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     try expectEqualStrings("feature-x", (try j.params(.@"Op.Rebase")).branch);
     // git stops at a conflict and waits; the status read after it names the rebase.
     try j.failWith(
@@ -1113,13 +1105,23 @@ test "a rebase that stops at a conflict fails as one, and shows the conflicts in
     try expectEqual(.rebase, j.app.st().operation.?);
 }
 
+/// Opens the rebase dialog and picks `feature-x` as the base to rebase onto.
+fn pickFeatureX(j: *Journey) !void {
+    j.send(.@"branch.rebase.open", {});
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+}
+
+/// Opens the rebase dialog, picks `feature-x` as the base and submits it.
+fn rebaseOntoFeatureX(j: *Journey) !void {
+    try pickFeatureX(j);
+    j.send(.@"dialog.submit", {});
+}
+
 /// Opens the rebase dialog over a working tree without changes, picks `feature-x` and submits
 /// it: main is published, so the warning about the force push opens over the dialog.
 fn openRebaseWarning(j: *Journey) !void {
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
 }
 
@@ -1172,9 +1174,7 @@ const main_unpublished: []const []const u8 = &.{"feature-x"};
 /// picks `feature-x` and submits it: the question of the stash opens over the dialog.
 fn openStashQuestion(j: *Journey) !void {
     j.notify(.{ .status = j.status(.{ .published = main_unpublished }) });
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog });
 }
 
@@ -1215,9 +1215,7 @@ test "a rebase over changes asks to stash them, then stashes, rebases and restor
 test "a rebase of a published branch over changes warns, then asks, and cancelling goes back to its dialog" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     // The warning of the force push first; confirmed, the question takes its place.
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
     j.send(.@"dialog.submit", {});
@@ -1302,9 +1300,7 @@ test "a base deleted while the question that overwrites the stash is open closes
     defer j.destroy();
     // main has a stash: the question to stash is followed by the one that overwrites it (ADR 0247).
     j.notify(.{ .status = j.status(.{ .published = main_unpublished, .stashes = journey.main_stash }) });
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
     j.notify(.{ .status = j.status(.{
@@ -2408,9 +2404,7 @@ test "a rebase of a published branch warns of the force push only while Settings
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .forcePushing = false } } });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    j.send(.@"branch.rebase.open", {});
-    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", {});
+    try rebaseOntoFeatureX(j);
     // As GitHub Desktop's `startRebase` reads `askForConfirmationOnForcePush`.
     try expectEqualStrings("feature-x", (try j.params(.@"Op.Rebase")).branch);
     try j.expectStack(&.{ .ChangesView, .RebaseDialog });

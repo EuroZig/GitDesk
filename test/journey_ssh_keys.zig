@@ -18,19 +18,6 @@ const own_key: t.SshKey = .{ .file = home ++ "/.ssh/id_ed25519", .name = "ada@ho
 const keys = [_]t.SshKey{ own_key, work_key };
 const url = "git@github.com:ada/r.git";
 
-/// The choices of the key by name, the one chosen marked `*`, a mark after `/`.
-fn itemNames(j: *Journey, items: []const t.SshKeyItem) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    const a = j.arena.allocator();
-    for (items, 0..) |item, i| {
-        if (i != 0) try out.appendSlice(a, ", ");
-        try out.appendSlice(a, item.name);
-        if (item.mark) |mark| try out.print(a, "/{s}", .{mark});
-        if (item.chosen) try out.append(a, '*');
-    }
-    return out.items;
-}
-
 /// Opens the repository settings on what `read` says.
 fn open(j: *Journey, read: t.RepositorySettings) !void {
     j.send(.@"repository.settings.open", {});
@@ -59,7 +46,7 @@ test "the repository settings show the key ssh resolves, and pick one into the r
     try expectEqualStrings("/keys/old", shown.connection.?.files[1]);
     try expectEqualStrings(
         "SSH Agent and Config*, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work",
-        try itemNames(j, shown.sshKeys.?),
+        try j.itemNames(shown.sshKeys.?),
     );
     // Saved untouched, nothing is written of it.
     j.send(.@"dialog.submit", {});
@@ -72,7 +59,7 @@ test "the repository settings show the key ssh resolves, and pick one into the r
     j.edit(.{ .RepositorySettingsDialog = .{ .sshKey = .{ .key = work_key.file } } });
     try expectEqualStrings(
         "SSH Agent and Config, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work*",
-        try itemNames(j, (try model(j)).sshKeys.?),
+        try j.itemNames((try model(j)).sshKeys.?),
     );
     j.send(.@"dialog.submit", {});
     const written = try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetSshKey");
@@ -91,7 +78,7 @@ test "the repository settings show the key ssh resolves, and pick one into the r
     try expectEqualStrings("~/.ssh/work", shown.connection.?.key);
     try expectEqualStrings(
         "SSH Agent and Config, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work*",
-        try itemNames(j, shown.sshKeys.?),
+        try j.itemNames(shown.sshKeys.?),
     );
     j.send(.@"dialog.submit", {});
     saved = try j.params(.@"Op.SaveRepositorySettings");
@@ -124,7 +111,7 @@ test "a key the config names that none found is is marked, and a key of no id wr
     try expectEqualStrings("No key", shown.connection.?.key);
     try expectEqualStrings(
         "SSH Agent and Config, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work, /Volumes/key/ada/Not found*",
-        try itemNames(j, shown.sshKeys.?),
+        try j.itemNames(shown.sshKeys.?),
     );
     // A key that is none of the keys found is not written.
     j.edit(.{ .RepositorySettingsDialog = .{ .sshKey = .{ .key = "/tmp/elsewhere" } } });
@@ -150,7 +137,7 @@ test "a core.sshCommand GitDesk didn't write is shown as it is, and kept unless 
     try expectEqual(0, shown.connection.?.files.len);
     try expectEqualStrings(
         command ++ "/core.sshCommand*, SSH Agent and Config, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work",
-        try itemNames(j, shown.sshKeys.?),
+        try j.itemNames(shown.sshKeys.?),
     );
     j.send(.@"dialog.submit", {});
     const saved = try j.params(.@"Op.SaveRepositorySettings");
@@ -179,7 +166,7 @@ test "a core.sshCommand GitDesk didn't write is shown as it is, and kept unless 
     shown = try model(j);
     try expectEqualStrings(
         command ++ "/core.sshCommand*, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work",
-        try itemNames(j, shown.sshKeys.?),
+        try j.itemNames(shown.sshKeys.?),
     );
     j.edit(.{ .RepositorySettingsDialog = .{ .sshKey = .{ .key = own_key.file } } });
     j.send(.@"dialog.submit", {});

@@ -286,14 +286,6 @@ test "the items of the menu bar act on the file selected" {
     try expectEqualStrings("/r/demo/app.js", try j.copied());
 }
 
-/// The control of the field `field` of the settings changes to what `fields` holds, and applies it:
-/// a checkbox, a pop-up button or a radio button as it changes, a text field as it is left
-/// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
-fn applySetting(j: *Journey, fields: t.AppSettingsFields, field: t.SettingsField) void {
-    j.edit(.{ .AppSettingsDialog = fields });
-    j.send(.@"settings.apply", .{ .field = field });
-}
-
 test "the app settings start with git's identity, and a name is written once its field is left" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -316,12 +308,12 @@ test "the app settings start with git's identity, and a name is written once its
     try expectEqual(null, j.app.shared.pending.get());
 
     // An email that is not one shows its error once left, and writes nothing.
-    applySetting(j, .{ .email = "ada" }, .email);
+    j.applySetting(.{ .email = "ada" }, .email);
     try expectEqualStrings("Not an email address", (try j.form(.AppSettingsDialog)).errors.email.?);
     try expect(!j.holds(.@"Op.SaveSettings"));
     try expectEqualStrings("ada@example.com", j.app.shared.identity.get().?.email);
     // Left as it was, a field writes nothing either.
-    applySetting(j, .{ .email = "ada@example.com" }, .email);
+    j.applySetting(.{ .email = "ada@example.com" }, .email);
     try expect(!j.holds(.@"Op.SaveSettings"));
 
     j.send(.@"window.close", {});
@@ -346,7 +338,7 @@ test "the app settings set the branch a new repository starts on, writing it onl
 
     // A name git doesn't take is saved as one it does, as GitHub Desktop's preferences say; none
     // is not saved.
-    applySetting(j, .{ .defaultBranch = "" }, .defaultBranch);
+    j.applySetting(.{ .defaultBranch = "" }, .defaultBranch);
     try expectEqualStrings("Required", (try j.form(.AppSettingsDialog)).errors.defaultBranch.?);
     try expect(!j.holds(.@"Op.SaveSettings"));
     j.edit(.{ .AppSettingsDialog = .{ .defaultBranch = "my trunk" } });
@@ -423,7 +415,7 @@ test "a change of the settings that fails to save says so in the pane, and the f
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
-    applySetting(j, .{ .forcePushing = false }, .forcePushing);
+    j.applySetting(.{ .forcePushing = false }, .forcePushing);
     try expect(!(try j.form(.AppSettingsDialog)).fields.forcePushing.?);
     try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
     try j.expectStack(&.{.AppSettingsDialog});
@@ -434,11 +426,11 @@ test "a change of the settings that fails to save says so in the pane, and the f
     try expect(j.state().settings.prompts.forcePushing);
     try expectEqual(null, j.app.shared.pending.get());
     // A name that git refuses goes back to the one it has.
-    applySetting(j, .{ .name = "Ada Lovelace" }, .name);
+    j.applySetting(.{ .name = "Ada Lovelace" }, .name);
     try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "could not lock config file" });
     try expectEqualStrings("Ada", (try j.form(.AppSettingsDialog)).fields.name.?);
     // The next change that saves says nothing more.
-    applySetting(j, .{ .undoCommit = false }, .undoCommit);
+    j.applySetting(.{ .undoCommit = false }, .undoCommit);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqual(null, (try j.topModel(.AppSettingsDialog)).notice);
     try expect(!j.state().settings.prompts.undoCommit and j.state().settings.prompts.forcePushing);
@@ -449,12 +441,12 @@ test "a change of the settings while another is written is written with it" {
     defer j.destroy();
     try j.openSettings(.{});
     // The first writes git's config; the second replaces it and waits for its turn.
-    applySetting(j, .{ .name = "Ada Lovelace" }, .name);
+    j.applySetting(.{ .name = "Ada Lovelace" }, .name);
     const first = try j.idOf(.@"Op.SaveSettings");
     _ = try j.step(.@"Op.SaveSettings", .@"Git.SetGlobalConfig");
-    applySetting(j, .{ .forcePushing = false }, .forcePushing);
+    j.applySetting(.{ .forcePushing = false }, .forcePushing);
     // A third replaces the second before it began: what each applied is written by the last.
-    applySetting(j, .{ .branchSwitchBehavior = .stash }, .branchSwitchBehavior);
+    j.applySetting(.{ .branchSwitchBehavior = .stash }, .branchSwitchBehavior);
     const last = try j.idOf(.@"Op.SaveSettings");
     try expect(last != first);
     try expect(!j.rt.awaits(last));
@@ -521,13 +513,13 @@ test "the pane Appearance sets how wide a tab of the diff is, at once, and saves
     try expectEqualStrings("4 (default)", t.TabSize.text(.four, .english));
     try expectEqualStrings("12", t.TabSize.text(.twelve, .english));
     // The pop-up applies its size: the diff behind the settings has it before it is saved.
-    applySetting(j, .{ .tabSize = .eight }, .tabSize);
+    j.applySetting(.{ .tabSize = .eight }, .tabSize);
     try expectEqual(8, (try modelInWindows(j, .ChangesView)).diff.lines.tabSize);
     try expectEqual(.eight, (try j.step(.@"Op.SaveSettings", .@"State.Settings")).tabSize);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqual(.eight, j.state().settings.tabSize);
     // A size that fails to save goes back to the one saved.
-    applySetting(j, .{ .tabSize = .two }, .tabSize);
+    j.applySetting(.{ .tabSize = .two }, .tabSize);
     try expectEqual(2, (try modelInWindows(j, .ChangesView)).diff.lines.tabSize);
     try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
     try expectEqual(.eight, (try j.form(.AppSettingsDialog)).fields.tabSize.?);
@@ -564,7 +556,7 @@ test "with absolute dates, the history, the stashes and the remote's button say 
     try expectEqualStrings("Last fetched 3 hours ago", history.chrome.remote.fetched.?);
     const relative = history.commits.?.rowsKey;
     try j.openSettings(.{});
-    applySetting(j, .{ .absoluteDates = true }, .absoluteDates);
+    j.applySetting(.{ .absoluteDates = true }, .absoluteDates);
     // Applied, every time behind the settings is worded by its date and time, before it is saved;
     // the rows are others, which a shell reads again.
     history = try modelInWindows(j, .HistoryView);
@@ -1884,7 +1876,7 @@ test "the app settings hold the prompts and the branch switch, each saved with t
     try expectEqualStrings("Force pushing", M.labelOf(.AppSettingsDialog, .forcePushing, .english).?);
     try expectEqualStrings("Always bring my changes to my new branch", t.BranchSwitchBehavior.text(.bring, .english));
     // A checkbox writes the settings, and nothing of git's config.
-    applySetting(j, .{ .undoCommit = true }, .undoCommit);
+    j.applySetting(.{ .undoCommit = true }, .undoCommit);
     const saved = try j.params(.@"Op.SaveSettings");
     try expect(saved.settings.?.prompts.undoCommit and saved.settings.?.prompts.forcePushing);
     try expectEqual(null, saved.name);
@@ -1892,11 +1884,11 @@ test "the app settings hold the prompts and the branch switch, each saved with t
     try j.expectSteps(&.{ .@"Git.SigningKeys", .@"Git.CompareTools", .@"External.Programs", .@"State.Settings" });
     try expect(j.state().settings.prompts.undoCommit);
     // So does a radio button.
-    applySetting(j, .{ .branchSwitchBehavior = .bring }, .branchSwitchBehavior);
+    j.applySetting(.{ .branchSwitchBehavior = .bring }, .branchSwitchBehavior);
     const written = try j.step(.@"Op.SaveSettings", .@"State.Settings");
     try expectEqual(.bring, written.branchSwitchBehavior);
     try j.answer(.@"Op.SaveSettings", .{ .@"State.Settings" = {} });
-    applySetting(j, .{ .forcePushing = false }, .forcePushing);
+    j.applySetting(.{ .forcePushing = false }, .forcePushing);
     try j.finishEmpty(.@"Op.SaveSettings");
     try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(.bring, j.state().settings.branchSwitchBehavior);
@@ -1911,20 +1903,6 @@ const write: t.Program = .{ .id = "org.example.Write", .name = "Write" };
 const code: t.Program = .{ .id = "org.example.Code", .name = "Code" };
 const shell: t.Program = .{ .id = "org.example.Shell", .name = "Shell" };
 const installed: t.Programs = .{ .editors = &.{ write, code }, .terminals = &.{shell} };
-
-/// The names of `items`, with the mark of each that has one after a slash, and a star on the one
-/// chosen.
-fn itemNames(j: *Journey, items: []const t.ProgramItem) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    const a = j.arena.allocator();
-    for (items, 0..) |item, i| {
-        if (i != 0) try out.appendSlice(a, ", ");
-        try out.appendSlice(a, item.name);
-        if (item.mark) |mark| try out.print(a, "/{s}", .{mark});
-        if (item.chosen) try out.append(a, '*');
-    }
-    return out.items;
-}
 
 test "the settings list the editors and the terminals the shell finds, and open with the ones chosen" {
     const j = try Journey.start(.{});
@@ -1942,20 +1920,20 @@ test "the settings list the editors and the terminals the shell finds, and open 
     try j.listPrograms(.{}, .{}, installed);
     try j.expectStack(&.{.AppSettingsDialog});
     var model = try j.topModel(.AppSettingsDialog);
-    try expectEqualStrings("Default*, Write, Code", try itemNames(j, model.editors.?));
-    try expectEqualStrings("Default*, Shell", try itemNames(j, model.terminals.?));
+    try expectEqualStrings("Default*, Write, Code", try j.itemNames(model.editors.?));
+    try expectEqualStrings("Default*, Shell", try j.itemNames(model.terminals.?));
     try expectEqual(.default, (try j.form(.AppSettingsDialog)).fields.editor.?);
     try expectEqualStrings("External editor", M.labelOf(.AppSettingsDialog, .editor, .english).?);
     try expectEqualStrings("Terminal", M.labelOf(.AppSettingsDialog, .terminal, .english).?);
     try expectEqualStrings("Integrations", t.SettingsPane.integrations.text(.english));
     // A pop-up button applies its choice at once.
-    applySetting(j, .{ .editor = .{ .program = code.id } }, .editor);
+    j.applySetting(.{ .editor = .{ .program = code.id } }, .editor);
     model = try j.topModel(.AppSettingsDialog);
-    try expectEqualStrings("Default, Write, Code*", try itemNames(j, model.editors.?));
+    try expectEqualStrings("Default, Write, Code*", try j.itemNames(model.editors.?));
     var saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Code", saved.settings.?.editor.?.name);
     try j.finishEmpty(.@"Op.SaveSettings");
-    applySetting(j, .{ .terminal = .{ .program = shell.id } }, .terminal);
+    j.applySetting(.{ .terminal = .{ .program = shell.id } }, .terminal);
     saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings(shell.id, saved.settings.?.terminal.?.id);
     try expectEqualStrings(code.id, saved.settings.?.editor.?.id);
@@ -1989,7 +1967,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     // Opened again without it, the settings list it by its name, marked, and keep it chosen.
     try j.openSettings(.{ .editors = &.{write}, .terminals = &.{shell} });
     model = try j.topModel(.AppSettingsDialog);
-    try expectEqualStrings("Default, Write, Code/Not found*", try itemNames(j, model.editors.?));
+    try expectEqualStrings("Default, Write, Code/Not found*", try j.itemNames(model.editors.?));
     j.send(.@"git.config.edit", {});
     const config = (try j.params(.@"Op.OpenExternal")).gitConfig;
     try expectEqualStrings(code.id, config.program.?);
@@ -2002,11 +1980,11 @@ test "the settings list the editors and the terminals the shell finds, and open 
     try j.expectStack(&.{ .AppSettingsDialog, .ErrorDialog });
     j.send(.@"dialog.submit", {});
     // A program neither found nor named is no choice, and writes nothing.
-    applySetting(j, .{ .terminal = .{ .program = "org.example.Other" } }, .terminal);
+    j.applySetting(.{ .terminal = .{ .program = "org.example.Other" } }, .terminal);
     try expectEqualStrings("GitDesk didn't find this program", (try j.form(.AppSettingsDialog)).errors.terminal.?);
     try expect(!j.holds(.@"Op.SaveSettings"));
     j.edit(.{ .AppSettingsDialog = .{ .terminal = .{ .program = shell.id } } });
-    applySetting(j, .{ .editor = .default }, .editor);
+    j.applySetting(.{ .editor = .default }, .editor);
     const back = try j.params(.@"Op.SaveSettings");
     try expectEqual(null, back.settings.?.editor);
     try j.finishEmpty(.@"Op.SaveSettings");
@@ -2030,10 +2008,10 @@ test "a read of the programs that fails opens the settings all the same, with no
     try expectEqual(null, (try j.shown()).@"error");
     const model = try j.topModel(.AppSettingsDialog);
     // Nothing says the editor the settings name is gone: it is listed with no mark, and chosen.
-    try expectEqualStrings("Default, Code*", try itemNames(j, model.editors.?));
-    try expectEqualStrings("Default*", try itemNames(j, model.terminals.?));
+    try expectEqualStrings("Default, Code*", try j.itemNames(model.editors.?));
+    try expectEqualStrings("Default*", try j.itemNames(model.terminals.?));
     // Another setting saved keeps it.
-    applySetting(j, .{ .undoCommit = false }, .undoCommit);
+    j.applySetting(.{ .undoCommit = false }, .undoCommit);
     const saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings(code.id, saved.settings.?.editor.?.id);
     try expectEqualStrings("Code", saved.settings.?.editor.?.name);
@@ -2045,12 +2023,12 @@ test "a shell that lists no program offers the default, and the program the sett
     defer j.destroy();
     try j.openSettings(.{});
     const model = try j.topModel(.AppSettingsDialog);
-    try expectEqualStrings("Default*", try itemNames(j, model.editors.?));
-    try expectEqualStrings("Default, Shell/Not found*", try itemNames(j, model.terminals.?));
+    try expectEqualStrings("Default*", try j.itemNames(model.editors.?));
+    try expectEqualStrings("Default, Shell/Not found*", try j.itemNames(model.terminals.?));
     // Picked again unchanged, it writes nothing; another setting saved keeps it.
-    applySetting(j, .{ .terminal = .{ .program = shell.id } }, .terminal);
+    j.applySetting(.{ .terminal = .{ .program = shell.id } }, .terminal);
     try expect(!j.holds(.@"Op.SaveSettings"));
-    applySetting(j, .{ .undoCommit = false }, .undoCommit);
+    j.applySetting(.{ .undoCommit = false }, .undoCommit);
     const saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Shell", saved.settings.?.terminal.?.name);
     try expectEqual(null, saved.settings.?.editor);
@@ -2066,21 +2044,21 @@ test "the settings list the diff and merge tools installed, none chosen at first
     defer j.destroy();
     try j.openSettingsWith(tools, .{});
     const model = try j.topModel(.AppSettingsDialog);
-    try expectEqualStrings("None*, FileMerge, Visual Studio Code", try itemNames(j, model.diffTools.?));
+    try expectEqualStrings("None*, FileMerge, Visual Studio Code", try j.itemNames(model.diffTools.?));
     // A tool the settings name that is gone is listed, marked, and chosen, as a program is.
     try expectEqualStrings(
         "None, FileMerge, Visual Studio Code, Kaleidoscope/Not found*",
-        try itemNames(j, model.mergeTools.?),
+        try j.itemNames(model.mergeTools.?),
     );
     try expectEqualStrings("Diff tool", M.labelOf(.AppSettingsDialog, .diffTool, .english).?);
     try expectEqualStrings("Merge tool", M.labelOf(.AppSettingsDialog, .mergeTool, .english).?);
     // Chosen, it is saved with its name; None saves none.
-    applySetting(j, .{ .diffTool = .{ .program = vscode.id } }, .diffTool);
+    j.applySetting(.{ .diffTool = .{ .program = vscode.id } }, .diffTool);
     var saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Visual Studio Code", saved.settings.?.diffTool.?.name);
     try expectEqualStrings("Kaleidoscope", saved.settings.?.mergeTool.?.name);
     try j.finishEmpty(.@"Op.SaveSettings");
-    applySetting(j, .{ .mergeTool = .default }, .mergeTool);
+    j.applySetting(.{ .mergeTool = .default }, .mergeTool);
     saved = try j.params(.@"Op.SaveSettings");
     try expectEqual(null, saved.settings.?.mergeTool);
     try j.finishEmpty(.@"Op.SaveSettings");
@@ -2223,7 +2201,7 @@ test "a confirmation ticked not to show again turns its prompt off once it is co
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
     try j.openSettings(.{});
     try expect(!(try j.form(.AppSettingsDialog)).fields.discardingChanges.?);
-    applySetting(j, .{ .discardingChanges = true }, .discardingChanges);
+    j.applySetting(.{ .discardingChanges = true }, .discardingChanges);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expect(j.state().settings.prompts.discardingChanges);
 }

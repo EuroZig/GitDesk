@@ -14,19 +14,6 @@ const expectEqualDeep = std.testing.expectEqualDeep;
 
 const no_changes: []const t.Change = &.{};
 
-/// The commits `newest` down to `oldest`, each with the sha "c<number>".
-fn commits(j: *Journey, newest: u32, oldest: u32) []const t.CommitInfo {
-    const a = j.arena.allocator();
-    const out = a.alloc(t.CommitInfo, newest - oldest + 1) catch @panic("out of memory");
-    for (out, 0..) |*commit, i| commit.* = .{
-        .sha = a.print("c{d}", .{newest - i}) catch @panic("out of memory"),
-        .summary = "A commit",
-        .pushed = true,
-        .tags = &.{},
-    };
-    return out;
-}
-
 /// The commits with the shas `shas`, as a comparison reads them.
 fn listOf(j: *Journey, shas: []const []const u8) []const t.CommitInfo {
     const a = j.arena.allocator();
@@ -41,31 +28,17 @@ fn listOf(j: *Journey, shas: []const []const u8) []const t.CommitInfo {
     return out;
 }
 
-/// A session in the history of a repository with 70 commits, the first page loaded.
-fn inLongHistory() !*Journey {
-    const j = try Journey.start(.{});
-    errdefer j.destroy();
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 }) });
-    j.send(.@"area.select", .{ .area = .history });
-    return j;
-}
-
-/// The status of the long history, unchanged.
-fn longStatus(j: *Journey) t.Status {
-    return j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 });
-}
-
 fn loadSecondPage(j: *Journey) !void {
     j.send(.@"history.loadMore", {});
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, j.longStatus());
 }
 
 test "a commit no remote holds is marked as not pushed, and none is without a remote" {
     const j = try Journey.start(.{});
     defer j.destroy();
     const a = j.arena.allocator();
-    const mixed = std.mem.concat(a, t.CommitInfo, &.{ listOf(j, &.{"n1"}), commits(j, 1, 1) }) catch
+    const mixed = std.mem.concat(a, t.CommitInfo, &.{ listOf(j, &.{"n1"}), j.commits(1, 1) }) catch
         @panic("out of memory");
     j.notify(.{ .status = j.status(.{ .commits = mixed, .totalCommits = 2 }) });
     j.send(.@"area.select", .{ .area = .history });
@@ -86,7 +59,7 @@ test "a commit no remote holds is marked as not pushed, and none is without a re
 }
 
 test "the history loads in pages, and a range reads what is loaded" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     var list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqual(70, j.app.pagedTotal());
@@ -104,8 +77,8 @@ test "the history loads in pages, and a range reads what is loaded" {
     const log = try j.step(.@"Op.LoadHistory", .@"Git.Log");
     try expectEqualStrings("c70", log.from);
     try expectEqual(50, log.offset);
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, j.longStatus());
     try j.expectSteps(&.{ .@"Git.Log", .@"Git.Status" });
 
     list = (try j.topModel(.HistoryView)).commits.?;
@@ -133,12 +106,12 @@ test "the history loads in pages, and a range reads what is loaded" {
 }
 
 test "the pages loaded are kept while the first page is unchanged" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     try loadSecondPage(j);
 
     // The same commits, one of them tagged since.
-    const page = j.arena.allocator().dupe(t.CommitInfo, commits(j, 70, 21)) catch @panic("out of memory");
+    const page = j.arena.allocator().dupe(t.CommitInfo, j.commits(70, 21)) catch @panic("out of memory");
     page[0].tags = &.{"v1"};
     j.notify(.{ .status = j.status(.{ .commits = page, .totalCommits = 70, .unpushedTags = 1 }) });
     var list = (try j.topModel(.HistoryView)).commits.?;
@@ -146,7 +119,7 @@ test "the pages loaded are kept while the first page is unchanged" {
     try expectEqualStrings("v1", list.items[0].tags[0]);
 
     // A new commit shifts every page, so loading starts over.
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71, .ahead = 1 }) });
     list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqual(71, j.app.pagedTotal());
     try expectEqual(50, list.loaded);
@@ -154,12 +127,12 @@ test "the pages loaded are kept while the first page is unchanged" {
 }
 
 test "a status reads every commit loaded again, whose tags and marks of a remote follow it" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     // With the first page loaded, a read of the status reads the first page.
     j.send(.@"app.activated", {});
     try expectEqual(t.page_size, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).commits);
-    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = longStatus(j) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.longStatus() });
     try loadSecondPage(j);
 
     // Every commit loaded, as GitHub Desktop reads its tags and the commits not pushed again at
@@ -169,7 +142,7 @@ test "a status reads every commit loaded again, whose tags and marks of a remote
     // Since the page was read, c10 was tagged outside, and a fetch saw that no remote holds c5 and
     // the commits after it any more.
     const a = j.arena.allocator();
-    const read = a.dupe(t.CommitInfo, commits(j, 70, 1)) catch @panic("out of memory");
+    const read = a.dupe(t.CommitInfo, j.commits(70, 1)) catch @panic("out of memory");
     read[60].tags = &.{"v2"};
     for (read[65..]) |*commit| commit.pushed = false;
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .commits = read, .totalCommits = 70 }) });
@@ -185,7 +158,7 @@ test "a status reads every commit loaded again, whose tags and marks of a remote
     try expectEqualDeep(@as([]const []const u8, &.{"v2"}), (try j.modelOf(.HistoryView)).commit.?.tags);
 
     // A status of the first page alone, as one from outside may be, keeps the rest as read last.
-    j.notify(.{ .status = longStatus(j) });
+    j.notify(.{ .status = j.longStatus() });
     try expectEqualDeep(@as([]const []const u8, &.{"v2"}), j.slice(a, .commits, 60, 1, null).?[0].commits.tags);
 }
 
@@ -195,11 +168,11 @@ fn commitsKey(j: *Journey) !u64 {
 }
 
 test "the rowsKey of the history's commits stays while its rows do, and changes with what a row says" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     var key = try commitsKey(j);
     // The same status read again and a menu over the history change no row.
-    j.notify(.{ .status = longStatus(j) });
+    j.notify(.{ .status = j.longStatus() });
     try expectEqual(key, try commitsKey(j));
     j.send(.@"commit.contextMenu", .{ .sha = "c60" });
     try expectEqual(key, try commitsKey(j));
@@ -220,14 +193,14 @@ test "the rowsKey of the history's commits stays while its rows do, and changes 
         }.f,
         struct {
             fn f(jj: *Journey) !void {
-                const page = jj.arena.allocator().dupe(t.CommitInfo, commits(jj, 70, 21)) catch @panic("out of memory");
+                const page = jj.arena.allocator().dupe(t.CommitInfo, jj.commits(70, 21)) catch @panic("out of memory");
                 page[0].tags = &.{"v1"};
                 jj.notify(.{ .status = jj.status(.{ .commits = page, .totalCommits = 70, .unpushedTags = 1 }) });
             }
         }.f,
         struct {
             fn f(jj: *Journey) !void {
-                const page = jj.arena.allocator().dupe(t.CommitInfo, commits(jj, 70, 21)) catch @panic("out of memory");
+                const page = jj.arena.allocator().dupe(t.CommitInfo, jj.commits(70, 21)) catch @panic("out of memory");
                 page[3].summary = "Another summary";
                 jj.notify(.{ .status = jj.status(.{ .commits = page, .totalCommits = 70 }) });
             }
@@ -240,7 +213,7 @@ test "the rowsKey of the history's commits stays while its rows do, and changes 
         struct {
             fn f(jj: *Journey) !void {
                 jj.notify(.{ .status = jj.status(.{
-                    .commits = commits(jj, 70, 21),
+                    .commits = jj.commits(70, 21),
                     .totalCommits = 70,
                     .remote = false,
                     .remoteName = null,
@@ -258,12 +231,12 @@ test "the rowsKey of the history's commits stays while its rows do, and changes 
 }
 
 test "a page that was asked for before the history started over is not added" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
-    const started_over = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
+    const started_over = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71, .ahead = 1 });
     j.notify(.{ .status = started_over });
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
     const list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqual(50, list.loaded);
@@ -272,12 +245,12 @@ test "a page that was asked for before the history started over is not added" {
 }
 
 test "a page followed by a status of a history that started over is not kept" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
     // A commit was made since the call: the page and the status after it say so.
-    const page: t.HistoryResult = .{ .commits = commits(j, 21, 2), .total = 71 };
-    const started_over = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
+    const page: t.HistoryResult = .{ .commits = j.commits(21, 2), .total = 71 };
+    const started_over = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71, .ahead = 1 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
     const list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqual(50, list.loaded); // the first page of the new history, without a gap after it
@@ -288,29 +261,29 @@ test "a page followed by a status of a history that started over is not kept" {
     // The next page continues the new history.
     j.send(.@"history.loadMore", {});
     try expectEqual(50, (try j.params(.@"Op.LoadHistory")).offset);
-    const next: t.HistoryResult = .{ .commits = commits(j, 21, 1), .total = 71 };
-    const same = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
+    const next: t.HistoryResult = .{ .commits = j.commits(21, 1), .total = 71 };
+    const same = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71, .ahead = 1 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = next }, same);
     try expectEqual(71, (try j.topModel(.HistoryView)).commits.?.loaded);
 }
 
 test "a page asked for during a push loads while the push runs" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70, .ahead = 1 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70, .ahead = 1 }) });
     j.send(.@"remote.push", {});
     j.send(.@"history.loadMore", {});
     // A page only reads the repository: its call starts beside the push.
     try expect(j.rt.awaits(try j.idOf(.@"Op.LoadHistory")));
     try expectEqual(50, (try j.step(.@"Op.LoadHistory", .@"Git.Log")).offset);
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    const unchanged = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70, .ahead = 1 });
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
+    const unchanged = j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70, .ahead = 1 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, unchanged);
     try expectEqual(70, (try j.topModel(.HistoryView)).commits.?.loaded);
     try j.expectRunning(&.{.@"Op.Push"});
 
     // The push ends with the same history: the pages loaded are kept.
-    try j.finishWith(.@"Op.Push", j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 }));
+    try j.finishWith(.@"Op.Push", j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70 }));
     const after = j.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha); // no gap
@@ -318,20 +291,20 @@ test "a page asked for during a push loads while the push runs" {
 }
 
 test "a page read while HEAD moves and back continues the history, since it names its commit" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70, .behind = 1 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70, .behind = 1 }) });
     j.send(.@"remote.pull", {});
     j.send(.@"history.loadMore", {});
     try expectEqualStrings("c70", (try j.step(.@"Op.LoadHistory", .@"Git.Log")).from);
     // A status read during the pull shows HEAD somewhere else, and the history starts over; the
     // pull's own status shows it back where it was, with the first page as before.
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 90, 41), .totalCommits = 90 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(90, 41), .totalCommits = 90 }) });
     try expectEqualStrings("c90", j.app.loadedCommits()[0].sha);
-    try j.finishWith(.@"Op.Pull", longStatus(j));
+    try j.finishWith(.@"Op.Pull", j.longStatus());
     // The page is of the history of c70 whatever HEAD was while it was read: it is added.
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, j.longStatus());
     try expectEqual(70, (try j.topModel(.HistoryView)).commits.?.loaded);
     const after = j.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
@@ -339,13 +312,13 @@ test "a page read while HEAD moves and back continues the history, since it name
 }
 
 test "a page of a commit that is not the newest loaded any more is dropped, as many commits loaded or not" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
     // Another history with as many commits loaded: the page continues none of it.
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 80, 31), .totalCommits = 80 }) });
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    const other = j.status(.{ .commits = commits(j, 80, 31), .totalCommits = 80 });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(80, 31), .totalCommits = 80 }) });
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
+    const other = j.status(.{ .commits = j.commits(80, 31), .totalCommits = 80 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, other);
     const list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqual(50, list.loaded);
@@ -353,17 +326,17 @@ test "a page of a commit that is not the newest loaded any more is dropped, as m
 }
 
 test "a page asked for during a push whose status starts the history over is not added" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70, .ahead = 1 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70, .ahead = 1 }) });
     j.send(.@"remote.push", {});
     j.send(.@"history.loadMore", {});
     try expectEqual(50, (try j.step(.@"Op.LoadHistory", .@"Git.Log")).offset);
     // The push ends first, with a history that started over: a commit was made meanwhile.
-    const started_over = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71 });
+    const started_over = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71 });
     try j.finishWith(.@"Op.Push", started_over);
     // The page continues the history that was loaded when it was asked for: it is dropped.
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
     const list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqual(50, list.loaded);
@@ -373,10 +346,10 @@ test "a page asked for during a push whose status starts the history over is not
 }
 
 test "a page that fails while it is still wanted is a notice" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
-    try j.failWith(.@"Op.LoadHistory", .{ .name = .@"Git.Failed", .cause = "unreadable" }, longStatus(j));
+    try j.failWith(.@"Op.LoadHistory", .{ .name = .@"Git.Failed", .cause = "unreadable" }, j.longStatus());
     const failure = j.app.notice.get().?;
     try expectEqual(.@"Op.LoadHistory", failure.op);
     try expectEqualStrings("unreadable", failure.err.cause);
@@ -384,12 +357,12 @@ test "a page that fails while it is still wanted is a notice" {
 }
 
 test "a page that fails after the history started over ends quietly, and its status is taken" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71, .ahead = 1 }) });
     // The page continues no history loaded: its failure says nothing of what is shown.
-    const after = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 2 });
+    const after = j.status(.{ .commits = j.commits(71, 22), .totalCommits = 71, .ahead = 2 });
     try j.failWith(.@"Op.LoadHistory", .{ .name = .@"Git.Failed", .cause = "unreadable" }, after);
     try expectEqual(null, j.app.notice.get());
     try expectEqual(null, (try j.shown()).@"error");
@@ -1080,7 +1053,7 @@ test "a comparison that loads while the user switches away and back is not shown
 }
 
 test "a page that loads while the user switches away and back is added if it continues the history loaded" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
     const id = try j.idOf(.@"Op.LoadHistory");
@@ -1088,11 +1061,11 @@ test "a page that loads while the user switches away and back is added if it con
     try expectEqualStrings("b2", j.app.loadedCommits()[0].sha);
     // The switch back loads the first page of the same history: the page names its newest commit
     // and continues it, as it would have before the switch.
-    try j.switchTo(journey.demo, longStatus(j));
+    try j.switchTo(journey.demo, j.longStatus());
     j.send(.@"area.select", .{ .area = .history });
-    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    const page: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
     j.resolve(id, .{ .result = .{ .@"Git.Log" = page } });
-    j.resolve(id, .{ .result = .{ .@"Git.Status" = longStatus(j) } });
+    j.resolve(id, .{ .result = .{ .@"Git.Status" = j.longStatus() } });
     try expectEqual(70, (try j.topModel(.HistoryView)).commits.?.loaded);
     const after = j.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
@@ -3958,9 +3931,9 @@ test "a branch shown is read again with every commit loaded of it, whose tags fo
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
     j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "topic" });
-    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = commits(j, 70, 21), .total = 70 } });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = j.commits(70, 21), .total = 70 } });
     j.send(.@"history.loadMore", {});
-    const rest: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    const rest: t.HistoryResult = .{ .commits = j.commits(20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, j.status(.{ .remoteBranches = with_topic }));
     j.send(.@"remote.fetch", {});
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
@@ -3969,7 +3942,7 @@ test "a branch shown is read again with every commit loaded of it, whose tags fo
     const asked = try j.step(.@"Op.Fetch", .@"Git.Log");
     try expectEqual(.{ 0, 70 }, .{ asked.offset, asked.limit });
     const a = j.arena.allocator();
-    const read = a.dupe(t.CommitInfo, commits(j, 70, 1)) catch @panic("out of memory");
+    const read = a.dupe(t.CommitInfo, j.commits(70, 1)) catch @panic("out of memory");
     read[60].tags = &.{"v2"};
     try j.answer(.@"Op.Fetch", .{ .@"Git.Log" = .{ .commits = read, .total = 70 } });
     const row = j.slice(a, .commits, 60, 1, null).?[0].commits;
@@ -4410,7 +4383,7 @@ test "the options saved list the history so from the start" {
 }
 
 test "an order picked reads the history again in it, and what was read in the other is dropped" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     // A page asked for before the order changed.
     j.send(.@"history.loadMore", {});
@@ -4426,7 +4399,7 @@ test "an order picked reads the history again in it, and what was read in the ot
 
     // The status read in the order picked starts the history over in it; then the page by date
     // continues no history loaded, and a status by date read before leaves the history as it is.
-    const reordered = j.arena.allocator().dupe(t.CommitInfo, commits(j, 70, 21)) catch @panic("out of memory");
+    const reordered = j.arena.allocator().dupe(t.CommitInfo, j.commits(70, 21)) catch @panic("out of memory");
     std.mem.swap(t.CommitInfo, &reordered[1], &reordered[2]);
     try j.answer(.@"Op.SaveHistoryOptions", .{
         .@"Git.Status" = j.status(.{ .commits = reordered, .totalCommits = 70, .order = .topology }),
@@ -4434,9 +4407,9 @@ test "an order picked reads the history again in it, and what was read in the ot
     try expectEqual(.topology, j.app.history.order);
     var list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqualStrings("c68", list.items[1].sha);
-    try j.answer(.@"Op.LoadHistory", .{ .@"Git.Log" = .{ .commits = commits(j, 20, 1), .total = 70 } });
+    try j.answer(.@"Op.LoadHistory", .{ .@"Git.Log" = .{ .commits = j.commits(20, 1), .total = 70 } });
     try expectEqual(50, (try j.topModel(.HistoryView)).commits.?.loaded);
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70 }) });
     list = (try j.topModel(.HistoryView)).commits.?;
     try expectEqualStrings("c68", list.items[1].sha);
 

@@ -92,8 +92,7 @@ test "the pane Repositories adds, names, fills and removes groups, each change s
     try expectEqual(null, j.app.shared.repository_groups.pending.get());
 
     // Renamed, without the white space around the name.
-    j.edit(.{ .AppSettingsDialog = .{ .groupName = " Work " } });
-    j.send(.@"settings.apply", .{ .field = .groupName });
+    j.applySetting(.{ .groupName = " Work " }, .groupName);
     try expectEqualStrings("Work", (try written(j))[0].name);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqualStrings("Work", (try pane(j)).groups.?[0]);
@@ -114,15 +113,12 @@ test "the pane Repositories adds, names, fills and removes groups, each change s
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqualStrings("New Group", (try pane(j)).groups.?[1]);
     try expectEqual(1, (try pane(j)).selectedGroup.?);
-    j.edit(.{ .AppSettingsDialog = .{ .groupName = "work" } });
-    j.send(.@"settings.apply", .{ .field = .groupName });
+    j.applySetting(.{ .groupName = "work" }, .groupName);
     try expectEqualStrings("A group named Work already exists", (try j.form(.AppSettingsDialog)).errors.groupName.?);
     try expectEqual(null, j.app.shared.repository_groups.pending.get());
-    j.edit(.{ .AppSettingsDialog = .{ .groupName = "  " } });
-    j.send(.@"settings.apply", .{ .field = .groupName });
+    j.applySetting(.{ .groupName = "  " }, .groupName);
     try expectEqualStrings("Required", (try j.form(.AppSettingsDialog)).errors.groupName.?);
-    j.edit(.{ .AppSettingsDialog = .{ .groupName = "Mine" } });
-    j.send(.@"settings.apply", .{ .field = .groupName });
+    j.applySetting(.{ .groupName = "Mine" }, .groupName);
     try j.finishEmpty(.@"Op.SaveSettings");
 
     // Moved to another group, it leaves the first, which stays, empty, and has no section.

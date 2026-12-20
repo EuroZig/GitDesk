@@ -562,8 +562,8 @@ pub const Journey = struct {
         var kept = j.rows_shown.valueIterator();
         while (kept.next()) |rows| rows.arena.deinit();
         j.rows_shown.deinit(j.gpa);
-        var commits = j.commits_shown.valueIterator();
-        while (commits.next()) |kept_commits| kept_commits.arena.deinit();
+        var histories = j.commits_shown.valueIterator();
+        while (histories.next()) |kept_commits| kept_commits.arena.deinit();
         j.commits_shown.deinit(j.gpa);
         var sidebars = j.sidebars_shown.valueIterator();
         while (sidebars.next()) |kept_sidebar| kept_sidebar.arena.deinit();
@@ -746,6 +746,28 @@ pub const Journey = struct {
         try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
     }
 
+    /// The control of the field `field` of the settings changes to what `fields` holds, and applies
+    /// it: a checkbox, a pop-up button or a radio button as it changes, a text field as it is left
+    /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
+    pub fn applySetting(j: *Journey, fields: t.AppSettingsFields, field: t.SettingsField) void {
+        j.edit(.{ .AppSettingsDialog = fields });
+        j.send(.@"settings.apply", .{ .field = field });
+    }
+
+    /// The choices of a pop-up by name, `items` of a program or of a key: the mark of each that has
+    /// one after a slash, and a star on the one chosen.
+    pub fn itemNames(j: *Journey, items: anytype) ![]const u8 {
+        var out: std.ArrayList(u8) = .empty;
+        const a = j.arena.allocator();
+        for (items, 0..) |item, i| {
+            if (i != 0) try out.appendSlice(a, ", ");
+            try out.appendSlice(a, item.name);
+            if (item.mark) |mark| try out.print(a, "/{s}", .{mark});
+            if (item.chosen) try out.append(a, '*');
+        }
+        return out.items;
+    }
+
     pub fn notify(j: *Journey, notification: M.Notification) void {
         j.ev = j.eventOf(j.rt.notify(notification));
         j.collect();
@@ -826,6 +848,54 @@ pub const Journey = struct {
         try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = snapshot });
         try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
         try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    }
+
+    /// Whether the list of repositories, which every window shares, holds `path`.
+    pub fn listed(j: *const Journey, path: []const u8) bool {
+        for (j.core.none.repositoryList()) |known| if (std.mem.eql(u8, known, path)) return true;
+        return false;
+    }
+
+    // ---- the history ----
+
+    /// A session in the history of a repository with 70 commits, the first page loaded
+    /// (`longStatus`).
+    pub fn inLongHistory() !*Journey {
+        const j = try start(.{});
+        errdefer j.destroy();
+        j.notify(.{ .status = j.longStatus() });
+        j.send(.@"area.select", .{ .area = .history });
+        return j;
+    }
+
+    /// The status of a history of 70 commits, the first page of them loaded: c70 down to c21.
+    pub fn longStatus(j: *Journey) t.Status {
+        return j.status(.{ .commits = j.commits(70, 21), .totalCommits = 70 });
+    }
+
+    /// The commits `newest` down to `oldest`, each with the sha "c<number>", as the history lists
+    /// them.
+    pub fn commits(j: *Journey, newest: u32, oldest: u32) []const t.CommitInfo {
+        const out = j.arena.allocator().alloc(t.CommitInfo, newest - oldest + 1) catch @panic("out of memory");
+        for (out, 0..) |*commit, i| commit.* = j.commitNamed("c", newest - i);
+        return out;
+    }
+
+    /// The commits named by `prefix` and a number, `first` on, `count` of them, the oldest first.
+    pub fn named(j: *Journey, prefix: []const u8, first: u32, count: u32) []const t.CommitInfo {
+        const out = j.arena.allocator().alloc(t.CommitInfo, count) catch @panic("out of memory");
+        for (out, first..) |*commit, number| commit.* = j.commitNamed(prefix, number);
+        return out;
+    }
+
+    /// A pushed commit with the sha `prefix` and `number`.
+    fn commitNamed(j: *Journey, prefix: []const u8, number: usize) t.CommitInfo {
+        return .{
+            .sha = j.arena.allocator().print("{s}{d}", .{ prefix, number }) catch @panic("out of memory"),
+            .summary = "A commit",
+            .pushed = true,
+            .tags = &.{},
+        };
     }
 
     // ---- calls and their steps ----
@@ -921,8 +991,8 @@ pub const Journey = struct {
     /// and refers to: the call of the task `ReadHeadFiles` reads `entries` as the files of HEAD as
     /// the status names it.
     pub fn readHeadFiles(j: *Journey, entries: []const t.TreeEntry) !void {
-        const commits = j.app.st().commits;
-        const commit: ?[]const u8 = if (commits.len != 0) commits[0].sha else null;
+        const loaded = j.app.st().commits;
+        const commit: ?[]const u8 = if (loaded.len != 0) loaded[0].sha else null;
         const read: t.FileTree = .{ .rev = "HEAD", .commit = commit, .entries = entries };
         try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = read });
     }

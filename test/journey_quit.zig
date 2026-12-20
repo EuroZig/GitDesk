@@ -248,7 +248,7 @@ test "a quit while a window opens its repository is taken, and saves the window 
     try expectEqualStrings("/r/other", (try j.step(.@"Op.OpenWindow", .@"State.Open")).repository);
     try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
     try expect(j.ev == .finished);
-    try expect(listed(j, "/r/other"));
+    try expect(j.listed("/r/other"));
 }
 
 test "a quit while a window opens a repository whose status is killed saves it, and the list doesn't hold it" {
@@ -260,7 +260,7 @@ test "a quit while a window opens a repository whose status is killed saves it, 
     // It records nothing: the next start opens the windows of the repositories the list holds.
     try j.fail(.@"Op.OpenWindow", .{ .name = .Cancelled, .cause = "killed" });
     try expect(j.ev == .finished);
-    try expect(!listed(j, "/r/other"));
+    try expect(!j.listed("/r/other"));
 }
 
 test "a quit during a switch whose status is killed records nothing, and the repository before stays" {
@@ -291,13 +291,8 @@ test "a quit during a switch whose status was read records what opens, told to s
     try expect(j.ev == .finished);
     try j.expectSteps(&.{ .@"Git.Status", .@"State.Windows", .@"State.Open" });
     // The list holds it; the window, quitting, opens nothing.
-    try expect(listed(j, "/r/other"));
+    try expect(j.listed("/r/other"));
     try expectEqualStrings(journey.demo, j.app.current.get().?);
-}
-
-fn listed(j: *Journey, path: []const u8) bool {
-    for (j.app.repositoryList()) |known| if (std.mem.eql(u8, known, path)) return true;
-    return false;
 }
 
 test "a quit during a commit waits for git, and reads no status after it" {

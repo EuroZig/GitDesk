@@ -12,12 +12,6 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// The control of the field `field` of the settings changes to what `fields` holds, and applies it.
-fn applySetting(j: *Journey, fields: t.AppSettingsFields, field: t.SettingsField) void {
-    j.edit(.{ .AppSettingsDialog = fields });
-    j.send(.@"settings.apply", .{ .field = field });
-}
-
 /// The templates the settings' window shows, by name, and the place of the one selected.
 fn listed(j: *Journey) !struct { names: []const []const u8, selected: ?u32 } {
     const model = try j.topModel(.AppSettingsDialog);
@@ -204,17 +198,17 @@ test "the pane Templates adds, names, writes and removes commit templates, each 
     try expectEqual(null, j.app.shared.commit_templates.pending.get());
 
     // Its name, left, is saved without the white space around it; its message as it is typed.
-    applySetting(j, .{ .templateName = " Fix " }, .templateName);
+    j.applySetting(.{ .templateName = " Fix " }, .templateName);
     try expectEqualStrings("Fix", (try written(j))[0].name);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqualStrings("Fix", (try j.form(.AppSettingsDialog)).fields.templateName.?);
-    applySetting(j, .{ .templateText = "fix: \n\n# What broke\n" }, .templateText);
+    j.applySetting(.{ .templateText = "fix: \n\n# What broke\n" }, .templateText);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqualStrings("fix: \n\n# What broke\n", j.state().settings.commitTemplates.?[0].text);
     try expectEqualStrings("Fix", (try listed(j)).names[0]);
 
     // A name is required: none shows its error and saves nothing.
-    applySetting(j, .{ .templateName = "  " }, .templateName);
+    j.applySetting(.{ .templateName = "  " }, .templateName);
     try expectEqualStrings("Required", (try j.form(.AppSettingsDialog)).errors.templateName.?);
     try expectEqualStrings("Fix", j.state().settings.commitTemplates.?[0].name);
 
@@ -404,7 +398,7 @@ test "the values of the placeholder selected are added, renamed, moved and remov
     try expectSaved(j, "<#type|feat|fix|value|value 2#>: <#what#>\n");
 
     // Renamed, the value is written without the white space around it.
-    applySetting(j, .{ .templateValue = " docs " }, .templateValue);
+    j.applySetting(.{ .templateValue = " docs " }, .templateValue);
     try expectSaved(j, "<#type|feat|fix|value|docs#>: <#what#>\n");
     try expectEqualStrings("docs", (try j.form(.AppSettingsDialog)).fields.templateValue.?);
 
@@ -420,13 +414,13 @@ test "the values of the placeholder selected are added, renamed, moved and remov
     };
     for (refused) |case| {
         const typed, const why = case;
-        applySetting(j, .{ .templateValue = typed }, .templateValue);
+        j.applySetting(.{ .templateValue = typed }, .templateValue);
         try expectEqualStrings(why, (try j.form(.AppSettingsDialog)).errors.templateValue.?);
         const kept = j.state().settings.commitTemplates.?[0].text;
         try expectEqualStrings("<#type|feat|fix|value|docs#>: <#what#>\n", kept);
     }
     // Its own name is no other's.
-    applySetting(j, .{ .templateValue = "docs" }, .templateValue);
+    j.applySetting(.{ .templateValue = "docs" }, .templateValue);
     try expectEqual(null, (try j.form(.AppSettingsDialog)).errors.templateValue);
 
     // A drag moves a value before another, or last, and it stays selected.

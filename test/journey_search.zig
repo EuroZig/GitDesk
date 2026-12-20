@@ -12,43 +12,13 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// Commits named by `prefix` and a number, `first` on, `count` of them, newest first.
-fn named(j: *Journey, prefix: []const u8, first: u32, count: u32) []const t.CommitInfo {
-    const a = j.arena.allocator();
-    const out = a.alloc(t.CommitInfo, count) catch @panic("out of memory");
-    for (out, 0..) |*commit, i| commit.* = .{
-        .sha = a.print("{s}{d}", .{ prefix, first + i }) catch @panic("out of memory"),
-        .summary = "A commit",
-        .pushed = true,
-        .tags = &.{},
-    };
-    return out;
-}
-
-/// The history of 70 commits, the first page of them loaded: c70 down to c21.
-fn longStatus(j: *Journey) t.Status {
-    const a = j.arena.allocator();
-    const commits = a.dupe(t.CommitInfo, named(j, "c", 21, 50)) catch @panic("out of memory");
-    std.mem.reverse(t.CommitInfo, commits);
-    return j.status(.{ .commits = commits, .totalCommits = 70 });
-}
-
-/// A session in the history of a repository with 70 commits, the first page loaded.
-fn inLongHistory() !*Journey {
-    const j = try Journey.start(.{});
-    errdefer j.destroy();
-    j.notify(.{ .status = longStatus(j) });
-    j.send(.@"area.select", .{ .area = .history });
-    return j;
-}
-
 /// The commits a search found, `first` on, each with the sha "f<number>".
 fn found(j: *Journey, first: u32, count: u32) []const t.CommitInfo {
-    return named(j, "f", first, count);
+    return j.named("f", first, count);
 }
 
 test "a search lists the commits of the whole history it found, in pages, and an empty text ends it" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     try expect(try j.can(.@"history.search"));
     j.send(.@"history.search", .{ .search = " fix " });
@@ -95,7 +65,7 @@ test "a search lists the commits of the whole history it found, in pages, and an
     try expectEqualStrings("fix", more.search.?);
     try expectEqual(50, more.offset);
     const rest: t.HistoryResult = .{ .commits = found(j, 51, 10), .total = 60 };
-    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, longStatus(j));
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, j.longStatus());
     model = try j.modelOf(.HistoryView);
     try expectEqual(60, model.commits.?.loaded);
     try expect(!j.state().history.hasMore);
@@ -127,7 +97,7 @@ test "a search typed while a comparison loads keeps the comparison from showing"
 }
 
 test "a search typed over another shows the last one's commits, and none found says so" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.search", .{ .search = "fi" });
     const first = try j.idOf(.@"Op.SearchHistory");
@@ -146,11 +116,11 @@ test "a search typed over another shows the last one's commits, and none found s
 }
 
 test "a file's history lists the commits that changed it, each with the file's diff, until Show All Commits" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     // From the menu of a changed file, while the history shows another branch: HEAD's history.
     j.send(.@"branch.show", .{ .branch = "feature-x" });
-    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = named(j, "x", 1, 2), .total = 2 } });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = j.named("x", 1, 2), .total = 2 } });
     j.send(.@"area.select", .{ .area = .changes });
     try expect(!try j.can(.@"fileHistory.end"));
     j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
@@ -182,7 +152,7 @@ test "a file's history lists the commits that changed it, each with the file's d
     j.send(.@"commit.select", .{ .shas = &.{"f3"} });
     const diff = try j.step(.@"Op.LoadDiff", .@"Git.Diff");
     try expectEqualStrings("src/app.js", diff.of().commit.path);
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "src/app.js" } }, longStatus(j));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "src/app.js" } }, j.longStatus());
     model = try j.modelOf(.HistoryView);
     try expectEqualStrings("f3", model.commit.?.sha);
     try expectEqual(null, model.files);
@@ -215,10 +185,10 @@ test "a file's history lists the commits that changed it, each with the file's d
     j.send(.@"history.search", .{ .search = "" });
     j.send(.@"commit.select", .{ .shas = &.{"c70"} });
     const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, longStatus(j));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.longStatus());
     try expect(!try j.can(.@"file.history")); // no file of the commit is selected
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, longStatus(j));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.longStatus());
     j.send(.@"file.history", {});
     try j.answer(.@"Op.ShowFileHistory", .{ .@"Git.Log" = changed });
     try expect(j.state().history.ofFile);
@@ -250,18 +220,18 @@ test "a search ends as a comparison is asked for or another branch shown, and is
 }
 
 test "a search is read again from the branch's new tip after a pull moves it, and stays found meanwhile" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.search", .{ .search = "fix" });
     try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 2), .total = 2 } });
 
     // A pull brings c71: the search reads again from it, as many as it found, and its text.
-    j.notify(.{ .status = j.status(.{ .commits = longStatus(j).commits, .totalCommits = 70, .behind = 1 }) });
+    j.notify(.{ .status = j.status(.{ .commits = j.longStatus().commits, .totalCommits = 70, .behind = 1 }) });
     j.send(.@"remote.pull", {});
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
     try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
     const a = j.arena.allocator();
-    const moved = try std.mem.concat(a, t.CommitInfo, &.{ named(j, "c", 71, 1), longStatus(j).commits[0..49] });
+    const moved = try std.mem.concat(a, t.CommitInfo, &.{ j.named("c", 71, 1), j.longStatus().commits[0..49] });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .commits = moved, .totalCommits = 71 }) });
     const asked = try j.step(.@"Op.Pull", .@"Git.Log");
     try expectEqualStrings("c71", asked.from);
@@ -272,7 +242,7 @@ test "a search is read again from the branch's new tip after a pull moves it, an
     // What it found shows until the new page arrives.
     try expectEqual(2, (try j.modelOf(.HistoryView)).commits.?.loaded);
 
-    const again = try std.mem.concat(a, t.CommitInfo, &.{ named(j, "c", 71, 1), found(j, 1, 2) });
+    const again = try std.mem.concat(a, t.CommitInfo, &.{ j.named("c", 71, 1), found(j, 1, 2) });
     try j.answer(.@"Op.Pull", .{ .@"Git.Log" = .{ .commits = again, .total = 3 } });
     try j.finishWith(.@"Op.Pull", j.status(.{ .commits = moved, .totalCommits = 71 }));
     try expectEqual(0, j.unresolved());
@@ -296,13 +266,13 @@ const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .ti
 /// The commits of Ada a search found, `first` on, each with the sha "a<number>".
 fn byAda(j: *Journey, first: u32, count: u32) []const t.CommitInfo {
     const a = j.arena.allocator();
-    const commits = a.dupe(t.CommitInfo, named(j, "a", first, count)) catch @panic("out of memory");
+    const commits = a.dupe(t.CommitInfo, j.named("a", first, count)) catch @panic("out of memory");
     for (commits) |*commit| commit.author = ada;
     return commits;
 }
 
 test "one person's commits are the history's, in pages, until Show Everyone's Commits" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     try expect(!try j.can(.@"history.author.clear"));
     j.send(.@"history.author", .{ .author = " ada@example.com " });
@@ -336,7 +306,7 @@ test "one person's commits are the history's, in pages, until Show Everyone's Co
     try expectEqualStrings("ada@example.com", more.author.?);
     try expectEqual(50, more.offset);
     const rest: t.HistoryResult = .{ .commits = byAda(j, 51, 5), .total = 55 };
-    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, longStatus(j));
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, j.longStatus());
     try expectEqual(55, (try j.modelOf(.HistoryView)).commits.?.loaded);
 
     // Show Everyone's Commits reads nothing without a text: the history lists its commits again, and
@@ -352,7 +322,7 @@ test "one person's commits are the history's, in pages, until Show Everyone's Co
 }
 
 test "a commit's menu shows its author's commits, and names nobody while the history shows theirs" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     // A commit whose author is not known has no such item.
     j.send(.@"commit.contextMenu", .{ .sha = "c70" });
@@ -378,7 +348,7 @@ test "a commit's menu shows its author's commits, and names nobody while the his
 }
 
 test "one person's commits hold with a search by a text, and Show Everyone's Commits keeps the text" {
-    const j = try inLongHistory();
+    const j = try Journey.inLongHistory();
     defer j.destroy();
     j.send(.@"history.search", .{ .search = "fix" });
     try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 3), .total = 3 } });

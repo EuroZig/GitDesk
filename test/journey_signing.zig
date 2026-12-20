@@ -28,25 +28,6 @@ const agent_key: t.SigningKey = .{
 };
 const keys: t.SigningKeys = .{ .keys = &.{ gpg_key, ssh_key, agent_key } };
 
-/// The choices of a pop-up of the settings by name, the one chosen marked `*`, a mark after `/`.
-fn itemNames(j: *Journey, items: []const t.ProgramItem) ![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    const a = j.arena.allocator();
-    for (items, 0..) |item, i| {
-        if (i != 0) try out.appendSlice(a, ", ");
-        try out.appendSlice(a, item.name);
-        if (item.mark) |mark| try out.print(a, "/{s}", .{mark});
-        if (item.chosen) try out.append(a, '*');
-    }
-    return out.items;
-}
-
-/// The field `field` of the settings changes to what `fields` holds, and applies it.
-fn applySetting(j: *Journey, fields: t.AppSettingsFields, field: t.SettingsField) void {
-    j.edit(.{ .AppSettingsDialog = fields });
-    j.send(.@"settings.apply", .{ .field = field });
-}
-
 /// The next value the newest call of `Op.SaveSettings` writes to git's global config, answered: the
 /// call ends with the last.
 fn written(j: *Journey) !t.ConfigValue {
@@ -64,22 +45,22 @@ test "the settings sign commits and tags with a key picked among those found, in
     try expectEqualStrings(
         "None*, Ada Lovelace <ada@example.com>/GPG · 4AEE18F83AFDEB23, " ++
             "ada@example.com/SSH · ~/.ssh/id_ed25519.pub, ada@laptop/SSH · Agent",
-        try itemNames(j, model.signingKeys.?),
+        try j.itemNames(model.signingKeys.?),
     );
     var form = try j.form(.AppSettingsDialog);
     try expect(!form.fields.signCommits.? and !form.fields.signTags.?);
     try expectEqualStrings("Sign commits", journey.M.labelOf(.AppSettingsDialog, .signCommits, .english).?);
 
     // A box checked writes git's global config at once.
-    applySetting(j, .{ .signCommits = true }, .signCommits);
+    j.applySetting(.{ .signCommits = true }, .signCommits);
     var value = try written(j);
     try expectEqual(.commitGpgSign, value.key);
     try expectEqualStrings("true", value.value);
-    applySetting(j, .{ .signTags = true }, .signTags);
+    j.applySetting(.{ .signTags = true }, .signTags);
     value = try written(j);
     try expectEqual(.tagGpgSign, value.key);
     // A key picked writes it and its kind.
-    applySetting(j, .{ .signingKey = .{ .program = ssh_key.key.id } }, .signingKey);
+    j.applySetting(.{ .signingKey = .{ .program = ssh_key.key.id } }, .signingKey);
     value = try written(j);
     try expectEqual(.userSigningKey, value.key);
     try expectEqualStrings(ssh_key.key.id, value.value);
@@ -92,7 +73,7 @@ test "the settings sign commits and tags with a key picked among those found, in
     form = try j.form(.AppSettingsDialog);
     try expectEqualStrings("", form.fields.allowedSigners.?);
     try expect(std.mem.startsWith(u8, form.hints.allowedSigners.?, "Lists the SSH keys git checks"));
-    applySetting(j, .{ .allowedSigners = " ~/.ssh/allowed_signers " }, .allowedSigners);
+    j.applySetting(.{ .allowedSigners = " ~/.ssh/allowed_signers " }, .allowedSigners);
     value = try written(j);
     try expectEqual(.gpgSshAllowedSignersFile, value.key);
     try expectEqualStrings("~/.ssh/allowed_signers", value.value);
@@ -108,23 +89,23 @@ test "the settings sign commits and tags with a key picked among those found, in
     try expectEqualStrings(
         "None, Ada Lovelace <ada@example.com>/GPG · 4AEE18F83AFDEB23, " ++
             "ada@example.com/SSH · ~/.ssh/id_ed25519.pub*, ada@laptop/SSH · Agent",
-        try itemNames(j, model.signingKeys.?),
+        try j.itemNames(model.signingKeys.?),
     );
     form = try j.form(.AppSettingsDialog);
     try expect(form.fields.signCommits.? and form.fields.signTags.?);
     try expectEqualStrings("~/.ssh/allowed_signers", form.fields.allowedSigners.?);
 
     // Emptied, the file is unset; left as it was, nothing is written.
-    applySetting(j, .{ .allowedSigners = "" }, .allowedSigners);
+    j.applySetting(.{ .allowedSigners = "" }, .allowedSigners);
     value = try written(j);
     try expectEqual(.gpgSshAllowedSignersFile, value.key);
     try expectEqualStrings("", value.value);
     try expectEqual(null, j.app.shared.signing.get().?.allowedSigners);
-    applySetting(j, .{ .allowedSigners = "" }, .allowedSigners);
+    j.applySetting(.{ .allowedSigners = "" }, .allowedSigners);
     try expectEqual(0, j.unresolved());
 
     // None unsets the key and its kind.
-    applySetting(j, .{ .signingKey = .default }, .signingKey);
+    j.applySetting(.{ .signingKey = .default }, .signingKey);
     value = try written(j);
     try expectEqual(.userSigningKey, value.key);
     try expectEqualStrings("", value.value);
@@ -146,7 +127,7 @@ test "a key picked where git's config named none is GPG's, written whole by a ca
     try expectEqual(null, none.*);
     try j.openSettingsKeys(keys, .{}, .{});
     // A key none of those found: the config names it, of GPG's kind until its kind is written.
-    applySetting(j, .{ .signingKey = .{ .program = "DEADBEEF" } }, .signingKey);
+    j.applySetting(.{ .signingKey = .{ .program = "DEADBEEF" } }, .signingKey);
     var value = try written(j);
     try expectEqual(.userSigningKey, value.key);
     try expectEqual(.openpgp, j.app.shared.signing.get().?.key.?.format);
@@ -173,7 +154,7 @@ test "a key git's global config names that is not found is listed by its id, and
     const model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings(
         "None, ada@example.com/SSH · ~/.ssh/id_ed25519.pub, DEADBEEF/Not found*",
-        try itemNames(j, model.signingKeys.?),
+        try j.itemNames(model.signingKeys.?),
     );
 }
 
@@ -186,7 +167,7 @@ test "the keys that can't be read leave the settings with none to pick, and they
     try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = .{} });
     try j.expectStack(&.{.AppSettingsDialog});
     const model = try j.topModel(.AppSettingsDialog);
-    try expectEqualStrings("None*", try itemNames(j, model.signingKeys.?));
+    try expectEqualStrings("None*", try j.itemNames(model.signingKeys.?));
 }
 
 test "the repository settings sign in the repository's own config, and unset it with the global one" {
@@ -205,7 +186,7 @@ test "the repository settings sign in the repository's own config, and unset it 
     try expectEqualStrings(
         "None, Ada Lovelace <ada@example.com>/GPG · 4AEE18F83AFDEB23*, " ++
             "ada@example.com/SSH · ~/.ssh/id_ed25519.pub, ada@laptop/SSH · Agent",
-        try itemNames(j, model.signingKeys.?),
+        try j.itemNames(model.signingKeys.?),
     );
     // A local config that signs with the SSH key, and not commits.
     j.edit(.{ .RepositorySettingsDialog = .{

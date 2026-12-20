@@ -289,14 +289,12 @@ test "the menu of a ref copies its full name and the SHA of what it points at" {
     j.send(.@"ref.contextMenu", .{ .ref = "refs/tags/v1" });
     try j.expectStack(&.{ .RefsView, .RefContextMenu });
     j.send(.@"ref.copyName", {});
-    try expectEqualStrings("refs/tags/v1", (try j.step(.@"Op.CopyToClipboard", .@"Clipboard.Copy")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("refs/tags/v1", try j.copied());
     try j.expectStack(&.{.RefsView});
     j.send(.@"ref.contextMenu", .{ .ref = "refs/tags/v1" });
     j.send(.@"ref.copySha", {});
     // An annotated tag's own object, not its commit's.
-    try expectEqualStrings("7a97a97a", (try j.step(.@"Op.CopyToClipboard", .@"Clipboard.Copy")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("7a97a97a", try j.copied());
 
     // HEAD on a branch without a commit points at nothing: its menu copies no SHA.
     var unborn = read;

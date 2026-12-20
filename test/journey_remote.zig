@@ -1154,8 +1154,7 @@ test "a remote's branch is checked out and its name copied from its row's menu" 
     try expect(try j.can(.@"branch.checkoutSelected"));
     try expectEqual(false, j.state().repo.selectedIsCurrent.?);
     j.send(.@"branch.copyName", {});
-    try expectEqualStrings("origin/topic", (try j.step(.@"Op.CopyToClipboard", .@"Clipboard.Copy")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("origin/topic", try j.copied());
     j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "topic" });
     j.send(.@"branch.checkoutSelected", {});
     try expectSwitch(j, .@"Op.CheckoutBranch", "topic", "topic");

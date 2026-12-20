@@ -136,7 +136,7 @@ test "a window that opens a repository while its removal runs opens it after, an
     const third = j.windows()[2].id;
     try expect(!j.rt.awaits(try j.idOf(.@"Op.OpenWindow")));
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
-    try expect(!listed(j, "/r/gone"));
+    try expect(!j.listed("/r/gone"));
     try j.finishWith(.@"Op.RemoveRepository", j.status(.{}));
     // The window reads it, and saves it as one GitDesk knows before it opens it.
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/gone" }) });
@@ -144,7 +144,7 @@ test "a window that opens a repository while its removal runs opens it after, an
     try j.answer(.@"Op.OpenWindow", .{ .@"State.Open" = {} });
     try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expectEqual(0, j.unresolved());
-    try expect(listed(j, "/r/gone"));
+    try expect(j.listed("/r/gone"));
     try expectEqualStrings("/r/gone", j.core.ofId(third).current.get().?);
     try expectEqualStrings(demo, j.core.ofId(first).current.get().?);
     try expectEqualStrings("/r/other", j.core.ofId(second).current.get().?);
@@ -198,7 +198,7 @@ fn tookMade(j: *Journey, id: u64, path: []const u8, before: usize) !void {
     try j.expectStack(&.{.ChangesView});
     try expect(!j.state().repo.hasChanges);
     try expectEqual(before + 1, j.app.repositoryList().len);
-    try expect(listed(j, path));
+    try expect(j.listed(path));
 }
 
 test "a clone opens in the window of no repository it was made in" {
@@ -216,7 +216,7 @@ test "a clone opens in the window of another repository it was made in, in place
     const id = j.window.?;
     try cloned(j);
     try tookMade(j, id, "/r/engine", 1);
-    try expect(listed(j, demo));
+    try expect(j.listed(demo));
 }
 
 test "a new repository opens in the window of no repository it was made in" {
@@ -314,8 +314,7 @@ test "the settings are a window of their own, which a change leaves open, and th
     // Asked again, the window that is open comes forward: there is one.
     j.sendIn(repository, .@"app.settings.open", {});
     try expectEqual(2, j.windows().len);
-    j.edit(.{ .AppSettingsDialog = .{ .undoCommit = false } });
-    j.send(.@"settings.apply", .{ .field = .undoCommit });
+    j.applySetting(.{ .undoCommit = false }, .undoCommit);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqual(2, j.windows().len);
     try expect(!j.state().settings.prompts.undoCommit);
@@ -578,11 +577,6 @@ fn close(j: *Journey) !u64 {
     return id;
 }
 
-fn listed(j: *const Journey, path: []const u8) bool {
-    for (j.core.none.repositoryList()) |known| if (std.mem.eql(u8, known, path)) return true;
-    return false;
-}
-
 test "a clone whose window closes records the clone once its git ends, and opens no window" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -595,7 +589,7 @@ test "a clone whose window closes records the clone once its git ends, and opens
     try expectEqualStrings("/r/engine", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });
     try expectEqual(0, j.windows().len);
-    try expect(listed(j, "/r/engine"));
+    try expect(j.listed("/r/engine"));
     try expectEqual(0, j.unresolved());
 }
 
@@ -611,7 +605,7 @@ test "an addition whose window closes records the repository added, and reads no
     try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
     try j.expectSteps(&.{.@"State.Open"});
     try expectEqual(0, j.windows().len);
-    try expect(listed(j, "/r/other"));
+    try expect(j.listed("/r/other"));
 }
 
 /// A session whose window has the worktree /r/wt-1 of demo open, and a window of no repository in
@@ -687,7 +681,7 @@ test "a new repository whose window closes is recorded once git made it" {
     try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"State.Open")).repository);
     try j.answer(.@"Op.CreateRepository", .{ .@"State.Open" = {} });
     try expectEqual(0, j.windows().len);
-    try expect(listed(j, "/r/notes"));
+    try expect(j.listed("/r/notes"));
 }
 
 test "a removal whose window closes forgets the repository once its folder is in the trash" {
@@ -699,7 +693,7 @@ test "a removal whose window closes forgets the repository once its folder is in
     try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try expectEqual(0, j.windows().len);
-    try expect(!listed(j, demo));
+    try expect(!j.listed(demo));
     try expectEqual(0, j.unresolved());
 }
 
@@ -713,7 +707,7 @@ test "a switch whose window closes records what it read, and no window opens it"
     try expect((try j.request(.@"Op.SwitchRepository")).stopping);
     try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try expectEqual(0, j.windows().len);
-    try expect(listed(j, "/r/other"));
+    try expect(j.listed("/r/other"));
     try expectEqual(null, j.core.shared.handoff.get());
 }
 
@@ -766,11 +760,9 @@ test "a save of the settings whose window closes saves them to the end" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
-    j.edit(.{ .AppSettingsDialog = .{ .undoCommit = false } });
-    j.send(.@"settings.apply", .{ .field = .undoCommit });
+    j.applySetting(.{ .undoCommit = false }, .undoCommit);
     try j.finishEmpty(.@"Op.SaveSettings");
-    j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
-    j.send(.@"settings.apply", .{ .field = .name });
+    j.applySetting(.{ .name = "Ada Lovelace" }, .name);
     _ = try close(j);
     try expectEqual(2, j.windows().len); // closing, until its call is done
     try j.answer(.@"Op.SaveSettings", .{ .@"Git.SetGlobalConfig" = {} });

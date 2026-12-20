@@ -258,7 +258,7 @@ test "the items of the menu bar act on the file selected" {
     j.send(.@"changes.file.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
     const asked = (try j.topModel(.ConfirmDiscardChangesDialog)).confirmation;
-    try expect(std.mem.indexOf(u8, asked.message, "notes.txt") != null);
+    try expect(std.mem.find(u8, asked.message, "notes.txt") != null);
     j.send(.@"dialog.submit", {});
     const discard = try j.params(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", discard.files.paths[0]);
@@ -1414,7 +1414,7 @@ test "About shows the release notes and the third-party notices the app ships, e
     const notes = try j.topModel(.ReleaseNotesDialog);
     try expectEqualStrings("Release Notes", notes.title);
     // The entry of the version build.zig.zon states, which every version of the app has.
-    try expect(std.mem.indexOf(u8, notes.text, "\n## " ++ shipped.version ++ "\n") != null);
+    try expect(std.mem.find(u8, notes.text, "\n## " ++ shipped.version ++ "\n") != null);
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.AboutDialog});
 
@@ -1424,7 +1424,7 @@ test "About shows the release notes and the third-party notices the app ships, e
     try expectEqualStrings("Third-Party Notices", notices.title);
     // The file at the repository's root, which names the file watcher the core links.
     try expect(std.mem.startsWith(u8, notices.text, "# Third-party notices\n"));
-    try expect(std.mem.indexOf(u8, notices.text, "nightwatch") != null);
+    try expect(std.mem.find(u8, notices.text, "nightwatch") != null);
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.AboutDialog});
 }

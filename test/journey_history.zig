@@ -874,7 +874,7 @@ test "a rebase from the comparison over changes asks to stash them first, and re
     try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
     const warning = (try j.topModel(.ConfirmRebaseForcePushDialog)).confirmation;
     try expectEqualStrings("Rebase Will Require Force Push", warning.title);
-    try expect(std.mem.indexOf(u8, warning.message, "onto feature-x") != null);
+    try expect(std.mem.find(u8, warning.message, "onto feature-x") != null);
     // The changes of the journeys' status are in the way: confirmed, the question takes its place.
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
@@ -3128,11 +3128,11 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
     try expectEqualStrings("v1", try j.copied());
     j.send(.@"commit.reset", {});
     const reset = (try j.topModel(.ConfirmResetToCommitDialog)).confirmation;
-    try expect(std.mem.indexOf(u8, reset.message, "Work") != null);
+    try expect(std.mem.find(u8, reset.message, "Work") != null);
     j.send(.@"dialog.cancel", {});
     j.send(.@"commit.createTag", {});
     const tag = try j.topModel(.CreateTagDialog);
-    try expect(std.mem.indexOf(u8, tag.explanation.?, "Work") != null);
+    try expect(std.mem.find(u8, tag.explanation.?, "Work") != null);
     j.send(.@"dialog.cancel", {});
     j.send(.@"tag.delete", {});
     j.send(.@"dialog.submit", {});
@@ -3148,7 +3148,7 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
     j.send(.@"commit.checkout", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmCheckoutCommitDialog });
     const checkout = (try j.topModel(.ConfirmCheckoutCommitDialog)).confirmation;
-    try expect(std.mem.indexOf(u8, checkout.message, "b2") != null);
+    try expect(std.mem.find(u8, checkout.message, "b2") != null);
     j.send(.@"dialog.cancel", {});
     j.send(.@"commit.createBranch", {});
     try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });

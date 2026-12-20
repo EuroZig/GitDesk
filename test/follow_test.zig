@@ -230,7 +230,7 @@ const Session = struct {
         // Each whole line after the first is a step, once it is whole.
         var lines: usize = 0;
         var end: usize = 0;
-        while (std.mem.indexOfScalarPos(u8, text, end, '\n')) |newline| {
+        while (std.mem.findScalarPos(u8, text, end, '\n')) |newline| {
             end = newline + 1;
             try follow.more(text[0..end]);
             if (follow.differed) |d| {
@@ -282,7 +282,7 @@ const Session = struct {
                 try expectEqual(call.?.id, effect.id);
                 try expectEqual(call.?.step, effect.step);
                 if (had.reported != null) {
-                    try expect(std.mem.indexOfScalar(usize, effect.progress.items, index) != null);
+                    try expect(std.mem.findScalar(usize, effect.progress.items, index) != null);
                     f.reports += 1;
                 }
             }

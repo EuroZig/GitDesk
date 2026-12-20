@@ -359,7 +359,7 @@ fn expectCType(comptime Case: type) !void {
     if (@typeInfo(Case) == .@"struct" and @typeInfo(Case).@"struct".field_names.len != 0) {
         const short = comptime blk: {
             const name = @typeName(Case);
-            break :blk name[std.mem.lastIndexOfScalar(u8, name, '.').? + 1 ..];
+            break :blk name[std.mem.findScalarLast(u8, name, '.').? + 1 ..];
         };
         try std.testing.expect(@hasDecl(h, "gd_" ++ short));
     }

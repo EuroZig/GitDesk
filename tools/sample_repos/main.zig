@@ -214,7 +214,7 @@ pub const Repo = struct {
         var made: ?[]const u8 = null;
         var refs = std.mem.tokenizeScalar(u8, after, '\n');
         while (refs.next()) |ref| {
-            if (std.mem.indexOf(u8, before, ref) == null) made = ref;
+            if (std.mem.find(u8, before, ref) == null) made = ref;
         }
         const ref = made orelse return error.NoRefMade;
         const id = try uuid(r.arena, seed);
@@ -321,7 +321,7 @@ pub fn field(object: std.json.ObjectMap, key: []const u8) ?[]const u8 {
 }
 
 pub fn contains(haystack: ?[]const u8, needle: []const u8) bool {
-    return std.mem.indexOf(u8, haystack orelse return false, needle) != null;
+    return std.mem.find(u8, haystack orelse return false, needle) != null;
 }
 
 fn lines(arena: Allocator, text: []const u8) ![]const []const u8 {

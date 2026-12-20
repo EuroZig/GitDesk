@@ -33,7 +33,7 @@ const actions: []const []const u8 = actions: {
 };
 
 fn shortName(comptime name: []const u8) []const u8 {
-    const dot = std.mem.lastIndexOfScalar(u8, name, '.') orelse return name;
+    const dot = std.mem.findScalarLast(u8, name, '.') orelse return name;
     return name[dot + 1 ..];
 }
 

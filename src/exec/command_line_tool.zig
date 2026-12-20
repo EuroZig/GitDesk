@@ -34,7 +34,7 @@ pub fn install(work: *Work, asked: t.CommandLineTool) !t.ToolInstalled {
 /// Whether the link that points at `target` is one to replace: one into a `GitDesk.app`, or to the
 /// tool itself.
 fn ours(target: []const u8, tool: []const u8) bool {
-    return std.mem.eql(u8, target, tool) or std.mem.indexOf(u8, target, "/GitDesk.app/") != null;
+    return std.mem.eql(u8, target, tool) or std.mem.find(u8, target, "/GitDesk.app/") != null;
 }
 
 /// Makes the link with the rights of the app: the folder where it is not there, an earlier link of
@@ -74,7 +74,7 @@ fn linkAsAdministrator(work: *Work, asked: t.CommandLineTool) !void {
     };
     if (code == 0) return;
     // osascript says -128 where the person cancelled the dialog.
-    if (std.mem.indexOf(u8, result.stderr, "-128") != null)
+    if (std.mem.find(u8, result.stderr, "-128") != null)
         return work.run.fail("the administrator's password was not given", .{});
     const said = std.mem.trim(u8, result.stderr, " \t\r\n");
     return work.run.fail("the link {s} can't be made: {s}", .{ asked.link, said });

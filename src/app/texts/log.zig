@@ -110,7 +110,7 @@ pub fn line(a: Allocator, entry: t.LogEntry) []const u8 {
 /// "GitDesk Log 2026-11-17.txt".
 pub fn exportedName(a: Allocator, language: Language, now: i64, utc_offset: i32) []const u8 {
     const day = time(a, now, utc_offset);
-    const end = std.mem.indexOfScalar(u8, day, ' ') orelse day.len;
+    const end = std.mem.findScalar(u8, day, ' ') orelse day.len;
     return say(a, language, .log_file_name, .{ .day = day[0..end] });
 }
 
@@ -184,12 +184,12 @@ fn oneLine(a: Allocator, text: []const u8) []const u8 {
 fn withoutCredentials(a: Allocator, text: []const u8) []const u8 {
     var out: std.ArrayList(u8) = .empty;
     var rest = text;
-    while (std.mem.indexOf(u8, rest, "://")) |scheme_end| {
+    while (std.mem.find(u8, rest, "://")) |scheme_end| {
         const host_start = scheme_end + 3;
         must(out.appendSlice(a, rest[0..host_start]));
         rest = rest[host_start..];
-        const authority_end = std.mem.indexOfAny(u8, rest, "/?# ") orelse rest.len;
-        if (std.mem.lastIndexOfScalar(u8, rest[0..authority_end], '@')) |at| rest = rest[at + 1 ..];
+        const authority_end = std.mem.findAny(u8, rest, "/?# ") orelse rest.len;
+        if (std.mem.findScalarLast(u8, rest[0..authority_end], '@')) |at| rest = rest[at + 1 ..];
     }
     must(out.appendSlice(a, rest));
     return out.items;

@@ -122,7 +122,7 @@ pub fn Timeline(comptime M: type) type {
             for (steps[t.seen..]) |*step| {
                 t.kinds.insert(step.kind);
                 const id = step.window orelse continue;
-                if (std.mem.indexOfScalar(u64, t.windows.items, id) == null)
+                if (std.mem.findScalar(u64, t.windows.items, id) == null)
                     t.windows.append(gpa, id) catch @panic("out of memory");
             }
             t.seen = steps.len;

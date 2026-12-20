@@ -448,8 +448,8 @@ fn joins(a: Allocator, all: []const Token, i: usize, parts: []const tokens.Segme
 /// Whether `text` is written as a name, a key or a path: one word that holds a `.`, `_`, `:`, `/`
 /// or `-`, as `dividers.` or `com.apple.Terminal`.
 fn writtenAsName(text: []const u8) bool {
-    if (std.mem.indexOfAny(u8, text, " \t") != null) return false;
-    return std.mem.indexOfAny(u8, text, "._:/-") != null;
+    if (std.mem.findAny(u8, text, " \t") != null) return false;
+    return std.mem.findAny(u8, text, "._:/-") != null;
 }
 
 /// The label of the argument the token at `i` is, as in `f(x, title: "…")`.
@@ -503,7 +503,7 @@ const Calls = struct {
 
 fn callIn(list: []const []const u8, name: []const u8, receiver: ?[]const u8) bool {
     for (list) |entry| {
-        if (std.mem.indexOfScalar(u8, entry, '.')) |dot| {
+        if (std.mem.findScalar(u8, entry, '.')) |dot| {
             if (receiver) |r| if (eql(entry[0..dot], r) and eql(entry[dot + 1 ..], name)) return true;
         } else if (eql(entry, name)) return true;
     }
@@ -617,7 +617,7 @@ fn said(a: Allocator, parts: []const tokens.Segment) ![]const u8 {
 /// Whether `text`, which holds a letter, reads as words: it holds a space, or it is one word of a
 /// capital and small letters, which may end with marks that are no ASCII, such as `…`.
 fn readsAsWords(text: []const u8) bool {
-    if (std.mem.indexOfAny(u8, text, " \t") != null) return true;
+    if (std.mem.findAny(u8, text, " \t") != null) return true;
     if (text.len < 2 or !std.ascii.isUpper(text[0]) or !std.ascii.isLower(text[1])) return false;
     for (text[1..]) |c| {
         if (c >= 0x80) continue;
@@ -729,14 +729,14 @@ fn codeOf(language: Language) []const u8 {
 /// The strings of the array that follows `<key>name</key>` in a property list.
 fn plistStrings(a: Allocator, plist: []const u8, name: []const u8) ![]const []const u8 {
     const key = try std.fmt.allocPrint(a, "<key>{s}</key>", .{name});
-    const at = std.mem.indexOf(u8, plist, key) orelse return error.TestExpectedKey;
+    const at = std.mem.find(u8, plist, key) orelse return error.TestExpectedKey;
     const rest = plist[at + key.len ..];
-    const end = std.mem.indexOf(u8, rest, "</array>") orelse std.mem.indexOf(u8, rest, "</string>") orelse
+    const end = std.mem.find(u8, rest, "</array>") orelse std.mem.find(u8, rest, "</string>") orelse
         return error.TestExpectedKey;
     var out: std.ArrayList([]const u8) = .empty;
     var it = std.mem.splitSequence(u8, rest[0..end], "<string>");
     _ = it.next();
-    while (it.next()) |piece| try out.append(a, piece[0 .. std.mem.indexOf(u8, piece, "</string>") orelse piece.len]);
+    while (it.next()) |piece| try out.append(a, piece[0 .. std.mem.find(u8, piece, "</string>") orelse piece.len]);
     return out.items;
 }
 
@@ -746,7 +746,7 @@ fn stringsKeys(a: Allocator, strings: []const u8) ![]const []const u8 {
     var lines = std.mem.splitScalar(u8, strings, '\n');
     while (lines.next()) |line| {
         if (!std.mem.startsWith(u8, line, "\"")) continue;
-        const end = std.mem.indexOfScalarPos(u8, line, 1, '"') orelse return error.TestUnexpectedResult;
+        const end = std.mem.findScalarPos(u8, line, 1, '"') orelse return error.TestUnexpectedResult;
         try out.append(a, line[1..end]);
     }
     return out.items;
@@ -775,7 +775,7 @@ test "the bundle's localizations are the core's languages, each but English with
             try std.fmt.allocPrint(a, "default: GD_Language_{t}\n", .{language})
         else
             try std.fmt.allocPrint(a, "case \"{s}\": GD_Language_{t}\n", .{ codeOf(language), language });
-        if (std.mem.indexOf(u8, bridge, case) == null) {
+        if (std.mem.find(u8, bridge, case) == null) {
             std.debug.print("Bridge.swift has no `{s}`\n", .{std.mem.trimEnd(u8, case, "\n")});
             return error.TestExpectedCase;
         }

@@ -90,7 +90,7 @@ fn jsonTogether(r: *Repo) !bool {
 
 fn reworded(r: *Repo) !bool {
     const log = try r.git(&.{ "log", "--format=%s", "HEAD" });
-    if (std.mem.indexOf(u8, log, "quantitiy") != null) return false;
+    if (std.mem.find(u8, log, "quantitiy") != null) return false;
     const units = try r.findCommit("HEAD", units_subject) orelse return false;
     const expiring = try r.findCommit("HEAD", "Warn about what expires within a week") orelse return false;
     return try r.changedOnly(units, &.{ "pantry/store.py", "pantry/cli.py" }) and

@@ -101,7 +101,7 @@ test "Remove of a submodule's menu asks first, then removes it" {
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveSubmoduleDialog });
     const asked = (try j.topModel(.ConfirmRemoveSubmoduleDialog)).confirmation;
     try expectEqualStrings("Remove Submodule", asked.title);
-    try expect(std.mem.indexOf(u8, asked.message, "libs/core") != null);
+    try expect(std.mem.find(u8, asked.message, "libs/core") != null);
     try expect(asked.destructive);
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("libs/core", (try j.step(.@"Op.RemoveSubmodule", .@"Git.SubmoduleRemove")).path);

@@ -160,7 +160,7 @@ fn isIdentifier(c: u8) bool {
 }
 
 fn isOperator(c: u8) bool {
-    return std.mem.indexOfScalar(u8, "=-+!*%<>&|^~?/", c) != null;
+    return std.mem.findScalar(u8, "=-+!*%<>&|^~?/", c) != null;
 }
 
 /// The index after the regex literal that starts at `i`, if one does: `#/…/#`, which may run
@@ -173,12 +173,12 @@ fn regexEnd(before: []const Token, source: []const u8, i: usize) ?usize {
     if (i + hashes >= source.len or source[i + hashes] != '/') return null;
     var j = i + hashes + 1;
     if (hashes == 0) {
-        if (j >= source.len or std.mem.indexOfScalar(u8, " /*=", source[j]) != null) return null;
+        if (j >= source.len or std.mem.findScalar(u8, " /*=", source[j]) != null) return null;
         if (before.len != 0) {
             const last = before[before.len - 1];
             const starts = switch (last.kind) {
                 .operator => true,
-                .punctuation => std.mem.indexOfScalar(u8, "([{,:;", last.text[0]) != null,
+                .punctuation => std.mem.findScalar(u8, "([{,:;", last.text[0]) != null,
                 .identifier => std.mem.eql(u8, last.text, "return") or std.mem.eql(u8, last.text, "case"),
                 else => false,
             };

@@ -271,7 +271,7 @@ test "a pull over changes that fails restores the stash, and a restore that conf
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
     const failure = (try j.shown()).@"error".?;
     try expectEqual(.@"Remote.Failed", failure.name);
-    try expect(std.mem.indexOf(u8, failure.cause, refused) != null);
+    try expect(std.mem.find(u8, failure.cause, refused) != null);
     try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ErrorDialog });
     try expect(!j.state().repo.hasStash);
     try expect(j.state().repo.hasChanges);
@@ -441,7 +441,7 @@ test "a pull that stashed first, whose merge something is still in the way of, r
     const failure = (try j.shown()).@"error".?;
     try expectEqual(.@"Git.Failed", failure.name);
     const why = "The merge would overwrite your changes to app.js. Commit or stash them first.";
-    try expect(std.mem.indexOf(u8, failure.cause, why) != null);
+    try expect(std.mem.find(u8, failure.cause, why) != null);
     try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ErrorDialog });
     try expect(!j.state().repo.hasStash);
 }

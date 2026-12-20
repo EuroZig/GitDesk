@@ -123,7 +123,7 @@ test "the log is exported to the file the save panel picked, named by the day, a
     // The log as it was when the person asked, ending with the action that asked: the export's own
     // entries come after it.
     try expectEqual(shown + 1, std.mem.count(u8, written.text, "\n"));
-    try expect(std.mem.indexOf(u8, written.text, "\toperation\tOp.LoadAppState started\n") != null);
+    try expect(std.mem.find(u8, written.text, "\toperation\tOp.LoadAppState started\n") != null);
     try expect(std.mem.endsWith(u8, written.text, "\taction\tSent log.export\n"));
     try j.finishEmpty(.@"Op.ExportLog");
     try j.expectStack(&.{.LogDialog});

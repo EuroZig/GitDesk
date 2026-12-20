@@ -1015,15 +1015,15 @@ fn nameOf(between: []const u8) []const u8 {
 /// The first placeholder of `text` that starts at `from` or after it.
 fn placeholderFrom(text: []const u8, from: usize) ?t.Placeholder {
     var at = from;
-    while (std.mem.indexOfPos(u8, text, at, "<#")) |open| {
-        const line_end = std.mem.indexOfScalarPos(u8, text, open, '\n') orelse text.len;
+    while (std.mem.findPos(u8, text, at, "<#")) |open| {
+        const line_end = std.mem.findScalarPos(u8, text, open, '\n') orelse text.len;
         const line = text[0..line_end];
-        const close = std.mem.indexOfPos(u8, line, open + 2, "#>") orelse {
+        const close = std.mem.findPos(u8, line, open + 2, "#>") orelse {
             at = line_end;
             continue;
         };
         // A `<#` before the `#>` starts the placeholder in its place: a name holds no `<#`.
-        if (std.mem.indexOfPos(u8, line[0..close], open + 2, "<#")) |later| {
+        if (std.mem.findPos(u8, line[0..close], open + 2, "<#")) |later| {
             at = later;
             continue;
         }

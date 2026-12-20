@@ -1154,7 +1154,7 @@ test "a base edited under the warning about the force push to one that doesn't e
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
     const warning = (try j.topModel(.ConfirmRebaseForcePushDialog)).confirmation;
-    try expect(std.mem.indexOf(u8, warning.message, "onto feature-x") != null);
+    try expect(std.mem.find(u8, warning.message, "onto feature-x") != null);
     try expectEqual(null, (try j.shown()).@"error");
 }
 

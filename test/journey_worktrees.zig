@@ -62,7 +62,7 @@ test "the sidebar names each worktree, what it has checked out, and which one is
     try expect(try j.can(.@"worktree.remove"));
     // Its folder is shown in the file manager, the worktree the params name.
     j.send(.@"worktree.showInFinder", {});
-    const shown = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
+    const shown = try j.params(.@"Op.OpenExternal");
     try expectEqualStrings(review, shown.fileManager);
 }
 
@@ -95,7 +95,7 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
     try j.expectStack(&.{ .HistoryView, .WorktreeContextMenu });
     try expect(try j.can(.@"worktree.switch") and try j.can(.@"worktree.remove"));
     j.send(.@"worktree.switch", {});
-    const to = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
+    const to = try j.params(.@"Op.SwitchWorktree");
     try expectEqualStrings(journey.demo, to.repository);
     try expectEqualStrings(review, to.worktree.?);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = reviewStatus(j) });
@@ -119,7 +119,7 @@ test "the sidebar lists the worktrees under the branches, and its rows switch an
 
     // A double click on a row of the sidebar switches, with no list open.
     j.send(.@"worktree.select", .{ .worktree = journey.demo });
-    const back = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
+    const back = try j.params(.@"Op.SwitchWorktree");
     try expectEqual(null, back.worktree);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .worktrees = &worktrees }) });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
@@ -162,7 +162,7 @@ test "a worktree opens in place of the repository's folder, and the repository k
 
     // The repository is the one of the list; the calls act on the worktree.
     j.send(.@"repositoryList.toggle", {});
-    try expectEqualStrings(journey.demo, (try j.shown()).top().view_model.RepositoryListFoldout.current.?);
+    try expectEqualStrings(journey.demo, (try j.topModel(.RepositoryListFoldout)).current.?);
     j.send(.dismiss, {});
     j.send(.@"remote.fetch", {});
     try expectEqualStrings(review, (try j.request(.@"Op.Fetch")).subject.?.repository.?);
@@ -175,13 +175,13 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try expectEqualStrings(journey.demo, fetched.repository);
     try j.finishWith(.@"Op.Fetch", reviewStatus(j));
     j.send(.@"repository.showInFinder", {});
-    try expectEqualStrings(review, (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal".fileManager);
+    try expectEqualStrings(review, (try j.params(.@"Op.OpenExternal")).fileManager);
     try j.finishEmpty(.@"Op.OpenExternal");
     j.send(.@"repository.copyPath", {});
-    try expectEqualStrings(review, (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
+    try expectEqualStrings(review, (try j.params(.@"Op.CopyToClipboard")).text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
     j.send(.@"repository.copyName", {});
-    try expectEqualStrings("demo", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
+    try expectEqualStrings("demo", (try j.params(.@"Op.CopyToClipboard")).text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
 
     // Another repository and back: the repository opens with its worktree.
@@ -189,7 +189,7 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try expectEqual(null, j.app.worktree.get());
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.select", .{ .repository = journey.demo });
-    const back = (try j.request(.@"Op.SwitchRepository")).request.@"Op.SwitchRepository";
+    const back = try j.params(.@"Op.SwitchRepository");
     try expectEqualStrings(review, back.worktree.?);
     const again = try j.step(.@"Op.SwitchRepository", .@"Git.Status");
     try expectEqualStrings(review, again.worktree);
@@ -200,7 +200,7 @@ test "a worktree opens in place of the repository's folder, and the repository k
 
     // The main worktree is the repository's own folder: none takes its place.
     j.send(.@"worktree.select", .{ .worktree = journey.demo });
-    const home = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
+    const home = try j.params(.@"Op.SwitchWorktree");
     try expectEqual(null, home.worktree);
     try j.finishWith(.@"Op.SwitchWorktree", j.status(.{ .worktrees = &worktrees }));
     try expectEqualStrings(journey.demo, j.app.workTree().?);
@@ -367,7 +367,7 @@ test "a worktree is added with a branch no worktree has checked out" {
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "topic" }, .worktrees = &worktrees }) });
     j.send(.@"worktree.new.open", {});
-    const model = (try j.shown()).top().view_model.AddWorktreeDialog;
+    const model = try j.topModel(.AddWorktreeDialog);
     try expectEqual(1, model.branches.?.len);
     try expectEqualStrings("topic", model.branches.?[0]);
     j.edit(.{ .AddWorktreeDialog = .{ .name = "fix", .path = "/r", .branch = "feature-x" } });
@@ -377,7 +377,7 @@ test "a worktree is added with a branch no worktree has checked out" {
     j.edit(.{ .AddWorktreeDialog = .{ .branch = "topic" } });
     try expect((try j.form(.AddWorktreeDialog)).valid());
     j.send(.@"dialog.submit", {});
-    const added = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
+    const added = try j.params(.@"Op.AddWorktree");
     try expectEqualStrings("topic", added.branch);
     // A second report of the worktree added comes late, and changes nothing.
     try j.answerTwice(.@"Op.AddWorktree", .{ .@"Git.WorktreeAdd" = {} });
@@ -424,7 +424,7 @@ test "a worktree is removed by its own menu, after another's menu and as the lis
     const reordered = [_]t.WorktreeInfo{ worktrees[0], worktrees[2], worktrees[1] };
     j.notify(.{ .status = j.status(.{ .worktrees = &reordered }) });
     j.send(.@"dialog.submit", {});
-    const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
+    const removed = try j.params(.@"Op.RemoveWorktree");
     try expectEqualStrings(review, removed.worktree);
     // A second report of the removal comes late, and changes nothing.
     try j.answerTwice(.@"Op.RemoveWorktree", .{ .@"Git.WorktreeRemove" = {} });
@@ -438,7 +438,7 @@ test "a linked worktree is removed by what its row names it, after the prompt" {
     j.send(.@"worktree.remove", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveWorktreeDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", {});
-    const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
+    const removed = try j.params(.@"Op.RemoveWorktree");
     try expectEqualStrings(review, removed.worktree);
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
     try expectEqual(0, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees.len);
@@ -450,7 +450,7 @@ test "a linked worktree is removed at once where Settings › Prompts asks nothi
     j.notify(.{ .status = j.status(.{ .worktrees = &worktrees }) });
     j.send(.@"worktree.contextMenu", .{ .worktree = review });
     j.send(.@"worktree.remove", {});
-    const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
+    const removed = try j.params(.@"Op.RemoveWorktree");
     try expectEqualStrings(review, removed.worktree);
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = worktrees[0..1] }));
     try j.expectStack(&.{.ChangesView});
@@ -479,7 +479,7 @@ test "a linked worktree is renamed by its menu to a folder beside it, the main o
     j.send(.@"worktree.contextMenu", .{ .worktree = review });
     j.send(.@"worktree.rename.open", {});
     try j.expectStack(&.{ .ChangesView, .RenameWorktreeDialog });
-    const model = (try j.shown()).top().view_model.RenameWorktreeDialog;
+    const model = try j.topModel(.RenameWorktreeDialog);
     try expectEqualStrings("Rename Worktree", model.title);
     // It opens with the name of its folder, which is to be another.
     try expectEqualStrings("demo-review", (try j.form(.RenameWorktreeDialog)).fields.name.?);
@@ -651,7 +651,7 @@ test "a worktree git refuses to move, as it is locked, is said in git's words an
     try expectEqualStrings(review, (try j.step(.@"Op.RenameWorktree", .@"Git.Status")).worktree);
     try j.answer(.@"Op.RenameWorktree", .{ .@"Git.Status" = reviewStatus(j) });
     try j.expectStack(&.{ .ChangesView, .RenameWorktreeDialog, .ErrorDialog });
-    try expectEqualStrings("Couldn't Rename the Worktree", (try j.shown()).top().view_model.ErrorDialog.title);
+    try expectEqualStrings("Couldn't Rename the Worktree", (try j.topModel(.ErrorDialog)).title);
     try expect(std.mem.find(u8, (try j.shown()).@"error".?.cause, "cannot move a locked working tree") != null);
     try expectEqualStrings(review, j.app.workTree().?);
     try expectEqualStrings(review, j.app.openWorktreeOf(journey.demo).?);

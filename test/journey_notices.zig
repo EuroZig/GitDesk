@@ -38,7 +38,7 @@ test "the error dialog shows the notice the window holds, which goes once the ca
     // The fetch works while the dialog is open: the notice goes from it.
     try fetchWorks(j);
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
-    try expectEqual(null, (try j.shown()).top().view_model.ErrorDialog.notice);
+    try expectEqual(null, (try j.topModel(.ErrorDialog)).notice);
 }
 
 test "an error dialog leaves out a notice of another failure whose cause is its own, and shows one that differs" {
@@ -53,14 +53,14 @@ test "an error dialog leaves out a notice of another failure whose cause is its 
     try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = broken }, j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqualStrings(broken, (try j.shown()).@"error".?.cause);
-    try expectEqual(null, (try j.shown()).top().view_model.ErrorDialog.notice);
+    try expectEqual(null, (try j.topModel(.ErrorDialog)).notice);
     try expect((try j.shown()).modelOf(.ChangesView).?.notice != null); // the changes under it say it
     j.send(.@"dialog.submit", {});
     // git says something else of the next one: the dialog shows the notice under it.
     j.send(.@"changes.stashAll", {});
     try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "no" }, j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
-    const notice = (try j.shown()).top().view_model.ErrorDialog.notice.?;
+    const notice = (try j.topModel(.ErrorDialog)).notice.?;
     try expectEqualStrings("Couldn't read the changes: " ++ broken, notice.text);
 }
 
@@ -75,19 +75,19 @@ test "an error dialog that says the changes couldn't be read shows no notice tha
     const why = "It was done, but the changes couldn't be read after it: index.lock exists";
     const unread = "Couldn't read the changes: index.lock exists";
     try expectEqualStrings(why, (try j.shown()).@"error".?.cause);
-    try expectEqual(null, (try j.shown()).top().view_model.ErrorDialog.notice);
+    try expectEqual(null, (try j.topModel(.ErrorDialog)).notice);
     // The changes under it say it, as they do once it closes.
     try expectEqualStrings(unread, (try j.shown()).modelOf(.ChangesView).?.notice.?.text);
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings(unread, (try j.shown()).top().view_model.ChangesView.notice.?.text);
+    try expectEqualStrings(unread, (try j.topModel(.ChangesView)).notice.?.text);
     // The dialog of another failure says that the changes shown are from before.
     j.send(.@"changes.stashAll", {});
     try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "no" }, j.status(.{
         .stashes = journey.main_stash,
     }));
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
-    try expectEqual(null, (try j.shown()).top().view_model.ErrorDialog.notice); // the status it read took it
+    try expectEqual(null, (try j.topModel(.ErrorDialog)).notice); // the status it read took it
 }
 
 test "an error dialog over changes that couldn't be read says so" {
@@ -106,7 +106,7 @@ test "an error dialog over changes that couldn't be read says so" {
     try j.fail(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "index.lock exists" });
     try j.expectView(.ErrorDialog);
     try expectEqualStrings("no", (try j.shown()).@"error".?.cause);
-    const notice = (try j.shown()).top().view_model.ErrorDialog.notice.?;
+    const notice = (try j.topModel(.ErrorDialog)).notice.?;
     try expectEqualStrings("Couldn't read the changes: index.lock exists", notice.text);
 }
 
@@ -140,7 +140,7 @@ test "a notice that comes while a menu or a popover is open is the main view's u
     try expectEqualStrings(offline, (try j.shown()).modelOf(.HistoryView).?.notice.?.text);
     // The menu closes as it acts; the history it closes to still says it.
     j.send(.dismiss, {});
-    try expectEqualStrings(offline, (try j.shown()).top().view_model.HistoryView.notice.?.text);
+    try expectEqualStrings(offline, (try j.topModel(.HistoryView)).notice.?.text);
 }
 
 test "a notice goes with the repository it was of: the blank slate after a removal holds none" {
@@ -167,5 +167,5 @@ test "a notice goes with the working tree it was of" {
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try expectEqualStrings("/r/wt-2", j.app.workTree().?);
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.notice);
+    try expectEqual(null, (try j.topModel(.ChangesView)).notice);
 }

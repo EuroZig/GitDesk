@@ -340,7 +340,7 @@ test "View hides the Issues with their milestones: a window on them shows the Ch
     try expect(!listsIssues(sidebar));
     try expectEqual(0, sidebar.milestones.len);
     try expect(!checked(sidebar, .issues) and checked(sidebar, .milestones));
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?;
+    const saved = (try j.params(.@"Op.SaveSettings")).settings.?;
     try expect(!saved.showIssues and saved.showMilestones and saved.showReflog);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expect(!j.state().settings.showIssues);
@@ -857,7 +857,7 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
 
     // The labels by their names, each once; a blank one is none.
     j.send(.@"dialog.submit", {});
-    const request = (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue";
+    const request = try j.params(.@"Op.CreateIssue");
     try expectEqualStrings("Rows show their labels", request.title);
     // The description is written as Markdown, in the editor's spelling.
     try expectEqualStrings("## How\n\nAs **tokens**.", request.description);
@@ -1023,7 +1023,7 @@ test "a read while the sheet is open keeps its labels by their names" {
     j.send(.@"dialog.submit", {});
     try expectEqualDeep(
         @as([]const []const u8, &.{ "bug", "ui" }),
-        (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue".labels,
+        (try j.params(.@"Op.CreateIssue")).labels,
     );
 }
 
@@ -1069,7 +1069,7 @@ test "the title and the description are edited in place, and the title is needed
     j.edit(.{ .IssueForm = .{ .title = "  Every issue is a row " } });
     try expect(try j.can(.@"issue.title.save"));
     j.send(.@"issue.title.save", {});
-    try expectEqualStrings(parent_id, (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue".issue);
+    try expectEqualStrings(parent_id, (try j.params(.@"Op.EditIssue")).issue);
     try expectEqualStrings("Every issue is a row", (try change(j)).title);
     try expectEqualStrings("Changing the issue\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
@@ -1305,7 +1305,7 @@ test "a new issue is about the branches and tags its sheet picks of the reposito
     j.send(.@"dialog.submit", {});
     try expectEqualDeep(
         @as([]const []const u8, &.{ "origin/main", "main" }),
-        (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue".refs,
+        (try j.params(.@"Op.CreateIssue")).refs,
     );
 }
 
@@ -1517,7 +1517,7 @@ test "the issue selected in the list moves to another workflow state by Move to 
     j.send(.@"issue.select", .{ .issue = sub_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.send(.@"issue.move", (try workflowOption(j, "in-progress")).move.?);
-    try expectEqualStrings(sub_id, (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue".issue);
+    try expectEqualStrings(sub_id, (try j.params(.@"Op.EditIssue")).issue);
     try expectEqualStrings("in-progress", (try change(j)).move.to.workflow);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = try inState(j, read, sub_id, 1) });
@@ -1669,7 +1669,7 @@ test "a link of the description or of a comment as read opens its page, and one 
     };
     for (opened) |link| {
         j.send(.@"issue.link.open", .{ .comment = link.comment, .link = link.link });
-        try expectEqualStrings(link.web, (try j.request(.@"Op.OpenLink")).request.@"Op.OpenLink".web);
+        try expectEqualStrings(link.web, (try j.params(.@"Op.OpenLink")).web);
         try j.finishEmpty(.@"Op.OpenLink");
         try j.expectStack(&.{.IssuesView});
     }
@@ -1923,7 +1923,7 @@ fn closing(j: *Journey, read: t.Issues, ids: []const []const u8) !t.Issues {
 fn committed(j: *Journey, summary: []const u8, description: []const u8) !t.CommitRequest {
     j.edit(.{ .CommitMessageForm = .{ .summary = summary, .description = description } });
     j.send(.@"commit.submit", {});
-    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    const request = try j.params(.@"Op.Commit");
     try j.noLargeFiles(.@"Op.Commit");
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
@@ -2001,7 +2001,7 @@ test "a close that fails leaves the commit done, and a notice says which issue w
     try expectEqual(0, j.unresolved());
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
-    const changes = (try j.shown()).top().view_model.ChangesView;
+    const changes = try j.topModel(.ChangesView);
     try expectEqualStrings("Couldn't close the issue #a100000: fatal: cannot lock ref", changes.notice.?.text);
 }
 

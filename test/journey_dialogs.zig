@@ -17,7 +17,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
 fn copied(j: *Journey) ![]const u8 {
-    const text = (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text;
+    const text = (try j.params(.@"Op.CopyToClipboard")).text;
     const kept = try j.arena.allocator().dupe(u8, text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
     return kept;
@@ -28,9 +28,9 @@ test "a repository is shown under its alias" {
     defer j.destroy();
     // The toolbar names the repository open as the list does
     // (docs/adr/index.md#0164).
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
+    try expectEqualStrings("demo", (try j.topModel(.ChangesView)).chrome.repository.?);
     j.send(.@"repositoryList.toggle", {});
-    var list = (try j.shown()).top().view_model.RepositoryListFoldout;
+    var list = try j.topModel(.RepositoryListFoldout);
     try expectEqualStrings("demo", list.sections[0].repositories[0].name); // the last part of its path
     try expectEqualStrings(journey.demo, list.current.?);
 
@@ -40,18 +40,18 @@ test "a repository is shown under its alias" {
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = " Demo app " } });
     j.send(.@"dialog.submit", {});
-    const request = (try j.request(.@"Op.SetRepositoryAlias")).request.@"Op.SetRepositoryAlias";
+    const request = try j.params(.@"Op.SetRepositoryAlias");
     try expectEqualStrings(journey.demo, request.repository);
     try expectEqualStrings("Demo app", request.alias);
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
+    try expectEqualStrings("Demo app", (try j.topModel(.ChangesView)).chrome.repository.?);
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.HistoryView.chrome.repository.?);
+    try expectEqualStrings("Demo app", (try j.topModel(.HistoryView)).chrome.repository.?);
     j.send(.@"area.select", .{ .area = .changes });
 
     j.send(.@"repositoryList.toggle", {});
-    list = (try j.shown()).top().view_model.RepositoryListFoldout;
+    list = try j.topModel(.RepositoryListFoldout);
     const row = list.sections[0].repositories[0];
     try expectEqualStrings("Demo app", row.name);
     try expectEqualStrings(journey.demo, row.path);
@@ -70,7 +70,7 @@ test "a repository is shown under its alias" {
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Renamed", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
+    try expectEqualStrings("Renamed", (try j.topModel(.ChangesView)).chrome.repository.?);
     j.send(.@"repositoryList.toggle", {});
     try expectEqualStrings("Renamed", (try j.modelOf(.RepositoryListFoldout)).sections[0].repositories[0].name);
 }
@@ -102,7 +102,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = "Demo app" } });
     j.send(.@"dialog.submit", {});
-    const set = (try j.request(.@"Op.SetRepositoryAlias")).request.@"Op.SetRepositoryAlias";
+    const set = try j.params(.@"Op.SetRepositoryAlias");
     try expectEqualStrings(journey.demo, set.repository);
     const saved = try j.step(.@"Op.SetRepositoryAlias", .@"State.Rename");
     try expectEqualStrings(journey.demo, saved.repository);
@@ -126,7 +126,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     // alias of it.
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"repository.alias.remove", {});
-    try expectEqualStrings(journey.demo, (try j.request(.@"Op.RemoveAlias")).request.@"Op.RemoveAlias".repository);
+    try expectEqualStrings(journey.demo, (try j.params(.@"Op.RemoveAlias")).repository);
     const removed = try j.step(.@"Op.RemoveAlias", .@"State.Rename");
     try expectEqualStrings(journey.demo, removed.repository);
     try expectEqual(null, removed.alias);
@@ -167,18 +167,18 @@ test "a row of the list of repositories has no menu, and what acts on a reposito
 test "the toolbar names the repository open, after a switch by its alias" {
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/other", .alias = "Other app" }} });
     defer j.destroy();
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
+    try expectEqualStrings("demo", (try j.topModel(.ChangesView)).chrome.repository.?);
     // The toolbar's button and the View menu's item open the list.
     try expect(try j.can(.@"repositoryList.toggle") and try j.can(.@"repositoryList.open"));
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .stashes = journey.main_stash }));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Other app", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
+    try expectEqualStrings("Other app", (try j.topModel(.ChangesView)).chrome.repository.?);
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("Other app", (try j.shown()).top().view_model.HistoryView.chrome.repository.?);
+    try expectEqualStrings("Other app", (try j.topModel(.HistoryView)).chrome.repository.?);
     j.send(.@"area.select", .{ .area = .stash });
-    try expectEqualStrings("Other app", (try j.shown()).top().view_model.StashView.chrome.repository.?);
+    try expectEqualStrings("Other app", (try j.topModel(.StashView)).chrome.repository.?);
     j.send(.@"repositoryList.open", {});
-    const list = (try j.shown()).top().view_model.RepositoryListFoldout;
+    const list = try j.topModel(.RepositoryListFoldout);
     try expectEqualStrings("/r/other", list.current.?);
     for (list.sections[0].repositories) |item| if (std.mem.eql(u8, item.path, "/r/other"))
         try expectEqualStrings("Other app", item.name);
@@ -186,7 +186,7 @@ test "the toolbar names the repository open, after a switch by its alias" {
     j.send(.@"repositoryList.toggle", {});
     try j.expectStack(&.{.StashView});
     try j.switchTo(journey.demo, j.status(.{}));
-    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
+    try expectEqualStrings("demo", (try j.topModel(.ChangesView)).chrome.repository.?);
 }
 
 test "without a repository, the list of repositories is not offered" {
@@ -233,7 +233,7 @@ test "the items of the menu bar act on the file selected" {
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "notes.txt" } }, j.status(.{}));
     try expectEqualStrings(
         "Ignore All *.txt Files (Add to .gitignore)",
-        (try j.shown()).top().view_model.ChangesView.fileItems.ignoreExtensions[0].title,
+        (try j.topModel(.ChangesView)).fileItems.ignoreExtensions[0].title,
     );
     j.send(.@"file.copyPath", {});
     try expectEqualStrings("/r/demo/notes.txt", try copied(j));
@@ -246,7 +246,7 @@ test "the items of the menu bar act on the file selected" {
     j.send(.@"file.openDefault", {});
     try expectOpens(.defaultProgram, "/r/demo/notes.txt", try opened(j));
     j.send(.@"changes.file.ignore", {});
-    try expectEqualStrings("notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns[0]);
+    try expectEqualStrings("notes.txt", (try j.params(.@"Op.IgnorePath")).patterns[0]);
     try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLines" = {} });
     try j.answer(.@"Op.IgnorePath", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.IgnorePath", .{ .@"Git.Diff" = .{ .path = "notes.txt" } });
@@ -255,7 +255,7 @@ test "the items of the menu bar act on the file selected" {
     j.send(.@"file.copyRelativePath", {});
     try expectEqualStrings("app.js", try copied(j));
     j.send(.@"changes.file.ignoreExtension", .{ .extension = ".txt" });
-    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".patterns[0]);
+    try expectEqualStrings("*.txt", (try j.params(.@"Op.IgnorePath")).patterns[0]);
     // The diff of the file selected is read again after the status.
     try j.answer(.@"Op.IgnorePath", .{ .@"File.AppendLines" = {} });
     try j.answer(.@"Op.IgnorePath", .{ .@"Git.Status" = j.status(.{}) });
@@ -264,10 +264,10 @@ test "the items of the menu bar act on the file selected" {
     // Branch › Discard Changes… names the file selected, and discards it alone.
     j.send(.@"changes.file.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
-    const asked = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.confirmation;
+    const asked = (try j.topModel(.ConfirmDiscardChangesDialog)).confirmation;
     try expect(std.mem.indexOf(u8, asked.message, "notes.txt") != null);
     j.send(.@"dialog.submit", {});
-    const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges";
+    const discard = try j.params(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", discard.files.paths[0]);
     // The file is no change any more: nothing is selected, and the items are not offered.
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
@@ -311,7 +311,7 @@ test "the app settings start with git's identity, and a name is written once its
     try expect(!j.holds(.@"Op.SaveSettings"));
     try expect(!try j.can(.@"dialog.submit") and !try j.can(.@"dialog.cancel"));
     j.send(.@"settings.apply", .{ .field = .name });
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    const saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Ada Lovelace", saved.name.?);
     try expectEqual(null, saved.email);
     try expectEqual(null, saved.settings);
@@ -389,7 +389,7 @@ test "the settings have a pane each for Integrations, Git, Appearance, Prompts, 
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
-    var model = (try j.shown()).top().view_model.AppSettingsDialog;
+    var model = try j.topModel(.AppSettingsDialog);
     const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
     try std.testing.expectEqualSlices(t.SettingsPane, all, model.panes.?);
     // A first start shows Integrations.
@@ -403,7 +403,7 @@ test "the settings have a pane each for Integrations, Git, Appearance, Prompts, 
     | {
         j.send(.@"settings.pane.select", .{ .pane = pane });
         if (first == null) first = try j.idOf(.@"Op.SaveSettings");
-        model = (try j.shown()).top().view_model.AppSettingsDialog;
+        model = try j.topModel(.AppSettingsDialog);
         // Shown at once, before it is saved.
         try expectEqual(pane, model.pane.?);
         try expectEqualStrings(title, model.title);
@@ -423,7 +423,7 @@ test "the settings have a pane each for Integrations, Git, Appearance, Prompts, 
     // Closed and opened again, the window shows the pane shown last.
     j.send(.@"window.close", {});
     try j.openSettings(.{});
-    try expectEqual(.prompts, (try j.shown()).top().view_model.AppSettingsDialog.pane.?);
+    try expectEqual(.prompts, (try j.topModel(.AppSettingsDialog)).pane.?);
 }
 
 test "a change of the settings that fails to save says so in the pane, and the field shows what was saved" {
@@ -434,7 +434,7 @@ test "a change of the settings that fails to save says so in the pane, and the f
     try expect(!(try j.form(.AppSettingsDialog)).fields.forcePushing.?);
     try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
     try j.expectStack(&.{.AppSettingsDialog});
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("Couldn't save the settings: The disk is full.", model.notice.?.text);
     try expectEqual(null, (try j.shown()).@"error");
     try expect((try j.form(.AppSettingsDialog)).fields.forcePushing.?);
@@ -447,7 +447,7 @@ test "a change of the settings that fails to save says so in the pane, and the f
     // The next change that saves says nothing more.
     applySetting(j, .{ .undoCommit = false }, .undoCommit);
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqual(null, (try j.shown()).top().view_model.AppSettingsDialog.notice);
+    try expectEqual(null, (try j.topModel(.AppSettingsDialog)).notice);
     try expect(!j.state().settings.prompts.undoCommit and j.state().settings.prompts.forcePushing);
 }
 
@@ -466,7 +466,7 @@ test "a change of the settings while another is written is written with it" {
     try expect(last != first);
     try expect(!j.rt.awaits(last));
     j.resolve(first, .{ .result = .{ .@"Git.SetGlobalConfig" = {} } });
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    const saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Ada Lovelace", saved.name.?);
     try expect(!saved.settings.?.prompts.forcePushing);
     try expectEqual(.stash, saved.settings.?.branchSwitchBehavior);
@@ -520,7 +520,7 @@ test "the pane Appearance sets how wide a tab of the diff is, at once, and saves
     try j.openSettings(.{});
     j.send(.@"settings.pane.select", .{ .pane = .appearance });
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqualStrings("Appearance", (try j.shown()).top().view_model.AppSettingsDialog.title);
+    try expectEqualStrings("Appearance", (try j.topModel(.AppSettingsDialog)).title);
     const form = try j.form(.AppSettingsDialog);
     try expectEqual(.four, form.fields.tabSize.?);
     try expect(!form.fields.absoluteDates.?);
@@ -566,7 +566,7 @@ test "with absolute dates, the history, the stashes and the remote's button say 
     j.notify(.{ .status = status });
     j.send(.@"area.select", .{ .area = .history });
     try j.post(.{ .minute = .{ .milliseconds = (at + 3 * std.time.s_per_hour) * std.time.ms_per_s } });
-    var history = (try j.shown()).top().view_model.HistoryView;
+    var history = try j.topModel(.HistoryView);
     try expectEqualStrings("Ada Lovelace \u{00b7} 3 hours ago", history.commits.?.items[0].byline.?);
     try expectEqualStrings("Last fetched 3 hours ago", history.chrome.remote.fetched.?);
     const relative = history.commits.?.rowsKey;
@@ -603,7 +603,7 @@ test "the diff settings change how the diff is shown" {
     const loaded: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{hunk} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
-    var model = (try j.shown()).top().view_model.DiffSettingsPopover;
+    var model = try j.topModel(.DiffSettingsPopover);
     try expectEqual(3, model.layouts.len); // every layout, the one shown selected
     try expectEqual(t.LayoutChoice{ .layout = .unified, .selected = true }, model.layouts[0]);
     try expectEqual(t.LayoutChoice{ .layout = .split, .selected = false }, model.layouts[1]);
@@ -612,15 +612,15 @@ test "the diff settings change how the diff is shown" {
     try expectEqualStrings("Words", t.Layout.text(model.layouts[2].layout, .english));
     try expect(!model.hideWhitespace);
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
-    var settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
+    var settings = try j.params(.@"Op.SaveDiffSettings");
     try expectEqual(.split, settings.layout); // the request holds the settings as they will be
     try expect(!settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .DiffSettingsPopover });
-    model = (try j.shown()).top().view_model.DiffSettingsPopover;
+    model = try j.topModel(.DiffSettingsPopover);
     try expect(!model.layouts[0].selected and model.layouts[1].selected);
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
-    settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
+    settings = try j.params(.@"Op.SaveDiffSettings");
     try expectEqual(.split, settings.layout);
     try expect(settings.hideWhitespace);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
@@ -628,9 +628,9 @@ test "the diff settings change how the diff is shown" {
     // The diff shown is read again hiding white space.
     try expect((try j.step(.@"Op.SaveDiffSettings", .@"Git.Diff")).hideWhitespace);
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = loaded });
-    try expect((try j.shown()).top().view_model.DiffSettingsPopover.hideWhitespace);
+    try expect((try j.topModel(.DiffSettingsPopover)).hideWhitespace);
     j.send(.dismiss, {});
-    const diff = try journey.linesOf((try j.shown()).top().view_model.ChangesView);
+    const diff = try journey.linesOf(try j.topModel(.ChangesView));
     try expectEqual(.split, diff.layout);
     try expect(j.app.shared.hide_whitespace);
 
@@ -639,7 +639,7 @@ test "the diff settings change how the diff is shown" {
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try expect((try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).hideWhitespace);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
-    const area = (try j.shown()).top().view_model.ChangesView.diff;
+    const area = (try j.topModel(.ChangesView)).diff;
     try expectEqual(.onlyWhitespace, area);
     try expectEqualStrings("Only whitespace changes found", t.DiffArea.text(area, .english));
 }
@@ -675,7 +675,7 @@ test "a worktree for the branch of a menu starts with that branch" {
     try expectEqualStrings("Required", (try j.form(.AddWorktreeDialog)).errors.name.?);
     j.edit(.{ .AddWorktreeDialog = .{ .name = "review", .path = "/r" } });
     j.send(.@"dialog.submit", {});
-    const request = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
+    const request = try j.params(.@"Op.AddWorktree");
     try expectEqualStrings("/r/review", request.path); // the folder and the name in it
     try expectEqualStrings("feature-x", request.branch);
 }
@@ -696,7 +696,7 @@ test "a clone, a new repository and a new worktree go in the default folder of t
         try expectEqualStrings(default, (try j.form(.CloneRepositoryDialog)).fields.path.?);
         j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git" } });
         j.send(.@"dialog.submit", {});
-        const clone = (try j.request(.@"Op.CloneRepository")).request.@"Op.CloneRepository";
+        const clone = try j.params(.@"Op.CloneRepository");
         try expectEqualStrings(default ++ "/engine", clone.path);
     }
     {
@@ -706,7 +706,7 @@ test "a clone, a new repository and a new worktree go in the default folder of t
         try expectEqualStrings(default, (try j.form(.CreateRepositoryDialog)).fields.path.?);
         j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes" } });
         j.send(.@"dialog.submit", {});
-        const create = (try j.request(.@"Op.CreateRepository")).request.@"Op.CreateRepository";
+        const create = try j.params(.@"Op.CreateRepository");
         try expectEqualStrings(default ++ "/notes", create.path);
     }
     {
@@ -717,7 +717,7 @@ test "a clone, a new repository and a new worktree go in the default folder of t
         try expectEqualStrings(default, (try j.form(.AddWorktreeDialog)).fields.path.?);
         j.edit(.{ .AddWorktreeDialog = .{ .name = "review" } });
         j.send(.@"dialog.submit", {});
-        const worktree = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
+        const worktree = try j.params(.@"Op.AddWorktree");
         try expectEqualStrings(default ++ "/review", worktree.path);
     }
 }
@@ -727,24 +727,24 @@ test "the clone dialog names the folder the clone makes under its Local Path, as
     defer j.destroy();
     j.send(.@"repository.clone.open", {});
     // No URL yet: no folder is named.
-    try expectEqual(null, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto);
+    try expectEqual(null, (try j.topModel(.CloneRepositoryDialog)).clonesInto);
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/meadow-photos.git" } });
     const named = "Clones into /Users/ada/Documents/GitDesk/meadow-photos";
-    try expectEqualStrings(named, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto.?);
+    try expectEqualStrings(named, (try j.topModel(.CloneRepositoryDialog)).clonesInto.?);
     // A Local Path typed from ~ is read from the person's home.
     j.edit(.{ .CloneRepositoryDialog = .{ .path = "~/code/" } });
     const moved = "Clones into /Users/ada/code/meadow-photos";
-    try expectEqualStrings(moved, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto.?);
+    try expectEqualStrings(moved, (try j.topModel(.CloneRepositoryDialog)).clonesInto.?);
     // A URL that names no folder, and an empty Local Path, name none.
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/.." } });
-    try expectEqual(null, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto);
+    try expectEqual(null, (try j.topModel(.CloneRepositoryDialog)).clonesInto);
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "git@example.com:ada/engine.git", .path = "" } });
-    try expectEqual(null, (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto);
+    try expectEqual(null, (try j.topModel(.CloneRepositoryDialog)).clonesInto);
     j.edit(.{ .CloneRepositoryDialog = .{ .path = "/r" } });
-    const engine = (try j.shown()).top().view_model.CloneRepositoryDialog.clonesInto.?;
+    const engine = (try j.topModel(.CloneRepositoryDialog)).clonesInto.?;
     try expectEqualStrings("Clones into /r/engine", engine);
     j.send(.@"dialog.submit", {});
-    const clone = (try j.request(.@"Op.CloneRepository")).request.@"Op.CloneRepository";
+    const clone = try j.params(.@"Op.CloneRepository");
     try expectEqualStrings("/r/engine", clone.path);
 }
 
@@ -808,7 +808,7 @@ test "the year a new repository's license names can be typed over" {
     j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .license = .mit, .year = "2019" } });
     try expect(try j.can(.@"dialog.submit"));
     j.send(.@"dialog.submit", {});
-    const create = (try j.request(.@"Op.CreateRepository")).request.@"Op.CreateRepository";
+    const create = try j.params(.@"Op.CreateRepository");
     try expect(std.mem.find(u8, create.license.?, "Copyright (c) 2019 ") != null);
 }
 
@@ -822,7 +822,7 @@ test "a folder typed from ~ is read from the person's home, and git is handed th
         j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "~/code" } });
         try expectEqual(null, (try j.form(.CloneRepositoryDialog)).errors.path);
         j.send(.@"dialog.submit", {});
-        const clone = (try j.request(.@"Op.CloneRepository")).request.@"Op.CloneRepository";
+        const clone = try j.params(.@"Op.CloneRepository");
         try expectEqualStrings("/Users/ada/code/engine", clone.path);
     }
     {
@@ -833,7 +833,7 @@ test "a folder typed from ~ is read from the person's home, and git is handed th
         const form = try j.form(.CreateRepositoryDialog);
         try expectEqualStrings("The repository will be created at /Users/ada/notes", form.hints.path.?);
         j.send(.@"dialog.submit", {});
-        const create = (try j.request(.@"Op.CreateRepository")).request.@"Op.CreateRepository";
+        const create = try j.params(.@"Op.CreateRepository");
         try expectEqualStrings("/Users/ada/notes", create.path);
     }
     {
@@ -843,7 +843,7 @@ test "a folder typed from ~ is read from the person's home, and git is handed th
         j.send(.@"branch.checkoutInWorktree", {});
         j.edit(.{ .AddWorktreeDialog = .{ .name = "review", .path = " ~/Documents/ " } });
         j.send(.@"dialog.submit", {});
-        const worktree = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
+        const worktree = try j.params(.@"Op.AddWorktree");
         try expectEqualStrings("/Users/ada/Documents/review", worktree.path);
     }
     {
@@ -852,7 +852,7 @@ test "a folder typed from ~ is read from the person's home, and git is handed th
         j.send(.@"repository.addLocal.open", {});
         j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "~/code/engine" } });
         j.send(.@"dialog.submit", {});
-        const add = (try j.request(.@"Op.AddLocalRepository")).request.@"Op.AddLocalRepository";
+        const add = try j.params(.@"Op.AddLocalRepository");
         try expectEqualStrings("/Users/ada/code/engine", add.path);
     }
 }
@@ -937,7 +937,7 @@ test "Help › GitDesk Help and Report Issue open the repository and its issues 
 
 /// The address the last call of `help.open` asked to open, which it opens.
 fn helpOpened(j: *Journey) ![]const u8 {
-    const address = (try j.request(.@"Op.OpenHelp")).request.@"Op.OpenHelp".web;
+    const address = (try j.params(.@"Op.OpenHelp")).web;
     const kept = try j.arena.allocator().dupe(u8, address);
     try j.finishEmpty(.@"Op.OpenHelp");
     return kept;
@@ -981,7 +981,7 @@ test "Help › Show Keyboard Shortcuts opens a window of its own, whatever windo
     try expectEqual(2, j.windows().len);
     try j.expectStack(&.{.KeyboardShortcutsDialog});
     // Its model words the title; the keys are the shell's, and the core holds none.
-    const model = (try j.shown()).top().view_model.KeyboardShortcutsDialog;
+    const model = try j.topModel(.KeyboardShortcutsDialog);
     try expectEqualStrings("Keyboard Shortcuts", model.title);
     // It offers only its close, and the app's actions, the help among them.
     try expect(try j.can(.@"dialog.cancel"));
@@ -1283,12 +1283,12 @@ test "a confirmation reached from a menu names the file it discards, and its sub
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
-    const asked = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.confirmation;
+    const asked = (try j.topModel(.ConfirmDiscardChangesDialog)).confirmation;
     try expectEqualStrings("Are you sure you want to discard all changes to notes.txt?", asked.message);
     try expectEqualStrings("Discard Changes", asked.primary);
     try expect(asked.destructive); // Cancel is the default
     j.send(.@"dialog.submit", {});
-    const paths = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".files.paths;
+    const paths = (try j.params(.@"Op.DiscardChanges")).files.paths;
     try expectEqualStrings("notes.txt", paths[0]);
 }
 
@@ -1394,7 +1394,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.new.open", {});
-    var model = (try j.shown()).top().view_model.CreateBranchDialog;
+    var model = try j.topModel(.CreateBranchDialog);
     const based = "Your new branch will be based on your currently checked out branch (main), and stacked on it.";
     try expectEqualStrings(based, model.explanation.?);
     j.send(.@"dialog.cancel", {});
@@ -1402,14 +1402,14 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.createBranch", {});
-    model = (try j.shown()).top().view_model.CreateBranchDialog;
+    model = try j.topModel(.CreateBranchDialog);
     const from_commit = "Your new branch will be based on the commit a1 \u{201c}Initial commit\u{201d}.";
     try expectEqualStrings(from_commit, model.explanation.?);
     j.send(.@"dialog.cancel", {});
 
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"branch.rename.open", {});
-    model = (try j.shown()).top().view_model.RenameBranchDialog;
+    model = try j.topModel(.RenameBranchDialog);
     try expectEqualStrings("Rename feature-x", model.primary);
     const kept = "feature-x is on the remote. Renaming it here doesn't rename the branch on the remote.";
     try expectEqualStrings(kept, model.explanation.?);
@@ -1417,7 +1417,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
 
     j.send(.@"repository.settings.open", {});
     try j.loadRepositorySettings(.{});
-    try expectEqual(null, (try j.shown()).top().view_model.RepositorySettingsDialog.explanation); // it has a remote
+    try expectEqual(null, (try j.topModel(.RepositorySettingsDialog)).explanation); // it has a remote
 }
 
 test "About shows the release notes and the third-party notices the app ships, each over it" {
@@ -1426,7 +1426,7 @@ test "About shows the release notes and the third-party notices the app ships, e
     j.send(.@"app.about.open", {});
     j.send(.@"about.releaseNotes.open", {});
     try j.expectStack(&.{ .AboutDialog, .ReleaseNotesDialog });
-    const notes = (try j.shown()).top().view_model.ReleaseNotesDialog;
+    const notes = try j.topModel(.ReleaseNotesDialog);
     try expectEqualStrings("Release Notes", notes.title);
     // The entry of the version build.zig.zon states, which every version of the app has.
     try expect(std.mem.indexOf(u8, notes.text, "\n## " ++ shipped.version ++ "\n") != null);
@@ -1435,7 +1435,7 @@ test "About shows the release notes and the third-party notices the app ships, e
 
     j.send(.@"about.notices.open", {});
     try j.expectStack(&.{ .AboutDialog, .ThirdPartyNoticesDialog });
-    const notices = (try j.shown()).top().view_model.ThirdPartyNoticesDialog;
+    const notices = try j.topModel(.ThirdPartyNoticesDialog);
     try expectEqualStrings("Third-Party Notices", notices.title);
     // The file at the repository's root, which names the file watcher the core links.
     try expect(std.mem.startsWith(u8, notices.text, "# Third-party notices\n"));
@@ -1454,7 +1454,7 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expectEqualStrings("About GitDesk", M.texts.en.about_title);
     // The package's, as build.zig.zon states it: the core reads nothing of its process.
     try expectEqualStrings("0.1.0", shipped.version);
-    const about = (try j.shown()).top().view_model.AboutDialog;
+    const about = try j.topModel(.AboutDialog);
     try expectEqualStrings("GitDesk", about.name);
     try expectEqualStrings("Version 0.1.0", about.version);
     try expect(try j.can(.@"about.releaseNotes.open"));
@@ -1469,7 +1469,7 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expectEqualStrings("Open in Terminal", M.texts.en.open_in_terminal);
     try expectEqualStrings("Edit Your Global Git Config File\u{2026}", M.texts.en.edit_git_config);
     j.send(.@"changes.discardAll", {});
-    const asked = (try j.shown()).top().view_model.ConfirmDiscardAllChangesDialog.confirmation;
+    const asked = (try j.topModel(.ConfirmDiscardAllChangesDialog)).confirmation;
     try expectEqualStrings("Discard All Changes", asked.title);
 }
 
@@ -1486,7 +1486,7 @@ test "the settings have the same panes whatever the shell can do, and none asks 
         defer j.destroy();
         try j.openSettings(.{});
         try j.expectStack(&.{.AppSettingsDialog});
-        const panes = (try j.shown()).top().view_model.AppSettingsDialog.panes.?;
+        const panes = (try j.topModel(.AppSettingsDialog)).panes.?;
         const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
         try std.testing.expectEqualSlices(t.SettingsPane, all, panes);
     }
@@ -1505,7 +1505,7 @@ test "a chooser of a program the person cancels opens nothing, and the view stay
     const j = try startCan(&.{.chooseProgram});
     defer j.destroy();
     j.send(.@"repository.openWith", {});
-    try expectOpens(.chooser, journey.demo, (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal");
+    try expectOpens(.chooser, journey.demo, try j.params(.@"Op.OpenExternal"));
     // The shell resolves the effect with nothing chosen, as with a program chosen: no status is read.
     try j.finishEmpty(.@"Op.OpenExternal");
     try expectEqual(0, j.unresolved());
@@ -1535,7 +1535,7 @@ test "git's global config is opened from the files git keeps it in, in git's ord
 
 /// The request of the last action, which opens something outside GitDesk.
 fn opened(j: *Journey) !t.OpenRequest {
-    const request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
+    const request = try j.params(.@"Op.OpenExternal");
     const kept = uim.typed.clone(j.arena.allocator(), request);
     try j.finishEmpty(.@"Op.OpenExternal");
     return kept;
@@ -1722,9 +1722,9 @@ test "the repository settings start with what the repository has, and save what 
     try expectEqualStrings("Use a local Git config", t.GitConfigScope.text(.local, .english));
     // The name and the email are the repository's own, and can be edited, while a local config is
     // picked (docs/adr/index.md#0143).
-    try expectEqual(true, (try j.shown()).top().view_model.RepositorySettingsDialog.identityEditable);
+    try expectEqual(true, (try j.topModel(.RepositorySettingsDialog)).identityEditable);
     j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .global } });
-    try expectEqual(false, (try j.shown()).top().view_model.RepositorySettingsDialog.identityEditable);
+    try expectEqual(false, (try j.topModel(.RepositorySettingsDialog)).identityEditable);
     j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .local } });
     // Nothing changed: no command, and the status.
     j.send(.@"dialog.submit", {});
@@ -1740,7 +1740,7 @@ test "the repository settings start with what the repository has, and save what 
         .gitConfig = .global,
     } });
     j.send(.@"dialog.submit", {});
-    const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    const saved = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqualStrings("https://example.com/ada/other.git", saved.remoteUrl.?);
     try expect(!saved.removeRemote);
     try expectEqual(null, saved.publish);
@@ -1768,7 +1768,7 @@ test "the repository settings start with what the repository has, and save what 
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .RepositorySettingsDialog = .{ .email = "ada@work.example.com" } });
     j.send(.@"dialog.submit", {});
-    const removed = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    const removed = try j.params(.@"Op.SaveRepositorySettings");
     try expect(removed.removeRemote and removed.remoteUrl == null and removed.ignored == null);
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.RemoveRemote" = {} });
     const local = (try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalConfig")).identity.?;
@@ -1892,7 +1892,7 @@ test "the app settings hold the prompts and the branch switch, each saved with t
     try expectEqualStrings("Always bring my changes to my new branch", t.BranchSwitchBehavior.text(.bring, .english));
     // A checkbox writes the settings, and nothing of git's config.
     applySetting(j, .{ .undoCommit = true }, .undoCommit);
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    const saved = try j.params(.@"Op.SaveSettings");
     try expect(saved.settings.?.prompts.undoCommit and saved.settings.?.prompts.forcePushing);
     try expectEqual(null, saved.name);
     try j.answer(.@"Op.SaveSettings", .{ .@"State.Settings" = {} });
@@ -1948,7 +1948,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     try expectEqualStrings("Opening the settings\u{2026}", reading.doing);
     try j.listPrograms(.{}, .{}, installed);
     try j.expectStack(&.{.AppSettingsDialog});
-    var model = (try j.shown()).top().view_model.AppSettingsDialog;
+    var model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("Default*, Write, Code", try itemNames(j, model.editors.?));
     try expectEqualStrings("Default*, Shell", try itemNames(j, model.terminals.?));
     try expectEqual(.default, (try j.form(.AppSettingsDialog)).fields.editor.?);
@@ -1957,13 +1957,13 @@ test "the settings list the editors and the terminals the shell finds, and open 
     try expectEqualStrings("Integrations", t.SettingsPane.integrations.text(.english));
     // A pop-up button applies its choice at once.
     applySetting(j, .{ .editor = .{ .program = code.id } }, .editor);
-    model = (try j.shown()).top().view_model.AppSettingsDialog;
+    model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("Default, Write, Code*", try itemNames(j, model.editors.?));
-    var saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    var saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Code", saved.settings.?.editor.?.name);
     try j.finishEmpty(.@"Op.SaveSettings");
     applySetting(j, .{ .terminal = .{ .program = shell.id } }, .terminal);
-    saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings(shell.id, saved.settings.?.terminal.?.id);
     try expectEqualStrings(code.id, saved.settings.?.editor.?.id);
     try j.finishEmpty(.@"Op.SaveSettings");
@@ -1972,12 +1972,12 @@ test "the settings list the editors and the terminals the shell finds, and open 
 
     // An open request carries the program the settings name.
     j.send(.@"repository.openInEditor", {});
-    var request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
+    var request = try j.params(.@"Op.OpenExternal");
     try expectEqualStrings(journey.demo, request.editor.path);
     try expectEqualStrings(code.id, request.editor.program.?);
     try j.finishEmpty(.@"Op.OpenExternal");
     j.send(.@"repository.openInTerminal", {});
-    request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
+    request = try j.params(.@"Op.OpenExternal");
     try expectEqualStrings(shell.id, request.terminal.program.?);
     try j.finishEmpty(.@"Op.OpenExternal");
 
@@ -1995,10 +1995,10 @@ test "the settings list the editors and the terminals the shell finds, and open 
 
     // Opened again without it, the settings list it by its name, marked, and keep it chosen.
     try j.openSettings(.{ .editors = &.{write}, .terminals = &.{shell} });
-    model = (try j.shown()).top().view_model.AppSettingsDialog;
+    model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("Default, Write, Code/Not found*", try itemNames(j, model.editors.?));
     j.send(.@"git.config.edit", {});
-    const config = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal".gitConfig;
+    const config = (try j.params(.@"Op.OpenExternal")).gitConfig;
     try expectEqualStrings(code.id, config.program.?);
     try j.fail(.@"Op.OpenExternal", .{ .name = .@"Program.Missing" });
     const shown = (try j.shown()).@"error".?;
@@ -2014,7 +2014,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     try expect(!j.holds(.@"Op.SaveSettings"));
     j.edit(.{ .AppSettingsDialog = .{ .terminal = .{ .program = shell.id } } });
     applySetting(j, .{ .editor = .default }, .editor);
-    const back = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    const back = try j.params(.@"Op.SaveSettings");
     try expectEqual(null, back.settings.?.editor);
     try j.finishEmpty(.@"Op.SaveSettings");
     j.send(.@"window.close", {});
@@ -2035,13 +2035,13 @@ test "a read of the programs that fails opens the settings all the same, with no
     try j.fail(.@"Op.ListPrograms", .{ .name = .@"Shell.Refused", .cause = "No list." });
     try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(null, (try j.shown()).@"error");
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     // Nothing says the editor the settings name is gone: it is listed with no mark, and chosen.
     try expectEqualStrings("Default, Code*", try itemNames(j, model.editors.?));
     try expectEqualStrings("Default*", try itemNames(j, model.terminals.?));
     // Another setting saved keeps it.
     applySetting(j, .{ .undoCommit = false }, .undoCommit);
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    const saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings(code.id, saved.settings.?.editor.?.id);
     try expectEqualStrings("Code", saved.settings.?.editor.?.name);
     try j.finishEmpty(.@"Op.SaveSettings");
@@ -2051,14 +2051,14 @@ test "a shell that lists no program offers the default, and the program the sett
     const j = try Journey.start(.{ .settings = .{ .terminal = shell } });
     defer j.destroy();
     try j.openSettings(.{});
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("Default*", try itemNames(j, model.editors.?));
     try expectEqualStrings("Default, Shell/Not found*", try itemNames(j, model.terminals.?));
     // Picked again unchanged, it writes nothing; another setting saved keeps it.
     applySetting(j, .{ .terminal = .{ .program = shell.id } }, .terminal);
     try expect(!j.holds(.@"Op.SaveSettings"));
     applySetting(j, .{ .undoCommit = false }, .undoCommit);
-    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    const saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Shell", saved.settings.?.terminal.?.name);
     try expectEqual(null, saved.settings.?.editor);
     try j.finishEmpty(.@"Op.SaveSettings");
@@ -2072,7 +2072,7 @@ test "the settings list the diff and merge tools installed, none chosen at first
     const j = try Journey.start(.{ .settings = .{ .mergeTool = .{ .id = "kaleidoscope", .name = "Kaleidoscope" } } });
     defer j.destroy();
     try j.openSettingsWith(tools, .{});
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("None*, FileMerge, Visual Studio Code", try itemNames(j, model.diffTools.?));
     // A tool the settings name that is gone is listed, marked, and chosen, as a program is.
     try expectEqualStrings(
@@ -2083,12 +2083,12 @@ test "the settings list the diff and merge tools installed, none chosen at first
     try expectEqualStrings("Merge tool", M.labelOf(.AppSettingsDialog, .mergeTool, .english).?);
     // Chosen, it is saved with its name; None saves none.
     applySetting(j, .{ .diffTool = .{ .program = vscode.id } }, .diffTool);
-    var saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    var saved = try j.params(.@"Op.SaveSettings");
     try expectEqualStrings("Visual Studio Code", saved.settings.?.diffTool.?.name);
     try expectEqualStrings("Kaleidoscope", saved.settings.?.mergeTool.?.name);
     try j.finishEmpty(.@"Op.SaveSettings");
     applySetting(j, .{ .mergeTool = .default }, .mergeTool);
-    saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    saved = try j.params(.@"Op.SaveSettings");
     try expectEqual(null, saved.settings.?.mergeTool);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqualStrings("vscode", j.state().settings.diffTool.?.id);
@@ -2111,7 +2111,7 @@ test "Open in Diff Tool compares a changed file, and a file of the commits selec
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     try expect(try j.can(.@"file.openInDiffTool"));
     j.send(.@"file.openInDiffTool", {});
-    var call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    var call = try j.params(.@"Op.OpenInDiffTool");
     try expectEqualStrings("vscode", call.tool.known);
     try expectEqualStrings("notes.txt", call.of.working.path);
     try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
@@ -2121,12 +2121,12 @@ test "Open in Diff Tool compares a changed file, and a file of the commits selec
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{}));
     j.send(.@"file.openInDiffTool", {});
-    call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    call = try j.params(.@"Op.OpenInDiffTool");
     try expectEqualStrings("app.js", call.of.working.path);
     // The tool that can't start says why.
     try j.fail(.@"Op.OpenInDiffTool", .{ .name = .@"Git.Failed", .cause = "app.js has no change to compare" });
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
-    try expectEqualStrings("Couldn't Open the Diff Tool", (try j.shown()).top().view_model.ErrorDialog.title);
+    try expectEqualStrings("Couldn't Open the Diff Tool", (try j.topModel(.ErrorDialog)).title);
     j.send(.@"dialog.cancel", {});
 
     // In the history, the file of the commits selected, from before the oldest to the newest.
@@ -2136,7 +2136,7 @@ test "Open in Diff Tool compares a changed file, and a file of the commits selec
     j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
     try j.expectStack(&.{ .HistoryView, .CommittedFileContextMenu });
     j.send(.@"file.openInDiffTool", {});
-    call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    call = try j.params(.@"Op.OpenInDiffTool");
     try expectEqualStrings("app.js", call.of.commit.path);
     try expectEqualStrings("b2", call.of.commit.shas[0]);
     try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
@@ -2153,7 +2153,7 @@ test "with no merge tool chosen, no conflicted file offers one" {
     j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = two_conflicts }) });
     j.send(.@"conflicts.view", {});
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
-    const model = (try j.shown()).top().view_model.ConflictsDialog;
+    const model = try j.topModel(.ConflictsDialog);
     try expectEqual(null, model.conflicts[0].openInMergeTool);
     try expect(!try j.can(.@"conflict.openInMergeTool"));
 }
@@ -2165,13 +2165,13 @@ test "a conflicted file opens in the merge tool chosen, and its conflict is read
     j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = conflicts }) });
     j.send(.@"conflicts.view", {});
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
-    var model = (try j.shown()).top().view_model.ConflictsDialog;
+    var model = try j.topModel(.ConflictsDialog);
     try expectEqualStrings("Open in Merge Tool\u{2026}", model.conflicts[0].openInMergeTool.?);
     // A file a side deleted has nothing to merge.
     try expectEqual(null, model.conflicts[1].openInMergeTool);
 
     j.send(.@"conflict.openInMergeTool", .{ .path = "app.js" });
-    const call = (try j.request(.@"Op.OpenInMergeTool")).request.@"Op.OpenInMergeTool";
+    const call = try j.params(.@"Op.OpenInMergeTool");
     try expectEqualStrings("vscode", call.tool.known);
     try expectEqualStrings("app.js", call.path);
     // The window waits while the tool is open, and the wait can be cancelled.
@@ -2187,7 +2187,7 @@ test "a conflicted file opens in the merge tool chosen, and its conflict is read
     }));
     try j.expectSteps(&.{ .@"Git.MergeTool", .@"Git.Status" });
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
-    model = (try j.shown()).top().view_model.ConflictsDialog;
+    model = try j.topModel(.ConflictsDialog);
     try expectEqual(1, model.conflicts.len);
 
     // One a side deleted is refused before git is asked.
@@ -2201,21 +2201,21 @@ test "a confirmation ticked not to show again turns its prompt off once it is co
     defer j.destroy();
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
-    var box = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
+    var box = (try j.topModel(.ConfirmDiscardChangesDialog)).dontShowAgain.?;
     try expectEqualStrings("Do not show this message again", box.text);
     try expect(!box.checked);
     j.send(.@"prompt.dontShowAgain.toggle", {});
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect(!(try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect(!(try j.topModel(.ConfirmDiscardChangesDialog)).dontShowAgain.?.checked);
     // Cancelled, the prompt stays: a confirmation opens with the box clear.
     j.send(.@"prompt.dontShowAgain.toggle", {});
     j.send(.@"dialog.cancel", {});
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
-    box = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
+    box = (try j.topModel(.ConfirmDiscardChangesDialog)).dontShowAgain.?;
     try expect(!box.checked);
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect((try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect((try j.topModel(.ConfirmDiscardChangesDialog)).dontShowAgain.?.checked);
     j.send(.@"dialog.submit", {});
     // The prompt is turned off first, and the discard goes on.
     try expectEqual(.discardingChanges, (try j.step(.@"Op.DiscardChanges", .@"State.PromptOff")).prompt);
@@ -2244,14 +2244,14 @@ test "a confirmed call that waits for its subject turns its prompt off when its 
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect((try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect((try j.topModel(.ConfirmDiscardChangesDialog)).dontShowAgain.?.checked);
     j.send(.@"dialog.submit", {});
     // The discard waits for the fetch, and the user waits for it: the box can't change meanwhile.
     // Nothing is written yet, and the prompt is on.
     const discard = try j.idOf(.@"Op.DiscardChanges");
     try expectEqual(.waiting, j.rt.turnOf(discard).?);
     try expectEqualStrings("Waiting for another operation\u{2026}", (try j.busy()).?);
-    try expect((try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect((try j.topModel(.ConfirmDiscardChangesDialog)).dontShowAgain.?.checked);
     try j.expectSteps(&.{.@"Git.Fetch"});
     try expect(j.state().settings.prompts.discardingChanges);
     // The fetch ends: the discard starts, with the box as it is then, and its first step turns
@@ -2288,7 +2288,7 @@ test "the box of a confirmation is kept apart from the operation that is not mad
     defer j.destroy();
     j.send(.@"repository.remove.open", {});
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect((try j.shown()).top().view_model.RemoveRepositoryDialog.dontShowAgain.?.checked);
+    try expect((try j.topModel(.RemoveRepositoryDialog)).dontShowAgain.?.checked);
     j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
     try expectEqual(.removingRepositories, (try j.step(.@"Op.RemoveRepository", .@"State.PromptOff")).prompt);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.PromptOff" = {} });
@@ -2311,7 +2311,7 @@ test "the box that moves a removed repository to the trash names the trash of th
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.remove.open", {});
-    const box = (try j.shown()).top().view_model.RemoveRepositoryDialog.moveToTrash.?;
+    const box = (try j.topModel(.RemoveRepositoryDialog)).moveToTrash.?;
     // The core of a test is built for the host, whose trash is the Trash where it isn't Windows.
     const trash = if (builtin.target.os.tag == .windows) "Recycle Bin" else "Trash";
     try expectEqualStrings("Also move this repository to the " ++ trash, box);

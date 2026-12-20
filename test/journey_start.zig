@@ -145,7 +145,7 @@ test "Remove forgets the repository a window can't find, which then shows none" 
     j.send(.@"missing.remove", {});
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
-    try expect(!(try j.request(.@"Op.RemoveRepository")).request.@"Op.RemoveRepository".moveToTrash);
+    try expect(!(try j.params(.@"Op.RemoveRepository")).moveToTrash);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try j.expectView(.NoRepositoriesView);
     try expectEqual(1, j.app.repositoryList().len);
@@ -641,7 +641,7 @@ test "a refused result of a concurrent call is a notice" {
     try expectEqual(.@"Op.RefreshStatus", failure.op);
     try expectEqual(.@"Result.Invalid", failure.err.name);
     try expectEqualStrings("branch must not be empty", failure.err.cause);
-    const notice = (try j.shown()).top().view_model.ChangesView.notice.?;
+    const notice = (try j.topModel(.ChangesView)).notice.?;
     try expectEqualStrings("Couldn't read the changes: branch must not be empty", notice.text);
 }
 
@@ -792,15 +792,15 @@ test "a license without a line of copyright asks for no year, and is written as 
     // The model says whether the license picked names a year, which the year's field asks for, and
     // the form keeps the year while it names none
     // (docs/adr/index.md#0193).
-    try expectEqual(false, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
+    try expectEqual(false, (try j.topModel(.CreateRepositoryDialog)).licenseNamesYear);
     j.edit(.{ .CreateRepositoryDialog = .{ .license = .mit, .year = "2026" } });
-    try expectEqual(true, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
+    try expectEqual(true, (try j.topModel(.CreateRepositoryDialog)).licenseNamesYear);
     for ([_]t.License{ .apache2, .gpl3, .mpl2 }) |which| {
         j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r", .license = which } });
         const form = try j.form(.CreateRepositoryDialog);
         try expectEqual(null, form.errors.license);
         try expect(try j.can(.@"dialog.submit"));
-        try expectEqual(false, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
+        try expectEqual(false, (try j.topModel(.CreateRepositoryDialog)).licenseNamesYear);
         try expectEqualStrings("2026", form.fields.year.?);
     }
     j.send(.@"dialog.submit", {});
@@ -884,12 +884,12 @@ test "Add, for a repository GitDesk knows, says that it opens it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.addLocal.open", {});
-    try expectEqualStrings("Add Repository", (try j.shown()).top().view_model.AddLocalRepositoryDialog.primary);
+    try expectEqualStrings("Add Repository", (try j.topModel(.AddLocalRepositoryDialog)).primary);
     j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/demo/ " } });
-    try expectEqualStrings("Open Repository", (try j.shown()).top().view_model.AddLocalRepositoryDialog.primary);
+    try expectEqualStrings("Open Repository", (try j.topModel(.AddLocalRepositoryDialog)).primary);
     try expectEqualStrings("GitDesk has this repository already", (try j.form(.AddLocalRepositoryDialog)).hints.path.?);
     j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/other" } });
-    try expectEqualStrings("Add Repository", (try j.shown()).top().view_model.AddLocalRepositoryDialog.primary);
+    try expectEqualStrings("Add Repository", (try j.topModel(.AddLocalRepositoryDialog)).primary);
     try expectEqual(null, (try j.form(.AddLocalRepositoryDialog)).hints.path);
 }
 
@@ -978,7 +978,7 @@ test "a removal of the repository of a window saves its window with none" {
     j.send(.@"repository.remove.open", {});
     // A choice that doesn't say to move the folder to the trash leaves it where it is.
     j.send(.@"repository.remove.submit", .{});
-    try expect(!(try j.request(.@"Op.RemoveRepository")).request.@"Op.RemoveRepository".moveToTrash);
+    try expect(!(try j.params(.@"Op.RemoveRepository")).moveToTrash);
     const none = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings(demo, none.repository);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
@@ -1085,7 +1085,7 @@ test "the blank slate opens the list, where a repository whose folder is gone as
     try pickGone(j, "/r/gone");
     try expect(!try j.can(.@"repository.copyPath") and !try j.can(.@"area.select"));
     j.send(.@"dialog.submit", {});
-    const removing = (try j.request(.@"Op.RemoveRepository")).request.@"Op.RemoveRepository";
+    const removing = try j.params(.@"Op.RemoveRepository");
     try expect(!removing.moveToTrash);
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);

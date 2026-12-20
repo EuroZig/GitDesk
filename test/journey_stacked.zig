@@ -24,12 +24,12 @@ test "a branch based on the one checked out is stacked on it, one made from a co
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = branches, .branch = "feature/api" }) });
     j.send(.@"branch.new.open", {});
-    const explained = (try j.shown()).top().view_model.CreateBranchDialog.explanation.?;
+    const explained = (try j.topModel(.CreateBranchDialog)).explanation.?;
     const said = "Your new branch will be based on your currently checked out branch (feature/api), and stacked on it.";
     try expectEqualStrings(said, explained);
     j.edit(.{ .CreateBranchDialog = .{ .name = "feature/ui-2" } });
     j.send(.@"dialog.submit", {});
-    const create = (try j.request(.@"Op.CreateBranch")).request.@"Op.CreateBranch";
+    const create = try j.params(.@"Op.CreateBranch");
     try expectEqual(null, create.from);
     try expectEqualStrings("feature/api", create.parent.?);
     try expectEqualStrings("feature/api", (try j.step(.@"Op.CreateBranch", .@"Git.Branch")).parent.?);
@@ -44,7 +44,7 @@ test "a branch made from a commit or a detached HEAD is stacked on none" {
     j.send(.@"commit.createBranch", {});
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
     j.send(.@"dialog.submit", {});
-    try expectEqual(null, (try j.request(.@"Op.CreateBranch")).request.@"Op.CreateBranch".parent);
+    try expectEqual(null, (try j.params(.@"Op.CreateBranch")).parent);
 
     const d = try Journey.start(.{});
     defer d.destroy();
@@ -52,7 +52,7 @@ test "a branch made from a commit or a detached HEAD is stacked on none" {
     d.send(.@"branch.new.open", {});
     d.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
     d.send(.@"dialog.submit", {});
-    try expectEqual(null, (try d.request(.@"Op.CreateBranch")).request.@"Op.CreateBranch".parent);
+    try expectEqual(null, (try d.params(.@"Op.CreateBranch")).parent);
 }
 
 /// The tips of the stack: `feature/api` on `main`, `feature/ui` on `feature/api`.
@@ -78,10 +78,10 @@ test "Parent Branch offers None and the branches that make no loop, the parent c
     j.notify(.{ .status = on_api });
     // feature/ui is stacked on feature/api, which is not offered the branch stacked on it.
     j.send(.@"branch.contextMenu", .{ .branch = "feature/api" });
-    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    const menu = try j.topModel(.BranchContextMenu);
     try expectEqualStrings("None, *main", try itemsSaid(j, menu.parents));
     j.send(.@"branch.contextMenu", .{ .branch = "feature/ui" });
-    const ui = (try j.shown()).top().view_model.BranchContextMenu;
+    const ui = try j.topModel(.BranchContextMenu);
     try expectEqualStrings("None, main, *feature/api", try itemsSaid(j, ui.parents));
     try expectEqualStrings("feature/api", ui.parents[2].parent.?);
     // The Branch menu has the items of the branch checked out.
@@ -203,12 +203,12 @@ test "the history's bar restacks the current branch, warning of the force push a
     // feature/api is on the remote: the warning first, then the question to stash the changes.
     j.send(.@"branch.restack", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
-    const warned = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
+    const warned = (try j.topModel(.ConfirmRebaseForcePushDialog)).confirmation;
     try expectEqualStrings("Restack Will Require Force Push", warned.title);
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
     j.send(.@"dialog.submit", {});
-    const restack = (try j.request(.@"Op.StashAndRestack")).request.@"Op.StashAndRestack";
+    const restack = try j.params(.@"Op.StashAndRestack");
     try expectEqual(2, restack.steps.len);
     // The rebase ends on feature/ui, which needs no checkout after it.
     try expectEqual(null, restack.back);

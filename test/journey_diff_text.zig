@@ -45,13 +45,13 @@ fn showDiff(j: *Journey, diff: t.LoadedDiff) !void {
 
 /// The diff the changes view shows.
 fn shown(j: *Journey) !t.DiffView {
-    return linesOf((try j.shown()).top().view_model.ChangesView);
+    return linesOf(try j.topModel(.ChangesView));
 }
 
 /// What `diff.copy` puts on the clipboard.
 fn copied(j: *Journey) ![]const u8 {
     j.send(.@"diff.copy", {});
-    const text = (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text;
+    const text = (try j.params(.@"Op.CopyToClipboard")).text;
     const kept = try j.arena.allocator().dupe(u8, text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
     return kept;
@@ -126,7 +126,7 @@ test "the menu of a diff's text copies, selects all and shows the whole file, th
     try expect(try j.can(.@"diff.copy"));
     j.send(.@"diff.expandWholeFile", {});
     try j.expectStack(&.{.ChangesView});
-    const whole = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    const whole = try j.params(.@"Op.LoadDiff");
     try expectEqualStrings("app.js", whole.extent.wholeFile.working.path);
     const more: []const t.DiffLine = &.{
         .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
@@ -144,7 +144,7 @@ test "the menu of a diff's text copies, selects all and shows the whole file, th
     try expect(!try j.can(.@"diff.expandWholeFile") and try j.can(.@"diff.collapseExpanded"));
     j.send(.@"diff.collapseExpanded", {});
     try j.expectStack(&.{.ChangesView});
-    const plain = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    const plain = try j.params(.@"Op.LoadDiff");
     try expectEqualStrings("app.js", plain.extent.plain.working.path);
     try showDiff(j, diffOf(j, lines, true));
     try expect(try j.can(.@"diff.expandWholeFile") and !try j.can(.@"diff.collapseExpanded"));
@@ -164,10 +164,10 @@ test "the whole file, and the diff as it was, are asked for hiding white space w
     j.send(.dismiss, {});
     j.send(.@"diff.text.contextMenu", .{});
     j.send(.@"diff.expandWholeFile", {});
-    try expect((try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".hideWhitespace);
+    try expect((try j.params(.@"Op.LoadDiff")).hideWhitespace);
     try showDiff(j, diffOf(j, lines, false));
     j.send(.@"diff.collapseExpanded", {});
-    const plain = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    const plain = try j.params(.@"Op.LoadDiff");
     try expect(plain.hideWhitespace and plain.extent == .plain);
 }
 
@@ -203,13 +203,13 @@ test "a commit's diff in the history is copied, shown whole and hidden again; th
     try expectEqualStrings("let b = 3;", try copied(j));
     // From the view, as View › Expand Whole File and Collapse Expanded Lines send them.
     j.send(.@"diff.expandWholeFile", {});
-    const whole = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    const whole = try j.params(.@"Op.LoadDiff");
     try expectEqualStrings("app.js", whole.extent.wholeFile.commit.path);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf(j, lines, false) }, j.status(.{}));
     // The same text read whole: the selection stays.
     try expectEqualStrings("let b = 3;", try copied(j));
     j.send(.@"diff.collapseExpanded", {});
-    const plain = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    const plain = try j.params(.@"Op.LoadDiff");
     try expectEqualStrings("app.js", plain.extent.plain.commit.path);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diffOf(j, lines, true) }, j.status(.{}));
     try expect(try j.can(.@"diff.expandWholeFile"));

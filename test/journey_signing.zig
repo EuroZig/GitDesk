@@ -60,7 +60,7 @@ test "the settings sign commits and tags with a key picked among those found, in
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettingsKeys(keys, .{}, .{});
-    var model = (try j.shown()).top().view_model.AppSettingsDialog;
+    var model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings(
         "None*, Ada Lovelace <ada@example.com>/GPG · 4AEE18F83AFDEB23, " ++
             "ada@example.com/SSH · ~/.ssh/id_ed25519.pub, ada@laptop/SSH · Agent",
@@ -104,7 +104,7 @@ test "the settings sign commits and tags with a key picked among those found, in
     // The settings open with what was written.
     j.send(.@"window.close", {});
     try j.openSettingsKeys(keys, .{}, .{});
-    model = (try j.shown()).top().view_model.AppSettingsDialog;
+    model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings(
         "None, Ada Lovelace <ada@example.com>/GPG · 4AEE18F83AFDEB23, " ++
             "ada@example.com/SSH · ~/.ssh/id_ed25519.pub*, ada@laptop/SSH · Agent",
@@ -170,7 +170,7 @@ test "a key git's global config names that is not found is listed by its id, and
     const j = try Journey.start(.{ .signing = .{ .commits = true, .key = .{ .id = "DEADBEEF" } } });
     defer j.destroy();
     try j.openSettingsKeys(.{ .keys = &.{ssh_key} }, .{}, .{});
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings(
         "None, ada@example.com/SSH · ~/.ssh/id_ed25519.pub, DEADBEEF/Not found*",
         try itemNames(j, model.signingKeys.?),
@@ -185,7 +185,7 @@ test "the keys that can't be read leave the settings with none to pick, and they
     try j.answer(.@"Op.ListPrograms", .{ .@"Git.CompareTools" = .{} });
     try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = .{} });
     try j.expectStack(&.{.AppSettingsDialog});
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("None*", try itemNames(j, model.signingKeys.?));
 }
 
@@ -200,7 +200,7 @@ test "the repository settings sign in the repository's own config, and unset it 
     try expectEqual(.global, form.fields.gitConfig.?);
     // The fields show the global config's signing, and can't be changed while it is picked.
     try expect(form.fields.signCommits.? and !form.fields.signTags.?);
-    var model = (try j.shown()).top().view_model.RepositorySettingsDialog;
+    var model = try j.topModel(.RepositorySettingsDialog);
     try expectEqual(false, model.identityEditable);
     try expectEqualStrings(
         "None, Ada Lovelace <ada@example.com>/GPG · 4AEE18F83AFDEB23*, " ++
@@ -214,10 +214,10 @@ test "the repository settings sign in the repository's own config, and unset it 
         .signingKey = .{ .program = ssh_key.key.id },
         .allowedSigners = " /work/allowed_signers ",
     } });
-    model = (try j.shown()).top().view_model.RepositorySettingsDialog;
+    model = try j.topModel(.RepositorySettingsDialog);
     try expectEqual(true, model.identityEditable);
     j.send(.@"dialog.submit", {});
-    const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    const saved = try j.params(.@"Op.SaveRepositorySettings");
     // Its name and email are git's global config's, written as a local config is picked.
     try expect(saved.localConfig != null);
     _ = try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalConfig");
@@ -243,7 +243,7 @@ test "the repository settings sign in the repository's own config, and unset it 
     try expect(!form.fields.signCommits.? and form.fields.signTags.?);
     try expectEqualStrings("/work/allowed_signers", form.fields.allowedSigners.?);
     j.send(.@"dialog.submit", {});
-    var request = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    var request = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqual(null, request.localConfig);
     try expectEqual(null, request.localSigning);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
@@ -256,7 +256,7 @@ test "the repository settings sign in the repository's own config, and unset it 
     } });
     j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .global } });
     j.send(.@"dialog.submit", {});
-    request = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    request = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqual(null, request.localConfig);
     try expectEqual(null, (try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalSigning")).signing);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
@@ -284,7 +284,7 @@ test "the history shows of the commit selected whether it is signed, by whom, an
         .files = journey.app_js_modified,
         .signature = .{ .sha = "b2", .format = .ssh, .check = .good, .signer = "ada@example.com", .key = "SHA256:x" },
     } }, j.status(.{}));
-    var line = (try j.shown()).top().view_model.HistoryView.commit.?.signature.?;
+    var line = (try j.topModel(.HistoryView)).commit.?.signature.?;
     try expectEqual(.good, line.standing);
     try expectEqualStrings("Good signature", line.text);
     try expectEqualStrings("ada@example.com · SSH key SHA256:x", line.detail);
@@ -294,7 +294,7 @@ test "the history shows of the commit selected whether it is signed, by whom, an
         .files = journey.app_js_modified,
         .signature = .{ .sha = "a1", .format = .ssh, .check = .unchecked },
     } }, j.status(.{}));
-    line = (try j.shown()).top().view_model.HistoryView.commit.?.signature.?;
+    line = (try j.topModel(.HistoryView)).commit.?.signature.?;
     try expectEqual(.doubtful, line.standing);
     try expectEqualStrings("Signed, and can't be checked: git has no allowed signers file", line.text);
     try expectEqualStrings("", line.detail);
@@ -304,10 +304,10 @@ test "the history shows of the commit selected whether it is signed, by whom, an
         .files = journey.app_js_modified,
         .signature = .{ .sha = "b2", .format = .openpgp, .check = .bad, .key = "4AEE18F83AFDEB23" },
     } }, j.status(.{}));
-    line = (try j.shown()).top().view_model.HistoryView.commit.?.signature.?;
+    line = (try j.topModel(.HistoryView)).commit.?.signature.?;
     try expectEqual(.bad, line.standing);
     try expectEqualStrings("GPG key 4AEE18F83AFDEB23", line.detail);
     j.send(.@"commit.select", .{ .shas = &.{"a1"} });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
-    try expectEqual(null, (try j.shown()).top().view_model.HistoryView.commit.?.signature);
+    try expectEqual(null, (try j.topModel(.HistoryView)).commit.?.signature);
 }

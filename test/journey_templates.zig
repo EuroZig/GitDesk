@@ -20,13 +20,13 @@ fn applySetting(j: *Journey, fields: t.AppSettingsFields, field: t.SettingsField
 
 /// The templates the settings' window shows, by name, and the place of the one selected.
 fn listed(j: *Journey) !struct { names: []const []const u8, selected: ?u32 } {
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     return .{ .names = model.templates.?, .selected = model.selectedTemplate };
 }
 
 /// The templates the newest call of `Op.SaveSettings` writes.
 fn written(j: *Journey) ![]const t.CommitTemplate {
-    return (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.commitTemplates.?;
+    return (try j.params(.@"Op.SaveSettings")).settings.?.commitTemplates.?;
 }
 
 test "a new installation has the starter template, and settings saved with none keep none" {
@@ -35,7 +35,7 @@ test "a new installation has the starter template, and settings saved with none 
     try j.openSettings(.{});
     j.send(.@"settings.pane.select", .{ .pane = .templates });
     // The starter is the language's, and not saved until the templates are edited.
-    try expectEqual(null, (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.commitTemplates);
+    try expectEqual(null, (try j.params(.@"Op.SaveSettings")).settings.?.commitTemplates);
     try j.finishEmpty(.@"Op.SaveSettings");
     const names = (try listed(j)).names;
     try expectEqual(1, names.len);
@@ -62,7 +62,7 @@ test "the starter template, picked, fills the form with its placeholders and no 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"commitTemplates.open", {});
-    const items = (try j.shown()).top().view_model.CommitTemplatesMenu.items;
+    const items = (try j.topModel(.CommitTemplatesMenu)).items;
     try expectEqual(1, items.len);
     try expectEqualStrings("Conventional Commits", items[0].name);
     j.send(.@"commitTemplate.pick", items[0].pick);
@@ -73,7 +73,7 @@ test "the starter template, picked, fills the form with its placeholders and no 
     );
     try expectEqualStrings("<#optional body#>\n\n<#optional footers#>", form.fields.description.?);
     // The model names each placeholder of both fields, and the first to select.
-    const model = (try j.shown()).top().view_model.ChangesView;
+    const model = try j.topModel(.ChangesView);
     try expectEqual(3, model.summaryPlaceholders.len);
     try expectEqualStrings("optional scope", model.summaryPlaceholders[1].name);
     try expectEqual(2, model.descriptionPlaceholders.len);
@@ -110,7 +110,7 @@ test "a pick of a template with two placeholders selects the first, until the me
     defer j.destroy();
     j.send(.@"commitTemplates.open", {});
     j.send(.@"commitTemplate.pick", .{ .source = .gitdesk, .place = 0 });
-    var model = (try j.shown()).top().view_model.ChangesView;
+    var model = try j.topModel(.ChangesView);
     try expectEqual(1, model.summaryPlaceholders.len);
     try expectEqual(t.TextSpan{ .start = 5, .end = 13 }, model.summaryPlaceholders[0].span);
     try expectEqualStrings("what", model.summaryPlaceholders[0].name);
@@ -124,11 +124,11 @@ test "a pick of a template with two placeholders selects the first, until the me
 
     // Another event leaves the request as it was: a shell follows it once, by its number.
     j.notify(.{ .status = j.status(.{}) });
-    try expectEqual(selection, (try j.shown()).top().view_model.ChangesView.selectPlaceholder.?);
+    try expectEqual(selection, (try j.topModel(.ChangesView)).selectPlaceholder.?);
 
     // The first typed over, the request ends, and the description's is the one left.
     j.edit(.{ .CommitMessageForm = .{ .summary = "fix: the crash", .description = "<#why#>" } });
-    model = (try j.shown()).top().view_model.ChangesView;
+    model = try j.topModel(.ChangesView);
     try expectEqual(null, model.selectPlaceholder);
     try expectEqual(0, model.summaryPlaceholders.len);
     try expectEqual(1, model.descriptionPlaceholders.len);
@@ -139,13 +139,13 @@ test "a pick of a template with two placeholders selects the first, until the me
 
     // Filled in, the message commits.
     j.edit(.{ .CommitMessageForm = .{ .summary = "fix: the crash", .description = "It read past the end." } });
-    try expectEqual(0, (try j.shown()).top().view_model.ChangesView.descriptionPlaceholders.len);
+    try expectEqual(0, (try j.topModel(.ChangesView)).descriptionPlaceholders.len);
     try expect(try j.can(.@"commit.submit"));
 
     // The same template picked again asks for a selection anew, by a higher number.
     j.send(.@"commitTemplates.open", {});
     j.send(.@"commitTemplate.pick", .{ .source = .gitdesk, .place = 0 });
-    const again = (try j.shown()).top().view_model.ChangesView.selectPlaceholder.?;
+    const again = (try j.topModel(.ChangesView)).selectPlaceholder.?;
     try expect(again.pick > selection.pick);
 }
 
@@ -155,7 +155,7 @@ test "git's template is read for placeholders as GitDesk's are, and the settings
     j.notify(.{ .status = j.status(.{ .commitTemplate = "# Say what\nFix: it\n\n<#body#>\n" }) });
     j.send(.@"commitTemplates.open", {});
     j.send(.@"commitTemplate.pick", .{ .source = .git });
-    const model = (try j.shown()).top().view_model.ChangesView;
+    const model = try j.topModel(.ChangesView);
     // A template whose summary holds none selects the description's first.
     try expectEqual(0, model.summaryPlaceholders.len);
     try expectEqualStrings("body", model.descriptionPlaceholders[0].name);
@@ -165,13 +165,13 @@ test "git's template is read for placeholders as GitDesk's are, and the settings
     try j.openSettings(.{});
     j.send(.@"settings.pane.select", .{ .pane = .templates });
     try j.finishEmpty(.@"Op.SaveSettings");
-    const starter = (try j.shown()).top().view_model.AppSettingsDialog.templatePlaceholders.?;
+    const starter = (try j.topModel(.AppSettingsDialog)).templatePlaceholders.?;
     try expectEqual(5, starter.len);
     try expectEqualStrings("optional footers", starter[4].name);
     j.edit(.{ .AppSettingsDialog = .{ .templateText = "fix: <#what" } });
-    try expectEqual(0, (try j.shown()).top().view_model.AppSettingsDialog.templatePlaceholders.?.len);
+    try expectEqual(0, (try j.topModel(.AppSettingsDialog)).templatePlaceholders.?.len);
     j.edit(.{ .AppSettingsDialog = .{ .templateText = "fix: <#what#>" } });
-    const typed = (try j.shown()).top().view_model.AppSettingsDialog.templatePlaceholders.?;
+    const typed = (try j.topModel(.AppSettingsDialog)).templatePlaceholders.?;
     try expectEqual(1, typed.len);
     try expectEqual(t.TextSpan{ .start = 5, .end = 13 }, typed[0].span);
 }
@@ -180,7 +180,7 @@ test "the pane Templates adds, names, writes and removes commit templates, each 
     const j = try Journey.start(.{ .settings = .{ .pane = .templates, .commitTemplates = &.{} } });
     defer j.destroy();
     try j.openSettings(.{});
-    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    const model = try j.topModel(.AppSettingsDialog);
     try expectEqual(.templates, model.pane.?);
     try expectEqualStrings("Templates", model.title);
     try expectEqual(0, (try listed(j)).names.len);
@@ -272,7 +272,7 @@ test "the menu Templates lists git's template first, then GitDesk's, and a pick 
     j.edit(.{ .CommitMessageForm = .{ .summary = "Mine", .description = "All mine" } });
     j.send(.@"commitTemplates.open", {});
     try j.expectStack(&.{ .ChangesView, .CommitTemplatesMenu });
-    const items = (try j.shown()).top().view_model.CommitTemplatesMenu.items;
+    const items = (try j.topModel(.CommitTemplatesMenu)).items;
     try expectEqual(3, items.len);
     try expectEqualStrings("Git's Template", items[0].name);
     try expectEqual(.git, items[0].pick.source);
@@ -309,7 +309,7 @@ test "the menu Templates lists git's template first, then GitDesk's, and a pick 
     // list doesn't have changes nothing.
     j.notify(.{ .status = j.status(.{}) });
     j.send(.@"commitTemplates.open", {});
-    const gitdesks = (try j.shown()).top().view_model.CommitTemplatesMenu.items;
+    const gitdesks = (try j.topModel(.CommitTemplatesMenu)).items;
     try expectEqual(2, gitdesks.len);
     try expectEqualStrings("Fix", gitdesks[0].name);
     j.send(.@"commitTemplate.pick", .{ .source = .git });
@@ -325,13 +325,13 @@ test "Edit Templates… opens the settings at the pane Templates, and brings for
     const repository = j.window.?;
     j.send(.@"commitTemplates.open", {});
     // With no template, the menu has only Edit Templates….
-    try expectEqual(0, (try j.shown()).top().view_model.CommitTemplatesMenu.items.len);
+    try expectEqual(0, (try j.topModel(.CommitTemplatesMenu)).items.len);
     j.send(.@"commitTemplates.edit", {});
     try j.listPrograms(.{}, .{}, .{});
     const settings = j.window.?;
     try expect(settings != repository);
     try j.expectStack(&.{.AppSettingsDialog});
-    try expectEqual(.templates, (try j.shown()).top().view_model.AppSettingsDialog.pane.?);
+    try expectEqual(.templates, (try j.topModel(.AppSettingsDialog)).pane.?);
     // The menu closed in the repository's window.
     for (j.windows()) |w| if (w.id == repository) try expectEqual(1, w.stack.len);
 
@@ -341,15 +341,15 @@ test "Edit Templates… opens the settings at the pane Templates, and brings for
     j.sendIn(repository, .@"commitTemplates.open", {});
     j.sendIn(repository, .@"commitTemplates.edit", {});
     try expectEqual(settings, j.window.?);
-    try expectEqual(.templates, (try j.shown()).top().view_model.AppSettingsDialog.pane.?);
+    try expectEqual(.templates, (try j.topModel(.AppSettingsDialog)).pane.?);
     // The pane is saved with the next change of the settings.
     j.send(.@"settings.template.add", {});
-    try expectEqual(.templates, (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.pane);
+    try expectEqual(.templates, (try j.params(.@"Op.SaveSettings")).settings.?.pane);
 }
 
 /// The settings' model of the pane Templates.
 fn settingsModel(j: *Journey) !t.FormDialogModel {
-    return (try j.shown()).top().view_model.AppSettingsDialog;
+    return try j.topModel(.AppSettingsDialog);
 }
 
 /// The newest call of `Op.SaveSettings` writes `text` as the Message of the first template, and is

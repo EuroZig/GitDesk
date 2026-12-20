@@ -22,7 +22,7 @@ test "Set Up Git-Flow writes git-flow's defaults, the default branch as the prod
     try expect(!try j.can(.@"gitflow.edit.open"));
     try expect(!try j.can(.@"gitflow.start.open"));
     j.send(.@"gitflow.setup.open", {});
-    const model = (try j.shown()).top().view_model.GitFlowSetupDialog;
+    const model = try j.topModel(.GitFlowSetupDialog);
     try expectEqualStrings("Set Up Git-Flow", model.title);
     try expectEqualStrings("Set Up", model.primary);
     const values = j.app.forms.get(.GitFlowSetupDialog).?;
@@ -100,7 +100,7 @@ test "Edit Git-Flow opens with the setup the repository keeps" {
     };
     j.notify(.{ .status = j.status(.{ .branches = &.{ "master", "dev" }, .gitFlow = kept }) });
     j.send(.@"gitflow.edit.open", {});
-    const model = (try j.shown()).top().view_model.GitFlowSetupDialog;
+    const model = try j.topModel(.GitFlowSetupDialog);
     try expectEqualStrings("Edit Git-Flow", model.title);
     try expectEqualStrings("Save", model.primary);
     const values = j.app.forms.get(.GitFlowSetupDialog).?;
@@ -118,7 +118,7 @@ test "Start Feature makes the branch from develop, after its prefix, keeps its b
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = branches, .gitFlow = flow }) });
     j.send(.@"gitflow.start.open", .{ .kind = .feature });
-    const model = (try j.shown()).top().view_model.GitFlowStartDialog;
+    const model = try j.topModel(.GitFlowStartDialog);
     try expectEqualStrings("Start Feature", model.title);
     try expectEqualStrings("Start Feature", model.primary);
     try expectEqualStrings("feature/", model.namePrefix.?);
@@ -126,7 +126,7 @@ test "Start Feature makes the branch from develop, after its prefix, keeps its b
     try expectEqualStrings(unnamed, model.explanation.?);
     j.edit(.{ .GitFlowStartDialog = .{ .name = "log in" } });
     try expectEqualStrings("Will be started as feature/log-in", (try j.form(.GitFlowStartDialog)).hints.name.?);
-    const named = (try j.shown()).top().view_model.GitFlowStartDialog.explanation.?;
+    const named = (try j.topModel(.GitFlowStartDialog)).explanation.?;
     try expectEqualStrings("feature/log-in will be made from develop, stacked on it, and checked out.", named);
     j.send(.@"dialog.submit", {});
     const start = try j.step(.@"Op.StartGitFlowBranch", .@"Git.Branch");
@@ -138,7 +138,7 @@ test "Start Feature makes the branch from develop, after its prefix, keeps its b
     const after = j.status(.{ .branches = started, .gitFlow = flow, .changes = &.{} });
     try j.finishWith(.@"Op.StartGitFlowBranch", after);
     // Then it is checked out, as after New Branch, with no changes to bring along.
-    const checkout = (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch";
+    const checkout = try j.params(.@"Op.CheckoutBranch");
     try expectEqualStrings("feature/log-in", checkout.branch);
 }
 
@@ -148,7 +148,7 @@ test "Start Hotfix makes the branch from the production branch, and refuses a na
     const taken: []const []const u8 = &.{ "main", "develop", "hotfix/1.2.1" };
     j.notify(.{ .status = j.status(.{ .branches = taken, .gitFlow = flow }) });
     j.send(.@"gitflow.start.open", .{ .kind = .hotfix });
-    try expectEqualStrings("Start Hotfix", (try j.shown()).top().view_model.GitFlowStartDialog.title);
+    try expectEqualStrings("Start Hotfix", (try j.topModel(.GitFlowStartDialog)).title);
     j.edit(.{ .GitFlowStartDialog = .{ .name = "1.2.1" } });
     const refused = (try j.form(.GitFlowStartDialog)).errors.name.?;
     try expectEqualStrings("A branch named hotfix/1.2.1 already exists", refused);
@@ -168,15 +168,15 @@ test "Finish Feature names the feature checked out, merges it into its base and 
     kept.bases = &.{.{ .branch = "feature/api", .base = "main" }};
     j.notify(.{ .status = j.status(.{ .branch = "feature/login", .branches = started, .gitFlow = kept }) });
     try expect(try j.can(.@"gitflow.finish.open"));
-    const chrome = (try j.shown()).top().view_model.ChangesView.chrome;
+    const chrome = (try j.topModel(.ChangesView)).chrome;
     try expectEqualStrings("Finish Feature \u{201c}login\u{201d}\u{2026}", chrome.gitFlowFinish.?);
     j.send(.@"gitflow.finish.open", {});
-    var model = (try j.shown()).top().view_model.GitFlowFinishDialog;
+    var model = try j.topModel(.GitFlowFinishDialog);
     try expectEqualStrings("Finish Feature \u{201c}login\u{201d}", model.title);
     try expectEqualStrings("Finish Feature", model.primary);
     try expectEqualStrings("Merges feature/login into develop and deletes it.", model.message.?);
     j.edit(.{ .GitFlowFinishDialog = .{ .deleteBranch = false } });
-    model = (try j.shown()).top().view_model.GitFlowFinishDialog;
+    model = try j.topModel(.GitFlowFinishDialog);
     try expectEqualStrings("Merges feature/login into develop.", model.message.?);
     j.edit(.{ .GitFlowFinishDialog = .{ .deleteBranch = true } });
     j.send(.@"dialog.submit", {});
@@ -192,11 +192,11 @@ test "Finish Feature names the feature checked out, merges it into its base and 
     try j.expectStack(&.{.ChangesView});
     // On develop, of no kind, the item names no branch and is dimmed.
     try expect(!try j.can(.@"gitflow.finish.open"));
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.chrome.gitFlowFinish);
+    try expectEqual(null, (try j.topModel(.ChangesView)).chrome.gitFlowFinish);
 
     // A branch's menu has its Finish, into the base its Start kept.
     j.send(.@"branch.contextMenu", .{ .branch = "feature/api" });
-    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    const menu = try j.topModel(.BranchContextMenu);
     try expectEqualStrings("Finish Feature \u{201c}api\u{201d}\u{2026}", menu.gitFlowFinish.?);
     j.send(.@"gitflow.finish.open", {});
     j.edit(.{ .GitFlowFinishDialog = .{ .deleteBranch = false } });
@@ -216,15 +216,15 @@ test "Finish Release names its tag by the version tag's prefix, merges into main
     j.notify(.{ .status = j.status(.{ .branch = "feature/login", .branches = started, .gitFlow = tagged }) });
     // A feature's sheet has no tag.
     j.send(.@"gitflow.finish.open", {});
-    try expectEqual(false, (try j.shown()).top().view_model.GitFlowFinishDialog.finishTags.?);
+    try expectEqual(false, (try j.topModel(.GitFlowFinishDialog)).finishTags.?);
     try expect((try j.form(.GitFlowFinishDialog)).valid());
     j.send(.@"dialog.cancel", {});
     // The release's, from its row's menu, names v1.4.
     j.send(.@"branch.contextMenu", .{ .branch = "release/1.4" });
-    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    const menu = try j.topModel(.BranchContextMenu);
     try expectEqualStrings("Finish Release \u{201c}1.4\u{201d}\u{2026}", menu.gitFlowFinish.?);
     j.send(.@"gitflow.finish.open", {});
-    const model = (try j.shown()).top().view_model.GitFlowFinishDialog;
+    const model = try j.topModel(.GitFlowFinishDialog);
     try expectEqualStrings("Finish Release \u{201c}1.4\u{201d}", model.title);
     try expect(model.finishTags.?);
     try expectEqualStrings(
@@ -252,7 +252,7 @@ test "a Finish stopped by a conflict shows the conflicts, and a branch's menu fi
     const started: []const []const u8 = &.{ "main", "develop", "bugfix/crash" };
     j.notify(.{ .status = j.status(.{ .branch = "bugfix/crash", .branches = started, .gitFlow = flow }) });
     j.send(.@"gitflow.finish.open", {});
-    try expectEqualStrings("Finish Bugfix", (try j.shown()).top().view_model.GitFlowFinishDialog.primary);
+    try expectEqualStrings("Finish Bugfix", (try j.topModel(.GitFlowFinishDialog)).primary);
     j.send(.@"dialog.submit", {});
     _ = try j.step(.@"Op.FinishGitFlowBranch", .@"Git.FinishGitFlowBranch");
     const stopped = j.status(.{

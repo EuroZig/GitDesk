@@ -23,13 +23,13 @@ fn applyTool(j: *Journey, fields: t.CustomToolFields, field: t.CustomToolField) 
 
 /// The tools the sheet shows, by name, and the place of the one selected.
 fn listed(j: *Journey) !struct { names: []const []const u8, selected: ?u32 } {
-    const model = (try j.shown()).top().view_model.CustomToolsDialog;
+    const model = try j.topModel(.CustomToolsDialog);
     return .{ .names = model.customTools.?, .selected = model.selectedCustomTool };
 }
 
 /// The tools the newest call of `Op.SaveSettings` writes.
 fn written(j: *Journey) ![]const t.CustomTool {
-    return (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?.customTools;
+    return (try j.params(.@"Op.SaveSettings")).settings.?.customTools;
 }
 
 /// The choices of a pop-up of the settings by name, the one chosen marked `*`, a mark after `/`.
@@ -56,7 +56,7 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     try expect(try j.can(.@"customTools.open"));
     j.send(.@"customTools.open", {});
     try j.expectStack(&.{ .AppSettingsDialog, .CustomToolsDialog });
-    const model = (try j.shown()).top().view_model.CustomToolsDialog;
+    const model = try j.topModel(.CustomToolsDialog);
     try expectEqualStrings("Custom Tools", model.title);
     try expectEqualStrings("", model.primary);
     try expectEqual(0, (try listed(j)).names.len);
@@ -121,7 +121,7 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     // those with a diff command, the merge tool's those with a merge command.
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.AppSettingsDialog});
-    var settings = (try j.shown()).top().view_model.AppSettingsDialog;
+    var settings = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings("None*, Visual Studio Code, Beyond Compare", try itemNames(j, settings.diffTools.?));
     try expectEqualStrings(
         "None*, Visual Studio Code, Beyond Compare, Merger",
@@ -129,8 +129,7 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     );
     j.edit(.{ .AppSettingsDialog = .{ .diffTool = .{ .program = "custom-1" } } });
     j.send(.@"settings.apply", .{ .field = .diffTool });
-    try expectEqualStrings("Beyond Compare", (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings"
-        .settings.?.diffTool.?.name);
+    try expectEqualStrings("Beyond Compare", (try j.params(.@"Op.SaveSettings")).settings.?.diffTool.?.name);
     try j.finishEmpty(.@"Op.SaveSettings");
     j.edit(.{ .AppSettingsDialog = .{ .mergeTool = .{ .program = "custom-2" } } });
     j.send(.@"settings.apply", .{ .field = .mergeTool });
@@ -139,7 +138,7 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     // A file opens in the diff tool with its command, which the request carries in place of an id.
     j.sendIn(repository, .@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.sendIn(repository, .@"file.openInDiffTool", {});
-    const call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    const call = try j.params(.@"Op.OpenInDiffTool");
     try expectEqualStrings(diff_cmd, call.tool.custom.cmd);
     try expectEqualStrings("Beyond Compare", call.tool.custom.name);
     try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
@@ -160,7 +159,7 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     try expectEqualStrings("custom-3", (try written(j))[1].id);
     try j.finishEmpty(.@"Op.SaveSettings");
     j.send(.@"dialog.cancel", {});
-    settings = (try j.shown()).top().view_model.AppSettingsDialog;
+    settings = try j.topModel(.AppSettingsDialog);
     try expectEqualStrings(
         "None, Visual Studio Code, Beyond Compare/Not found*",
         try itemNames(j, settings.diffTools.?),
@@ -189,7 +188,7 @@ test "a conflicted file opens in the merge tool the person added, with its comma
     j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = conflicts }) });
     j.send(.@"conflicts.view", {});
     j.send(.@"conflict.openInMergeTool", .{ .path = "app.js" });
-    const call = (try j.request(.@"Op.OpenInMergeTool")).request.@"Op.OpenInMergeTool";
+    const call = try j.params(.@"Op.OpenInMergeTool");
     try expectEqualStrings(merge_cmd, call.tool.custom.cmd);
     try expect(call.tool.custom.trustsExitCode);
     try expectEqualStrings("app.js", call.path);

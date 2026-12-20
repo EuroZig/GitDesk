@@ -16,7 +16,7 @@ test "the user can go on while pushing" {
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     try expectEqual(.ahead, j.state().repo.remoteStatus);
     j.send(.@"remote.push", {});
-    try expectEqualStrings("main", (try j.request(.@"Op.Push")).request.@"Op.Push".branch);
+    try expectEqualStrings("main", (try j.params(.@"Op.Push")).branch);
     const shown = try j.shown();
     try expectEqual(null, shown.blocking());
     try j.expectRunning(&.{.@"Op.Push"});
@@ -28,7 +28,7 @@ test "the user can go on while pushing" {
     try j.expectRejected(.busy);
 
     j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" }); // needs no request
-    try expectEqual(.none, (try j.shown()).top().view_model.ChangesView.files.?[1].inclusion);
+    try expectEqual(.none, (try j.topModel(.ChangesView)).files.?[1].inclusion);
     j.send(.@"area.select", .{ .area = .history });
     try j.expectView(.HistoryView);
 
@@ -57,14 +57,14 @@ test "a push that is rejected late opens over the current view, and offers to fe
     try j.expectSteps(&.{ .@"Git.Push", .@"Git.Status" });
     try j.expectStack(&.{ .HistoryView, .PushRejectedDialog });
     try expectEqual(.@"Git.PushRejected", (try j.shown()).@"error".?.name);
-    try expectEqual(null, (try j.shown()).top().view_model.PushRejectedDialog.notice); // a dialog says it
+    try expectEqual(null, (try j.topModel(.PushRejectedDialog)).notice); // a dialog says it
     try expectEqualStrings(
         "The remote has commits that main doesn't have. Fetch them, then push again.",
-        (try j.shown()).top().view_model.PushRejectedDialog.confirmation.message,
+        (try j.topModel(.PushRejectedDialog)).confirmation.message,
     );
 
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("main", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch.?);
+    try expectEqualStrings("main", (try j.params(.@"Op.Fetch")).branch.?);
     try j.expectStack(&.{.HistoryView}); // a fetch runs beside the user
     try j.finishWith(.@"Op.Fetch", j.status(.{ .ahead = 1, .behind = 1 }));
     try expectEqual(.diverged, j.state().repo.remoteStatus);
@@ -87,7 +87,7 @@ test "a publish the remote rejects offers to fetch, in words of a publish" {
     );
     try j.expectStack(&.{ .ChangesView, .PushRejectedDialog });
     try expectEqual(.@"Git.PushRejected", (try j.shown()).@"error".?.name);
-    const asked = (try j.shown()).top().view_model.PushRejectedDialog.confirmation;
+    const asked = (try j.topModel(.PushRejectedDialog)).confirmation;
     try expectEqualStrings(
         "The remote already has a branch feature-y, with commits this one doesn't have. Fetch them, or rename " ++
             "this branch and publish it under another name.",
@@ -96,7 +96,7 @@ test "a publish the remote rejects offers to fetch, in words of a publish" {
     try expectEqualStrings("Fetch", asked.primary);
 
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("feature-y", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch.?);
+    try expectEqualStrings("feature-y", (try j.params(.@"Op.Fetch")).branch.?);
     try j.expectStack(&.{.ChangesView});
 }
 
@@ -142,14 +142,14 @@ test "a pull that rebases over changes asks to stash them, then stashes, pulls a
     const j = try Journey.start(.{});
     defer j.destroy();
     try openPullStashQuestion(j);
-    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    const asked = (try j.topModel(.StashBeforeRebaseDialog)).confirmation;
     try expectEqualStrings("Stash Changes and Pull", asked.title);
     try expectEqualStrings("Stash Changes and Pull", asked.primary);
     try expect(!asked.destructive);
     try expectEqual(0, j.unresolved());
 
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("main", (try j.request(.@"Op.StashAndPull")).request.@"Op.StashAndPull".branch);
+    try expectEqualStrings("main", (try j.params(.@"Op.StashAndPull")).branch);
     try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
     try expectEqual(.busy, j.state().repo.remoteStatus);
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
@@ -243,7 +243,7 @@ test "a pull over changes that stops at a conflict keeps the stash, and one whos
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Pull", .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{.ChangesView});
-    const changes = (try j.shown()).top().view_model.ChangesView;
+    const changes = try j.topModel(.ChangesView);
     try expect(changes.banner != null);
     try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqual(null, changes.notice);
@@ -285,7 +285,7 @@ test "a pull over changes that fails restores the stash, and a restore that conf
     try j.failWith(.@"Op.StashAndPull", .{ .name = .@"Git.Failed", .cause = locked }, nothing_waits);
     try j.failWith(.@"Op.StashAndPull", conflict, conflictsLeft(j));
     try j.expectStack(&.{.ChangesView});
-    const changes = (try j.shown()).top().view_model.ChangesView;
+    const changes = try j.topModel(.ChangesView);
     try expect(changes.banner != null);
     try expectEqual(.conflictsLeft, j.app.st().operation.?);
     try expectEqualStrings("Couldn't pull: " ++ locked ++ "\nCONFLICT in app.js", changes.notice.?.text);
@@ -354,7 +354,7 @@ test "a pull whose merge changes are in the way of fetches, asks to stash them, 
     // The question opens, and git's refusal is never shown.
     try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog });
     try expectEqual(null, (try j.shown()).@"error");
-    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    const asked = (try j.topModel(.StashBeforeRebaseDialog)).confirmation;
     try expectEqualStrings("Stash Changes and Pull", asked.title);
     try expectEqualStrings(
         "The pull would overwrite your changes to app.js. Your changes are stashed on main before the pull, " ++
@@ -365,7 +365,7 @@ test "a pull whose merge changes are in the way of fetches, asks to stash them, 
     try expectEqualStrings("Stash Changes and Pull", asked.primary);
 
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("main", (try j.request(.@"Op.StashAndPull")).request.@"Op.StashAndPull".branch);
+    try expectEqualStrings("main", (try j.params(.@"Op.StashAndPull")).branch);
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPush" = made_stash });
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
     _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
@@ -409,7 +409,7 @@ test "a pull whose merge changes are in the way of, on a branch with a stash, as
     j.send(.@"remote.pull", {});
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{ .inTheWay = &.{ "app.js", "notes.txt", "a.c", "b.c" } } });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .behind = 1, .stashes = journey.main_stash }) });
-    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    const asked = (try j.topModel(.StashBeforeRebaseDialog)).confirmation;
     const named = "The pull would overwrite your changes to app.js, notes.txt and 2 other files. ";
     try expect(std.mem.startsWith(u8, asked.message, named));
     j.send(.@"dialog.submit", {});
@@ -460,7 +460,7 @@ test "the primary remote button does what the remote needs" {
     try j.finishWith(.@"Op.Push", j.status(.{ .branch = "topic", .branches = &.{ "main", "topic" } }));
     try expectEqual(.unpublishedBranch, j.state().repo.remoteStatus);
     j.send(.@"remote.primary", {});
-    try expectEqualStrings("topic", (try j.request(.@"Op.PublishBranch")).request.@"Op.PublishBranch".branch);
+    try expectEqualStrings("topic", (try j.params(.@"Op.PublishBranch")).branch);
     try j.finishWith(.@"Op.PublishBranch", j.status(.{ .remote = false, .published = &.{} }));
 
     j.asked.clearRetainingCapacity();
@@ -470,7 +470,7 @@ test "the primary remote button does what the remote needs" {
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
     try j.loadRepositorySettings(.{});
     try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
-    const why = (try j.shown()).top().view_model.RepositorySettingsDialog;
+    const why = try j.topModel(.RepositorySettingsDialog);
     try expectEqualStrings(
         "This repository has no remote. Enter the URL of one, and main is published to it once you save.",
         why.explanation.?,
@@ -479,7 +479,7 @@ test "the primary remote button does what the remote needs" {
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", {});
     try expectEqual(.@"Op.SaveRepositorySettings", (try j.shown()).blocking().?.op);
-    const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    const saved = try j.params(.@"Op.SaveRepositorySettings");
     try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
     try expectEqualStrings("main", saved.publish.?);
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });
@@ -527,10 +527,10 @@ test "a publish the remote rejects after the URL is saved asks to fetch in place
     j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{} }) });
     j.send(.@"repository.settings.open", {});
     try j.loadRepositorySettings(.{});
-    try expectEqualStrings("Save", (try j.shown()).top().view_model.RepositorySettingsDialog.primary);
+    try expectEqualStrings("Save", (try j.topModel(.RepositorySettingsDialog)).primary);
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", {});
-    try expectEqual(null, (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings".publish);
+    try expectEqual(null, (try j.params(.@"Op.SaveRepositorySettings")).publish);
     // A save that publishes nothing is no call of the remote.
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
 }
@@ -563,7 +563,7 @@ test "a commit is undone only while it is HEAD" {
     const other: t.CommitInfo = .{ .sha = "f1", .summary = "Feature", .pushed = true, .tags = &.{} };
     j.notify(.{ .status = j.status(.{ .branch = "feature-x", .changes = &.{}, .commits = &.{other} }) });
     try expect(!try j.can(.@"commit.undo"));
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.lastCommit);
+    try expectEqual(null, (try j.topModel(.ChangesView)).lastCommit);
 }
 
 /// A commit made outside GitDesk, which no remote holds.
@@ -671,7 +671,7 @@ test "AutoFetch fetches in the background and never navigates" {
 
     try j.failWith(.@"Op.Fetch", .{ .name = .@"Git.Failed", .cause = "offline" }, j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .CreateBranchDialog }); // the dialog and its input stay
-    const model = (try j.shown()).top().view_model.CreateBranchDialog;
+    const model = try j.topModel(.CreateBranchDialog);
     try expectEqualStrings("topic", (try j.form(.CreateBranchDialog)).fields.name.?);
     try expectEqual(.AutoFetch, j.app.notice.get().?.task.?);
     try expectEqualStrings("offline", j.app.notice.get().?.err.cause);
@@ -680,7 +680,7 @@ test "AutoFetch fetches in the background and never navigates" {
 
     try j.startTask(.AutoFetch);
     try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 3 }));
-    try expectEqual(null, (try j.shown()).top().view_model.CreateBranchDialog.notice); // it worked this time
+    try expectEqual(null, (try j.topModel(.CreateBranchDialog)).notice); // it worked this time
     try expectEqual(.behind, j.state().repo.remoteStatus);
 }
 
@@ -732,7 +732,7 @@ test "a cancelled fetch is silent" {
     // What the fetch left is read before the operation ends as cancelled.
     try j.failWith(.@"Op.Fetch", .{ .name = .Cancelled, .cause = "Op.Fetch was cancelled" }, j.status(.{}));
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.notice);
+    try expectEqual(null, (try j.topModel(.ChangesView)).notice);
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
     try j.expectRunning(&.{});
 }
@@ -880,7 +880,7 @@ test "the remote's button says what a click does, as the route takes it, and cou
     };
     for (cases) |case| {
         j.notify(.{ .status = j.status(case.over) });
-        const button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
+        const button = (try j.topModel(.ChangesView)).chrome.remote;
         try expectEqual(case.action, button.action);
         try expectEqualStrings(case.title, button.title);
         try expect(!button.busy);
@@ -899,20 +899,20 @@ test "the remote's button words its help and its counts" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .behind = 1 }) });
-    var button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
+    var button = (try j.topModel(.ChangesView)).chrome.remote;
     try expectEqualStrings("2\u{2191} 1\u{2193}", button.badge.?);
     // Its help says what a click does, and the button of its menu is shown with a remote
     // (docs/adr/index.md#0104).
     try expectEqualStrings("Pull 1 commit from origin", button.help);
     try expect(button.hasMenu);
     j.notify(.{ .status = j.status(.{ .published = &.{} }) });
-    button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
+    button = (try j.topModel(.ChangesView)).chrome.remote;
     try expectEqualStrings("Publish branch", button.title);
     try expectEqualStrings("Publish this branch to origin", button.help);
     try expectEqual(null, button.badge);
     try expect(button.hasMenu); // fetching is offered for a branch not published
     j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{} }) });
-    button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
+    button = (try j.topModel(.ChangesView)).chrome.remote;
     try expectEqualStrings("Add remote", button.title);
     try expectEqualStrings("Add the URL of a remote, to publish this repository", button.help);
     try expect(!button.hasMenu);
@@ -932,7 +932,7 @@ test "a repository with no remote marks no branch not published and counts nothi
         .ahead = 2,
         .unpushedTags = 1,
     }) });
-    const changes = (try j.shown()).top().view_model.ChangesView;
+    const changes = try j.topModel(.ChangesView);
     try expectEqualStrings("Add remote", changes.chrome.remote.title);
     try expectEqual(null, changes.chrome.remote.badge);
     const rows = changes.chrome.sidebar.branches;
@@ -940,14 +940,14 @@ test "a repository with no remote marks no branch not published and counts nothi
     for (rows) |row| try expect(row.published);
     // Nor does the list of the branches to compare with.
     j.send(.@"area.select", .{ .area = .history });
-    const compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    const compare = (try j.topModel(.HistoryView)).compare.?;
     try expectEqual(1, compare.branches.len);
     try expect(compare.branches[0].published);
 }
 
 /// What the remote's button of the changes view shown says of the last fetch.
 fn fetched(j: *Journey) !?[]const u8 {
-    return (try j.shown()).top().view_model.ChangesView.chrome.remote.fetched;
+    return (try j.topModel(.ChangesView)).chrome.remote.fetched;
 }
 
 test "the remote's button says when the repository was last fetched, by the status after a fetch" {
@@ -981,7 +981,7 @@ test "while a call of the remote runs, the button says which, in every main view
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
-    var button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
+    var button = (try j.topModel(.ChangesView)).chrome.remote;
     try expect(button.busy);
     try expectEqualStrings("Pushing to origin", button.title);
     try expectEqualStrings("Hang on\u{2026}", button.help);
@@ -989,16 +989,16 @@ test "while a call of the remote runs, the button says which, in every main view
     try expect(!try j.can(.@"remote.primary"));
 
     j.send(.@"area.select", .{ .area = .history });
-    try expectEqualStrings("Pushing to origin", (try j.shown()).top().view_model.HistoryView.chrome.remote.title);
+    try expectEqualStrings("Pushing to origin", (try j.topModel(.HistoryView)).chrome.remote.title);
     try j.finishWith(.@"Op.Push", j.status(.{}));
-    button = (try j.shown()).top().view_model.HistoryView.chrome.remote;
+    button = (try j.topModel(.HistoryView)).chrome.remote;
     try expect(!button.busy);
     try expectEqualStrings("Fetch origin", button.title);
 
     j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
     j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"remote.fetch", {});
-    try expectEqualStrings("Fetching origin", (try j.shown()).top().view_model.StashView.chrome.remote.title);
+    try expectEqualStrings("Fetching origin", (try j.topModel(.StashView)).chrome.remote.title);
 }
 
 // ---- the remotes' branches in the sidebar ----
@@ -1018,7 +1018,7 @@ test "the remotes' branches are a tree under each remote, apart from a local bra
             .{ .remote = "upstream", .branch = "main", .head = true },
         },
     }) });
-    const sidebar = (try j.shown()).top().view_model.ChangesView.chrome.sidebar;
+    const sidebar = (try j.topModel(.ChangesView)).chrome.sidebar;
     const Want = struct { kind: t.BranchRowKind, id: []const u8, name: []const u8, parent: ?u32 };
     const want = [_]Want{
         .{ .kind = .remote, .id = "refs/remotes/origin/", .name = "origin", .parent = null },
@@ -1061,9 +1061,9 @@ test "the remotes' branches are a tree under each remote, apart from a local bra
     try expectEqual(null, local[2].remote);
     // A status without a remote's branch has the remote's row alone, and one without a remote none.
     j.notify(.{ .status = j.status(.{ .remoteBranches = &.{} }) });
-    try expectEqual(1, (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches.len);
+    try expectEqual(1, (try j.topModel(.ChangesView)).chrome.sidebar.remoteBranches.len);
     j.notify(.{ .status = j.status(.{ .remoteBranches = &.{}, .remotes = &.{} }) });
-    try expectEqual(0, (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches.len);
+    try expectEqual(0, (try j.topModel(.ChangesView)).chrome.sidebar.remoteBranches.len);
 }
 
 /// origin's branches: `feature-x` and `main`, each tracked by the local branch of its name, and
@@ -1119,7 +1119,7 @@ test "a double click on a remote's branch checks out the local branch that track
             .{ .remote = "origin", .branch = "topic", .trackedBy = "topic" },
         },
     }));
-    const rows = (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches;
+    const rows = (try j.topModel(.ChangesView)).chrome.sidebar.remoteBranches;
     try expectEqualStrings("Tracked by topic", rows[3].trackedBy.?);
 }
 
@@ -1193,7 +1193,7 @@ test "the menu bar checks out the remote's branch shown, and the dialog over cha
     j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "feature-x" });
     j.send(.@"branch.checkoutSelected", {});
     try j.expectView(.SwitchBranchDialog);
-    const dialog = (try j.shown()).top().view_model.SwitchBranchDialog;
+    const dialog = try j.topModel(.SwitchBranchDialog);
     try expectEqualStrings("Bring my changes to feature-x", dialog.changes[1].text);
     // Leaving the changes stashes them first.
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
@@ -1206,7 +1206,7 @@ test "a double click on a remote's branch over changes asks, and brings them to 
     j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
     j.send(.@"remoteBranch.checkout", .{ .remote = "origin", .branch = "topic" });
     try j.expectView(.SwitchBranchDialog);
-    const dialog = (try j.shown()).top().view_model.SwitchBranchDialog;
+    const dialog = try j.topModel(.SwitchBranchDialog);
     try expectEqualStrings("Bring my changes to topic", dialog.changes[1].text);
     j.send(.@"branch.switch.submit", .{ .changes = .bring });
     try expectSwitch(j, .@"Op.CheckoutBranch", "topic", "topic");
@@ -1218,7 +1218,7 @@ test "the menu under the remote's button words its items with the remote" {
     j.notify(.{ .status = j.status(.{ .ahead = 1, .behind = 1 }) });
     j.send(.@"remoteMenu.toggle", {});
     try j.expectView(.RemoteActionMenu);
-    const menu = (try j.shown()).top().view_model.RemoteActionMenu;
+    const menu = try j.topModel(.RemoteActionMenu);
     try expectEqualStrings("Fetch origin", menu.fetch.title);
     try expectEqualStrings("Fetch the latest changes from origin", menu.fetch.description.?);
     try expectEqualStrings("Force push origin", menu.forcePush.title);
@@ -1281,16 +1281,16 @@ test "a tag made waits for the next push, which names it, and is counted and mar
     try j.answer(.@"Op.CreateTag", .{ .@"Git.Status" = j.status(.{ .commits = tagged(&.{"v2"}) }) });
     try expectEqual(1, j.app.st().unpushedTags);
     try expectEqual(.ahead, j.state().repo.remoteStatus);
-    var button = (try j.shown()).top().view_model.HistoryView.chrome.remote;
+    var button = (try j.topModel(.HistoryView)).chrome.remote;
     try expectEqual(.push, button.action);
     try expectEqualStrings("1\u{2191}", button.badge.?);
     try expectEqualStrings("Push 1 tag to origin", button.help);
     // The commit of the tag is marked as not pushed, though a branch of the remote holds it.
-    const items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
+    const items = (try j.topModel(.HistoryView)).commits.?.items;
     try expect(items[0].unpushed and items[0].pushed and !items[1].unpushed);
     // With a commit ahead, both are counted.
     j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = tagged(&.{"v2"}) }) });
-    button = (try j.shown()).top().view_model.HistoryView.chrome.remote;
+    button = (try j.topModel(.HistoryView)).chrome.remote;
     try expectEqualStrings("2\u{2191}", button.badge.?);
     try expectEqualStrings("Push 1 commit and 1 tag to origin", button.help);
 
@@ -1315,7 +1315,7 @@ test "a tag made waits for the next push, which names it, and is counted and mar
     try j.expectSteps(&.{ .@"Git.Push", .@"State.TagsToPush", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(0, j.app.st().unpushedTags);
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
-    try expect(!(try j.shown()).top().view_model.HistoryView.commits.?.items[0].unpushed);
+    try expect(!(try j.topModel(.HistoryView)).commits.?.items[0].unpushed);
     // The next push names none, and saves nothing.
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
@@ -1392,7 +1392,7 @@ test "a file clicked while a push takes its tags shows its diff, by the changes 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .onlyWhitespace = true } });
     try expectEqualStrings("app.js", j.app.selection.file.get().?);
-    try expectEqual(.onlyWhitespace, (try j.shown()).top().view_model.ChangesView.diff);
+    try expectEqual(.onlyWhitespace, (try j.topModel(.ChangesView)).diff);
     try j.finishWith(.@"Op.Push", j.status(.{ .commits = tagged(&.{"v2"}) }));
 }
 
@@ -1409,7 +1409,7 @@ test "the tags that wait survive a quit, and are counted when the window opens a
     try expectEqualStrings("v1", read.tags[0]);
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .commits = tagged(&.{"v1"}) }) });
     try expectEqual(1, j.app.st().unpushedTags);
-    try expectEqualStrings("1\u{2191}", (try j.shown()).top().view_model.ChangesView.chrome.remote.badge.?);
+    try expectEqualStrings("1\u{2191}", (try j.topModel(.ChangesView)).chrome.remote.badge.?);
 }
 
 test "a remote is added under a name of its own, and with none, origin is proposed" {
@@ -1498,7 +1498,7 @@ test "Repository › Remotes renames a remote, edits its URL and removes it, by 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = withFork(j, false) });
-    const remotes = (try j.shown()).top().view_model.ChangesView.chrome.remotes;
+    const remotes = (try j.topModel(.ChangesView)).chrome.remotes;
     try expectEqual(2, remotes.len);
     try expectEqualStrings("fork", remotes[0]);
     try expectEqualStrings("origin", remotes[1]);
@@ -1531,7 +1531,7 @@ test "Repository › Remotes renames a remote, edits its URL and removes it, by 
     try expectEqualStrings("fork", (try j.step(.@"Op.RemoveRemote", .@"Git.RemoveRemote")).remote);
     try j.finishWith(.@"Op.RemoveRemote", j.status(.{}));
     try j.expectView(.ChangesView);
-    const left = (try j.shown()).top().view_model.ChangesView.chrome.remotes;
+    const left = (try j.topModel(.ChangesView)).chrome.remotes;
     try expectEqual(1, left.len);
     try expectEqualStrings("origin", left[0]);
 }
@@ -1543,7 +1543,7 @@ test "a remote with no branches yet has a row of its own" {
         .{ .name = "fork", .url = "https://example.com/ada/fork.git" },
         .{ .name = "origin", .url = "https://example.com/ada/demo.git", .trackedBy = &.{ "feature-x", "main" } },
     } }) });
-    const rows = (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches;
+    const rows = (try j.topModel(.ChangesView)).chrome.sidebar.remoteBranches;
     try expectEqual(.remote, rows[0].kind);
     try expectEqualStrings("fork", rows[0].remote.?);
     try expectEqualStrings("refs/remotes/fork/", rows[0].id);
@@ -1572,7 +1572,7 @@ test "a remote's menu fetches it, which shows its branches, as a fetch talks to 
     defer j.destroy();
     j.notify(.{ .status = withFork(j, false) });
     j.send(.@"remote.contextMenu", .{ .remote = "fork" });
-    try expectEqualStrings("Fetch fork", (try j.shown()).top().view_model.RemoteContextMenu.fetch);
+    try expectEqualStrings("Fetch fork", (try j.topModel(.RemoteContextMenu)).fetch);
     try expect(try j.can(.@"remote.fetchRemote"));
     j.send(.@"remote.fetchRemote", {});
     try j.expectView(.ChangesView);
@@ -1582,7 +1582,7 @@ test "a remote's menu fetches it, which shows its branches, as a fetch talks to 
     try expect(fetch.mayAsk);
     // The remote is busy while it runs, and the button says which remote it talks to.
     try expectEqual(.busy, j.state().repo.remoteStatus);
-    const button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
+    const button = (try j.topModel(.ChangesView)).chrome.remote;
     try expectEqualStrings("Fetching fork", button.title);
     try expect(!try j.can(.@"remote.fetch"));
     try expect(!try j.can(.@"remote.fetchAll"));
@@ -1592,9 +1592,9 @@ test "a remote's menu fetches it, which shows its branches, as a fetch talks to 
     try j.finishWith(.@"Op.FetchRemote", withFork(j, true));
     // The status read after it lists the remote's branch, and no issues are synced.
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Status" });
-    const rows = (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches;
+    const rows = (try j.topModel(.ChangesView)).chrome.sidebar.remoteBranches;
     try expectEqualStrings("refs/remotes/fork/main", rows[1].id);
-    try expectEqualStrings("Fetch origin", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+    try expectEqualStrings("Fetch origin", (try j.topModel(.ChangesView)).chrome.remote.title);
 }
 
 test "Fetch All Remotes fetches every remote, and a failure says which command failed" {
@@ -1604,7 +1604,7 @@ test "Fetch All Remotes fetches every remote, and a failure says which command f
     j.send(.@"remote.fetchAll", {});
     const fetch = try j.step(.@"Op.FetchAllRemotes", .@"Git.Fetch");
     try expectEqual(.all, std.meta.activeTag(fetch.remotes));
-    try expectEqualStrings("Fetching all remotes", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+    try expectEqualStrings("Fetching all remotes", (try j.topModel(.ChangesView)).chrome.remote.title);
     try j.finishWith(.@"Op.FetchAllRemotes", withFork(j, true));
     try j.expectView(.ChangesView);
 
@@ -1612,7 +1612,7 @@ test "Fetch All Remotes fetches every remote, and a failure says which command f
     const offline = "fatal: unable to access 'https://example.com/ada/fork.git/': Could not resolve host";
     try j.failWith(.@"Op.FetchAllRemotes", .{ .name = .@"Remote.Failed", .cause = offline }, withFork(j, true));
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
-    try expectEqualStrings("Couldn't Fetch", (try j.shown()).top().view_model.ErrorDialog.title);
+    try expectEqualStrings("Couldn't Fetch", (try j.topModel(.ErrorDialog)).title);
     // git's words name the remote that failed among them.
     const failed = (try j.shown()).@"error".?;
     try expect(std.mem.startsWith(u8, failed.cause, "Fetching from the remote failed. Git said: fatal: "));
@@ -1665,12 +1665,12 @@ test "Push Branch of a branch's menu proposes its upstream, follows the remote p
     defer j.destroy();
     j.notify(.{ .status = j.status(two_remotes) });
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
-    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    const menu = try j.topModel(.BranchContextMenu);
     try expectEqualStrings("Push Branch feature-x\u{2026}", menu.pushBranch);
     try expect(try j.can(.@"branch.push.open"));
     j.send(.@"branch.push.open", {});
     try j.expectView(.PushBranchDialog);
-    const model = (try j.shown()).top().view_model.PushBranchDialog;
+    const model = try j.topModel(.PushBranchDialog);
     try expectEqualStrings("Push Branch feature-x", model.title);
     try expectEqualStrings("Push", model.primary);
     try expectEqual(2, model.remotes.?.len);
@@ -1707,7 +1707,7 @@ test "Push Branch of a branch's menu proposes its upstream, follows the remote p
     try expectEqualStrings("review-x", push.to.?.branch);
     try expectEqualStrings("v2", push.tags[0]);
     try expectEqual(.busy, j.state().repo.remoteStatus);
-    try expectEqualStrings("Pushing to fork", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+    try expectEqualStrings("Pushing to fork", (try j.topModel(.ChangesView)).chrome.remote.title);
     try j.answer(.@"Op.PushBranch", .{ .@"Git.Push" = .{} });
     // The tags that wait are forgotten, as after any push (ADR 0253).
     try expectEqual(0, (try j.step(.@"Op.PushBranch", .@"State.TagsToPush")).tags.len);
@@ -1723,9 +1723,9 @@ test "Push Branch of the Branch menu pushes the branch checked out, says a branc
     unpublished.branches = &.{ "main", "feature-x", "topic" };
     unpublished.remoteName = "origin";
     j.notify(.{ .status = j.status(unpublished) });
-    try expectEqualStrings("Push Branch topic\u{2026}", (try j.shown()).top().view_model.ChangesView.chrome.pushBranch);
+    try expectEqualStrings("Push Branch topic\u{2026}", (try j.topModel(.ChangesView)).chrome.pushBranch);
     j.send(.@"branch.push.open", {});
-    const model = (try j.shown()).top().view_model.PushBranchDialog;
+    const model = try j.topModel(.PushBranchDialog);
     try expectEqualStrings("topic has no upstream: it tracks the branch it is pushed to.", model.explanation.?);
     const form = try j.form(.PushBranchDialog);
     try expectEqualStrings("origin", form.fields.remote.?); // the remote a publish uses
@@ -1773,13 +1773,13 @@ test "a Push Branch the remote rejects names the branch pushed, and fetches the 
     try j.expectStack(&.{ .ChangesView, .PushRejectedDialog });
     try expectEqualStrings(
         "The remote has commits that feature-x doesn't have. Fetch them, then push again.",
-        (try j.shown()).top().view_model.PushRejectedDialog.confirmation.message,
+        (try j.topModel(.PushRejectedDialog)).confirmation.message,
     );
     // Fetch fetches fork, as a fetch of one remote does, and syncs no issues.
     j.send(.@"dialog.submit", {});
     const fetch = try j.step(.@"Op.Fetch", .@"Git.Fetch");
     try expectEqualStrings("fork", fetch.remotes.named);
-    try expectEqualStrings("Fetching fork", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+    try expectEqualStrings("Fetching fork", (try j.topModel(.ChangesView)).chrome.remote.title);
     try j.finishWith(.@"Op.Fetch", j.status(ahead));
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Status" });
 
@@ -1792,7 +1792,7 @@ test "a Push Branch the remote rejects names the branch pushed, and fetches the 
     );
     try expectEqualStrings(
         "The remote has commits that main doesn't have. Fetch them, then push again.",
-        (try j.shown()).top().view_model.PushRejectedDialog.confirmation.message,
+        (try j.topModel(.PushRejectedDialog)).confirmation.message,
     );
     j.send(.@"dialog.submit", {});
     try expectEqual(.ofBranch, (try j.step(.@"Op.Fetch", .@"Git.Fetch")).remotes);

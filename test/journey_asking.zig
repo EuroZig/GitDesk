@@ -46,7 +46,7 @@ test "a fetch that asks for a username and a password asks in a dialog over the 
     try expectEqualStrings("Waiting for your answer\u{2026}", entry.doing);
     // The toolbar's remote stays busy while git waits.
     try expectEqual(.busy, j.state().repo.remoteStatus);
-    const model = (try j.shown()).top().view_model.SignInDialog;
+    const model = try j.topModel(.SignInDialog);
     try expectEqualStrings("Sign in to example.com", model.title);
     try expectEqualStrings("Sign In", model.primary);
     try expect(model.asksUsername.?);
@@ -91,7 +91,7 @@ test "a username the URL names fills its field, which the dialog doesn't ask for
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
     try asks(j, .@"Op.Push", .@"Git.Push", .{ .credentials = .{ .host = "example.com", .username = "ada" } });
-    try expect(!(try j.shown()).top().view_model.SignInDialog.asksUsername.?);
+    try expect(!(try j.topModel(.SignInDialog)).asksUsername.?);
     try expectEqualStrings("ada", (try j.form(.SignInDialog)).fields.username.?);
     j.edit(.{ .SignInDialog = .{ .password = .{ .text = "secret" } } });
     j.send(.@"dialog.submit", {});
@@ -119,7 +119,7 @@ test "Cancel of git's question gives git up, and the fetch ends as a cancel does
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp", .@"Git.Status" });
     try j.expectRunning(&.{});
     try expectEqual(null, (try j.shown()).@"error");
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.notice);
+    try expectEqual(null, (try j.topModel(.ChangesView)).notice);
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
 }
 
@@ -162,7 +162,7 @@ test "Cancel pressed as git asks for a password opens no dialog: one Cancel give
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp", .@"Git.Status" });
     try j.expectRunning(&.{});
     try expectEqual(null, (try j.shown()).@"error");
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.notice);
+    try expectEqual(null, (try j.topModel(.ChangesView)).notice);
 }
 
 test "Cancel in the progress while git's question is shown gives git up, and closes the question" {
@@ -185,7 +185,7 @@ test "a clone that blocks asks over its dialog, lets the dialog's actions throug
     defer j.destroy();
     j.send(.@"repository.clone.open", {});
     // A dialog that asks no question of git's starts its focus where the platform does.
-    try expect(!(try j.shown()).top().view_model.CloneRepositoryDialog.focusesFirstEmpty);
+    try expect(!(try j.topModel(.CloneRepositoryDialog)).focusesFirstEmpty);
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("Cloning\u{2026}", (try j.busy()).?);
@@ -298,7 +298,7 @@ test "a passphrase that is wrong is asked for again, its field empty, and the ke
     j.send(.@"remote.pull", {});
     try asks(j, .@"Op.Pull", .@"Git.Pull", passphrase);
     try j.expectStack(&.{ .ChangesView, .PassphraseDialog });
-    const model = (try j.shown()).top().view_model.PassphraseDialog;
+    const model = try j.topModel(.PassphraseDialog);
     try expectEqualStrings("SSH Key Passphrase", model.title);
     try expectEqualStrings("Enter the passphrase for the key ~/.ssh/id_ed25519.", model.message.?);
     try expectEqualStrings("Unlock", model.primary);
@@ -331,7 +331,7 @@ test "a new host is trusted, and ssh's next question is asked in its own dialog"
     j.send(.@"remote.push", {});
     try asks(j, .@"Op.PublishBranch", .@"Git.Push", new_host);
     try j.expectStack(&.{ .ChangesView, .TrustHostDialog });
-    const asked = (try j.shown()).top().view_model.TrustHostDialog.confirmation;
+    const asked = (try j.topModel(.TrustHostDialog)).confirmation;
     try expectEqualStrings("Trust example.com?", asked.title);
     try expectEqualStrings(
         "The authenticity of host 'example.com' can't be established. ED25519 key fingerprint is " ++
@@ -345,7 +345,7 @@ test "a new host is trusted, and ssh's next question is asked in its own dialog"
     // Any other question shows git's words, and takes an empty answer.
     try asks(j, .@"Op.PublishBranch", .@"Git.Answer", .{ .other = .{ .text = "Verification code: \r\n" } });
     try j.expectStack(&.{ .ChangesView, .GitQuestionDialog });
-    const other = (try j.shown()).top().view_model.GitQuestionDialog;
+    const other = try j.topModel(.GitQuestionDialog);
     try expectEqualStrings("Git Asks", other.title);
     try expectEqualStrings("Verification code:", other.message.?);
     try expectEqual(null, other.explanation);
@@ -406,7 +406,7 @@ test "a deletion of a branch on its remote that git asks another question goes o
         j.send(.@"branch.delete.submit", .{ .deleteRemote = true });
         try asks(j, .@"Op.DeleteBranch", .@"Git.BranchDelete", .{ .other = .{ .text = "Verification code: " } });
         try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog, .GitQuestionDialog });
-        try expectEqualStrings("Verification code:", (try j.shown()).top().view_model.GitQuestionDialog.message.?);
+        try expectEqualStrings("Verification code:", (try j.topModel(.GitQuestionDialog)).message.?);
         if (answered) {
             j.send(.@"dialog.submit", {});
             try expectEqualStrings("", (try j.step(.@"Op.DeleteBranch", .@"Git.Answer")).secret.text);
@@ -590,7 +590,7 @@ test "an AutoFetch gets no helper and fails with git's words as its notice; one 
     try j.failWith(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = said }, j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, (try j.shown()).@"error");
-    const notice = (try j.shown()).top().view_model.ChangesView.notice.?.text;
+    const notice = (try j.topModel(.ChangesView)).notice.?.text;
     try expect(std.mem.find(u8, notice, said) != null);
 
     // A question of its git, which a shell may yet report, is given up: no dialog opens unasked, and
@@ -607,7 +607,7 @@ test "an AutoFetch gets no helper and fails with git's words as its notice; one 
     try expectEqualStrings(
         "Couldn't fetch: Fetching from the remote origin failed. Git said: it asked for a username and a " ++
             "password for example.com, and nothing answered.",
-        (try k.shown()).top().view_model.ChangesView.notice.?.text,
+        (try k.topModel(.ChangesView)).notice.?.text,
     );
 
     // The key is named as the passphrase's dialog names it, from ~.
@@ -620,7 +620,7 @@ test "an AutoFetch gets no helper and fails with git's words as its notice; one 
     try expectEqualStrings(
         "Couldn't fetch: Fetching from the remote origin failed. Git said: it asked for the passphrase of " ++
             "the key ~/.ssh/id_ed25519, and nothing answered.",
-        (try p.shown()).top().view_model.ChangesView.notice.?.text,
+        (try p.topModel(.ChangesView)).notice.?.text,
     );
 }
 

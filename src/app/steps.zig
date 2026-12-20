@@ -1695,8 +1695,8 @@ fn shownRemote(
 }
 
 /// Whether a command of a call of `op` happened before the status it reads: one ended, or failed,
-/// or was cancelled, which may have left part of its work. Loading the app's state and a diff run
-/// no command.
+/// or was cancelled, which may have left part of its work. Loading the app's state, opening a window
+/// and loading a diff run no command.
 fn commandHappened(comptime op: M.Operation, kept: *const Kept) bool {
     switch (op) {
         .@"Op.LoadAppState", .@"Op.OpenWindow", .@"Op.LoadDiff" => return false,

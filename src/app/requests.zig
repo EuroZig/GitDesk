@@ -850,8 +850,6 @@ fn cannot(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Git.Failed", .cause = cause } };
 }
 
-/// Whether the last commit has the file at `path`, as the status the model
-/// holds says: a new file, untracked or added, is in none.
 /// The parent of a branch made at `start`, or at HEAD without one: the branch checked out, where
 /// the new branch is based on it; none for a commit, a detached HEAD or a branch without a commit
 /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
@@ -874,6 +872,8 @@ fn discardedFiles(a: Allocator, app: *const Window, paths: []const []const u8) t
     return .{ .paths = all, .restored = restored.items, .deleted = deleted.items };
 }
 
+/// Whether the last commit has the file at `path`, as the status the model
+/// holds says: a new file, untracked or added, is in none.
 fn committed(app: *const Window, path: []const u8) bool {
     const s = app.st();
     if (s.totalCommits == 0) return false;

@@ -8,11 +8,14 @@
 //!
 //! | English | German |
 //! | --- | --- |
-//! | branch, commit, tag, stash, remote, repository | der Branch, der Commit, das Tag, der Stash, das Remote, das Repository (Repositorys) |
+//! | branch, commit, tag | der Branch, der Commit, das Tag |
+//! | stash, remote, repository | der Stash, das Remote, das Repository (Repositorys) |
 //! | worktree, submodule, hunk, diff, patch, ref | der Worktree, das Submodul, der Hunk, der Diff, der Patch, der Ref |
 //! | issue, label, milestone, mirror | das Issue, das Label, der Meilenstein, der Spiegel |
-//! | commit (verb), push, pull, merge, rebase, squash, stash, cherry-pick | committen, pushen, pullen, mergen, rebasen, squashen, stashen, cherry-picken |
-//! | the merge, the rebase, the cherry-pick, the revert, a force push | der Merge, der Rebase, der Cherry-Pick, der Revert, der Force-Push |
+//! | commit (verb), push, pull, merge | committen, pushen, pullen, mergen |
+//! | rebase, squash, stash, cherry-pick | rebasen, squashen, stashen, cherry-picken |
+//! | the merge, the rebase, the cherry-pick | der Merge, der Rebase, der Cherry-Pick |
+//! | the revert, a force push | der Revert, der Force-Push |
 //! | fetch | abrufen |
 //! | clone, check out, publish | klonen, auschecken, veröffentlichen |
 //! | amend, reorder, restack, autosquash | ändern, verschieben, neu stapeln, Autosquash |

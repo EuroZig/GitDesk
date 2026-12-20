@@ -23,8 +23,7 @@ pub fn statusUnread(a: Allocator, language: Language, cause: []const u8) []const
 }
 
 /// Why the start ended with `Git.TooOld`: which git was found, where, and which version GitDesk
-/// needs (docs/adr/index.md#0162). The
-/// text is allocated in `a`.
+/// needs (docs/adr/index.md#0162). The text is allocated in `a`.
 pub fn gitTooOld(a: Allocator, language: Language, found: t.GitVersion, needed: t.Version) []const u8 {
     return say(a, language, .git_too_old, .{ .program = found.program, .found = found.version, .needed = needed });
 }

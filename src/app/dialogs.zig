@@ -23,7 +23,11 @@ const must = uim.must;
 /// as far as `reach` takes them: the lines a discard of them takes back. Rows past the diff's are
 /// none of its.
 pub fn changedLines(a: Allocator, app: *const Window, from: u32, to: u32, reach: lines.Reach) usize {
-    const picked = pickedOfShown(a, app, from, to, reach) orelse return 0;
+    return pickedCount(pickedOfShown(a, app, from, to, reach) orelse return 0);
+}
+
+/// How many lines `picked` picks.
+fn pickedCount(picked: []const bool) usize {
     var count: usize = 0;
     for (picked) |pick| count += @intFromBool(pick);
     return count;
@@ -33,7 +37,7 @@ pub fn changedLines(a: Allocator, app: *const Window, from: u32, to: u32, reach:
 /// of the diff shown stand in; null where the run holds no changed line the rows don't.
 pub fn discardRunItem(a: Allocator, app: *const Window, from: u32, to: u32) ?[]const u8 {
     const run = pickedOfShown(a, app, from, to, .run) orelse return null;
-    const count = changedLines(a, app, from, to, .run);
+    const count = pickedCount(run);
     if (count == changedLines(a, app, from, to, .rows)) return null;
     const kind = lines.pickedKind(lines.flat(a, app.shownHunks()), run).?;
     return texts.discardRun(a, app.shared.language, kind, count);

@@ -10,6 +10,7 @@ const forms = @import("../forms.zig");
 const commit_list = @import("../commit_list.zig");
 const lines = @import("../lines.zig");
 const diffs = @import("../diffs.zig");
+const PathIndex = @import("../path_index.zig").PathIndex;
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -226,10 +227,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         },
         // The text, an option, or nothing (docs/adr/index.md#0153).
         .@"Op.FilterChanges" => switch (call.action) {
-            .@"changes.filter" => |set| if (set.filter.len == 0)
-                app.filter.text.clear()
-            else
-                app.filter.text.set(app.gpa, set.filter),
+            .@"changes.filter" => |set| app.filter.text.setText(app.gpa, set.filter),
             .@"changesFilter.toggle" => |toggled| app.filter.options.toggle(toggled.filterOption),
             .@"changes.filter.clear" => {
                 app.filter.text.clear();
@@ -237,13 +235,9 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             },
         },
         .@"Op.FilterRepositories" => {
-            const text = call.action.@"repositoryList.filter".filter;
-            if (text.len == 0) app.repository_filter.clear() else app.repository_filter.set(app.gpa, text);
+            app.repository_filter.setText(app.gpa, call.action.@"repositoryList.filter".filter);
         },
-        .@"Op.FilterCompareBranches" => {
-            const text = call.action.@"compareList.filter".filter;
-            if (text.len == 0) app.compare_filter.clear() else app.compare_filter.set(app.gpa, text);
-        },
+        .@"Op.FilterCompareBranches" => app.compare_filter.setText(app.gpa, call.action.@"compareList.filter".filter),
         // What the field held before its caret, or the list closed (docs/decisions.md).
         .@"Op.Complete" => switch (call.action) {
             .@"commit.complete" => |at| app.completing.set(app.gpa, .{ .form = .CommitMessageForm, .at = at }),
@@ -284,19 +278,13 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"commit.coAuthors.take" => app.takeCoAuthor(),
             .@"commit.coAuthors.remove" => |at| app.removeCoAuthor(at.coAuthor),
         },
-        .@"Op.Commit", .@"Op.AmendCommit" => {
-            app.amends.clear();
+        // A fixup leaves amend mode as it is, and the form's message too, but where a squash took it.
+        .@"Op.Commit", .@"Op.AmendCommit", .@"Op.CommitFixup" => {
+            const fixup = op == .@"Op.CommitFixup";
+            if (!fixup) app.amends.clear();
             app.clearExcluded();
             app.clearFileSelection();
-            app.forms.open(.CommitMessageForm);
-            app.untouch(.CommitMessageForm);
-            app.startFromTemplate();
-        },
-        // The form's message stays, but where a squash took it.
-        .@"Op.CommitFixup" => {
-            app.clearExcluded();
-            app.clearFileSelection();
-            if (call.request.summary.len != 0) {
+            if (!fixup or call.request.summary.len != 0) {
                 app.forms.open(.CommitMessageForm);
                 app.untouch(.CommitMessageForm);
                 app.startFromTemplate();
@@ -704,12 +692,10 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
             const whole = for (shown) |change| {
                 if (app.inclusionOf(change.path) != .all) break false;
             } else true;
-            for (excluded) |path| {
-                const hidden = for (shown) |change| {
-                    if (eql(change.path, path)) break false;
-                } else true;
-                if (hidden) must(left_out.append(gpa, path));
-            }
+            // Those left out that don't show stay so.
+            var shown_paths: PathIndex = .{};
+            for (shown) |change| shown_paths.add(arena.allocator(), change.path);
+            for (excluded) |path| if (!shown_paths.contains(path)) must(left_out.append(gpa, path));
             for (shown) |change| {
                 if (whole) must(left_out.append(gpa, change.path));
                 app.setPartial(change.path, null);
@@ -741,12 +727,7 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
         .@"changes.files.include", .@"changes.files.exclude" => {
             const include = call.action == .@"changes.files.include";
             const named = call.params.paths.?;
-            for (excluded) |other| {
-                const of_named = for (named) |path| {
-                    if (eql(other, path)) break true;
-                } else false;
-                if (!of_named) must(left_out.append(gpa, other));
-            }
+            for (excluded) |other| if (!forms.contains(named, other)) must(left_out.append(gpa, other));
             for (named) |path| {
                 if (!app.isChanged(path)) continue;
                 if (!include) must(left_out.append(gpa, path));

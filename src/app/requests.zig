@@ -379,8 +379,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The branch the dialog names, from HEAD, and the cherry-pick dialog's commit picked onto it.
         .@"Op.CreateBranchAndCherryPick" => made: {
             const name = forms.sanitizeRef(a, app.formValues(.CreateBranchDialog).name orelse "");
-            const sha = p.sha orelse return invalid(op, "no commit to pick is named");
-            const shas = must(a.dupe([]const u8, &.{dupe(a, sha)}));
+            const shas = pickedShas(a, null, p.sha) orelse return invalid(op, "no commit to pick is named");
             const create: t.CreateBranchRequest = .{ .name = name, .parent = stackedOn(a, app, null) };
             break :made .{ .create = create, .pick = .{ .shas = shas, .branch = name } };
         },
@@ -637,10 +636,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.StashAndCherryPick" => picked: {
             const s = app.st();
             if (s.tip != .branch or s.branch.len == 0) return cannot(op, said(app, .head_on_no_branch));
-            const one: [1][]const u8 = .{p.sha orelse ""};
-            const shas: []const []const u8 = p.shas orelse &one;
-            if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
-            break :picked .{ .shas = uim.typed.clone(a, shas), .branch = dupe(a, s.branch) };
+            const shas = pickedShas(a, p.shas, p.sha) orelse return invalid(op, "no commit to pick is named");
+            break :picked .{ .shas = shas, .branch = dupe(a, s.branch) };
         },
         .@"Op.ReorderCommits" => switch (call.action) {
             .@"commit.drag" => |drag| .{
@@ -1026,10 +1023,15 @@ fn cherryPick(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CherryPick")
             .commitList, .commit => return invalid(op, "the commits were not dropped on a branch"),
         },
     };
-    const one: [1][]const u8 = .{p.sha orelse ""};
-    const shas: []const []const u8 = p.shas orelse &one;
-    if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
-    return .{ .request = .{ .shas = uim.typed.clone(a, shas), .branch = dupe(a, branch) } };
+    const shas = pickedShas(a, p.shas, p.sha) orelse return invalid(op, "no commit to pick is named");
+    return .{ .request = .{ .shas = shas, .branch = dupe(a, branch) } };
+}
+
+/// The commits a cherry-pick picks, copied into `a`: `shas`, else the one `sha`; null where it
+/// names none.
+fn pickedShas(a: Allocator, shas: ?[]const []const u8, sha: ?[]const u8) ?[]const []const u8 {
+    if (shas) |all| return uim.typed.clone(a, all);
+    return must(a.dupe([]const u8, &.{dupe(a, sha orelse return null)}));
 }
 
 /// The repository of GitDesk on the web, which is its help.

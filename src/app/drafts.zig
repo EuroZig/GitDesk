@@ -48,7 +48,7 @@ pub fn toggleCoAuthors(app: *Window) void {
 
 /// What the field Co-Authors holds after its tokens, whose people the model offers.
 pub fn typeCoAuthor(app: *Window, typed: []const u8) void {
-    if (typed.len == 0) app.co_author_typed.clear() else app.co_author_typed.set(app.gpa, typed);
+    app.co_author_typed.setText(app.gpa, typed);
 }
 
 /// The person of row `row` of those the field Co-Authors offers is a co-author.

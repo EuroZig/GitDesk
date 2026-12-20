@@ -834,6 +834,8 @@ pub const Window = struct {
     pub const shownHunks = selections.shownHunks;
     pub const diffText = selections.diffText;
     pub const clearFileSelection = selections.clearFileSelection;
+    pub const selectCommits = selections.selectCommits;
+    pub const clearCommitSelection = selections.clearCommitSelection;
     pub const shownDiffOf = selections.shownDiffOf;
     pub const selectedChangedFile = selections.selectedChangedFile;
     pub const selectChangedFiles = selections.selectChangedFiles;
@@ -1448,10 +1450,7 @@ pub const Window = struct {
         app.notice.clear();
         app.status_index.clear();
         app.clearExcluded();
-        app.clearFileSelection();
-        app.selection.commits.clear();
-        app.selection.commit_files.clear();
-        app.selection.description = .{};
+        app.clearCommitSelection();
         app.repository_settings.clear();
         app.issues.clear();
         app.issues_area.clear();

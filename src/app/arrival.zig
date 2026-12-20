@@ -114,10 +114,7 @@ fn selected(app: *Window, call: Rt.StepCall(.@"Op.Arrive")) M.Next(.@"Op.Arrive"
     for (loaded) |commit| if (eql(commit.sha, sha)) {
         const shas = must(call.keep.dupe([]const u8, &.{sha}));
         // The commit is selected as `commit.select` selects it, and its files come with its diff.
-        app.clearFileSelection();
-        app.selection.description = .{};
-        app.selection.commits.set(app.gpa, shas);
-        app.selection.commit_files.clear();
+        app.selectCommits(shas);
         const asked = app.diffRequest(.{ .plain = .{ .commits = .{ .shas = shas } } });
         app.selection.asked.set(app.gpa, asked);
         return .{ .@"Git.Diff" = asked };

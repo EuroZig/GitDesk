@@ -300,11 +300,12 @@ pub fn searchedBy(typed: []const u8) ?[]const u8 {
     return if (text.len == 0) null else text;
 }
 
-/// The history is searched as `page` asks, by its text, of its file and by its author, from
+/// The history is searched as `page` asks, by its text, of its file and by its author, from its
 /// `from`: the commits found so far are none, and those of a history without a commit, `from`
-/// null, are all there are. None of them ends the search.
-pub fn startSearch(app: *Window, page: t.HistoryPage, from: ?[]const u8) void {
+/// empty, are all there are. None of them ends the search.
+pub fn startSearch(app: *Window, page: t.HistoryPage) void {
     if (!page.searches()) return app.clearSearch();
+    const from: ?[]const u8 = if (page.from.len != 0) page.from else null;
     const file = page.file;
     const search = &app.history.search;
     search.text.setMaybe(app.gpa, page.search);

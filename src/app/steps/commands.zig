@@ -42,7 +42,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         null;
     // What `prepare` hands (requests.zig): a commit that keeps the index of an operation that waits
     // picks no lines, and a discard of lines has lines to take back.
-    if (comptime op == .@"Op.Commit" or op == .@"Op.AmendCommit" or op == .@"Op.CommitFixup") {
+    if (comptime fillsIndex(op)) {
         Always.at(.no_lines_picked_while_an_operation_waits, !r.keepIndex or r.lines.len == 0);
     }
     if (comptime op == .@"Op.DiscardChanges") switch (r) {
@@ -56,25 +56,22 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.OpenWindow" => &.{},
         .@"Op.SaveWindows" => &.{.{ .@"State.Windows" = r }},
         .@"Op.CompleteWelcome" => &.{
-            if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
-            if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
+            if (r.name.len != 0) global(op, .userName, r.name) else null,
+            if (r.email.len != 0) global(op, .userEmail, r.email) else null,
             .@"State.Welcomed",
         },
         // What waits of git's global config, then the settings, where any waits (ADR 0260).
         .@"Op.SaveSettings" => &.{
-            if (r.name) |name| .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = name } } else null,
-            if (r.email) |email| .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = email } } else null,
-            if (r.defaultBranch) |branch|
-                .{ .@"Git.SetGlobalConfig" = .{ .key = .initDefaultBranch, .value = branch } }
-            else
-                null,
-            if (r.signCommits) |on| global(.commitGpgSign, if (on) "true" else "false") else null,
-            if (r.signTags) |on| global(.tagGpgSign, if (on) "true" else "false") else null,
+            if (r.name) |name| global(op, .userName, name) else null,
+            if (r.email) |email| global(op, .userEmail, email) else null,
+            if (r.defaultBranch) |branch| global(op, .initDefaultBranch, branch) else null,
+            if (r.signCommits) |on| global(op, .commitGpgSign, if (on) "true" else "false") else null,
+            if (r.signTags) |on| global(op, .tagGpgSign, if (on) "true" else "false") else null,
             // The key, then its kind, each unset for none.
-            if (r.signingKey) |pick| global(.userSigningKey, if (pick.key) |key| key.id else "") else null,
-            if (r.signingKey) |pick| global(.gpgFormat, if (pick.key) |key| @tagName(key.format) else "") else null,
+            if (r.signingKey) |pick| global(op, .userSigningKey, if (pick.key) |key| key.id else "") else null,
+            if (r.signingKey) |pick| global(op, .gpgFormat, if (pick.key) |key| @tagName(key.format) else "") else null,
             // The file of the allowed signers, unset where it is emptied.
-            if (r.allowedSigners) |path| global(.gpgSshAllowedSignersFile, path) else null,
+            if (r.allowedSigners) |path| global(op, .gpgSshAllowedSignersFile, path) else null,
             if (r.repositoryGroups) |groups| .{ .@"State.RepositoryGroups" = groups } else null,
             if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
         },
@@ -491,14 +488,13 @@ fn made(comptime op: M.Operation, call: Rt.StepCall(op), s: M.Next(op)) M.Next(o
             command_asked.@"Git.Apply".files = must(call.keep.dupe(t.FilePatch, &.{call.request.lines}));
         },
         // The files a commit takes whole, then those it takes lines of.
-        .@"Op.Commit", .@"Op.AmendCommit", .@"Op.CommitFixup" => if (command_asked == .@"Git.LargeFiles") {
+        else => if (comptime fillsIndex(op)) if (command_asked == .@"Git.LargeFiles") {
             const r = call.request;
             const paths = must(call.keep.alloc([]const u8, r.paths.len + r.lines.len));
             @memcpy(paths[0..r.paths.len], r.paths);
             for (paths[r.paths.len..], r.lines) |*path, file| path.* = file.path;
             command_asked.@"Git.LargeFiles".paths = paths;
         },
-        else => {},
     }
     return command_asked;
 }
@@ -506,9 +502,14 @@ fn made(comptime op: M.Operation, call: Rt.StepCall(op), s: M.Next(op)) M.Next(o
 /// The path of the README of a new repository, by which `made` knows the command that writes it.
 const readme_path = "README.md";
 
-/// The step of a save of the settings that writes `value` to `key` of git's global config.
-fn global(key: t.ConfigKey, value: []const u8) M.Next(.@"Op.SaveSettings") {
+/// The step of a call of `op` that writes `value` to `key` of git's global config.
+fn global(comptime op: M.Operation, key: t.ConfigKey, value: []const u8) M.Next(op) {
     return .{ .@"Git.SetGlobalConfig" = .{ .key = key, .value = value } };
+}
+
+/// Whether a call of `op` fills the index with what it commits: a commit, an amend and a fixup.
+pub fn fillsIndex(comptime op: M.Operation) bool {
+    return op == .@"Op.Commit" or op == .@"Op.AmendCommit" or op == .@"Op.CommitFixup";
 }
 
 /// The push of the branch of a call of `op`, with the tags that wait for it.

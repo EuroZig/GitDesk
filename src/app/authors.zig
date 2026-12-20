@@ -178,10 +178,7 @@ fn narrow(app: *Window) void {
 pub fn filterAuthors(app: *Window, action: M.CallAction(.@"Op.FilterAuthors")) void {
     const area = &app.authors;
     switch (action) {
-        .@"authors.search" => |typed| {
-            const text = std.mem.trim(u8, typed.search, " \t\n");
-            if (text.len == 0) area.search.clear() else area.search.set(app.gpa, text);
-        },
+        .@"authors.search" => |typed| area.search.setText(app.gpa, std.mem.trim(u8, typed.search, " \t\n")),
     }
     narrow(app);
 }

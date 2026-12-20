@@ -72,6 +72,11 @@ pub fn Held(comptime T: type) type {
             if (value) |v| h.set(gpa, v) else h.clear();
         }
 
+        /// Holds the text `text`, or nothing for an empty one, as a field emptied holds none.
+        pub fn setText(h: *Self, gpa: Allocator, text: []const u8) void {
+            if (text.len == 0) h.clear() else h.set(gpa, text);
+        }
+
         pub fn clear(h: *Self) void {
             Always.at(.value_held_in_an_arena_of_its_own, h.paired());
             if (h.arena) |arena| arena.deinit();
@@ -96,6 +101,16 @@ test "a held value is a copy, and may be set from itself" {
     try std.testing.expectEqual(null, held.get());
     // Each change counts once, a value set again as it was too.
     try std.testing.expectEqual(3, held.changes);
+}
+
+test "a text held is none where it is empty" {
+    const gpa = std.testing.allocator;
+    var held: Held([]const u8) = .{};
+    defer held.clear();
+    held.setText(gpa, "abc");
+    try std.testing.expectEqualStrings("abc", held.get().?);
+    held.setText(gpa, "");
+    try std.testing.expectEqual(null, held.get());
 }
 
 test "a list held keeps one item of each key, which changes or goes" {

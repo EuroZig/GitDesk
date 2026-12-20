@@ -413,14 +413,9 @@ pub fn showCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void
     app.clearComparison();
     // History is shown of every file: a file's history ends, as another branch shown ends it.
     app.showHistory();
-    if (shown.page) |page| app.startSearch(page, page.from);
-    app.clearFileSelection();
-    const selection = &app.selection;
-    const same = if (selection.commits.get()) |before| before.len == 1 and eql(before[0], sha) else false;
-    if (!same) selection.description = .{};
-    selection.commits.set(app.gpa, &.{sha});
-    selection.commit_files.clear();
-    selection.asked.set(app.gpa, shown.diff);
+    if (shown.page) |page| app.startSearch(page);
+    app.selectCommits(&.{sha});
+    app.selection.asked.set(app.gpa, shown.diff);
 }
 
 /// `prepare` of `Op.SelectIssue`: the issue it selects, one the issues read hold, or the one whose
@@ -1240,10 +1235,7 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
         .@"issues.sort.then.reversed" => |direction| if (area.shownOrderPtr().then) |*then| {
             then.reversed = direction.reversed;
         },
-        .@"issues.search" => |typed| {
-            const text = std.mem.trim(u8, typed.search, " \t\n");
-            if (text.len == 0) area.search.clear() else area.search.set(app.gpa, text);
-        },
+        .@"issues.search" => |typed| area.search.setText(app.gpa, std.mem.trim(u8, typed.search, " \t\n")),
         .@"issues.state" => |choice| area.state = choice.state,
         .@"issues.layout" => |choice| area.layout = choice.issuesLayout,
         .@"issues.detail.toggle" => area.detail_hidden = !area.detail_hidden,

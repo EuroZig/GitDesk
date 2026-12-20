@@ -3,8 +3,9 @@
 //! it. The functions are the window's (`core.Window`), which names each.
 
 const std = @import("std");
-const Always = @import("uim").Always;
-const must = @import("uim").must;
+const uim = @import("uim");
+const Always = uim.Always;
+const must = uim.must;
 const core = @import("../app.zig");
 const diffs = @import("diffs.zig");
 const Held = @import("held.zig").Held;
@@ -163,6 +164,26 @@ pub fn clearFileSelection(app: *Window) void {
     app.selection.diff_read = 0;
     app.selection.asked.clear();
     app.selection.consistent(app.gpa);
+}
+
+/// The commits `shas` are selected in the history in place of what was selected, no file of
+/// theirs: their files come with their diff, and other commits than those selected before collapse
+/// the description again (docs/decisions.md).
+pub fn selectCommits(app: *Window, shas: []const []const u8) void {
+    app.clearFileSelection();
+    const selection = &app.selection;
+    const same = if (selection.commits.get()) |before| uim.typed.eql(before, shas) else false;
+    if (!same) selection.description = .{};
+    selection.commits.set(app.gpa, shas);
+    selection.commit_files.clear();
+}
+
+/// Nothing is selected: no file, and no commits of the history, whose description collapses.
+pub fn clearCommitSelection(app: *Window) void {
+    app.clearFileSelection();
+    app.selection.commits.clear();
+    app.selection.commit_files.clear();
+    app.selection.description = .{};
 }
 
 /// The changed files `paths` are selected together, in place of what was selected: `prepare`

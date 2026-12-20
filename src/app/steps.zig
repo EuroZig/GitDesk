@@ -145,12 +145,11 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
         if (refused) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
         // The history of the checked-out branch is HEAD's, which the status carries (ADR 0215).
         if (op == .@"Op.ShowBranch" and !app.showsOther()) return .done;
-        // No text searches nothing, and a history without a commit has nothing to find.
-        if (op == .@"Op.SearchHistory" and app.history.search.from.get() == null) return .done;
-        // Nor does a file's history, nor Show All Commits without a text.
-        if (op == .@"Op.ShowFileHistory" and app.history.search.from.get() == null) return .done;
-        // Nor one person's commits, nor Show Everyone's Commits without a text or a file.
-        if (op == .@"Op.ShowAuthorHistory" and app.history.search.from.get() == null) return .done;
+        // No text searches nothing, and a history without a commit has nothing to find; nor does a
+        // file's history, nor Show All Commits without a text; nor one person's commits, nor Show
+        // Everyone's Commits without a text or a file.
+        const searches = op == .@"Op.SearchHistory" or op == .@"Op.ShowFileHistory" or op == .@"Op.ShowAuthorHistory";
+        if (searches and app.history.search.from.get() == null) return .done;
         // The window of no repository reads nothing, nor one handed what a call read for it.
         if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
         // Nor does it read issues; showing the area reads them only where none were read
@@ -256,51 +255,36 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // search is offered while none is shown.
         // Of a file's history, of its commits, or all of them as the text is emptied.
         .@"Op.SearchHistory" => {
-            const r = call.request;
-            const searches = r.searches();
-            app.startSearch(r, if (searches and r.from.len != 0) r.from else null);
-            if (searches) app.clearComparison();
+            app.startSearch(call.request);
+            if (call.request.searches()) app.clearComparison();
         },
         // A file's history, asked for in the changes, is of HEAD's: History is selected. It takes
         // the place of a comparison, a move and a search, as one by a text does. Show All Commits
         // lists the commits of the search's text, or every commit, and leaves none selected: the
         // file's diff of one was shown without the others of the commit.
         .@"Op.ShowFileHistory" => {
-            const r = call.request;
             switch (call.action) {
-                .@"file.history" => {
-                    if (!core.Window.madeInHistory(call.stack)) app.showHistory();
-                    app.clearComparison();
-                    app.endMove();
-                },
                 // Back and Forward go to a file's history of HEAD's (src/app/trail.zig).
-                .@"window.back", .@"window.forward" => {
-                    app.showHistory();
+                .@"file.history", .@"window.back", .@"window.forward" => {
+                    const in_history = call.action == .@"file.history" and core.Window.madeInHistory(call.stack);
+                    if (!in_history) app.showHistory();
                     app.clearComparison();
                     app.endMove();
                 },
-                .@"fileHistory.end" => {
-                    app.clearFileSelection();
-                    app.selection.commits.clear();
-                    app.selection.commit_files.clear();
-                    app.selection.description = .{};
-                },
+                .@"fileHistory.end" => app.clearCommitSelection(),
             }
-            const searches = r.searches();
-            app.startSearch(r, if (searches and r.from.len != 0) r.from else null);
+            app.startSearch(call.request);
             app.history.consistent();
         },
         // One person's commits take the place of a comparison and a move, as a file's history does.
         // Show Everyone's Commits lists the commits of the search's text and of the file, or every
         // commit; the commits selected stay, as they are every author's commits too.
         .@"Op.ShowAuthorHistory" => {
-            const r = call.request;
             if (call.action == .@"history.author") {
                 app.clearComparison();
                 app.endMove();
             }
-            const searches = r.searches();
-            app.startSearch(r, if (searches and r.from.len != 0) r.from else null);
+            app.startSearch(call.request);
             app.history.consistent();
         },
         // The dialog checks for conflicts until the read of the branch picked last arrives.
@@ -384,8 +368,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
 /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
 fn pinsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     const kept = call.kept;
-    const tree = (call.subject orelse return).repository orelse return;
-    const repository = keep(op, call, listedOf(app, tree).repository);
+    const repository = repositoryOfCall(app, op, call) orelse return;
     const pinned = app.shared.pinnedOf(repository);
     const branch = call.request.branch;
     if (op != .@"Op.PinBranch" and !forms.contains(pinned, branch)) return;
@@ -408,8 +391,7 @@ fn pinsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op
 /// leave them; a call that deletes none of them leaves `pins_after` null.
 fn pinsOfDeletions(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     const kept = call.kept;
-    const tree = (call.subject orelse return).repository orelse return;
-    const repository = keep(op, call, listedOf(app, tree).repository);
+    const repository = repositoryOfCall(app, op, call) orelse return;
     const pinned = app.shared.pinnedOf(repository);
     var after: std.ArrayList([]const u8) = .empty;
     for (pinned) |name| if (!forms.contains(call.request.branches, name)) {
@@ -427,8 +409,7 @@ fn pinsOfDeletions(app: *const Window, comptime op: M.Operation, call: Rt.StepCa
 /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
 fn tagsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     const kept = call.kept;
-    const tree = (call.subject orelse return).repository orelse return;
-    const repository = keep(op, call, listedOf(app, tree).repository);
+    const repository = repositoryOfCall(app, op, call) orelse return;
     const waiting = uim.typed.clone(call.keep, app.shared.tagsWaiting(repository));
     kept.tags_of = repository;
     kept.tags_waiting = waiting;
@@ -447,6 +428,13 @@ fn tagsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op
         else => if (waiting.len == 0) return,
     }
     kept.tags_after = after.items;
+}
+
+/// The repository of the list the working tree of the call `call` is of, kept for the call; null
+/// for a call made for none.
+fn repositoryOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]const u8 {
+    const tree = (call.subject orelse return null).repository orelse return null;
+    return keep(op, call, listedOf(app, tree).repository);
 }
 
 /// What holds of the working trees a call that opens `repository` reads, in their order: the
@@ -471,11 +459,7 @@ fn removing(app: *const Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void
     const current = app.current.get() orelse return;
     // The repository of the window removed, the window shows none.
     if (eql(current, r.repository)) return;
-    const open: t.OpenRepository = .{
-        .repository = keep(op, call, current),
-        .worktree = if (app.worktree.get()) |worktree| keep(op, call, worktree) else null,
-        .url = if (app.shared.remoteUrlOf(current)) |url| keep(op, call, url) else null,
-    };
+    const open = keptOpen(app, op, call, current, app.worktree.get());
     call.kept.candidates = must(call.keep.dupe(t.OpenRepository, &.{open}));
     call.kept.saved = open;
 }
@@ -544,16 +528,10 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
     const selection = &app.selection;
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
-            app.clearFileSelection();
             // `prepare` refused a selection of no commits (check.zig), and one that names a
             // commit twice (requests.zig).
             Always.at(.commits_selected_some_once_each, picked.shas.len != 0 and !core.namesTwice(picked.shas));
-            // Other commits selected collapse the description again (docs/decisions.md).
-            const same = if (selection.commits.get()) |before| uim.typed.eql(before, picked.shas) else false;
-            if (!same) selection.description = .{};
-            selection.commits.set(app.gpa, picked.shas);
-            // Their files come with their diff.
-            selection.commit_files.clear();
+            app.selectCommits(picked.shas);
             // The window has one selection: the entry of the reflog selected is so no more.
             app.reflog_selected = null;
             // Of a file's history, one commit is shown with the diff of that file alone
@@ -567,12 +545,7 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
         // An entry of the reflog selects its commit, whose files come with its diff; the request
         // names it, of the entry the reflog read holds (requests.zig).
         .@"reflog.entry.select" => |choice| {
-            app.clearFileSelection();
-            const shas = call.request.extent.plain.commits.shas;
-            const same = if (selection.commits.get()) |before| uim.typed.eql(before, shas) else false;
-            if (!same) selection.description = .{};
-            selection.commits.set(app.gpa, shas);
-            selection.commit_files.clear();
+            app.selectCommits(call.request.extent.plain.commits.shas);
             app.selectReflogEntry(choice.entry);
             return;
         },
@@ -980,7 +953,7 @@ fn names(saved: ?t.OpenRepository, open: t.OpenRepository) bool {
 /// Whether the command a call of `op` took last filled the index: a commit's `Git.Add` or
 /// `Git.Apply`, after which a refusal sets it back.
 fn filledIndex(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
-    if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit" and op != .@"Op.CommitFixup") return false;
+    if (comptime !commands.fillsIndex(op)) return false;
     if (call.kept.taken == 0) return false;
     const last = command(op, call, call.kept.taken - 1) orelse return false;
     return last == .@"Git.Add" or last == .@"Git.Apply";
@@ -991,7 +964,7 @@ fn filledIndex(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
 /// calls (docs/adr/index.md#0113). Null
 /// for another operation, and for a commit that keeps the index of an operation that waits.
 fn indexSetBack(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
-    if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit" and op != .@"Op.CommitFixup") return null;
+    if (comptime !commands.fillsIndex(op)) return null;
     if (call.request.keepIndex) return null;
     return .{ .@"Git.ResetIndex" = .{} };
 }
@@ -1041,14 +1014,19 @@ fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
 
 /// The read after the status that `after` is, the step that ended; null for the status itself.
 fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) ?ReadAgain {
-    return switch (after) {
+    const read = comptime readOf(after);
+    // A page of the search names what it searches; one of the branch shown, nothing.
+    if (comptime read == ReadAgain.branch) if (call.step.?.@"Git.Log".searches()) return .search;
+    return read;
+}
+
+/// The read after the status that a step of `effect` is, as its effect says: a page of the history
+/// is of the branch shown, which `readEnded` tells from one of the search.
+fn readOf(comptime effect: M.Effect) ?ReadAgain {
+    return switch (effect) {
         .@"Git.Diff" => .diff,
         .@"Git.Compare" => .comparison,
-        // A page of the search names what it searches; one of the branch shown, nothing.
-        .@"Git.Log" => {
-            const page = call.step.?.@"Git.Log";
-            return if (page.searches()) .search else .branch;
-        },
+        .@"Git.Log" => .branch,
         .@"Git.Reflog" => .reflog,
         .@"Git.Refs" => .refs,
         .@"Git.StashEntryFiles" => .stash,
@@ -1305,6 +1283,21 @@ fn readsAgain(comptime op: M.Operation) bool {
     return op != .@"Op.LoadDiff" and op != .@"Op.ReadDiffLeft" and @hasField(M.Next(op), "Git.Diff");
 }
 
+/// Whether a call of `op` reads `read` again after its status.
+fn readsAgainOf(comptime op: M.Operation, comptime read: ReadAgain) bool {
+    return switch (read) {
+        .diff => readsAgain(op),
+        .comparison => readsComparisonAgain(op),
+        .branch, .search => readsBranchAgain(op),
+        .reflog => readsReflogAgain(op),
+        .refs => readsRefsAgain(op),
+        .stash => readsStashAgain(op),
+        .tree, .content, .blame => readsTreeAgain(op),
+        .authors, .weeks => readsAuthorsAgain(op),
+        .issues => readsIssuesAgain(op),
+    };
+}
+
 /// The diff that is shown, as the selection asks for it now and hiding white space as the diff
 /// settings say, if it can have changed: the diff of a file of the working tree that is still a
 /// change, or of a file of the stash while there is one. The diff of commits names them by their
@@ -1493,16 +1486,10 @@ fn stepFailed(
         // The diff that is shown, or the comparison, read again after the commands of an operation
         // that changes the repository says nothing of them: it stays as it is, and the call ends as
         // they did.
-        const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
-            (effect == .@"Git.Compare" and readsComparisonAgain(op)) or
-            (effect == .@"Git.Log" and readsBranchAgain(op)) or
-            (effect == .@"Git.Reflog" and readsReflogAgain(op)) or
-            (effect == .@"Git.Refs" and readsRefsAgain(op)) or
-            (effect == .@"Git.StashEntryFiles" and readsStashAgain(op)) or
-            ((effect == .@"Git.Files" or effect == .@"Git.FileContent" or effect == .@"Git.Blame") and
-                readsTreeAgain(op)) or
-            ((effect == .@"Git.Authors" or effect == .@"Git.AuthorWeeks") and readsAuthorsAgain(op)) or
-            (effect == .@"Git.Issues" and readsIssuesAgain(op));
+        const after_commands = comptime if (readOf(effect)) |read|
+            readsAgainOf(op, read) and (read != .diff or op != .@"Op.RefreshStatus")
+        else
+            false;
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
     }
@@ -1584,12 +1571,7 @@ fn unsavedWhereMoved(app: *const Window, call: Rt.StepCall(.@"Op.RenameWorktree"
     if (!eql(call.step.?.@"Git.Status".worktree, r.path)) return null;
     if (!eql(app.workTree() orelse return null, r.path)) return null;
     const repository = r.keptOpenBy orelse return null;
-    const url = app.shared.remoteUrlOf(repository);
-    const open: t.OpenRepository = .{
-        .repository = keep(op, call, repository),
-        .worktree = keep(op, call, r.path),
-        .url = if (url) |u| keep(op, call, u) else null,
-    };
+    const open = keptOpen(app, op, call, repository, r.path);
     if (names(kept.saved, open)) return null;
     return open;
 }
@@ -1911,7 +1893,18 @@ fn savedOpen(
     repository: []const u8,
 ) ?t.OpenRepository {
     if (!forms.contains(app.repositoryList(), repository)) return null;
-    const worktree = app.openWorktreeOf(repository);
+    return keptOpen(app, op, call, repository, app.openWorktreeOf(repository));
+}
+
+/// The repository `repository` with the worktree `worktree` open, or its own folder for null, and
+/// the URL of its default remote, which the saved state names: kept for the call.
+fn keptOpen(
+    app: *const Window,
+    comptime op: M.Operation,
+    call: Rt.StepCall(op),
+    repository: []const u8,
+    worktree: ?[]const u8,
+) t.OpenRepository {
     const url = app.shared.remoteUrlOf(repository);
     return .{
         .repository = keep(op, call, repository),

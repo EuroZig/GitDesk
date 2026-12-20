@@ -790,10 +790,16 @@ test "a status that couldn't be read after a command is unread in each window on
 }
 
 /// The runs the read view shows of the new issue's text: of a paragraph, the text typed as it was
-/// typed, and of an opaque block, which is Markdown, the same text as Markdown reads it.
+/// typed, of an opaque block, which is Markdown, the same text as Markdown reads it, and of a
+/// paragraph of the world's texts one after another with no space between, each as typed.
 const typed_back = [_][]const gitdesk_app.t.Run{
     &.{.{ .text = "*marks* and `code`" }},
     &.{ .{ .text = "marks", .italic = true }, .{ .text = " and " }, .{ .text = "code", .code = true } },
+    &.{
+        .{ .text = "*marks* and `code`" },
+        .{ .text = "Plain words", .italic = true },
+        .{ .text = "Plain words", .code = true },
+    },
 };
 
 /// The languages the sessions that read the issue back spoke.
@@ -826,7 +832,8 @@ fn readBack(a: Allocator, ptr: *anyopaque, _: *S.Rt, shown: *const S.Rt.Shown) A
 // An issue's text with Markdown's marks typed into a paragraph and into an opaque block reads back
 // as typed and as Markdown reads it, in English and in German, whose session shows no English word
 // but in what the world made: the opaque block's text is shown styled, its marks gone (seed 10 of
-// 32).
+// 32), and the runs of a paragraph joined, where one of the world's texts follows another with no
+// space between (seed 14 of 32).
 test "a run's text with Markdown's marks reads back as typed, in English and in German" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     var histories: world.Histories = .{};
@@ -837,6 +844,11 @@ test "a run's text with Markdown's marks reads back as typed, in English and in 
     const typed = [_]gitdesk_app.t.Block{
         .{ .kind = .paragraph, .runs = &.{.{ .text = "*marks* and `code`" }} },
         .{ .kind = .@"opaque", .runs = &.{.{ .text = "*marks* and `code`" }} },
+        .{ .kind = .paragraph, .runs = &.{
+            .{ .text = "*marks* and `code`" },
+            .{ .text = "Plain words", .italic = true },
+            .{ .text = "Plain words", .strike = true, .code = true },
+        } },
     };
     const steps = [_]S.Step{
         .settle,

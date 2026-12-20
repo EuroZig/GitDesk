@@ -70,17 +70,24 @@ pub const EnglishAlone = struct {
     made: std.StringHashMapUnmanaged([]const Made),
     /// The texts that are a name the world made alone, in lower case.
     names: Set,
+    /// Every part of the world's literals, each once, which a part of `made` may follow or be
+    /// followed by with no space between, as the runs of an issue's text are joined.
+    literals: Set,
+    /// The length of the longest of `literals`.
+    longest: usize,
 
     const Set = std.StringHashMapUnmanaged(void);
 
     /// A part of a literal of the world's, and where in it a word is.
     const Made = struct { part: []const u8, at: usize };
 
-    /// The parts of the world's literals as they are gathered, by word, each once.
+    /// The parts of the world's literals as they are gathered, by word, each once, and every part.
     const Gathered = struct {
         alone: *const Set,
         by_word: std.StringHashMapUnmanaged(std.ArrayList(Made)) = .empty,
         seen: std.AutoHashMapUnmanaged(u64, void) = .empty,
+        literals: Set = .empty,
+        longest: usize = 0,
     };
 
     /// The sources whose literals are the values the world makes.
@@ -134,7 +141,14 @@ pub const EnglishAlone = struct {
         var parts: std.StringHashMapUnmanaged([]const Made) = .empty;
         var it = made.by_word.iterator();
         while (it.next()) |entry| try parts.put(a, entry.key_ptr.*, entry.value_ptr.items);
-        return .{ .arena = arena, .words = alone, .made = parts, .names = names };
+        return .{
+            .arena = arena,
+            .words = alone,
+            .made = parts,
+            .names = names,
+            .literals = made.literals,
+            .longest = made.longest,
+        };
     }
 
     pub fn deinit(alone: *EnglishAlone) void {
@@ -247,7 +261,48 @@ pub const EnglishAlone = struct {
             if (made.at > word.start) continue;
             const at = word.start - made.at;
             if (at + made.part.len > text.len) continue;
-            if (sameLetters(text[at..][0..made.part.len], made.part) and bounded(text, at, made.part))
+            if (sameLetters(text[at..][0..made.part.len], made.part) and alone.bounded(text, at, made.part))
+                return true;
+        }
+        return false;
+    }
+
+    /// Whether `part` at `at` of `text` starts and ends at the ends of words, or beside another
+    /// part of the world's literals that does at its other end: values the world made one after
+    /// another, in any form an issue's text gives them, its runs joined
+    /// (`*marks* and \`code\`Plain wordsPlain words`, a round of seed 14 of 32). A run of letters
+    /// and digits that holds a digit is no word (`nextWord`): a part that starts or ends within
+    /// one, as `See #a0` does in `See #a0See`, cuts none.
+    fn bounded(alone: *const EnglishAlone, text: []const u8, at: usize, part: []const u8) bool {
+        const starts = at == 0 or wordByte(part) == 0 or !std.ascii.isAlphanumeric(text[at - 1]) or
+            runHoldsDigit(text, at) or alone.madeEndsAt(text, at);
+        const end = at + part.len;
+        return starts and (end == text.len or !std.ascii.isAlphanumeric(part[part.len - 1]) or
+            !std.ascii.isAlphanumeric(text[end]) or runHoldsDigit(text, end) or alone.madeStartsAt(text, end));
+    }
+
+    /// Whether `text` before `end` ends with a part of the world's literals that starts where
+    /// `bounded` takes a part to start.
+    fn madeEndsAt(alone: *const EnglishAlone, text: []const u8, end: usize) bool {
+        var start = end -| alone.longest;
+        while (start < end) : (start += 1) {
+            const part = text[start..end];
+            if (!alone.literals.contains(part)) continue;
+            if (start == 0 or wordByte(part) == 0 or !std.ascii.isAlphanumeric(text[start - 1]) or
+                runHoldsDigit(text, start) or alone.madeEndsAt(text, start)) return true;
+        }
+        return false;
+    }
+
+    /// Whether `text` from `start` starts with a part of the world's literals that ends where
+    /// `bounded` takes a part to end.
+    fn madeStartsAt(alone: *const EnglishAlone, text: []const u8, start: usize) bool {
+        var end = @min(text.len, start + alone.longest);
+        while (end > start) : (end -= 1) {
+            const part = text[start..end];
+            if (!alone.literals.contains(part)) continue;
+            if (end == text.len or !std.ascii.isAlphanumeric(part[part.len - 1]) or
+                !std.ascii.isAlphanumeric(text[end]) or runHoldsDigit(text, end) or alone.madeStartsAt(text, end))
                 return true;
         }
         return false;
@@ -406,8 +461,10 @@ fn addMarkdown(a: Allocator, part: []const u8, made: *EnglishAlone.Gathered) !vo
 }
 
 /// Adds `part`, a part of a literal of the world's, by each word of `made.alone` it holds, with
-/// where it holds it, to `made`, once.
+/// where it holds it, to `made`, once, and to its literals.
 fn addMade(a: Allocator, part: []const u8, made: *EnglishAlone.Gathered) !void {
+    if (part.len != 0 and !(try made.literals.getOrPut(a, part)).found_existing)
+        made.longest = @max(made.longest, part.len);
     var at: usize = 0;
     var buffer: [64]u8 = undefined;
     while (nextWord(part, &at)) |word| {
@@ -534,18 +591,6 @@ fn ofName(text: []const u8, word: Word) bool {
         std.ascii.isAlphanumeric(text[word.start - 2])) return true;
     return word.end + 1 < text.len and std.mem.findScalar(u8, joins, text[word.end]) != null and
         std.ascii.isAlphanumeric(text[word.end + 1]);
-}
-
-/// Whether `part` at `at` of `text` starts and ends at the ends of words. A run of letters and
-/// digits that holds a digit is no word (`nextWord`): a part that starts or ends within one, as
-/// `See #a0` does in `See #a0See`, where two values the world made follow each other, cuts none.
-fn bounded(text: []const u8, at: usize, part: []const u8) bool {
-    const end = at + part.len;
-    if (at > 0 and wordByte(part) != 0 and std.ascii.isAlphanumeric(text[at - 1]) and !runHoldsDigit(text, at))
-        return false;
-    if (end < text.len and std.ascii.isAlphanumeric(part[part.len - 1]) and std.ascii.isAlphanumeric(text[end]) and
-        !runHoldsDigit(text, end)) return false;
-    return true;
 }
 
 /// Whether the run of ASCII letters and digits of `text` that holds the bytes before and at `at`
@@ -700,6 +745,12 @@ test "a word English's texts have and German's lack is found, but where the worl
     try std.testing.expectEqual(null, alone.foreign("See #a0See #a0marks and code"));
     try std.testing.expectEqual(null, alone.foreign("\\*marks\\* and \\`code\\`"));
     try std.testing.expectEqualStrings("files", alone.foreign("marks and code files").?);
+    // Runs the world typed one after another into a paragraph, joined with no space between, as
+    // the read view shows them (a round of seed 14 of 32), and into an opaque block, as Markdown
+    // reads them. A value the world made beside letters it didn't make cuts no word.
+    try std.testing.expectEqual(null, alone.foreign("*marks* and `code`Plain wordsPlain words"));
+    try std.testing.expectEqual(null, alone.foreign("Plain wordsmarks and codePlain words"));
+    try std.testing.expectEqualStrings("words", alone.foreign("DateienPlain words").?);
 }
 
 test "the parts of a text the core split are read joined, where a value the world made runs across them" {

@@ -628,7 +628,8 @@ from the calls the simulator hands it.
   documents the app ships; the heads of the sections and the keys git-native-issuez writes to
   `.gitissuez`, which a diff of it shows; and the names of the machine's errors. A word is let be
   where such a
-  part is, whole words at its ends, where it is a part of a name (`Path.Missing`, `my-trunk`,
+  part is, whole words at its ends or another such part beside it, as the runs of an issue's
+  text are joined with no space between, where it is a part of a name (`Path.Missing`, `my-trunk`,
   `order=date`), and after the name of an error and a colon, where the log puts what a call
   ended with as it came, git's words or uim's. The cause of `Input.Invalid` and of
   `Result.Invalid`, a fault of a shell or an executor, is English in every language, and that of

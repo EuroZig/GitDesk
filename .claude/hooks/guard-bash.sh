@@ -1,5 +1,6 @@
 #!/bin/sh
-# PreToolUse hook for Bash: refuses the commands CLAUDE.md rules out, with the rule as the reason.
+# PreToolUse hook for Bash and Monitor, each of which carries its command in `tool_input.command`:
+# refuses the commands CLAUDE.md rules out, with the rule as the reason.
 #
 #   the tests, a suite or the smoke test outside tools/slot.sh
 #   a suite in a smoke slot, the smoke test in a test slot

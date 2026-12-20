@@ -191,6 +191,19 @@ expect passed 'grep -n "until .* sleep" .claude/hooks/guard-bash.sh'
 expect passed 'git commit -m "No loop waits: until a line comes, no sleep"'
 expect passed 'while read -r line; do echo "$line"; done < file'
 
+# The hook is registered for Monitor too, whose call it reads as it reads one of Bash.
+jq -e '[.hooks.PreToolUse[] | select(.hooks[].command | endswith("guard-bash.sh")) | .matcher]
+    == ["Bash|Monitor"]' "$(dirname "$0")/../settings.json" >/dev/null || {
+    echo 'settings.json registers guard-bash.sh for another matcher than Bash|Monitor'
+    wrong=$((wrong + 1))
+}
+monitor=$(jq -n '{tool_name: "Monitor", tool_input: {command: "until test -f out; do sleep 1; done",
+    description: "waits", timeout_ms: 1000, persistent: false}}' | "$hook")
+echo "$monitor" | grep -q '"deny"' || {
+    echo 'passed, not refused: a call of Monitor with a loop that waits'
+    wrong=$((wrong + 1))
+}
+
 # A run that holds a simulation, on battery.
 GITDESK_POWER="Now drawing from 'Battery Power'"
 expect refused 'tools/slot.sh test zig build test'

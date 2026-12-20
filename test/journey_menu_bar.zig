@@ -101,35 +101,38 @@ test "View › Show Refs in Sidebar acts from every view of a repository" {
 /// came from again, which shows without the menu or popover. Another area shown and Back again put
 /// a place ahead, and `view` opened again, Forward goes there from it.
 fn backAndForward(j: *Journey, view: M.View) !void {
-    try sendOffered(j, .@"window.back");
-    try sendOffered(j, .@"window.forward");
-    const away: t.Area = switch (view) {
-        .HistoryView,
-        .CommitContextMenu,
-        .CommittedFileContextMenu,
-        .StashView,
-        .StashFileContextMenu,
-        .ReflogView,
-        .FilesView,
-        .TreeFileContextMenu,
-        .IssuesView,
-        .AuthorsView,
-        .RefsView,
-        => .changes,
-        else => .history,
+    // The area `view` is of, and the other the trail holds beside it: the History beside the
+    // Changes, the Changes beside every other area.
+    const of_view: M.View = switch (view) {
+        .HistoryView, .CommitContextMenu, .CommittedFileContextMenu => .HistoryView,
+        .StashView, .StashFileContextMenu => .StashView,
+        .FilesView, .TreeFileContextMenu => .FilesView,
+        .ReflogView, .IssuesView, .AuthorsView, .RefsView => view,
+        else => .ChangesView,
     };
+    const away: t.Area, const of_away: M.View = if (of_view == .ChangesView)
+        .{ .history, .HistoryView }
+    else
+        .{ .changes, .ChangesView };
+    try sendOffered(j, .@"window.back", of_away);
+    try sendOffered(j, .@"window.forward", of_view);
     j.send(.@"area.select", .{ .area = away });
     try j.settle(behind);
-    try sendOffered(j, .@"window.back");
+    try sendOffered(j, .@"window.back", of_view);
     try j.openView(view, behind);
-    try sendOffered(j, .@"window.forward");
+    try sendOffered(j, .@"window.forward", of_away);
 }
 
-/// Sends `action`, which takes no payload, where it is offered: an error where it isn't.
-fn sendOffered(j: *Journey, comptime action: M.Action) !void {
+/// Sends `action`, which takes no payload, where it is offered, and expects `shown` on top after
+/// it: an error where it isn't offered.
+fn sendOffered(j: *Journey, comptime action: M.Action, shown: M.View) !void {
     try j.expectOffered(action);
     j.send(action, {});
     try j.settle(behind);
+    j.expectView(shown) catch |e| {
+        std.debug.print("{t} showed {t}, not {t}\n", .{ action, (try j.top()).view, shown });
+        return e;
+    };
 }
 
 test "View › Back and Forward act from every view of a repository" {
@@ -228,25 +231,59 @@ test "The items Waits For of a milestone's menu act from every view of a reposit
 
 const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };
 
-/// Open in Diff Tool, where a file is selected or the menu is of one.
+/// Open in Diff Tool, offered where a file of the changes or of the commits selected is: the menu
+/// of a changed file, of a commit's file and of the gutter of the changes' diff. The changes and
+/// the history the tour opens have no file selected; everywhere else, a file of the stash or of a
+/// tree among them, there is nothing to be compared with.
 fn compare(j: *Journey, view: M.View) !void {
-    switch (view) {
-        // A file of the stash or of a tree has nothing to be compared with.
-        .StashFileContextMenu, .TreeFileContextMenu => try expect(!try j.can(.@"file.openInDiffTool")),
-        else => if (try j.can(.@"file.openInDiffTool")) {
-            j.send(.@"file.openInDiffTool", {});
-            const call = try j.params(.@"Op.OpenInDiffTool");
-            // The gutter of the changes' diff compares the change of the working tree.
-            if (view == .DiffGutterContextMenu) try std.testing.expectEqualStrings("app.js", call.of.working.path);
-            try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
-        },
+    const reason: ?t.DiffToolWithheld = switch (view) {
+        .ChangedFileContextMenu, .CommittedFileContextMenu, .DiffGutterContextMenu => null,
+        .ChangesView, .HistoryView => .notOne,
+        else => .notCompared,
+    };
+    if (reason) |why| {
+        if (try j.can(.@"file.openInDiffTool")) {
+            std.debug.print("Open in Diff Tool is offered in {t}\n", .{view});
+            return error.TestExpectedNotOffered;
+        }
+        const held = try j.withheld(.@"file.openInDiffTool");
+        // A view that holds no file of its own, as a popover, may not list the item at all.
+        if (held == null and why == .notCompared) return;
+        if (held == null) {
+            std.debug.print("Open in Diff Tool is not withheld in {t}\n", .{view});
+            return error.TestExpectedWithheld;
+        }
+        expectEqual(M.reasonOf(.fileForDiffTool, why), held.?.reason) catch |e| {
+            std.debug.print("Open in Diff Tool in {t}\n", .{view});
+            return e;
+        };
+        return;
     }
+    try j.expectOffered(.@"file.openInDiffTool");
+    j.send(.@"file.openInDiffTool", {});
+    const call = try j.params(.@"Op.OpenInDiffTool");
+    switch (view) {
+        .ChangedFileContextMenu => try std.testing.expectEqualStrings("notes.txt", call.of.working.path),
+        .CommittedFileContextMenu => try std.testing.expectEqualStrings("app.js", call.of.commit.path),
+        // The gutter of the changes' diff compares the change of the working tree.
+        .DiffGutterContextMenu => try std.testing.expectEqualStrings("app.js", call.of.working.path),
+        else => unreachable,
+    }
+    try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
 }
 
 test "Open in Diff Tool acts from the views of a file of the changes or of the commits selected" {
     const j = try Journey.start(.{ .settings = .{ .diffTool = vscode } });
     defer j.destroy();
     try j.tour(behind, compare);
+    // The changes with a file selected: its change of the working tree.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try j.settle(behind);
+    try j.expectView(.ChangesView);
+    try j.expectOffered(.@"file.openInDiffTool");
+    j.send(.@"file.openInDiffTool", {});
+    try std.testing.expectEqualStrings("app.js", (try j.params(.@"Op.OpenInDiffTool")).of.working.path);
+    try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
     // The history with a file of its commit selected.
     j.send(.@"area.select", .{ .area = .history });
     try j.settle(behind);
@@ -254,7 +291,8 @@ test "Open in Diff Tool acts from the views of a file of the changes or of the c
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(behind));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     try j.settle(behind);
-    try expect(try j.can(.@"file.openInDiffTool"));
+    try j.expectView(.HistoryView);
+    try j.expectOffered(.@"file.openInDiffTool");
     j.send(.@"file.openInDiffTool", {});
     const call = try j.params(.@"Op.OpenInDiffTool");
     try std.testing.expectEqualStrings("app.js", call.of.commit.path);

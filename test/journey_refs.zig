@@ -545,11 +545,11 @@ fn shownOver(over: journey.Over, menu: bool) !*Journey {
 }
 
 /// Each action the view on top offers in a window over one of `states` is sent there, in a window
-/// of its own: what it does is the journeys' of its area.
+/// of its own, and taken: what it does is the journeys' of its area.
 fn sendEachOffered(menu: bool) !void {
     @setEvalBranchQuota(1_000_000);
     var sent: std.EnumSet(M.Action) = .empty;
-    for (states) |over| {
+    for (states, 0..) |over, i| {
         var offered: std.EnumSet(M.Action) = .empty;
         {
             const probe = try shownOver(over, menu);
@@ -562,6 +562,16 @@ fn sendEachOffered(menu: bool) !void {
             const j = try shownOver(over, menu);
             defer j.destroy();
             j.send(action, sample(M.PayloadOf(action)));
+            if (j.ev == .rejected) {
+                const r = j.ev.rejected;
+                std.debug.print("{t}, offered over states[{d}], was rejected: {t} ({s})\n", .{
+                    action,
+                    i,
+                    r.reason,
+                    r.detail,
+                });
+                return error.TestOfferedRejected;
+            }
             sent.insert(action);
         };
     }

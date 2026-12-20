@@ -36,29 +36,15 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     private let boardPane: IssueBoardPane
     /// How the issues are laid out, as the last event says.
     private var layout = GD_IssuesLayout_list
-    /// The rows drawn, as the model lists them, a parent before its sub-issues.
-    private var rows: [IssueEntry] = []
-    /// The rows each row holds, by its index in `rows`, and those at the top under nil.
-    private var held: [Int?: [Int]] = [:]
-    /// A row's item, one object per issue by its id, kept between events as an outline view needs.
-    private var nodes: [String: Node] = [:]
+    /// The rows drawn, as the model lists them, a parent before its sub-issues, and the parents
+    /// open, by their ids. Its `applying` says the selection or the parents open are being set
+    /// from an event, not by the user.
+    private let tree = OutlineRows<IssueEntry>(keeping: .open)
     /// The repository whose issues are drawn, by its path, which keeps the parents open across
     /// launches, as the sidebar keeps its folders.
     private var repository: String?
-    /// The parents that are open, by their ids.
-    private var expanded: Set<String> = []
     /// The issue selected when it was last drawn: the parents of one newly selected open.
     private var marked: String?
-    /// The selection or the parents open are being set from an event, not by the user.
-    private var applying = false
-
-    /// The row of an issue: its id, which the core names it by.
-    private final class Node {
-        let id: String
-        init(_ id: String) {
-            self.id = id
-        }
-    }
 
     init(core: Core) {
         self.core = core
@@ -135,21 +121,21 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         let givenRepository = shown.repository.flatMap {
             optional($0.sidebar.has_repository, $0.sidebar.repository)
         }
-        applying = true
+        tree.applying = true
+        var reload = given != tree.rows
         if givenRepository != repository {
             repository = givenRepository
-            expanded = KeptRows.read(Self.key(repository))
+            tree.read(Self.key(repository))
             marked = nil
-            rows = []
+            reload = true
         }
-        if given != rows {
-            rows = given
-            held = Dictionary(grouping: rows.indices, by: { rows[$0].parent })
+        if reload {
+            tree.set(given)
             outline.reloadData()
             open()
         }
         select()
-        applying = false
+        tree.applying = false
         outline.isEnabled = shown.can(GD_ACTION_issue_select)
         board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labelNames) },
                      reorderRefused: optional(model.has_reorderRefused, model.reorderRefused), of: shown)
@@ -166,29 +152,20 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     /// Opens the parents the user left open, and those that hold the issue selected where it is
     /// newly selected, a parent before what it holds.
     private func open() {
-        let selected = rows.first(where: \.selected)
-        if let selected, selected.id != marked {
-            var parent = selected.parent
-            while let index = parent {
-                expanded.insert(rows[index].id)
-                parent = rows[index].parent
-            }
-        }
-        marked = selected?.id
-        for row in rows where row.folder && expanded.contains(row.id) {
-            if let parent = row.parent, !outline.isItemExpanded(node(rows[parent].id)) { continue }
-            outline.expandItem(node(row.id))
-        }
+        let selected = tree.rows.firstIndex(where: \.selected)
+        if let selected, tree.rows[selected].id != marked { tree.reveal(selected, in: outline) }
+        marked = selected.map { tree.rows[$0].id }
+        tree.open(in: outline)
     }
 
     /// Selects the row of the issue selected, as the model says.
     private func select() {
-        guard let selected = rows.first(where: \.selected) else {
+        guard let selected = tree.rows.first(where: \.selected) else {
             outline.deselectAll(nil)
             return
         }
         if selected.id != marked { open() }
-        let row = outline.row(forItem: node(selected.id))
+        let row = outline.row(forItem: tree.node(selected.id))
         if row >= 0 {
             outline.selectRowIndexes([row], byExtendingSelection: false)
             outline.scrollRowToVisible(row)
@@ -197,16 +174,8 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         }
     }
 
-    private func node(_ id: String) -> Node {
-        if let node = nodes[id] { return node }
-        let node = Node(id)
-        nodes[id] = node
-        return node
-    }
-
     private func entry(of item: Any?) -> IssueEntry? {
-        guard let node = item as? Node else { return nil }
-        return rows.first { $0.id == node.id }
+        tree.row(of: item)
     }
 
     /// Where the user defaults keep the parents open of the repository `repository`; none while a
@@ -216,29 +185,18 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         return "issues.folders." + repository
     }
 
-    private func keep() {
-        KeptRows.write(expanded, Self.key(repository))
-    }
-
     // ---- the outline ----
 
     func outlineView(_: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        under(item).count
+        tree.count(under: item)
     }
 
     func outlineView(_: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        node(rows[under(item)[index]].id)
-    }
-
-    /// The rows under `item`, by their indexes in `rows`, and those at the top under nil.
-    private func under(_ item: Any?) -> [Int] {
-        guard let item else { return held[nil] ?? [] }
-        guard let node = item as? Node, let index = rows.firstIndex(where: { $0.id == node.id }) else { return [] }
-        return held[index] ?? []
+        tree.child(index, of: item)
     }
 
     func outlineView(_: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        entry(of: item)?.folder == true
+        entry(of: item)?.holds == true
     }
 
     func outlineView(_ outline: NSOutlineView, viewFor _: NSTableColumn?, item: Any) -> NSView? {
@@ -253,28 +211,24 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
     }
 
     func outlineViewSelectionDidChange(_: Notification) {
-        guard !applying else { return }
+        guard !tree.applying else { return }
         if let picked = entry(of: outline.item(atRow: outline.selectedRow)), !picked.selected,
            shown?.can(GD_ACTION_issue_select) == true {
             core.send(picked.id, gd_send_issue_select)
         } else {
             // The issue selected stays selected until an event says otherwise.
-            applying = true
+            tree.applying = true
             select()
-            applying = false
+            tree.applying = false
         }
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
-        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
-        expanded.insert(node.id)
-        keep()
+        tree.toggled(notification, open: true)
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
-        guard !applying, let node = notification.userInfo?["NSObject"] as? Node else { return }
-        expanded.remove(node.id)
-        keep()
+        tree.toggled(notification, open: false)
     }
 
     /// Edit › Find › Search Issues: the field over the list, or over the board or the graph, takes
@@ -852,6 +806,12 @@ struct IssueEntry: Equatable {
         progress = optional(row.has_progress, row.progress)
         blocked = row.blocked != 0
         selected = row.selected != 0
+    }
+}
+
+extension IssueEntry: OutlineRow {
+    var holds: Bool {
+        folder
     }
 }
 

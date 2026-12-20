@@ -42,27 +42,21 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     private let lines = FileLinesView()
     private let placeholder = label()
     private let placeholderView = NSView()
-    /// The rows of the tree, as the model lists them, a folder before what it holds.
-    private var rows: [TreeRow] = []
-    /// The rows each folder holds, by its index in `rows`, and those at the top under nil.
-    private var held: [Int?: [Int]] = [:]
-    /// A row's item, one object per path, kept between events as an outline view needs.
-    private var nodes: [String: Node] = [:]
+    /// The rows of the tree, as the model lists them, a folder before what it holds, and the
+    /// folders open, by their paths. Its `applying` says the selection or the folders open are
+    /// being set from an event, not by the user.
+    private let tree = OutlineRows<TreeRow>(keeping: .open)
     /// What the rows drawn were made of: an event that says the same is not read again.
     private var rowsShown: UInt64?
     /// The repository whose files are drawn, which keeps the folders open across launches.
     private var repository: String?
-    /// The folders that are open, by their paths.
-    private var expanded: Set<String> = []
     /// The row of the file selected as last drawn: its folders open where it is newly selected.
     private var marked: String?
     /// What the lines of the file shown were made of.
     private var linesShown: UInt64?
-    /// The selection or the folders open are being set from an event, not by the user.
-    private var applying = false
 
-    /// A row of the tree: a folder or a file of the commit.
-    private struct TreeRow: Equatable {
+    /// A row of the tree: a folder or a file of the commit, by its path.
+    private struct TreeRow: Equatable, OutlineRow {
         let path: String
         let name: String
         let parent: Int?
@@ -75,6 +69,14 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             parent = optional(row.has_parent, row.parent).map(Int.init)
             folder = row.folder != 0
             kind = row.kind
+        }
+
+        var id: String {
+            path
+        }
+
+        var holds: Bool {
+            folder
         }
     }
 
@@ -91,13 +93,6 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         let said: String
         let starts: Bool
         let help: String
-    }
-
-    private final class Node {
-        let path: String
-        init(_ path: String) {
-            self.path = path
-        }
     }
 
     init(core: Core) {
@@ -215,12 +210,13 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         let givenRepository = shown.repository.flatMap {
             optional($0.sidebar.has_repository, $0.sidebar.repository)
         }
-        applying = true
+        tree.applying = true
         if givenRepository != repository {
             repository = givenRepository
-            expanded = KeptRows.read(Self.key(repository))
+            tree.read(Self.key(repository))
             marked = nil
-            rows = []
+            tree.set([])
+            outline.reloadData()
             rowsShown = nil
         }
         let key: UInt64? = model.has_rows != 0 ? model.rowsKey : nil
@@ -229,7 +225,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             readRows(model.has_rows != 0 ? Int(model.rows) : 0)
         }
         select(optional(model.has_selectedRow, model.selectedRow).map(Int.init))
-        applying = false
+        tree.applying = false
         outline.isEnabled = shown.can(GD_ACTION_files_file_select)
         showFile(model)
     }
@@ -250,37 +246,22 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             read.append(contentsOf: items.map(TreeRow.init))
             offset += items.count
         }
-        rows = read
-        held = Dictionary(grouping: rows.indices, by: { rows[$0].parent })
+        tree.set(read)
         outline.reloadData()
-        for row in rows where row.folder && expanded.contains(row.path) {
-            if let parent = row.parent, !outline.isItemExpanded(node(rows[parent].path)) { continue }
-            outline.expandItem(node(row.path))
-        }
+        tree.open(in: outline)
     }
 
     /// Selects the row of the file selected, its folders opened where it is newly selected.
     private func select(_ selected: Int?) {
-        guard let selected, selected < rows.count else {
+        guard let selected, selected < tree.rows.count else {
             marked = nil
             outline.deselectAll(nil)
             return
         }
-        let path = rows[selected].path
-        if path != marked {
-            var parent = rows[selected].parent
-            var chain: [Int] = []
-            while let index = parent {
-                chain.append(index)
-                parent = rows[index].parent
-            }
-            for index in chain.reversed() {
-                expanded.insert(rows[index].path)
-                outline.expandItem(node(rows[index].path))
-            }
-        }
+        let path = tree.rows[selected].path
+        if path != marked { tree.reveal(selected, in: outline) }
         marked = path
-        let row = outline.row(forItem: node(path))
+        let row = outline.row(forItem: tree.node(path))
         if row >= 0 {
             if !outline.isRowSelected(row) { outline.selectRowIndexes([row], byExtendingSelection: false) }
             outline.scrollRowToVisible(row)
@@ -365,20 +346,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         return FileLine(number: Int(row.line), text: attributed, blame: blame)
     }
 
-    private func node(_ path: String) -> Node {
-        if let node = nodes[path] { return node }
-        let node = Node(path)
-        nodes[path] = node
-        return node
-    }
-
     private func entry(of item: Any?) -> TreeRow? {
-        guard let node = item as? Node, let index = index(of: node) else { return nil }
-        return rows[index]
-    }
-
-    private func index(of node: Node) -> Int? {
-        rows.firstIndex { $0.path == node.path }
+        tree.row(of: item)
     }
 
     /// Where the user defaults keep the folders open of the repository `repository`; none while a
@@ -397,22 +366,15 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     // ---- the tree ----
 
     func outlineView(_: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        under(item).count
+        tree.count(under: item)
     }
 
     func outlineView(_: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        node(rows[under(item)[index]].path)
-    }
-
-    /// The rows under `item`, by their indexes in `rows`, and those at the top under nil.
-    private func under(_ item: Any?) -> [Int] {
-        guard let item else { return held[nil] ?? [] }
-        guard let node = item as? Node, let index = index(of: node) else { return [] }
-        return held[index] ?? []
+        tree.child(index, of: item)
     }
 
     func outlineView(_: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        entry(of: item)?.folder == true
+        entry(of: item)?.holds == true
     }
 
     func outlineView(_ outline: NSOutlineView, viewFor _: NSTableColumn?, item: Any) -> NSView? {
@@ -427,45 +389,37 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     }
 
     func outlineViewSelectionDidChange(_: Notification) {
-        guard !applying else { return }
+        guard !tree.applying else { return }
         if let picked = entry(of: outline.item(atRow: outline.selectedRow)), !picked.folder,
            picked.path != marked, shown?.can(GD_ACTION_files_file_select) == true {
             core.send(picked.path, gd_send_files_file_select)
         } else if let picked = entry(of: outline.item(atRow: outline.selectedRow)), picked.folder {
             // A folder's row opens and closes it; the file selected stays the core's.
-            applying = true
-            let item = node(picked.path)
+            tree.applying = true
+            let item = tree.node(picked.path)
             if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
             restoreSelection()
-            applying = false
-            keep()
+            tree.applying = false
+            tree.write()
         } else {
-            applying = true
+            tree.applying = true
             restoreSelection()
-            applying = false
+            tree.applying = false
         }
     }
 
     /// Selects the row of the file the core selected, or none.
     private func restoreSelection() {
-        let row = marked.map { outline.row(forItem: node($0)) } ?? -1
+        let row = marked.map { outline.row(forItem: tree.node($0)) } ?? -1
         if row >= 0 { outline.selectRowIndexes([row], byExtendingSelection: false) } else { outline.deselectAll(nil) }
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
-        guard let node = notification.userInfo?["NSObject"] as? Node else { return }
-        expanded.insert(node.path)
-        if !applying { keep() }
+        tree.toggled(notification, open: true)
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
-        guard let node = notification.userInfo?["NSObject"] as? Node else { return }
-        expanded.remove(node.path)
-        if !applying { keep() }
-    }
-
-    private func keep() {
-        KeptRows.write(expanded, Self.key(repository))
+        tree.toggled(notification, open: false)
     }
 
     // ---- the gutter ----

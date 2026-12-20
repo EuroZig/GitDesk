@@ -523,6 +523,12 @@ Why: [ADR 0045](adr/index.md#0045).
   for each repository in the user defaults (`refs.closed.<path>`, `KeptRows`). A click on a ref's
   row sends what its `shows` says, `branch.show`, `remoteBranch.show` or `ref.commit.select`, and
   a right click `ref.contextMenu` with its full name, whose `RefContextMenu` `Menus.swift` draws.
+  The outlines of the refs, the issues and the files keep their rows in an `OutlineRows` of
+  `Controls.swift`: an item per row, one object per id across events, a row found by its id
+  through an index, the rows each row holds, and the rows open or closed, which an event's
+  changes keep without writing them to the user defaults, and the user's write.
+  The history finds the row of a commit by its sha, as a move by the keyboard draws its place and
+  the rows it carries, through an index of the commits loaded made once for each `rowsKey`.
   The view is drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too

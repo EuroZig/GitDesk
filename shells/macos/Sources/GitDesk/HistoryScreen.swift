@@ -130,6 +130,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// What the rows of the list drawn were made of (`CommitList.rowsKey`): an event that says the
     /// same has the same rows, which are neither read again nor drawn again.
     private var rowsShown: UInt64?
+    /// The row of each commit loaded, by its sha, made where a move first asks for one, and again
+    /// once the rows differ.
+    private var shaRows: [String: Int]?
     /// The number of loaded commits `history.loadMore` was sent at: once for each page.
     private var askedMore: Int?
     /// The selection of the rows is being set from an event, not by the user.
@@ -322,7 +325,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let same = key == rowsShown && width == lanes
         lanes = width
         rowsShown = key
-        if !same { ranges = [:] }
+        if !same {
+            ranges = [:]
+            shaRows = nil
+        }
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
@@ -421,6 +427,21 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         let rows = list(gd_items_commits(ranges[offset]?.c), range.items_len)
         return index - offset < rows.count ? rows[index - offset] : nil
+    }
+
+    /// The row of the loaded commit `sha`, if one is.
+    private func commitRow(of sha: String) -> Int? {
+        if shaRows == nil {
+            var rows: [String: Int] = [:]
+            rows.reserveCapacity(loaded)
+            for row in 0 ..< loaded {
+                guard let commit = commit(row) else { continue }
+                let sha = text(commit.sha)
+                if rows[sha] == nil { rows[sha] = row }
+            }
+            shaRows = rows
+        }
+        return shaRows?[sha]
     }
 
     func numberOfRows(in _: NSTableView) -> Int {
@@ -524,7 +545,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // Just under the row of the commit the place is right before, so over the next row or
         // under the last; over the first at the newest end.
         let before = optional(move.place.has_sha, move.place.sha)
-        let above = before.flatMap { sha in (0 ..< loaded).first { commit($0).map { text($0.sha) } == sha } }
+        let above = before.flatMap(commitRow(of:))
         let row = above.map { min($0 + 1, loaded - 1) } ?? 0
         let gap = loaded == 0 ? 0 : above.map { table.rect(ofRow: $0).maxY } ?? table.rect(ofRow: 0).minY
         placeGap = gap
@@ -545,8 +566,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             return
         }
         carriedShas = shas
-        let moved = Set(shas)
-        let rows = (0 ..< loaded).filter { row in commit(row).map { moved.contains(text($0.sha)) } ?? false }
+        let rows = Set(shas).compactMap(commitRow(of:)).sorted()
         guard let first = rows.first else {
             carried.show([], row: .zero, count: 0)
             return

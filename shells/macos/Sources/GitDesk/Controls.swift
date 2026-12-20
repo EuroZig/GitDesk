@@ -707,6 +707,150 @@ func setUpList(_ table: NSTableView, in scroll: NSScrollView, column: String, st
     scroll.drawsBackground = false
 }
 
+/// A row of an outline drawn from the model's rows: its id, which names it across events, the index
+/// of the row that holds it, and whether it holds rows, which open and close.
+protocol OutlineRow {
+    var id: String { get }
+    var parent: Int? { get }
+    var holds: Bool { get }
+}
+
+/// The rows of an outline view, as the model lists them, a row before those it holds, and what the
+/// outline view asks of them, each found by a row's id: an item per row, one object per id kept
+/// between events as an outline view needs, and the rows each row holds. Which rows are open is the
+/// user's, kept in the user defaults by the rows' ids: those open, or those closed where every row
+/// opens unless closed.
+@MainActor
+final class OutlineRows<Row: OutlineRow> {
+    /// The item of a row, by the row's id.
+    final class Node {
+        let id: String
+        init(_ id: String) {
+            self.id = id
+        }
+    }
+
+    /// What the ids kept name: the rows open, or the rows closed, every other row open.
+    enum Kept {
+        case open
+        case closed
+    }
+
+    private(set) var rows: [Row] = []
+    /// The rows each row holds, by their indexes in `rows`, and those at the top under nil.
+    private var held: [Int?: [Int]] = [:]
+    /// The index in `rows` of each row, by its id.
+    private var indexes: [String: Int] = [:]
+    private var nodes: [String: Node] = [:]
+    private let kept: Kept
+    /// The rows open or closed, as `kept` says, by their ids.
+    private var ids: Set<String> = []
+    /// Where the user defaults keep `ids`; none where they are not kept.
+    private var key: String?
+    /// The outline is being changed from an event, not by the user: a row that opens or closes is
+    /// kept so, but not written to the user defaults.
+    var applying = false
+
+    init(keeping kept: Kept) {
+        self.kept = kept
+    }
+
+    /// Reads the rows open or closed from the user defaults under `key`, where they are kept from
+    /// now on.
+    func read(_ key: String?) {
+        self.key = key
+        ids = KeptRows.read(key)
+    }
+
+    /// Takes `rows` as those the outline shows, which its next `reloadData` draws.
+    func set(_ rows: [Row]) {
+        self.rows = rows
+        held = Dictionary(grouping: rows.indices, by: { rows[$0].parent })
+        indexes = Dictionary(rows.indices.map { (rows[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The item of the row of `id`, the same object in every event.
+    func node(_ id: String) -> Node {
+        if let node = nodes[id] { return node }
+        let node = Node(id)
+        nodes[id] = node
+        return node
+    }
+
+    func node(at index: Int) -> Node {
+        node(rows[index].id)
+    }
+
+    /// The index in `rows` of the row of `item`, if it is still shown.
+    func index(of item: Any?) -> Int? {
+        (item as? Node).flatMap { indexes[$0.id] }
+    }
+
+    func row(of item: Any?) -> Row? {
+        index(of: item).map { rows[$0] }
+    }
+
+    /// How many rows `item` holds, and how many are at the top for nil: the outline view's
+    /// `numberOfChildrenOfItem`.
+    func count(under item: Any?) -> Int {
+        under(item).count
+    }
+
+    /// The item of the row at `index` of those `item` holds: the outline view's `child`.
+    func child(_ index: Int, of item: Any?) -> Node {
+        node(at: under(item)[index])
+    }
+
+    private func under(_ item: Any?) -> [Int] {
+        guard let item else { return held[nil] ?? [] }
+        return index(of: item).flatMap { held[$0] } ?? []
+    }
+
+    func isOpen(_ id: String) -> Bool {
+        ids.contains(id) == (kept == .open)
+    }
+
+    private func mark(_ id: String, open: Bool) {
+        if open == (kept == .open) { ids.insert(id) } else { ids.remove(id) }
+    }
+
+    /// Opens the rows the user left open whose holders are open, after a `reloadData`.
+    func open(in outline: NSOutlineView) {
+        for (index, row) in rows.enumerated() where row.holds && isOpen(row.id) {
+            if let parent = row.parent, !outline.isItemExpanded(node(at: parent)) { continue }
+            outline.expandItem(node(at: index))
+        }
+    }
+
+    /// Opens the rows that hold the row at `index`, the outermost first, which stay open.
+    func reveal(_ index: Int, in outline: NSOutlineView) {
+        var holders: [Int] = []
+        var parent = rows[index].parent
+        while let holder = parent {
+            holders.append(holder)
+            parent = rows[holder].parent
+        }
+        for holder in holders.reversed() {
+            mark(rows[holder].id, open: true)
+            outline.expandItem(node(at: holder))
+        }
+    }
+
+    /// The outline opened or closed the row of `notification`'s item, as its delegate's
+    /// `outlineViewItemDidExpand` and `outlineViewItemDidCollapse` say: it is kept so, and written
+    /// to the user defaults where the user did it.
+    func toggled(_ notification: Notification, open: Bool) {
+        guard let node = notification.userInfo?["NSObject"] as? Node else { return }
+        mark(node.id, open: open)
+        if !applying { write() }
+    }
+
+    /// Writes the rows open or closed to the user defaults.
+    func write() {
+        KeptRows.write(ids, key)
+    }
+}
+
 /// The sizes the views share, on a grid of 4 points.
 enum Metrics {
     /// The height of the header row over a pane: the count of the commits, a file's path.

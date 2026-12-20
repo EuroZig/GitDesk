@@ -31,14 +31,9 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     /// What the list says while the search finds no ref, in its middle.
     private let noMatch = label()
     private let notice = NoticeBox(identifier: "refs.notice")
-    /// The rows of the list, as the model lists them, a heading before the refs of its group.
-    private var rows: [RefEntry] = []
-    /// The rows at the top, HEAD and the headings, by their indexes in `rows`, and the refs each
-    /// heading holds.
-    private var top: [Int] = []
-    private var held: [Int: [Int]] = [:]
-    /// A row's item, one object per row by its id, kept between events as an outline view needs.
-    private var nodes: [String: Node] = [:]
+    /// The rows of the list, as the model lists them, a heading before the refs of its group, HEAD
+    /// and the headings at the top; the groups closed are kept by their namespaces.
+    private let tree = OutlineRows<RefEntry>(keeping: .closed)
     /// What the rows drawn were made of: an event that says the same is not read again.
     private var rowsShown: UInt64?
     /// The width of the names' column: the widest name drawn, up to `widestName`.
@@ -46,21 +41,9 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     /// The repository whose refs are drawn, by its path, which keeps the groups closed across
     /// launches.
     private var repository: String?
-    /// The groups closed, by their namespaces.
-    private var closed: Set<String> = []
-    /// The groups open are being set from an event, not by the user.
-    private var applying = false
-
-    /// The row of a heading or of a ref, by its namespace or its full name.
-    private final class Node {
-        let id: String
-        init(_ id: String) {
-            self.id = id
-        }
-    }
 
     /// A row of the list: the heading of a group, or a ref.
-    struct RefEntry: Equatable {
+    struct RefEntry: Equatable, OutlineRow {
         /// A heading's namespace; nil for a ref.
         let group: String?
         let count: String
@@ -75,6 +58,8 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         let branch: String
         let remote: String
         let commit: String
+        /// The heading of the group of a ref, by its index among the rows; none at the top.
+        var parent: Int?
 
         init(_ row: gd_RefRow) {
             group = optional(row.has_group, row.group)
@@ -91,7 +76,14 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
             commit = text(row.commit)
         }
 
-        var id: String { group.map { "group:" + $0 } ?? "ref:" + ref }
+        /// A heading's namespace, which ends with a slash, or a ref's full name, which doesn't.
+        var id: String {
+            group ?? ref
+        }
+
+        var holds: Bool {
+            group != nil
+        }
     }
 
     init(core: Core) {
@@ -176,7 +168,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         }
         if givenRepository != repository {
             repository = givenRepository
-            closed = KeptRows.read(Self.key(repository))
+            tree.read(Self.key(repository))
             rowsShown = nil
         }
         let key: UInt64? = model.has_rows != 0 ? model.rowsKey : nil
@@ -203,43 +195,24 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
             read.append(contentsOf: items.map(RefEntry.init))
             offset += items.count
         }
-        rows = read
-        top = []
-        held = [:]
+        // A ref is held by the heading before it; HEAD, before every heading, is at the top.
         var heading: Int?
-        for (index, row) in rows.enumerated() {
-            if row.group != nil {
-                heading = index
-                top.append(index)
-                held[index] = []
-            } else if let heading {
-                held[heading]?.append(index)
-            } else {
-                top.append(index)
-            }
+        for index in read.indices {
+            if read[index].group != nil { heading = index } else { read[index].parent = heading }
         }
+        tree.set(read)
         let font = RefCell.nameFont
-        let widest = rows.lazy.filter { $0.group == nil }
+        let widest = read.lazy.filter { $0.group == nil }
             .map { ($0.name as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         nameWidth = min(ceil(widest) + 2, Self.widestName)
-        applying = true
+        tree.applying = true
         outline.reloadData()
-        for index in top where rows[index].group.map({ !closed.contains($0) }) == true {
-            outline.expandItem(node(rows[index].id))
-        }
-        applying = false
-    }
-
-    private func node(_ id: String) -> Node {
-        if let node = nodes[id] { return node }
-        let node = Node(id)
-        nodes[id] = node
-        return node
+        tree.open(in: outline)
+        tree.applying = false
     }
 
     private func entry(of item: Any?) -> RefEntry? {
-        guard let node = item as? Node else { return nil }
-        return rows.first { $0.id == node.id }
+        tree.row(of: item)
     }
 
     /// Where the user defaults keep the groups closed of the repository `repository`; none while a
@@ -252,22 +225,15 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     // ---- the outline ----
 
     func outlineView(_: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        under(item).count
+        tree.count(under: item)
     }
 
     func outlineView(_: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        node(rows[under(item)[index]].id)
-    }
-
-    /// The rows under `item`, by their indexes in `rows`, and those at the top under nil.
-    private func under(_ item: Any?) -> [Int] {
-        guard let item else { return top }
-        guard let node = item as? Node, let index = rows.firstIndex(where: { $0.id == node.id }) else { return [] }
-        return held[index] ?? []
+        tree.child(index, of: item)
     }
 
     func outlineView(_: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        entry(of: item)?.group != nil
+        entry(of: item)?.holds == true
     }
 
     func outlineView(_ outline: NSOutlineView, viewFor _: NSTableColumn?, item: Any) -> NSView? {
@@ -331,15 +297,11 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
-        guard !applying, let group = entry(of: notification.userInfo?["NSObject"])?.group else { return }
-        closed.remove(group)
-        KeptRows.write(closed, Self.key(repository))
+        tree.toggled(notification, open: true)
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
-        guard !applying, let group = entry(of: notification.userInfo?["NSObject"])?.group else { return }
-        closed.insert(group)
-        KeptRows.write(closed, Self.key(repository))
+        tree.toggled(notification, open: false)
     }
 
     // ---- the search ----

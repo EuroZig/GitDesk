@@ -102,8 +102,13 @@
         "LICENSE",
         "RELEASE_NOTES.md",
         "THIRD_PARTY_NOTICES.md",
+        "askpass",
+        "bench",
+        "cli",
+        "debug",
         "src",
         "test",
         "third_party",
+        "tools",
     },
 }

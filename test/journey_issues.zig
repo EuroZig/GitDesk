@@ -14,7 +14,6 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
-const gitdesk_texts = @import("gitdesk_app").texts;
 const plain = @import("gitdesk_machine").words.plain;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };

@@ -8,7 +8,6 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
-const M = journey.M;
 const demo = journey.demo;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;

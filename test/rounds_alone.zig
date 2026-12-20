@@ -3,8 +3,8 @@
 //! reached by a journey or named in the maker's `never` (test/gitdesk_world.zig). A new point is
 //! held by a journey, or by the `never` with its reason, and never added here; a step that takes
 //! a commit of uim with a new kind of point adds that kind's points no journey reaches. The fast
-//! tests fail on an entry a journey reaches or the `never` names, and on one the machine no longer
-//! has, and the full exploration of `zig build test-sim` on one no round reached: each is taken
+//! tests fail on an entry a journey reaches or the `never` names, and on one the machine
+//! has not, and the full exploration of `zig build test-sim` on one no round reached: each is taken
 //! out (docs/architecture-simulation.md).
 
 const std = @import("std");

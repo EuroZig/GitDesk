@@ -7,7 +7,7 @@
 //! points of the machine the journey reaches: a journey adds them to `reached` as it ends, which
 //! the coverage test of the exploration holds beside what the exploration reached
 //! (test/simulation_test.zig), and the test of the journeys beside the machine's points
-//! (test/journeys_test.zig).
+//! (test/rounds_alone.zig).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -120,7 +120,7 @@ pub const main_stash: []const t.StashEntry = &.{stashOf("main", true)};
 /// The stashes of a repository where `feature-x`, checked out, has the stash GitDesk made on it.
 pub const feature_x_stash: []const t.StashEntry = &.{stashOf("feature-x", true)};
 
-/// The stash GitDesk made on `branch`, the newest, an hour before the journeys start; `ofBranch`
+/// The stash GitDesk made on `branch`, the newest, an hour before the journeys start; `of_branch`
 /// where `branch` is checked out.
 pub fn stashOf(branch: []const u8, of_branch: bool) t.StashEntry {
     return .{
@@ -1084,18 +1084,19 @@ pub const Journey = struct {
         try j.answer(op, .{ .@"Git.Status" = left });
     }
 
-    /// The newest call of `op` takes its steps to the end: each effect
-    /// without a result ends, and `Git.Status` reads `snapshot`.
+    /// The newest call of `op` takes its steps to the end: `Git.Status` reads `snapshot`, an effect
+    /// without a result ends, and the reads the window already holds, and a command's end with no
+    /// question of git's, are answered as `runToEnd` writes.
     pub fn finishWith(j: *Journey, op: M.Operation, snapshot: t.Status) !void {
-        try j.run(op, snapshot);
+        try j.runToEnd(op, snapshot);
     }
 
     /// The newest call of `op`, whose effects have no result and which reads no status, ends.
     pub fn finishEmpty(j: *Journey, op: M.Operation) !void {
-        try j.run(op, null);
+        try j.runToEnd(op, null);
     }
 
-    fn run(j: *Journey, op: M.Operation, snapshot: ?t.Status) !void {
+    fn runToEnd(j: *Journey, op: M.Operation, snapshot: ?t.Status) !void {
         const id = try j.idOf(op);
         while (j.rt.awaits(id)) {
             const r = j.rt.request(id) orelse return error.TestCallNotInFlight;

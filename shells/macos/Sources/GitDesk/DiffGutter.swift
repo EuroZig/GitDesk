@@ -1,18 +1,14 @@
-// The gutter of a side of a diff, and the controls of a hunk's header in it.
+// The gutter of a text laid out a row to a line, the gutter of a side of a diff, and the controls
+// of a hunk's header in it.
 
 import AppKit
 import CGitDesk
 
-/// The gutter of a side of a diff, the ruler of its scroll view: what its `lines` draw beside the
-/// text, which stays as the text scrolls sideways, and the controls of the hunks' headers. It
-/// hands what the mouse does in it to its `lines`.
-final class DiffGutter: NSRulerView, NSViewToolTipOwner {
-    weak var lines: DiffLines?
-    let side: DiffSide
-    private var controls: [ExpandButton] = []
-
-    init(_ scroll: NSScrollView, side: DiffSide) {
-        self.side = side
+/// The gutter of a text laid out a row to a line (`RowTextView`), the ruler of its scroll view,
+/// which stays as the text scrolls sideways: as wide as its thickness, its background the text's,
+/// under the arrow. It draws none of a ruler's marks.
+class RowGutter: NSRulerView {
+    init(_ scroll: NSScrollView) {
         super.init(scrollView: scroll, orientation: .verticalRuler)
         reservedThicknessForMarkers = 0
         reservedThicknessForAccessoryView = 0
@@ -47,13 +43,33 @@ final class DiffGutter: NSRulerView, NSViewToolTipOwner {
         drawHashMarksAndLabels(in: shown)
     }
 
-    override func drawHashMarksAndLabels(in rect: NSRect) {
-        lines?.drawGutter(side, in: rect)
-    }
+    override func drawHashMarksAndLabels(in _: NSRect) {}
 
     /// The arrow over the gutter, whose clicks are no text's.
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .arrow)
+    }
+}
+
+/// The gutter of a side of a diff: what its `lines` draw beside the text, and the controls of the
+/// hunks' headers. It hands what the mouse does in it to its `lines`.
+final class DiffGutter: RowGutter, NSViewToolTipOwner {
+    weak var lines: DiffLines?
+    let side: DiffSide
+    private var controls: [ExpandButton] = []
+
+    init(_ scroll: NSScrollView, side: DiffSide) {
+        self.side = side
+        super.init(scroll)
+    }
+
+    @available(*, unavailable)
+    required init(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func drawHashMarksAndLabels(in rect: NSRect) {
+        lines?.drawGutter(side, in: rect)
     }
 
     /// The control at `index`, made where there are fewer.

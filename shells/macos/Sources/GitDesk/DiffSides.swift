@@ -17,30 +17,9 @@ final class DiffSideView {
 
     init(_ side: DiffSide) {
         self.side = side
-        let storage = NSTextStorage()
-        let layout = NSLayoutManager()
-        layout.delegate = RowLayout.shared
-        storage.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude,
-                                                     height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = false
-        container.heightTracksTextView = false
-        container.lineFragmentPadding = 0
-        layout.addTextContainer(container)
-        text = DiffTextView(side, container: container)
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.borderType = .noBorder
-        scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = true
-        scroll.backgroundColor = .textBackgroundColor
-        scroll.documentView = text
+        text = DiffTextView(side)
         gutter = DiffGutter(scroll, side: side)
-        scroll.verticalRulerView = gutter
-        scroll.hasVerticalRuler = true
-        scroll.rulersVisible = true
-        scroll.findBarPosition = .aboveContent
+        scroll.hold(text, gutter: gutter)
     }
 }
 
@@ -53,6 +32,31 @@ final class DiffScrollView: NSScrollView {
     var findBarChanged: (() -> Void)?
     /// It laid out its parts again, as its size changed.
     var tiled: (() -> Void)?
+
+    /// Holds `text`, with `gutter` as its ruler and its find bar over both.
+    func hold(_ text: RowTextView, gutter: RowGutter) {
+        automaticallyAdjustsContentInsets = false
+        borderType = .noBorder
+        hasVerticalScroller = true
+        hasHorizontalScroller = true
+        autohidesScrollers = true
+        drawsBackground = true
+        backgroundColor = .textBackgroundColor
+        documentView = text
+        verticalRulerView = gutter
+        hasVerticalRuler = true
+        rulersVisible = true
+        findBarPosition = .aboveContent
+    }
+
+    /// Scrolls to the first line and the leading edge of the text, which the gutter over the clip
+    /// view puts left of the origin.
+    func scrollToStart() {
+        let far = NSPoint(x: -1e7, y: -1e7)
+        contentView.scroll(to: contentView.constrainBoundsRect(NSRect(origin: far, size: contentView.bounds.size))
+            .origin)
+        reflectScrolledClipView(contentView)
+    }
 
     override func tile() {
         super.tile()
@@ -100,33 +104,25 @@ final class RowLayout: NSObject, @MainActor NSLayoutManagerDelegate {
     /// More of a text is laid out, as it scrolls into view or while the app is idle: its view
     /// widens to the widest line, once this layout is done.
     func layoutManager(_ layoutManager: NSLayoutManager, didCompleteLayoutFor _: NSTextContainer?, atEnd _: Bool) {
-        guard let text = layoutManager.firstTextView as? RowText else { return }
+        guard let text = layoutManager.firstTextView as? RowTextView else { return }
         DispatchQueue.main.async { [weak text] in
             text?.laidOut()
         }
     }
 }
 
-/// A text laid out a row to a line (`RowLayout`), which widens to the widest line laid out.
-@MainActor
-protocol RowText: NSTextView {
-    func laidOut()
-}
+/// A text laid out a row to a line (`RowLayout`), which can be selected and not edited, finds in
+/// the find bar of its scroll view, and widens to the widest line laid out. What holds it sets its
+/// size: sizing itself would lay all of its lines out.
+class RowTextView: NSTextView {
+    /// The text it shows, which it holds: a text view made on a container owns none of its text
+    /// system.
+    private let storage: NSTextStorage
 
-/// The text of a side of a diff, which can be selected and not edited. It sends what it selects to
-/// its `lines`, and shows what they say the core holds; it hands Copy, Select All and its menu to
-/// them, and draws under its text what they draw.
-final class DiffTextView: NSTextView, RowText {
-    weak var lines: DiffLines?
-    let side: DiffSide
-    /// While the core's selection is shown, or the text is replaced: what is selected then is not
-    /// sent.
-    var applying = false
-    /// While the mouse makes a selection.
-    private(set) var tracking = false
-
-    init(_ side: DiffSide, container: NSTextContainer) {
-        self.side = side
+    /// `inset` is the room before the text and as much after it.
+    init(inset: CGFloat) {
+        let (storage, container) = RowTextView.textSystem()
+        self.storage = storage
         super.init(frame: .zero, textContainer: container)
         isEditable = false
         isSelectable = true
@@ -134,15 +130,13 @@ final class DiffTextView: NSTextView, RowText {
         importsGraphics = false
         allowsUndo = false
         usesRuler = false
-        // The platform's find bar, in its scroll view over its text, which finds as a person types;
-        // a text that is not editable offers no Replace.
+        // The platform's find bar, in its scroll view over the text, which finds as a person types; a
+        // text that is not editable offers no Replace.
         usesFindBar = true
         isIncrementalSearchingEnabled = true
         drawsBackground = true
         backgroundColor = .textBackgroundColor
-        // The sign of a changed line stands before its text, and as much space after the text.
-        textContainerInset = NSSize(width: DiffLines.pad + DiffLines.sign, height: 0)
-        // Its lines set its size (`DiffLines.fit`): sizing itself would lay all of them out.
+        textContainerInset = NSSize(width: inset, height: 0)
         isHorizontallyResizable = false
         isVerticallyResizable = false
         autoresizingMask = []
@@ -153,7 +147,69 @@ final class DiffTextView: NSTextView, RowText {
         fatalError("not used")
     }
 
-    func laidOut() {
+    /// A new text and its container, laid out a row to a line, as wide and as tall as its lines.
+    private static func textSystem() -> (NSTextStorage, NSTextContainer) {
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        layout.delegate = RowLayout.shared
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude,
+                                                     height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = false
+        container.heightTracksTextView = false
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        return (storage, container)
+    }
+
+    /// More of the text was laid out.
+    func laidOut() {}
+
+    /// The I-beam over the text that shows, not under the gutter that stands over the clip view's
+    /// leading edge.
+    override func resetCursorRects() {
+        guard let scroll = enclosingScrollView, let gutter = scroll.verticalRulerView else {
+            return super.resetCursorRects()
+        }
+        var shown = visibleRect
+        let start = scroll.contentView.bounds.minX + gutter.ruleThickness
+        if shown.minX < start {
+            shown.size.width -= start - shown.minX
+            shown.origin.x = start
+        }
+        if shown.width > 0 { addCursorRect(shown, cursor: .iBeam) }
+    }
+
+    /// The text selected is dragged nowhere: it is copied.
+    override func dragSelection(with _: NSEvent, offset _: NSSize, slideBack _: Bool) -> Bool {
+        false
+    }
+}
+
+/// The text of a side of a diff. It sends what it selects to its `lines`, and shows what they say
+/// the core holds; it hands Copy, Select All and its menu to them, and draws under its text what
+/// they draw.
+final class DiffTextView: RowTextView {
+    weak var lines: DiffLines?
+    let side: DiffSide
+    /// While the core's selection is shown, or the text is replaced: what is selected then is not
+    /// sent.
+    var applying = false
+    /// While the mouse makes a selection.
+    private(set) var tracking = false
+
+    init(_ side: DiffSide) {
+        self.side = side
+        // The sign of a changed line stands before its text, and as much space after the text.
+        super.init(inset: DiffLines.pad + DiffLines.sign)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func laidOut() {
         lines?.laidOut(self)
     }
 
@@ -181,26 +237,6 @@ final class DiffTextView: NSTextView, RowText {
         super.mouseDown(with: event)
         tracking = false
         lines.tracked()
-    }
-
-    /// The I-beam over the text that shows, not under the gutter that stands over the clip view's
-    /// leading edge.
-    override func resetCursorRects() {
-        guard let scroll = enclosingScrollView, let gutter = scroll.verticalRulerView else {
-            return super.resetCursorRects()
-        }
-        var shown = visibleRect
-        let start = scroll.contentView.bounds.minX + gutter.ruleThickness
-        if shown.minX < start {
-            shown.size.width -= start - shown.minX
-            shown.origin.x = start
-        }
-        if shown.width > 0 { addCursorRect(shown, cursor: .iBeam) }
-    }
-
-    /// The text selected is dragged nowhere: it is copied as the core words it.
-    override func dragSelection(with _: NSEvent, offset _: NSSize, slideBack _: Bool) -> Bool {
-        false
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

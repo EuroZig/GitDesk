@@ -17,7 +17,7 @@ final class DiffPane {
     private let placeholder = label(size: NSFont.systemFontSize)
     /// The symbol over the placeholder: of several documents while several files are selected, as
     /// GitHub Desktop draws several files over its words, and of a document searched otherwise.
-    private let emptyImage = symbol("doc.text.magnifyingglass", size: 32, weight: .light, color: .tertiaryLabelColor)
+    private let emptyImage = NSImageView()
     private static let noFile = DiffPane.emptySymbol("doc.text.magnifyingglass")
     private static let severalFiles = DiffPane.emptySymbol("doc.on.doc")
     /// The window's notice, between the path and the text, which it pushes down; the changes show
@@ -40,6 +40,10 @@ final class DiffPane {
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
         placeholder.setAccessibilityIdentifier("diff.placeholder")
+        emptyImage.image = DiffPane.noFile
+        emptyImage.contentTintColor = .tertiaryLabelColor
+        emptyImage.setContentHuggingPriority(.required, for: .horizontal)
+        emptyImage.setContentCompressionResistancePriority(.required, for: .horizontal)
         empty = column([emptyImage, placeholder], spacing: 12)
         empty.alignment = .centerX
         for part in [header, warnings, lines, images, empty] as [NSView] {

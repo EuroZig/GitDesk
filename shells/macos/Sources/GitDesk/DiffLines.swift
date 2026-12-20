@@ -298,14 +298,7 @@ final class DiffLines: NSView {
         read = nil
         showSelection()
         if restart {
-            for side in [old, new] {
-                // The top and the leading edge of the text, which the gutter over the clip view puts
-                // left of the origin.
-                let clip = side.scroll.contentView
-                let far = NSPoint(x: -1e7, y: -1e7)
-                clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: far, size: clip.bounds.size)).origin)
-                side.scroll.reflectScrolledClipView(clip)
-            }
+            for side in [old, new] { side.scroll.scrollToStart() }
         }
         redraw()
     }

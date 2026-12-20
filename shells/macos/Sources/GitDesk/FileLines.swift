@@ -28,30 +28,9 @@ final class FileLinesView {
     }
 
     init() {
-        let storage = NSTextStorage()
-        let layout = NSLayoutManager()
-        layout.delegate = RowLayout.shared
-        storage.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude,
-                                                     height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = false
-        container.heightTracksTextView = false
-        container.lineFragmentPadding = 0
-        layout.addTextContainer(container)
-        text = FileTextView(container: container)
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.borderType = .noBorder
-        scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = true
-        scroll.backgroundColor = .textBackgroundColor
-        scroll.documentView = text
+        text = FileTextView()
         gutter = FileGutter(scroll)
-        scroll.verticalRulerView = gutter
-        scroll.hasVerticalRuler = true
-        scroll.rulersVisible = true
-        scroll.findBarPosition = .aboveContent
+        scroll.hold(text, gutter: gutter)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView,
                                                queue: .main) { [weak self] _ in
@@ -85,13 +64,9 @@ final class FileLinesView {
         gutter.place()
     }
 
-    /// Scrolls to the first line and the leading edge of the text, which the gutter over the clip
-    /// view puts left of the origin.
+    /// Scrolls to the first line and the leading edge of the text.
     func top() {
-        let clip = scroll.contentView
-        let far = NSPoint(x: -1e7, y: -1e7)
-        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: far, size: clip.bounds.size)).origin)
-        scroll.reflectScrolledClipView(clip)
+        scroll.scrollToStart()
         gutter.place()
     }
 
@@ -116,30 +91,14 @@ final class FileLinesView {
     }
 }
 
-/// The text of a file's lines, which can be selected and not edited: Copy copies what is selected,
-/// Select All selects every line, and Edit › Find finds in its find bar, as any text view does.
-final class FileTextView: NSTextView, RowText {
+/// The text of a file's lines: Copy copies what is selected, Select All selects every line, and
+/// Edit › Find finds in its find bar, as any text view does.
+final class FileTextView: RowTextView {
     /// More of the text was laid out.
     var widened: (() -> Void)?
 
-    init(container: NSTextContainer) {
-        super.init(frame: .zero, textContainer: container)
-        isEditable = false
-        isSelectable = true
-        isRichText = false
-        importsGraphics = false
-        allowsUndo = false
-        usesRuler = false
-        // The platform's find bar, in its scroll view over the text, which finds as a person types; a
-        // text that is not editable offers no Replace.
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
-        drawsBackground = true
-        backgroundColor = .textBackgroundColor
-        textContainerInset = NSSize(width: DiffLines.pad, height: 0)
-        isHorizontallyResizable = false
-        isVerticallyResizable = false
-        autoresizingMask = []
+    init() {
+        super.init(inset: DiffLines.pad)
         setAccessibilityIdentifier("files.lines")
     }
 
@@ -148,20 +107,15 @@ final class FileTextView: NSTextView, RowText {
         fatalError("not used")
     }
 
-    func laidOut() {
+    override func laidOut() {
         widened?()
-    }
-
-    /// The text selected is dragged nowhere: it is copied.
-    override func dragSelection(with _: NSEvent, offset _: NSSize, slideBack _: Bool) -> Bool {
-        false
     }
 }
 
-/// The gutter of a file's lines, the ruler of their scroll view: for each line shown, the commit
-/// that last changed it (`BlameCell`) and its number (`NumberCell`), views placed beside its row as
-/// the text scrolls, made for the rows in sight alone.
-final class FileGutter: NSRulerView {
+/// The gutter of a file's lines: for each line shown, the commit that last changed it
+/// (`BlameCell`) and its number (`NumberCell`), views placed beside its row as the text scrolls,
+/// made for the rows in sight alone.
+final class FileGutter: RowGutter {
     /// The lines whose gutter it shows.
     var lines: [FilesScreen.FileLine] = []
     /// Shows the commit of a line's gutter clicked.
@@ -174,18 +128,14 @@ final class FileGutter: NSRulerView {
     var blame = true {
         didSet {
             guard blame != oldValue else { return }
-            ruleThickness = FileGutter.thickness(blame: blame)
-            scrollView?.tile()
+            thickness(FileGutter.thickness(blame: blame))
             place()
         }
     }
 
-    init(_ scroll: NSScrollView) {
-        super.init(scrollView: scroll, orientation: .verticalRuler)
-        reservedThicknessForMarkers = 0
-        reservedThicknessForAccessoryView = 0
+    override init(_ scroll: NSScrollView) {
+        super.init(scroll)
         ruleThickness = FileGutter.thickness(blame: blame)
-        clipsToBounds = true
     }
 
     private static func thickness(blame: Bool) -> CGFloat {
@@ -195,28 +145,6 @@ final class FileGutter: NSRulerView {
     @available(*, unavailable)
     required init(coder _: NSCoder) {
         fatalError("not used")
-    }
-
-    override var isFlipped: Bool {
-        true
-    }
-
-    override var requiredThickness: CGFloat {
-        ruleThickness
-    }
-
-    override func draw(_ rect: NSRect) {
-        let shown = rect.intersection(bounds)
-        guard !shown.isEmpty else { return }
-        NSColor.textBackgroundColor.setFill()
-        shown.fill()
-    }
-
-    override func drawHashMarksAndLabels(in _: NSRect) {}
-
-    /// The arrow over the gutter, whose clicks are no text's.
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .arrow)
     }
 
     /// Places a cell of the commit, where the commits are shown, and of the number beside each line in

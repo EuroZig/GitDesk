@@ -87,17 +87,19 @@ Why: [ADR 0045](adr/index.md#0045).
     and
     `FilesScreen.swift`, the
     area Files: the tree of a commit's files and the lines of one beside their commits, with
-    `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
-    and finds as a text view does, and its gutter of the commits and the numbers, the ruler of its
-    scroll view, whose cells are placed beside the lines in sight, the numbers alone while the
+    `FileLines.swift`, the lines' text view, a line to a row (`RowTextView`), which selects, copies
+    and finds as a text view does, and its gutter of the commits and the numbers (`RowGutter`),
+    the ruler of its scroll view, whose cells are placed beside the lines in sight, the numbers alone while the
     model hides the blame, and `AuthorsScreen.swift`, the
     area Authors: the authors under a search field and the page of the one selected, with
     `WeekChartView`, the chart of their commits by week, and `RefsScreen.swift`, the area Refs:
     every ref under a search field, grouped by namespace
-  - the diff: `Diff.swift` (its pane and its warnings), `DiffSides.swift` (a side, its scroll view and find bar),
+  - the diff: `Diff.swift` (its pane and its warnings), `DiffSides.swift` (a side, its scroll
+    view and find bar, and `RowTextView`, the text laid out a line to a row that the diff and a
+    file's lines share),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
-    `DiffGutter.swift`
+    `DiffGutter.swift` (a side's gutter, on `RowGutter`, the gutter it shares with a file's lines)
   - the dialogs and menus: `Sheets.swift` (the dialogs), `ColumnsSheet.swift` (the sheet Edit
     Columns of the board), `MirrorsSheet.swift` (the sheet Edit Mirrors), `Forms.swift` (the
     fields of a form),

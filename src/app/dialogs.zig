@@ -112,7 +112,7 @@ pub fn confirmation(
         .ConfirmRebaseForcePushDialog => .{ .rebaseForcePush = .{
             .branch = if (params.stashFor == .restack) params.branch orelse s.branch else s.branch,
             .base = switch (params.stashFor) {
-                .rebase => if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
+                .rebase => app.formValues(.RebaseDialog).branch,
                 .rebaseOntoCompared => app.history.compare_branch.get(),
                 .reorder,
                 .squash,
@@ -346,7 +346,7 @@ pub fn formDialog(
             const worded = texts.startGitFlow(a, in, params.kind);
             const flow = s.gitFlow orelse break :start .{ .title = worded, .primary = worded };
             const prefix = flow.prefixes.of(params.kind);
-            const values = app.forms.get(.GitFlowStartDialog) orelse t.NameFields{};
+            const values = app.formValues(.GitFlowStartDialog);
             const typed = forms.sanitizeRef(a, values.name orelse "");
             break :start .{
                 .title = worded,
@@ -367,7 +367,7 @@ pub fn formDialog(
             const branch = params.branch orelse s.branch;
             const flow = s.gitFlow orelse break :finish .{ .title = title, .primary = primary };
             const kind = flow.kindOf(branch) orelse break :finish .{ .title = title, .primary = primary };
-            const values = app.forms.get(.GitFlowFinishDialog) orelse t.GitFlowFinishFields.initial;
+            const values = app.formValues(.GitFlowFinishDialog);
             break :finish .{
                 .title = texts.finishGitFlowBranch(a, in, kind, branch[flow.prefixes.of(kind).len..]),
                 .primary = texts.finishGitFlow(a, in, kind),
@@ -409,7 +409,7 @@ pub fn formDialog(
                 .explanation = texts.noRemoteToPublish(a, in, s.branch),
             } else .{ .title = title, .primary = primary, .explanation = plain(in, .no_remote_to_push) };
             const form = comptime M.formOf(view).?;
-            const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
+            const values = app.formValues(form);
             model.identityEditable = values.gitConfig == .local;
             // The key the repository's own config names, else the global one's.
             const read = app.repository_settings.get() orelse t.RepositorySettings{};
@@ -425,7 +425,7 @@ pub fn formDialog(
         // The year's field applies where the license picked names one (ADR 0193).
         .CreateRepositoryDialog => {
             const form = comptime M.formOf(view).?;
-            const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
+            const values = app.formValues(form);
             const license: t.License = values.license orelse .none;
             return .{ .title = title, .primary = primary, .licenseNamesYear = license.namesHolder() };
         },
@@ -433,7 +433,7 @@ pub fn formDialog(
         // refused the folder as another user's, the dialog says so under its field, and that
         // trusting it adds it.
         .AddLocalRepositoryDialog => {
-            const values = app.forms.get(.AddLocalRepositoryDialog) orelse t.PathFields.initial;
+            const values = app.formValues(.AddLocalRepositoryDialog);
             const known = forms.addsKnown(app.shared.home.get(), app.repositoryList(), values.path);
             return .{
                 .title = title,
@@ -443,7 +443,7 @@ pub fn formDialog(
         },
         // The folder the clone makes, named under the Local Path as the fields change.
         .CloneRepositoryDialog => {
-            const values = app.forms.get(.CloneRepositoryDialog) orelse t.CloneFields.initial;
+            const values = app.formValues(.CloneRepositoryDialog);
             const folder = forms.cloneFolder(a, app.shared.home.get(), values) orelse
                 return .{ .title = title, .primary = primary };
             return .{ .title = title, .primary = primary, .clonesInto = texts.clonesInto(a, in, folder) };
@@ -483,7 +483,7 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
     for (group_names, groups) |*name, group| name.* = group.name;
     const kept = app.repositoryList();
     // The placeholder selected in the Message as it is typed, and its value selected (ADR 0315).
-    const placeholders = forms.placeholders(a, settingsValues(app).templateText orelse "");
+    const placeholders = forms.placeholders(a, app.formValues(.AppSettingsDialog).templateText orelse "");
     const placeholder = if (app.shared.placeholderSelected()) |place|
         (if (place < placeholders.len) place else null)
     else
@@ -507,7 +507,7 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .terminals = programItems(a, app, .terminal),
         .diffTools = programItems(a, app, .diffTool),
         .mergeTools = programItems(a, app, .mergeTool),
-        .signingKeys = keyItems(a, app, settingsValues(app).signingKey, app.shared.globalSigning().key),
+        .signingKeys = keyItems(a, app, app.formValues(.AppSettingsDialog).signingKey, app.shared.globalSigning().key),
         .templates = names,
         .selectedTemplate = app.shared.commit_templates.placeIn(templates),
         // The placeholders of the message as it is typed (ADR 0307).
@@ -602,7 +602,7 @@ pub fn branchPick(
         if (!is_shown and !core.eql(branch, s.branch)) must(others.append(a, branch));
     }
     const form = comptime M.formOf(view).?;
-    const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
+    const values = app.formValues(form);
     // A branch to pick from, or none.
     const picked: ?[]const u8 = if (values.branch) |branch|
         (if (forms.contains(others.items, branch)) branch else null)
@@ -719,7 +719,7 @@ fn publishes(params: t.RepositorySettingsParams, app: *const Window) bool {
 /// kept with it, and marked where the list was read; the one the form holds is chosen
 /// (docs/adr/index.md#0207, docs/decisions.md).
 fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []const t.ProgramItem {
-    const values = app.forms.get(.AppSettingsDialog) orelse uim.FormStore(M).initial(.AppSettingsDialog);
+    const values = app.formValues(.AppSettingsDialog);
     const held: ?t.ProgramChoice = switch (kind) {
         inline else => |k| @field(values, @tagName(k)),
     };
@@ -760,11 +760,6 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
         }));
     }
     return items.items;
-}
-
-/// The values of the settings' form.
-fn settingsValues(app: *const Window) t.AppSettingsFields {
-    return app.forms.get(.AppSettingsDialog) orelse uim.FormStore(M).initial(.AppSettingsDialog);
 }
 
 /// The choices of the key that signs: "None", the keys found, each marked with its kind and what

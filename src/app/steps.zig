@@ -825,19 +825,19 @@ fn answerIn(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op),
     }.of;
     return switch (view) {
         .SignInDialog => {
-            const values = app.forms.get(.SignInDialog) orelse t.SignInFields{};
+            const values = app.formValues(.SignInDialog);
             return .{ .credentials = .{
                 .username = keep(op, call, values.username orelse ""),
                 .password = secret(a, values.password),
             } };
         },
         .PassphraseDialog => {
-            const values = app.forms.get(.PassphraseDialog) orelse t.PassphraseFields{};
+            const values = app.formValues(.PassphraseDialog);
             return .{ .secret = secret(a, values.passphrase) };
         },
         .TrustHostDialog => .trust,
         .GitQuestionDialog => {
-            const values = app.forms.get(.GitQuestionDialog) orelse t.AnswerFields{};
+            const values = app.formValues(.GitQuestionDialog);
             return .{ .secret = secret(a, values.answer) };
         },
         else => @compileError(@tagName(view) ++ " asks no question of git's"),

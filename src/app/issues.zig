@@ -616,7 +616,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
     const read = app.issues.get().?;
     const change: t.IssueChange = switch (call.action) {
         .@"issue.text.save" => |choice| text: {
-            const values = app.forms.get(.IssueForm) orelse t.IssueFields{};
+            const values = app.formValues(.IssueForm);
             if (!app.issues_area.editing.contains(choice.issueText)) return invalid(op, "the text is not edited");
             break :text switch (choice.issueText) {
                 .title => title: {
@@ -693,7 +693,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
 pub fn commentRequest(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CommentOnIssue") {
     const op = .@"Op.CommentOnIssue";
     const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
-    const values = app.forms.get(.IssueForm) orelse t.IssueFields{};
+    const values = app.formValues(.IssueForm);
     const text = forms.trimmed(written(a, values.comment, ""));
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = .{ .comment = text } }) };
 }
@@ -905,7 +905,7 @@ pub fn takeIssues(app: *Window, read: t.Issues) void {
 /// checked, its labels by their names, each once and in the order of the names, and the issues
 /// that block it each once, all in `a`.
 pub fn newIssue(a: Allocator, app: *const Window) t.NewIssue {
-    const v = app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog);
+    const v = app.formValues(.NewIssueDialog);
     const read = app.issues.get() orelse t.Issues{};
     var labels: Names = .empty;
     for (v.labels orelse &.{}) |place| if (place < read.labels.len) must(labels.put(a, read.labels[place], {}));
@@ -930,7 +930,7 @@ pub fn newIssue(a: Allocator, app: *const Window) t.NewIssue {
 /// The view model of the sheet New Issue: what its fields offer, of the issues read, and what its
 /// form picked of them.
 pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
-    const v = app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog);
+    const v = app.formValues(.NewIssueDialog);
     const read = app.issues.get() orelse t.Issues{};
     const labels = must(a.alloc(t.LabelItem, read.labels.len));
     var labels_held: std.ArrayList([]const u8) = .empty;
@@ -2395,7 +2395,7 @@ fn details(
         if (blocks_it or forms.blockerError(a, app.shared.language, read, issue.id, other.id) == null)
             must(blockers.append(a, .{ .issue = other, .picked = blocks_it }));
     }
-    const searched = app.forms.get(.IssueForm) orelse t.IssueFields{};
+    const searched = app.formValues(.IssueForm);
     var blocks: std.ArrayList(t.IssueLink) = .empty;
     for (read.issues) |other| for (other.blockedBy) |id| if (eql(id, issue.id)) {
         must(blocks.append(a, linkOf(other)));

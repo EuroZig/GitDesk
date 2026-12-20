@@ -983,6 +983,11 @@ pub const Window = struct {
         };
     }
 
+    /// The values of `form`, or those it starts with where it is not open.
+    pub fn formValues(app: *const Window, comptime form: M.Form) M.FieldsOf(form) {
+        return app.forms.get(form) orelse uim.FormStore(M).initial(form);
+    }
+
     /// The folder git refused as another user's that the dialog that adds a repository says, while
     /// it is open with the path an add asked for; null otherwise.
     pub fn addsUntrusted(app: *const Window) ?[]const u8 {
@@ -1050,10 +1055,7 @@ pub const Window = struct {
                 else
                     null,
                 .branchPublished = forms.contains(s.published, s.branch),
-                .rebaseRewritesUpstream = app.rebaseRewritesUpstream(if (app.forms.get(.RebaseDialog)) |picked|
-                    picked.branch
-                else
-                    null),
+                .rebaseRewritesUpstream = app.rebaseRewritesUpstream(app.formValues(.RebaseDialog).branch),
                 .amendRewritesPushed = app.amendRewritesPushed(),
                 .hasRemote = s.remote,
                 .operation = s.operation,

@@ -101,7 +101,7 @@ pub fn touchAll(app: *Window, form: M.Form) void {
 /// nothing yet, and the form is still not valid; so is the branch of a
 /// merge or a rebase that brings nothing, which the status line words.
 pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.WindowRef) Rt.Checked(form) {
-    const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
+    const values = app.formValues(form);
     const known = facts(app);
     var checked = forms.validate(a, form, known, values);
     forms.quietUntouched(app.shared.language, form, &checked, app.touched.get(form));

@@ -64,7 +64,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The branch of the menu, else the current one, to the remote and the branch on it the
         // dialog picked, that name cleaned as the form says it is.
         .@"Op.PushBranch" => pushed: {
-            const v = formValues(.PushBranchDialog, app);
+            const v = app.formValues(.PushBranchDialog);
             break :pushed .{
                 .branch = dupe(a, p.branch orelse app.st().branch),
                 .to = .{ .remote = text(a, v.remote), .branch = forms.sanitizeRef(a, v.branch orelse "") },
@@ -73,10 +73,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
 
         // ---- the app and its repositories ----
-        .@"Op.CompleteWelcome" => identity(a, formValues(.WelcomeConfigureGit, app)),
+        .@"Op.CompleteWelcome" => identity(a, app.formValues(.WelcomeConfigureGit)),
         .@"Op.SaveSettings" => appSettings(a, app),
         .@"Op.CreateRepository" => create: {
-            const v = formValues(.CreateRepositoryDialog, app);
+            const v = app.formValues(.CreateRepositoryDialog);
             const name = forms.trimmed(v.name);
             // The license names the author of git's identity, else the repository
             // (docs/adr/index.md#0120).
@@ -93,10 +93,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // names, which holds a repository GitDesk knows.
         .@"Op.AddLocalRepository" => switch (call.action) {
             .@"dialog.submit", .@"repository.trust" => .{
-                .path = forms.wholePath(a, app.shared.home.get(), formValues(.AddLocalRepositoryDialog, app).path),
+                .path = forms.wholePath(a, app.shared.home.get(), app.formValues(.AddLocalRepositoryDialog).path),
             },
             .@"repository.openKnown" => known: {
-                const v = formValues(.CreateRepositoryDialog, app);
+                const v = app.formValues(.CreateRepositoryDialog);
                 break :known .{ .path = forms.inFolder(a, app.shared.home.get(), v.path, forms.trimmed(v.name)) };
             },
         },
@@ -123,7 +123,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             .source = dupe(a, app.missingUrl() orelse return invalid(op, "no URL is kept to clone from")),
             .path = dupe(a, app.opened_for.get().?),
         } else clone: {
-            const v = formValues(.CloneRepositoryDialog, app);
+            const v = app.formValues(.CloneRepositoryDialog);
             const source = text(a, v.source);
             const home = app.shared.home.get();
             const name = forms.cloneName(source) orelse return .{ .fail = .{
@@ -135,16 +135,16 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
         // ---- the remotes ----
         .@"Op.AddRemote" => added: {
-            const v = formValues(.AddRemoteDialog, app);
+            const v = app.formValues(.AddRemoteDialog);
             break :added .{ .remote = forms.sanitizeRef(a, v.name orelse ""), .remoteUrl = text(a, v.url) };
         },
         .@"Op.EditRemoteUrl" => .{
             .remote = dupe(a, p.remote),
-            .remoteUrl = text(a, formValues(.EditRemoteUrlDialog, app).url),
+            .remoteUrl = text(a, app.formValues(.EditRemoteUrlDialog).url),
         },
         .@"Op.RenameRemote" => .{
             .remote = dupe(a, p.remote),
-            .name = forms.sanitizeRef(a, formValues(.RenameRemoteDialog, app).name orelse ""),
+            .name = forms.sanitizeRef(a, app.formValues(.RenameRemoteDialog).name orelse ""),
         },
         .@"Op.RemoveRemote", .@"Op.FetchRemote" => .{ .remote = dupe(a, p.remote) },
         // The folder goes to the trash through the shell, before GitDesk forgets it
@@ -165,7 +165,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The repository open (ADR 0172).
         .@"Op.SetRepositoryAlias" => .{
             .repository = dupe(a, app.current.get() orelse return invalid(op, said(app, .no_repository_cause))),
-            .alias = text(a, formValues(.CreateAliasDialog, app).alias),
+            .alias = text(a, app.formValues(.CreateAliasDialog).alias),
         },
         .@"Op.RemoveAlias" => .{
             .repository = dupe(a, app.current.get() orelse return invalid(op, said(app, .no_repository_cause))),
@@ -196,7 +196,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // there where the window shows it.
         .@"Op.RenameWorktree" => renamed: {
             const current = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
-            const name = formValues(.RenameWorktreeDialog, app).name orelse "";
+            const name = app.formValues(.RenameWorktreeDialog).name orelse "";
             const shown = if (app.worktree.get()) |open| std.mem.eql(u8, open, p.worktree) else false;
             break :renamed .{
                 .worktree = dupe(a, p.worktree),
@@ -207,11 +207,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.UpdateSubmodule" => .{ .path = dupe(a, p.submodule) },
         .@"Op.RemoveSubmodule" => .{ .path = dupe(a, p.submodule) },
         .@"Op.AddSubmodule" => submodule: {
-            const v = formValues(.AddSubmoduleDialog, app);
+            const v = app.formValues(.AddSubmoduleDialog);
             break :submodule .{ .url = text(a, v.url), .path = text(a, v.path) };
         },
         .@"Op.AddWorktree" => worktree: {
-            const v = formValues(.AddWorktreeDialog, app);
+            const v = app.formValues(.AddWorktreeDialog);
             break :worktree .{
                 .path = forms.inFolder(a, app.shared.home.get(), v.path, forms.trimmed(v.name)),
                 .branch = text(a, v.branch),
@@ -273,7 +273,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
 
         // ---- branches ----
         .@"Op.CreateBranch" => .{
-            .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
+            .name = forms.sanitizeRef(a, app.formValues(.CreateBranchDialog).name orelse ""),
             .from = uim.typed.clone(a, p.startPoint),
             .parent = stackedOn(a, app, p.startPoint),
         },
@@ -281,7 +281,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => uim.typed.clone(a, app.checkoutOf(p)),
         .@"Op.RenameBranch" => .{
             .branch = dupe(a, p.branch orelse app.st().branch),
-            .name = forms.sanitizeRef(a, formValues(.RenameBranchDialog, app).name orelse ""),
+            .name = forms.sanitizeRef(a, app.formValues(.RenameBranchDialog).name orelse ""),
         },
         .@"Op.DeleteBranch" => .{
             .branch = dupe(a, p.branch orelse app.st().branch),
@@ -312,7 +312,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // which it has no field for, as the repository keeps it, else git-flow's
         // (docs/adr/0300-branches-follow-a-workflow.md).
         .@"Op.SetUpGitFlow" => set: {
-            const v = formValues(.GitFlowSetupDialog, app);
+            const v = app.formValues(.GitFlowSetupDialog);
             const kept_support = if (app.st().gitFlow) |flow| flow.prefixes.support else null;
             break :set .{
                 .production = forms.sanitizeRef(a, forms.trimmed(v.production)),
@@ -331,7 +331,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // git-flow's key keeps and it is stacked on.
         .@"Op.StartGitFlowBranch" => started: {
             const flow = app.st().gitFlow orelse return invalid(op, "the repository is not set up for git-flow");
-            const name = forms.sanitizeRef(a, formValues(.GitFlowStartDialog, app).name orelse "");
+            const name = forms.sanitizeRef(a, app.formValues(.GitFlowStartDialog).name orelse "");
             const base = dupe(a, flow.baseOf(p.kind));
             break :started .{
                 .name = must(std.mem.concat(a, u8, &.{ flow.prefixes.of(p.kind), name })),
@@ -347,7 +347,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const flow = app.st().gitFlow orelse return invalid(op, "the repository is not set up for git-flow");
             const branch = p.branch orelse app.st().branch;
             const kind = flow.kindOf(branch) orelse return invalid(op, "the branch has no prefix of git-flow's");
-            const values = formValues(.GitFlowFinishDialog, app);
+            const values = app.formValues(.GitFlowFinishDialog);
             const tag: ?t.GitFlowTag = if (kind.released()) .{
                 .name = forms.sanitizeRef(a, forms.trimmed(values.tagName)),
                 .message = dupe(a, values.tagMessage orelse ""),
@@ -378,7 +378,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.CherryPick" => return cherryPick(a, app, call),
         // The branch the dialog names, from HEAD, and the cherry-pick dialog's commit picked onto it.
         .@"Op.CreateBranchAndCherryPick" => made: {
-            const name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse "");
+            const name = forms.sanitizeRef(a, app.formValues(.CreateBranchDialog).name orelse "");
             const sha = p.sha orelse return invalid(op, "no commit to pick is named");
             const shas = must(a.dupe([]const u8, &.{dupe(a, sha)}));
             const create: t.CreateBranchRequest = .{ .name = name, .parent = stackedOn(a, app, null) };
@@ -682,7 +682,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             };
         },
         .@"Op.CreateTag" => .{
-            .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
+            .name = forms.sanitizeRef(a, app.formValues(.CreateTagDialog).name orelse ""),
             .sha = dupe(a, p.sha),
         },
         // The one tag named, or every tag of the commit.
@@ -954,7 +954,7 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
 /// they opened, and the branch to publish where they were opened to give the repository a remote
 /// (docs/adr/index.md#0121).
 fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsParams) t.RepositorySettingsRequest {
-    const v = formValues(.RepositorySettingsDialog, app);
+    const v = app.formValues(.RepositorySettingsDialog);
     const read: t.RepositorySettings = app.repository_settings.get() orelse .{};
     const url = text(a, v.remoteUrl);
     const had = read.remoteUrl;
@@ -1018,7 +1018,7 @@ fn cherryPick(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CherryPick")
     const op = .@"Op.CherryPick";
     const p = call.params;
     const branch = switch (call.action) {
-        .@"dialog.submit" => formValues(.CherryPickDialog, app).branch orelse return noBranch(a, app, op),
+        .@"dialog.submit" => app.formValues(.CherryPickDialog).branch orelse return noBranch(a, app, op),
         .@"commit.drag" => |drag| switch (drag.dropTarget) {
             .branch => |target| target.branch,
             .commitList, .commit => return invalid(op, "the commits were not dropped on a branch"),
@@ -1317,11 +1317,6 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
     return dupe(a, forms.trimmed(value));
 }
 
-/// The values of `form`, or those it starts with if it is not open.
-fn formValues(comptime form: M.Form, app: *const Window) M.FieldsOf(form) {
-    return app.forms.get(form) orelse uim.FormStore(M).initial(form);
-}
-
 /// A squash of `shas` into `onto`, with the message the squash dialog holds; null where the dialog
 /// is not open or its summary is blank.
 fn squash(a: Allocator, app: *const Window, shas: []const []const u8, onto: []const u8) ?t.SquashRequest {
@@ -1355,7 +1350,7 @@ fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: 
 /// dialog, or the compared branch.
 fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_for: t.StashFor) Rt.Prepared(op) {
     return .{ .request = .{ .branch = switch (stash_for) {
-        .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(a, app, op)),
+        .rebase => dupe(a, app.formValues(.RebaseDialog).branch orelse return noBranch(a, app, op)),
         .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
             return invalid(op, "no branch is compared")),
         .reorder,
@@ -1391,7 +1386,7 @@ fn merge(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.Merge")) Rt.Prepa
         } },
         .@"dialog.submit" => {},
     }
-    const values = formValues(.MergeDialog, app);
+    const values = app.formValues(.MergeDialog);
     const branch = values.branch orelse return noBranch(a, app, .@"Op.Merge");
     return .{ .request = .{
         .branch = dupe(a, branch),

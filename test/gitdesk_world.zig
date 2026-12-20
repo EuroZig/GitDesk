@@ -11,7 +11,7 @@
 //! payload, and decides nothing that follows: which step comes next is the
 //! app core's. It reads neither the runtime nor the app core as it executes,
 //! which in a session through a host it does on an executor's thread: what a
-//! switch opens, which a change from outside spares, it reads from the calls
+//! switch or a relocation opens, which a change from outside spares, it reads from the calls
 //! the simulator hands it (`calls`). `candidates`, `disturb` and `check` read
 //! the app core, on the core thread.
 //!

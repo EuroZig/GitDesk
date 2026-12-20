@@ -257,7 +257,8 @@ machine it reaches (`S.PointSet`), as the exploration does, and the histories of
 8 are replayed and count the same; `zig build test -Dthin=N` prints how many the 128 reach, by
 kind, and each point none of them reached, beside those the exploration missed. The test holds
 them to no number. The fake reads neither the runtime nor
-the app core as it executes: what a switch opens, which a change from outside spares, it reads
+the app core as it executes: what a switch or a relocation opens, which a change from outside
+spares, it reads
 from the calls the simulator hands it.
 
 ## GitDesk's part of the simulation: the fake git
@@ -571,8 +572,8 @@ from the calls the simulator hands it.
   merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop leaves one,
   a rebase stops at an `edit` step, a `git am` or a rebase that applies patches at a patch that
   doesn't apply, or what waits is
-  given up, a worktree is added or one removed that no window has open and no switch in
-  flight opens, the remote is set or the branch published. The remote changes by itself: a
+  given up, a worktree is added or one removed that no window has open and no switch or
+  relocation in flight opens, the remote is set or the branch published. The remote changes by itself: a
   branch of it is pushed
   by force, deleted or made, which a fetch sees, and a push by force refuses until one did.
   Seldom, a branch is deleted or renamed, the one checked out too, HEAD is set to no branch, a

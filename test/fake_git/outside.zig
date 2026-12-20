@@ -614,8 +614,8 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         } else if (repo.conflicts.items.len != 0) {
             giveUp(repo);
         } else try world.stopSomewhere(repo, random),
-        // A worktree is added, or the newest removed, unless a window of the app has it open or is
-        // opening it.
+        // A worktree is added, or the newest removed, unless a window of the app has it open or a
+        // switch or a relocation is opening it.
         11 => {
             const main = mainOf(repo);
             const linked = main.worktrees.items;

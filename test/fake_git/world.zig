@@ -1145,8 +1145,8 @@ pub const World = struct {
     }
 
     /// Whether a call in flight opens the working tree at `path`, as the calls the simulator handed
-    /// last say: a switch whose status was read and whose saved state doesn't name it yet. A change
-    /// from outside spares it as it spares the one the app has open.
+    /// last say: a switch, or a relocation, whose status was read and whose saved state doesn't name
+    /// it yet. A change from outside spares it as it spares the one the app has open.
     pub fn opening(world: *const World, path: []const u8) bool {
         for (world.opening_trees.items) |tree| if (eql(tree, path)) return true;
         return false;
@@ -1164,6 +1164,11 @@ pub const World = struct {
         for (held) |in_turn| switch (in_turn.request.request) {
             .@"Op.SwitchWorktree", .@"Op.SwitchRepository" => |open| if (open.worktree) |worktree| {
                 try world.opening_trees.append(a, try a.dupe(u8, worktree));
+            },
+            // A relocation opens the folder it saves, whose status it read.
+            .@"Op.RelocateRepository" => if (in_turn.request.effect) |effect| switch (effect) {
+                .@"State.Relocate" => |move| try world.opening_trees.append(a, try a.dupe(u8, move.to)),
+                else => {},
             },
             else => {},
         };

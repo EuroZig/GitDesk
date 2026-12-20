@@ -249,6 +249,45 @@ test "a change from outside spares the worktree a window shows, made in another 
     try std.testing.expect(git.find("/r/wt-2") != null);
 }
 
+// A relocation leaves its window on the folder it saves, as a switch does: the round of seed 30
+// of the exploration's 32 seeds removed it while the saved state took it (round 11986).
+test "a change from outside spares the worktree a relocation is opening" {
+    const journey = @import("journey.zig");
+    const j = try journey.Journey.begin();
+    defer j.destroy();
+    var git: world.World = try .init(std.testing.allocator, j.core, null);
+    defer git.deinit();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // The window's repository is gone, and is located at the newest worktree of the ordinary
+    // state, /r/wt-2. Its status is read, and the saved state doesn't name it yet.
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", journey.demo };
+    saved.windows = &.{"/r/gone"};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    j.send(.@"missing.locate", {});
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/r/wt-2" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/wt-2" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try git.handCalls(j.rt.calls(a));
+    try std.testing.expect(git.opening("/r/wt-2"));
+    // A terminal in the main working tree removes the newest worktree while there are two.
+    var removes: u64 = 0;
+    while (true) : (removes += 1) {
+        var drawn: std.Random.DefaultPrng = .init(removes);
+        if (drawn.random().uintLessThan(u8, 18) == 11) break;
+    }
+    var prng: std.Random.DefaultPrng = .init(removes);
+    try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try std.testing.expect(git.find("/r/wt-2") != null);
+    try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
+    try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
+}
+
 test "a change from outside names the tags gone that wait for a repository located at a worktree" {
     const journey = @import("journey.zig");
     const repo_file = @import("fake_git/repository.zig");

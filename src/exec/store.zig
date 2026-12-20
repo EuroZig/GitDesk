@@ -349,7 +349,7 @@ pub fn open(saved: *Saved, arena: Allocator, opened: t.OpenRepository) Allocator
     if (!saved.knows(repository)) {
         saved.repositories = try std.mem.concat(arena, []const u8, &.{ saved.repositories, &.{repository} });
     }
-    var worktrees = try withoutWorktreeOf(saved, arena, repository);
+    var worktrees = try withoutRepository(t.RepositoryWorktree, arena, saved.worktrees, repository);
     if (opened.worktree) |worktree| try worktrees.append(arena, .{ .repository = repository, .worktree = worktree });
     saved.worktrees = worktrees.items;
     try keepUrl(saved, arena, repository, opened.url);
@@ -357,12 +357,42 @@ pub fn open(saved: *Saved, arena: Allocator, opened: t.OpenRepository) Allocator
 
 /// `repository` has `url` as the URL of its default remote, or none of it is held for null.
 fn keepUrl(saved: *Saved, arena: Allocator, repository: []const u8, url: ?[]const u8) Allocator.Error!void {
-    var urls: std.ArrayList(t.RepositoryUrl) = .empty;
-    for (saved.remoteUrls) |held| {
-        if (!std.mem.eql(u8, held.repository, repository)) try urls.append(arena, held);
-    }
+    var urls = try withoutRepository(t.RepositoryUrl, arena, saved.remoteUrls, repository);
     if (url) |kept| try urls.append(arena, .{ .repository = repository, .url = kept });
     saved.remoteUrls = urls.items;
+}
+
+/// The entries of `held` in their order, but those of `repository`: `T` is a repository's path, or
+/// an entry with the path of its `repository`.
+fn withoutRepository(
+    comptime T: type,
+    arena: Allocator,
+    held: []const T,
+    repository: []const u8,
+) Allocator.Error!std.ArrayList(T) {
+    var rest: std.ArrayList(T) = .empty;
+    for (held) |entry| {
+        const path = if (T == []const u8) entry else entry.repository;
+        if (!std.mem.eql(u8, path, repository)) try rest.append(arena, entry);
+    }
+    return rest;
+}
+
+/// The entries of `held` with those of `from` of `to`: `T` is a repository's path, or an entry
+/// with the path of its `repository`.
+fn renamed(
+    comptime T: type,
+    arena: Allocator,
+    held: []const T,
+    from: []const u8,
+    to: []const u8,
+) Allocator.Error![]const T {
+    const out = try arena.dupe(T, held);
+    for (out) |*entry| {
+        const path = if (T == []const u8) entry else &entry.repository;
+        if (std.mem.eql(u8, path.*, from)) path.* = to;
+    }
+    return out;
 }
 
 /// `move.repository`, whose folder is gone, is at `move.to` from now on, with `move.url` as the
@@ -373,81 +403,32 @@ pub fn relocate(saved: *Saved, arena: Allocator, move: t.RepositoryMove) Allocat
     const from = move.repository;
     const to = move.to;
     if (!std.mem.eql(u8, from, to)) {
-        saved.worktrees = (try withoutWorktreeOf(saved, arena, from)).items;
-        saved.repositories = try withoutDoubles(arena, try movedIn(arena, saved.repositories, from, to));
-        const aliases = try arena.dupe(t.RepositoryAlias, saved.aliases);
-        for (aliases) |*alias| if (std.mem.eql(u8, alias.repository, from)) {
-            alias.repository = to;
-        };
-        saved.aliases = aliases;
-        const tags = try arena.dupe(t.RepositoryTags, saved.tagsToPush);
-        for (tags) |*held| if (std.mem.eql(u8, held.repository, from)) {
-            held.repository = to;
-        };
-        saved.tagsToPush = tags;
-        const pins = try arena.dupe(t.RepositoryBranches, saved.pinnedBranches);
-        for (pins) |*held| if (std.mem.eql(u8, held.repository, from)) {
-            held.repository = to;
-        };
-        saved.pinnedBranches = pins;
+        saved.worktrees = (try withoutRepository(t.RepositoryWorktree, arena, saved.worktrees, from)).items;
+        saved.repositories = try withoutDoubles(arena, try renamed([]const u8, arena, saved.repositories, from, to));
+        saved.aliases = try renamed(t.RepositoryAlias, arena, saved.aliases, from, to);
+        saved.tagsToPush = try renamed(t.RepositoryTags, arena, saved.tagsToPush, from, to);
+        saved.pinnedBranches = try renamed(t.RepositoryBranches, arena, saved.pinnedBranches, from, to);
         const groups = try arena.dupe(t.RepositoryGroup, saved.repositoryGroups);
-        for (groups) |*group| group.repositories = try movedIn(arena, group.repositories, from, to);
+        for (groups) |*group| group.repositories = try renamed([]const u8, arena, group.repositories, from, to);
         saved.repositoryGroups = groups;
         try keepUrl(saved, arena, from, null);
     }
     try keepUrl(saved, arena, to, move.url);
 }
 
-/// `paths` with `from` named `to`.
-fn movedIn(
-    arena: Allocator,
-    paths: []const []const u8,
-    from: []const u8,
-    to: []const u8,
-) Allocator.Error![]const []const u8 {
-    const out = try arena.dupe([]const u8, paths);
-    for (out) |*path| if (std.mem.eql(u8, path.*, from)) {
-        path.* = to;
-    };
-    return out;
-}
-
-/// The repositories that have a worktree open, but `repository`.
-fn withoutWorktreeOf(
-    saved: *const Saved,
-    arena: Allocator,
-    repository: []const u8,
-) Allocator.Error!std.ArrayList(t.RepositoryWorktree) {
-    var rest: std.ArrayList(t.RepositoryWorktree) = .empty;
-    for (saved.worktrees) |open_one| {
-        if (!std.mem.eql(u8, open_one.repository, repository)) try rest.append(arena, open_one);
-    }
-    return rest;
-}
-
 /// GitDesk forgets `forgotten.repository`.
 pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Allocator.Error!void {
     const repository = forgotten.repository;
-    var rest: std.ArrayList([]const u8) = .empty;
-    for (saved.repositories) |known| {
-        if (!std.mem.eql(u8, known, repository)) try rest.append(arena, known);
-    }
-    saved.repositories = rest.items;
-    var aliases: std.ArrayList(t.RepositoryAlias) = .empty;
-    for (saved.aliases) |alias| {
-        if (!std.mem.eql(u8, alias.repository, repository)) try aliases.append(arena, alias);
-    }
-    saved.aliases = aliases.items;
-    saved.worktrees = (try withoutWorktreeOf(saved, arena, repository)).items;
+    saved.repositories = (try withoutRepository([]const u8, arena, saved.repositories, repository)).items;
+    saved.aliases = (try withoutRepository(t.RepositoryAlias, arena, saved.aliases, repository)).items;
+    saved.worktrees = (try withoutRepository(t.RepositoryWorktree, arena, saved.worktrees, repository)).items;
+    saved.tagsToPush = (try withoutRepository(t.RepositoryTags, arena, saved.tagsToPush, repository)).items;
+    saved.pinnedBranches = (try withoutRepository(t.RepositoryBranches, arena, saved.pinnedBranches, repository)).items;
     try keepUrl(saved, arena, repository, null);
-    try saveTagsToPush(saved, arena, .{ .repository = repository });
-    try savePinnedBranches(saved, arena, .{ .repository = repository });
     // It leaves its group, which stays.
-    const groups = try arena.alloc(t.RepositoryGroup, saved.repositoryGroups.len);
-    for (groups, saved.repositoryGroups) |*out, group| {
-        var kept: std.ArrayList([]const u8) = .empty;
-        for (group.repositories) |path| if (!std.mem.eql(u8, path, repository)) try kept.append(arena, path);
-        out.* = .{ .name = group.name, .repositories = kept.items };
+    const groups = try arena.dupe(t.RepositoryGroup, saved.repositoryGroups);
+    for (groups) |*group| {
+        group.repositories = (try withoutRepository([]const u8, arena, group.repositories, repository)).items;
     }
     saved.repositoryGroups = groups;
 }
@@ -461,10 +442,7 @@ pub fn saveRepositoryGroups(saved: *Saved, _: Allocator, saved_groups: t.Reposit
 /// The branches of `pinned.repository` pinned to the top of the sidebar are `pinned.branches`:
 /// none of it is held where they are none.
 pub fn savePinnedBranches(saved: *Saved, arena: Allocator, pinned: t.RepositoryBranches) Allocator.Error!void {
-    var rest: std.ArrayList(t.RepositoryBranches) = .empty;
-    for (saved.pinnedBranches) |held| {
-        if (!std.mem.eql(u8, held.repository, pinned.repository)) try rest.append(arena, held);
-    }
+    var rest = try withoutRepository(t.RepositoryBranches, arena, saved.pinnedBranches, pinned.repository);
     if (pinned.branches.len != 0) try rest.append(arena, pinned);
     saved.pinnedBranches = rest.items;
 }
@@ -472,10 +450,7 @@ pub fn savePinnedBranches(saved: *Saved, arena: Allocator, pinned: t.RepositoryB
 /// The tags of `waiting.repository` that wait for its next push are `waiting.tags`: none of it is
 /// held where they are none.
 pub fn saveTagsToPush(saved: *Saved, arena: Allocator, waiting: t.RepositoryTags) Allocator.Error!void {
-    var rest: std.ArrayList(t.RepositoryTags) = .empty;
-    for (saved.tagsToPush) |held| {
-        if (!std.mem.eql(u8, held.repository, waiting.repository)) try rest.append(arena, held);
-    }
+    var rest = try withoutRepository(t.RepositoryTags, arena, saved.tagsToPush, waiting.repository);
     if (waiting.tags.len != 0) try rest.append(arena, waiting);
     saved.tagsToPush = rest.items;
 }
@@ -488,14 +463,11 @@ pub fn saveWindows(saved: *Saved, _: Allocator, open_now: t.OpenWindows) Allocat
     saved.current = null;
 }
 
-/// `renamed.repository` is shown as `renamed.alias`, or by the last part of its path where that is
+/// `named.repository` is shown as `named.alias`, or by the last part of its path where that is
 /// null: the state holds no alias of it.
-pub fn rename(saved: *Saved, arena: Allocator, renamed: t.RepositoryRename) Allocator.Error!void {
-    var aliases: std.ArrayList(t.RepositoryAlias) = .empty;
-    for (saved.aliases) |held| {
-        if (!std.mem.eql(u8, held.repository, renamed.repository)) try aliases.append(arena, held);
-    }
-    if (renamed.alias) |alias| try aliases.append(arena, .{ .repository = renamed.repository, .alias = alias });
+pub fn rename(saved: *Saved, arena: Allocator, named: t.RepositoryRename) Allocator.Error!void {
+    var aliases = try withoutRepository(t.RepositoryAlias, arena, saved.aliases, named.repository);
+    if (named.alias) |alias| try aliases.append(arena, .{ .repository = named.repository, .alias = alias });
     saved.aliases = aliases.items;
 }
 

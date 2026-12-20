@@ -22,6 +22,37 @@ pub const branch_remotes_args = [_][]const u8{
         "|gitflow\\.(branch\\.(master|develop|.*\\.base)|prefix\\..*))$",
 };
 
+/// An entry of git's config as `branch_remotes_args` prints it: its key, and its value, null for a
+/// key set without one.
+const Entry = struct {
+    key: []const u8,
+    value: ?[]const u8,
+};
+
+/// The entries of git's config as `branch_remotes_args` prints it, in its order.
+const Entries = struct {
+    split: std.mem.SplitIterator(u8, .scalar),
+
+    fn of(configured: []const u8) Entries {
+        return .{ .split = std.mem.splitScalar(u8, configured, 0) };
+    }
+
+    fn next(entries: *Entries) ?Entry {
+        while (entries.split.next()) |entry| {
+            if (entry.len == 0) continue;
+            const end = std.mem.findScalar(u8, entry, '\n') orelse return .{ .key = entry, .value = null };
+            return .{ .key = entry[0..end], .value = entry[end + 1 ..] };
+        }
+        return null;
+    }
+};
+
+/// The branch `key` is of where it is `branch.<name>` and then `suffix`, as `.remote`; null for
+/// another key.
+fn branchOf(key: []const u8, suffix: []const u8) ?[]const u8 {
+    return std.mem.cutSuffix(u8, std.mem.cutPrefix(u8, key, "branch.") orelse return null, suffix);
+}
+
 // ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
 
 /// The setup of git-flow `configured` holds, git's config as `branch_remotes_args` prints it, with
@@ -35,11 +66,10 @@ pub fn gitFlowOf(a: Allocator, configured: []const u8, branches: []const []const
     var prefixes: t.GitFlowPrefixes = .{};
     var any_prefix = false;
     var bases: std.ArrayList(t.GitFlowBase) = .empty;
-    var entries = std.mem.splitScalar(u8, configured, 0);
+    var entries: Entries = .of(configured);
     while (entries.next()) |entry| {
-        const end = std.mem.findScalar(u8, entry, '\n');
-        const key = entry[0 .. end orelse entry.len];
-        const value = if (end) |at| entry[at + 1 ..] else "";
+        const key = entry.key;
+        const value = entry.value orelse "";
         if (std.mem.eql(u8, key, "gitflow.branch.master")) {
             production = value;
         } else if (std.mem.eql(u8, key, "gitflow.branch.develop")) {
@@ -89,37 +119,37 @@ pub fn gitFlowKeys(a: Allocator, flow: t.GitFlow) Allocator.Error![]const []cons
 /// local branches whose config names it, sorted by name, as `configured`, what
 /// `branch_remotes_args` printed, says.
 pub fn remotesOf(a: Allocator, configured: []const u8, remotes: []const u8) Allocator.Error![]const t.RemoteInfo {
+    // The first URL of each remote, and the last remote of each branch: git takes the last value of
+    // a key that is set more than once, and a branch is listed once, by the remote its last names.
+    var urls: std.StringHashMapUnmanaged([]const u8) = .empty;
+    var last_remotes: std.StringArrayHashMapUnmanaged([]const u8) = .empty;
+    var entries: Entries = .of(configured);
+    while (entries.next()) |entry| {
+        const value = entry.value orelse continue;
+        if (branchOf(entry.key, ".remote")) |branch| {
+            try last_remotes.put(a, branch, value);
+        } else if (std.mem.cutPrefix(u8, entry.key, "remote.")) |subsection| {
+            const remote = std.mem.cutSuffix(u8, subsection, ".url") orelse continue;
+            const url = try urls.getOrPut(a, remote);
+            if (!url.found_existing) url.value_ptr.* = value;
+        }
+    }
+    var tracked: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
+    for (last_remotes.keys(), last_remotes.values()) |branch, remote| {
+        const by = try tracked.getOrPut(a, remote);
+        if (!by.found_existing) by.value_ptr.* = .empty;
+        try by.value_ptr.append(a, branch);
+    }
     var out: std.ArrayList(t.RemoteInfo) = .empty;
     var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
     while (names.next()) |name| {
-        var url: ?[]const u8 = null;
-        var tracking: std.ArrayList([]const u8) = .empty;
-        var entries = std.mem.splitScalar(u8, configured, 0);
-        while (entries.next()) |entry| {
-            const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
-            const key = entry[0..end];
-            const value = entry[end + 1 ..];
-            if (std.mem.cutPrefix(u8, key, "remote.")) |subsection| {
-                const of = std.mem.cutSuffix(u8, subsection, ".url") orelse continue;
-                if (url == null and std.mem.eql(u8, of, name)) url = value;
-            } else if (std.mem.cutPrefix(u8, key, "branch.")) |subsection| {
-                const branch = std.mem.cutSuffix(u8, subsection, ".remote") orelse continue;
-                if (!std.mem.eql(u8, value, name)) continue;
-                // git takes the last value of a key that is set more than once: a branch is listed
-                // once, where its last value names the remote.
-                if (lastRemoteOf(configured, branch)) |last| if (!std.mem.eql(u8, last, name)) continue;
-                const listed = for (tracking.items) |known| {
-                    if (std.mem.eql(u8, known, branch)) break true;
-                } else false;
-                if (!listed) try tracking.append(a, branch);
-            }
-        }
-        std.mem.sort([]const u8, tracking.items, {}, struct {
+        const tracking: [][]const u8 = if (tracked.get(name)) |branches| branches.items else &.{};
+        std.mem.sort([]const u8, tracking, {}, struct {
             fn lessThan(_: void, x: []const u8, y: []const u8) bool {
                 return std.mem.lessThan(u8, x, y);
             }
         }.lessThan);
-        try out.append(a, .{ .name = name, .url = url, .trackedBy = tracking.items });
+        try out.append(a, .{ .name = name, .url = urls.get(name), .trackedBy = tracking });
     }
     return out.items;
 }
@@ -127,12 +157,11 @@ pub fn remotesOf(a: Allocator, configured: []const u8, remotes: []const u8) Allo
 /// The last remote `configured` names for `branch`; null for none.
 fn lastRemoteOf(configured: []const u8, branch: []const u8) ?[]const u8 {
     var named: ?[]const u8 = null;
-    var entries = std.mem.splitScalar(u8, configured, 0);
+    var entries: Entries = .of(configured);
     while (entries.next()) |entry| {
-        const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
-        const subsection = std.mem.cutPrefix(u8, entry[0..end], "branch.") orelse continue;
-        const of = std.mem.cutSuffix(u8, subsection, ".remote") orelse continue;
-        if (std.mem.eql(u8, of, branch)) named = entry[end + 1 ..];
+        const value = entry.value orelse continue;
+        const of = branchOf(entry.key, ".remote") orelse continue;
+        if (std.mem.eql(u8, of, branch)) named = value;
     }
     return named;
 }
@@ -145,15 +174,7 @@ fn lastRemoteOf(configured: []const u8, branch: []const u8) ?[]const u8 {
 pub fn remoteNameOf(configured: []const u8, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
     var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
     const first = names.peek() orelse return null;
-    // git takes the last value of a key that is set more than once.
-    var named: ?[]const u8 = null;
-    var entries = std.mem.splitScalar(u8, configured, 0);
-    if (branch) |current| while (entries.next()) |entry| {
-        const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
-        const subsection = std.mem.cutPrefix(u8, entry[0..end], "branch.") orelse continue;
-        const of = std.mem.cutSuffix(u8, subsection, ".remote") orelse continue;
-        if (std.mem.eql(u8, of, current)) named = entry[end + 1 ..];
-    };
+    const named = if (branch) |current| lastRemoteOf(configured, current) else null;
     // A remote `.` is the repository itself, which is none.
     if (named) |remote| if (remote.len != 0 and !std.mem.eql(u8, remote, ".")) return remote;
     while (names.next()) |name| if (std.mem.eql(u8, name, "origin")) return name;
@@ -199,18 +220,15 @@ pub fn pullConfigOf(configured: []const u8, branch: []const u8) PullConfig {
     var of_branch: ?[]const u8 = null;
     var of_pull: ?[]const u8 = null;
     var autostash: ?[]const u8 = null;
-    var entries = std.mem.splitScalar(u8, configured, 0);
+    var entries: Entries = .of(configured);
     while (entries.next()) |entry| {
-        const end = std.mem.findScalar(u8, entry, '\n');
-        const key = entry[0 .. end orelse entry.len];
         // A key set without a value is true, as git reads a boolean.
-        const value = if (end) |at| entry[at + 1 ..] else "true";
-        if (std.mem.eql(u8, key, "pull.rebase")) {
+        const value = entry.value orelse "true";
+        if (std.mem.eql(u8, entry.key, "pull.rebase")) {
             of_pull = value;
-        } else if (std.mem.eql(u8, key, "rebase.autostash")) {
+        } else if (std.mem.eql(u8, entry.key, "rebase.autostash")) {
             autostash = value;
-        } else if (std.mem.cutPrefix(u8, key, "branch.")) |subsection| {
-            const of = std.mem.cutSuffix(u8, subsection, ".rebase") orelse continue;
+        } else if (branchOf(entry.key, ".rebase")) |of| {
             if (std.mem.eql(u8, of, branch)) of_branch = value;
         }
     }
@@ -219,8 +237,6 @@ pub fn pullConfigOf(configured: []const u8, branch: []const u8) PullConfig {
         .autostash = if (autostash) |stashes| !isFalse(stashes) else false,
     };
 }
-
-// ---- tests ----
 
 // ---- the branches stacked on one another ----
 
@@ -238,12 +254,10 @@ pub const Stacked = struct {
 pub fn stackedOf(a: Allocator, configured: []const u8) Allocator.Error![]const Stacked {
     var out: std.ArrayList(Stacked) = .empty;
     var bases: std.ArrayList(Stacked) = .empty;
-    var entries = std.mem.splitScalar(u8, configured, 0);
+    var entries: Entries = .of(configured);
     while (entries.next()) |entry| {
-        const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
-        const subsection = std.mem.cutPrefix(u8, entry[0..end], "branch.") orelse continue;
-        const value = entry[end + 1 ..];
-        if (std.mem.cutSuffix(u8, subsection, ".gitdeskparent")) |branch| {
+        const value = entry.value orelse continue;
+        if (branchOf(entry.key, ".gitdeskparent")) |branch| {
             if (value.len == 0 or std.mem.eql(u8, value, branch)) continue;
             for (out.items) |*known| {
                 if (std.mem.eql(u8, known.branch, branch)) {
@@ -251,7 +265,7 @@ pub fn stackedOf(a: Allocator, configured: []const u8) Allocator.Error![]const S
                     break;
                 }
             } else try out.append(a, .{ .branch = branch, .parent = value });
-        } else if (std.mem.cutSuffix(u8, subsection, ".gitdeskbase")) |branch| {
+        } else if (branchOf(entry.key, ".gitdeskbase")) |branch| {
             try bases.append(a, .{ .branch = branch, .parent = "", .base = value });
         }
     }
@@ -305,6 +319,8 @@ fn has(names: []const []const u8, name: []const u8) bool {
     for (names) |known| if (std.mem.eql(u8, known, name)) return true;
     return false;
 }
+
+// ---- tests ----
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;

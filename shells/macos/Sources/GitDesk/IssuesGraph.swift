@@ -4,8 +4,8 @@
 // of the parents, and the lines routed through the gaps between the cells, on a canvas that scrolls
 // both ways and zooms by a pinch and by View's Zoom In, Zoom Out and Actual Size. The core names no
 // size: the shell gives a cell, a gap and a track their points (`GraphGeometry`). The legend floats
-// in the canvas's trailing bottom corner. A click on an issue's card, or an arrow key of the canvas,
-// which takes the focus, sends `issue.select`, and a double click `issue.open`; a click on a
+// in the canvas's trailing bottom corner. A click on an issue's card sends `issue.select`, an arrow
+// key of the canvas, which takes the focus, `issue.step`, and a double click `issue.open`; a click on a
 // commit's card `issue.commit.select`, on a person's `issue.person.show`. VoiceOver reads each card,
 // and each line in words.
 
@@ -387,7 +387,7 @@ final class IssueGraph {
         scroll.setAccessibilityIdentifier("issues.graph")
         canvas.setAccessibilityIdentifier("issues.graph.canvas")
         canvas.setAccessibilityLabel(text(gd_IssuesLayout_text(language, GD_IssuesLayout_graph)))
-        canvas.moved = { [unowned self] in move($0) }
+        canvas.moved = { [unowned self] in step($0) }
         canvas.focused = { [unowned self] in emphasize() }
         scroll.magnified = { [unowned self] in compact() }
         for part in [frames, lines, heading, cards] as [NSView] { canvas.addSubview(part) }
@@ -496,28 +496,10 @@ final class IssueGraph {
         core.send(id, gd_send_issue_select)
     }
 
-    /// An arrow key: the nearest issue's card in its direction across the grid. Left and right, the
-    /// nearest column that way, then the nearest row, the upper first; up and down, the nearest row
-    /// that way, then the nearest column, the leading first. The first issue where none is selected.
-    private func move(_ way: BoardDocument.Way) {
-        guard let drawn else { return }
-        let issues = zip(drawn.layout.nodes, drawn.cards).filter { $0.1.kind == GD_IssueGraphNodeKind_issue }
-        guard let at = issues.first(where: { $0.1.selected })?.0 else {
-            if let first = issues.min(by: { ($0.0.row, $0.0.column) < ($1.0.row, $1.0.column) }) { select(first.1.id) }
-            return
-        }
-        let across = way == .left || way == .right
-        let ahead: (GraphLayout.Node) -> Bool = switch way {
-        case .left: { $0.column < at.column }
-        case .right: { $0.column > at.column }
-        case .up: { $0.row < at.row }
-        case .down: { $0.row > at.row }
-        }
-        func rank(_ node: GraphLayout.Node) -> (Int, Int, Int) {
-            let (columns, rows) = (abs(node.column - at.column), abs(node.row - at.row))
-            return across ? (columns, rows, node.row) : (rows, columns, node.column)
-        }
-        if let next = issues.filter({ ahead($0.0) }).min(by: { rank($0.0) < rank($1.0) }) { select(next.1.id) }
+    /// An arrow key: the core selects the nearest issue's card that way across the grid.
+    private func step(_ way: gd_StepWay) {
+        guard let event, event.can(GD_ACTION_issue_step) else { return }
+        core.send(gd_IssueStep(way: way), gd_send_issue_step)
     }
 
     /// The selection is drawn as a row's is: emphasized while the canvas has the focus in the key
@@ -678,7 +660,7 @@ final class GraphCanvas: NSView {
 /// layer of its own. It takes the focus and the arrow keys, and is the group VoiceOver reads the
 /// cards and the lines in.
 final class GraphDocument: NSView {
-    var moved: (BoardDocument.Way) -> Void = { _ in }
+    var moved: (gd_StepWay) -> Void = { _ in }
     /// The focus came or went, or the window became the key one or stopped being it.
     var focused: () -> Void = {}
     /// What VoiceOver reads in it, in order: the cards, the lines and the heading.
@@ -715,14 +697,7 @@ final class GraphDocument: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        let way: BoardDocument.Way? = switch event.specialKey {
-        case .upArrow: .up
-        case .downArrow: .down
-        case .leftArrow: .left
-        case .rightArrow: .right
-        default: nil
-        }
-        if let way { moved(way) } else { super.keyDown(with: event) }
+        if let way = BoardDocument.way(of: event) { moved(way) } else { super.keyDown(with: event) }
     }
 
     override func isAccessibilityElement() -> Bool {

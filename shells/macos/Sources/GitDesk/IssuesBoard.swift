@@ -1,8 +1,8 @@
 // The board of the issues (`IssuesModel.columns`; docs/ux/macos-conventions.md, "A board of
 // cards"): a column per workflow state and done work last, side by side, each under its name and
 // count, its cards in the board's order. The board scrolls sideways where the columns don't fit,
-// and each column scrolls its cards by itself. A click on a card or an arrow key sends
-// `issue.select`, and a double click `issue.open`; the card selected is drawn as a selected row is.
+// and each column scrolls its cards by itself. A click on a card sends `issue.select`, an arrow key
+// `issue.step`, and a double click `issue.open`; the card selected is drawn as a selected row is.
 // Beside the board, the detail of the issue selected while the model shows it (`IssueBoardPane`).
 
 import AppKit
@@ -365,7 +365,7 @@ final class IssueBoard {
             document.heightAnchor.constraint(equalTo: clip.heightAnchor),
             document.widthAnchor.constraint(greaterThanOrEqualTo: clip.widthAnchor),
         ])
-        document.moved = { [unowned self] in move($0) }
+        document.moved = { [unowned self] in step($0) }
         document.focused = { [unowned self] in emphasize() }
         document.registerForDraggedTypes([Self.cardType])
         document.dragged = { [unowned self] in sideways($0) }
@@ -533,37 +533,16 @@ final class IssueBoard {
         core.send(id, gd_send_issue_open)
     }
 
-    /// An arrow key: up and down within the column of the card selected, left and right to the
-    /// card at its place in the next column with cards; the first card where none is selected.
-    private func move(_ way: BoardDocument.Way) {
-        let place = columns.enumerated().lazy.compactMap { column, item in
-            item.cards.firstIndex(where: \.selected).map { (column, $0) }
-        }.first
-        guard let (column, card) = place else {
-            if let first = columns.first(where: { !$0.cards.isEmpty })?.cards.first { select(first.id) }
-            return
-        }
-        switch way {
-        case .up:
-            if card > 0 { select(columns[column].cards[card - 1].id) }
-        case .down:
-            if card + 1 < columns[column].cards.count { select(columns[column].cards[card + 1].id) }
-        case .left, .right:
-            let step = way == .left ? -1 : 1
-            var next = column + step
-            while next >= 0, next < columns.count, columns[next].cards.isEmpty { next += step }
-            guard next >= 0, next < columns.count else { return }
-            let cards = columns[next].cards
-            select(cards[min(card, cards.count - 1)].id)
-        }
+    /// An arrow key: the core selects the issue whose card is next to the selected one's that way.
+    private func step(_ way: gd_StepWay) {
+        guard let shown, shown.can(GD_ACTION_issue_step) else { return }
+        core.send(gd_IssueStep(way: way), gd_send_issue_step)
     }
 }
 
 /// The view the columns stand in, which takes the focus and the arrow keys.
 final class BoardDocument: NSView {
-    enum Way { case up, down, left, right }
-
-    var moved: (Way) -> Void = { _ in }
+    var moved: (gd_StepWay) -> Void = { _ in }
     /// The focus came or went, or the window became the key one or stopped being it.
     var focused: () -> Void = {}
     /// A card is dragged over the board between its columns, where it lands not.
@@ -610,14 +589,18 @@ final class BoardDocument: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        let way: Way? = switch event.specialKey {
-        case .upArrow: .up
-        case .downArrow: .down
-        case .leftArrow: .left
-        case .rightArrow: .right
+        if let way = Self.way(of: event) { moved(way) } else { super.keyDown(with: event) }
+    }
+
+    /// The way an arrow key steps among the cards, of the board or the graph.
+    static func way(of event: NSEvent) -> gd_StepWay? {
+        switch event.specialKey {
+        case .upArrow: GD_StepWay_up
+        case .downArrow: GD_StepWay_down
+        case .leftArrow: GD_StepWay_left
+        case .rightArrow: GD_StepWay_right
         default: nil
         }
-        if let way { moved(way) } else { super.keyDown(with: event) }
     }
 }
 

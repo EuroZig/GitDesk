@@ -308,8 +308,8 @@ Why: [ADR 0045](adr/index.md#0045).
   `IssueGraphModel.legend`. A card's view is named `node:` and the short id of an issue or a
   commit, or a person's e-mail address, and a frame `frame:` and its parent's short id, which the
   smoke test's `leftof`, `above` and `within` compare. The canvas (`GraphDocument`) takes the
-  focus and the arrow keys, which move to the nearest issue's card that way across the grid
-  (`IssueGraph.move`), and sends `issue.select`; a click on a card sends what its kind takes:
+  focus and the arrow keys, each of which sends `issue.step` with its way, the core selecting the
+  nearest issue's card that way across the grid; a click on a card sends what its kind takes:
   `issue.select` and on a double click `issue.open` for an issue, `issue.commit.select` for a
   commit, `issue.person.show` for a person. A card newly selected is scrolled into view; one that
   stays selected as the graph is laid out again keeps its place on the screen
@@ -317,9 +317,9 @@ Why: [ADR 0045](adr/index.md#0045).
   lines in the grid's order, each line an element of its own (`GraphLineElement`) over the box of
   its route, labelled by its words of `IssueGraphModel.spoken`. The
   columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
-  view (`BoardCardView`) by its issue's id; a click on a card or an arrow key of the board's view
-  (`BoardDocument`), which takes the focus, sends `issue.select`, and a double click on a card
-  `issue.open`. A card's labels, ids and count
+  view (`BoardCardView`) by its issue's id; a click on a card sends `issue.select`, an arrow key
+  of the board's view (`BoardDocument`), which takes the focus, `issue.step` with its way
+  (`BoardDocument.way`), and a double click on a card `issue.open`. A card's labels, ids and count
   are the row's pieces (`IssueMarks`). A card is the source of a drag (`NSDraggingSource`, within
   the app alone, a move) once the pointer moved three points from its press, carrying its image
   drawn as a card not selected and its issue's id in `IssueBoard.cardType`; each column is a

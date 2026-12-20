@@ -1,24 +1,57 @@
 #!/bin/bash
-# Plants faults in the app core, one at a time, and probes each: the exploration of
-# `zig build test` and the sessions through a host (test/mutant_probe_test.zig).
+# Plants faults in the app core, one at a time, and runs one stage of tests on each:
 #
-#     tools/mutants.sh <out> <messages> <n>...
+#     tools/mutants.sh fast <out> <n>...
+#     tools/mutants.sh probe <out> <messages> <n>...
 #
-# For each place <n> of `tools/mutate.zig`: plants the fault, runs `zig build probe` with
-# <messages> messages a seed, appends what the mutator and the probe print to <out>, and takes
-# the fault back. A fault that doesn't compile is noted as such. Run it in a worktree of its
-# own: it changes src/.
+# For each place <n> of `tools/mutate.zig`: plants the fault, runs the stage, appends what it
+# found to <out>, and takes the fault back. Run it in a worktree of its own: it changes src/.
+#
+# `fast` runs `zig build test-fast` and appends a line: `FAST <n> passed`, `FAST <n> failed`
+# with the first line that says so, `FAST <n> compile-error` with the compiler's, or
+# `FAST <n> timeout`.
+#
+# `probe` runs `zig build probe` with <messages> messages a seed: the exploration of
+# `zig build test` and the sessions through a host (test/mutant_probe_test.zig). It appends
+# what the mutator and the probe print, then `END <n>`. A fault that doesn't compile is noted
+# as such. MUTANTS_FLAGS holds more for `zig build`, as -Doptimize=ReleaseSafe.
 set -u
-out=$1
-messages=$2
+usage="usage: tools/mutants.sh fast <out> <n>... | tools/mutants.sh probe <out> <messages> <n>..."
+[ $# -ge 2 ] || { echo "$usage" >&2; exit 2; }
+mode=$1
+out=$2
 shift 2
+case $mode in
+fast) ;;
+probe)
+    [ $# -ge 1 ] || { echo "$usage" >&2; exit 2; }
+    messages=$1
+    shift
+    ;;
+*) echo "$usage" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/.."
-for n in "$@"; do
-    git checkout -q -- src
-    # Each fault builds anew, and the cache keeps every build: past 8 GB it is emptied.
-    [ "$(du -sk .zig-cache 2>/dev/null | cut -f1)" -gt 8000000 ] 2>/dev/null && rm -rf .zig-cache
-    zig run tools/mutate.zig -- apply "$n" 2>>"$out" || { echo "MUTANT $n none" >>"$out"; continue; }
-    # MUTANTS_FLAGS: more for `zig build`, as -Doptimize=ReleaseSafe.
+# The cache the builds go to: a session sets ZIG_LOCAL_CACHE_DIR.
+cache=${ZIG_LOCAL_CACHE_DIR:-.zig-cache}
+
+fast() {
+    local n=$1 log status
+    log=$(timeout 900 zig build test-fast 2>&1)
+    status=$?
+    if [ "$status" -eq 0 ]; then
+        echo "FAST $n passed" >>"$out"
+    elif [ "$status" -eq 124 ]; then
+        echo "FAST $n timeout" >>"$out"
+    elif echo "$log" | grep -q "^[^ ]*\.zig:[0-9]*:[0-9]*: error: "; then
+        # The compiler refused the fault: no test ran on it.
+        echo "FAST $n compile-error $(echo "$log" | grep -m1 "\.zig:[0-9]*:[0-9]*: error: " | cut -c1-200)" >>"$out"
+    else
+        echo "FAST $n failed $(echo "$log" | grep -m1 "error: \|FAIL\|panic: " | cut -c1-200)" >>"$out"
+    fi
+}
+
+probe() {
+    local n=$1 log status
     # shellcheck disable=SC2086
     log=$(timeout 1500 zig build probe -Dprobe-messages="$messages" ${MUTANTS_FLAGS:-} 2>&1)
     status=$?
@@ -32,5 +65,17 @@ for n in "$@"; do
         echo "PROBE compile-error $(echo "$log" | grep -m1 "error: " | cut -c1-160)" >>"$out"
     fi
     echo "END $n" >>"$out"
+}
+
+trap 'git checkout -q -- src' EXIT
+for n in "$@"; do
+    # Each fault builds anew, and the cache keeps every build: past 8 GB it is emptied.
+    [ "$(du -sk "$cache" 2>/dev/null | cut -f1)" -gt 8000000 ] 2>/dev/null && rm -rf "$cache"
+    # A fault that can't be taken back would stand under the next: the run stops.
+    git checkout -q -- src || { echo "src not restored before $n" | tee -a "$out" >&2; exit 1; }
+    if ! zig run tools/mutate.zig -- apply "$n" 2>>"$out"; then
+        if [ "$mode" = fast ]; then echo "FAST $n none" >>"$out"; else echo "MUTANT $n none" >>"$out"; fi
+        continue
+    fi
+    "$mode" "$n"
 done
-git checkout -q -- src

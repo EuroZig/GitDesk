@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs the planted faults in two stages: `tools/mutants-fast.sh` on each, then the probe
-# (`tools/mutants.sh`) on those `zig build test-fast` let through.
+# Runs the planted faults in two stages: `tools/mutants.sh fast` on each, then
+# `tools/mutants.sh probe` on those `zig build test-fast` let through.
 #
 #     tools/mutants-run.sh <prefix> <messages> <n>...
 #
@@ -14,8 +14,8 @@ fast=$prefix-test-fast.txt
 probe=$prefix-probe.txt
 : >"$fast"
 : >"$probe"
-tools/mutants-fast.sh "$fast" "$@"
+tools/mutants.sh fast "$fast" "$@"
 survivors=$(grep -E '^FAST [0-9]+ passed' "$fast" | awk '{print $2}')
 # shellcheck disable=SC2086
-[ -n "$survivors" ] && tools/mutants.sh "$probe" "$messages" $survivors
+[ -n "$survivors" ] && tools/mutants.sh probe "$probe" "$messages" $survivors
 echo "done" >>"$probe"

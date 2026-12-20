@@ -2562,6 +2562,28 @@ test "a remote's name may hold a slash, and its branches' refs are cut by the re
     try expectEqualStrings("main", (try s.status(try s.path("work"))).branch);
 }
 
+test "a remote whose name holds a slash names the default branch" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("seed");
+    try s.commitFile("seed", "a.txt", "a\n", "Add a");
+    _ = try s.git("seed", &.{ "branch", "trunk" });
+    // A remote whose HEAD names `trunk`, cloned as `team/origin`.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "one.git" });
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("one.git"), "main", "trunk" });
+    _ = try s.git("one.git", &.{ "symbolic-ref", "HEAD", "refs/heads/trunk" });
+    _ = try s.git("", &.{ "clone", "--quiet", "--origin", "team/origin", try s.path("one.git"), "work" });
+    try expectEqualStrings(
+        "refs/remotes/team/origin/trunk\n",
+        try s.git("work", &.{ "symbolic-ref", "refs/remotes/team/origin/HEAD" }),
+    );
+    // On `main`, which a repository without a remote's default would take, the remote's HEAD names `trunk`.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "main", "team/origin/main" });
+    const status = try s.status(try s.path("work"));
+    try expectEqualStrings("main", status.branch);
+    try expectEqualStrings("trunk", status.defaultBranch);
+}
+
 test "a fetch with `--prune` drops the remote's branch the remote no longer has" {
     const s = try Sandbox.create();
     defer s.destroy();

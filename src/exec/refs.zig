@@ -230,13 +230,13 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
         } else if (cut(name, "refs/remotes/")) |remote_ref| {
             refs.has_remote_refs = true;
             try remote_refs.append(a, .{ .ref = remote_ref, .symref = symref });
-            // `origin/HEAD` points to `refs/remotes/origin/main`.
-            const slash = std.mem.findScalar(u8, remote_ref, '/') orelse continue;
-            if (!std.mem.eql(u8, remote_ref[slash + 1 ..], "HEAD")) continue;
-            const remote = remote_ref[0..slash];
+            // `origin/HEAD` points to `refs/remotes/origin/main`; the remote is what precedes
+            // `/HEAD`, so `team/origin/HEAD` is the HEAD of `team/origin`.
+            const remote = std.mem.cutSuffix(u8, remote_ref, "/HEAD") orelse continue;
             const target = cut(symref, "refs/remotes/") orelse continue;
-            if (target.len <= remote.len + 1 or !std.mem.startsWith(u8, target, remote)) continue;
-            if (refs.default == null or std.mem.eql(u8, remote, "origin")) refs.default = target[remote.len + 1 ..];
+            const rest = std.mem.cutPrefix(u8, target, remote) orelse continue;
+            if (rest.len < 2 or rest[0] != '/') continue;
+            if (refs.default == null or std.mem.eql(u8, remote, "origin")) refs.default = rest[1..];
         } else if (cut(name, "refs/tags/")) |tag| try tags.append(a, tag);
     }
     refs.tags = tags.items;
@@ -442,6 +442,13 @@ test "the refs say which branches there are, which are published and which is th
     try expectEqualStrings("main", refs.published[1]);
     try expectEqualStrings("trunk", refs.default.?);
     try expect(refs.has_remote_refs);
+
+    // A remote whose name holds a slash: its HEAD is the ref's part before `/HEAD`.
+    const slashed = try parseRefs(
+        arena.allocator(),
+        "refs/remotes/team/origin/HEAD\x00refs/remotes/team/origin/trunk\x00\x00\n",
+    );
+    try expectEqualStrings("trunk", slashed.default.?);
 
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);

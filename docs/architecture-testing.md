@@ -667,7 +667,7 @@ the tokeniser and its comparison with vscode-textmate, the
 check of the grammars' notices and the scripts: seeds 2 and 3, 25000 messages each, in Debug,
 held to the invariants alone, each round in English or German by its seed
 ([architecture-simulation.md](architecture-simulation.md), "Payloads and invariants"), and each
-script once, with the tests named in `brief_filters` of `build.zig`, those of
+script once, with the tests named in the filters of the brief exploration in `build.zig`, those of
 `test/simulation_test.zig` and of the other files that run beside it, which explore nothing: each
 takes one situation of the machine, such as the seeds of a day, a change from outside beside a
 switch or a fetch told to stop, and checks what it must give. It takes seconds and needs no slot. The tests

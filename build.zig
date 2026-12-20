@@ -104,52 +104,43 @@ pub fn build(b: *std.Build) void {
     );
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(fast_step);
-    const machine_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/gitdesk_machine_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_markdown", .module = modules.markdown },
-                .{ .name = "gitdesk_h", .module = header_module },
-            },
-        }),
-    });
-    fast_step.dependOn(&b.addRunArtifact(machine_tests).step);
+    addFastTest(b, fast_step, b.createModule(.{
+        .root_source_file = b.path("test/gitdesk_machine_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "uim", .module = uim },
+            .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "gitdesk_markdown", .module = modules.markdown },
+            .{ .name = "gitdesk_h", .module = header_module },
+        },
+    }));
 
-    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
+    addFastTest(b, fast_step, app);
     // The words of each language, read for every case of the machine's types and held to English's
     // tables: `src/words.zig` as the root of its own test, as the machine's files are no test root.
-    const words_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/words.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "uim", .module = uim }},
-        }),
-    });
-    fast_step.dependOn(&b.addRunArtifact(words_tests).step);
-    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = modules.markdown })).step);
+    addFastTest(b, fast_step, b.createModule(.{
+        .root_source_file = b.path("src/words.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "uim", .module = uim }},
+    }));
+    addFastTest(b, fast_step, modules.markdown);
 
     // The journeys through the app core, with no host and no executor, and each again with its
     // session recorded as a log and the log followed as it grows (test/follow_test.zig).
-    const journeys_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/journeys_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .sanitize_thread = sanitize_thread,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_app", .module = app },
-                .{ .name = "gitdesk_markdown", .module = modules.markdown },
-            },
-        }),
-    });
-    fast_step.dependOn(&b.addRunArtifact(journeys_tests).step);
+    addFastTest(b, fast_step, b.createModule(.{
+        .root_source_file = b.path("test/journeys_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
+        .imports = &.{
+            .{ .name = "uim", .module = uim },
+            .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "gitdesk_app", .module = app },
+            .{ .name = "gitdesk_markdown", .module = modules.markdown },
+        },
+    }));
 
     // The library, the machine and the app core built `ReleaseSafe` whatever `-Doptimize` says, as
     // the app ships (ADR 0242), for the simulation of `test-sim` and the exploration of the day of
@@ -168,67 +159,38 @@ pub fn build(b: *std.Build) void {
     // server the exploration runs five times as fast so, and the suite takes half the time of one
     // in Debug, its longer compile included. `-Dthin=N` prints the points each reaches.
     // Its seeds are fixed, so that a run repeats.
-    // A session or a round that ends at a violation, or at an assertion that ends the process,
-    // leaves the file of its history here, which uim's `readKept` reads back and `replayHosted`
-    // replays (uim's docs/architecture.md, section 5.1).
-    const histories = b.graph.path(.install_prefix, "histories");
-    const simulation_options = b.addOptions();
-    simulation_options.addOptionPathUntracked("histories", histories);
-    simulation_options.addOption(?usize, "thin", thin);
-    simulation_options.addOption(bool, "daily", false);
-    simulation_options.addOption(?[]const u8, "date", null);
-    simulation_options.addOption(?[]const u8, "seeds", null);
-    simulation_options.addOption(bool, "brief", false);
-    // The filters of a test binary, which its test holds to its tests (test/test_filters.zig): a
-    // filter that matches no test fails the run.
-    simulation_options.addOption([]const []const u8, "filters", &.{});
-    const simulation = simulation_options.createModule();
-    const app_tests = addSimulationTest(b, "test/simulation_test.zig", .safe, sanitize_thread, sim_modules, simulation);
+    const app_tests = addSimulationTest(b, .safe, sanitize_thread, sim_modules, .{ .thin = thin });
 
     // The exploration in brief, in `test-fast`: two seeds and a small budget, held to the
-    // invariants alone, where most violations a step brings show in seconds.
-    const brief_options = b.addOptions();
-    brief_options.addOption(?usize, "thin", null);
-    brief_options.addOption(bool, "daily", false);
-    brief_options.addOption(?[]const u8, "date", null);
-    brief_options.addOption(?[]const u8, "seeds", null);
-    brief_options.addOption(bool, "brief", true);
-    brief_options.addOptionPathUntracked("histories", histories);
-    // Each script of the simulation runs there too, and fails where it can't take a step, with the
-    // tests of the file that explore nothing.
-    const brief_filters: []const []const u8 = &.{
-        "an exploration keeps GitDesk's invariants",
-        "every script takes its steps",
-        "a run's text with Markdown's marks reads back",
-        "a day names its seeds",
-        "a change from outside spares the worktree",
-        "a change from outside names the tags gone",
-        "a fetch told to stop is killed",
-        "a read of a call another replaced",
-        "the reads of a worktree moved",
-        "a file's history ended over a branch",
-        "a branch shown and renamed lists what git gave it",
-        "a commit selected in a file's history",
-        "a window reopened where its model was",
-        "the columns written to .gitissuez",
-        "a status that fails after the files of a stash",
-        "a commit that asks before a file over 100 MiB",
-        "a command in a working tree two windows show",
-        "a worktree whose move failed after its folder moved",
-        "the issues laid out as a graph",
-        "a status that couldn't be read after a command is unread",
-        "a word English's texts have and German's lack",
-    };
-    brief_options.addOption([]const []const u8, "filters", brief_filters);
-    const brief_tests = addSimulationTest(
-        b,
-        "test/simulation_test.zig",
-        optimize,
-        sanitize_thread,
-        modules,
-        brief_options.createModule(),
-    );
-    brief_tests.filters = brief_filters;
+    // invariants alone, where most violations a step brings show in seconds. Each script of the
+    // simulation runs there too, and fails where it can't take a step, with the tests of the file
+    // that explore nothing.
+    const brief_tests = addSimulationTest(b, optimize, sanitize_thread, modules, .{
+        .brief = true,
+        .filters = &.{
+            "an exploration keeps GitDesk's invariants",
+            "every script takes its steps",
+            "a run's text with Markdown's marks reads back",
+            "a day names its seeds",
+            "a change from outside spares the worktree",
+            "a change from outside names the tags gone",
+            "a fetch told to stop is killed",
+            "a read of a call another replaced",
+            "the reads of a worktree moved",
+            "a file's history ended over a branch",
+            "a branch shown and renamed lists what git gave it",
+            "a commit selected in a file's history",
+            "a window reopened where its model was",
+            "the columns written to .gitissuez",
+            "a status that fails after the files of a stash",
+            "a commit that asks before a file over 100 MiB",
+            "a command in a working tree two windows show",
+            "a worktree whose move failed after its folder moved",
+            "the issues laid out as a graph",
+            "a status that couldn't be read after a command is unread",
+            "a word English's texts have and German's lack",
+        },
+    });
     fast_step.dependOn(&b.addRunArtifact(brief_tests).step);
     // The simulation alone, as a check of the world is made: run in a slot, as the suite is.
     const sim_step = b.step("test-sim", "Run the exploration and the sessions through a host alone");
@@ -269,30 +231,20 @@ pub fn build(b: *std.Build) void {
     // those `-Dseeds` gives, prints them first, and fails on a violation alone. The day is read
     // by the test, not here: the configuration of a build is cached, and one read here would
     // keep the seeds of the day it was made. So the run is one with side effects, run each time.
-    const daily_options = b.addOptions();
-    daily_options.addOption(?usize, "thin", thin);
-    daily_options.addOption(bool, "daily", true);
-    daily_options.addOption(bool, "brief", false);
-    daily_options.addOptionPathUntracked("histories", histories);
-    daily_options.addOption([]const []const u8, "filters", &.{});
-    daily_options.addOption(?[]const u8, "date", b.option(
-        []const u8,
-        "date",
-        "The day test-sim-daily draws its seeds from, as 2026-11-23; today, in UTC, by default",
-    ));
-    daily_options.addOption(?[]const u8, "seeds", b.option(
-        []const u8,
-        "seeds",
-        "The seeds test-sim-daily explores, as 207800,207801: a run of a day again",
-    ));
-    const daily_tests = addSimulationTest(
-        b,
-        "test/simulation_test.zig",
-        .safe,
-        null,
-        safe_modules,
-        daily_options.createModule(),
-    );
+    const daily_tests = addSimulationTest(b, .safe, null, safe_modules, .{
+        .thin = thin,
+        .daily = true,
+        .date = b.option(
+            []const u8,
+            "date",
+            "The day test-sim-daily draws its seeds from, as 2026-11-23; today, in UTC, by default",
+        ),
+        .seeds = b.option(
+            []const u8,
+            "seeds",
+            "The seeds test-sim-daily explores, as 207800,207801: a run of a day again",
+        ),
+    });
     const daily_run = b.addRunArtifact(daily_tests);
     daily_run.has_side_effects = true;
     b.step("test-sim-daily", "Run the exploration in ReleaseSafe with seeds of the day, or of -Ddate or -Dseeds")
@@ -363,7 +315,7 @@ pub fn build(b: *std.Build) void {
     const cli = b.addExecutable(.{ .name = "gitdesk", .root_module = cli_module });
     const install_cli = b.addInstallArtifact(cli, .{});
     b.getInstallStep().dependOn(&install_cli.step);
-    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli_module })).step);
+    addFastTest(b, fast_step, cli_module);
 
     // A remote over HTTP that asks for a password: what the tests' remote answers with, and a
     // program of its own the smoke test of the macOS shell serves a repository with. It is not
@@ -407,7 +359,7 @@ pub fn build(b: *std.Build) void {
     // The tokeniser of a diff's colours, with Oniguruma's C, which the executors alone import. Its
     // tests run on grammars of their own, and need no grammar the build fetches.
     const syntax = addSyntax(b, target, optimize, sanitize_thread, machine);
-    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = syntax })).step);
+    addFastTest(b, fast_step, syntax);
     // The grammars the app ships, converted and packed by `tools/grammars.zig`, and the table of
     // the languages of files, as the module `gitdesk_grammars` the executors embed; the notices
     // of the grammars in `THIRD_PARTY_NOTICES.md`; and the test of the tokeniser against
@@ -452,7 +404,7 @@ pub fn build(b: *std.Build) void {
     }
     // The core's own tests, the parsers of git's output beside the executors among them: they
     // need no git, so a step runs them.
-    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
+    addFastTest(b, fast_step, core);
 
     // What a read of the status costs against real git with a long history loaded, in a
     // repository it makes or the one its argument names. It runs only when asked for.
@@ -549,13 +501,8 @@ pub fn build(b: *std.Build) void {
         const remote = programs.addCopyFile(http_remote.getEmittedBin(), "http-remote");
         _ = programs.addCopyFile(drive_client.getEmittedBin(), "gitdesk-drive");
         _ = programs.addCopyFile(sample_repos.getEmittedBin(), "gitdesk-sample-repos");
-        const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
-        smoke.setCwd(b.path("."));
-        if (!smoke_display) smoke.addArgs(&.{ "--runner", runner_dir });
-        smoke.addFileArg(remote);
-        smoke.addPassthruArgs();
-        smoke.step.dependOn(&build_shell.step);
-        smoke.has_side_effects = true;
+        const runner: ?[]const u8 = if (smoke_display) null else runner_dir;
+        const smoke = addSmokeScript(b, runner, remote, &build_shell.step, &.{});
         b.step(
             "smoke",
             "Build the macOS shell and run its smoke test in a second user's session, or on this display",
@@ -564,15 +511,8 @@ pub fn build(b: *std.Build) void {
         // starts the app on the sample repository kettle in the second user's session, where
         // zig-out/bin/gitdesk-drive gives it commands until `end`; it runs until then. It is run
         // in the smoke slot, which it holds for as long as it runs.
-        const drive = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
-        drive.setCwd(b.path("."));
-        if (!smoke_display) drive.addArgs(&.{ "--runner", runner_dir });
-        drive.addFileArg(remote);
-        drive.addArg("--drive");
-        drive.addPassthruArgs();
-        drive.step.dependOn(&build_shell.step);
+        const drive = addSmokeScript(b, runner, remote, &build_shell.step, &.{"--drive"});
         drive.step.dependOn(&install_drive_client.step);
-        drive.has_side_effects = true;
         b.step(
             "drive",
             "Start a driven session of the macOS shell on a sample repository: -- <sample> <absolute dir>",
@@ -620,19 +560,16 @@ pub fn build(b: *std.Build) void {
     });
     const layers_paths = b.addOptions();
     layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
-    const layers_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = layers_dir.addCopyFile(b.path("test/layers_test.zig"), "layers_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_layers", .module = layers },
-                .{ .name = "layers_paths", .module = layers_paths.createModule() },
-            },
-        }),
-    });
-    fast_step.dependOn(&b.addRunArtifact(layers_tests).step);
+    addFastTest(b, fast_step, b.createModule(.{
+        .root_source_file = layers_dir.addCopyFile(b.path("test/layers_test.zig"), "layers_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "gitdesk_layers", .module = layers },
+            .{ .name = "layers_paths", .module = layers_paths.createModule() },
+        },
+    }));
 
     // The macOS shell's layer, read from a copy of its `.swift` files by the path `sources` gives
     // the test: its wording, the text it builds and its IO (ADR 0229); and its bundle's
@@ -647,18 +584,15 @@ pub fn build(b: *std.Build) void {
     const swift_paths = b.addOptions();
     swift_paths.addOptionPathDirectory("sources", swift_dir.getDirectory().path(b, "GitDesk"));
     swift_paths.addOptionPathDirectory("bundle", swift_dir.getDirectory());
-    const swift_layer_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/swift_layer_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "swift_paths", .module = swift_paths.createModule() },
-                .{ .name = "gitdesk_machine", .module = machine },
-            },
-        }),
-    });
-    fast_step.dependOn(&b.addRunArtifact(swift_layer_tests).step);
+    addFastTest(b, fast_step, b.createModule(.{
+        .root_source_file = b.path("test/swift_layer_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "swift_paths", .module = swift_paths.createModule() },
+            .{ .name = "gitdesk_machine", .module = machine },
+        },
+    }));
 
     // Which views the macOS shell draws and which actions it sends: a report that fails nothing.
     // Its counting is tested in `test-fast`.
@@ -675,11 +609,11 @@ pub fn build(b: *std.Build) void {
     shell_report_run.addDirectoryArg2(b.path("shells/macos/Sources/GitDesk"), .{});
     b.step("shell-report", "Print the views the macOS shell doesn't draw and the actions it doesn't send")
         .dependOn(&shell_report_run.step);
-    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = b.createModule(.{
+    addFastTest(b, fast_step, b.createModule(.{
         .root_source_file = b.path("test/shell_report.zig"),
         .target = target,
         .optimize = optimize,
-    }) })).step);
+    }));
 
     // The replay of a session a shell recorded, on the app core: `zig build replay -- <log file>`.
     const replay = b.createModule(.{
@@ -852,6 +786,28 @@ fn gitLfs(b: *std.Build) ?std.Build.LazyPath {
         lipo.addFileArg(thin);
     }
     return program;
+}
+
+/// A run of `shells/macos/smoke.sh` once `build_shell` built the shell, by the runner in
+/// `runner_dir` or on this display where it is null: handed `remote`, the program that serves the
+/// remote which asks for a password, then `args` and the arguments after `--`. It runs each time
+/// it is asked for.
+fn addSmokeScript(
+    b: *std.Build,
+    runner_dir: ?[]const u8,
+    remote: std.Build.LazyPath,
+    build_shell: *std.Build.Step,
+    args: []const []const u8,
+) *std.Build.Step.Run {
+    const run = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
+    run.setCwd(b.path("."));
+    if (runner_dir) |dir| run.addArgs(&.{ "--runner", dir });
+    run.addFileArg(remote);
+    run.addArgs(args);
+    run.addPassthruArgs();
+    run.step.dependOn(build_shell);
+    run.has_side_effects = true;
+    return run;
 }
 
 /// The step `smoke-runner`: stages the runner of the smoke test, `tools/smoke-runner.sh`, and its
@@ -1136,10 +1092,7 @@ fn addGrammars(
         b.dependency("linguist", .{}).path(""),
     };
 
-    const convert = b.addRunArtifact(tool);
-    convert.addArg("grammars");
-    for (packages) |p| convert.addDirectoryArg(p);
-    const out = convert.addOutputDirectoryArg("grammars");
+    const out = runGrammarsTool(b, tool, "grammars", &packages).addOutputDirectoryArg("grammars");
     const grammars = b.createModule(.{
         .root_source_file = out.path(b, "grammars.zig"),
         .target = target,
@@ -1147,24 +1100,12 @@ fn addGrammars(
         .imports = &.{.{ .name = "gitdesk_syntax", .module = syntax }},
     });
 
-    const notices = b.path("THIRD_PARTY_NOTICES.md");
-    // The licenses of Git LFS, whose notices follow those of the grammars.
-    const lfs_licenses = b.path("third_party/git-lfs/licenses");
-    const write_notices = b.addRunArtifact(tool);
-    write_notices.addArg("notices");
-    for (packages) |p| write_notices.addDirectoryArg(p);
-    write_notices.addDirectoryArg(lfs_licenses);
-    write_notices.addFileArg(notices);
-    const written = write_notices.addOutputFileArg("THIRD_PARTY_NOTICES.md");
+    const written = runNotices(b, tool, &packages).addOutputFileArg("THIRD_PARTY_NOTICES.md");
     const update_notices = b.addUpdateSourceFiles();
     update_notices.addCopyFileToSource(written, "THIRD_PARTY_NOTICES.md");
     b.step("notices", "Write the notices of the grammars and of Git LFS the app ships into THIRD_PARTY_NOTICES.md")
         .dependOn(&update_notices.step);
-    const check_notices = b.addRunArtifact(tool);
-    check_notices.addArg("notices");
-    for (packages) |p| check_notices.addDirectoryArg(p);
-    check_notices.addDirectoryArg(lfs_licenses);
-    check_notices.addFileArg(notices);
+    const check_notices = runNotices(b, tool, &packages);
     check_notices.addArg("--check");
     fast_step.dependOn(&check_notices.step);
 
@@ -1204,9 +1145,7 @@ fn addGrammars(
     }
     const textmate = b.lazyDependency("vscode_textmate", .{}) orelse return grammars;
     const oniguruma = b.lazyDependency("vscode_oniguruma", .{}) orelse return grammars;
-    const list = b.addRunArtifact(tool);
-    list.addArg("list");
-    for (packages) |p| list.addDirectoryArg(p);
+    const list = runGrammarsTool(b, tool, "list", &packages);
     const node = b.addSystemCommand(&.{"node"});
     node.addFileArg(b.path("tools/syntax_reference.js"));
     node.addFileArg(textmate.path("release/main.js"));
@@ -1226,19 +1165,74 @@ fn addGrammars(
     return grammars;
 }
 
-/// The test of the simulation in the file `path`, built `optimize` on `modules`, which reads
-/// `simulation_options`.
+/// A run of `tools/grammars.zig`, `tool`, with its command `command` on the packages of grammars
+/// `packages`.
+fn runGrammarsTool(
+    b: *std.Build,
+    tool: *std.Build.Step.Compile,
+    command: []const u8,
+    packages: []const std.Build.LazyPath,
+) *std.Build.Step.Run {
+    const run = b.addRunArtifact(tool);
+    run.addArg(command);
+    for (packages) |p| run.addDirectoryArg(p);
+    return run;
+}
+
+/// A run of `tools/grammars.zig`, `tool`, on the notices of the packages of grammars `packages`
+/// and then of the licenses of Git LFS, and on `THIRD_PARTY_NOTICES.md` as it stands: to write it
+/// anew, or with `--check` to check it.
+fn runNotices(
+    b: *std.Build,
+    tool: *std.Build.Step.Compile,
+    packages: []const std.Build.LazyPath,
+) *std.Build.Step.Run {
+    const run = runGrammarsTool(b, tool, "notices", packages);
+    run.addDirectoryArg(b.path("third_party/git-lfs/licenses"));
+    run.addFileArg(b.path("THIRD_PARTY_NOTICES.md"));
+    return run;
+}
+
+/// What the test of the simulation reads of the run it is built for, as its module
+/// `simulation_options`, beside `histories`.
+const SimulationOptions = struct {
+    /// Print the points fewer than this many seeds reached (`-Dthin`).
+    thin: ?usize = null,
+    /// Explore with the seeds of a day, of `date` or of `seeds`.
+    daily: bool = false,
+    date: ?[]const u8 = null,
+    seeds: ?[]const u8 = null,
+    /// Explore in brief: two seeds and a small budget.
+    brief: bool = false,
+    /// The filters of the test binary, which its test holds to its tests (test/test_filters.zig):
+    /// a filter that matches no test fails the run.
+    filters: []const []const u8 = &.{},
+};
+
+/// The test of the simulation, test/simulation_test.zig, built `optimize` on `modules`, which
+/// reads `options` and runs the tests its filters name. A session or a round that ends at a
+/// violation, or at an assertion that ends the process, leaves the file of its history in
+/// `histories`, zig-out/histories, which uim's `readKept` reads back and `replayHosted` replays
+/// (uim's docs/architecture.md, section 5.1).
 fn addSimulationTest(
     b: *std.Build,
-    path: []const u8,
     optimize: std.lang.Optimize,
     sanitize_thread: ?bool,
     modules: Modules,
-    simulation_options: *std.Build.Module,
+    options: SimulationOptions,
 ) *std.Build.Step.Compile {
+    const simulation_options = b.addOptions();
+    simulation_options.addOptionPathUntracked("histories", b.graph.path(.install_prefix, "histories"));
+    simulation_options.addOption(?usize, "thin", options.thin);
+    simulation_options.addOption(bool, "daily", options.daily);
+    simulation_options.addOption(?[]const u8, "date", options.date);
+    simulation_options.addOption(?[]const u8, "seeds", options.seeds);
+    simulation_options.addOption(bool, "brief", options.brief);
+    simulation_options.addOption([]const []const u8, "filters", options.filters);
     return b.addTest(.{
+        .filters = options.filters,
         .root_module = b.createModule(.{
-            .root_source_file = b.path(path),
+            .root_source_file = b.path("test/simulation_test.zig"),
             .target = modules.target,
             .optimize = optimize,
             .sanitize_thread = sanitize_thread,
@@ -1250,8 +1244,13 @@ fn addSimulationTest(
                 .{ .name = "gitdesk_build", .module = modules.build_name },
                 .{ .name = "issuez", .module = modules.issuez },
                 .{ .name = "gitdesk_issues", .module = modules.issues },
-                .{ .name = "simulation_options", .module = simulation_options },
+                .{ .name = "simulation_options", .module = simulation_options.createModule() },
             },
         }),
     });
+}
+
+/// A test of `module`, which `test-fast` runs.
+fn addFastTest(b: *std.Build, fast_step: *std.Build.Step, module: *std.Build.Module) void {
+    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module })).step);
 }

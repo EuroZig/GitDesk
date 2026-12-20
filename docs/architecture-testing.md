@@ -611,6 +611,11 @@ that the tests of Git LFS and of ssh run there too. The command runs as a user t
 root, so that the disk refuses a test what it refuses a person. A test against git gives each
 repository it commits in an identity of its own: Linux makes none up from the host's name.
 
+A server that is kept (`-k`) and forgotten is billed until it is deleted. `tools/cloud-watch.sh`
+is its reaper: `reap` deletes the servers `cloud-run.sh` rented that nothing has used for two hours
+(their last command and the time until which it may run are labels of the server), `list` says
+when each would go, and `install` has this Mac run `reap` every 15 minutes, `remove` stops that.
+
 The daily job fetches through `.github/actions/zig-packages`, which keeps Zig's packages
 between runs in a cache of GitHub Actions: the archives of Zig's global cache, `p/`, from which
 Zig unpacks a package into `zig-pkg/` without a server. Its key is the runner's platform, Zig's
@@ -659,9 +664,10 @@ the tokeniser and its comparison with vscode-textmate, the
 check of the grammars' notices and the scripts: seeds 2 and 3, 25000 messages each, in Debug,
 held to the invariants alone, each round in English or German by its seed
 ([architecture-simulation.md](architecture-simulation.md), "Payloads and invariants"), and each
-script once, with the tests of `test/simulation_test.zig`
-that explore nothing: the seeds of a day, a change from
-outside beside a switch, and a fetch told to stop. It takes seconds and needs no slot. The tests
+script once, with the tests named in `brief_filters` of `build.zig`, those of
+`test/simulation_test.zig` and of the other files that run beside it, which explore nothing: each
+takes one situation of the machine, such as the seeds of a day, a change from outside beside a
+switch or a fetch told to stop, and checks what it must give. It takes seconds and needs no slot. The tests
 of the fake git alone and of the recorder run with the tests against git, in `zig build test`
 and `test-git`: their binary compiles the core with its executors, which would add more than
 half again to `test-fast`. A violation a change brings shows in the first messages of a seed

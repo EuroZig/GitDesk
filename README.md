@@ -939,7 +939,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `shells/macos/`: The macOS shell, a Swift package
 - `debug/`: The debug window, a program on dvui that follows a recorded session's log
   ([docs/architecture-debug.md](docs/architecture-debug.md))
-- `third_party/`: nightwatch, with three patches
+- `third_party/`: nightwatch, with three patches, and the licenses of Git LFS (`git-lfs/licenses`), which
+  `zig build notices` reads into `THIRD_PARTY_NOTICES.md`
   ([ADR 0155](docs/adr/index.md#0155),
   [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md),
   [ADR 0291](docs/adr/0291-the-copy-of-nightwatch-takes-xcode-frameworks-from-codeberg.md)).
@@ -959,7 +960,9 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   writes the grammars' notices (`tools/grammars.zig`), and what runs vscode-textmate in node for
   the test of the tokeniser (`tools/syntax_reference.js`), the rules of GitDesk's layers, which
   the app
-  core's test and the test of the layers read, the script that runs a suite in a slot and logs
+  core's test and the test of the layers read, the script that lands a worktree's branch on `main`
+  and closes its issues (`tools/land.sh`), the script that deletes the rented servers nothing has
+  used for two hours (`tools/cloud-watch.sh`), the script that runs a suite in a slot and logs
   how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the runner of the smoke
   test in the session of a second user (`tools/smoke-runner.sh`), the planter of faults in
   the app core and the scripts that run the tests on each, those that run a command on a

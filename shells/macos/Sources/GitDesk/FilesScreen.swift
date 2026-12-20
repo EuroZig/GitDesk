@@ -323,21 +323,16 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     /// A line of the core's, its text coloured by its language; the lines take their paragraph
     /// style, of the tab size, as they are shown (`FileLinesView.show`).
     private static func line(_ row: gd_FileLineRow) -> FileLine {
-        let bytes = row.text.map {
-            UnsafeBufferPointer(start: UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self), count: strlen($0))
-        } ?? UnsafeBufferPointer(start: nil, count: 0)
-        let string = String(decoding: bytes, as: UTF8.self)
-        let attributed = NSMutableAttributedString(string: string, attributes: [
+        let bytes = utf8(row.text)
+        let attributed = NSMutableAttributedString(string: String(decoding: bytes, as: UTF8.self), attributes: [
             .font: DiffLines.font, .foregroundColor: NSColor.labelColor,
         ])
+        // The core's parts rise, so the text is walked once, as a side of a diff walks its line's.
+        var walk = UTF8Walk(bytes)
         for part in list(row.syntax, row.syntax_len) {
-            let start = Int(part.span.start)
-            let end = Int(part.span.end)
-            guard start < end, end <= bytes.count else { continue }
-            let from = String(decoding: UnsafeBufferPointer(rebasing: bytes[0 ..< start]), as: UTF8.self).utf16.count
-            let to = String(decoding: UnsafeBufferPointer(rebasing: bytes[0 ..< end]), as: UTF8.self).utf16.count
-            attributed.addAttribute(.foregroundColor, value: DiffSyntax.color(part.scope),
-                                    range: NSRange(location: from, length: to - from))
+            let units = walk.units(at: part.span.start, to: part.span.end)
+            guard !units.isEmpty else { continue }
+            attributed.addAttribute(.foregroundColor, value: DiffSyntax.color(part.scope), range: NSRange(units))
         }
         let blame = optional(row.has_blame, row.blame).map {
             Blame(sha: text($0.sha), said: optional($0.has_text, $0.text) ?? "", starts: $0.starts != 0,

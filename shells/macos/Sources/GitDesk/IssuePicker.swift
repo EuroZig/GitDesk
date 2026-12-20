@@ -316,56 +316,9 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row index: Int) -> NSView? {
         let match = match(at: index)
-        let id = match.map(\.key).map { key in "\(name).match:\(key)" } ?? "\(name).match.none"
+        let cell = table.makeView(withIdentifier: MatchCell.id, owner: nil) as? MatchCell ?? MatchCell()
         // None is checked while the field holds no value the list shows.
-        let checked = match?.picked ?? !model.matches.contains(where: \.picked)
-        let check = symbol("checkmark", size: 11, weight: .semibold, color: .labelColor)
-        check.alphaValue = checked ? 1 : 0
-        check.setAccessibilityElement(checked)
-        check.setAccessibilityIdentifier(checked ? "\(id).checked" : "")
-        let title = NSTextField(labelWithString: match?.title ?? text(GD_TEXT_none))
-        title.lineBreakMode = .byTruncatingTail
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        title.setAccessibilityIdentifier(id)
-        var parts: [NSView] = [check]
-        if let match {
-            // The mark keeps its place where a value has none, so the titles stand in one line.
-            let mark = symbol(match.mark ?? "circle", size: 11)
-            mark.alphaValue = match.mark == nil ? 0 : 1
-            mark.setAccessibilityElement(match.markLabel != nil)
-            if let said = match.markLabel {
-                mark.setAccessibilityLabel(said)
-                mark.toolTip = said
-            }
-            parts.append(mark)
-            if let code = match.code {
-                let shortId = NSTextField(labelWithString: code)
-                shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-                shortId.textColor = .secondaryLabelColor
-                shortId.setContentHuggingPriority(.required, for: .horizontal)
-                shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
-                parts.append(shortId)
-            }
-            if let missing = match.missing {
-                title.textColor = .disabledControlTextColor
-                if !missing.isEmpty {
-                    title.toolTip = missing
-                    title.setAccessibilityHelp(missing)
-                }
-            }
-        }
-        parts.append(title)
-        let line = row(parts, spacing: 6)
-        line.alignment = .firstBaseline
-        line.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
-        let cell = NSTableCellView()
-        line.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(line)
-        NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
-            line.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
-            line.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
+        cell.show(match, of: name, checked: match?.picked ?? !model.matches.contains(where: \.picked))
         return cell
     }
 
@@ -378,5 +331,67 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
     func popoverDidClose(_: Notification) {
         closing = false
         if IssuePicker.opened === popover { IssuePicker.opened = nil }
+    }
+}
+
+/// A row of a picker's list: a checkmark where it is picked, the symbol of a value and what it
+/// says, an issue's short id, and the title, or None's.
+final class MatchCell: NSTableCellView {
+    static let id = NSUserInterfaceItemIdentifier("pickerMatch")
+    private let check = symbol("checkmark", size: 11, weight: .semibold, color: .labelColor)
+    private let mark = symbol("circle", size: 11)
+    private let shortId = NSTextField(labelWithString: "")
+    private let title = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        identifier = MatchCell.id
+        shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        shortId.textColor = .secondaryLabelColor
+        shortId.setContentHuggingPriority(.required, for: .horizontal)
+        shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
+        title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let line = row([check, mark, shortId, title], spacing: 6)
+        line.alignment = .firstBaseline
+        line.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
+        line.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(line)
+        NSLayoutConstraint.activate([
+            line.leadingAnchor.constraint(equalTo: leadingAnchor),
+            line.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            line.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows `match`, or None for nil, of the picker named `name`, with its checkmark where it is
+    /// `checked`.
+    func show(_ match: IssuePicker.Match?, of name: String, checked: Bool) {
+        let id = match.map { "\(name).match:\($0.key)" } ?? "\(name).match.none"
+        check.alphaValue = checked ? 1 : 0
+        check.setAccessibilityElement(checked)
+        check.setAccessibilityIdentifier(checked ? "\(id).checked" : "")
+        // The mark keeps its place where a value has none, so the titles stand in one line; None
+        // has no place for it.
+        mark.isHidden = match == nil
+        mark.image = NSImage(systemSymbolName: match?.mark ?? "circle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        mark.alphaValue = match?.mark == nil ? 0 : 1
+        mark.setAccessibilityElement(match?.markLabel != nil)
+        mark.setAccessibilityLabel(match?.markLabel)
+        mark.toolTip = match?.markLabel
+        shortId.isHidden = match?.code == nil
+        shortId.stringValue = match?.code ?? ""
+        title.stringValue = match?.title ?? text(GD_TEXT_none)
+        title.setAccessibilityIdentifier(id)
+        let missing = match?.missing
+        title.textColor = missing == nil ? .labelColor : .disabledControlTextColor
+        title.toolTip = missing?.isEmpty == false ? missing : nil
+        title.setAccessibilityHelp(missing?.isEmpty == false ? missing : nil)
     }
 }

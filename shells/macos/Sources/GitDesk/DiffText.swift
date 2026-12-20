@@ -33,12 +33,9 @@ struct DiffText {
         lines.reserveCapacity(rows.count)
         for row in rows {
             let start = made.stored.count
-            var length = 0
-            if let text = row?.text {
-                length = strlen(text)
-                made.stored.append(contentsOf: UnsafeBufferPointer(
-                    start: UnsafeRawPointer(text).assumingMemoryBound(to: UInt8.self), count: length))
-            }
+            let bytes = utf8(row?.text)
+            made.stored.append(contentsOf: bytes)
+            let length = bytes.count
             made.stored.append(0x0A)
             made.kinds.append(DiffText.kind(row))
             let first = made.syntax.count
@@ -86,74 +83,97 @@ struct DiffText {
     /// byte after it and what it is), as UTF-16 offsets of its text: the bytes walked once.
     private func spans(_ line: Line, of all: [UInt32], _ range: Range<Int>) -> [(units: Range<Int>, what: UInt32)] {
         guard !range.isEmpty else { return [] }
-        var parts: [(units: Range<Int>, what: UInt32)] = []
-        parts.reserveCapacity(range.count / 3)
-        var index = range.lowerBound
-        var from: Int?
-        // The offsets of the bytes asked for rise: the start of a part, its end, the next one's start.
-        _ = walk(line) { bytes, units in
-            while index < range.upperBound {
-                let target = from == nil ? all[index] : all[index + 1]
-                guard bytes >= target else { return false }
-                if let start = from {
-                    parts.append((start ..< units, all[index + 2]))
-                    from = nil
-                    index += 3
-                } else {
-                    from = units
-                }
+        return walking(line) { walk in
+            stride(from: range.lowerBound, to: range.upperBound, by: 3).map { index in
+                (walk.units(at: all[index], to: all[index + 1]), all[index + 2])
             }
-            return true
         }
-        // A part that runs to the end of the text ends there.
-        if let start = from, index < range.upperBound {
-            let units = walk(line) { _, _ in false }.units
-            parts.append((start ..< units, all[index + 2]))
-        }
-        return parts
     }
 
     /// The text of `line`, as the text view shows it.
     func text(_ line: Line) -> String {
-        stored.withUnsafeBufferPointer { all in
-            String(decoding: UnsafeBufferPointer(rebasing: all[Int(line.start) ..< Int(line.start + line.length)]),
-                   as: UTF8.self)
-        }
+        stored.withUnsafeBufferPointer { String(decoding: bytes(of: line, in: $0), as: UTF8.self) }
     }
 
-    /// Walks the UTF-8 text of `line` a character at a time, as the text view shows it, an invalid
-    /// sequence one replacement character, until `done` says: how many bytes and how many UTF-16
-    /// units it walked.
-    private func walk(_ line: Line, until done: (Int, Int) -> Bool) -> (bytes: Int, units: Int) {
+    /// The bytes of the text of `line` in `all`, the side's.
+    private func bytes(of line: Line, in all: UnsafeBufferPointer<UInt8>) -> UnsafeBufferPointer<UInt8> {
+        UnsafeBufferPointer(rebasing: all[Int(line.start) ..< Int(line.start + line.length)])
+    }
+
+    /// What `body` makes of a walk through the text of `line`.
+    private func walking<Made>(_ line: Line, _ body: (inout UTF8Walk) -> Made) -> Made {
         stored.withUnsafeBufferPointer { all in
-            let bytes = UnsafeBufferPointer(rebasing: all[Int(line.start) ..< Int(line.start + line.length)])
-            var iterator = bytes.makeIterator()
-            var parser = Unicode.UTF8.ForwardParser()
-            var walked = (bytes: 0, units: 0)
-            while !done(walked.bytes, walked.units) {
-                switch parser.parseScalar(from: &iterator) {
-                case let .valid(scalar):
-                    walked.bytes += scalar.count
-                    walked.units += Unicode.UTF8.decode(scalar).utf16.count
-                case let .error(length):
-                    walked.bytes += length
-                    walked.units += 1
-                case .emptyInput:
-                    return walked
-                }
-            }
-            return walked
+            var walk = UTF8Walk(bytes(of: line, in: all))
+            return body(&walk)
         }
     }
 
     /// The UTF-16 units of the first `bytes` bytes of the text of `line`.
     func units(_ line: Line, upTo bytes: UInt32) -> Int {
-        walk(line) { walked, _ in walked >= bytes }.units
+        walking(line) { $0.units(at: bytes) }
     }
 
     /// The bytes of the characters of the text of `line` within its first `units` UTF-16 units.
     func bytes(_ line: Line, upTo units: Int) -> UInt32 {
-        UInt32(walk(line) { _, walked in walked >= units }.bytes)
+        walking(line) { UInt32($0.bytes(at: units)) }
+    }
+}
+
+/// The bytes of the UTF-8 text `text`, a C string, without its zero; none for nil. They point into
+/// it.
+func utf8(_ text: UnsafePointer<CChar>?) -> UnsafeBufferPointer<UInt8> {
+    guard let text else { return UnsafeBufferPointer(start: nil, count: 0) }
+    return UnsafeBufferPointer(start: UnsafeRawPointer(text).assumingMemoryBound(to: UInt8.self), count: strlen(text))
+}
+
+/// A walk forward through UTF-8 text a character at a time, as a text view shows it, an invalid
+/// sequence one replacement character: it turns the offsets of bytes into offsets of UTF-16 units
+/// and back, the offsets asked for rising, so the text is walked once whatever is asked of it. An
+/// offset within a character counts that character, and one past the text's end is its end.
+struct UTF8Walk {
+    private var iterator: UnsafeBufferPointer<UInt8>.Iterator
+    private var parser = Unicode.UTF8.ForwardParser()
+    private var ended = false
+    /// How many bytes and how many UTF-16 units it walked.
+    private var walked = (bytes: 0, units: 0)
+
+    init(_ text: UnsafeBufferPointer<UInt8>) {
+        iterator = text.makeIterator()
+    }
+
+    /// Walks on until `done` says of how many bytes and units it walked, or to the end.
+    private mutating func walk(until done: (Int, Int) -> Bool) {
+        while !ended, !done(walked.bytes, walked.units) {
+            switch parser.parseScalar(from: &iterator) {
+            case let .valid(scalar):
+                walked.bytes += scalar.count
+                walked.units += Unicode.UTF8.decode(scalar).utf16.count
+            case let .error(length):
+                walked.bytes += length
+                walked.units += 1
+            case .emptyInput:
+                ended = true
+            }
+        }
+    }
+
+    /// The UTF-16 units of the first `bytes` bytes, or of all walked where it walked past them.
+    mutating func units(at bytes: UInt32) -> Int {
+        walk { these, _ in these >= bytes }
+        return walked.units
+    }
+
+    /// The UTF-16 units of the bytes from `start` to `end`, a part of the text.
+    mutating func units(at start: UInt32, to end: UInt32) -> Range<Int> {
+        let from = units(at: start)
+        return from ..< units(at: end)
+    }
+
+    /// The bytes of the characters within the first `units` UTF-16 units, or of all walked where
+    /// it walked past them.
+    mutating func bytes(at units: Int) -> Int {
+        walk { _, these in these >= units }
+        return walked.bytes
     }
 }
 

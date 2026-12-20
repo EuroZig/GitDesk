@@ -417,42 +417,8 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     }
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        let shown = rows[row]
-        let symbol = switch shown.kind {
-        case GD_CompletionKind_issue: "number"
-        case GD_CompletionKind_commit: "smallcircle.filled.circle"
-        case GD_CompletionKind_person: "person"
-        case GD_CompletionKind_keyword: "checkmark.circle"
-        default: "doc"
-        }
-        let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-        image.contentTintColor = .secondaryLabelColor
-        image.setContentHuggingPriority(.required, for: .horizontal)
-        // A value has no symbol, as an item of a pop-up button's menu has none.
-        image.isHidden = shown.kind == GD_CompletionKind_value
-        let insert = NSTextField(labelWithString: shown.insert)
-        insert.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        insert.lineBreakMode = .byTruncatingMiddle
-        insert.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        insert.setContentHuggingPriority(.required, for: .horizontal)
-        let detail = NSTextField(labelWithString: shown.detail)
-        detail.textColor = .secondaryLabelColor
-        detail.lineBreakMode = .byTruncatingTail
-        detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let stack = NSStackView(views: [image, insert, detail])
-        stack.orientation = .horizontal
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let cell = Cell(symbol: image, insert: insert, detail: detail)
-        cell.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: cell.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: cell.bottomAnchor),
-        ])
-        cell.setAccessibilityIdentifier("completion:\(shown.insert)")
+        let cell = table.makeView(withIdentifier: Cell.id, owner: nil) as? Cell ?? Cell()
+        cell.show(rows[row])
         return cell
     }
 
@@ -477,15 +443,43 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
     /// A row's symbol and texts, in the colours of text on the accent colour while it is selected.
     final class Cell: NSTableCellView {
-        private let symbol: NSImageView
-        private let insert: NSTextField
-        private let detail: NSTextField
+        static let id = NSUserInterfaceItemIdentifier("completionRow")
+        private let symbol = NSImageView()
+        private let insert = NSTextField(labelWithString: "")
+        private let detail = NSTextField(labelWithString: "")
 
-        init(symbol: NSImageView, insert: NSTextField, detail: NSTextField) {
-            self.symbol = symbol
-            self.insert = insert
-            self.detail = detail
+        init() {
             super.init(frame: .zero)
+            identifier = Cell.id
+            symbol.contentTintColor = .secondaryLabelColor
+            symbol.setContentHuggingPriority(.required, for: .horizontal)
+            insert.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            insert.lineBreakMode = .byTruncatingMiddle
+            insert.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            insert.setContentHuggingPriority(.required, for: .horizontal)
+            detail.textColor = .secondaryLabelColor
+            detail.lineBreakMode = .byTruncatingTail
+            detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let stack = row([symbol, insert, detail], spacing: 6)
+            stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+            stack.pin(to: self)
+        }
+
+        /// Shows `shown`: the symbol of its kind, what it inserts and its title or summary.
+        func show(_ shown: Row) {
+            let name = switch shown.kind {
+            case GD_CompletionKind_issue: "number"
+            case GD_CompletionKind_commit: "smallcircle.filled.circle"
+            case GD_CompletionKind_person: "person"
+            case GD_CompletionKind_keyword: "checkmark.circle"
+            default: "doc"
+            }
+            symbol.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+            // A value has no symbol, as an item of a pop-up button's menu has none.
+            symbol.isHidden = shown.kind == GD_CompletionKind_value
+            insert.stringValue = shown.insert
+            detail.stringValue = shown.detail
+            setAccessibilityIdentifier("completion:\(shown.insert)")
         }
 
         @available(*, unavailable)

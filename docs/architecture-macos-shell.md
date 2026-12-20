@@ -1035,9 +1035,12 @@ Why: [ADR 0045](adr/index.md#0045).
   `Windows.swift` makes a window for each window of the event that shows a view: a `Shell` for
   a window of a repository, and a `PanelShell` for the settings, About and the keyboard
   shortcuts, which draws its view as the dialog it is in a window of its own and a dialog over
-  it as a sheet. The keyboard shortcuts' view (`KeyboardShortcutsPanel`, `Shortcuts.swift`) has a
-  model that words its title alone: the list under it is the shell's, read from the menu bar as
-  `MainMenu.make` makes it, before AppKit adds its items and a model words one
+  it as a sheet. Each holds the sheet of its window in a `SheetHost` (`Shell.swift`), which makes
+  the dialog of a view, draws and lays it out before it begins as a sheet, so that it opens at
+  its size, draws it again while the view stays, and ends it. The keyboard shortcuts' view
+  (`KeyboardShortcutsPanel`, `Shortcuts.swift`) has a model that words its title alone: the list
+  under it is the shell's, read from the menu bar as `MainMenu.make` makes it, before AppKit
+  adds its items and a model words one
   (`MainMenu.shortcuts`): per menu, in their order, its items that have a key, a submenu's among
   them, each with its title and its key as a menu writes it, so the list can't say other than
   the menus do

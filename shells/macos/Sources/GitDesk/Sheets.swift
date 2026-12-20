@@ -383,11 +383,6 @@ private final class ScrollingRows {
     private let height: NSLayoutConstraint
     private let tallest: CGFloat
 
-    /// The view the rows are in, from the top down, as a scroll view's document.
-    private final class Flipped: NSView {
-        override var isFlipped: Bool { true }
-    }
-
     init(identifier: String, tallest: CGFloat) {
         self.tallest = tallest
         rows.setAccessibilityIdentifier(identifier)
@@ -395,7 +390,8 @@ private final class ScrollingRows {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let document = Flipped()
+        // The rows are in it from the top down.
+        let document = FlippedView()
         rows.pin(to: document)
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document

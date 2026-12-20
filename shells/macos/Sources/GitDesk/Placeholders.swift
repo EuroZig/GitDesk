@@ -138,10 +138,8 @@ final class PillLayout: NSLayoutManager, NSLayoutManagerDelegate {
             any = true
         }
         guard any else { return 0 }
-        changed.withUnsafeBufferPointer { made in
-            manager.setGlyphs(glyphs, properties: made.baseAddress!, characterIndexes: characterIndexes, font: font,
-                              forGlyphRange: range)
-        }
+        manager.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font,
+                          forGlyphRange: range)
         return range.length
     }
 

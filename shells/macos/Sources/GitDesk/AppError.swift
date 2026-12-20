@@ -17,14 +17,7 @@ enum AppError {
     }
 
     /// The alert shown, the words it shows, and what its OK calls in a window of its own.
-    private static var shown: (alert: NSAlert, words: Words, ok: OK?)?
-
-    /// The target of the OK of an alert in a window of its own.
-    private final class OK: NSObject {
-        let chosen: () -> Void
-        init(_ chosen: @escaping () -> Void) { self.chosen = chosen }
-        @objc func choose(_: Any?) { chosen() }
-    }
+    private static var shown: (alert: NSAlert, words: Words, ok: MenuRun?)?
 
     /// Shows the app's error of the `shown` event from its model, `model`, or closes the alert
     /// where it is nil.
@@ -49,9 +42,9 @@ enum AppError {
             shown = (alert, words, nil)
             alert.beginSheetModal(for: window) { _ in ended() }
         } else {
-            let ok = OK(ended)
+            let ok = MenuRun(ended)
             button.target = ok
-            button.action = #selector(OK.choose(_:))
+            button.action = #selector(MenuRun.picked(_:))
             shown = (alert, words, ok)
             alert.window.center()
             alert.window.makeKeyAndOrderFront(nil)

@@ -35,6 +35,54 @@ protocol Sheet: AnyObject {
     func render(_ shown: Shown)
 }
 
+/// The sheet of a window, a repository's or a panel's: the dialog of a view, made and opened over
+/// the window as the view changes, drawn again from each event while the view stays, and closed.
+@MainActor
+final class SheetHost {
+    private let window: NSWindow
+    private let core: Core
+    private var open: (view: gd_view_id, sheet: Sheet)?
+
+    init(on window: NSWindow, core: Core) {
+        self.window = window
+        self.core = core
+    }
+
+    /// The view of the dialog open, if one is.
+    var view: gd_view_id? {
+        open?.view
+    }
+
+    /// What the window of the sheet open shows, which the overlay of a blocking call covers.
+    var content: NSView? {
+        open?.sheet.window.contentView
+    }
+
+    /// Draws the dialog of `dialog` in the sheet open where it is the same view's; else closes the
+    /// sheet open and opens the dialog's. The sheet is drawn and laid out before it shows, so that
+    /// it opens at its size: one that changes its size after it showed is seen changing, and moves
+    /// the window it is on.
+    func show(_ dialog: Shown) {
+        if let open, open.view == dialog.view {
+            open.sheet.render(dialog)
+            return
+        }
+        close()
+        let next = Dialogs.make(dialog, core: core)
+        open = (dialog.view, next)
+        next.render(dialog)
+        next.window.layoutIfNeeded()
+        window.beginSheet(next.window)
+    }
+
+    /// Closes the sheet open, if one is.
+    func close() {
+        guard let open else { return }
+        window.endSheet(open.sheet.window)
+        self.open = nil
+    }
+}
+
 /// A popover of the machine: what it shows.
 @MainActor
 protocol PopoverContent: AnyObject {
@@ -65,7 +113,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
     private let activity: ActivityView
     /// The main view on screen, with the view it draws.
     private var screen: (view: gd_view_id, screen: Screen)?
-    private var sheet: (view: gd_view_id, sheet: Sheet)?
+    private let sheet: SheetHost
     private var popover: (view: gd_view_id, popover: NSPopover, content: PopoverContent)?
     /// The event that was rendered last: what the user sees and acts on.
     private(set) var shown: Shown?
@@ -84,10 +132,12 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         busy = BusyView(core: core)
         activity = ActivityView(core: core)
         content = WindowContent(core: core)
-        window = NSWindow(
+        let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
+        self.window = window
+        sheet = SheetHost(on: window, core: core)
         super.init()
         window.title = "GitDesk"
         // The repository's button names the repository the window is titled by.
@@ -120,7 +170,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
 
     /// The core closed the window.
     func close() {
-        closeSheet()
+        sheet.close()
         closePopover()
         sheetWaits = false
         openedMenu?.cancelTracking()
@@ -164,14 +214,14 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         renderMain(main)
         switch shown.kind {
         case GD_KIND_MAIN:
-            closeSheet()
+            sheet.close()
         case GD_KIND_MENU where Menus.draws(shown.view), GD_KIND_FOLDOUT where Menus.draws(shown.view):
             // A sheet under the menu stays open, drawn from its entry.
-            if let dialog = shown.dialogUnder { showSheet(shown.drawing(dialog)) } else { closeSheet() }
+            if let dialog = shown.dialogUnder { showSheet(shown.drawing(dialog)) } else { sheet.close() }
             openMenu(shown)
         case GD_KIND_POPOVER where shown.view == GD_VIEW_DiffSettingsPopover,
              GD_KIND_POPOVER where shown.view == GD_VIEW_ChangesFilterPopover:
-            if let dialog = shown.dialogUnder { showSheet(shown.drawing(dialog)) } else { closeSheet() }
+            if let dialog = shown.dialogUnder { showSheet(shown.drawing(dialog)) } else { sheet.close() }
             if let closed = closedByUser {
                 // One the user closed stays closed while its dismiss is on its way. The click on
                 // its own control that closed it opened it again in the core: the control closes
@@ -186,7 +236,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         default:
             showSheet(shown)
         }
-        busy.show(shown, over: sheet?.sheet.window.contentView ?? content.view)
+        busy.show(shown, over: sheet.content ?? content.view)
     }
 
     /// Shows the sheet of the dialog `dialog` draws, opening it where another or none is open. A
@@ -194,22 +244,11 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
     /// it tracked: a sheet that begins then keeps the menu open, whose tracking no cancel ends
     /// (`openMenu` draws the event again).
     private func showSheet(_ dialog: Shown) {
-        if sheet?.view != dialog.view {
-            if openedMenu != nil {
-                sheetWaits = true
-                return
-            }
-            closeSheet()
-            let next = Dialogs.make(dialog, core: core)
-            sheet = (dialog.view, next)
-            // The sheet is drawn and laid out before it shows, so that it opens at its size: one
-            // that changes its size after it showed is seen changing, and moves the window it is on.
-            next.render(dialog)
-            next.window.layoutIfNeeded()
-            window.beginSheet(next.window)
-        } else {
-            sheet?.sheet.render(dialog)
+        if sheet.view != dialog.view, openedMenu != nil {
+            sheetWaits = true
+            return
         }
+        sheet.show(dialog)
     }
 
     /// Draws the main view at the bottom of the stack from its entry, making its screen if another
@@ -257,12 +296,6 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         item.action != #selector(performTextFinderAction(_:)) || findsHistory(item.tag)
-    }
-
-    private func closeSheet() {
-        guard let open = sheet else { return }
-        window.endSheet(open.sheet.window)
-        sheet = nil
     }
 
     private func makeScreen(_ view: gd_view_id) -> Screen {

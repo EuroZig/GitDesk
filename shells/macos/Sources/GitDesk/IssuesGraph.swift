@@ -347,10 +347,11 @@ final class IssueGraph {
     private var event: Shown?
     private let scroll = GraphScrollView()
     private let canvas = GraphDocument()
-    private let frames = GraphCanvas()
+    /// The layers of the frames and of the cards, top to bottom as the grid's rows go.
+    private let frames = FlippedView()
     private let lines = GraphLines()
     private let heading = NSTextField(labelWithString: "")
-    private let cards = GraphCanvas()
+    private let cards = FlippedView()
     private let legend = GraphLegend()
     private let empty = label(size: NSFont.smallSystemFontSize)
     private var drawn: IssueGraphEntry?
@@ -642,11 +643,6 @@ final class GraphScrollView: NSScrollView {
 
 /// A clip view whose document stands at its top, as a canvas smaller than the view does.
 final class FlippedClipView: NSClipView {
-    override var isFlipped: Bool { true }
-}
-
-/// A layer of the canvas, top to bottom as the grid's rows go: the frames, the cards.
-final class GraphCanvas: NSView {
     override var isFlipped: Bool { true }
 }
 

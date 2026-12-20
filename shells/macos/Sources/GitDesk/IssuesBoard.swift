@@ -219,11 +219,8 @@ enum CardMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = Opened.shared
-        let target = Picked(core: core)
         func item(_ title: String, _ move: CardMove?) -> NSMenuItem {
-            let made = NSMenuItem(title: title, action: #selector(Picked.picked(_:)), keyEquivalent: "")
-            made.target = target
-            made.representedObject = move.map(MovePick.init)
+            let made = MenuRun.item(title: title, id: nil) { move?.send(core) }
             made.isEnabled = move != nil
             return made
         }
@@ -240,12 +237,8 @@ enum CardMenu {
             made.identifier = NSUserInterfaceItemIdentifier("issue.move.\(id)")
             menu.addItem(made)
         }
-        // An item holds its target weakly: the last menu made keeps it.
-        picked = target
         return menu
     }
-
-    private static var picked: Picked?
 
     /// The context menu of a card that is open, for the UI script; or another context menu of the
     /// shell's own that `tracked` made known.
@@ -262,30 +255,14 @@ enum CardMenu {
     static func header(core: Core, shown: Shown?) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let item = NSMenuItem(title: text(GD_TEXT_edit_columns_item), action: #selector(EditColumns.picked(_:)),
-                              keyEquivalent: "")
-        let target = EditColumns(core: core)
-        item.target = target
-        item.representedObject = target
-        item.identifier = NSUserInterfaceItemIdentifier(text(gd_action_name(GD_ACTION_issues_columns_open)))
+        let item = MenuRun.item(title: text(GD_TEXT_edit_columns_item),
+                                id: text(gd_action_name(GD_ACTION_issues_columns_open))) {
+            core.send(gd_send_issues_columns_open)
+        }
         item.isEnabled = shown?.can(GD_ACTION_issues_columns_open) ?? false
         item.explain(GD_ACTION_issues_columns_open, in: shown)
         menu.addItem(item)
         return tracked(menu)
-    }
-
-    /// What Edit Columns… of a header's menu sends.
-    @MainActor
-    private final class EditColumns: NSObject {
-        let core: Core
-
-        init(core: Core) {
-            self.core = core
-        }
-
-        @objc func picked(_: NSMenuItem) {
-            core.send(gd_send_issues_columns_open)
-        }
     }
 
     @MainActor
@@ -298,20 +275,6 @@ enum CardMenu {
 
         func menuDidClose(_ menu: NSMenu) {
             if CardMenu.opened === menu { CardMenu.opened = nil }
-        }
-    }
-
-    /// What an item of the context menu sends.
-    @MainActor
-    private final class Picked: NSObject {
-        let core: Core
-
-        init(core: Core) {
-            self.core = core
-        }
-
-        @objc func picked(_ item: NSMenuItem) {
-            (item.representedObject as? MovePick)?.move.send(core)
         }
     }
 }
@@ -638,10 +601,6 @@ final class BoardColumnView: NSView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
-    }
-
-    private final class FlippedView: NSView {
-        override var isFlipped: Bool { true }
     }
 
     /// A secondary click on the header opens its menu, Edit Columns….

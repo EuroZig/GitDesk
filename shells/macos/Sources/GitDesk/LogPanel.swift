@@ -14,7 +14,7 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
     static let size = NSSize(width: 760, height: 440)
     static let least = NSSize(width: 480, height: 240)
     let window = SheetWindow(width: LogPanel.size.width)
-    private let table = LogTable()
+    private let table = EscapingTable()
     private let scroll = NSScrollView()
     private let textColumn = NSTableColumn(identifier: .init("text"))
     private let exportLog: ActionButton
@@ -150,12 +150,5 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
             shown.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -LogPanel.inset).isActive = true
         }
         return cell
-    }
-}
-
-/// The table of the log: Escape, which it has no use for, goes to its window, which closes.
-private final class LogTable: NSTableView {
-    override func cancelOperation(_ sender: Any?) {
-        window?.cancelOperation(sender)
     }
 }

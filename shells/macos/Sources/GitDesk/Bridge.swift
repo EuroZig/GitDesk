@@ -388,17 +388,15 @@ final class Session {
             let tool = commandLineTool()
             let link = environment["GITDESK_COMMAND_LINE_LINK"] ?? "/usr/local/bin/gitdesk"
             let can: [gd_ShellCan] = [GD_ShellCan_chooseProgram]
-            return can.withUnsafeBufferPointer { can in
-                var settings = gd_settings(
-                    stateDir: text(stateDir), git: text(program(searchPath: gits["PATH"])),
-                    gitEnvironment: git, started: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)),
-                    utcOffset: Int32(TimeZone.current.secondsFromGMT()), can: can.baseAddress, can_len: can.count,
-                    has_askpass: hasAskpass, askpass: askpass,
-                    has_commandLineTool: tool == nil ? 0 : 1,
-                    commandLineTool: gd_CommandLineTool(tool: text(tool ?? ""), link: text(link)),
-                    language: language)
-                return gd_create(&settings, &why)
-            }
+            var settings = gd_settings(
+                stateDir: text(stateDir), git: text(program(searchPath: gits["PATH"])),
+                gitEnvironment: git, started: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)),
+                utcOffset: Int32(TimeZone.current.secondsFromGMT()), can: text.array(can), can_len: can.count,
+                has_askpass: hasAskpass, askpass: askpass,
+                has_commandLineTool: tool == nil ? 0 : 1,
+                commandLineTool: gd_CommandLineTool(tool: text(tool ?? ""), link: text(link)),
+                language: language)
+            return gd_create(&settings, &why)
         }
     }
 

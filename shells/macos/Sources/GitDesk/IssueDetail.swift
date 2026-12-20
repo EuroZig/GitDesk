@@ -311,11 +311,6 @@ final class IssueDetailView {
         return button
     }
 
-    /// A view whose content starts at its top, as a page reads.
-    private final class FlippedView: NSView {
-        override var isFlipped: Bool { true }
-    }
-
     /// Shows the issue of `model`, as `shown` offers its actions.
     func render(_ model: gd_IssuesModel, of shown: Shown) {
         self.shown = shown

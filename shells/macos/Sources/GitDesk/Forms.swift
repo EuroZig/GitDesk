@@ -493,7 +493,7 @@ enum FormFields {
                     let choice = gd_ProgramChoice(
                         tag: program == nil ? GD_ProgramChoice_default : GD_ProgramChoice_program,
                         program: program.map { text($0) })
-                    withUnsafePointer(to: choice) { core.edit(id, Optional($0), edit) }
+                    core.edit(id, Optional(text.array([choice])), edit)
                 }
                 if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
             }
@@ -542,7 +542,7 @@ enum FormFields {
                 let picked = choices[index]
                 CText.lend { text in
                     let choice = gd_SshKeyChoice(tag: picked.tag, key: picked.key.map { text($0) })
-                    withUnsafePointer(to: choice) { core.edit(id, Optional($0), edit) }
+                    core.edit(id, Optional(text.array([choice])), edit)
                 }
             }
             let detail = { (part: String, words: String) -> (label: NSTextField, value: NSTextField) in

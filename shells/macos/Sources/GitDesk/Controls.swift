@@ -736,28 +736,44 @@ func listButtons(add: ActionButton, adding: String, remove: ActionButton, removi
     return row([add, remove, NSView()], spacing: 0)
 }
 
-/// What an item of a menu the shell makes of its own runs: of a row of a list renamed in place and
-/// reordered, or of a milestone's row in the sidebar.
+/// What an item of a menu or a button the shell makes of its own runs: of a row of a list renamed in
+/// place and reordered, of a milestone's row in the sidebar, of a card of the board, or the OK of
+/// the app's error in a window of its own. A control holds its target weakly: whoever makes one
+/// keeps it, as an item does its own.
 @MainActor
 final class MenuRun: NSObject {
     private let run: () -> Void
-    private init(_ run: @escaping () -> Void) {
+    init(_ run: @escaping () -> Void) {
         self.run = run
     }
 
-    @objc private func picked(_: NSMenuItem) {
+    @objc func picked(_: Any?) {
         run()
     }
 
-    /// An item titled `title`, its identifier `id`, that runs `run`. The item holds its run as its
-    /// `representedObject`, as its target is held weakly.
-    static func item(title: String, id: String, run: @escaping () -> Void) -> NSMenuItem {
+    /// An item titled `title`, its identifier `id` where it has one, that runs `run`. The item
+    /// holds its run as its `representedObject`.
+    static func item(title: String, id: String?, run: @escaping () -> Void) -> NSMenuItem {
         let runner = MenuRun(run)
         let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
         item.target = runner
         item.representedObject = runner
-        item.identifier = .init(id)
+        item.identifier = id.map { .init($0) }
         return item
+    }
+}
+
+/// A view whose content starts at its top, as a page reads: the document of a scroll view or a
+/// layer laid out from the top down.
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// A table of a window of its own that has no use for Escape: Escape goes to its window, which
+/// closes (the log, the keyboard shortcuts).
+final class EscapingTable: NSTableView {
+    override func cancelOperation(_ sender: Any?) {
+        window?.cancelOperation(sender)
     }
 }
 

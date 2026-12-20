@@ -52,7 +52,7 @@ final class CarriedRows: NSView {
     /// How far the shadow reaches under the rows.
     static let shadow: CGFloat = 8
     /// The rows on their backing, and the badge; the first row at its origin.
-    private let content = Flipped()
+    private let content = FlippedView()
     private let backing = Backing()
     private let badge = CountBadge()
     /// The images of the rows' cells.
@@ -129,12 +129,6 @@ final class CarriedRows: NSView {
 
     override func hitTest(_: NSPoint) -> NSView? {
         nil
-    }
-
-    private final class Flipped: NSView {
-        override var isFlipped: Bool {
-            true
-        }
     }
 
     /// The lifted rows' ground: the list's color, which follows light, dark and increased contrast,

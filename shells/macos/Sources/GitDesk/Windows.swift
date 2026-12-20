@@ -222,16 +222,18 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     let window: NSWindow
     private(set) var shown: Shown?
     private var main: (view: gd_view_id, sheet: Sheet)?
-    private var sheet: (view: gd_view_id, sheet: Sheet)?
+    private let sheet: SheetHost
     private let busy: BusyView
 
     init(core: Core, kind: gd_window_kind_id) {
         self.core = core
         busy = BusyView(core: core)
         let resized = kind == GD_WINDOW_Log
-        window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: DialogFrame.width, height: 200),
-                             styleMask: resized ? [.titled, .closable, .resizable] : [.titled, .closable],
-                             backing: .buffered, defer: false)
+        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: DialogFrame.width, height: 200),
+                                 styleMask: resized ? [.titled, .closable, .resizable] : [.titled, .closable],
+                                 backing: .buffered, defer: false)
+        self.window = window
+        sheet = SheetHost(on: window, core: core)
         if resized { window.contentMinSize = LogPanel.least }
         super.init()
         // The settings are titled by their pane once it shows, and before by what the platform calls
@@ -271,24 +273,11 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
             main?.sheet.render(shown)
         }
         if shown.view == bottom {
-            closeSheet()
-        } else if sheet?.view != shown.view {
-            closeSheet()
-            let next = Dialogs.make(shown, core: core)
-            sheet = (shown.view, next)
-            next.render(shown)
-            next.window.layoutIfNeeded()
-            window.beginSheet(next.window)
+            sheet.close()
         } else {
-            sheet?.sheet.render(shown)
+            sheet.show(shown)
         }
-        busy.show(shown, over: sheet?.sheet.window.contentView ?? window.contentView ?? NSView())
-    }
-
-    private func closeSheet() {
-        guard let open = sheet else { return }
-        window.endSheet(open.sheet.window)
-        sheet = nil
+        busy.show(shown, over: sheet.content ?? window.contentView ?? NSView())
     }
 
     /// The close button and ⌘W ask the core to close the window.
@@ -305,7 +294,7 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     }
 
     func close() {
-        closeSheet()
+        sheet.close()
         window.delegate = nil
         window.close()
     }

@@ -14,7 +14,7 @@ final class KeyboardShortcutsPanel: NSObject, Sheet, NSTableViewDataSource, NSTa
     static let width: CGFloat = 360
     static let height: CGFloat = 480
     let window = SheetWindow(width: KeyboardShortcutsPanel.width)
-    private let table = ShortcutsTable()
+    private let table = EscapingTable()
 
     /// A row of the list: the title of a menu, or an item of it.
     private enum Row {
@@ -104,12 +104,5 @@ final class KeyboardShortcutsPanel: NSObject, Sheet, NSTableViewDataSource, NSTa
             line.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
-    }
-}
-
-/// The list of the shortcuts: Escape, which it has no use for, goes to its window, which closes.
-private final class ShortcutsTable: NSTableView {
-    override func cancelOperation(_ sender: Any?) {
-        window?.cancelOperation(sender)
     }
 }

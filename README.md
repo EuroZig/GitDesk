@@ -1144,8 +1144,8 @@ Other build steps:
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone
 - `zig build machine-page`: Writes `zig-out/doc/machine.html`, GitDesk's machine as one HTML page
   that lists each view with its actions and links
-- `zig build notices`: Writes the notices of the grammars the app ships, the last section of
-  `THIRD_PARTY_NOTICES.md`, from those their packages carry
+- `zig build notices`: Writes the notices of the grammars the app ships, the last sections of
+  `THIRD_PARTY_NOTICES.md`, Git LFS's notices among them, from those their packages carry
 - `zig build syntax-reference -Dvscode-textmate`: Fetches vscode-textmate and vscode-oniguruma
   and runs them in node on the files of `test/syntax/`, whose tokens it writes beside them, for
   `zig build test-syntax` to compare the tokeniser with; it needs node, and is run after a
@@ -1191,10 +1191,10 @@ what git runs with, field by field: the search path, the home folder and the oth
 a variable of the shell's environment (docs/architecture-core-abi.md has the table). The
 core reads nothing of the process itself, and git gets only those variables and the ones
 GitDesk sets. In `can` a shell names what it can do of what a shell may lack, cases of
-`gd_ShellCan`, whose one case is a chooser of the program a folder opens with; GitDesk ships no
-command-line tool, so no case is for one
-([ADR 0258](docs/adr/0258-gitdesk-ships-no-command-line-tool.md)). The core offers no action
-that needs a case the shell doesn't name
+`gd_ShellCan`, whose one case is a chooser of the program a folder opens with; the command line
+tool GitDesk ships is no case: the shell names its path and its link in `commandLineTool`
+([ADR 0294](docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)). The core
+offers no action that needs a case the shell doesn't name
 ([ADR 0175](docs/adr/index.md#0175)),
 and the macOS shell names the chooser of a program, an open panel of applications behind
 Repository › Open With…. It names the folder `GITDESK_STATE_DIR` names, if it is set, else

@@ -123,10 +123,11 @@ Why: [ADR 0042](adr/index.md#0042).
     | `chooseProgram` | `External.Open`, `chooser` | `repository.openWith` | `shellChoosesProgram` |
 
     GitDesk checks for no updates, asks for no permission to notify, as it shows no
-    notification, and ships no command-line tool: no case is for any of them
+    notification: no case is for either
     ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md),
-    [ADR 0257](adr/0257-gitdesk-asks-for-no-permission-to-notify.md),
-    [ADR 0258](adr/0258-gitdesk-ships-no-command-line-tool.md)).
+    [ADR 0257](adr/0257-gitdesk-asks-for-no-permission-to-notify.md)). The command line tool
+    GitDesk ships is no case either: the shell names its path and its link in `commandLineTool`
+    ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)).
 
     A case the settings don't name is one the shell can't: the action is absent, with no
     reason, and no model shows it. Opening a web page or a file, git's config among them, and

@@ -61,7 +61,9 @@ Why: [ADR 0045](adr/index.md#0045).
     inbox and the messages it sends, the language and the platform's words in
     it), `Values.swift` (what the core hands the shell and how a
     view reads it), `Effects.swift` (the shell effects), `AppError.swift` (the app's error) and
-    `UIScript.swift` (the script that drives the app for the smoke test)
+    `UIScript.swift` (the script that drives the app for the smoke test) and `Drive.swift` (the
+    driven session: the app takes a person's points, keys and text from a folder, one command at a
+    time, and answers each with a picture of the screen)
   - the windows: `Windows.swift` (a window per window of the event), `Shell.swift` (a window of a
     repository, its sheets and menus), `Window.swift` (its sidebar, list and detail),
     `Toolbar.swift` (Back and Forward, one item of two buttons beside the sidebar's tracking
@@ -105,7 +107,8 @@ Why: [ADR 0045](adr/index.md#0045).
     (the rows read, and `UTF8Walk`, the walk of a line's bytes that turns their offsets into
     UTF-16 ones, which a file's lines use too), `DiffSyntax.swift` (the colours of a language's scopes) and
     `DiffGutter.swift` (a side's gutter, on `RowGutter`, the gutter it shares with a file's lines)
-  - the dialogs and menus: `Sheets.swift` (the dialogs), `ColumnsSheet.swift` (the sheet Edit
+  - the dialogs and menus: `Sheets.swift` (the dialogs), `MergePreview.swift` (what git foresees of a merge or a rebase, as the symbol before the line
+    that says it), `ColumnsSheet.swift` (the sheet Edit
     Columns of the board), `ReorderedList.swift` (a list renamed in place and reordered: the
     states of Edit Columns and the values of a placeholder in the settings, each its owner's sends
     and identifiers), `MirrorsSheet.swift` (the sheet Edit Mirrors), `Forms.swift` (the fields of

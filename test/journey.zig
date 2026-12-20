@@ -839,6 +839,17 @@ pub const Journey = struct {
         return j.rt.request(try j.idOf(op)) orelse error.TestCallNotInFlight;
     }
 
+    /// The request `prepare` made of the newest call of `op`, which must be in flight.
+    pub fn params(j: *Journey, comptime op: M.Operation) !M.OpRequestOf(op) {
+        const r = try j.request(op);
+        const made = std.meta.activeTag(r.request);
+        if (made != op) {
+            std.debug.print("the call of {t} holds the request of {t}\n", .{ op, made });
+            return error.TestExpectedRequest;
+        }
+        return @field(r.request, @tagName(op));
+    }
+
     /// The request of the effect `effect` the newest call of `op` waits for.
     pub fn step(j: *Journey, op: M.Operation, comptime effect: M.Effect) !M.RequestOf(effect) {
         const r = try j.request(op);
@@ -1037,6 +1048,15 @@ pub const Journey = struct {
     /// The top view of the event, which takes the input.
     pub fn top(j: *const Journey) !*const Rt.OpenView {
         return (try j.shown()).top();
+    }
+
+    /// The view model of the top view of the event, which must be `view`.
+    pub fn topModel(j: *const Journey, comptime view: M.View) !M.ViewModelOf(view) {
+        const open = try j.top();
+        return open.modelOf(view) orelse {
+            std.debug.print("expected {t} on top, the top view is {t}\n", .{ view, open.view });
+            return error.TestExpectedView;
+        };
     }
 
     /// The view model of `view` in the event, wherever it is in the stack.

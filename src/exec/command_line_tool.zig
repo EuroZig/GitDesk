@@ -50,7 +50,8 @@ fn linkHere(io: Io, asked: t.CommandLineTool) !void {
 }
 
 /// Makes the link through `osascript` with administrator privileges, which shows the system's
-/// dialog for the administrator's password. Cancelled, it fails.
+/// dialog for the administrator's password, in the environment the settings give. Cancelled, it
+/// fails.
 fn linkAsAdministrator(work: *Work, asked: t.CommandLineTool) !void {
     const folder = std.fs.path.dirname(asked.link) orelse "/";
     const script = try std.mem.concat(work.arena, u8, &.{
@@ -65,6 +66,7 @@ fn linkAsAdministrator(work: *Work, asked: t.CommandLineTool) !void {
     const result = std.process.run(work.arena, work.io, .{
         .exe = .{ .path = Io.Dir.cwd() },
         .argv = &.{ "/usr/bin/osascript", "-e", script },
+        .environ_map = &work.run.git.env,
     }) catch |e| return failed(work, asked, e);
     const code: u32 = switch (result.term) {
         .exited => |code| code,

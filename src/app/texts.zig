@@ -31,7 +31,6 @@ pub const authorCount = authors.authorCount;
 pub const noAuthorMatches = authors.noAuthorMatches;
 pub const authorCommits = authors.authorCommits;
 pub const issuesWorkedOn = authors.issuesWorkedOn;
-pub const day = authors.day;
 pub const monthOf = authors.monthOf;
 pub const yearOfDay = authors.yearOf;
 pub const tick = authors.tick;

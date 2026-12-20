@@ -1202,10 +1202,8 @@ pub const IssueRow = struct {
     depth: u32 = 0,
     /// Rows of its sub-issues follow it: it opens and closes as a folder.
     folder: bool = false,
-    /// How many of its sub-issues are done, of how many, the filter showing them or not, and in
-    /// words: "1/3"; null where it has none.
-    subIssuesDone: u32 = 0,
-    subIssuesTotal: u32 = 0,
+    /// How many of its sub-issues are done, of how many, the filter showing them or not: "1/3";
+    /// null where it has none.
     progress: ?[]const u8 = null,
     /// An open issue blocks it: the row is marked "Blocked" (`texts.blocked`).
     blocked: bool = false,
@@ -1256,9 +1254,7 @@ pub const IssueCard = struct {
     /// Those in a line, as the card shows them, apart by the language's separator: "@ada,
     /// @grace"; null where it is assigned to no one.
     assigned: ?[]const u8 = null,
-    /// How many of its sub-issues are done, of how many, and in words, as a row says them.
-    subIssuesDone: u32 = 0,
-    subIssuesTotal: u32 = 0,
+    /// How many of its sub-issues are done, of how many, as a row says them.
     progress: ?[]const u8 = null,
     /// An open issue blocks it: the card is marked "Blocked" (`texts.blocked`).
     blocked: bool = false,

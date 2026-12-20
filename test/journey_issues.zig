@@ -204,8 +204,6 @@ test "Issues shows the issues read at once, and reads none again" {
     const rows = model.rows.?;
     try expect(rows[0].folder and rows[0].depth == 0 and rows[0].parent == null);
     try expectEqualStrings("1/2", rows[0].progress.?);
-    try expectEqual(1, rows[0].subIssuesDone);
-    try expectEqual(2, rows[0].subIssuesTotal);
     try expectEqualStrings("a100000", rows[0].shortId);
     try expectEqualDeep(@as([]const u32, &.{1}), rows[0].labels);
     try expect(!rows[1].folder and rows[1].depth == 1 and rows[1].parent.? == 0);

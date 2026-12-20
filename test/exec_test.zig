@@ -3758,8 +3758,9 @@ test "a continue adds a file with no marker left, of a merge, a rebase and a che
         _ = try s.expectFailure(.@"Git.Continue", repo, {});
         const refused = try s.status(repo);
         try expectEqual(2, refused.conflicts.len);
-        try expect(!refused.conflicted("f.txt"));
-        try expect(refused.conflicted("g.txt") and refused.conflicted("picture.bin"));
+        try std.testing.expectError(error.TestNotConflicted, conflictOf(refused, "f.txt"));
+        _ = try conflictOf(refused, "g.txt");
+        _ = try conflictOf(refused, "picture.bin");
 
         // The markers of g.txt edited out and written back: it is conflicted again, and stays so.
         try s.write("work/g.txt", "both\n2\n3\n");

@@ -2881,9 +2881,11 @@ fn conflictedFile(a: Allocator, st: t.Status) ![]const u8 {
     for (st.changes) |c| if (std.mem.eql(u8, c.path, "f.txt")) {
         change = @tagName(c.kind);
     };
+    var conflicted = false;
+    for (st.conflicts) |c| conflicted = conflicted or std.mem.eql(u8, c.path, "f.txt");
     var resolved = false;
     for (st.resolved) |path| resolved = resolved or std.mem.eql(u8, path, "f.txt");
-    return a.print("{s} conflicted:{} resolved:{} {?t}", .{ change, st.conflicted("f.txt"), resolved, st.operation });
+    return a.print("{s} conflicted:{} resolved:{} {?t}", .{ change, conflicted, resolved, st.operation });
 }
 
 test "the model's time is the one it held or one the world gave since" {

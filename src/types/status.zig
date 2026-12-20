@@ -333,12 +333,6 @@ pub const Status = struct {
     /// (docs/adr/0300-branches-follow-a-workflow.md).
     gitFlow: ?GitFlow = null,
 
-    /// Whether the file at `path` is conflicted.
-    pub fn conflicted(s: Status, path: []const u8) bool {
-        for (s.conflicts) |c| if (std.mem.eql(u8, c.path, path)) return true;
-        return false;
-    }
-
     /// How many conflicted files are not resolved by hand (`Conflict.resolvedByHand`): what is
     /// left to resolve before a continue or a commit.
     pub fn unresolved(s: Status) u32 {

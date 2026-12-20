@@ -1055,14 +1055,20 @@ test "the title and the description are edited in place, and the title is needed
     j.send(.@"issue.text.edit", .{ .issueText = .title });
     try expect((try issues(j)).issue.?.editingTitle);
     try expectEqualStrings("The list shows every issue", (try j.form(.IssueForm)).fields.title.?);
+    try expect(try j.can(.@"issue.title.save"));
     j.edit(.{ .IssueForm = .{ .title = " " } });
     try expectEqualStrings("Required", (try j.form(.IssueForm)).errors.title.?);
-    // A title that is not valid stays in its field, and nothing is written.
+    // Save of a title that is not valid is withheld, with the field's error as its reason; sent all
+    // the same, the title stays in its field, and nothing is written.
+    try expectEqualStrings("Required", (try j.withheld(.@"issue.title.save")).?.why);
     j.send(.@"issue.text.save", .{ .issueText = .title });
     try expectEqual(0, j.unresolved());
     try expect((try issues(j)).issue.?.editingTitle);
+    j.edit(.{ .IssueForm = .{ .title = "One\nline" } });
+    try expectEqualStrings((try j.form(.IssueForm)).errors.title.?, (try j.withheld(.@"issue.title.save")).?.why);
     j.edit(.{ .IssueForm = .{ .title = "  Every issue is a row " } });
-    j.send(.@"issue.text.save", .{ .issueText = .title });
+    try expect(try j.can(.@"issue.title.save"));
+    j.send(.@"issue.title.save", {});
     try expectEqualStrings(parent_id, (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue".issue);
     try expectEqualStrings("Every issue is a row", (try change(j)).title);
     try expectEqualStrings("Changing the issue\u{2026}", (try j.busy()).?);
@@ -1101,9 +1107,18 @@ test "the title and the description are edited in place, and the title is needed
     // A save of a text not edited does nothing, and says nothing.
     j.send(.@"issue.text.save", .{ .issueText = .description });
     try expectEqual(0, j.unresolved());
+    j.send(.@"issue.description.save", {});
+    try expectEqual(0, j.unresolved());
+    j.send(.@"issue.title.save", {});
+    try expectEqual(0, j.unresolved());
     j.send(.@"issue.text.edit", .{ .issueText = .description });
     j.edit(.{ .IssueForm = .{ .description = j.plain("Under its parent.") } });
-    j.send(.@"issue.text.save", .{ .issueText = .description });
+    // The title edited beside it and wrong withholds no Save of the description.
+    j.send(.@"issue.text.edit", .{ .issueText = .title });
+    j.edit(.{ .IssueForm = .{ .title = "" } });
+    try expectEqualStrings("Required", (try j.withheld(.@"issue.title.save")).?.why);
+    try expect(try j.can(.@"issue.description.save"));
+    j.send(.@"issue.description.save", {});
     try expectEqualStrings("Under its parent.", (try change(j)).description.text);
 }
 
@@ -1769,6 +1784,10 @@ test "Close Issue closes an open issue with no open sub-issue, and Reopen Issue 
     // An open issue: Close, and no Reopen.
     try expect(try j.can(.@"issue.close"));
     try expectEqualStrings("The issue is open", (try j.withheld(.@"issue.reopen")).?.why);
+    // The detail's one button of its state closes it.
+    const open_button = (try issues(j)).issue.?.stateButton;
+    try expectEqual(.close, open_button.action);
+    try expectEqualStrings("Close Issue", open_button.title);
     j.send(.@"issue.close", {});
     try expectEqual(.closed, (try changeOf(j, .@"Op.CloseIssue")).state);
     try expectEqualStrings("Closing the issue\u{2026}", (try j.busy()).?);
@@ -1789,6 +1808,10 @@ test "Close Issue closes an open issue with no open sub-issue, and Reopen Issue 
     try expectEqualStrings("2", issuesRow((try issues(j)).chrome.sidebar).badge.?);
     try expectRows(j, &.{ parent_id, sub_id });
     try expectEqualStrings("The issue is closed", (try j.withheld(.@"issue.close")).?.why);
+    // Closed, the button opens it again.
+    const closed_button = (try issues(j)).issue.?.stateButton;
+    try expectEqual(.reopen, closed_button.action);
+    try expectEqualStrings("Reopen Issue", closed_button.title);
     j.send(.@"issue.reopen", {});
     try expectEqual(.open, (try changeOf(j, .@"Op.ReopenIssue")).state);
     try expectEqualStrings("Reopening the issue\u{2026}", (try j.busy()).?);

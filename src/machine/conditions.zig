@@ -1114,6 +1114,11 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// The title edited is one Save writes: none the form says is wrong.
+        pub fn titleSavable(titleWrong: bool) uim.Holds(t.TitleSaveWithheld) {
+            return if (titleWrong) .{ .no = .wrong } else .yes;
+        }
+
         /// A relation: the current branch has a stash only while HEAD is on a branch with a
         /// commit, as git names one only there (ADR 0247).
         pub fn stashOnBranch(stash: bool, tip: t.Tip) bool {

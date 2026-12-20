@@ -231,8 +231,8 @@ create_issue: []const u8,
 sync_issues: []const u8,
 sync_issues_help: []const u8,
 // The detail's button that begins the edit of the title or of the description
-// (`issue.text.edit`) and the one that writes it (`issue.text.save`), and the choice of no
-// milestone, no parent, no label and no blocker where one is picked.
+// (`issue.text.edit`) and the one that writes it (`issue.title.save`, `issue.description.save`),
+// and the choice of no milestone, no parent, no label and no blocker where one is picked.
 edit: []const u8,
 save: []const u8,
 none: []const u8,
@@ -351,7 +351,8 @@ co_authors_placeholder: []const u8,
 // Commits moved by the keyboard in the history: the buttons drawn with the hint, which moves them
 // to the place (`reorder.drop`) and which ends the move (`reorder.cancel`). The hint is the model's
 // (`HistoryModel.moving`), and names no key
-// (docs/adr/index.md#0184).
+// (docs/adr/index.md#0184). The issue detail's button that ends the edit of a text unwritten
+// (`issue.text.cancel`) is the same Cancel.
 move_here: []const u8,
 cancel: []const u8,
 
@@ -508,10 +509,12 @@ copy_branch_name: []const u8,
 // `repository.copyName`, `repository.copyPath`), with `open_in_editor` and `open_in_terminal`; the
 // item that shows its folder names the platform's file manager (`repository.showInFinder`). Open
 // With… opens it with a program the person picks in the shell's chooser (`repository.openWith`),
-// in GitHub Desktop's words.
+// in GitHub Desktop's words. The button of an open panel, the chooser's and any other whose
+// effect names no word of its own, opens what is picked.
 copy_repository_name: []const u8,
 copy_repository_path: []const u8,
 open_with_ellipsis: []const u8,
+open: []const u8,
 // View › … (`repositoryList.open`, `diffSettings.open`). Its items of the areas are worded as the
 // sidebar's rows are (`gd_Area_text`).
 show_repository_list: []const u8,
@@ -1027,6 +1030,7 @@ pub const en: Machine = .{
     .copy_repository_name = "Copy Repository Name",
     .copy_repository_path = "Copy Repository Path",
     .open_with_ellipsis = "Open With\u{2026}",
+    .open = "Open",
     .show_repository_list = "Show Repository List",
     .diff_settings_ellipsis = "Diff Settings\u{2026}",
     .show_commit_graph = "Show Commit Graph",

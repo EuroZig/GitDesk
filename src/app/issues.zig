@@ -614,24 +614,30 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
     if (call.action == .@"issue.move") return moveRequest(a, app, call.action.@"issue.move");
     const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
     const read = app.issues.get().?;
-    const change: t.IssueChange = switch (call.action) {
-        .@"issue.text.save" => |choice| text: {
-            const values = app.formValues(.IssueForm);
-            if (!app.issues_area.editing.contains(choice.issueText)) return invalid(op, "the text is not edited");
-            break :text switch (choice.issueText) {
-                .title => title: {
-                    if (forms.titleError(app.shared.language, values.title)) |why| return .{ .fail = .{
-                        .name = .@"Form.Invalid",
-                        .cause = must(a.print("title: {s}", .{why})),
-                    } };
-                    break :title .{ .title = forms.trimmed(values.title) };
-                },
-                .description => .{ .description = .{
-                    .text = written(a, values.description, app.issues_area.description_read.get() orelse ""),
-                    .edits = app.issues_area.description_edits,
-                } },
-            };
-        },
+    const saved: ?t.IssueText = switch (call.action) {
+        .@"issue.text.save" => |choice| choice.issueText,
+        .@"issue.title.save" => .title,
+        .@"issue.description.save" => .description,
+        else => null,
+    };
+    const change: t.IssueChange = if (saved) |text| change: {
+        const values = app.formValues(.IssueForm);
+        if (!app.issues_area.editing.contains(text)) return invalid(op, "the text is not edited");
+        break :change switch (text) {
+            .title => title: {
+                if (forms.titleError(app.shared.language, values.title)) |why| return .{ .fail = .{
+                    .name = .@"Form.Invalid",
+                    .cause = must(a.print("title: {s}", .{why})),
+                } };
+                break :title .{ .title = forms.trimmed(values.title) };
+            },
+            .description => .{ .description = .{
+                .text = written(a, values.description, app.issues_area.description_read.get() orelse ""),
+                .edits = app.issues_area.description_edits,
+            } },
+        };
+    } else switch (call.action) {
+        .@"issue.text.save", .@"issue.title.save", .@"issue.description.save" => unreachable,
         .@"issue.labels" => |picked| labels: {
             var wanted: Names = .empty;
             for (picked.labels) |place| {
@@ -816,9 +822,18 @@ fn forgetSearches(app: *Window) void {
     app.forms.set(.IssueForm, values);
 }
 
+/// Why Save of the title edited is not offered: the error of its field, which the detail shows
+/// under it.
+pub fn titleSaveWithheld(app: *const Window, reason: t.TitleSaveWithheld) []const u8 {
+    return switch (reason) {
+        .wrong => forms.titleError(app.shared.language, app.formValues(.IssueForm).title).?,
+    };
+}
+
 /// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
 /// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
-/// finds them; what Edit Columns reads, where the workflow states come from; and what the control
+/// finds them; what Save of its title reads, whether the title edited is wrong; what Edit Columns
+/// reads, where the workflow states come from; and what the control
 /// of the order reads, whether the layout shown is sorted by a second criterion; and what Show
 /// Commits and Show People read, whether the issues are laid out as the graph.
 pub fn live(app: *const Window) t.IssuesLive {
@@ -834,6 +849,8 @@ pub fn live(app: *const Window) t.IssuesLive {
     const issue = selectedIssue(app) orelse return source;
     var out = source;
     out.selected = issue.state;
+    out.titleWrong = area.editing.contains(.title) and
+        forms.titleError(app.shared.language, app.formValues(.IssueForm).title) != null;
     // Above it: a loop someone else made ends.
     var up = issue.parent;
     var steps: usize = 0;
@@ -889,6 +906,8 @@ pub fn descriptionReread(app: *Window) void {
 pub fn issueEdited(app: *Window, action: M.CallAction(.@"Op.EditIssue")) void {
     switch (action) {
         .@"issue.text.save" => |choice| endIssueEdit(app, choice.issueText),
+        .@"issue.title.save" => endIssueEdit(app, .title),
+        .@"issue.description.save" => endIssueEdit(app, .description),
         else => {},
     }
 }
@@ -2504,6 +2523,10 @@ fn details(
         .forgeIds = texts.forgeIds(a, issue.forgeIds),
         .title = issue.title,
         .state = issue.state,
+        .stateButton = switch (issue.state) {
+            .open => .{ .action = .close, .title = app.words().close_issue },
+            .closed => .{ .action = .reopen, .title = app.words().reopen_issue },
+        },
         .workflow = if (issue.workflow) |state| read.workflowStates[state] else null,
         .workflowStates = workflowOptions(a, app.words(), read, index, running, place),
         .author = issue.author.name,

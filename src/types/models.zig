@@ -1381,6 +1381,18 @@ pub const IssueCommitItem = struct {
     fixes: bool = false,
 };
 
+/// The detail's button that closes the issue selected or opens it again.
+pub const IssueStateButton = struct {
+    /// What a click does: `issue.close` while the issue is open, `issue.reopen` while it is closed,
+    /// each offered as its condition says.
+    action: IssueStateAction,
+    /// "Close Issue", "Reopen Issue".
+    title: []const u8,
+};
+
+/// What the detail's button of an issue's state does to it.
+pub const IssueStateAction = enum { close, reopen };
+
 /// The issue selected, as the detail shows it. The titles of its fields are the machine's texts:
 /// `labels`, `issue_refs`, `milestone`, `parent_issue`, `blocked_by` and `blocks`.
 pub const IssueDetails = struct {
@@ -1392,6 +1404,8 @@ pub const IssueDetails = struct {
     title: []const u8,
     /// Open or Closed (`IssueState.text`).
     state: IssueState,
+    /// The button that closes it or opens it again, as its state has it.
+    stateButton: IssueStateButton,
     /// Its workflow state, as git's config or the issue names it: "in-progress"; null for one that
     /// is done.
     workflow: ?[]const u8 = null,
@@ -1426,8 +1440,9 @@ pub const IssueDetails = struct {
     /// `issue.commit.select` with its sha, which selects it in the history.
     commits: []const IssueCommitItem = &.{},
     /// The title and the description are edited in place: the form `IssueForm` holds the title
-    /// typed and the description's document, `issue.text.save` writes it and `issue.text.cancel`
-    /// ends the edit.
+    /// typed and the description's document, `issue.title.save` and `issue.description.save` write
+    /// it, and `issue.text.cancel` ends the edit. A title the form says is wrong is not saved:
+    /// `issue.title.save` is withheld with the field's error as its reason.
     editingTitle: bool = false,
     editingDescription: bool = false,
     /// While the description is edited, after a write of it failed as another edited it since it

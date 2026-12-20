@@ -722,6 +722,8 @@ pub const machine: uim.Machine = .{
             .reads = &.{ .window(.@"issues.selected"), .window(.@"issues.closedAbove") },
             .why = t.ReopenIssueWithheld,
         },
+        // Save of the title edited in place: a title the form says is wrong is not written.
+        .{ .name = .titleSavable, .reads = &.{.window(.@"issues.titleWrong")}, .why = t.TitleSaveWithheld },
         // The control of the order of the layout shown: the direction of its second criterion
         // while it has one.
         .{ .name = .issuesSortedThen, .reads = &.{.window(.@"issues.sortedThen")} },

@@ -382,7 +382,7 @@ pub const TrailPlace = enum {
 };
 
 /// What the area Issues says of the issue selected, which Close Issue and Reopen Issue read
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md), and of the order of the layout shown,
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md), and Save of its title, and of the order of the layout shown,
 /// which its control reads.
 pub const IssuesLive = struct {
     /// The order of the layout shown, the list's or the board's, has a second criterion.
@@ -399,6 +399,9 @@ pub const IssuesLive = struct {
     openSubIssues: bool = false,
     /// Its parent, or one above that, is closed: git-native-issuez opens it not again.
     closedAbove: bool = false,
+    /// Its title is edited, and the form `IssueForm` says what its field holds is wrong, which
+    /// Save of the title reads.
+    titleWrong: bool = false,
     /// Where the workflow states of the issues read come from, which Edit Columns reads; null
     /// while none were read.
     workflowSource: ?WorkflowSource = null,
@@ -423,6 +426,10 @@ pub const CloseIssueWithheld = enum { noIssue, closed, openSubIssues };
 
 /// Why Reopen Issue is not offered: the condition `canReopenIssue`.
 pub const ReopenIssueWithheld = enum { noIssue, open, closedAbove };
+
+/// Why Save of an issue's title edited is not offered: the condition `titleSavable`. What its field
+/// holds is wrong, as the field's error words it.
+pub const TitleSaveWithheld = enum { wrong };
 
 /// Why Sync Issues is not offered: the condition `canSyncIssues`.
 pub const SyncIssuesWithheld = enum { noRemote, busy };

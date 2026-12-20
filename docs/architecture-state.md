@@ -578,7 +578,8 @@ The library's rule, applied to GitDesk:
     core matches it against the issues a field can take and orders them (`IssuePicker`, the
     fuzzy match of `src/app/fuzzy.zig`). What Close Issue and Reopen Issue read of the
     issue selected, its state, an open issue under it and a closed one above it, is the window's
-    live state (`WindowState.issues`, `issues.live`). How many issues are not pushed is read with
+    live state (`WindowState.issues`, `issues.live`), and so is what Save of its title edited
+    reads, whether the form says the title is wrong. How many issues are not pushed is read with
     them, against the remote a fetch of the current branch uses (`Issues.notPushed`), and the line
     under the list says it while the status names a remote; so is how many git-native-issuez
     could not merge by itself (`Issues.unmerged`), which a line under that says while there are

@@ -690,6 +690,9 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.text.edit", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
             .{ .name = .@"issue.text.save", .do = .to(.@"Op.EditIssue"), .payload = t.IssueTextChoice },
             .{ .name = .@"issue.text.cancel", .do = .to(.@"Op.EditIssueText"), .payload = t.IssueTextChoice },
+            // Save of each, the title's withheld while the form says it is wrong.
+            .{ .name = .@"issue.title.save", .do = .to(.@"Op.EditIssue"), .when = .titleSavable },
+            .{ .name = .@"issue.description.save", .do = .to(.@"Op.EditIssue") },
             // The detail's fields, each written as it is picked; the branches and tags it is about,
             // of the repository's (`IssueDetails.refPicker`).
             .{ .name = .@"issue.labels", .do = .to(.@"Op.EditIssue"), .payload = t.IssueLabels },

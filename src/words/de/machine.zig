@@ -301,6 +301,7 @@ pub fn de(comptime Machine: type) Machine {
         .copy_repository_name = "Namen des Repositorys kopieren",
         .copy_repository_path = "Pfad des Repositorys kopieren",
         .open_with_ellipsis = "Öffnen mit\u{a0}…",
+        .open = "Öffnen",
         .show_repository_list = "Liste der Repositorys einblenden",
         .diff_settings_ellipsis = "Diff-Einstellungen\u{a0}…",
         .show_commit_graph = "Graph der Commits einblenden",

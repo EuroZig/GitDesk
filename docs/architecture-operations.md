@@ -386,7 +386,11 @@ none crosses as JSON text.
   what the row doesn't offer with `Input.Invalid`, whose route is quiet.
   `Op.CommentOnIssue` writes the comment the form holds, which it needs, and empties the field
   once done; `Op.CloseIssue` and `Op.ReopenIssue` write the state, each offered where the
-  library would write it (`canCloseIssue`, `canReopenIssue`, reading `WindowState.issues`). A
+  library would write it (`canCloseIssue`, `canReopenIssue`, reading `WindowState.issues`), and
+  the detail gives the one of them its state calls for with its title (`IssueDetails.stateButton`).
+  Save of a title edited, `issue.title.save`, is withheld while the form says the title is wrong,
+  with the field's error as its reason (`titleSavable`), and Save of the description,
+  `issue.description.save`, whatever the title holds. A
   write that fails reads them too, as another may have changed
   them, and the call fails with the write's error; a read after a write that ended that fails ends
   the call, which keeps what was read

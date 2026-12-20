@@ -36,7 +36,8 @@ struct IssueCardEntry: Equatable {
     /// Its state in words: "Open", "Closed".
     let state: String
     let labels: [String]
-    let assignees: [String]
+    /// Who it is assigned to, in a line as the core words it: "@ada, @grace"; nil for no one.
+    let assigned: String?
     let progress: String?
     let blocked: Bool
     let selected: Bool
@@ -58,7 +59,7 @@ struct IssueCardEntry: Equatable {
         title = text(card.title)
         state = text(gd_IssueState_text(language, card.state))
         labels = list(card.labels, card.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
-        assignees = list(card.assignees, card.assignees_len).map { text($0) }
+        assigned = optional(card.has_assigned, card.assigned)
         progress = optional(card.has_progress, card.progress)
         blocked = card.blocked != 0
         selected = card.selected != 0
@@ -969,8 +970,8 @@ final class BoardCardView: NSView {
         progress.stringValue = shown.progress ?? ""
         progress.isHidden = shown.progress == nil
         progress.setAccessibilityIdentifier("\(id).progress")
-        assignees.stringValue = shown.assignees.joined(separator: ", ")
-        assignees.isHidden = shown.assignees.isEmpty
+        assignees.stringValue = shown.assigned ?? ""
+        assignees.isHidden = shown.assigned == nil
         assignees.setAccessibilityIdentifier("\(id).assignees")
         if shown.labels != entry?.labels || shown.blocked != entry?.blocked {
             IssueMarks.show(shown.labels, blocked: shown.blocked, in: marks, id: id, emphasized: false)

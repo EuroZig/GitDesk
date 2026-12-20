@@ -313,7 +313,7 @@ Why: [ADR 0045](adr/index.md#0045).
   stays selected as the graph is laid out again keeps its place on the screen
   (`IssueGraph.hold`). For VoiceOver the canvas is a group whose children are the cards and the
   lines in the grid's order, each line an element of its own (`GraphLineElement`) over the box of
-  its route. The
+  its route, labelled by its words of `IssueGraphModel.spoken`. The
   columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
   view (`BoardCardView`) by its issue's id; a click on a card or an arrow key of the board's view
   (`BoardDocument`), which takes the focus, sends `issue.select`, and a double click on a card
@@ -427,9 +427,10 @@ Why: [ADR 0045](adr/index.md#0045).
   The detail writes in the form `IssueForm`, whose fields are made once and kept as the page is
   laid out again: Edit (`GD_TEXT_edit`) beside the title and the heading of the description, the
   form's label, sends `issue.text.edit`; while `editingTitle` or `editingDescription` says so, the
-  text is a field with Cancel and Save (`GD_TEXT_save`), `issue.text.cancel` and
-  `issue.text.save`, Return saving the title and ⌘Return the description, Escape cancelling, the
-  title's error under it, which dims Save, and `descriptionChanged` over the description's field
+  text is a field with Cancel (`GD_TEXT_cancel`) and Save (`GD_TEXT_save`), `issue.text.cancel`
+  and `issue.title.save` or `issue.description.save`, Return saving the title and ⌘Return the
+  description, Escape cancelling, the title's error under it, with which the core withholds its
+  Save, and `descriptionChanged` over the description's field
   after a warning symbol; the field takes the focus as its edit begins. The description edited is
   the rich text editor (`RichTextEditor.swift`, with `RichDocument.swift`,
   [ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md)): a TextKit 1 text view
@@ -459,7 +460,7 @@ Why: [ADR 0045](adr/index.md#0045).
   and Milestone end
   in a pull-down button of their picks (`PickButton`), the labels of the list's `labels` and the
   detail's `milestones`, those in effect checked, after None (`GD_TEXT_none`) for Milestone; a
-  pick sends `issue.labels` with those then checked, `issue.milestone` with the one picked or
+  pick sends `issue.label.toggle` with the label's place, `issue.milestone` with the one picked or
   none. Branches and tags (`GD_TEXT_issue_refs`) draws the detail's `refs` as capsules, one with
   `missing` dimmed with it as its help. It, Parent and Blocked by end in a button
   (`PopoverButton`) that opens the picker that finds a value by typing (`IssuePicker`,
@@ -473,15 +474,16 @@ Why: [ADR 0045](adr/index.md#0045).
   checked where `picked`, a branch or a tag with the symbol of its `kind` and one of no kind
   dimmed, and its
   `empty` in their place; ↓ and ↑ move the selection from the field, Return or a click picks, a
-  pick sends `issue.parent` with the one picked or none and closes the popover, or `issue.refs`
-  or `issue.blockedBy` with the names or the blockers the detail shows and the one picked added
-  or taken away, and leaves it open. The three pickers and their buttons are made once and shown
+  pick sends `issue.parent` with the one picked or none and closes the popover, or
+  `issue.ref.toggle` or `issue.blocker.toggle` with the one picked, which the core adds or takes
+  away, and leaves it open. The three pickers and their buttons are made once and shown
   apart from the page, so what is typed doesn't lay the page out again. The detail's popover is
   positioned on
   the pane, below the rows of its field and with its arrow at the button, and shown there again
   after a pick lays the page out, so it stays open and moves down with a row added. Under the
   comments the field "Add a comment" (`gd_IssueForm_placeholder`), with
-  Close Issue or Reopen Issue, by the issue's state, and Comment, which ⌘Return presses. The toolbar
+  the button of the issue's state, `IssueDetails.stateButton`, its title and `issue.close` or
+  `issue.reopen` as its `action` says, and Comment, which ⌘Return presses. The toolbar
   has New Issue (`GD_TEXT_new_issue`) while the area is shown, and Repository › New Issue… ⌘I sends
   `issue.new.open` too; after it Sync Issues (`GD_TEXT_sync_issues`, its help
   `GD_TEXT_sync_issues_help`) sends `issues.sync`, as Repository › Sync Issues ⌘R does, and gives its
@@ -491,13 +493,15 @@ Why: [ADR 0045](adr/index.md#0045).
   reaches the pane's bottom. The notice of a sync that failed with a fetch or a push is the
   window's notice, which the detail draws over itself. `NewIssueSheet` draws the `NewIssueModel`
   of `NewIssueDialog` with the
-  rows of its form: Labels a pull-down button, titled by those picked or None, New Labels a token
-  field, Milestone a pop-up button after None, and Branches and tags, Parent and Blocked by a
-  `PopoverButton` each, titled by the model's `refs`, `parent` and `blockedBy` or None, which
-  opens the `IssuePicker` of the model's `refPicker`, `parentPicker` and `blockerPicker` as the
-  detail's do; each pick an edit of the form, a list of places, names or ids by
-  `Core.edit(_:numbers:_:)` and `Core.edit(_:texts:_:)`, and what is typed an edit of
-  `refsSearch`, `parentSearch` or `blockedBySearch`.
+  rows of its form: Labels a pull-down button, titled by the model's `labelsHeld`, New Labels a
+  token field, which sends what is typed as the field's edit (`Core.edit(_:texts:_:)`), Milestone
+  a pop-up button after None, and Branches and tags, Parent and Blocked by a `PopoverButton`
+  each, titled by the model's `refsHeld`, the `parent`'s title or None, and `blockedByHeld`,
+  which opens the `IssuePicker` of the model's `refPicker`, `parentPicker` and `blockerPicker` as
+  the detail's do; a label picked sends `issue.new.label.toggle` with its place, a branch or a tag
+  `issue.new.ref.toggle` and a blocker `issue.new.blocker.toggle`, a milestone and a parent are
+  edits of the form, and what is typed an edit of `refsSearch`, `parentSearch` or
+  `blockedBySearch`.
   The area Authors (`AuthorsScreen.swift`) draws the `AuthorsModel`: its search field sends
   `authors.search` as the history's does, and its rows, read with `gd_slice` from the list
   `authors` 2000 at a time and again only where `rowsKey` differs, send `author.select` with the

@@ -25,7 +25,9 @@
 //! - **No text is built.** An interpolation that is no bare identifier is reported, but in a log
 //!   line and where a name goes: an identifier may be made of values, as a row's of its path. So
 //!   is a literal that holds a letter beside a `+` that joins it, but one written as a name
-//!   (`"dividers." + name`), a separator of `joined` that holds a letter, and `String(format:)`.
+//!   (`"dividers." + name`), a separator of `joined` that holds a letter or a mark, as a list's
+//!   `", "`, but one written as a name (`":"`), and `String(format:)`: a list a person reads is
+//!   joined by the core, in its language.
 //! - **IO** (files, processes, the environment, the workspace, the network, the user defaults,
 //!   the keychain, the clipboard and the open and save panels), a use of a name of `io_names`,
 //!   an initializer that reads `contentsOf:` a file or a `write(to:)`, only in the files of
@@ -421,17 +423,22 @@ fn formatCall(all: []const Token, i: usize) ?[]const u8 {
 
 /// How the literal at `i`, of `parts`, joins a sentence, if it does: beside a `+` that joins it to
 /// another text, where it holds a letter and isn't written as a name, or as the separator of
-/// `joined` that holds a letter.
+/// `joined` that holds a letter or a mark, as a list's `", "`, which the core words in its language.
+/// A separator of spaces and line breaks alone lays out lines or cells, and one written as a name
+/// joins a path or a key.
 fn joins(a: Allocator, all: []const Token, i: usize, parts: []const tokens.Segment, context: Context) !?[]const u8 {
     const text = try said(a, parts);
     const letter = for (text) |c| {
         if (std.ascii.isAlphabetic(c)) break true;
     } else false;
-    if (!letter) return null;
     if (labelOf(all, i)) |label| if (eql(label, "separator")) {
         var calls: Calls = .{ .all = all, .at = i };
-        if (calls.next()) |call| if (eql(call.name, "joined")) return "joined(separator:)";
+        if (calls.next()) |call| if (eql(call.name, "joined")) {
+            const spaces = std.mem.trim(u8, text, " ").len == 0;
+            return if (letter or (!spaces and !writtenAsName(text))) "joined(separator:)" else null;
+        };
     };
+    if (!letter) return null;
     if (context.name or writtenAsName(text)) return null;
     if (i > 0 and (all[i - 1].is(.operator, "+") or all[i - 1].is(.operator, "+="))) return all[i - 1].text;
     if (i + 1 < all.len and all[i + 1].is(.operator, "+")) return "+";
@@ -868,13 +875,16 @@ test "a text built in the shell is reported with its file and line" {
     try expectClean("print(\"read \\(files.count) files\")");
 }
 
-test "a sentence joined with +, formatted or joined with a word is reported as built text" {
+test "a sentence joined with +, formatted or joined with a word or a list's mark is reported as built text" {
     try expectReported("\nlet plural = name + \"s\"", .built_text, 2, "+ \"s\"");
     try expectReported("var text = count; text += \"files\"", .built_text, 1, "+= \"files\"");
     try expectReported("let s = String(format: \"%d\", n)", .built_text, 1, "String(format:)");
     try expectReported("let s = names.joined(separator: \" and \")", .built_text, 1, "joined(separator:) \" and \"");
+    try expectReported("\nlabel.stringValue = names.joined(separator: \", \")", .built_text, 2, "joined(separator:) \", \"");
     try expectClean(
         \\let key = "dividers." + name, tab = "\t" + badge, lines = texts.joined(separator: "\n")
+        \\let path = folders.joined(separator: ":"), cells = row.joined(separator: "\t")
+        \\let words = parts.joined(separator: " ")
         \\NSLog(String(format: "%d", n)); print("read " + path)
     );
 }

@@ -21,6 +21,7 @@
 // points a click opens each. A point of a command is a pixel of that picture.
 
 import AppKit
+import CGitDesk
 
 /// What a person does, as a command of `gitdesk-drive` names it.
 enum DriveAction {
@@ -487,8 +488,11 @@ final class DrivenPanel: NSObject {
         let title = label(panel.title ?? "", size: 15)
         title.font = .systemFont(ofSize: 15, weight: .semibold)
         title.isHidden = (panel.title ?? "").isEmpty
-        let cancel = ActionButton("Cancel", identifier: "drivenPanel.cancel") { [unowned self] in finish(nil) }
-        let pick = ActionButton(panel.prompt.isEmpty ? "Open" : panel.prompt, identifier: "drivenPanel.pick") {
+        let cancel = ActionButton(text(GD_TEXT_cancel), identifier: "drivenPanel.cancel") { [unowned self] in
+            finish(nil)
+        }
+        let prompt: String = panel.prompt.isEmpty ? text(GD_TEXT_open) : panel.prompt
+        let pick = ActionButton(prompt, identifier: "drivenPanel.pick") {
             [unowned self] in picked()
         }
         pick.keyEquivalent = "\r"

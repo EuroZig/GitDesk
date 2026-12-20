@@ -75,7 +75,8 @@ The levels are the library's. GitDesk's tests at each level:
       line and in a literal where a name goes, such as the accessibility identifier of a row,
       `"sidebar.worktree:\(entry.path)"`. So is a literal that holds a letter beside a `+` that
       joins it (`name + "s"`), but one written as a name (`"dividers." + name`), a separator of
-      `joined` that holds a letter, and `String(format:)`
+      `joined` that holds a letter or a mark, as a list's `", "`, which the core words in its
+      language, but one written as a name (`":"`), and `String(format:)`
     - *IO.* Files, processes, the environment, the workspace and the network (`FileManager`,
       `FileHandle`, `Process`, `ProcessInfo`, `NSWorkspace`, `Bundle`, `getenv`, `Pipe`, an
       initializer that reads `contentsOf:` a file, a `write(to:)` and the like), what the app

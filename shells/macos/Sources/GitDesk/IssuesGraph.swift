@@ -18,12 +18,15 @@ struct IssueGraphEntry: Equatable {
     let cards: [GraphCardEntry]
     let notRelated: String
     let legend: [GraphLegendEntry]
+    /// What VoiceOver reads of each line of `layout.edges`, at its place there, as the core words it.
+    let spoken: [String]
 
     init(_ model: gd_IssueGraphModel) {
         layout = GraphLayout(model.layout)
         cards = list(model.cards, model.cards_len).map(GraphCardEntry.init)
         notRelated = text(model.notRelated)
         legend = list(model.legend, model.legend_len).map { GraphLegendEntry(kind: $0.kind, text: text($0.text)) }
+        spoken = list(model.spoken, model.spoken_len).map { text($0) }
     }
 }
 
@@ -583,12 +586,10 @@ final class IssueGraph {
     }
 
     /// What VoiceOver reads in the canvas, in the grid's order, top to bottom and left to right: each
-    /// card, then the lines that leave it, each said as the card it leaves, its kind as the legend
-    /// words it and the card it goes to; the heading before the first card under it.
+    /// card, then the lines that leave it, each said in the core's words of it; the heading before
+    /// the first card under it.
     private func spoken(_ graph: IssueGraphEntry, _ geometry: GraphGeometry, _ views: [GraphCardView]) -> [Any] {
         let nodes = graph.layout.nodes
-        let words = Dictionary(graph.legend.map { ($0.kind.rawValue, $0.text) },
-                               uniquingKeysWith: { first, _ in first })
         let order = nodes.indices.filter { views.indices.contains($0) && graph.cards.indices.contains($0) }
             .sorted { (nodes[$0].row, nodes[$0].column) < (nodes[$1].row, nodes[$1].column) }
         var spoken: [Any] = []
@@ -599,9 +600,9 @@ final class IssueGraph {
                 headed = true
             }
             spoken.append(views[index])
-            for edge in graph.layout.edges where edge.from == index && graph.cards.indices.contains(edge.to) {
-                let said = [graph.cards[index].spoken, words[edge.kind.rawValue] ?? "", graph.cards[edge.to].spoken]
-                    .filter { !$0.isEmpty }.joined(separator: ", ")
+            for (place, edge) in graph.layout.edges.enumerated() where edge.from == index
+                && graph.cards.indices.contains(edge.to) && graph.spoken.indices.contains(place) {
+                let said = graph.spoken[place]
                 guard let box = GraphGeometry.box(edge.route.map(geometry.point), outset: 4) else { continue }
                 spoken.append(GraphLineElement(said, box: box, in: canvas))
             }

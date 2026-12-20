@@ -380,21 +380,20 @@ enum FormFields {
         }
 
         /// Several of the picks the model lists, `picks`, those of the field checked: a pull-down
-        /// button titled by the names of those checked, or None. A pick checks or unchecks its
-        /// item, and `edit` sends those then checked, in the model's order, as the field's edit.
+        /// button titled by `title`, the model's words for those checked. A pick is handed to
+        /// `toggled`, which sends the action that checks or unchecks it.
         func several(_ name: String, _ field: Field, picks: @escaping (Shown) -> [Pick],
-                     edit: @escaping ([Pick]) -> Void) -> Row {
+                     title: @escaping (Shown) -> String, toggled: @escaping (Pick) -> Void) -> Row {
             let button = PickButton(identifier: "field:\(name)", none: false)
             button.controlSize = .large
             var shown: [Pick] = []
             button.picked = { index in
                 guard let index, index < shown.count else { return }
-                edit(shown.indices.filter { $0 == index ? !shown[$0].checked : shown[$0].checked }.map { shown[$0] })
+                toggled(shown[index])
             }
             return fills(button, row(name, field, control: button, show: { given, _ in
                 shown = picks(given)
-                let names = shown.filter(\.checked).map(\.title)
-                button.show(shown, title: names.isEmpty ? GitDesk.text(GD_TEXT_none) : names.joined(separator: ", "))
+                button.show(shown, title: title(given))
             }))
         }
 
@@ -937,22 +936,15 @@ enum FormFields {
             return rows
         case GD_FORM_NewIssueDialog:
             // The sheet New Issue (docs/adr/0286-issues-are-an-area-of-the-window.md): the labels
-            // and the milestones its model lists, picked by their places and ids, new labels by
-            // their names, and the branches and tags, the parent and the blockers found by typing.
+            // and the milestones its model lists, a label toggled by its place and a milestone
+            // picked by its id, new labels as they are typed, and the branches and tags, the parent
+            // and the blockers found by typing, a branch or a tag and a blocker toggled.
             let f = Form(id: form, core: core, label: gd_NewIssueDialog_label, error: gd_NewIssueDialog_error,
                          hint: gd_NewIssueDialog_hint, fields: gd_form_NewIssueDialog)
             let model: (Shown) -> gd_NewIssueModel? = { gd_model_as_NewIssueModel($0.top)?.pointee }
-            let fields: (Shown) -> gd_NewIssueFields? = { gd_form_NewIssueDialog($0.window)?.pointee }
-            // The branches and tags and the blockers the form holds, as the last event drawn has
-            // them, which a pick adds to or takes away from.
-            var refs: [String] = []
-            var blockers: [String] = []
-            let held: (Shown) -> [String] = { shown in
-                fields(shown).map { $0.has_blockedBy != 0 ? list($0.blockedBy, $0.blockedBy_len).map { text($0) } : [] }
-                    ?? []
-            }
-            let heldRefs: (Shown) -> [String] = { shown in
-                fields(shown).map { $0.has_refs != 0 ? list($0.refs, $0.refs_len).map { text($0) } : [] } ?? []
+            // What the buttons of a field of several picks are titled by, as the model words it.
+            let held: (Shown, KeyPath<gd_NewIssueModel, UnsafePointer<CChar>?>) -> String = { shown, words in
+                model(shown).map { text($0[keyPath: words]) } ?? ""
             }
             let about: (Shown) -> [AboutRef] = { shown in
                 list(model(shown)?.refs, model(shown)?.refs_len ?? 0).map(AboutRef.init)
@@ -976,27 +968,24 @@ enum FormFields {
                         Pick(id: text(label.name), value: String(place), title: text(label.name),
                              checked: label.selected != 0)
                     }
-                }, edit: { picked in
-                    core.edit(form, numbers: picked.compactMap { UInt32($0.value) }, gd_edit_NewIssueDialog_labels)
+                }, title: { held($0, \.labelsHeld) }, toggled: { pick in
+                    guard let place = UInt32(pick.value) else { return }
+                    core.send(gd_LabelToggle(label: place), gd_send_issue_new_label_toggle)
                 }),
                 f.tokens("newLabels", GD_NewIssueDialog_newLabels, value: { fields in
                     fields.has_newLabels != 0 ? list(fields.newLabels, fields.newLabels_len).map { text($0) } : []
                 }, edit: { core.edit(form, texts: $0, gd_edit_NewIssueDialog_newLabels) }),
                 f.found("refs", GD_NewIssueDialog_refs, holds: .several,
                         placeholder: placeholder(GD_NewIssueDialog_refsSearch),
-                        search: { optional($0.has_refsSearch, $0.refsSearch) ?? "" }, title: { shown in
-                            refs = heldRefs(shown)
-                            let names = about(shown).map(\.name)
-                            return names.isEmpty ? text(GD_TEXT_none) : names.joined(separator: ", ")
-                        }, picker: { shown in
+                        search: { optional($0.has_refsSearch, $0.refsSearch) ?? "" },
+                        title: { held($0, \.refsHeld) }, picker: { shown in
                             let missing = AboutRef.missing(about(shown))
                             return model(shown).map { IssuePicker.Model($0.refPicker, missing: missing) }
                         },
                         typed: { core.edit(form, $0, gd_edit_NewIssueDialog_refsSearch) },
                         picked: { name in
                             guard let name else { return }
-                            let next = refs.contains(name) ? refs.filter { $0 != name } : refs + [name]
-                            core.edit(form, texts: next, gd_edit_NewIssueDialog_refs)
+                            core.send(gd_send_issue_new_ref_toggle) { text in gd_RefToggle(ref: text(name)) }
                         }),
                 f.one("milestone", GD_NewIssueDialog_milestone, picks: { shown in
                     list(model(shown)?.milestones, model(shown)?.milestones_len ?? 0).map {
@@ -1013,17 +1002,13 @@ enum FormFields {
                         picked: { core.edit(form, $0 ?? "", gd_edit_NewIssueDialog_parent) }),
                 f.found("blockedBy", GD_NewIssueDialog_blockedBy, holds: .several,
                         placeholder: placeholder(GD_NewIssueDialog_blockedBySearch),
-                        search: { optional($0.has_blockedBySearch, $0.blockedBySearch) ?? "" }, title: { shown in
-                            blockers = held(shown)
-                            let names = list(model(shown)?.blockedBy, model(shown)?.blockedBy_len ?? 0)
-                                .map { text($0.title) }
-                            return names.isEmpty ? text(GD_TEXT_none) : names.joined(separator: ", ")
-                        }, picker: { model($0).map { IssuePicker.Model($0.blockerPicker) } },
+                        search: { optional($0.has_blockedBySearch, $0.blockedBySearch) ?? "" },
+                        title: { held($0, \.blockedByHeld) },
+                        picker: { model($0).map { IssuePicker.Model($0.blockerPicker) } },
                         typed: { core.edit(form, $0, gd_edit_NewIssueDialog_blockedBySearch) },
                         picked: { id in
                             guard let id else { return }
-                            let next = blockers.contains(id) ? blockers.filter { $0 != id } : blockers + [id]
-                            core.edit(form, texts: next, gd_edit_NewIssueDialog_blockedBy)
+                            core.send(gd_send_issue_new_blocker_toggle) { text in gd_BlockerToggle(blocker: text(id)) }
                         }),
             ]
         default:
@@ -1277,11 +1262,11 @@ final class FormTokens: NSObject, NSTokenFieldDelegate {
         field.delegate = self
     }
 
-    /// The names the field holds, each once, in its order.
+    /// The names the field holds, in its order, as they are typed: the core trims them and drops
+    /// the blank and the repeated.
     private var names: [String] {
         let tokens = (field.objectValue as? [Any] ?? []).compactMap { $0 as? String }
-        let typed = tokens.isEmpty && !field.stringValue.isEmpty ? [field.stringValue] : tokens
-        return typed.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return tokens.isEmpty && !field.stringValue.isEmpty ? [field.stringValue] : tokens
     }
 
     func controlTextDidChange(_: Notification) {

@@ -52,10 +52,9 @@ final class IssueDetailView {
         name: "issue.refs", label: text(GD_TEXT_issue_refs),
         placeholder: text(gd_IssueForm_placeholder(language, GD_IssueForm_refsSearch)), holds: .several,
         typed: { [core] in core.edit(GD_FORM_IssueForm, $0, gd_edit_IssueForm_refsSearch) },
-        picked: { [unowned self] name in
+        picked: { [core] name in
             guard let name else { return }
-            let refs = drawn?.refs.map(\.name) ?? []
-            core.send(refs: refs.contains(name) ? refs.filter { $0 != name } : refs + [name])
+            core.send(gd_send_issue_ref_toggle) { text in gd_RefToggle(ref: text(name)) }
         })
     private lazy var parentPicker = IssuePicker(
         name: "issue.parent", label: text(GD_TEXT_parent_issue),
@@ -70,10 +69,9 @@ final class IssueDetailView {
         name: "issue.blockedBy", label: text(GD_TEXT_blocked_by),
         placeholder: text(gd_IssueForm_placeholder(language, GD_IssueForm_blockedBySearch)), holds: .several,
         typed: { [core] in core.edit(GD_FORM_IssueForm, $0, gd_edit_IssueForm_blockedBySearch) },
-        picked: { [unowned self] id in
+        picked: { [core] id in
             guard let id else { return }
-            let blockers = drawn?.blockedBy.map(\.id) ?? []
-            core.send(blockers: blockers.contains(id) ? blockers.filter { $0 != id } : blockers + [id])
+            core.send(gd_send_issue_blocker_toggle) { text in gd_BlockerToggle(blocker: text(id)) }
         })
 
     // The title and the description edited, and the comment: fields made once, which keep what is
@@ -120,10 +118,10 @@ final class IssueDetailView {
         titleField.field.lineBreakMode = .byTruncatingTail
         titleField.field.cell?.usesSingleLineMode = true
         saveTitle = ActionButton(text(GD_TEXT_save), identifier: "issue.title.save",
-                                 stands: GD_ACTION_issue_text_save) {
-            core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_save)
+                                 stands: GD_ACTION_issue_title_save) {
+            core.send(gd_send_issue_title_save)
         }
-        cancelTitle = ActionButton(localized("Cancel"), identifier: "issue.title.cancel",
+        cancelTitle = ActionButton(text(GD_TEXT_cancel), identifier: "issue.title.cancel",
                                    stands: GD_ACTION_issue_text_cancel) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_cancel)
         }
@@ -136,10 +134,10 @@ final class IssueDetailView {
         }
         descriptionText.text.setAccessibilityLabel(text(gd_IssueForm_label(language, GD_IssueForm_description)))
         saveDescription = ActionButton(text(GD_TEXT_save), identifier: "issue.description.save",
-                                       stands: GD_ACTION_issue_text_save) {
-            core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_save)
+                                       stands: GD_ACTION_issue_description_save) {
+            core.send(gd_send_issue_description_save)
         }
-        cancelDescription = ActionButton(localized("Cancel"), identifier: "issue.description.cancel",
+        cancelDescription = ActionButton(text(GD_TEXT_cancel), identifier: "issue.description.cancel",
                                          stands: GD_ACTION_issue_text_cancel) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_cancel)
         }
@@ -174,8 +172,7 @@ final class IssueDetailView {
         comment = ActionButton(text(GD_TEXT_comment), identifier: "issue.comment", stands: GD_ACTION_issue_comment) {
             core.send(gd_send_issue_comment)
         }
-        closeIssue = ActionButton(text(GD_TEXT_close_issue), identifier: "issue.close",
-                                  stands: GD_ACTION_issue_close) {}
+        closeIssue = ActionButton("", identifier: "issue.close", stands: GD_ACTION_issue_close) {}
         let commentHelp = completing.helpLine(identifier: "issue.comment.completionHelp", trailing: false)
         commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment], after: commentHelp)],
                              spacing: 8)
@@ -361,9 +358,9 @@ final class IssueDetailView {
             }
         }
         for (picker, action) in pickers { picker.enable(action, in: shown) }
-        refButton.enable(GD_ACTION_issue_refs, in: shown)
+        refButton.enable(GD_ACTION_issue_ref_toggle, in: shown)
         parentButton.enable(GD_ACTION_issue_parent, in: shown)
-        blockerButton.enable(GD_ACTION_issue_blockedBy, in: shown)
+        blockerButton.enable(GD_ACTION_issue_blocker_toggle, in: shown)
         guard let details, let issue = optional(model.has_issue, model.issue) else { return completing.show(nil) }
         showForm(of: shown, details)
         completing.show(optional(model.has_completion, model.completion))
@@ -398,14 +395,15 @@ final class IssueDetailView {
         for button in [editTitle, editDescription, cancelTitle, cancelDescription, saveDescription, comment] {
             button.enable(shown)
         }
-        // A title the form says is wrong is not saved: Save is dimmed with the error under the field.
+        // A title the form says is wrong is not saved: the core withholds Save, with the error as its
+        // reason, which shows under the field too.
         saveTitle.enable(shown)
-        if !error.isEmpty { saveTitle.isEnabled = false }
-        let open = details.state == GD_IssueState_open
-        closeIssue.title = open ? text(GD_TEXT_close_issue) : text(GD_TEXT_reopen_issue)
-        closeIssue.stands = open ? GD_ACTION_issue_close : GD_ACTION_issue_reopen
-        closeIssue.setAccessibilityIdentifier(open ? "issue.close" : "issue.reopen")
-        closeIssue.run = { [core] in core.send(open ? gd_send_issue_close : gd_send_issue_reopen) }
+        // The one button of the issue's state, as the core words it and names what it sends.
+        let closes = details.stateAction == GD_IssueStateAction_close
+        closeIssue.title = details.stateTitle
+        closeIssue.stands = closes ? GD_ACTION_issue_close : GD_ACTION_issue_reopen
+        closeIssue.setAccessibilityIdentifier(closes ? "issue.close" : "issue.reopen")
+        closeIssue.run = { [core] in core.send(closes ? gd_send_issue_close : gd_send_issue_reopen) }
         closeIssue.enable(shown)
         // The prominent buttons, the most likely of their row, which no Return of the window presses,
         // tinted while enabled and drawn as any disabled button while not.
@@ -538,11 +536,10 @@ final class IssueDetailView {
             return badge
         }, spacing: 4)
         var fields: [(String, String, [NSView])] = []
-        let labelPicker = picker("labels", text(GD_TEXT_labels), GD_ACTION_issue_labels, none: false,
+        let labelPicker = picker("labels", text(GD_TEXT_labels), GD_ACTION_issue_label_toggle, none: false,
                                  picks: issue.labelPicks) { [core] picked in
-            core.send(labels: issue.labelPicks.enumerated().compactMap { place, pick in
-                (place == picked ? !pick.checked : pick.checked) ? UInt32(place) : nil
-            })
+            guard let picked else { return }
+            core.send(gd_LabelToggle(label: UInt32(picked)), gd_send_issue_label_toggle)
         }
         fields.append(("labels", text(GD_TEXT_labels), [labels, labelPicker]))
         // The branches and tags it is about, as its labels are, one the repository has none of
@@ -894,6 +891,9 @@ private struct Details: Equatable {
     let forgeIds: String?
     let title: String
     let state: gd_IssueState
+    /// The button of its state: what it sends, and its title.
+    let stateAction: gd_IssueStateAction
+    let stateTitle: String
     let workflow: String?
     let author: String
     let date: String
@@ -924,6 +924,8 @@ private struct Details: Equatable {
         forgeIds = optional(issue.has_forgeIds, issue.forgeIds)
         title = text(issue.title)
         state = issue.state
+        stateAction = issue.stateButton.action
+        stateTitle = text(issue.stateButton.title)
         let options = list(issue.workflowStates, issue.workflowStates_len)
         workflowStates = options.map {
             Pick(id: text($0.name), value: text($0.name), title: text($0.name), checked: $0.selected != 0,

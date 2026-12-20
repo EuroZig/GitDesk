@@ -143,6 +143,30 @@ test "an end with a back-reference ends where its begin's word is" {
     );
 }
 
+test "an end with a back-reference is the next file's own, where its text is where the last's was" {
+    const gpa = std.testing.allocator;
+    var f: Fixture = undefined;
+    try f.init(gpa);
+    defer f.deinit(gpa);
+    // Each file's lines in the same memory, so the second's end is where the first's was.
+    const memory = try gpa.alloc(u8, 1 << 20);
+    defer gpa.free(memory);
+    var fba: std.heap.FixedBufferAllocator = .init(memory);
+    const expected =
+        \\keyword 0-5
+        \\string 0-4
+        \\
+        \\keyword 0-2 function 3-4
+        \\
+    ;
+    for ([_][]const u8{ "EOT", "ABC" }) |word| {
+        fba.reset();
+        var text: [32]u8 = undefined;
+        const file = try std.fmt.bufPrint(&text, "<<{s}\nfn x\n{s}\nfn y", .{ word, word });
+        try std.testing.expectEqualStrings(expected, try spansOf(fba.allocator(), &f.languages, "source.t", file));
+    }
+}
+
 test "an operator that is a word is a keyword, and one that is a symbol makes no span, in a string too" {
     try expectSpans("source.t",
         \\new a => b + c = not d

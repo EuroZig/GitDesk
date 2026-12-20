@@ -237,8 +237,8 @@ pub const Grammar = struct {
 
     fn destroy(g: *Grammar) void {
         for (g.parts.items) |part| for (part.rules) |held| {
-            if (held.list) |l| l.deinitScanners();
-            if (held.while_list) |l| l.deinitScanners();
+            if (held.list) |l| l.deinit(g.gpa);
+            if (held.while_list) |l| l.deinit(g.gpa);
         };
         g.arena_state.deinit();
         g.gpa.destroy(g);
@@ -410,7 +410,7 @@ pub const Grammar = struct {
                 const l = g.state(ref).list.?;
                 if (end.has_back_references) {
                     const index = if (view.flags.apply_end_last) l.items.items.len - 1 else 0;
-                    try l.setSource(g.arena(), index, end_rule orelse "");
+                    try l.setSource(g.gpa, index, end_rule orelse "");
                 }
                 return g.compiled(l, allow_a, allow_g);
             },
@@ -437,7 +437,7 @@ pub const Grammar = struct {
             g.state(ref).while_list = l;
         }
         const l = g.state(ref).while_list.?;
-        if (w.has_back_references) try l.setSource(g.arena(), 0, end_rule orelse "");
+        if (w.has_back_references) try l.setSource(g.gpa, 0, end_rule orelse "");
         return g.compiled(l, allow_a, allow_g);
     }
 

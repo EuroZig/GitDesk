@@ -60,40 +60,39 @@ pub const Source = struct {
             .has_anchor = has_anchor,
             .has_back_references = hasBackReferences(source),
         };
-        if (has_anchor) try s.buildAnchors(arena);
+        if (has_anchor) {
+            var anchors: std.ArrayList(u8) = .empty;
+            try s.buildAnchors(arena, &anchors);
+        }
         return s;
     }
 
-    fn buildAnchors(s: *Source, arena: Allocator) !void {
+    /// Appends the source of each way of allowing `\A` and `\G` to `out`, and points `anchors`
+    /// at them. The source is not in `out`, which may move as it grows.
+    fn buildAnchors(s: *Source, gpa: Allocator, out: *std.ArrayList(u8)) !void {
         // A character no line holds, after the backslash, in place of an anchor not allowed.
         const unmatchable = "\u{FFFF}";
+        var ends: [5]usize = undefined;
+        ends[0] = out.items.len;
         for (0..4) |v| {
             const allow_a = v >= 2;
             const allow_g = v % 2 == 1;
-            var out: std.ArrayList(u8) = .empty;
             var pos: usize = 0;
             while (pos < s.source.len) : (pos += 1) {
                 const c = s.source[pos];
-                try out.append(arena, c);
+                try out.append(gpa, c);
                 if (c != '\\' or pos + 1 >= s.source.len) continue;
                 const next = s.source[pos + 1];
                 if ((next == 'A' and !allow_a) or (next == 'G' and !allow_g)) {
-                    try out.appendSlice(arena, unmatchable);
+                    try out.appendSlice(gpa, unmatchable);
                 } else {
-                    try out.append(arena, next);
+                    try out.append(gpa, next);
                 }
                 pos += 1;
             }
-            s.anchors[v] = out.items;
+            ends[v + 1] = out.items.len;
         }
-    }
-
-    /// The same regex with another source: an end with its back-references filled in.
-    pub fn withSource(s: Source, arena: Allocator, source: []const u8) !Source {
-        var r = s;
-        r.source = source;
-        if (r.has_anchor) try r.buildAnchors(arena);
-        return r;
+        for (&s.anchors, 0..) |*a, v| a.* = out.items[ends[v]..ends[v + 1]];
     }
 
     fn resolveAnchors(s: *const Source, allow_a: bool, allow_g: bool) []const u8 {
@@ -176,6 +175,14 @@ pub const SourceList = struct {
     /// The scanner where no regex has an anchor.
     plain: ?*Scanner = null,
     by_anchors: [4]?*Scanner = @splat(null),
+    /// The source `setSource` put, and its anchors: the list's own copy, since what it is given
+    /// lasts no longer than the file being tokenised, and a grammar outlives its files.
+    set: std.ArrayList(u8) = .empty,
+
+    pub fn deinit(l: *SourceList, gpa: Allocator) void {
+        l.deinitScanners();
+        l.set.deinit(gpa);
+    }
 
     pub fn push(l: *SourceList, arena: Allocator, item: Source) !void {
         try l.items.append(arena, item);
@@ -187,15 +194,28 @@ pub const SourceList = struct {
         l.has_anchors = l.has_anchors or item.has_anchor;
     }
 
-    /// Puts another source at `index`, and drops the scanners where it differs.
-    pub fn setSource(l: *SourceList, arena: Allocator, index: usize, source: []const u8) !void {
+    /// Puts a copy of another source at `index`, the one index of the list whose source is set:
+    /// an end with its back-references filled in. Drops the scanners where it differs.
+    pub fn setSource(l: *SourceList, gpa: Allocator, index: usize, source: []const u8) !void {
         const item = &l.items.items[index];
         if (std.mem.eql(u8, item.source, source)) return;
         l.deinitScanners();
-        item.* = try item.withSource(arena, source);
+        // Where the copy fails, the source is the empty one, which the next call replaces.
+        errdefer {
+            l.set.clearRetainingCapacity();
+            item.source = "";
+            item.anchors = @splat("");
+        }
+        l.set.clearRetainingCapacity();
+        try l.set.appendSlice(gpa, source);
+        var r = item.*;
+        r.source = source;
+        if (r.has_anchor) try r.buildAnchors(gpa, &l.set);
+        r.source = l.set.items[0..source.len];
+        item.* = r;
     }
 
-    pub fn deinitScanners(l: *SourceList) void {
+    fn deinitScanners(l: *SourceList) void {
         if (l.plain) |s| s.deinit();
         l.plain = null;
         for (&l.by_anchors) |*c| {
@@ -363,7 +383,7 @@ test "a scanner finds the match that starts first, the regex listed first at a t
     defer arena.deinit();
     const a = arena.allocator();
     var list: SourceList = .{};
-    defer list.deinitScanners();
+    defer list.deinit(std.testing.allocator);
     try list.push(a, try Source.init(a, "b+", .{ .rule = 1, .part = 0 }));
     try list.push(a, try Source.init(a, "(a)(x)?", .{ .rule = 2, .part = 0 }));
     try list.push(a, try Source.init(a, "ab", .{ .rule = 3, .part = 0 }));

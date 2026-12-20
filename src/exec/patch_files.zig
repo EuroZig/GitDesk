@@ -12,13 +12,6 @@ const changes = @import("changes.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
-/// The files of the git folder that a patch of the changes is made with, apart from those of a
-/// commit, so a commit made meanwhile uses its own: the index of the patch, the paths it adds and
-/// the lines it takes.
-const patch_index = "GITDESK_PATCH_INDEX";
-const patch_paths = "GITDESK_PATCH_PATHS";
-const patch_lines = "GITDESK_PATCH_LINES";
-
 /// Writes the changes `request` names to `request.path`, as `git diff --binary` writes them against
 /// the last commit: the files `paths` whole, those git doesn't track too, and the lines `lines` of
 /// the others, as a commit takes them. They are put in an index of their own, which holds the last
@@ -28,7 +21,7 @@ pub fn create(work: *Work, request: t.ChangesPatchRequest) !void {
     try work.inSubject();
     const a = work.arena;
     const head = try changes.hasHead(&work.run);
-    const index = try work.run.gitPath(patch_index);
+    const index = try work.run.gitPath(git.patch_index_file);
     Io.Dir.cwd().deleteFile(work.io, index) catch {};
     defer Io.Dir.cwd().deleteFile(work.io, index) catch {};
     // The commands below use the index of the patch; the work's own environment is back after them,
@@ -41,8 +34,8 @@ pub fn create(work: *Work, request: t.ChangesPatchRequest) !void {
 
     const r = &work.run;
     if (head) _ = try r.out(&.{ "read-tree", "HEAD" });
-    if (request.paths.len != 0) try changes.addPaths(work, request.paths, patch_paths);
-    if (request.lines.len != 0) try changes.stage(work, request.lines, patch_lines);
+    if (request.paths.len != 0) try changes.addPaths(work, request.paths, git.patch_paths_file);
+    if (request.lines.len != 0) try changes.stage(work, request.lines, git.patch_lines_file);
     const patch = try r.out(&.{
         "diff",            "--cached",        "--binary", "--no-color", "--no-ext-diff", "--no-textconv",
         "--src-prefix=a/", "--dst-prefix=b/",

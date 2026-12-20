@@ -265,12 +265,13 @@ pub const GitFolder = enum {
 /// it changes, what git keeps of another working tree in its own git folder but its `HEAD`, which
 /// says its branch, and `locked`, which the status reads of it: its index, its `FETCH_HEAD` and
 /// what waits in it, a linked worktree's in `worktrees/<name>` and the main working tree's at the
-/// top of the shared folder; and the files of GitDesk's own, a patch for `Git.Apply` and the
-/// paths for `Git.Add` (`git.patch_file`, `git.paths_file`). The log of the stash is the stash's
-/// list, and the `FETCH_HEAD` of the working tree watched the time of its last fetch: no noise.
+/// top of the shared folder; and the files of GitDesk's own, the patches and paths it hands git
+/// and the index, paths and lines a patch of the changes is made with (`git.own_files`). The log
+/// of the stash is the stash's list, and the `FETCH_HEAD` of the working tree watched the time of
+/// its last fetch: no noise.
 pub fn noise(folder: GitFolder, inside: []const u8) bool {
     if (inside.len == 0 or std.mem.endsWith(u8, inside, ".lock")) return true;
-    if (std.mem.eql(u8, inside, git_file.patch_file) or std.mem.eql(u8, inside, git_file.paths_file)) return true;
+    for (git_file.own_files) |file| if (std.mem.eql(u8, inside, file)) return true;
     if (folder == .shared and ofMainWorktree(inside)) return true;
     if (ofAnotherWorktree(inside) or within(inside, "objects")) return true;
     return within(inside, "logs") and !within(inside, "logs" ++ [_]u8{sep} ++ "refs" ++ [_]u8{sep} ++ "stash");
@@ -320,8 +321,8 @@ fn real(arena: Allocator, io: Io, path: []const u8) ![]const u8 {
 test "what git writes beside a change is noise, and the change is not" {
     if (sep != '/') return error.SkipZigTest;
     const noisy = [_][]const u8{
-        "",              "objects/ab/cdef", "objects",   "index.lock",           "refs/heads/main.lock",
-        "GITDESK_PATCH", "GITDESK_PATHS",   "logs/HEAD", "logs/refs/heads/main",
+        "",          "objects/ab/cdef",      "objects", "index.lock", "refs/heads/main.lock",
+        "logs/HEAD", "logs/refs/heads/main",
     };
     const changes = [_][]const u8{
         "HEAD",                  "refs/heads/main", "packed-refs", "logs/refs/stash", "config",
@@ -330,6 +331,17 @@ test "what git writes beside a change is noise, and the change is not" {
     for ([_]GitFolder{ .own, .shared }) |folder| {
         for (noisy) |inside| try std.testing.expect(noise(folder, inside));
         for (changes) |inside| try std.testing.expect(!noise(folder, inside));
+    }
+}
+
+test "the files GitDesk writes in the git folder are noise, and a name beside them is not" {
+    const own = [_][]const u8{
+        "GITDESK_PATCH",       "GITDESK_PATHS",            "GITDESK_PATCH_INDEX", "GITDESK_PATCH_PATHS",
+        "GITDESK_PATCH_LINES", "GITDESK_PATCH_INDEX.lock",
+    };
+    for ([_]GitFolder{ .own, .shared }) |folder| {
+        for (own) |inside| try std.testing.expect(noise(folder, inside));
+        try std.testing.expect(!noise(folder, "GITDESK_PATCHES"));
     }
 }
 

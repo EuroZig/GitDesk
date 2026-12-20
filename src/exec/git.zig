@@ -975,9 +975,20 @@ pub const literal = "--literal-pathspecs";
 
 /// The files of the git folder GitDesk writes a patch to for `git apply`, and the paths for
 /// `git add` (`changes.zig`). The calls of a repository that change it run one at a time, so one
-/// name serves them all; the watcher takes neither for a change (`watcher.noise`).
+/// name serves them all.
 pub const patch_file = "GITDESK_PATCH";
 pub const paths_file = "GITDESK_PATHS";
+
+/// The files of the git folder that a patch of the changes is made with (`patch_files.create`),
+/// apart from those of a commit, so a commit made meanwhile uses its own: the index of the patch,
+/// the paths it adds and the lines it takes.
+pub const patch_index_file = "GITDESK_PATCH_INDEX";
+pub const patch_paths_file = "GITDESK_PATCH_PATHS";
+pub const patch_lines_file = "GITDESK_PATCH_LINES";
+
+/// All the files GitDesk writes in the git folder, which the watcher takes for no change
+/// (`watcher.noise`).
+pub const own_files = [_][]const u8{ patch_file, paths_file, patch_index_file, patch_paths_file, patch_lines_file };
 
 /// Reports the last progress line that is complete in `text` after
 /// `from`, and returns where the next one starts. git ends a progress line

@@ -994,10 +994,8 @@ enum FormFields {
                 }, edit: { core.edit(form, $0?.value ?? "", gd_edit_NewIssueDialog_milestone) }),
                 f.found("parent", GD_NewIssueDialog_parent, holds: .one,
                         placeholder: placeholder(GD_NewIssueDialog_parentSearch),
-                        search: { optional($0.has_parentSearch, $0.parentSearch) ?? "" }, title: { shown in
-                            model(shown).flatMap { optional($0.has_parent, $0.parent) }.map { text($0.title) }
-                                ?? text(GD_TEXT_none)
-                        }, picker: { model($0).map { IssuePicker.Model($0.parentPicker) } },
+                        search: { optional($0.has_parentSearch, $0.parentSearch) ?? "" },
+                        title: { held($0, \.parentHeld) }, picker: { model($0).map { IssuePicker.Model($0.parentPicker) } },
                         typed: { core.edit(form, $0, gd_edit_NewIssueDialog_parentSearch) },
                         picked: { core.edit(form, $0 ?? "", gd_edit_NewIssueDialog_parent) }),
                 f.found("blockedBy", GD_NewIssueDialog_blockedBy, holds: .several,

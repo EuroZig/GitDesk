@@ -505,7 +505,7 @@ Why: [ADR 0045](adr/index.md#0045).
   rows of its form: Labels a pull-down button, titled by the model's `labelsHeld`, New Labels a
   token field, which sends what is typed as the field's edit (`Core.edit(_:texts:_:)`), Milestone
   a pop-up button after None, and Branches and tags, Parent and Blocked by a `PopoverButton`
-  each, titled by the model's `refsHeld`, the `parent`'s title or None, and `blockedByHeld`,
+  each, titled by the model's `refsHeld`, `parentHeld` and `blockedByHeld`,
   which opens the `IssuePicker` of the model's `refPicker`, `parentPicker` and `blockerPicker` as
   the detail's do; a label picked sends `issue.new.label.toggle` with its place, a branch or a tag
   `issue.new.ref.toggle` and a blocker `issue.new.blocker.toggle`, a milestone and a parent are

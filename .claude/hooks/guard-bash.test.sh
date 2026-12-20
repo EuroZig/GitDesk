@@ -49,6 +49,7 @@ expect refused './zig build smoke'
 expect refused 'zig build probe -Dprobe-messages=40'
 expect refused 'tools/mutants-run.sh a 40 1 2'
 expect refused 'sh tools/mutants-run.sh a 40 1'
+expect refused 'tools/mutants.sh fast a 1'
 
 # A slot of the other kind.
 expect refused 'tools/slot.sh test zig build smoke'
@@ -62,6 +63,8 @@ expect refused 'tools/slot.sh smoke tools/mutants-run.sh a 40 1'
 
 expect passed 'tools/slot.sh test zig build probe -Dprobe-messages=40'
 expect passed 'tools/slot.sh test tools/mutants-run.sh a 40 1 2'
+expect passed 'tools/slot.sh test tools/mutants.sh probe a 40 1'
+expect refused 'tools/slot.sh smoke tools/mutants.sh fast a 1'
 expect passed 'tools/slot.sh smoke zig build smoke -- test'
 expect refused 'FOO=1 shells/macos/smoke.sh'
 expect refused 'S=shells/macos/smoke.sh; "$S"; shells/macos/smoke.sh split'

@@ -56,7 +56,7 @@ zig='([^[:space:]]*/)?zig +build( +[^;&|]*)? +'
 # A script by its path, or handed to a shell. `S=tools/x.sh` sets a variable and runs nothing.
 script='((ba|z|da)?sh +(-[^[:space:]]+ +)*)?([^[:space:]=]*/)?'
 suite="${start}${zig}(${tests}|smoke)${ends}"
-smoke="${start}${script}(smoke|mutants-run)\\.sh"
+smoke="${start}${script}(smoke|mutants(-run)?)\\.sh"
 # `smoke.sh --list` prints the names of the parts and runs none, and `sh -n` reads the script.
 asked=$(printf '%s' "$bare" | sed -E \
     -e 's/smoke\.sh +--list([[:space:];&|)]|$)/\1/g' \
@@ -73,7 +73,7 @@ fi
 # test slot. What follows `--` are the step's own arguments, the smoke test's parts among them.
 slotted=$(printf '%s' "$asked" | sed -E -e 's/ -- [^;&|]*//g')
 in_test="slot\\.sh +test +[^;&|]*(${zig}smoke${ends}|smoke\\.sh)"
-in_smoke="slot\\.sh +smoke +[^;&|]*(${zig}${tests}${ends}|mutants-run\\.sh)"
+in_smoke="slot\\.sh +smoke +[^;&|]*(${zig}${tests}${ends}|mutants(-run)?\\.sh)"
 if printf '%s' "$slotted" | grep -Eq -e "$in_test|$in_smoke"; then
     deny "A suite takes a test slot and the smoke test a smoke slot: tools/slot.sh test zig build \
 test, tools/slot.sh smoke zig build smoke."

@@ -426,7 +426,7 @@ pub const Journey = struct {
     /// key that changed says nothing: the rows may be the same.
     fn checkRows(j: *Journey, s: *const Rt.Shown) void {
         for (s.windows) |*w| {
-            const view, const diff = shownDiff(w) orelse continue;
+            const view, const diff = diffOfWindow(w) orelse continue;
             var arena: std.heap.ArenaAllocator = .init(j.gpa);
             const a = arena.allocator();
             const all = std.math.maxInt(u32);
@@ -523,7 +523,7 @@ pub const Journey = struct {
     }
 
     /// The view of `w` nearest its top that shows the rows of a diff, and the diff.
-    fn shownDiff(w: *const Rt.OpenWindow) ?struct { M.View, t.DiffView } {
+    fn diffOfWindow(w: *const Rt.OpenWindow) ?struct { M.View, t.DiffView } {
         var i = w.stack.len;
         while (i > 0) {
             i -= 1;
@@ -972,6 +972,29 @@ pub const Journey = struct {
         try j.answer(op, .{ .@"Git.Status" = after });
     }
 
+    /// The newest call of Op.LoadDiff reads `diff`, then the status of `demo`, unchanged.
+    pub fn showDiff(j: *Journey, diff: t.LoadedDiff) !void {
+        try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{}));
+    }
+
+    /// The diff settings lay diffs out in `layout`, and are closed: the call saves it and reads
+    /// nothing again.
+    pub fn layoutDiffs(j: *Journey, layout: t.Layout) !void {
+        j.send(.@"diffSettings.open", {});
+        j.send(.@"diffSettings.layout.set", .{ .layout = layout });
+        try std.testing.expectEqual(layout, (try j.params(.@"Op.SaveDiffSettings")).layout);
+        try j.finishEmpty(.@"Op.SaveDiffSettings");
+        j.send(.dismiss, {});
+    }
+
+    /// The text the newest call of Op.CopyToClipboard puts on the clipboard, which ends.
+    pub fn copied(j: *Journey) ![]const u8 {
+        const text = (try j.params(.@"Op.CopyToClipboard")).text;
+        const kept = try j.arena.allocator().dupe(u8, text);
+        try j.finishEmpty(.@"Op.CopyToClipboard");
+        return kept;
+    }
+
     /// The step the newest call of `op` waits for fails, with an error an effect can end with: one
     /// only the runtime or the app core raises is refused (`M.reportable`).
     pub fn fail(j: *Journey, op: M.Operation, err: Rt.OpError) !void {
@@ -1084,6 +1107,11 @@ pub const Journey = struct {
             std.debug.print("expected {t} to be open, the top view is {t}\n", .{ view, (try j.top()).view });
             return error.TestExpectedView;
         };
+    }
+
+    /// The diff the changes view on top shows with its rows.
+    pub fn shownDiff(j: *const Journey) !t.DiffView {
+        return linesOf(try j.topModel(.ChangesView));
     }
 
     pub fn expectView(j: *const Journey, view: M.View) !void {

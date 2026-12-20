@@ -16,13 +16,6 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-fn copied(j: *Journey) ![]const u8 {
-    const text = (try j.params(.@"Op.CopyToClipboard")).text;
-    const kept = try j.arena.allocator().dupe(u8, text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
-    return kept;
-}
-
 test "a repository is shown under its alias" {
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/gone", .alias = "Old" }} });
     defer j.destroy();
@@ -59,7 +52,7 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("Demo app in New Window", row.inNewWindow);
     try expectEqual(2, j.app.shared.aliases.get().?.len); // the alias loaded at start is kept
     j.send(.@"repository.copyName", {});
-    try expectEqualStrings("Demo app", try copied(j));
+    try expectEqualStrings("Demo app", try j.copied());
 
     // Renamed, the repository has the new name in the toolbar too.
     j.send(.@"repository.alias.edit", {});
@@ -160,7 +153,7 @@ test "a row of the list of repositories has no menu, and what acts on a reposito
     try expectEqualStrings("", (try j.form(.CreateAliasDialog)).fields.alias.?);
     j.send(.@"dialog.cancel", {});
     j.send(.@"repository.copyPath", {});
-    try expectEqualStrings(journey.demo, try copied(j));
+    try expectEqualStrings(journey.demo, try j.copied());
     try expectEqualStrings("Other app", j.app.repositoryName("/r/other"));
 }
 
@@ -201,21 +194,21 @@ test "the copy actions copy what they name" {
     defer j.destroy();
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.copyName", {});
-    try expectEqualStrings("feature-x", try copied(j));
+    try expectEqualStrings("feature-x", try j.copied());
     try j.expectStack(&.{.ChangesView}); // the menu closes
     j.send(.@"branch.copyName", {});
-    try expectEqualStrings("main", try copied(j)); // without a menu: the current branch
+    try expectEqualStrings("main", try j.copied()); // without a menu: the current branch
 
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"file.copyPath", {});
-    try expectEqualStrings("/r/demo/notes.txt", try copied(j));
+    try expectEqualStrings("/r/demo/notes.txt", try j.copied());
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"file.copyRelativePath", {});
-    try expectEqualStrings("notes.txt", try copied(j));
+    try expectEqualStrings("notes.txt", try j.copied());
     try expect(!try j.can(.@"file.copyPath")); // no menu, no path
 
     j.send(.@"repository.copyPath", {});
-    try expectEqualStrings(journey.demo, try copied(j));
+    try expectEqualStrings(journey.demo, try j.copied());
 }
 
 test "the items of the menu bar act on the file selected" {
@@ -236,9 +229,9 @@ test "the items of the menu bar act on the file selected" {
         (try j.topModel(.ChangesView)).fileItems.ignoreExtensions[0].title,
     );
     j.send(.@"file.copyPath", {});
-    try expectEqualStrings("/r/demo/notes.txt", try copied(j));
+    try expectEqualStrings("/r/demo/notes.txt", try j.copied());
     j.send(.@"file.copyRelativePath", {});
-    try expectEqualStrings("notes.txt", try copied(j));
+    try expectEqualStrings("notes.txt", try j.copied());
     j.send(.@"file.reveal", {});
     try expectOpens(.fileManager, "/r/demo/notes.txt", try opened(j));
     j.send(.@"file.openInEditor", {});
@@ -253,7 +246,7 @@ test "the items of the menu bar act on the file selected" {
     // The menu of another file acts on its own.
     j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
     j.send(.@"file.copyRelativePath", {});
-    try expectEqualStrings("app.js", try copied(j));
+    try expectEqualStrings("app.js", try j.copied());
     j.send(.@"changes.file.ignoreExtension", .{ .extension = ".txt" });
     try expectEqualStrings("*.txt", (try j.params(.@"Op.IgnorePath")).patterns[0]);
     // The diff of the file selected is read again after the status.
@@ -282,7 +275,7 @@ test "the items of the menu bar act on the file selected" {
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{}));
     try expect(!try j.can(.@"changes.file.discard") and !try j.can(.@"changes.file.ignore"));
     j.send(.@"file.copyRelativePath", {});
-    try expectEqualStrings("app.js", try copied(j));
+    try expectEqualStrings("app.js", try j.copied());
     j.send(.@"file.openInEditor", {});
     try expectOpens(.editor, "/r/demo/app.js", try opened(j));
     j.send(.@"file.reveal", {});
@@ -290,7 +283,7 @@ test "the items of the menu bar act on the file selected" {
     j.send(.@"file.openDefault", {});
     try expectOpens(.defaultProgram, "/r/demo/app.js", try opened(j));
     j.send(.@"file.copyPath", {});
-    try expectEqualStrings("/r/demo/app.js", try copied(j));
+    try expectEqualStrings("/r/demo/app.js", try j.copied());
 }
 
 /// The control of the field `field` of the settings changes to what `fields` holds, and applies it:
@@ -630,7 +623,7 @@ test "the diff settings change how the diff is shown" {
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = loaded });
     try expect((try j.topModel(.DiffSettingsPopover)).hideWhitespace);
     j.send(.dismiss, {});
-    const diff = try journey.linesOf(try j.topModel(.ChangesView));
+    const diff = try j.shownDiff();
     try expectEqual(.split, diff.layout);
     try expect(j.app.shared.hide_whitespace);
 

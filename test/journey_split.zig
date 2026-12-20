@@ -7,29 +7,9 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
-const linesOf = journey.linesOf;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
-
-/// The newest Op.LoadDiff reads `diff`, then the status of `demo`, unchanged.
-fn showDiff(j: *Journey, diff: t.LoadedDiff) !void {
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
-}
-
-/// The diff settings show diffs side by side.
-fn split(j: *Journey) !void {
-    j.send(.@"diffSettings.open", {});
-    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
-    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.dismiss, {});
-}
-
-/// The diff the changes view shows.
-fn shown(j: *Journey) !t.DiffView {
-    return linesOf((try j.topModel(.ChangesView)));
-}
 
 /// A hunk of `app.js` whose lines are `lines`, as many of the old file and the new as they hold.
 fn hunkOf(lines: []const t.DiffLine) t.DiffHunk {
@@ -53,9 +33,9 @@ fn diffOf(j: *Journey, lines: []const t.DiffLine) t.LoadedDiff {
 /// The changes view shows the diff of `app.js` of one hunk of `lines`, side by side.
 fn showSplit(j: *Journey, lines: []const t.DiffLine) ![]const t.DiffPair {
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines));
-    try split(j);
-    const diff = try shown(j);
+    try j.showDiff(diffOf(j, lines));
+    try j.layoutDiffs(.split);
+    const diff = try j.shownDiff();
     try expectEqual(.split, diff.layout);
     try expectEqual(diff.pairs.total, diff.pairs.items.len);
     return diff.pairs.items;
@@ -79,10 +59,10 @@ test "the unified layout has no pairs, the split one pairs a removed line with t
         .{ .kind = .context, .oldLine = 4, .newLine = 4, .text = "d" },
     };
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines));
-    try expectEqual(0, (try shown(j)).pairs.total);
-    try split(j);
-    const diff = try shown(j);
+    try j.showDiff(diffOf(j, lines));
+    try expectEqual(0, (try j.shownDiff()).pairs.total);
+    try j.layoutDiffs(.split);
+    const diff = try j.shownDiff();
     // The unified rows stay as they are: the actions on lines name them.
     try expectEqual(7, diff.lines.total);
     try expectEqual(5, diff.pairs.total);
@@ -104,11 +84,8 @@ test "the unified layout has no pairs, the split one pairs a removed line with t
     try expectEqual(t.TextSpan{ .start = 8, .end = 9 }, diff.lines.items[4].changed.?);
 
     // Back to the unified layout: no pairs.
-    j.send(.@"diffSettings.open", {});
-    j.send(.@"diffSettings.layout.set", .{ .layout = .unified });
-    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.dismiss, {});
-    try expectEqual(0, (try shown(j)).pairs.total);
+    try j.layoutDiffs(.unified);
+    try expectEqual(0, (try j.shownDiff()).pairs.total);
 }
 
 test "more removed lines than added: the rest of the removed ones stand beside nothing" {
@@ -164,7 +141,7 @@ test "removed lines alone stand on the left, added lines alone on the right" {
     }
 
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try showDiff(j, .{ .path = "notes.txt", .hunks = &.{.{
+    try j.showDiff(.{ .path = "notes.txt", .hunks = &.{.{
         .header = "@@ -0,0 +1,2 @@",
         .oldStart = 0,
         .oldLines = 0,
@@ -175,7 +152,7 @@ test "removed lines alone stand on the left, added lines alone on the right" {
             .{ .kind = .added, .newLine = 2, .text = "file" },
         },
     }} });
-    const added = (try shown(j)).pairs.items;
+    const added = (try j.shownDiff()).pairs.items;
     try expectEqual(3, added.len);
     for (added[1..]) |pair| {
         try expectEqual(null, pair.left);
@@ -215,8 +192,8 @@ test "two runs of a hunk are paired each on its own, and a long diff has the res
     for (many[0..300], 1..) |*line, n| line.* = .{ .kind = .removed, .oldLine = @intCast(n), .text = "old" };
     for (many[300..], 1..) |*line, n| line.* = .{ .kind = .added, .newLine = @intCast(n), .text = "new" };
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try showDiff(j, .{ .path = "notes.txt", .hunks = &.{hunkOf(many)} });
-    const diff = try shown(j);
+    try j.showDiff(.{ .path = "notes.txt", .hunks = &.{hunkOf(many)} });
+    const diff = try j.shownDiff();
     try expectEqual(301, diff.pairs.total);
     try expectEqual(200, diff.pairs.items.len);
     const rest = j.slice(a, .diffPairs, 200, 1000, null).?;
@@ -234,7 +211,7 @@ test "a click on one side of a pair names that side's line, and a drag the rows 
         .{ .kind = .added, .newLine = 2, .text = "2" },
         .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "three" },
     });
-    try expect((try shown(j)).selectable);
+    try expect((try j.shownDiff()).selectable);
     try expectEqual(.{ .all, true }, .{ pairs[2].left.?.inclusion.?, pairs[2].left.?.toggles });
     try expectEqual(.{ .all, true }, .{ pairs[2].right.?.inclusion.?, pairs[2].right.?.toggles });
     try expectEqual(.{ null, false }, .{ pairs[1].left.?.inclusion, pairs[1].right.?.toggles });
@@ -242,7 +219,7 @@ test "a click on one side of a pair names that side's line, and a drag the rows 
     // A click in the gutter of the right side leaves "+2" out, and "-two" stays included.
     const right = pairs[2].right.?.row;
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = right, .to = right });
-    var now = (try shown(j)).pairs.items;
+    var now = (try j.shownDiff()).pairs.items;
     try expectEqual(.none, now[2].right.?.inclusion.?);
     try expectEqual(.all, now[2].left.?.inclusion.?);
     try expectEqual(.some, now[0].header.?.inclusion.?);
@@ -258,16 +235,16 @@ test "a click on one side of a pair names that side's line, and a drag the rows 
     // A drag from the left side of the pair to its right names the rows from one to the other:
     // it starts at "-two", included, and leaves out both.
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = left, .to = right });
-    now = (try shown(j)).pairs.items;
+    now = (try j.shownDiff()).pairs.items;
     try expectEqual(.{ .none, .none }, .{ now[2].left.?.inclusion.?, now[2].right.?.inclusion.? });
     // The header of the hunk toggles it whole.
     j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = now[0].header.?.hunk });
-    now = (try shown(j)).pairs.items;
+    now = (try j.shownDiff()).pairs.items;
     try expectEqual(.{ .all, .all }, .{ now[2].left.?.inclusion.?, now[2].right.?.inclusion.? });
     // A drag back from "+2", left out, to "-two", included, includes both: it starts on "+2".
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = right, .to = right });
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = right, .to = left });
-    now = (try shown(j)).pairs.items;
+    now = (try j.shownDiff()).pairs.items;
     try expectEqual(.{ .all, .all }, .{ now[2].left.?.inclusion.?, now[2].right.?.inclusion.? });
 }
 
@@ -280,10 +257,10 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
     });
     // Nothing is hidden above the hunk: the header of the pair has no control, as the unified row
     // has none; the row after the hunk grows it down, in either layout.
-    var header = (try shown(j)).pairs.items[0].header.?;
+    var header = (try j.shownDiff()).pairs.items[0].header.?;
     try expectEqual(.none, header.expansion);
-    try expectEqual(.none, (try shown(j)).lines.items[0].expansion);
-    const end = (try shown(j)).end.?;
+    try expectEqual(.none, (try j.shownDiff()).lines.items[0].expansion);
+    const end = (try j.shownDiff()).end.?;
     try expectEqual(.{ .down, 0 }, .{ end.expansion, end.above });
     j.send(.@"diff.expand", .{ .hunk = end.above, .direction = .down });
     _ = try j.request(.@"Op.LoadDiff");
@@ -295,11 +272,11 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
         .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "and more" },
     });
     grown.growsDown = false;
-    try showDiff(j, .{ .path = "app.js", .hunks = &.{grown} });
-    var pairs = (try shown(j)).pairs.items;
+    try j.showDiff(.{ .path = "app.js", .hunks = &.{grown} });
+    var pairs = (try j.shownDiff()).pairs.items;
     header = pairs[0].header.?;
     try expectEqual(.none, header.expansion);
-    try expectEqual(null, (try shown(j)).end);
+    try expectEqual(null, (try j.shownDiff()).end);
     try expectEqual(4, pairs.len);
     try expectEqualStrings("a", textOf(pairs[1], .left).?);
     try expectEqualStrings("b", textOf(pairs[1], .right).?);
@@ -323,7 +300,7 @@ test "a hunk after expansion pairs its lines of context, and white space hidden 
     hidden.growsDown = false;
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hidden} } });
     j.send(.dismiss, {});
-    const diff = try shown(j);
+    const diff = try j.shownDiff();
     try expect(j.app.shared.hide_whitespace and !diff.selectable);
     pairs = diff.pairs.items;
     try expectEqual(4, pairs.len);
@@ -349,13 +326,13 @@ test "a binary file and a diff without lines have no pairs, and say why" {
     defer j.destroy();
     _ = try showSplit(j, &.{.{ .kind = .added, .newLine = 1, .text = "x" }});
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try showDiff(j, .{ .path = "notes.txt", .content = .binary });
+    try j.showDiff(.{ .path = "notes.txt", .content = .binary });
     try expectEqual(.binary, (try j.topModel(.ChangesView)).diff);
     try expectEqual(0, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null).?.len);
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     // While the diff is read, there is none to slice.
     try expectEqual(null, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null));
-    try showDiff(j, .{ .path = "app.js" });
+    try j.showDiff(.{ .path = "app.js" });
     try expectEqual(.noLinesChanged, (try j.topModel(.ChangesView)).diff);
     try expectEqual(0, j.slice(j.arena.allocator(), .diffPairs, 0, 5, null).?.len);
 }
@@ -381,7 +358,7 @@ test "the history pairs the lines of a commit's file" {
             .{ .kind = .added, .newLine = 1, .text = "let app = 1;" },
         })},
     } }, j.status(.{ .commits = commits }));
-    try split(j);
+    try j.layoutDiffs(.split);
     const diff = switch ((try j.topModel(.HistoryView)).diff) {
         .lines => |lines| lines,
         else => return error.TestExpectedLines,

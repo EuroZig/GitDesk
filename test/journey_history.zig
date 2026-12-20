@@ -1191,10 +1191,9 @@ test "white space hidden goes with every read of a diff, and hiding it reads a c
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = shown }, j.status(.{}));
 
     // A change of the layout reads nothing again.
-    j.send(.@"diffSettings.open", {});
-    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
-    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
+    try j.layoutDiffs(.split);
     // White space hidden: the diff of the commit's file is read again hiding it.
+    j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"Git.Status" = j.status(.{}) });
@@ -1246,14 +1245,12 @@ test "what a commit's menu offers depends on the commit" {
     try expect(!try j.can(.@"commit.amend") and !try j.can(.@"commit.reset"));
     try expect(try j.can(.@"commit.checkout") and try j.can(.@"tag.delete"));
     j.send(.@"commit.copyTag", {});
-    try expectEqualStrings("v1, stable", (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("v1, stable", try j.copied());
     try j.expectStack(&.{.HistoryView});
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.copySha", {});
-    try expectEqualStrings("b2", (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("b2", try j.copied());
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.createTag", {});
@@ -1318,8 +1315,7 @@ test "a commit's menu offers the items of one commit alone while one is selected
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     try expect(try j.can(.@"commit.createTag") and try j.can(.@"commit.cherryPick"));
     j.send(.@"commit.copySha", {});
-    try expectEqualStrings("a1", (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("a1", try j.copied());
 
     // One commit selected, its menu holds them again.
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
@@ -1463,15 +1459,12 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     try expect(!try j.can(.@"diff.run.discard"));
     try expect(try j.can(.@"commit.copySha"));
     j.send(.@"commit.copyTag", {});
-    try expectEqualStrings("v1", (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("v1", try j.copied());
     try j.expectStack(&.{.HistoryView});
     // And its SHA.
     j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2c3d4e5f6", .path = "app.js", .from = 2, .to = 2 });
     j.send(.@"commit.copySha", {});
-    const copied = (try j.params(.@"Op.CopyToClipboard")).text;
-    try expectEqualStrings("b2c3d4e5f6", copied);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("b2c3d4e5f6", try j.copied());
     try j.expectStack(&.{.HistoryView});
 
     // The menu is of rows of the diff shown: of its commit and its file, up to its last row.
@@ -3157,11 +3150,9 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
     for (of_c3) |action| try expect(try j.can(action));
     try expect(!try j.can(.@"commit.checkout")); // HEAD
     j.send(.@"commit.copySha", {});
-    try expectEqualStrings("c3", (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("c3", try j.copied());
     j.send(.@"commit.copyTag", {});
-    try expectEqualStrings("v1", (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("v1", try j.copied());
     j.send(.@"commit.reset", {});
     const reset = (try j.topModel(.ConfirmResetToCommitDialog)).confirmation;
     try expect(std.mem.indexOf(u8, reset.message, "Work") != null);

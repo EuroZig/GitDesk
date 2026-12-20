@@ -8,7 +8,6 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
-const linesOf = journey.linesOf;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -23,24 +22,10 @@ fn diffOf(j: *Journey, of: []const t.DiffLine, grows: bool) t.LoadedDiff {
     return .{ .path = "app.js", .hunks = hunks };
 }
 
-/// The newest Op.LoadDiff reads `diff`, then the status of `demo`, unchanged.
-fn showDiff(j: *Journey, diff: t.LoadedDiff) !void {
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
-}
-
-/// The diff the changes view shows.
-fn shown(j: *Journey) !t.DiffView {
-    return linesOf(try j.topModel(.ChangesView));
-}
-
 /// What `diff.copy` puts on the clipboard.
 fn copied(j: *Journey) ![]const u8 {
     j.send(.@"diff.copy", {});
-    const text = (try j.params(.@"Op.CopyToClipboard")).text;
-    const kept = try j.arena.allocator().dupe(u8, text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
-    return kept;
+    return j.copied();
 }
 
 fn place(row: u32, offset: u32) t.TextPlace {
@@ -51,16 +36,16 @@ test "lines of a diff selected are copied without their signs, and the selection
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines, true));
+    try j.showDiff(diffOf(j, lines, true));
     // Nothing is selected: nothing is copied, and every row says so.
     try expect(try j.can(.@"diff.text.select") and try j.can(.@"diff.text.selectAll"));
     try expect(!try j.can(.@"diff.copy"));
-    for ((try shown(j)).lines.items) |row| try expectEqual(null, row.selected);
+    for ((try j.shownDiff()).lines.items) |row| try expectEqual(null, row.selected);
 
     // From the middle of a to the end of the removed line: every line between, whole.
     j.send(.@"diff.text.select", .{ .start = place(2, 0), .end = place(3, 10) });
     try j.expectStack(&.{.ChangesView});
-    const rows = (try shown(j)).lines.items;
+    const rows = (try j.shownDiff()).lines.items;
     try expectEqual(null, rows[0].selected);
     try expectEqual(t.TextSpan{ .start = 0, .end = 1 }, rows[1].selected.?);
     try expectEqual(t.TextSpan{ .start = 0, .end = 10 }, rows[2].selected.?);
@@ -85,7 +70,7 @@ test "lines of a diff selected are copied without their signs, and the selection
     // and the row it is on says where it is.
     j.send(.@"diff.text.select", .{ .start = place(4, 4), .end = place(4, 4) });
     try expect(!try j.can(.@"diff.copy"));
-    try expectEqual(t.TextSpan{ .start = 4, .end = 4 }, (try shown(j)).lines.items[3].selected.?);
+    try expectEqual(t.TextSpan{ .start = 4, .end = 4 }, (try j.shownDiff()).lines.items[3].selected.?);
 
     // Another file selected has none of it selected.
     j.send(.@"changes.file.select", .{ .path = "README.md" });
@@ -96,7 +81,7 @@ test "the menu of a diff's text copies, selects all and shows the whole file, th
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines, true));
+    try j.showDiff(diffOf(j, lines, true));
     j.send(.@"diff.text.contextMenu", .{});
     try j.expectStack(&.{ .ChangesView, .DiffTextContextMenu });
     // Nothing is selected: Copy is not offered; Select All is, and the file has more lines.
@@ -121,7 +106,7 @@ test "the menu of a diff's text copies, selects all and shows the whole file, th
         .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "d" },
         .{ .kind = .context, .oldLine = 4, .newLine = 4, .text = "e" },
     };
-    try showDiff(j, diffOf(j, more, false));
+    try j.showDiff(diffOf(j, more, false));
     try expect(!try j.can(.@"diff.copy"));
     // The file shows whole: it grows no more, and what it showed can be hidden again, from the menu
     // and from View.
@@ -132,7 +117,7 @@ test "the menu of a diff's text copies, selects all and shows the whole file, th
     try j.expectStack(&.{.ChangesView});
     const plain = try j.params(.@"Op.LoadDiff");
     try expectEqualStrings("app.js", plain.extent.plain.working.path);
-    try showDiff(j, diffOf(j, lines, true));
+    try j.showDiff(diffOf(j, lines, true));
     try expect(try j.can(.@"diff.expandWholeFile") and !try j.can(.@"diff.collapseExpanded"));
 }
 
@@ -140,7 +125,7 @@ test "the whole file, and the diff as it was, are asked for hiding white space w
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines, true));
+    try j.showDiff(diffOf(j, lines, true));
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
     try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
@@ -151,7 +136,7 @@ test "the whole file, and the diff as it was, are asked for hiding white space w
     j.send(.@"diff.text.contextMenu", .{});
     j.send(.@"diff.expandWholeFile", {});
     try expect((try j.params(.@"Op.LoadDiff")).hideWhitespace);
-    try showDiff(j, diffOf(j, lines, false));
+    try j.showDiff(diffOf(j, lines, false));
     j.send(.@"diff.collapseExpanded", {});
     const plain = try j.params(.@"Op.LoadDiff");
     try expect(plain.hideWhitespace and plain.extent == .plain);
@@ -161,18 +146,18 @@ test "a diff read again with the same text keeps what is selected of it, one wit
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines, true));
+    try j.showDiff(diffOf(j, lines, true));
     j.send(.@"diff.text.select", .{ .start = place(2, 0), .end = place(2, 1) });
     // A hunk grown by the button reads other rows.
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
-    try showDiff(j, diffOf(j, lines, true));
+    try j.showDiff(diffOf(j, lines, true));
     try expectEqualStrings("a", try copied(j));
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
     const more: []const t.DiffLine = &.{
         .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
         .{ .kind = .context, .oldLine = 2, .newLine = 2, .text = "z" },
     };
-    try showDiff(j, diffOf(j, more, false));
+    try j.showDiff(diffOf(j, more, false));
     try expect(!try j.can(.@"diff.copy"));
 }
 
@@ -223,15 +208,12 @@ test "in the split layout the lines of one side are selected and copied, and sho
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines, true));
-    j.send(.@"diffSettings.open", {});
-    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
-    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.dismiss, {});
+    try j.showDiff(diffOf(j, lines, true));
+    try j.layoutDiffs(.split);
 
     // The new side, from a to d: the removed line is left out.
     j.send(.@"diff.text.select", .{ .side = .new, .start = place(2, 0), .end = place(5, 1) });
-    const pairs = (try shown(j)).pairs.items;
+    const pairs = (try j.shownDiff()).pairs.items;
     try expectEqual(null, pairs[1].left.?.selected);
     try expect(pairs[1].right.?.selected != null);
     try expectEqual(null, pairs[2].left.?.selected);
@@ -249,15 +231,15 @@ test "the diff's rowsKey changes with what its rows say, and not with what else 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf(j, lines, true));
-    const first = (try shown(j)).rowsKey;
+    try j.showDiff(diffOf(j, lines, true));
+    const first = (try j.shownDiff()).rowsKey;
     // A summary typed beside it changes no row.
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    try expectEqual(first, (try shown(j)).rowsKey);
+    try expectEqual(first, (try j.shownDiff()).rowsKey);
     // A selection of its text, and a line left out of the next commit, change rows.
     j.send(.@"diff.text.select", .{ .start = place(2, 0), .end = place(3, 4) });
-    const selected = (try shown(j)).rowsKey;
+    const selected = (try j.shownDiff()).rowsKey;
     try expect(selected != first);
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 });
-    try expect((try shown(j)).rowsKey != selected);
+    try expect((try j.shownDiff()).rowsKey != selected);
 }

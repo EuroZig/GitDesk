@@ -178,11 +178,9 @@ test "a worktree opens in place of the repository's folder, and the repository k
     try expectEqualStrings(review, (try j.params(.@"Op.OpenExternal")).fileManager);
     try j.finishEmpty(.@"Op.OpenExternal");
     j.send(.@"repository.copyPath", {});
-    try expectEqualStrings(review, (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings(review, try j.copied());
     j.send(.@"repository.copyName", {});
-    try expectEqualStrings("demo", (try j.params(.@"Op.CopyToClipboard")).text);
-    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try expectEqualStrings("demo", try j.copied());
 
     // Another repository and back: the repository opens with its worktree.
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));

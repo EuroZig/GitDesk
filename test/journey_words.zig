@@ -7,29 +7,13 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
-const linesOf = journey.linesOf;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// The diff settings show diffs in `layout`.
-fn showIn(j: *Journey, layout: t.Layout) !void {
-    j.send(.@"diffSettings.open", {});
-    j.send(.@"diffSettings.layout.set", .{ .layout = layout });
-    const settings = try j.params(.@"Op.SaveDiffSettings");
-    try expectEqual(layout, settings.layout);
-    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.dismiss, {});
-}
-
-/// The diff the changes view shows.
-fn shown(j: *Journey) !t.DiffView {
-    return linesOf((try j.topModel(.ChangesView)));
-}
-
 /// Whether the next commit includes each changed line of the unified rows shown, in their order.
 fn picked(j: *Journey) ![]const ?t.Inclusion {
-    const diff = try shown(j);
+    const diff = try j.shownDiff();
     const out = try j.arena.allocator().alloc(?t.Inclusion, diff.lines.items.len);
     for (out, diff.lines.items) |*inclusion, row| inclusion.* = row.inclusion;
     return out;
@@ -64,8 +48,8 @@ test "Words draws a changed line once, picks by the run, and switching back chan
     const before = try picked(j);
     try expectEqual(.none, before[5].?);
 
-    try showIn(j, .words);
-    var diff = try shown(j);
+    try j.layoutDiffs(.words);
+    var diff = try j.shownDiff();
     try expectEqual(.words, diff.layout);
     // The unified rows stay as they are, and the split layout has none.
     try expectEqual(8, diff.lines.total);
@@ -88,33 +72,31 @@ test "Words draws a changed line once, picks by the run, and switching back chan
 
     // Text selected and copied as drawn, the removed words too.
     j.send(.@"diff.text.selectAll", .{});
-    rows = (try shown(j)).words.items;
+    rows = (try j.shownDiff()).words.items;
     try expectEqual(t.TextSpan{ .start = 0, .end = @intCast(rows[4].text.len) }, rows[4].selected.?);
     j.send(.@"diff.copy", {});
-    const text = (try j.params(.@"Op.CopyToClipboard")).text;
     try expectEqualStrings(
         "@@ -1,5 +1,4 @@\nlet total = 0;\ntotal += countamount;\nreturn total;\none\u{23CE} two",
-        text,
+        try j.copied(),
     );
-    try j.finishEmpty(.@"Op.CopyToClipboard");
     // Words selected name rows of Words: the unified rows show none of them.
-    try expectEqual(null, (try shown(j)).lines.items[2].selected);
+    try expectEqual(null, (try j.shownDiff()).lines.items[2].selected);
 
     // Back to the unified layout: the picks are those made before, and no text of Words is selected.
-    try showIn(j, .unified);
-    diff = try shown(j);
+    try j.layoutDiffs(.unified);
+    diff = try j.shownDiff();
     try expectEqual(0, diff.words.total);
     try std.testing.expectEqualSlices(?t.Inclusion, before, try picked(j));
     try expect(!try j.can(.@"diff.copy"));
 
     // A click in the gutter of the run's row in Words includes all of it, as it is partly included.
-    try showIn(j, .words);
+    try j.layoutDiffs(.words);
     try expect(try j.can(.@"diff.copy"));
-    const run = (try shown(j)).words.items[4].lines.?;
+    const run = (try j.shownDiff()).words.items[4].lines.?;
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = run.from, .to = run.to });
-    rows = (try shown(j)).words.items;
+    rows = (try j.shownDiff()).words.items;
     try expectEqual(.all, rows[4].inclusion.?);
-    try showIn(j, .unified);
+    try j.layoutDiffs(.unified);
     for ((try picked(j))[5..8]) |inclusion| try expectEqual(.all, inclusion.?);
 }
 
@@ -142,8 +124,8 @@ test "a click on a run of Words partly included includes all of it, whichever of
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 8, .to = 8 });
     try std.testing.expectEqualSlices(?t.Inclusion, &.{ .all, .none, .all }, (try picked(j))[5..8]);
 
-    try showIn(j, .words);
-    var row = (try shown(j)).words.items[4];
+    try j.layoutDiffs(.words);
+    var row = (try j.shownDiff()).words.items[4];
     try expectEqual(.{ .some, true }, .{ row.inclusion.?, row.toggles });
     try expectEqualStrings(
         "Partly included in the next commit: click to include all of it",
@@ -152,14 +134,14 @@ test "a click on a run of Words partly included includes all of it, whichever of
     // The click does what the mark's help says, and a second leaves the run out.
     const run = row.lines.?;
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = run.from, .to = run.to });
-    row = (try shown(j)).words.items[4];
+    row = (try j.shownDiff()).words.items[4];
     try expectEqual(.all, row.inclusion.?);
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = run.from, .to = run.to });
-    row = (try shown(j)).words.items[4];
+    row = (try j.shownDiff()).words.items[4];
     try expectEqual(.none, row.inclusion.?);
     // The first run is as it was, and the unified rows show the second run left out whole.
-    try expectEqual(.all, (try shown(j)).words.items[2].inclusion.?);
-    try showIn(j, .unified);
+    try expectEqual(.all, (try j.shownDiff()).words.items[2].inclusion.?);
+    try j.layoutDiffs(.unified);
     for ((try picked(j))[5..8]) |inclusion| try expectEqual(.none, inclusion.?);
 }
 
@@ -177,14 +159,14 @@ test "a drag upwards in Words is decided by the run it starts on" {
     };
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
-    try showIn(j, .words);
+    try j.layoutDiffs(.words);
     // The second run left out by its mark, the first included.
-    const first = (try shown(j)).words.items[2].lines.?;
-    const second = (try shown(j)).words.items[4].lines.?;
+    const first = (try j.shownDiff()).words.items[2].lines.?;
+    const second = (try j.shownDiff()).words.items[4].lines.?;
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = second.from, .to = second.to });
-    try expectEqual(.none, (try shown(j)).words.items[4].inclusion.?);
+    try expectEqual(.none, (try j.shownDiff()).words.items[4].inclusion.?);
     // A drag from the second run up onto the first starts on a run left out: it includes both.
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = second.to, .to = first.from });
-    const rows = (try shown(j)).words.items;
+    const rows = (try j.shownDiff()).words.items;
     try expectEqual(.{ .all, .all }, .{ rows[2].inclusion.?, rows[4].inclusion.? });
 }

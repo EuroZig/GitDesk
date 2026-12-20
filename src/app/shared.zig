@@ -10,6 +10,9 @@ const forms = @import("forms.zig");
 const plain = @import("gitdesk_machine").words.plain;
 const texts = @import("texts.zig");
 const Held = @import("held.zig").Held;
+const edited = @import("edited.zig");
+const Edited = edited.Edited;
+const ListChange = edited.ListChange;
 const outside = @import("outside.zig");
 const Log = @import("log.zig").Log;
 const t = core.t;
@@ -69,11 +72,9 @@ pub const Shared = struct {
     /// What `sections` holds waits to be saved.
     sections_wait: bool = false,
     /// GitDesk's commit templates as the pane Templates changed them and they wait to be saved,
-    /// the whole list; null while no change of them waits
+    /// and the one it selects
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-    pending_templates: Held([]const t.CommitTemplate) = .{},
-    /// The place of the commit template the pane Templates has selected; null while none is.
-    template: ?u32 = null,
+    commit_templates: Edited(t.CommitTemplate) = .{},
     /// The place of the placeholder selected in the Message of that template, and of the value the
     /// list of its values selects; null while none is
     /// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
@@ -82,17 +83,13 @@ pub const Shared = struct {
     /// The groups of the repositories, as the saved state holds them
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     groups: Held([]const t.RepositoryGroup) = .{},
-    /// The groups as the pane Repositories changed them and they wait to be saved, all of them;
-    /// null while no change of them waits.
-    pending_groups: Held([]const t.RepositoryGroup) = .{},
-    /// The place of the group the pane Repositories has selected; null while none is.
-    group: ?u32 = null,
+    /// The groups as the pane Repositories changed them and they wait to be saved, and the one it
+    /// selects.
+    repository_groups: Edited(t.RepositoryGroup) = .{},
     /// The tools the person added as the sheet Custom Tools changed them and they wait to be saved,
-    /// the whole list; null while no change of them waits
+    /// and the one it selects
     /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
-    pending_tools: Held([]const t.CustomTool) = .{},
-    /// The place of the tool the sheet Custom Tools has selected; null while none is.
-    custom_tool: ?u32 = null,
+    custom_tools: Edited(t.CustomTool) = .{},
     /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
     /// settings opened
     /// (docs/adr/index.md#0207).
@@ -226,8 +223,8 @@ pub const Shared = struct {
     pub fn keepSettings(shared: *Shared, settings: t.StateSettings) void {
         shared.settings_held.set(shared.gpa, settings);
         shared.settings = shared.settings_held.get().?;
-        if (shared.template == null and shared.savedTemplates().len > 0) shared.template = 0;
-        if (shared.custom_tool == null and shared.settings.customTools.len > 0) shared.custom_tool = 0;
+        shared.commit_templates.selectFirst(shared.savedTemplates());
+        shared.custom_tools.selectFirst(shared.settings.customTools);
     }
 
     /// The confirmation of `prompt` is shown, or not, from now on.
@@ -291,24 +288,14 @@ pub const Shared = struct {
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
             @field(fields, name) = @field(shared.settings.prompts, name);
         }
-        const selected = shared.templateIn(shared.savedTemplates());
-        fields.templateName = if (selected) |template| template.name else "";
-        fields.templateText = if (selected) |template| template.text else "";
-        fields.templateValue = shared.valueIn(selected);
-        const group = shared.groupIn(shared.groups.get() orelse &.{});
-        fields.groupName = if (group) |g| g.name else "";
+        shared.selectedFields(&fields, shared.savedTemplates(), shared.savedGroups());
         return fields;
     }
 
     /// What the settings show: the fields as they were saved, with what waits to be saved over them.
     pub fn appliedFields(shared: *const Shared) t.AppSettingsFields {
         var fields = shared.savedFields();
-        const selected = shared.templateIn(shared.templates());
-        fields.templateName = if (selected) |template| template.name else "";
-        fields.templateText = if (selected) |template| template.text else "";
-        fields.templateValue = shared.valueIn(selected);
-        const group = shared.groupIn(shared.repositoryGroups());
-        fields.groupName = if (group) |g| g.name else "";
+        shared.selectedFields(&fields, shared.templates(), shared.repositoryGroups());
         const waiting = shared.pending.get() orelse return fields;
         inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
             if (@field(waiting, name)) |value| @field(fields, name) = value;
@@ -316,12 +303,28 @@ pub const Shared = struct {
         return fields;
     }
 
+    /// `fields` show the name and the text of the template of `templates` selected and the value
+    /// selected of its placeholder, and the name of the group of `groups` selected: each empty
+    /// where none is.
+    fn selectedFields(
+        shared: *const Shared,
+        fields: *t.AppSettingsFields,
+        templates_shown: []const t.CommitTemplate,
+        groups: []const t.RepositoryGroup,
+    ) void {
+        const template = shared.commit_templates.itemIn(templates_shown);
+        fields.templateName = if (template) |selected| selected.name else "";
+        fields.templateText = if (template) |selected| selected.text else "";
+        fields.templateValue = shared.valueIn(template);
+        fields.groupName = if (shared.repository_groups.itemIn(groups)) |group| group.name else "";
+    }
+
     // ---- the commit templates (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md) ----
 
     /// GitDesk's commit templates as they are applied: those saved, with a change that waits to be
     /// saved over them.
     pub fn templates(shared: *const Shared) []const t.CommitTemplate {
-        return shared.pending_templates.get() orelse shared.savedTemplates();
+        return shared.commit_templates.applied(shared.savedTemplates());
     }
 
     /// GitDesk's commit templates as they were saved: the starter of the session's language where
@@ -330,77 +333,33 @@ pub const Shared = struct {
         return templatesOf(shared.language, shared.settings);
     }
 
-    /// The template of `list` at the place the pane Templates has selected; null where none is,
-    /// or `list` has no such place.
-    fn templateIn(shared: *const Shared, list: []const t.CommitTemplate) ?t.CommitTemplate {
-        const place = shared.template orelse return null;
-        return if (place < list.len) list[place] else null;
-    }
-
-    /// The templates applied are `list` from now on: they wait to be saved, unless they are those
-    /// saved and no call writes others.
-    fn applyTemplates(shared: *Shared, list: []const t.CommitTemplate) void {
-        if (shared.pending_templates.get() == null and sameTemplates(list, shared.savedTemplates())) return;
-        shared.pending_templates.set(shared.gpa, list);
+    /// The template the pane Templates selects, as it is applied; null where none is.
+    pub fn templateSelected(shared: *const Shared) ?t.CommitTemplate {
+        return shared.commit_templates.itemIn(shared.templates());
     }
 
     /// The template selected takes `value` as its name or its text, `field`.
     pub fn applyTemplate(shared: *Shared, field: t.SettingsField, value: []const u8) void {
-        const applied = shared.templates();
-        const place = shared.template orelse return;
-        if (place >= applied.len) return;
-        var list = must(shared.gpa.dupe(t.CommitTemplate, applied));
-        defer shared.gpa.free(list);
+        var template = shared.templateSelected() orelse return;
         switch (field) {
-            .templateName => list[place].name = value,
-            .templateText => list[place].text = value,
+            .templateName => template.name = value,
+            .templateText => template.text = value,
             else => unreachable,
         }
-        shared.applyTemplates(list);
+        shared.commit_templates.replace(shared.gpa, shared.savedTemplates(), template);
     }
 
-    /// A new template ends the list, with a name no other has and no text, and is selected.
-    pub fn addTemplate(shared: *Shared) void {
-        const applied = shared.templates();
-        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const name = forms.newName(a, plain(shared.language, .new_template), applied);
-        const list = must(std.mem.concat(a, t.CommitTemplate, &.{ applied, &.{.{ .name = name, .text = "" }} }));
-        shared.applyTemplates(list);
-        shared.setTemplate(@intCast(list.len - 1));
-    }
-
-    /// The template selected leaves the list, and the one after it is selected, else the one
-    /// before it, else none.
-    pub fn removeTemplate(shared: *Shared) void {
-        const applied = shared.templates();
-        const place = shared.template orelse return;
-        if (place >= applied.len) return;
-        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
-        defer arena.deinit();
-        const kept = [_][]const t.CommitTemplate{ applied[0..place], applied[place + 1 ..] };
-        const list = must(std.mem.concat(arena.allocator(), t.CommitTemplate, &kept));
-        shared.applyTemplates(list);
-        // Another template takes its place: its Message has none selected.
+    /// The pane Templates changes the templates or the one selected: a new one, with a name no
+    /// other has and no text, ends the list and is selected. Of another template selected than
+    /// before, no placeholder of its Message is.
+    pub fn changeTemplates(shared: *Shared, change: ListChange) void {
+        if (!shared.commit_templates.change(newTemplate, shared.gpa, shared, shared.savedTemplates(), change)) return;
         shared.placeholder = null;
         shared.value = null;
-        shared.template = if (list.len == 0) null else @min(place, list.len - 1);
     }
 
-    /// The pane Templates selects the template at `place`, where the list has one.
-    pub fn selectTemplate(shared: *Shared, place: u32) void {
-        if (place < shared.templates().len) shared.setTemplate(place);
-    }
-
-    /// The template at `place` is selected, and of another than the one selected before, no
-    /// placeholder of its Message.
-    fn setTemplate(shared: *Shared, place: u32) void {
-        if (shared.template != place) {
-            shared.placeholder = null;
-            shared.value = null;
-        }
-        shared.template = place;
+    fn newTemplate(shared: *const Shared, a: Allocator, list: []const t.CommitTemplate) t.CommitTemplate {
+        return .{ .name = forms.newName(a, plain(shared.language, .new_template), list), .text = "" };
     }
 
     // ---- the values of a placeholder (docs/adr/0315-a-placeholder-names-the-values-it-takes.md) ----
@@ -422,7 +381,7 @@ pub const Shared = struct {
     /// The place of the placeholder selected in the Message of the template selected, as it is
     /// applied; null where none is.
     pub fn placeholderSelected(shared: *const Shared) ?u32 {
-        _ = shared.placeholderIn(shared.templateIn(shared.templates())) orelse return null;
+        _ = shared.placeholderIn(shared.templateSelected()) orelse return null;
         return shared.placeholder;
     }
 
@@ -435,7 +394,7 @@ pub const Shared = struct {
     /// The value selected, with the Message as it is applied and its placeholder; null where none
     /// is.
     pub fn selectedValue(shared: *const Shared) ?forms.SelectedValue {
-        const template = shared.templateIn(shared.templates()) orelse return null;
+        const template = shared.templateSelected() orelse return null;
         const placeholder = shared.placeholderIn(template) orelse return null;
         const place = shared.value orelse return null;
         _ = forms.valueAt(template.text, placeholder, place) orelse return null;
@@ -451,7 +410,7 @@ pub const Shared = struct {
 
     /// The list of the values selects the one at `place`, where the placeholder selected has one.
     pub fn selectValue(shared: *Shared, place: u32) void {
-        const template = shared.templateIn(shared.templates()) orelse return;
+        const template = shared.templateSelected() orelse return;
         const placeholder = shared.placeholderIn(template) orelse return;
         if (forms.valueAt(template.text, placeholder, place) != null) shared.value = place;
     }
@@ -465,7 +424,7 @@ pub const Shared = struct {
     /// selected, as a value moved is; a value removed leaves the one after it selected, else the
     /// one before it, else none.
     pub fn changeValues(shared: *Shared, change: ValueChange) void {
-        const template = shared.templateIn(shared.templates()) orelse return;
+        const template = shared.templateSelected() orelse return;
         const placeholder = shared.placeholderIn(template) orelse return;
         var arena: std.heap.ArenaAllocator = .init(shared.gpa);
         defer arena.deinit();
@@ -508,69 +467,36 @@ pub const Shared = struct {
     /// Repositories selects the first group where it selects none and there is one.
     pub fn keepGroups(shared: *Shared, list: []const t.RepositoryGroup) void {
         shared.groups.set(shared.gpa, list);
-        if (shared.group == null and list.len > 0) shared.group = 0;
+        shared.repository_groups.selectFirst(list);
+    }
+
+    /// The groups of the repositories as they were saved.
+    fn savedGroups(shared: *const Shared) []const t.RepositoryGroup {
+        return shared.groups.get() orelse &.{};
     }
 
     /// The groups of the repositories as they are applied: those saved, with a change that waits
     /// to be saved over them.
     pub fn repositoryGroups(shared: *const Shared) []const t.RepositoryGroup {
-        return shared.pending_groups.get() orelse shared.groups.get() orelse &.{};
-    }
-
-    /// The group of `list` at the place the pane Repositories has selected; null where none is,
-    /// or `list` has no such place.
-    fn groupIn(shared: *const Shared, list: []const t.RepositoryGroup) ?t.RepositoryGroup {
-        const place = shared.group orelse return null;
-        return if (place < list.len) list[place] else null;
-    }
-
-    /// The groups applied are `list` from now on: they wait to be saved, unless they are those
-    /// saved and no call writes others.
-    fn applyGroups(shared: *Shared, list: []const t.RepositoryGroup) void {
-        if (shared.pending_groups.get() == null and sameGroups(list, shared.groups.get() orelse &.{})) return;
-        shared.pending_groups.set(shared.gpa, list);
+        return shared.repository_groups.applied(shared.savedGroups());
     }
 
     /// The group selected is named `name` from now on.
     pub fn renameGroup(shared: *Shared, name: []const u8) void {
-        const applied = shared.repositoryGroups();
-        const place = shared.group orelse return;
-        if (place >= applied.len) return;
-        const list = must(shared.gpa.dupe(t.RepositoryGroup, applied));
-        defer shared.gpa.free(list);
-        list[place].name = name;
-        shared.applyGroups(list);
+        var group = shared.repository_groups.itemIn(shared.repositoryGroups()) orelse return;
+        group.name = name;
+        shared.repository_groups.replace(shared.gpa, shared.savedGroups(), group);
     }
 
-    /// A new group, empty, ends the list, with a name no other has, and is selected.
-    pub fn addGroup(shared: *Shared) void {
-        const applied = shared.repositoryGroups();
-        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const name = forms.newName(a, plain(shared.language, .new_group), applied);
-        const list = must(std.mem.concat(a, t.RepositoryGroup, &.{ applied, &.{.{ .name = name }} }));
-        shared.applyGroups(list);
-        shared.group = @intCast(list.len - 1);
+    /// The pane Repositories changes the groups or the one selected: a new group, empty, with a
+    /// name no other has, ends the list and is selected; a group removed leaves its repositories
+    /// in none.
+    pub fn changeGroups(shared: *Shared, change: ListChange) void {
+        _ = shared.repository_groups.change(newGroup, shared.gpa, shared, shared.savedGroups(), change);
     }
 
-    /// The group selected leaves the list, its repositories in no group then, and the one after
-    /// it is selected, else the one before it, else none.
-    pub fn removeGroup(shared: *Shared) void {
-        const applied = shared.repositoryGroups();
-        const place = shared.group orelse return;
-        if (place >= applied.len) return;
-        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
-        defer arena.deinit();
-        const kept = [_][]const t.RepositoryGroup{ applied[0..place], applied[place + 1 ..] };
-        const list = must(std.mem.concat(arena.allocator(), t.RepositoryGroup, &kept));
-        shared.applyGroups(list);
-        shared.group = if (list.len == 0) null else @min(place, list.len - 1);
-    }
-
-    /// The pane Repositories selects the group at `place`, where the list has one.
-    pub fn selectGroup(shared: *Shared, place: u32) void {
-        if (place < shared.repositoryGroups().len) shared.group = place;
+    fn newGroup(shared: *const Shared, a: Allocator, list: []const t.RepositoryGroup) t.RepositoryGroup {
+        return .{ .name = forms.newName(a, plain(shared.language, .new_group), list) };
     }
 
     /// The repository `repository` is in the group at `place` from now on, at its end, or in none
@@ -580,7 +506,8 @@ pub const Shared = struct {
         if (place) |p| if (p >= applied.len) return;
         var arena: std.heap.ArenaAllocator = .init(shared.gpa);
         defer arena.deinit();
-        shared.applyGroups(regrouped(arena.allocator(), applied, repository, place));
+        const moved = regrouped(arena.allocator(), applied, repository, place);
+        shared.repository_groups.apply(shared.gpa, shared.savedGroups(), moved);
     }
 
     /// The repository `repository`, which GitDesk forgot, is in no group, saved or applied: the
@@ -590,9 +517,8 @@ pub const Shared = struct {
         defer arena.deinit();
         const a = arena.allocator();
         if (shared.groups.get()) |saved| shared.groups.set(shared.gpa, regrouped(a, saved, repository, null));
-        if (shared.pending_groups.get()) |waiting| {
-            shared.pending_groups.set(shared.gpa, regrouped(a, waiting, repository, null));
-        }
+        const pending = &shared.repository_groups.pending;
+        if (pending.get()) |waiting| pending.set(shared.gpa, regrouped(a, waiting, repository, null));
     }
 
     /// The repository `from`, which the saved state keeps at `to` from now on, is at `to` in its
@@ -602,9 +528,8 @@ pub const Shared = struct {
         defer arena.deinit();
         const a = arena.allocator();
         if (shared.groups.get()) |saved| shared.groups.set(shared.gpa, renamedIn(a, saved, from, to));
-        if (shared.pending_groups.get()) |waiting| {
-            shared.pending_groups.set(shared.gpa, renamedIn(a, waiting, from, to));
-        }
+        const pending = &shared.repository_groups.pending;
+        if (pending.get()) |waiting| pending.set(shared.gpa, renamedIn(a, waiting, from, to));
     }
 
     /// The group the repository `repository` is in, by its place among the groups applied; null
@@ -621,20 +546,18 @@ pub const Shared = struct {
     /// The tools the person added as they are applied: those saved, with a change that waits to be
     /// saved over them.
     pub fn customTools(shared: *const Shared) []const t.CustomTool {
-        return shared.pending_tools.get() orelse shared.settings.customTools;
+        return shared.custom_tools.applied(shared.settings.customTools);
     }
 
     /// The place of the tool the sheet Custom Tools has selected, where the list applied has it.
     pub fn customToolSelected(shared: *const Shared) ?u32 {
-        const place = shared.custom_tool orelse return null;
-        return if (place < shared.customTools().len) place else null;
+        return shared.custom_tools.placeIn(shared.customTools());
     }
 
     /// The fields of the sheet Custom Tools: those of the tool selected as it is applied, a command
     /// it has none of empty; all empty while none is selected.
     pub fn customToolFields(shared: *const Shared) t.CustomToolFields {
-        const place = shared.customToolSelected() orelse return .initial;
-        const tool = shared.customTools()[place];
+        const tool = shared.custom_tools.itemIn(shared.customTools()) orelse return .initial;
         return .{
             .name = tool.name,
             .diff = tool.diff orelse "",
@@ -643,35 +566,26 @@ pub const Shared = struct {
         };
     }
 
-    /// The tools applied are `list` from now on: they wait to be saved, unless they are those
-    /// saved and no call writes others.
-    fn applyCustomTools(shared: *Shared, list: []const t.CustomTool) void {
-        if (shared.pending_tools.get() == null and sameTools(list, shared.settings.customTools)) return;
-        shared.pending_tools.set(shared.gpa, list);
-    }
-
     /// The tool selected takes `fields`, those of the sheet that are not null: a command that is
     /// empty is none.
     pub fn applyCustomTool(shared: *Shared, fields: t.CustomToolFields) void {
-        const place = shared.customToolSelected() orelse return;
-        var list = must(shared.gpa.dupe(t.CustomTool, shared.customTools()));
-        defer shared.gpa.free(list);
-        const tool = &list[place];
+        var tool = shared.custom_tools.itemIn(shared.customTools()) orelse return;
         if (fields.name) |name| tool.name = name;
         if (fields.diff) |cmd| tool.diff = if (cmd.len == 0) null else cmd;
         if (fields.merge) |cmd| tool.merge = if (cmd.len == 0) null else cmd;
         if (fields.trustsExitCode) |trusts| tool.trustsExitCode = trusts;
-        shared.applyCustomTools(list);
+        shared.custom_tools.replace(shared.gpa, shared.settings.customTools, tool);
     }
 
-    /// A new tool ends the list, with a name and an id no other has and no command, and is
-    /// selected. Its id is none the settings name either, so that a diff or merge tool removed
-    /// while chosen stays one that isn't found.
-    pub fn addCustomTool(shared: *Shared) void {
-        const applied = shared.customTools();
-        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
+    /// The sheet Custom Tools changes the tools or the one selected: a new tool, with a name and
+    /// an id no other has and no command, ends the list and is selected.
+    pub fn changeCustomTools(shared: *Shared, change: ListChange) void {
+        _ = shared.custom_tools.change(newCustomTool, shared.gpa, shared, shared.settings.customTools, change);
+    }
+
+    /// A new tool of `list`. Its id is none the settings name either, so that a diff or merge tool
+    /// removed while chosen stays one that isn't found.
+    fn newCustomTool(shared: *const Shared, a: Allocator, list: []const t.CustomTool) t.CustomTool {
         // The ids the settings name, saved and applied.
         var named: std.ArrayList([]const u8) = .empty;
         const waiting = shared.pending.get() orelse t.AppSettingsFields{};
@@ -682,31 +596,10 @@ pub const Shared = struct {
                 .program => |id| must(named.append(a, id)),
             };
         }
-        const tool: t.CustomTool = .{
-            .id = forms.newToolId(a, applied, named.items),
-            .name = forms.newName(a, plain(shared.language, .new_tool), applied),
+        return .{
+            .id = forms.newToolId(a, list, named.items),
+            .name = forms.newName(a, plain(shared.language, .new_tool), list),
         };
-        const list = must(std.mem.concat(a, t.CustomTool, &.{ applied, &.{tool} }));
-        shared.applyCustomTools(list);
-        shared.custom_tool = @intCast(list.len - 1);
-    }
-
-    /// The tool selected leaves the list, and the one after it is selected, else the one before it,
-    /// else none.
-    pub fn removeCustomTool(shared: *Shared) void {
-        const applied = shared.customTools();
-        const place = shared.customToolSelected() orelse return;
-        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
-        defer arena.deinit();
-        const kept = [_][]const t.CustomTool{ applied[0..place], applied[place + 1 ..] };
-        const list = must(std.mem.concat(arena.allocator(), t.CustomTool, &kept));
-        shared.applyCustomTools(list);
-        shared.custom_tool = if (list.len == 0) null else @min(place, list.len - 1);
-    }
-
-    /// The sheet Custom Tools selects the tool at `place`, where the list has one.
-    pub fn selectCustomTool(shared: *Shared, place: u32) void {
-        if (place < shared.customTools().len) shared.custom_tool = place;
     }
 
     /// `value`, of the field `field` of the settings, waits to be saved, unless it is what was saved
@@ -795,21 +688,15 @@ pub const Shared = struct {
     /// A call of the settings that wrote `request` is done: what waits and is now saved waits no
     /// more. What was applied since, and differs, waits for the call that follows it.
     pub fn settingsSaved(shared: *Shared, request: t.AppSettingsRequest) void {
-        if (request.repositoryGroups) |written| if (shared.pending_groups.get()) |waiting| {
-            if (sameGroups(written.groups, waiting)) shared.pending_groups.clear();
-        };
+        if (request.repositoryGroups) |written| shared.repository_groups.wasSaved(written.groups);
         if (request.settings) |written| {
             if (written.pane == shared.pane) shared.pane_waits = false;
             const same = for (std.enums.values(t.SidebarSection)) |section| {
                 if (written.shows(section) != shared.shows(section)) break false;
             } else true;
             if (same) shared.sections_wait = false;
-            if (shared.pending_templates.get()) |waiting| {
-                if (sameTemplates(templatesOf(shared.language, written), waiting)) shared.pending_templates.clear();
-            }
-            if (shared.pending_tools.get()) |waiting| {
-                if (sameTools(written.customTools, waiting)) shared.pending_tools.clear();
-            }
+            shared.commit_templates.wasSaved(templatesOf(shared.language, written));
+            shared.custom_tools.wasSaved(written.customTools);
         }
         var waiting = shared.pending.get() orelse return;
         const saved = shared.savedFields();
@@ -829,21 +716,9 @@ pub const Shared = struct {
         shared.pane_waits = false;
         shared.sections_wait = false;
         shared.showSections(shared.settings);
-        shared.pending_templates.clear();
-        const saved = shared.savedTemplates().len;
-        if (shared.template) |place| if (place >= saved) {
-            shared.template = if (saved == 0) null else @intCast(saved - 1);
-        };
-        shared.pending_groups.clear();
-        const groups = shared.repositoryGroups().len;
-        if (shared.group) |place| if (place >= groups) {
-            shared.group = if (groups == 0) null else @intCast(groups - 1);
-        };
-        shared.pending_tools.clear();
-        const tools = shared.settings.customTools.len;
-        if (shared.custom_tool) |place| if (place >= tools) {
-            shared.custom_tool = if (tools == 0) null else @intCast(tools - 1);
-        };
+        shared.commit_templates.notSaved(shared.savedTemplates());
+        shared.repository_groups.notSaved(shared.savedGroups());
+        shared.custom_tools.notSaved(shared.settings.customTools);
     }
 
     // ---- the drafts ----
@@ -915,10 +790,10 @@ pub const Shared = struct {
         shared.compare_tools.clear();
         shared.settings_held.clear();
         shared.pending.clear();
-        shared.pending_templates.clear();
+        shared.commit_templates.deinit();
         shared.groups.clear();
-        shared.pending_groups.clear();
-        shared.pending_tools.clear();
+        shared.repository_groups.deinit();
+        shared.custom_tools.deinit();
         shared.opens.clear();
         shared.issues_layouts.clear();
         shared.handoff.clear();
@@ -936,23 +811,6 @@ pub const Shared = struct {
 /// The commit templates `settings` save, in `language`: the starter where they save none.
 fn templatesOf(language: t.Language, settings: t.StateSettings) []const t.CommitTemplate {
     return settings.commitTemplates orelse texts.starterTemplates(language);
-}
-
-/// The two lists hold the same templates, in the same order.
-fn sameTemplates(x: []const t.CommitTemplate, y: []const t.CommitTemplate) bool {
-    if (x.len != y.len) return false;
-    for (x, y) |one, other| if (!eql(one.name, other.name) or !eql(one.text, other.text)) return false;
-    return true;
-}
-
-/// The two lists hold the same groups, each with the same name and repositories, in the same order.
-fn sameGroups(x: []const t.RepositoryGroup, y: []const t.RepositoryGroup) bool {
-    if (x.len != y.len) return false;
-    for (x, y) |one, other| {
-        if (!eql(one.name, other.name) or one.repositories.len != other.repositories.len) return false;
-        for (one.repositories, other.repositories) |a, b| if (!eql(a, b)) return false;
-    }
-    return true;
 }
 
 /// `groups` with `repository` at the end of the group at `place` and in no other, or in none for
@@ -989,17 +847,6 @@ fn renamedIn(
         group.repositories = paths;
     }
     return list;
-}
-
-/// The two lists hold the same tools, in the same order.
-fn sameTools(x: []const t.CustomTool, y: []const t.CustomTool) bool {
-    if (x.len != y.len) return false;
-    for (x, y) |one, other| {
-        if (!eql(one.id, other.id) or !eql(one.name, other.name)) return false;
-        if (!optionalEql(one.diff, other.diff) or !optionalEql(one.merge, other.merge)) return false;
-        if (one.trustsExitCode != other.trustsExitCode) return false;
-    }
-    return true;
 }
 
 /// A working tree a call read for a window that opens, and its status.

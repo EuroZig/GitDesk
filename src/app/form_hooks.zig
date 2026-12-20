@@ -11,6 +11,7 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const texts = @import("texts.zig");
+const ListChange = @import("edited.zig").ListChange;
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -47,7 +48,7 @@ fn facts(app: *const Window) forms.Facts {
         .found = app.shared.found(),
         .settings = app.shared.settings,
         .groups = app.shared.repositoryGroups(),
-        .group = app.shared.group,
+        .group = app.shared.repository_groups.place,
         .selectedValue = app.shared.selectedValue(),
         .counts = s.branchCounts,
         .issues = app.issues.get() orelse .{},
@@ -439,20 +440,12 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
     }
 }
 
-/// What the pane Templates does to GitDesk's commit templates: adds one, removes the one selected,
-/// or selects the one at a place.
-pub const TemplateChange = union(enum) { add, remove, select: u32 };
-
 /// The pane Templates changed the templates or the one selected: the form of this window shows the
 /// name and the message of the one selected then, untouched, whatever was typed and not applied
 /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-pub fn showTemplate(app: *Window, change: TemplateChange) void {
+pub fn showTemplate(app: *Window, change: ListChange) void {
     const shared = app.shared;
-    switch (change) {
-        .add => shared.addTemplate(),
-        .remove => shared.removeTemplate(),
-        .select => |place| shared.selectTemplate(place),
-    }
+    shared.changeTemplates(change);
     if (app.forms.get(.AppSettingsDialog) == null) return;
     const applied = shared.appliedFields();
     app.forms.edit(.AppSettingsDialog, .{
@@ -493,20 +486,12 @@ pub fn showValues(app: *Window, change: ValuesChange) void {
     app.touched.getPtr(.AppSettingsDialog).unset(@backingInt(t.SettingsField.templateValue));
 }
 
-/// What the pane Repositories does to the groups: adds one, removes the one selected, or selects
-/// the one at a place.
-pub const GroupChange = union(enum) { add, remove, select: u32 };
-
 /// The pane Repositories changed the groups or the one selected: the form of this window shows the
 /// name of the one selected then, untouched, whatever was typed and not applied
 /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
-pub fn showGroup(app: *Window, change: GroupChange) void {
+pub fn showGroup(app: *Window, change: ListChange) void {
     const shared = app.shared;
-    switch (change) {
-        .add => shared.addGroup(),
-        .remove => shared.removeGroup(),
-        .select => |place| shared.selectGroup(place),
-    }
+    shared.changeGroups(change);
     if (app.forms.get(.AppSettingsDialog) == null) return;
     app.forms.edit(.AppSettingsDialog, .{ .groupName = shared.appliedFields().groupName });
     app.touched.getPtr(.AppSettingsDialog).unset(@backingInt(t.SettingsField.groupName));
@@ -538,20 +523,12 @@ pub fn applyCustomTool(app: *Window, field: t.CustomToolField) void {
     }
 }
 
-/// What the sheet Custom Tools does to the tools the person added: adds one, removes the one
-/// selected, or selects the one at a place.
-pub const CustomToolChange = union(enum) { add, remove, select: u32 };
-
 /// The sheet Custom Tools changed the tools or the one selected: its form, where this window has
 /// it, shows the fields of the one selected then, untouched, whatever was typed and not applied
 /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
-pub fn showCustomTool(app: *Window, change: CustomToolChange) void {
+pub fn showCustomTool(app: *Window, change: ListChange) void {
     const shared = app.shared;
-    switch (change) {
-        .add => shared.addCustomTool(),
-        .remove => shared.removeCustomTool(),
-        .select => |place| shared.selectCustomTool(place),
-    }
+    shared.changeCustomTools(change);
     if (app.forms.get(.CustomToolsDialog) == null) return;
     app.forms.edit(.CustomToolsDialog, shared.customToolFields());
     app.untouch(.CustomToolsDialog);

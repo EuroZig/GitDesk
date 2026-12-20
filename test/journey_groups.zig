@@ -89,7 +89,7 @@ test "the pane Repositories adds, names, fills and removes groups, each change s
     try expectEqual(0, (try written(j))[0].repositories.len);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqual(1, j.app.shared.groups.get().?.len);
-    try expectEqual(null, j.app.shared.pending_groups.get());
+    try expectEqual(null, j.app.shared.repository_groups.pending.get());
 
     // Renamed, without the white space around the name.
     j.edit(.{ .AppSettingsDialog = .{ .groupName = " Work " } });
@@ -117,7 +117,7 @@ test "the pane Repositories adds, names, fills and removes groups, each change s
     j.edit(.{ .AppSettingsDialog = .{ .groupName = "work" } });
     j.send(.@"settings.apply", .{ .field = .groupName });
     try expectEqualStrings("A group named Work already exists", (try j.form(.AppSettingsDialog)).errors.groupName.?);
-    try expectEqual(null, j.app.shared.pending_groups.get());
+    try expectEqual(null, j.app.shared.repository_groups.pending.get());
     j.edit(.{ .AppSettingsDialog = .{ .groupName = "  " } });
     j.send(.@"settings.apply", .{ .field = .groupName });
     try expectEqualStrings("Required", (try j.form(.AppSettingsDialog)).errors.groupName.?);
@@ -206,13 +206,13 @@ test "a change of the groups that fails to save leaves those saved, the one sele
     try expectEqual(1, (try pane(j)).groups.?.len);
     try expectEqual(0, (try pane(j)).selectedGroup.?);
     try expectEqualStrings("Work", (try j.form(.AppSettingsDialog)).fields.groupName.?);
-    try expectEqual(null, j.app.shared.pending_groups.get());
+    try expectEqual(null, j.app.shared.repository_groups.pending.get());
     // A move not saved leaves the repository where it was.
     j.send(.@"settings.repository.group", .{ .repository = tools, .group = 0 });
     try expectEqual(0, (try groupShown(j, tools)).?);
     try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
     try expectEqual(null, try groupShown(j, tools));
-    try expectEqual(null, j.app.shared.pending_groups.get());
+    try expectEqual(null, j.app.shared.repository_groups.pending.get());
 }
 
 test "Edit Groups… ends the list of repositories and opens the settings at the pane Repositories" {

@@ -201,7 +201,7 @@ test "the pane Templates adds, names, writes and removes commit templates, each 
     try expectEqualStrings("New Template", (try written(j))[0].name);
     try j.finishEmpty(.@"Op.SaveSettings");
     try expectEqual(1, j.state().settings.commitTemplates.?.len);
-    try expectEqual(null, j.app.shared.pending_templates.get());
+    try expectEqual(null, j.app.shared.commit_templates.pending.get());
 
     // Its name, left, is saved without the white space around it; its message as it is typed.
     applySetting(j, .{ .templateName = " Fix " }, .templateName);
@@ -255,7 +255,7 @@ test "a change of the templates that fails to save leaves those saved, the one s
     try expectEqual(1, (try listed(j)).names.len);
     try expectEqual(0, (try listed(j)).selected.?);
     try expectEqualStrings("Fix", (try j.form(.AppSettingsDialog)).fields.templateName.?);
-    try expectEqual(null, j.app.shared.pending_templates.get());
+    try expectEqual(null, j.app.shared.commit_templates.pending.get());
 }
 
 const gits = "# The summary\nfeat: \n\n# Why it changed\nWhy:\n";

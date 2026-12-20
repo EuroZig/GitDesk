@@ -916,13 +916,13 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
         } else null,
         .allowedSigners = if (v.allowedSigners) |path| dupe(a, path) else null,
         // The groups of the repositories, which the saved state keeps beside the settings (ADR 0296).
-        .repositoryGroups = if (shared.pending_groups.get()) |groups|
+        .repositoryGroups = if (shared.repository_groups.pending.get()) |groups|
             .{ .groups = uim.typed.clone(a, groups) }
         else
             null,
     };
-    const commit_templates = shared.pending_templates.get();
-    const custom_tools = shared.pending_tools.get();
+    const commit_templates = shared.commit_templates.pending.get();
+    const custom_tools = shared.custom_tools.pending.get();
     var waits = shared.pane_waits or shared.sections_wait or commit_templates != null or custom_tools != null or
         v.branchSwitchBehavior != null or v.tabSize != null or v.absoluteDates != null;
     inline for (forms.ProgramKind.all) |kind| waits = waits or @field(v, @tagName(kind)) != null;

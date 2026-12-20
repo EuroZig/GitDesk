@@ -1875,6 +1875,7 @@ test {
     _ = diffs;
     _ = @import("app/image_diffs.zig");
     _ = @import("app/held.zig");
+    _ = @import("app/edited.zig");
     _ = @import("app/fuzzy.zig");
     _ = message_links;
     _ = commit_message;

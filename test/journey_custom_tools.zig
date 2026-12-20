@@ -210,5 +210,5 @@ test "a change of the tools that fails to save leaves those saved, the one selec
     try expectEqual(1, (try listed(j)).names.len);
     try expectEqual(0, (try listed(j)).selected.?);
     try expectEqualStrings("Mine", (try j.form(.CustomToolsDialog)).fields.name.?);
-    try expectEqual(null, j.app.shared.pending_tools.get());
+    try expectEqual(null, j.app.shared.custom_tools.pending.get());
 }

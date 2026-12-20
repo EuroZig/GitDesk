@@ -16,6 +16,7 @@ test "the types of the app core hold no IO" {
         @import("app/dialogs.zig"),
         @import("app/diffs.zig"),
         @import("app/drafts.zig"),
+        @import("app/edited.zig"),
         @import("app/columns.zig"),
         @import("app/mirrors.zig"),
         @import("app/completion.zig"),

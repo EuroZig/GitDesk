@@ -509,14 +509,14 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .mergeTools = programItems(a, app, .mergeTool),
         .signingKeys = keyItems(a, app, settingsValues(app).signingKey, app.shared.globalSigning().key),
         .templates = names,
-        .selectedTemplate = if (app.shared.template) |place| (if (place < templates.len) place else null) else null,
+        .selectedTemplate = app.shared.commit_templates.placeIn(templates),
         // The placeholders of the message as it is typed (ADR 0307).
         .templatePlaceholders = placeholders,
         .selectedPlaceholder = placeholder,
         .selectedValue = value,
         .valuesNote = if (placeholder == null) plain(app.shared.language, .values_note) else null,
         .groups = group_names,
-        .selectedGroup = if (app.shared.group) |place| (if (place < groups.len) place else null) else null,
+        .selectedGroup = app.shared.repository_groups.placeIn(groups),
         .groupedRepositories = grouped,
     };
 }

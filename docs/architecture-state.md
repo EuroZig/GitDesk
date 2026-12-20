@@ -257,10 +257,12 @@ The library's rule, applied to GitDesk:
     GitDesk's commit templates are saved as `settings.commitTemplates`, each a name and a text,
     null where saved state has no key: the app core gives the starter of the session's language
     then (`texts.starterTemplates`), which is saved once the templates are edited;
-    a list changed waits in `Shared.pending_templates`, and the template the pane Templates
-    selects is `Shared.template`, whose name and text are the form's fields `templateName` and
-    `templateText`; a pick of the commit form's menu Templates fills its message with git's
-    template or one of these
+    they are edited as `Shared.commit_templates`, an `Edited` list (`src/app/edited.zig`) that
+    holds the list changed while it waits to be saved, and the place of the template the pane
+    Templates selects, whose name and text are the form's fields `templateName` and
+    `templateText`; the groups and the tools the person added below are edited as such a list
+    too, and `ListChange` adds an item, removes the one selected or selects one of each; a pick
+    of the commit form's menu Templates fills its message with git's template or one of these
     ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The store reads a
     template whose text is one of the starter's former texts, unchanged, as the starter of now in
     its language: the one with angle brackets, and those whose placeholders had no values. The
@@ -289,16 +291,16 @@ The library's rule, applied to GitDesk:
     its repositories, an empty group too, which saved state without the key reads as none, and
     the store reads with a repository in its first group alone and only those it keeps;
     `State.RepositoryGroups` writes them all, as a step of `Op.SaveSettings` where a change of
-    them waits in `Shared.pending_groups`, and `State.Forget` takes a repository out of its
-    group. They are `Shared.groups` as saved; the group the pane Repositories selects is
-    `Shared.group`, whose name is the form's field `groupName`
+    them waits in `Shared.repository_groups`, and `State.Forget` takes a repository out of its
+    group. They are `Shared.groups` as saved; the group the pane Repositories selects is that
+    of `Shared.repository_groups`, whose name is the form's field `groupName`
     ([ADR 0296](adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
     The diff and merge tools the person added are saved as `settings.customTools`, each an id the
     core makes, `custom-` and a number, a name, a diff command, a merge command and whether the
     merge command's exit code is trusted, which saved state without the key reads as none; the
     diff and the merge tool chosen name one by its id, as one found, and nothing of them is
-    written to git's config. A list changed waits in `Shared.pending_tools`, and the tool the sheet
-    Custom Tools selects is `Shared.custom_tool`, whose fields are the form `CustomToolsDialog`'s;
+    written to git's config. A list changed waits in `Shared.custom_tools`, which also holds the
+    tool the sheet Custom Tools selects, whose fields are the form `CustomToolsDialog`'s;
     a new tool takes no id the settings name, so one removed while chosen stays "Not found"
     ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)).
     Whether the sidebar lists the Issues, the group Milestones, the Reflog and the Refs, which

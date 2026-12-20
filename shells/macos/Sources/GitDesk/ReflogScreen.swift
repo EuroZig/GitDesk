@@ -51,6 +51,9 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
         moved.setAccessibilityIdentifier("reflog.moved")
         let movedRow = row([symbol("arrow.counterclockwise", size: 11), moved], spacing: 4)
         movedRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 14, right: 16)
+        // The line is as tall as what it holds, so the room left over goes to the files and the
+        // diff alone.
+        movedRow.setHuggingPriority(.defaultHigh, for: .vertical)
         panes.showDetail(details.view, under: [movedRow])
         let detailPane = panes.detailPane
         let image = NSImageView()

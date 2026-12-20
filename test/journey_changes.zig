@@ -834,7 +834,7 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     try expectEqual(null, j.state().selection.diffOf);
 }
 
-test "a refresh that fails is a notice, and a dialog doesn't offer it" {
+test "a refresh that fails is a notice" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"app.activated", {});
@@ -842,8 +842,6 @@ test "a refresh that fails is a notice, and a dialog doesn't offer it" {
     try j.expectView(.ChangesView);
     try expect((try j.topModel(.ChangesView)).notice != null);
     try expectEqual(.@"Op.RefreshStatus", j.app.notice.get().?.op);
-    j.send(.@"repository.addLocal.open", {});
-    try expect(!try j.can(.@"app.activated"));
 }
 
 test "a diff that comes with a status in which its file is no change is not shown" {

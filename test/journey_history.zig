@@ -4275,6 +4275,18 @@ test "a branch is made from an entry of the reflog, and the current branch reset
     try j.expectStack(&.{.ReflogView});
 }
 
+test "the menu of an entry of the reflog withholds Reset while a merge waits, and says why" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .operation = .merge, .mergedBranch = "feature-x" }) });
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+    j.send(.@"reflog.entry.contextMenu", .{ .sha = "lost" });
+    try j.expectStack(&.{ .ReflogView, .ReflogEntryContextMenu });
+    try expect(try j.can(.@"reflog.createBranch"));
+    try expectEqual(.waiting, (try j.withheld(.@"reflog.reset")).?.reason.canResetToEntry);
+}
+
 /// The app's actions, which every view takes, the menu of an entry of the reflog among them.
 const of_the_app = [_]M.Action{
     .@"window.close",

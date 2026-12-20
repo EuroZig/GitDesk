@@ -680,11 +680,9 @@ pub const machine: uim.Machine = .{
         // an object: HEAD on a branch without a commit points at none.
         .{ .name = .refListed, .reads = &.{ .window(.repositoryOpen), .projection(.refsHold) } },
         .is(.refPointsAtObject, .projection(.refHasObject)),
-        // HEAD is reset to an entry of the reflog while nothing waits, as git refuses a reset
-        // --keep in the middle of one.
-        .{ .name = .nothingWaits, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
-        // The items of an entry's menu in the menu bar: an entry is selected, and for a reset
-        // nothing waits, as the menu offers them (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+        // The items of an entry, in its menu and the menu bar: an entry is named, and for a reset
+        // nothing waits, as git refuses a reset --keep in the middle of one
+        // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
         .{ .name = .entrySelected, .reads = &.{.param(.sha)}, .why = t.EntryWithheld },
         .{ .name = .canResetToEntry, .reads = &.{
             .param(.sha),

@@ -117,7 +117,6 @@ pub const points = [_]S.Point{
     .{ .action = .{ .view = .HistoryView, .action = .@"repository.create.open" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"repository.addLocal.open" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"repository.clone.open" } },
-    .{ .action = .{ .view = .HistoryView, .action = .@"repository.remove.open" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"repository.alias.edit" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"sidebar.milestones.toggle" } },
     .{ .action = .{ .view = .HistoryView, .action = .@"remoteBranch.checkout" } },

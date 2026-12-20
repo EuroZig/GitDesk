@@ -472,7 +472,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             // It is given its commit as the start of the branch.
             .{ .name = .@"reflog.createBranch", .do = .to(.CreateBranchDialog), .given = t.StartPoint },
-            .{ .name = .@"reflog.reset", .do = .to(.ConfirmResetToEntryDialog), .when = .nothingWaits },
+            .{ .name = .@"reflog.reset", .do = .to(.ConfirmResetToEntryDialog), .when = .canResetToEntry },
             .{ .name = .dismiss, .do = .back },
         },
     },
@@ -523,6 +523,7 @@ pub const views: []const uim.def.View = &.{
     .{
         .name = .CommitOptionsMenu,
         .kind = .menu,
+        .requires = over_repository,
         .view_model = t.CommitOptionsModel,
         .actions = &.{
             .{
@@ -540,6 +541,7 @@ pub const views: []const uim.def.View = &.{
     .{
         .name = .CommitTemplatesMenu,
         .kind = .menu,
+        .requires = over_repository,
         .view_model = t.CommitTemplatesModel,
         .actions = &.{
             .{
@@ -555,6 +557,7 @@ pub const views: []const uim.def.View = &.{
     .{
         .name = .MergeStrategyMenu,
         .kind = .menu,
+        .requires = over_repository,
         .view_model = t.MergeStrategyModel,
         .actions = &.{
             .{

@@ -69,7 +69,6 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
     .{ .moving, "keys of the history while commits are moved, with no control" },
     .{ .notMoving, "a gesture on a commit's row, which has no control" },
-    .{ .nothingWaits, "the menu of an entry of the reflog leaves Reset out while something waits" },
     .{ .openRepositoryHasAlias, "Remove Alias is dimmed on a repository without an alias" },
     .{ .milestonesShown, "a row of the sidebar, which lists no milestone while View hides them" },
     .{ .mergeToolChosen, "the conflicts dialog hides the button while the settings name no merge tool" },

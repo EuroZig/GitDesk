@@ -977,12 +977,6 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// Nothing waits: no merge, rebase, cherry-pick, revert or `git am`, and no conflicts a
-        /// command left.
-        pub fn nothingWaits(operation: ?t.Operation, open: bool) bool {
-            return open and operation == null;
-        }
-
         /// The rows of the menu of a diff's gutter are of the diff shown: of a change of the working
         /// tree where the menu names no commit, and else of a file of the one commit it names.
         pub fn gutterRowsShown(open: bool, of: ?t.FileOf, file: bool, commit: ?bool, row: bool) bool {

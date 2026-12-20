@@ -26,6 +26,7 @@ pub const views: []const uim.def.View = &.{
             // opens a repository GitDesk knows: its window comes to the front, else this window
             // opens it (docs/decisions.md).
             .{ .name = .@"repository.openKnown", .do = .to(.@"Op.AddLocalRepository"), .when = .createsKnown },
+            activated,
         },
     },
     // File › Add Local Repository…: path picker. Where git refused the folder as another user's,
@@ -48,6 +49,7 @@ pub const views: []const uim.def.View = &.{
                 .do = .replace(.CreateRepositoryDialog),
                 .given = t.NewRepositoryAt,
             },
+            activated,
         },
     },
     // File › Clone Repository…: URL and local path.
@@ -60,6 +62,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CloneRepository"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
     // Remote URL, .gitignore editor, local/global git config; opened to give the repository a
@@ -104,6 +107,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"RemoveMissing.Route") },
             .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
         },
     },
 };

@@ -1143,6 +1143,76 @@ test "removing a repository whose folder is gone leaves the current one" {
     try expectEqual(.ahead, j.state().repo.remoteStatus);
 }
 
+test "the dialogs that make, add, clone and remove a repository read the status of the one open on activation" {
+    for ([_]journey.M.View{
+        .CreateRepositoryDialog,
+        .AddLocalRepositoryDialog,
+        .CloneRepositoryDialog,
+        .RemoveMissingRepositoryDialog,
+    }) |dialog| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        switch (dialog) {
+            .CreateRepositoryDialog => j.send(.@"repository.create.open", {}),
+            .AddLocalRepositoryDialog => j.send(.@"repository.addLocal.open", {}),
+            .CloneRepositoryDialog => j.send(.@"repository.clone.open", {}),
+            .RemoveMissingRepositoryDialog => {
+                j.send(.@"repositoryList.toggle", {});
+                try pickGone(j, "/r/gone");
+            },
+            else => unreachable,
+        }
+        try j.expectStack(&.{ .ChangesView, dialog });
+        try expect(try j.can(.@"app.activated"));
+        j.send(.@"app.activated", {});
+        const request = try j.request(.@"Op.RefreshStatus");
+        try expectEqualStrings(demo, request.subject.?.repository.?);
+        try j.expectStack(&.{ .ChangesView, dialog });
+    }
+}
+
+test "over the blank slate, the dialog that makes a repository reads no status on activation" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    try j.expectStack(&.{.NoRepositoriesView});
+    j.send(.@"repository.create.open", {});
+    try j.expectStack(&.{ .NoRepositoriesView, .CreateRepositoryDialog });
+    try expect(!try j.can(.@"app.activated"));
+}
+
+test "the menus of the commit's options, of its templates and of the merge's strategy leave with the repository" {
+    for ([_]journey.M.View{ .CommitOptionsMenu, .CommitTemplatesMenu, .MergeStrategyMenu }) |menu| {
+        const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+        defer j.destroy();
+        const base: journey.M.View = switch (menu) {
+            .CommitOptionsMenu => base: {
+                j.send(.@"commitOptions.open", {});
+                break :base .ChangesView;
+            },
+            .CommitTemplatesMenu => base: {
+                j.send(.@"commitTemplates.open", {});
+                break :base .ChangesView;
+            },
+            .MergeStrategyMenu => base: {
+                const two = j.status(.{ .branches = &.{ "main", "feature-x" }, .changes = &.{} });
+                j.notify(.{ .status = two });
+                j.send(.@"area.select", .{ .area = .history });
+                j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+                try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = .{ .ahead = &.{}, .behind = &.{} } }, two);
+                j.send(.@"mergeStrategyMenu.open", {});
+                break :base .HistoryView;
+            },
+            else => unreachable,
+        };
+        try j.expectStack(&.{ base, menu });
+        // The menu bar's Remove Repository, which asks nothing, forgets the repository under it.
+        j.send(.@"repository.remove.open", {});
+        try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+        try j.expectStack(&.{.NoRepositoriesView});
+        try expectEqual(null, j.app.current.get());
+    }
+}
+
 test "a report of the forgetting of a repository that comes once the removal went on is refused as stale" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -366,3 +366,60 @@ test "a move where the card can't land, or would land where it is, writes nothin
     try expectEqual(null, (try issues(j)).notice);
     try expectCards(j, &.{ &.{ blocker_id, sub_id }, &.{parent_id}, &.{review_id}, &.{} });
 }
+
+/// An arrow key on the board, `way`, which selects the card `id`, whose commits the detail reads.
+fn stepTo(j: *Journey, way: t.StepWay, id: []const u8) !void {
+    j.send(.@"issue.step", .{ .way = way });
+    try expectEqualStrings(id, (try issues(j)).issue.?.id);
+    try expectEqualStrings(id, try commitsOf(j));
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+}
+
+/// An arrow key on the board, `way`, where no card is that way of the one selected, `id`: it
+/// stays selected, and nothing is read.
+fn stepNowhere(j: *Journey, way: t.StepWay, id: []const u8) !void {
+    j.send(.@"issue.step", .{ .way = way });
+    try expectEqualStrings(id, (try issues(j)).issue.?.id);
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try issues(j)).notice);
+}
+
+test "the arrow keys step up and down a column, and left and right to the card at its place" {
+    const j = try boardOf(example);
+    defer j.destroy();
+    // backlog: blocker, sub; in-progress: parent; review: review; done work: none.
+    // With no card selected, the first card of the first column with cards.
+    try stepTo(j, .down, blocker_id);
+    try stepTo(j, .down, sub_id);
+    try stepNowhere(j, .down, sub_id);
+    try stepTo(j, .up, blocker_id);
+    try stepNowhere(j, .up, blocker_id);
+    try stepNowhere(j, .left, blocker_id);
+    // The second card of its column, to a column with one: that column's last.
+    try stepTo(j, .down, sub_id);
+    try stepTo(j, .right, parent_id);
+    try stepTo(j, .right, review_id);
+    // Done work shows no card while the filter shows the open issues.
+    try stepNowhere(j, .right, review_id);
+    try stepTo(j, .left, parent_id);
+    try stepTo(j, .left, blocker_id);
+
+    // A column the filter leaves empty is passed over.
+    j.send(.@"issues.search", .{ .search = "re" });
+    try expectCards(j, &.{ &.{ blocker_id, sub_id }, &.{}, &.{review_id}, &.{} });
+    try stepTo(j, .down, sub_id);
+    try stepTo(j, .right, review_id);
+    try stepTo(j, .left, blocker_id);
+    // A card the filter hides is no place to step from: the first card is.
+    j.send(.@"issues.search", .{ .search = "Reviewed" });
+    try expectCards(j, &.{ &.{}, &.{}, &.{review_id}, &.{} });
+    try stepTo(j, .up, review_id);
+    try stepNowhere(j, .left, review_id);
+    j.send(.@"issues.search", .{ .search = "" });
+
+    // The list's rows are the shell's to step across: the key is not offered there.
+    j.send(.@"issues.layout", .{ .issuesLayout = .list });
+    try expect(!try j.can(.@"issue.step"));
+    j.send(.@"issues.layout", .{ .issuesLayout = .board });
+    try expect(try j.can(.@"issue.step"));
+}

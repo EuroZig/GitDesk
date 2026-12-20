@@ -390,6 +390,9 @@ pub const IssuesLive = struct {
     /// The issues are laid out as the graph, which shows the commits and the people they name
     /// where the person chooses.
     graphed: bool = false,
+    /// The issues are laid out as cards, on the board or the graph, which the arrow keys step
+    /// across.
+    onCards: bool = false,
     /// Open or closed; null while no issue the issues read hold is selected.
     selected: ?IssueState = null,
     /// A sub-issue of it, or of one under it, is open: git-native-issuez closes it not.

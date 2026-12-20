@@ -467,7 +467,13 @@ The library's rule, applied to GitDesk:
     detail of the issue selected is hidden and shown again (`IssuesArea.detail_hidden`,
     `issues.detail.toggle`), a choice of the window kept and saved as the layout is; a card
     double-clicked (`issue.open`) is selected and shows the detail again, and while it is hidden a
-    card selected reads no related commits, which are read as the detail shows again. The board,
+    card selected reads no related commits, which are read as the detail shows again. An arrow
+    key on the board or the graph selects the issue whose card is next to the selected one's that
+    way, which the core finds on the cards it shows (`issue.step`, `issuesOnCards`): on the board
+    up and down its column, left and right the card at its place in the nearest column that way
+    with cards; on the graph the nearest issue's card that way across the grid; the first card
+    where none is selected, and nothing where no card is that way. The list's rows are the
+    shell's to step across. The board,
     as git-native-issuez's terminal UI has it, has a column per workflow state, in their order,
     then done work (`IssuesModel.columns`), the same filter picking its cards, each column's in
     the board's order, where Manual is the person's order (`Issue.rank`); done work says it is

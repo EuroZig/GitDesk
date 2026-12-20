@@ -423,25 +423,41 @@ pub fn showCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void
     selection.asked.set(app.gpa, shown.diff);
 }
 
-/// `prepare` of `Op.SelectIssue`: the issue is one the issues read hold.
-pub fn selectable(app: *const Window, call: Rt.Call(.@"Op.SelectIssue")) Rt.Prepared(.@"Op.SelectIssue") {
-    const choice = switch (call.action) {
-        .@"issue.select", .@"issue.open" => |choice| choice,
+/// `prepare` of `Op.SelectIssue`: the issue it selects, one the issues read hold, or the one whose
+/// card a step goes to, where a card is that way.
+pub fn selectable(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.SelectIssue"),
+) Rt.Prepared(.@"Op.SelectIssue") {
+    const issue = switch (call.action) {
+        .@"issue.select", .@"issue.open" => |choice| chosen: {
+            if (issueOf(app, choice.issue) == null)
+                return invalid(.@"Op.SelectIssue", "the repository has no such issue");
+            break :chosen choice.issue;
+        },
+        .@"issue.step" => |step| stepped(a, app, step.way) orelse
+            return invalid(.@"Op.SelectIssue", "no card is that way"),
     };
-    if (issueOf(app, choice.issue) == null) return invalid(.@"Op.SelectIssue", "the repository has no such issue");
-    return .{ .request = {} };
+    return .{ .request = .{ .issue = must(a.dupe(u8, issue)) } };
 }
 
-/// The issue of a row or a card is selected, and a card opened shows the detail beside the board
-/// or the graph again.
-pub fn pickIssue(app: *Window, action: M.CallAction(.@"Op.SelectIssue")) void {
-    switch (action) {
-        .@"issue.select" => |choice| selectIssue(app, choice.issue),
-        .@"issue.open" => |choice| {
-            selectIssue(app, choice.issue);
-            app.issues_area.detail_hidden = false;
-        },
-    }
+/// The issue whose card is next to the selected one's, `way`, on the board or the graph the area
+/// shows; null where no card is that way, and on the list, whose rows the shell steps across.
+fn stepped(a: Allocator, app: *const Window, way: t.StepWay) ?[]const u8 {
+    const selected = app.issues_area.selected.get();
+    return switch (app.issues_area.layout) {
+        .list => null,
+        .board => boardStep(a, app, selected, way),
+        .graph => issue_graph.step(shownGraph(a, app) orelse return null, selected, way),
+    };
+}
+
+/// The issue of a row or a card, or the one a step went to, is selected, and a card opened shows
+/// the detail beside the board or the graph again.
+pub fn pickIssue(app: *Window, call: Rt.StepCall(.@"Op.SelectIssue")) void {
+    selectIssue(app, call.request.issue);
+    if (call.action == .@"issue.open") app.issues_area.detail_hidden = false;
 }
 
 /// `prepare` of `Op.FilterIssues`: a label is a place in the labels the issues read have, an
@@ -787,7 +803,11 @@ fn forgetSearches(app: *Window) void {
 /// Commits and Show People read, whether the issues are laid out as the graph.
 pub fn live(app: *const Window) t.IssuesLive {
     const area = &app.issues_area;
-    const ordered: t.IssuesLive = .{ .sortedThen = area.shownOrder().then != null, .graphed = area.layout == .graph };
+    const ordered: t.IssuesLive = .{
+        .sortedThen = area.shownOrder().then != null,
+        .graphed = area.layout == .graph,
+        .onCards = area.layout != .list,
+    };
     const read = app.issues.get() orelse return ordered;
     var source = ordered;
     source.workflowSource = read.workflowSource;
@@ -1495,18 +1515,14 @@ fn boardColumns(
     const family = kinOf(a, read, index);
     const states: u32 = @intCast(read.workflowStates.len);
     const selected = app.issues_area.selected.get();
-    const filter: Filter = .of(app);
     const items = must(a.alloc(t.IssueColumnItem, board.columns.len));
-    for (items, board.columns, 0..) |*item, column, c| {
+    for (items, shownCards(a, board, .of(app)), 0..) |*item, shown, c| {
         const done = c == states;
         const column_place: u32 = @intCast(c);
-        // In done work, or out of it, as its move puts it.
-        var shown: std.ArrayList(u32) = .empty;
-        for (column.items) |place| if (filter.shows(board.inColumn(column_place, place))) must(shown.append(a, place));
-        const cards = must(a.alloc(t.IssueCard, shown.items.len));
-        for (cards, shown.items, 0..) |*card, place, i| {
+        const cards = must(a.alloc(t.IssueCard, shown.len));
+        for (cards, shown, 0..) |*card, place, i| {
             const issue = board.inColumn(column_place, place);
-            const group: ?Range = if (by_hand) board.groupIn(column_place, shown.items, place).? else null;
+            const group: ?Range = if (by_hand) board.groupIn(column_place, shown, place).? else null;
             // Up and down: the gaps above the card over it and under the card under it, each as a
             // drop there sends it, before the card under the gap.
             var up: ?t.IssueMoveChoice = null;
@@ -1515,11 +1531,11 @@ fn boardColumns(
                 const move: t.IssueMoveChoice = .{ .issue = issue.id, .column = column_place };
                 if (i > g.start) {
                     up = move;
-                    up.?.before = read.issues[shown.items[i - 1]].id;
+                    up.?.before = read.issues[shown[i - 1]].id;
                 }
                 if (i + 1 < g.end) {
                     down = move;
-                    if (i + 2 < shown.items.len) down.?.before = read.issues[shown.items[i + 2]].id;
+                    if (i + 2 < shown.len) down.?.before = read.issues[shown[i + 2]].id;
                 }
             }
             card.* = .{
@@ -1556,6 +1572,61 @@ fn boardColumns(
         };
     }
     return items;
+}
+
+/// Each column's cards of `board` that `filter` shows, by their places, in the board's order: in
+/// done work, or out of it, as its move puts them.
+fn shownCards(a: Allocator, board: Board, filter: Filter) []const []const u32 {
+    const columns = must(a.alloc([]const u32, board.columns.len));
+    for (columns, board.columns, 0..) |*shown, column, c| {
+        var cards: std.ArrayList(u32) = .empty;
+        for (column.items) |place| if (filter.shows(board.inColumn(@intCast(c), place))) must(cards.append(a, place));
+        shown.* = cards.items;
+    }
+    return columns;
+}
+
+/// The issue whose card is next to the card of `selected` on the board, `way`: up and down the
+/// card over it and under it in its column; left and right the card at its place in the nearest
+/// column that way with cards, or that column's last where it holds fewer. The first card of the
+/// first column with cards where the board shows no card of `selected`; null where no card is that
+/// way. The board is the issues read's, with no move still being written on it: `prepare` knows
+/// no call that runs.
+fn boardStep(a: Allocator, app: *const Window, selected: ?[]const u8, way: t.StepWay) ?[]const u8 {
+    const read = app.issues.get() orelse return null;
+    const index = indexOf(a, read);
+    const columns = shownCards(a, .of(a, app, read, &index, &.{}), .of(app));
+    const Card = struct { column: usize, card: usize };
+    const at: ?Card = at: for (columns, 0..) |cards, c| {
+        for (cards, 0..) |place, i| if (core.optionalEql(selected, read.issues[place].id)) break :at .{
+            .column = c,
+            .card = i,
+        };
+    } else null;
+    const from = at orelse {
+        for (columns) |cards| if (cards.len != 0) return read.issues[cards[0]].id;
+        return null;
+    };
+    const cards = columns[from.column];
+    const to = switch (way) {
+        .up => if (from.card > 0) cards[from.card - 1] else return null,
+        .down => if (from.card + 1 < cards.len) cards[from.card + 1] else return null,
+        .left, .right => across: {
+            var c = from.column;
+            while (true) {
+                if (way == .left) {
+                    if (c == 0) return null;
+                    c -= 1;
+                } else {
+                    c += 1;
+                    if (c == columns.len) return null;
+                }
+                const next = columns[c];
+                if (next.len != 0) break :across next[@min(from.card, next.len - 1)];
+            }
+        },
+    };
+    return read.issues[to].id;
 }
 
 /// The columns of the board the issue of `read` at `place` can be moved to, as its detail offers

@@ -727,6 +727,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .issuesSortedThen, .reads = &.{.window(.@"issues.sortedThen")} },
         // Show Commits and Show People: the graph alone has them.
         .{ .name = .issuesGraphed, .reads = &.{.window(.@"issues.graphed")} },
+        // The arrow keys step across the cards of the board and the graph.
+        .{ .name = .issuesOnCards, .reads = &.{.window(.@"issues.onCards")} },
         // Sync Issues talks to the remote, as Fetch does.
         .{ .name = .canSyncIssues, .reads = &.{.window(.@"repo.remoteStatus")}, .why = t.SyncIssuesWithheld },
         // Edit Columns writes the workflow states to `.gitissuez`: not where git's config sets

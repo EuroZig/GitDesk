@@ -672,6 +672,9 @@ pub const views: []const uim.def.View = &.{
             // A card of the board or of the graph double-clicked: selected, and the detail beside
             // it shown again where it was hidden.
             .{ .name = .@"issue.open", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
+            // An arrow key on the board or the graph: the issue whose card is next to the selected
+            // one's that way.
+            .{ .name = .@"issue.step", .do = .to(.@"Op.SelectIssue"), .when = .issuesOnCards, .payload = t.IssueStep },
             .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
             .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },

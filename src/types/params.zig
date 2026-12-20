@@ -347,6 +347,15 @@ pub const IssueChoice = struct {
     issue: []const u8,
 };
 
+/// Which way an arrow key steps among the cards.
+pub const StepWay = enum { up, down, left, right };
+
+/// An arrow key on the board or the graph (`issue.step`): the issue whose card is next to the
+/// selected one's that way, or the first card where no issue the cards show is selected.
+pub const IssueStep = struct {
+    way: StepWay,
+};
+
 /// The title or the description of the issue selected, which the detail edits in place:
 /// `issue.text.edit` begins, `issue.text.save` writes what the form `IssueForm` holds of it, and
 /// `issue.text.cancel` ends without writing.

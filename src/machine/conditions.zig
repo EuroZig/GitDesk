@@ -1104,6 +1104,12 @@ pub fn Of(comptime M: type) type {
             return graphed;
         }
 
+        /// The issues are laid out as cards, on the board or the graph, which the arrow keys step
+        /// across.
+        pub fn issuesOnCards(onCards: bool) bool {
+            return onCards;
+        }
+
         /// The issue selected is closed, and no issue above it is.
         pub fn canReopenIssue(selected: ?t.IssueState, closedAbove: bool) uim.Holds(t.ReopenIssueWithheld) {
             const state = selected orelse return .{ .no = .noIssue };

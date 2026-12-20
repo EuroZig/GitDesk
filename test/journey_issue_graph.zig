@@ -428,3 +428,58 @@ fn indexOf(graph: t.IssueGraphModel, id: []const u8) u32 {
     for (graph.layout.nodes, 0..) |node, i| if (std.mem.eql(u8, node.id, id)) return @intCast(i);
     unreachable;
 }
+
+/// An arrow key on the graph, `way`, which selects the card of `id`, whose commits the detail
+/// reads.
+fn stepTo(j: *Journey, way: t.StepWay, id: []const u8) !void {
+    j.send(.@"issue.step", .{ .way = way });
+    const model = try j.modelOf(.IssuesView);
+    try expectEqualStrings(id, model.issue.?.id);
+    try expect((try cardOf(model.graph.?, id))[0].selected);
+    try expectEqualStrings(id, (try j.step(.@"Op.ReadIssueCommits", .@"Git.IssueCommits")).issue);
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+}
+
+/// An arrow key on the graph, `way`, where no issue's card is that way of the one selected, `id`:
+/// it stays selected, and nothing is read.
+fn stepNowhere(j: *Journey, way: t.StepWay, id: []const u8) !void {
+    j.send(.@"issue.step", .{ .way = way });
+    try expectEqualStrings(id, (try j.modelOf(.IssuesView)).issue.?.id);
+    try expectEqual(0, j.unresolved());
+}
+
+test "the arrow keys step to the nearest issue's card that way, past the commits and the people" {
+    const j = try graphed();
+    defer j.destroy();
+    j.send(.@"issues.commits.toggle", {});
+    try j.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{} });
+    j.send(.@"issues.people.toggle", {});
+    const laid = j.app.issues_area.graph.changes;
+    // The parent with its sub-issue right of the blocker, under it; the blocker; the one alone.
+    const graph = try graphOf(j);
+    try expectEqualDeep(&[_][2]u32{ .{ 0, 0 }, .{ 1, 1 }, .{ 0, 2 }, .{ 0, 3 } }, try issueCells(j, graph));
+    // HEAD's commit stands right of the parent, on its row, nearer than the sub-issue.
+    _, const commit_node = try cardOf(graph, head_sha);
+    try expectEqual(0, commit_node.row);
+
+    // With no card selected, the first issue, top to bottom and left to right.
+    try stepTo(j, .right, parent_id);
+    try stepNowhere(j, .up, parent_id);
+    try stepNowhere(j, .left, parent_id);
+    try stepTo(j, .right, sub_id);
+    try stepTo(j, .left, parent_id);
+    // Down: the nearest row, then the nearest column.
+    try stepTo(j, .down, sub_id);
+    try stepTo(j, .down, blocker_id);
+    try stepTo(j, .down, alone_id);
+    try stepNowhere(j, .down, alone_id);
+    try stepNowhere(j, .left, alone_id);
+    // Right: the nearest column, then the nearest row.
+    try stepTo(j, .right, sub_id);
+    try stepTo(j, .down, blocker_id);
+    // Up: the nearest row, then the nearest column, the left first.
+    try stepTo(j, .up, sub_id);
+    try stepTo(j, .up, parent_id);
+    // The graph stays as it was laid out.
+    try expectEqual(laid, j.app.issues_area.graph.changes);
+}

@@ -81,14 +81,16 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{.@"Git.Files"},
     },
     // Select an issue, of the list or one the detail names, or open a card of the board, which
-    // shows the detail beside it again; one the issues read hold none of selects nothing, and
-    // says nothing. Beside it, the commits that name the issues the graph shows, where HEAD moved
-    // since they were read (`ReadNamingCommits`).
+    // shows the detail beside it again, or step from the card selected to the one next to it, of
+    // the board or the graph; one the issues read hold none of, or a step that finds no card that
+    // way, selects nothing, and says nothing. Beside it, the commits that name the issues the
+    // graph shows, where HEAD moved since they were read (`ReadNamingCommits`).
     .{
         .name = .@"Op.SelectIssue",
         .then = .to(.@"Op.ReadIssueCommits"),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
+        .request = t.IssueChoice,
         .starts = &.{.ReadNamingCommits},
     },
     // Read the commits of HEAD's history related to the issue selected, as it is selected and as

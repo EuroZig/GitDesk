@@ -167,9 +167,7 @@ pub fn showsPlace(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op))
         .@"Op.ShowFile" => move(app, filesPlace(app, call.request.file.path), .selected),
         .@"Op.ShowIssues" => move(app, issuesPlace(app, app.issues_area.selected.get()), .shown),
         // The issue is selected once the call is done.
-        .@"Op.SelectIssue" => switch (call.action) {
-            inline else => |choice| move(app, issuesPlace(app, choice.issue), .selected),
-        },
+        .@"Op.SelectIssue" => move(app, issuesPlace(app, call.request.issue), .selected),
         .@"Op.ShowAuthors" => move(app, .{ .kind = .authors, .author = app.authors.selected.get() }, .shown),
         .@"Op.SelectAuthor" => move(app, .{ .kind = .authors, .author = app.authors.selected.get() }, .selected),
         else => {},

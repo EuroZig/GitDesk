@@ -589,6 +589,51 @@ fn tracks(a: Allocator, gaps: []const std.ArrayList(Run)) []const u32 {
     return out;
 }
 
+// ---- an arrow key ----
+
+/// The issue whose card is nearest the card of `selected` on `graph`, `way`, across the grid: left
+/// and right, the nearest column that way, then the nearest row, the upper first; up and down, the
+/// nearest row that way, then the nearest column, the left first. The first issue, top to bottom
+/// and left to right, where the graph has no card of `selected`; null where no issue's card is
+/// that way. The cards of the commits and the people are passed over.
+pub fn step(graph: t.IssueGraph, selected: ?[]const u8, way: t.StepWay) ?[]const u8 {
+    const from = for (graph.nodes) |node| {
+        if (node.kind == .issue and selected != null and std.mem.eql(u8, node.id, selected.?)) break node;
+    } else {
+        // The issues stand first among the nodes, top to bottom and left to right.
+        for (graph.nodes) |node| if (node.kind == .issue) return node.id;
+        return null;
+    };
+    var nearest: ?t.IssueGraphNode = null;
+    for (graph.nodes) |node| {
+        if (node.kind != .issue or !ahead(from, node, way)) continue;
+        if (nearest) |best| if (std.mem.order(u32, &rank(from, node, way), &rank(from, best, way)) != .lt) continue;
+        nearest = node;
+    }
+    return if (nearest) |node| node.id else null;
+}
+
+/// Whether `node` stands `way` of `from`.
+fn ahead(from: t.IssueGraphNode, node: t.IssueGraphNode, way: t.StepWay) bool {
+    return switch (way) {
+        .left => node.column < from.column,
+        .right => node.column > from.column,
+        .up => node.row < from.row,
+        .down => node.row > from.row,
+    };
+}
+
+/// How far `node` stands from `from`, `way`, the nearest least: the columns apart, the rows apart
+/// and its row, left and right; the rows apart, the columns apart and its column, up and down.
+fn rank(from: t.IssueGraphNode, node: t.IssueGraphNode, way: t.StepWay) [3]u32 {
+    const columns = @max(node.column, from.column) - @min(node.column, from.column);
+    const rows = @max(node.row, from.row) - @min(node.row, from.row);
+    return switch (way) {
+        .left, .right => .{ columns, rows, node.row },
+        .up, .down => .{ rows, columns, node.column },
+    };
+}
+
 // ---- tests ----
 
 const testing = std.testing;
@@ -720,6 +765,39 @@ test "a blocker that would point back is drawn and moves nothing" {
     try expectCell(graph, "a", 1, 2);
     try expectCell(graph, "b", 0, 3);
     try expectEdges(a, graph, &.{ "blocks s p", "blocks b a", "blocks a b" });
+}
+
+test "an arrow key steps to the nearest issue's card that way, past the commits and the people" {
+    // a . c
+    // . b x
+    // d . e
+    const graph: t.IssueGraph = .{
+        .nodes = &.{
+            .{ .kind = .issue, .id = "a", .column = 0, .row = 0 },
+            .{ .kind = .issue, .id = "c", .column = 2, .row = 0 },
+            .{ .kind = .issue, .id = "b", .column = 1, .row = 1 },
+            .{ .kind = .issue, .id = "d", .column = 0, .row = 2 },
+            .{ .kind = .issue, .id = "e", .column = 2, .row = 2 },
+            .{ .kind = .commit, .id = "x", .column = 2, .row = 1 },
+        },
+        .columns = 3,
+        .rows = 3,
+    };
+    try testing.expectEqualStrings("a", step(graph, null, .down).?);
+    try testing.expectEqualStrings("a", step(graph, "x", .right).?);
+    try testing.expectEqualStrings("a", step(graph, "b", .left).?);
+    try testing.expectEqualStrings("c", step(graph, "b", .right).?);
+    try testing.expectEqualStrings("a", step(graph, "b", .up).?);
+    try testing.expectEqualStrings("d", step(graph, "b", .down).?);
+    try testing.expectEqualStrings("b", step(graph, "c", .down).?);
+    // The nearest column first, however far its row.
+    try testing.expectEqualStrings("b", step(graph, "d", .right).?);
+    try testing.expectEqualStrings("b", step(graph, "e", .up).?);
+    try testing.expectEqual(null, step(graph, "c", .right));
+    try testing.expectEqual(null, step(graph, "d", .down));
+    try testing.expectEqual(null, step(graph, "a", .up));
+    try testing.expectEqual(null, step(graph, "a", .left));
+    try testing.expectEqual(null, step(.{}, null, .up));
 }
 
 test "what no relation joins stands under the rest, in rows as wide as the widest frame or four" {

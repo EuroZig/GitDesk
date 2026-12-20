@@ -480,7 +480,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // What names an issue, a milestone or a label is one of the issues read
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.ShowIssues" => return Window.issuesShowable(a, app, call),
-        .@"Op.SelectIssue" => return app.issueSelectable(call),
+        .@"Op.SelectIssue" => return Window.issueSelectable(a, app, call),
         // What names an entry of the reflog is one of the reflog read.
         .@"Op.ResetToEntry" => return Window.resetToEntryRequest(a, app, call),
         .@"Op.ReadIssueCommits" => return Window.issueCommitsRequest(a, app, call),

@@ -472,7 +472,7 @@ final class IssueGraph {
         guard let event else { return }
         switch card.kind {
         case GD_IssueGraphNodeKind_issue:
-            canvas.window?.makeFirstResponder(canvas)
+            canvas.focus()
             select(card.id)
         case GD_IssueGraphNodeKind_commit:
             if event.can(GD_ACTION_issue_commit_select) { core.send(card.id, gd_send_issue_commit_select) }
@@ -502,14 +502,8 @@ final class IssueGraph {
         core.send(gd_IssueStep(way: way), gd_send_issue_step)
     }
 
-    /// The selection is drawn as a row's is: emphasized while the canvas has the focus in the key
-    /// window.
-    private var emphasized: Bool {
-        canvas.window?.isKeyWindow == true && canvas.window?.firstResponder === canvas
-    }
-
     private func emphasize() {
-        let emphasized = emphasized
+        let emphasized = canvas.emphasized
         for card in cardViews.values { card.emphasize(emphasized) }
     }
 
@@ -548,7 +542,7 @@ final class IssueGraph {
         var kept: [CardKey: GraphCardView] = [:]
         var placed: [GraphCardView] = []
         if let graph, let geometry {
-            let emphasized = emphasized
+            let emphasized = canvas.emphasized
             for (node, card) in zip(graph.layout.nodes, graph.cards) {
                 let key = CardKey(card)
                 let view = cardViews[key] ?? GraphCardView()
@@ -659,46 +653,9 @@ final class GraphCanvas: NSView {
 /// The canvas: the frames, the lines over them, the heading and the cards over the lines, each a
 /// layer of its own. It takes the focus and the arrow keys, and is the group VoiceOver reads the
 /// cards and the lines in.
-final class GraphDocument: NSView {
-    var moved: (gd_StepWay) -> Void = { _ in }
-    /// The focus came or went, or the window became the key one or stopped being it.
-    var focused: () -> Void = {}
+final class GraphDocument: IssueCanvas {
     /// What VoiceOver reads in it, in order: the cards, the lines and the heading.
     var spoken: [Any] = []
-
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
-
-    override func becomeFirstResponder() -> Bool {
-        DispatchQueue.main.async { [weak self] in self?.focused() }
-        return true
-    }
-
-    override func resignFirstResponder() -> Bool {
-        DispatchQueue.main.async { [weak self] in self?.focused() }
-        return true
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        NotificationCenter.default.removeObserver(self)
-        guard let window else { return }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(keyChanged), name: name, object: window)
-        }
-    }
-
-    @objc private func keyChanged() {
-        focused()
-    }
-
-    override func mouseDown(with _: NSEvent) {
-        window?.makeFirstResponder(self)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if let way = BoardDocument.way(of: event) { moved(way) } else { super.keyDown(with: event) }
-    }
 
     override func isAccessibilityElement() -> Bool {
         true
@@ -780,11 +737,10 @@ final class GraphLines: NSView {
 /// their login. Zoomed out, each shows its short id alone, larger, with an issue's workflow state
 /// under it. The issue selected is drawn as the board's card selected. A click and VoiceOver's press
 /// run `clicked`, a second click `opened`.
-final class GraphCardView: NSView {
+final class GraphCardView: IssueCardView {
     private static let inset: CGFloat = 10
     var clicked: () -> Void = {}
     var opened: () -> Void = {}
-    private var emphasized = false
     private let title = NSTextField(wrappingLabelWithString: "")
     private static let avatarSize: CGFloat = 28
     private let avatar = Avatar(size: GraphCardView.avatarSize)
@@ -850,11 +806,6 @@ final class GraphCardView: NSView {
         fatalError("not used")
     }
 
-    /// The card takes the clicks on its texts.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        frame.contains(point) ? self : nil
-    }
-
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { opened() } else { clicked() }
     }
@@ -912,29 +863,13 @@ final class GraphCardView: NSView {
         small.isHidden = !compact
     }
 
-    /// Draws the selection for a canvas that has the focus in the key window, or not.
-    func emphasize(_ given: Bool) {
-        emphasized = given
-        let style: NSView.BackgroundStyle = entry?.selected == true && given ? .emphasized : .normal
+    override func restyle(_ style: NSView.BackgroundStyle) {
         for field in [title, shortId, workflow, progress, compactId, compactWorkflow] {
             field.cell?.backgroundStyle = style
         }
-        needsDisplay = true
     }
 
-    override func draw(_: NSRect) {
-        let selected = entry?.selected == true
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-        let color: NSColor = !selected ? .controlBackgroundColor
-            : emphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
-        color.setFill()
-        shape.fill()
-        if !selected {
-            NSColor.separatorColor.setStroke()
-            shape.lineWidth = 1
-            shape.stroke()
-        }
-    }
+    override var drawnSelected: Bool { entry?.selected == true }
 }
 
 /// The legend in the canvas's corner: each kind of line the graph draws, a sample of it beside the

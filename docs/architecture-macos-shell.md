@@ -79,7 +79,9 @@ Why: [ADR 0045](adr/index.md#0045).
     diff, as the history shows a commit, `CommittedFiles.swift`, the files of a commit or of a
     stash, and
     `IssuesScreen.swift` with `IssueDetail.swift`, `IssuesBoard.swift` and `IssuesGraph.swift`,
-    the area Issues as a list, a board or a graph, and `RichTextEditor.swift`
+    the area Issues as a list, a board or a graph, `IssueCanvas.swift`, what the board and the
+    graph share: the view their cards stand in and a card's clicks and background, and
+    `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
     document to an attributed string, `RichTextReader.swift`, the same text read,
     `ReferenceChip.swift`, a reference of it, or of a commit's message, drawn as a chip,
@@ -319,7 +321,11 @@ Why: [ADR 0045](adr/index.md#0045).
   columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
   view (`BoardCardView`) by its issue's id; a click on a card sends `issue.select`, an arrow key
   of the board's view (`BoardDocument`), which takes the focus, `issue.step` with its way
-  (`BoardDocument.way`), and a double click on a card `issue.open`. A card's labels, ids and count
+  (`IssueCanvas.way`), and a double click on a card `issue.open`. The board's view and the graph's
+  canvas are each an `IssueCanvas`, which takes the focus and the arrow keys and says when the
+  focus or the window's key state changed, and their cards each an `IssueCardView`, which takes
+  the clicks on its texts and draws its background, selected or not, emphasized while its canvas
+  has the focus in the key window. A card's labels, ids and count
   are the row's pieces (`IssueMarks`). A card is the source of a drag (`NSDraggingSource`, within
   the app alone, a move) once the pointer moved three points from its press, carrying its image
   drawn as a card not selected and its issue's id in `IssueBoard.cardType`; each column is a

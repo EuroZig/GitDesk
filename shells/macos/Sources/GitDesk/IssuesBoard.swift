@@ -489,6 +489,7 @@ final class IssueBoard {
         NSLayoutConstraint.activate(placing)
         let ids = Set(columns.flatMap { $0.cards.map(\.id) })
         cardViews = cardViews.filter { ids.contains($0.key) }
+        let emphasized = document.emphasized
         for (column, columnView) in zip(columns, columnViews) {
             let cards = column.cards.map { entry in
                 let card = cardViews[entry.id] ?? BoardCardView()
@@ -503,20 +504,14 @@ final class IssueBoard {
         }
     }
 
-    /// The selection is drawn as a row's is: emphasized while the board has the focus in the key
-    /// window.
-    private var emphasized: Bool {
-        document.window?.isKeyWindow == true && document.window?.firstResponder === document
-    }
-
     private func emphasize() {
-        let emphasized = emphasized
+        let emphasized = document.emphasized
         for card in cardViews.values { card.emphasize(emphasized) }
     }
 
     /// A click on the card of the issue `id`: the board takes the focus and the card is selected.
     private func pick(_ id: String) {
-        document.window?.makeFirstResponder(document)
+        document.focus()
         select(id)
     }
 
@@ -541,10 +536,7 @@ final class IssueBoard {
 }
 
 /// The view the columns stand in, which takes the focus and the arrow keys.
-final class BoardDocument: NSView {
-    var moved: (gd_StepWay) -> Void = { _ in }
-    /// The focus came or went, or the window became the key one or stopped being it.
-    var focused: () -> Void = {}
+final class BoardDocument: IssueCanvas {
     /// A card is dragged over the board between its columns, where it lands not.
     var dragged: (NSDraggingInfo) -> Void = { _ in }
 
@@ -556,51 +548,6 @@ final class BoardDocument: NSView {
     override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
         dragged(info)
         return []
-    }
-
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
-
-    override func becomeFirstResponder() -> Bool {
-        DispatchQueue.main.async { [weak self] in self?.focused() }
-        return true
-    }
-
-    override func resignFirstResponder() -> Bool {
-        DispatchQueue.main.async { [weak self] in self?.focused() }
-        return true
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        NotificationCenter.default.removeObserver(self)
-        guard let window else { return }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(keyChanged), name: name, object: window)
-        }
-    }
-
-    @objc private func keyChanged() {
-        focused()
-    }
-
-    override func mouseDown(with _: NSEvent) {
-        window?.makeFirstResponder(self)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if let way = Self.way(of: event) { moved(way) } else { super.keyDown(with: event) }
-    }
-
-    /// The way an arrow key steps among the cards, of the board or the graph.
-    static func way(of event: NSEvent) -> gd_StepWay? {
-        switch event.specialKey {
-        case .upArrow: GD_StepWay_up
-        case .downArrow: GD_StepWay_down
-        case .leftArrow: GD_StepWay_left
-        case .rightArrow: GD_StepWay_right
-        default: nil
-        }
     }
 }
 
@@ -823,7 +770,7 @@ final class BoardColumnView: NSView {
 /// A card: the issue's title on two lines at most; its short id, its forge ids and how many of its
 /// sub-issues are done; its labels and "Blocked", as a row of the list draws them; the people it is
 /// assigned to. Selected, it is drawn as a selected row is.
-final class BoardCardView: NSView {
+final class BoardCardView: IssueCardView {
     static let width = IssueBoard.columnWidth - 16
     private static let inset: CGFloat = 10
 
@@ -843,7 +790,6 @@ final class BoardCardView: NSView {
     private let marks = row([], spacing: 4)
     private let assignees = NSTextField(labelWithString: "")
     private var entry: IssueCardEntry?
-    private var emphasized = false
 
     init() {
         super.init(frame: .zero)
@@ -877,11 +823,6 @@ final class BoardCardView: NSView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
-    }
-
-    /// The card takes the clicks on its texts.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        frame.contains(point) ? self : nil
     }
 
     /// A press selects the card, and a drag starts once the pointer moved three points from it, as
@@ -964,30 +905,13 @@ final class BoardCardView: NSView {
         emphasize(emphasized)
     }
 
-    /// Draws the selection for a board that has the focus in the key window, or not.
-    func emphasize(_ given: Bool) {
-        emphasized = given
-        let style: NSView.BackgroundStyle = selected && given ? .emphasized : .normal
+    override func restyle(_ style: NSView.BackgroundStyle) {
         for field in [title, shortId, forgeIds, progress, assignees] { field.cell?.backgroundStyle = style }
         IssueMarks.emphasize(marks, style == .emphasized)
-        needsDisplay = true
     }
 
     /// It is drawn selected: the issue selected, unless a drag carries it.
-    private var selected: Bool { entry?.selected == true && !lifted }
-
-    override func draw(_: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-        let color: NSColor = !selected ? .controlBackgroundColor
-            : emphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
-        color.setFill()
-        shape.fill()
-        if !selected {
-            NSColor.separatorColor.setStroke()
-            shape.lineWidth = 1
-            shape.stroke()
-        }
-    }
+    override var drawnSelected: Bool { entry?.selected == true && !lifted }
 
     /// Scrolls the card into view in its column, and its column into view on the board.
     func reveal() {

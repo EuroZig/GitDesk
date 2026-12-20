@@ -599,8 +599,8 @@ const Answers = struct {
 pub const End = union(enum) {
     /// It ended with no error, as it says: in the command's arena.
     done: t.RemoteEnd,
-    /// It failed with an error of the machine, and why.
-    failed: struct { name: M.Error, cause: []const u8 },
+    /// It failed with an error of the machine, why, and the data of the error where it has some.
+    failed: struct { name: M.Error, cause: []const u8, data: ?M.Failure = null },
     /// It failed with an error of Zig's: `error.Canceled` is a cancel, any other `Internal`.
     err: anyerror,
 
@@ -609,10 +609,12 @@ pub const End = union(enum) {
         return switch (end) {
             // Copied into the job's arena before the command goes.
             .done => |ended| uim.typed.clone(job.arena, ended),
-            .failed => |failure| if (cancelled)
-                error.Canceled
-            else
-                job.fail(failure.name, try job.arena.dupe(u8, failure.cause)),
+            .failed => |failure| {
+                if (cancelled) return error.Canceled;
+                const cause = try job.arena.dupe(u8, failure.cause);
+                const data = failure.data orelse return job.fail(failure.name, cause);
+                return job.fail(uim.typed.clone(job.arena, data), cause);
+            },
             .err => |e| e,
         };
     }
@@ -712,6 +714,29 @@ fn quoted(text: []const u8, prefix: []const u8) ?[]const u8 {
     const rest = std.mem.trimEnd(u8, text[prefix.len..], " ");
     if (!std.mem.endsWith(u8, rest, "':")) return null;
     return rest[0 .. rest.len - 2];
+}
+
+test "a command that fails with data fails its job with the data, copied into the job's arena" {
+    const gpa = std.testing.allocator;
+    var job_arena: std.heap.ArenaAllocator = .init(gpa);
+    defer job_arena.deinit();
+    const request: t.FetchRequest = .{ .branch = null };
+    const tj = shared.Host.TestJob(.@"Git.Fetch").create(job_arena.allocator(), std.testing.io, request, null);
+    // The command's arena, which goes before the job reads its failure.
+    var command_arena: std.heap.ArenaAllocator = .init(gpa);
+    const path = try command_arena.allocator().dupe(u8, "/Users/ada/repo");
+    const end: End = .{ .failed = .{
+        .name = .@"Repository.OtherOwner",
+        .cause = try command_arena.allocator().dupe(u8, "dubious ownership"),
+        .data = .{ .@"Repository.OtherOwner" = .{ .path = path } },
+    } };
+    try std.testing.expectError(error.OpFailed, end.of(&tj.job, false));
+    @memset(path, 'x');
+    command_arena.deinit();
+    const failure = tj.job.failure.?;
+    try std.testing.expectEqual(.@"Repository.OtherOwner", failure.name);
+    try std.testing.expectEqualStrings("dubious ownership", failure.cause);
+    try std.testing.expectEqualStrings("/Users/ada/repo", failure.data.?.@"Repository.OtherOwner".path);
 }
 
 test "a question of git or ssh is read by its words" {

@@ -327,7 +327,7 @@ pub const Executors = struct {
                 if (performStopping(effect, &work, request)) |end| {
                     command.ended(.{ .done = end });
                 } else |e| if (work.failure(effect, e)) |f| {
-                    command.ended(.{ .failed = .{ .name = f.name, .cause = f.cause } });
+                    command.ended(.{ .failed = .{ .name = f.name, .cause = f.cause, .data = f.data } });
                 } else command.ended(.{ .err = e });
             }
         };

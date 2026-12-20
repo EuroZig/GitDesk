@@ -1,7 +1,7 @@
 // The shell effects: what the core asks the platform to do, such as opening a file, copying a
 // text, asking where a file is saved or which file or folder is read, or moving a removed repository's
-// folder to the Trash. An
-// effect this shell doesn't implement fails; none is left without an answer. A failure is an error
+// folder to the Trash. An effect this shell doesn't implement fails; none is left without an
+// answer. A failure is an error
 // of the machine and what the platform said, if anything: the core words it (ADR 0065).
 
 import AppKit

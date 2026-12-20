@@ -549,9 +549,6 @@ enum Menus {
         return open
     }
 
-    /// The message the commit form held before a template replaced it, `summary` and
-    /// `description`, comes back with ⌘Z, as the person's edits of the two fields, as a text field
-    /// undoes an edit.
     /// The items of the list of repositories under its filter, drawn again from each event while
     /// the list is open: the repositories the filter shows by name, with their folder under it,
     /// the one open checked, or the core's sentence while it shows none; after them, a group that
@@ -647,6 +644,9 @@ enum Menus {
         open.trim()
     }
 
+    /// The message the commit form held before a template replaced it, `summary` and
+    /// `description`, comes back with ⌘Z, as the person's edits of the two fields, as a text field
+    /// undoes an edit.
     private static func undoable(summary: String, description: String, core: Core) {
         guard let undo = NSApp.keyWindow?.undoManager else { return }
         let form = GD_FORM_CommitMessageForm
@@ -1220,11 +1220,11 @@ enum MainMenu {
     /// Discard Changes…, Ignore File, Copy File Path and Copy Relative File Path.
     private static var counted: [(item: NSMenuItem, shared: SharedItem)] = []
 
-    /// Commit › Reorder Commit, Squash Commits… and Delete Tag, whose titles the models of the main
-    /// views give.
     /// Branch › Track with Git LFS and Track All *.psd Files with Git LFS, or their Untrack.
     private static var lfs: NSMenuItem?
     private static var lfsExtension: NSMenuItem?
+    /// Commit › Reorder Commit, Squash Commits… and Delete Tag, whose titles the models of the main
+    /// views give.
     private static var reorder: NSMenuItem?
     private static var squash: NSMenuItem?
     private static var deleteTag: NSMenuItem?

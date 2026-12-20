@@ -484,7 +484,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
         @available(*, unavailable)
         required init?(coder _: NSCoder) {
-            fatalError("init(coder:) is not used")
+            fatalError("not used")
         }
 
         override var backgroundStyle: NSView.BackgroundStyle {
@@ -538,7 +538,9 @@ final class KeyLegend: NSView {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
 
     /// The entries of `legend`, and `sentence` as the tooltip and the label for VoiceOver.
     func show(_ legend: [Entry], saying sentence: String) {
@@ -607,7 +609,9 @@ final class KeyLegend: NSView {
         }
 
         @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        required init?(coder _: NSCoder) {
+            fatalError("not used")
+        }
 
         override func draw(_ dirtyRect: NSRect) {
             let line = 1 / (window?.backingScaleFactor ?? 2)

@@ -32,10 +32,9 @@ import CGitDesk
 /// the selection the rows say they hold, `selected`, and tints it itself as the platform does.
 /// Edit › Copy and Select All, ⌘C and ⌘A, send `diff.copy` and `diff.text.selectAll` of the side
 /// that has the focus, and a right click on the text `diff.text.contextMenu`, each while the
-/// event offers it. Edit › Find is the platform's
-/// find bar of the side that has the focus, over that side alone, which selects the match it
-/// marked as it closes, as the mouse selects; in the split layout the other side's text starts
-/// as far down, so the rows stay level.
+/// event offers it. Edit › Find is the platform's find bar of the side that has the focus, over
+/// that side alone, which selects the match it marked as it closes, as the mouse selects; in the
+/// split layout the other side's text starts as far down, so the rows stay level.
 ///
 /// Where the diff is `selectable`, the gutter of a line that `toggles` takes the gestures of the
 /// next commit's lines, each while the event offers its action: a click on a line or a drag over
@@ -43,9 +42,9 @@ import CGitDesk
 /// `diff.hunk.toggleInclude`, and a right click `diff.gutter.contextMenu`. Each line names its
 /// own row of the unified rows, so a click in a side's gutter of a pair names that side's line,
 /// and a drag the rows from where it starts to the line of the side the pointer is over; a row of
-/// the layout Words names the rows of its change (`lines`). The
-/// lines under the pointer or the drag are highlighted. Over the diff of a commit's file, a right
-/// click in the gutter of a line sends `commitDiff.gutter.contextMenu` with the commit and its
+/// the layout Words names the rows of its change (`lines`). The lines under the pointer or the
+/// drag are highlighted. Over the diff of a commit's file, a right click in the gutter of a line
+/// sends `commitDiff.gutter.contextMenu` with the commit and its
 /// row, while the event offers it.
 final class DiffLines: NSView {
     weak var core: Core?

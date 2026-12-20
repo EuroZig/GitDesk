@@ -1,7 +1,9 @@
-// The dialogs, as sheets of the window, drawn by the kind of their view model (ADR 0075): a
-// confirmation (`ConfirmModel`, `SwitchBranchModel`, `DeleteBranchModel`), a dialog with a form
-// (`FormDialogModel`), one that picks a branch (`BranchPickModel`), the conflicts, an error, the
-// about dialog and the texts the app ships (`ShippedTextModel`). A dialog is the top view, and
+// The dialogs, as sheets of the window, drawn by their view or the kind of their view model (ADR 0075):
+// a confirmation (`ConfirmModel`, `SwitchBranchModel`, `DeleteBranchModel`), a dialog with a form
+// (`FormDialogModel`, `NewIssueModel`), one that picks a branch (`BranchPickModel`), and the dialogs
+// of their own: the error, about, keyboard shortcuts, log, settings, custom tools, release notes and
+// third-party notices, conflicts, branches review, installed command line tool, columns and mirrors
+// dialogs, or `UnbuiltSheet` for a view none draws. A dialog is the top view, and
 // reads its own entry of the event. The header reads a view model by its type, whichever view has
 // it (`gd_model_as_<Type>`, ADR 0130), so a kind names none of its views. A dialog shows the error that led to it.
 

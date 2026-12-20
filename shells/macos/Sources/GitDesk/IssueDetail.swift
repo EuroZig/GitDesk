@@ -11,12 +11,11 @@ import CGitDesk
 /// date; its fields in a grid, Labels, Branches and tags, Milestone, Parent, Blocked by and Blocks,
 /// an issue named there a link that sends `issue.select`, Labels and Milestone with the menu that
 /// picks their values, Branches and tags, Parent and Blocked by with the picker that finds a branch
-/// or a tag, or an issue, by typing (`IssuePicker`), and
-/// Commits, the commits related to it, each summary a link that sends `issue.commit.select`; its
-/// description, under its heading with Edit, and
-/// its comments, each read as it was written (`RichTextReader`), its text selectable and its links
-/// sending `issue.link.open`; and the comment field, with Close Issue
-/// or Reopen Issue and Comment. The title and the description are edited in place, in the form
+/// or a tag, or an issue, by typing (`IssuePicker`), and Commits, the commits related to it, each
+/// summary a link that sends `issue.commit.select`; its description, under its heading with Edit,
+/// and its comments, each read as it was written (`RichTextReader`), its text selectable and its
+/// links sending `issue.link.open`; and the comment field, with Close Issue or Reopen Issue and
+/// Comment. The title and the description are edited in place, in the form
 /// `IssueForm`, with Cancel and Save. The page is drawn again only where what it shows changed, so a
 /// selection of its text stays; the fields typed into stay across it. While no issue is selected,
 /// the model's placeholder in the middle of the pane, with New Issue… in a repository with none.

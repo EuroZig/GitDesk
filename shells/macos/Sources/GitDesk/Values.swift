@@ -166,8 +166,9 @@ final class Shown {
 }
 
 /// What every main view of a repository carries in its model beside its own, the `chrome` of
-/// `ChangesModel`, `HistoryModel`, `StashModel` and `IssuesModel`: the sidebar, the repository open, the remote's
-/// button, the help of Back and Forward and the items of the Branch menu the model words. It points
+/// the models of the Changes, History, Stash, Issues, Reflog, Files, Authors and Refs views: the sidebar,
+/// the repository open, the remote's button, the help of Back and Forward and the items of the
+/// Branch menu the model words. It points
 /// into the event it is read from, and is read for as long as the `Shown` that keeps the event, which
 /// reads it once (`Shown.repository`).
 struct RepositoryModel {

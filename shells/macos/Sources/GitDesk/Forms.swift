@@ -908,8 +908,7 @@ enum FormFields {
         case GD_FORM_CustomToolsDialog:
             // The tool the sheet Custom Tools has selected, each field applied as it is left and the
             // box as it changes, none editable while no tool is selected; the commands in a
-            // monospaced font, as code
-            // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+            // monospaced font, as code (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
             let f = Form(id: form, core: core, label: gd_CustomToolsDialog_label, error: gd_CustomToolsDialog_error,
                          hint: gd_CustomToolsDialog_hint, fields: gd_form_CustomToolsDialog)
             let selected: (Shown) -> Bool = { shown in

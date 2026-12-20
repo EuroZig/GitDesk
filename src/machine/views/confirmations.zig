@@ -2,7 +2,9 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const activated = @import("dialogs.zig").activated;
+const dialogs = @import("dialogs.zig");
+const activated = dialogs.activated;
+const dont_show_again = dialogs.dont_show_again;
 
 pub const views: []const uim.def.View = &.{
     // Generic error from an operation: it holds the error that opened it, which words it.
@@ -45,7 +47,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
@@ -68,7 +70,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardStash") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
@@ -95,7 +97,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CheckoutCommit") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
@@ -107,7 +109,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.ForcePush") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
@@ -119,7 +121,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.UndoCommit") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
@@ -132,7 +134,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveWorktree") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
@@ -170,7 +172,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.Commit") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },

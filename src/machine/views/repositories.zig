@@ -3,7 +3,9 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const activated = @import("dialogs.zig").activated;
+const dialogs = @import("dialogs.zig");
+const activated = dialogs.activated;
+const dont_show_again = dialogs.dont_show_again;
 
 pub const views: []const uim.def.View = &.{
     // File › New Repository…: name, path, description, README, .gitignore, license.
@@ -85,7 +87,7 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.RemoveRepository"),
                 .payload = t.RemoveRepositoryChoice,
             },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },

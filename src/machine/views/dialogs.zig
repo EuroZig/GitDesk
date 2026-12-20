@@ -14,6 +14,13 @@ pub const activated: uim.def.Action = .{
     .when = .repositoryOpen,
 };
 
+/// The box "Do not show this message again" of a confirmation a setting can turn off: it ticks the
+/// box and clears it.
+pub const dont_show_again: uim.def.Action = .{
+    .name = .@"prompt.dontShowAgain.toggle",
+    .do = .to(.@"Op.ToggleDontShowAgain"),
+};
+
 /// A branch picked in the dialog of a merge or of a rebase: the edit of its field sends it, and git
 /// works out whether a merge of it would conflict (`Op.PreviewMerge`,
 /// docs/adr/0298-an-edit-of-a-field-sends-an-action.md).
@@ -342,7 +349,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.BeginRewrite") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },
@@ -428,7 +435,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.ConfirmAmend") },
-            .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
+            dont_show_again,
             .{ .name = .@"dialog.cancel", .do = .back },
             activated,
         },

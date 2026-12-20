@@ -258,23 +258,27 @@ pub fn Of(comptime M: type) type {
             };
         }
 
+        /// Why the remote can't be called, as the reason of `Why` of the same name: there is none,
+        /// or a call of it runs; null where it can.
+        fn remoteUnusable(comptime Why: type, remoteStatus: t.RemoteStatus) ?Why {
+            return switch (remoteStatus) {
+                .noRemote => .noRemote,
+                .busy => .busy,
+                else => null,
+            };
+        }
+
         /// Sync Issues of the area Issues, which a repository open shows: with a remote, while no
         /// call of the remote runs.
         pub fn canSyncIssues(remoteStatus: t.RemoteStatus) uim.Holds(t.SyncIssuesWithheld) {
-            return switch (remoteStatus) {
-                .noRemote => .{ .no = .noRemote },
-                .busy => .{ .no = .busy },
-                else => .yes,
-            };
+            if (remoteUnusable(t.SyncIssuesWithheld, remoteStatus)) |why| return .{ .no = why };
+            return .yes;
         }
 
         pub fn canFetch(view: ?View, remoteStatus: t.RemoteStatus, open: bool) uim.Holds(t.FetchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            return switch (remoteStatus) {
-                .noRemote => .{ .no = .noRemote },
-                .busy => .{ .no = .busy },
-                else => .yes,
-            };
+            if (remoteUnusable(t.FetchWithheld, remoteStatus)) |why| return .{ .no = why };
+            return .yes;
         }
 
         /// Pull needs the branch published, which GitHub Desktop's `hasPublishedBranch` is only on
@@ -287,11 +291,7 @@ pub fn Of(comptime M: type) type {
             open: bool,
         ) uim.Holds(t.PullWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            switch (remoteStatus) {
-                .noRemote => return .{ .no = .noRemote },
-                .busy => return .{ .no = .busy },
-                else => {},
-            }
+            if (remoteUnusable(t.PullWithheld, remoteStatus)) |why| return .{ .no = why };
             if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.PullWithheld, off) };
             return switch (remoteStatus) {
                 .behind, .diverged => .yes,
@@ -333,11 +333,7 @@ pub fn Of(comptime M: type) type {
             open: bool,
         ) uim.Holds(t.PushBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            switch (remoteStatus) {
-                .noRemote => return .{ .no = .noRemote },
-                .busy => return .{ .no = .busy },
-                else => {},
-            }
+            if (remoteUnusable(t.PushBranchWithheld, remoteStatus)) |why| return .{ .no = why };
             if (view == .RemoteBranchContextMenu) return .{ .no = .detached };
             if (view == .BranchContextMenu) return .yes;
             if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.PushBranchWithheld, off) };

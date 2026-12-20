@@ -36,6 +36,32 @@ const compare_images: uim.def.Action = .{
     .payload = t.ImageCompareChoice,
 };
 
+/// The text of the diff a view shows: the menu of a side of it, and the text selected in it.
+const diff_text_actions = [_]uim.def.Action{
+    .{
+        .name = .@"diff.text.contextMenu",
+        .do = .to(.DiffTextContextMenu),
+        .when = .diffShown,
+        .payload = t.DiffTextSide,
+    },
+    .{
+        .name = .@"diff.text.select",
+        .do = .to(.@"Op.SelectDiffText"),
+        .when = .diffShown,
+        .payload = t.DiffTextSelection,
+    },
+};
+
+/// What acts on the diff of the Changes, the History and the Reflog: it grows to the whole file and
+/// collapses again, its text, its settings, and the images it compares.
+const diff_actions = [_]uim.def.Action{
+    .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+    .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
+} ++ diff_text_actions ++ [_]uim.def.Action{
+    .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
+    compare_images,
+};
+
 pub const views: []const uim.def.View = &.{
     // The Changes of the sidebar: the files changed, the commit form, and the diff of the file
     // selected, or the suggestions while nothing changed (docs/ux/ui-catalog.md, sections 5.1
@@ -50,7 +76,7 @@ pub const views: []const uim.def.View = &.{
         // The rows of the diff, and the rows of its split layout (docs/decisions.md) and of its
         // layout Words (docs/adr/0289-the-diff-compares-by-words.md).
         .lists = &diff_lists,
-        .actions = &.{
+        .actions = &([_]uim.def.Action{
             .{
                 .name = .@"changes.file.select",
                 .do = .to(.@"Op.LoadDiff"),
@@ -222,28 +248,13 @@ pub const views: []const uim.def.View = &.{
                 .when = .diffSelectable,
                 .payload = t.LineRange,
             },
-            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
-            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
-            .{
-                .name = .@"diff.text.contextMenu",
-                .do = .to(.DiffTextContextMenu),
-                .when = .diffShown,
-                .payload = t.DiffTextSide,
-            },
-            .{
-                .name = .@"diff.text.select",
-                .do = .to(.@"Op.SelectDiffText"),
-                .when = .diffShown,
-                .payload = t.DiffTextSelection,
-            },
-            .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
-            compare_images,
+        } ++ diff_actions ++ [_]uim.def.Action{
             .{ .name = .@"commitOptions.open", .do = .to(.CommitOptionsMenu) },
             .{ .name = .@"commitTemplates.open", .do = .to(.CommitTemplatesMenu) },
             .{ .name = .@"commit.submit", .do = .to(.@"Commit.Route"), .when = .canCommit, .valid_form = true },
             .{ .name = .@"commit.undo", .do = .to(.@"Prompt.UndoCommit"), .when = .canUndoCommit },
             .{ .name = .@"amend.stop", .do = .to(.@"Op.StopAmend"), .when = .amending },
-        },
+        }),
     },
     // The History of the sidebar, or a branch of it: the commits, of a comparison with a branch
     // where one is asked for, and the commit selected with its files and its diff
@@ -255,7 +266,7 @@ pub const views: []const uim.def.View = &.{
         .requires = of_repository,
         .view_model = t.HistoryModel,
         .lists = &([_]uim.def.Typed{.{ .name = .commits, .type = t.CommitInfo }} ++ diff_lists),
-        .actions = &.{
+        .actions = &([_]uim.def.Action{
             // The comparison is of the current branch's history: none while another shows, nor
             // with no other branch.
             .{
@@ -418,22 +429,7 @@ pub const views: []const uim.def.View = &.{
                 .when = .diffOfOneCommitShown,
                 .payload = t.CommitLines,
             },
-            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
-            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
-            .{
-                .name = .@"diff.text.contextMenu",
-                .do = .to(.DiffTextContextMenu),
-                .when = .diffShown,
-                .payload = t.DiffTextSide,
-            },
-            .{
-                .name = .@"diff.text.select",
-                .do = .to(.@"Op.SelectDiffText"),
-                .when = .diffShown,
-                .payload = t.DiffTextSelection,
-            },
-            .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
-            compare_images,
+        } ++ diff_actions ++ [_]uim.def.Action{
             // A drag reorders, squashes or cherry-picks: not while something waits.
             .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .dragsCommits, .payload = t.CommitDrag },
             // The description of the commit shown: its button shows it whole or collapses it, and
@@ -485,7 +481,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"reorder.down", .do = .to(.@"Op.MoveReorderPlace"), .when = .placeCanGoDown },
             .{ .name = .@"reorder.drop", .do = .to(.@"Drop.Route"), .when = .moving },
             .{ .name = .@"reorder.cancel", .do = .to(.@"Op.StopReorder"), .when = .moving },
-        },
+        }),
     },
     // StashView: every stash of the repository, newest first, the current branch's marked, and the
     // stash selected with its files and the diff of the file selected; Restore and Discard act on
@@ -498,31 +494,21 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.StashModel,
         .lists = &diff_lists,
         .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
-        .actions = &.{
+        .actions = &([_]uim.def.Action{
             .{ .name = .@"stash.entry.select", .do = .to(.@"Op.SelectStash"), .payload = t.Commit },
             .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
             .{ .name = .@"stashFile.contextMenu", .do = .to(.StashFileContextMenu), .payload = t.Path },
             // The item of the menu of a file of the stash, in the menu bar: it is given the file of
             // the stash selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
             .{ .name = .@"stashFile.restore", .do = .to(.@"Op.RestoreStashFile"), .when = .hasPath, .given = file },
-            // Its text is selected and copied as in the other views; it grows by nothing.
-            .{
-                .name = .@"diff.text.contextMenu",
-                .do = .to(.DiffTextContextMenu),
-                .when = .diffShown,
-                .payload = t.DiffTextSide,
-            },
-            .{
-                .name = .@"diff.text.select",
-                .do = .to(.@"Op.SelectDiffText"),
-                .when = .diffShown,
-                .payload = t.DiffTextSelection,
-            },
+        } ++ diff_text_actions ++ [_]uim.def.Action{
+            // Its text is selected and copied as in the other views, by `diff_text_actions`; it
+            // grows by nothing.
             compare_images,
             // Of the stash selected, onto the branch checked out or a detached HEAD.
             .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
             .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
-        },
+        }),
     },
     // The Reflog of the sidebar: where HEAD was, entry by entry, the newest first, each with its
     // commit, and the details of the entry selected, as Tower's Reflog lists them; an entry's menu
@@ -535,7 +521,7 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .reflogShown, .otherwise = .to(.HistoryView) },
         .view_model = t.ReflogModel,
         .lists = &diff_lists,
-        .actions = &.{
+        .actions = &([_]uim.def.Action{
             // A row selects its entry and its commit, whose files are read with their diff, as a
             // commit of the history is; a file of them shows its diff.
             .{ .name = .@"reflog.entry.select", .do = .to(.@"Op.LoadDiff"), .payload = t.ReflogChoice },
@@ -546,22 +532,7 @@ pub const views: []const uim.def.View = &.{
                 .when = .diffCanExpand,
                 .payload = t.ExpandDiff,
             },
-            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
-            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
-            .{
-                .name = .@"diff.text.contextMenu",
-                .do = .to(.DiffTextContextMenu),
-                .when = .diffShown,
-                .payload = t.DiffTextSide,
-            },
-            .{
-                .name = .@"diff.text.select",
-                .do = .to(.@"Op.SelectDiffText"),
-                .when = .diffShown,
-                .payload = t.DiffTextSelection,
-            },
-            .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
-            compare_images,
+        } ++ diff_actions ++ [_]uim.def.Action{
             .{ .name = .@"reflog.entry.contextMenu", .do = .to(.ReflogEntryContextMenu), .payload = t.Commit },
             // The items of the menu of an entry, in the menu bar: they are given the commit of the
             // entry selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md, ADR 0267).
@@ -577,7 +548,7 @@ pub const views: []const uim.def.View = &.{
                 .when = .canResetToEntry,
                 .given = commit,
             },
-        },
+        }),
     },
     // The Files of the sidebar: the files of the last commit, or of one a commit's menu named, as a
     // tree, and the file selected with its lines, each beside the commit that last changed it, as

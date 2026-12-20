@@ -11,6 +11,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const must = uim.must;
 const t = @import("gitdesk_machine").types;
+const forms = @import("forms.zig");
 
 /// The rows of the graph of `commits`, one for each, in `a`, and the most lanes a row reaches.
 /// `places` gives the place of each sha in the list: a parent listed above its commit, which no
@@ -45,7 +46,7 @@ pub fn draw(
         var went_on = false;
         for (commit.parents, 0..) |parent, k| {
             if (places.get(parent)) |place| if (place <= i) continue;
-            if (holds(commit.parents[0..k], parent)) continue;
+            if (forms.contains(commit.parents[0..k], parent)) continue;
             // The first parent with a line goes on in the dot's lane, even where another lane waits
             // for it too: the line a commit was made on keeps its lane, and the lanes meet at the
             // parent, in the leftmost.
@@ -91,11 +92,6 @@ fn free(a: Allocator, lanes: *std.ArrayList(?Lane)) u32 {
     for (lanes.items, 0..) |held, l| if (held == null) return @intCast(l);
     must(lanes.append(a, null));
     return @intCast(lanes.items.len - 1);
-}
-
-fn holds(shas: []const []const u8, sha: []const u8) bool {
-    for (shas) |one| if (std.mem.eql(u8, one, sha)) return true;
-    return false;
 }
 
 // ---- tests ----

@@ -108,5 +108,5 @@ fn oldestOf(app: *const Window, shas: []const []const u8) ?usize {
 /// rewrite of what it holds is a force push.
 fn hasUpstream(app: *const Window) bool {
     const s = app.st();
-    return s.tip == .branch and forms.contains(s.published, s.branch);
+    return s.tip == .branch and app.isPublished(s.branch);
 }

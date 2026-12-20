@@ -26,11 +26,16 @@ pub fn reorderedWith(app: *const Window, a: Allocator, sha: []const u8) []const 
         if (!app.rewritable(one)) break false;
     } else true;
     if (!forms.contains(picked, sha) or !all_rewritable) return must(a.dupe([]const u8, &.{sha}));
-    var out: std.ArrayList([]const u8) = .empty;
-    for (app.loadedCommits()[0..app.rewritableCount()]) |commit| {
-        if (forms.contains(picked, commit.sha)) must(out.append(a, commit.sha));
-    }
-    return out.items;
+    // Each is loaded, among those that can be written again, and named once (`Selection.consistent`):
+    // in the order of their places, newest first.
+    const places = must(a.alloc(usize, picked.len));
+    defer a.free(places);
+    for (places, picked) |*place, one| place.* = app.commitIndex(one).?;
+    std.mem.sort(usize, places, {}, std.sort.asc(usize));
+    const loaded = app.loadedCommits();
+    const out = must(a.alloc([]const u8, picked.len));
+    for (out, places) |*one, place| one.* = loaded[place].sha;
+    return out;
 }
 
 /// Starts moving the commits `commit.reorder` moves from the menu of the commit `sha`: the

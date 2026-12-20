@@ -942,7 +942,7 @@ pub const Window = struct {
         if (app.remoteCall(running) != null) return .busy;
         const s = app.st();
         if (!s.remote) return .noRemote;
-        if (!forms.contains(s.published, s.branch)) return .unpublishedBranch;
+        if (!app.isPublished(s.branch)) return .unpublishedBranch;
         const ahead = s.ahead > 0 or s.unpushedTags > 0;
         if (ahead and s.behind > 0) return .diverged;
         return if (ahead) .ahead else if (s.behind > 0) .behind else .upToDate;
@@ -1059,7 +1059,7 @@ pub const Window = struct {
                     selected.remote == null and eql(selected.branch, s.branch)
                 else
                     null,
-                .branchPublished = forms.contains(s.published, s.branch),
+                .branchPublished = app.isPublished(s.branch),
                 .rebaseRewritesUpstream = app.rebaseRewritesUpstream(app.formValues(.RebaseDialog).branch),
                 .amendRewritesPushed = app.amendRewritesPushed(),
                 .hasRemote = s.remote,
@@ -1510,7 +1510,7 @@ pub const Window = struct {
         if (s.totalCommits == 1 and s.operation != null) return false;
         const head = s.commits[0];
         if (head.tags.len != 0) return false;
-        return if (forms.contains(s.published, s.branch)) s.ahead != 0 else !head.pushed;
+        return if (app.isPublished(s.branch)) s.ahead != 0 else !head.pushed;
     }
 
     /// Amend mode is on.

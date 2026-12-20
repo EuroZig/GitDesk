@@ -140,7 +140,7 @@ pub fn confirmation(
             .published = true,
         } } else .{ .pushRejected = .{
             .branch = s.branch,
-            .published = forms.contains(s.published, s.branch),
+            .published = app.isPublished(s.branch),
         } },
         .ConfirmAbortOperationDialog => .{ .abort = s.operation },
         .RemoveRepositoryDialog => remove: {
@@ -214,7 +214,7 @@ pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const Window) t.D
     const branch = params.branch orelse s.branch;
     return .{
         .confirmation = confirmation(a, .DeleteBranchDialog, params, app),
-        .remoteBranchExists = s.remote and forms.contains(s.published, branch),
+        .remoteBranchExists = s.remote and app.isPublished(branch),
         .deleteRemote = plain(app.shared.language, .delete_remote_branch),
     };
 }
@@ -298,10 +298,7 @@ pub fn formDialog(
             break :renamed .{
                 .title = title,
                 .primary = texts.renameBranch(a, in, branch),
-                .explanation = if (forms.contains(s.published, branch))
-                    texts.renameKeepsRemote(a, in, branch)
-                else
-                    null,
+                .explanation = if (app.isPublished(branch)) texts.renameKeepsRemote(a, in, branch) else null,
             };
         },
         // The branch by its name, the remotes to pick from, and what the push does to a branch
@@ -314,7 +311,7 @@ pub fn formDialog(
                 .title = texts.pushBranch(a, in, branch),
                 .primary = primary,
                 .remotes = names,
-                .explanation = if (forms.contains(s.published, branch)) null else texts.pushTracks(a, in, branch),
+                .explanation = if (app.isPublished(branch)) null else texts.pushTracks(a, in, branch),
             };
         },
         .RenameRemoteDialog => .{
@@ -455,7 +452,7 @@ pub fn formDialog(
         // git checks a branch out in one worktree at a time.
         .AddWorktreeDialog => free: {
             var free: std.ArrayList([]const u8) = .empty;
-            for (s.branches) |branch| if (forms.checkedOutIn(s.worktrees, s.branch, branch) == null) {
+            for (s.branches) |branch| if (!core.eql(branch, s.branch) and app.otherWorktreeOf(branch) == null) {
                 must(free.append(a, branch));
             };
             break :free .{ .title = title, .primary = primary, .branches = free.items };
@@ -714,8 +711,7 @@ pub fn foreseenText(
 /// were opened for that, and the branch is one the remote doesn't have.
 fn publishes(params: t.RepositorySettingsParams, app: *const Window) bool {
     const s = app.st();
-    return params.publishBranch == true and forms.contains(s.branches, s.branch) and
-        !forms.contains(s.published, s.branch);
+    return params.publishBranch == true and forms.contains(s.branches, s.branch) and !app.isPublished(s.branch);
 }
 
 /// The choices of the settings for the program of `kind`: "Default", or "None" of a tool, the

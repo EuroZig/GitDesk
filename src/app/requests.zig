@@ -993,7 +993,7 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
     // The current branch, while it is one the remote doesn't have, once a remote is set.
     const s = app.st();
     const publishes = p.publishBranch == true and url.len != 0 and
-        forms.contains(s.branches, s.branch) and !forms.contains(s.published, s.branch);
+        forms.contains(s.branches, s.branch) and !app.isPublished(s.branch);
     if (publishes) out.publish = dupe(a, s.branch);
     return out;
 }
@@ -1402,7 +1402,7 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
             // A row of the history is selected once.
-            if (core.namesTwice(picked.shas)) return invalid(op, "a commit is selected twice");
+            if (core.namesTwice(a, picked.shas)) return invalid(op, "a commit is selected twice");
             // Of a file's history, one commit is shown with the diff of the file, by the path it
             // has in that commit; several with their files, as in the history.
             if (picked.shas.len == 1) if (app.fileAt(picked.shas[0])) |path| {
@@ -1467,7 +1467,7 @@ fn changedFilesSelectable(
     const op = .@"Op.SelectChangedFiles";
     const paths = call.action.@"changes.files.select".paths;
     if (paths.len < 2) return invalid(op, "fewer than two files are selected together");
-    if (core.namesTwice(paths)) return invalid(op, "a file is selected twice");
+    if (core.namesTwice(app.gpa, paths)) return invalid(op, "a file is selected twice");
     for (paths) |path| {
         if (!app.isChanged(path)) return invalid(op, "a file is no change");
         if (app.hides(path)) return invalid(op, "the filter hides a file");

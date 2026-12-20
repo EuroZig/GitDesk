@@ -65,7 +65,7 @@ pub const Selection = struct {
     /// file left alone of them is selected, its diff asked for and not shown yet.
     pub fn consistent(selection: *const Selection, gpa: std.mem.Allocator) void {
         if (selection.changed_files.get()) |paths| {
-            Always.at(.changed_files_selected_two_or_more_once_each, paths.len >= 2 and !namesTwice(paths));
+            Always.at(.changed_files_selected_two_or_more_once_each, paths.len >= 2 and !namesTwice(gpa, paths));
             Always.at(.changed_files_selected_beside_no_file, selection.file.get() == null);
             Always.at(.changed_files_selected_beside_no_file, selection.asked.get() == null);
         }
@@ -104,17 +104,19 @@ pub const Selection = struct {
         // where it comes in (check.zig).
         if (selection.file.get()) |path| Always.at(.selected_file_has_a_path, path.len != 0);
         if (selection.commits.get()) |shas| {
-            Always.at(.commits_selected_some_once_each, shas.len != 0 and !namesTwice(shas));
+            Always.at(.commits_selected_some_once_each, shas.len != 0 and !namesTwice(gpa, shas));
         }
     }
 };
 
 /// Whether `names` names a commit or a file twice, as a row of the history or of the changes is
 /// selected once: a selection that does is refused where it comes in (requests.zig).
-pub fn namesTwice(names: []const []const u8) bool {
-    for (names, 0..) |name, i| {
-        for (names[i + 1 ..]) |other| if (std.mem.eql(u8, name, other)) return true;
-    }
+pub fn namesTwice(gpa: std.mem.Allocator, names: []const []const u8) bool {
+    if (names.len < 2) return false;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    defer seen.deinit(gpa);
+    must(seen.ensureTotalCapacity(gpa, @intCast(names.len)));
+    for (names) |name| if (seen.getOrPutAssumeCapacity(name).found_existing) return true;
     return false;
 }
 
@@ -191,7 +193,7 @@ pub fn clearCommitSelection(app: *Window) void {
 /// refused fewer than two, one named twice, and one the status doesn't hold or the filter hides
 /// (requests.zig).
 pub fn selectChangedFiles(app: *Window, paths: []const []const u8) void {
-    Always.at(.changed_files_selected_two_or_more_once_each, paths.len >= 2 and !namesTwice(paths));
+    Always.at(.changed_files_selected_two_or_more_once_each, paths.len >= 2 and !namesTwice(app.gpa, paths));
     app.clearFileSelection();
     app.selection.changed_files.set(app.gpa, paths);
     app.selection.consistent(app.gpa);

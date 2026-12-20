@@ -9,6 +9,7 @@
 //! same wherever the machine's types use it.
 
 const std = @import("std");
+const forms = @import("forms.zig");
 
 /// Text fields that must not be empty where they are present.
 const texts = [_][]const u8{
@@ -32,21 +33,21 @@ fn walk(comptime name: []const u8, value: anytype) ?[]const u8 {
     const T = @TypeOf(value);
     if (T == void) return null;
     if (T == []const u8) {
-        if (comptime !has(&texts, name)) return null;
+        if (comptime !forms.contains(&texts, name)) return null;
         return if (value.len == 0) name ++ " must not be empty" else null;
     }
     switch (@typeInfo(T)) {
         .optional => return if (value) |v| walk(name, v) else null,
         .int => {
-            if (comptime !has(&from_one, name)) return null;
+            if (comptime !forms.contains(&from_one, name)) return null;
             return if (value < 1) name ++ " must be at least 1" else null;
         },
         .pointer => |p| {
-            if (comptime has(&filled_lists, name)) {
+            if (comptime forms.contains(&filled_lists, name)) {
                 if (value.len == 0) return name ++ " must not be empty";
             }
             if (p.child == []const u8) {
-                if (comptime !has(&text_lists, name)) return null;
+                if (comptime !forms.contains(&text_lists, name)) return null;
                 for (value) |item| if (item.len == 0) return "an item of " ++ name ++ " must not be empty";
                 return null;
             }
@@ -78,11 +79,6 @@ fn walk(comptime name: []const u8, value: anytype) ?[]const u8 {
         },
         else => return null,
     }
-}
-
-fn has(comptime names: []const []const u8, comptime name: []const u8) bool {
-    for (names) |n| if (std.mem.eql(u8, n, name)) return true;
-    return false;
 }
 
 /// `x`, or null if it is a `?T` that is null.

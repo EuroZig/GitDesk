@@ -77,11 +77,10 @@ fn withTagsWaiting(app: *Window, status: t.Status) t.Status {
     var counted = status;
     const repository = app.current.get() orelse return counted;
     const waiting = app.shared.tagsWaiting(repository);
-    var kept: std.ArrayList([]const u8) = .empty;
-    defer kept.deinit(app.gpa);
-    for (waiting) |tag| if (!forms.contains(status.goneTags, tag)) must(kept.append(app.gpa, tag));
-    if (kept.items.len != waiting.len) app.shared.setTagsWaiting(repository, kept.items);
-    counted.unpushedTags = @intCast(kept.items.len);
+    const left = kept(app.gpa, waiting, status.goneTags);
+    defer app.gpa.free(left);
+    if (left.len != waiting.len) app.shared.setTagsWaiting(repository, left);
+    counted.unpushedTags = @intCast(left.len);
     return counted;
 }
 
@@ -92,10 +91,16 @@ fn dropGonePins(app: *Window, status: t.Status) void {
     if (status.gonePinned.len == 0) return;
     const repository = app.current.get() orelse return;
     const pinned = app.shared.pinnedOf(repository);
-    var kept: std.ArrayList([]const u8) = .empty;
-    defer kept.deinit(app.gpa);
-    for (pinned) |branch| if (!forms.contains(status.gonePinned, branch)) must(kept.append(app.gpa, branch));
-    if (kept.items.len != pinned.len) app.shared.setPinned(repository, kept.items);
+    const left = kept(app.gpa, pinned, status.gonePinned);
+    defer app.gpa.free(left);
+    if (left.len != pinned.len) app.shared.setPinned(repository, left);
+}
+
+/// The names of `list` that `gone` names not, in their order, in `gpa`; they point into `list`.
+fn kept(gpa: Allocator, list: []const []const u8, gone: []const []const u8) []const []const u8 {
+    var left: std.ArrayList([]const u8) = .empty;
+    for (list) |name| if (!forms.contains(gone, name)) must(left.append(gpa, name));
+    return must(left.toOwnedSlice(gpa));
 }
 
 /// The counts against its HEAD of the status held, by the tips of its branches, for a read of
@@ -187,21 +192,39 @@ pub fn canStackOn(app: *const Window, branch: []const u8, parent: []const u8) bo
     return false;
 }
 
+/// The steps of the line of `branch`, the highest first: `branch` onto its parent, and each
+/// parent onto its own, down to the first whose parent has no parent; none where `branch` has
+/// none.
+const Line = struct {
+    app: *const Window,
+    /// The branch of the next step; null once the line ends.
+    at: ?[]const u8,
+    /// The steps it may take yet: a loop in git's config, which GitDesk wrote not, ends it.
+    left: usize,
+
+    fn of(app: *const Window, branch: []const u8) Line {
+        return .{ .app = app, .at = branch, .left = app.st().branchTips.len };
+    }
+
+    fn next(line: *Line) ?t.RestackStep {
+        const at = line.at orelse return null;
+        if (line.left == 0) return null;
+        line.left -= 1;
+        const tip = branchTip(line.app, at) orelse return null;
+        const parent = tip.parent orelse return null;
+        line.at = if (parentOf(line.app, parent) == null) null else parent;
+        return .{ .branch = at, .parent = parent, .base = tip.base };
+    }
+};
+
 /// The branches a restack of `branch` brings onto their parents, the lowest first: `branch` and
 /// those under it, down to the first whose parent has no parent; none where `branch` has none.
 pub fn restackLine(app: *const Window, a: Allocator, branch: []const u8) []const t.RestackStep {
-    var line: std.ArrayList(t.RestackStep) = .empty;
-    var at = branch;
-    // Each step goes down to a parent; a loop in git's config, which GitDesk wrote not, ends it.
-    for (0..app.st().branchTips.len) |_| {
-        const tip = branchTip(app, at) orelse break;
-        const parent = tip.parent orelse break;
-        must(line.append(a, .{ .branch = at, .parent = parent, .base = tip.base }));
-        if (parentOf(app, parent) == null) break;
-        at = parent;
-    }
-    std.mem.reverse(t.RestackStep, line.items);
-    return line.items;
+    var steps: std.ArrayList(t.RestackStep) = .empty;
+    var line: Line = .of(app, branch);
+    while (line.next()) |step| must(steps.append(a, step));
+    std.mem.reverse(t.RestackStep, steps.items);
+    return steps.items;
 }
 
 /// What keeps a restack of `branch` from starting: none to restack, a
@@ -209,20 +232,12 @@ pub fn restackLine(app: *const Window, a: Allocator, branch: []const u8) []const
 /// every branch of it on its parent's tip, at the commit it was last on its parent at; null where
 /// nothing does.
 pub fn restackWithheld(app: *const Window, branch: []const u8) ?t.RestackHeld {
-    const s = app.st();
-    var at = branch;
-    if (parentOf(app, at) == null) return .noParent;
+    if (parentOf(app, branch) == null) return .noParent;
     var behind = false;
-    // As `restackLine` walks it.
-    for (0..s.branchTips.len) |_| {
-        const tip = branchTip(app, at) orelse break;
-        const parent = tip.parent orelse break;
-        if (!eql(at, s.branch)) for (s.worktrees) |worktree| {
-            if (eql(worktree.branch orelse continue, at)) return .inWorktree;
-        };
-        if (!eql(tipOf(app, parent), tip.base orelse "")) behind = true;
-        if (parentOf(app, parent) == null) break;
-        at = parent;
+    var line: Line = .of(app, branch);
+    while (line.next()) |step| {
+        if (!eql(step.branch, app.st().branch) and app.otherWorktreeOf(step.branch) != null) return .inWorktree;
+        if (!eql(tipOf(app, step.parent), step.base orelse "")) behind = true;
     }
     return if (behind) null else .upToDate;
 }
@@ -230,15 +245,8 @@ pub fn restackWithheld(app: *const Window, branch: []const u8) ?t.RestackHeld {
 /// Whether a restack of `branch` writes again a branch of its line that tracks a branch of a
 /// remote, as a rebase warns of the force push a push of it then requires; false for none.
 pub fn restackRewritesUpstream(app: *const Window, branch: []const u8) bool {
-    const s = app.st();
-    var at = branch;
-    // As `restackLine` walks it.
-    for (0..s.branchTips.len) |_| {
-        const parent = parentOf(app, at) orelse break;
-        if (forms.contains(s.published, at)) return true;
-        if (parentOf(app, parent) == null) break;
-        at = parent;
-    }
+    var line: Line = .of(app, branch);
+    while (line.next()) |step| if (app.isPublished(step.branch)) return true;
     return false;
 }
 

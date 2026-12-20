@@ -542,7 +542,8 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
         .@"commit.select" => |picked| {
             // `prepare` refused a selection of no commits (check.zig), and one that names a
             // commit twice (requests.zig).
-            Always.at(.commits_selected_some_once_each, picked.shas.len != 0 and !core.namesTwice(picked.shas));
+            const once = !core.namesTwice(app.gpa, picked.shas);
+            Always.at(.commits_selected_some_once_each, picked.shas.len != 0 and once);
             app.selectCommits(picked.shas);
             // The window has one selection: the entry of the reflog selected is so no more.
             app.reflog_selected = null;

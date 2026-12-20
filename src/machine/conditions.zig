@@ -1,6 +1,7 @@
 //! The functions of GitDesk's conditions, which the machine declares in `conditions` with the
 //! variables each reads (src/machine.zig, uim's docs/ui-machine-format.md, section 6). Each takes
-//! the variables its condition reads, in their order.
+//! the variables its condition reads, in their order. A condition that is one `bool` it reads,
+//! declared with `.is`, has no function here.
 
 const std = @import("std");
 const uim = @import("uim");
@@ -139,11 +140,6 @@ pub fn Of(comptime M: type) type {
             return open and held;
         }
 
-        /// The area Files shows the files of a commit a commit's menu named.
-        pub fn showsFilesAtCommit(atCommit: bool) bool {
-            return atCommit;
-        }
-
         pub fn areaIsHistory(payload: Payload) bool {
             return areaOf(payload) == .history;
         }
@@ -196,12 +192,6 @@ pub fn Of(comptime M: type) type {
         /// The menu of a ref of the area Refs is of one the refs read hold.
         pub fn refListed(open: bool, held: bool) bool {
             return open and held;
-        }
-
-        /// The ref of the menu points at an object, whose SHA it copies: HEAD on a branch without
-        /// a commit points at none.
-        pub fn refPointsAtObject(points: bool) bool {
-            return points;
         }
 
         // A condition with reasons of a global action gives `noRepository` in the list of repositories
@@ -918,22 +908,6 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        pub fn canUndoCommit(value: bool) bool {
-            return value;
-        }
-
-        pub fn amending(value: bool) bool {
-            return value;
-        }
-
-        pub fn coAuthorsShown(value: bool) bool {
-            return value;
-        }
-
-        pub fn comparing(value: bool) bool {
-            return value;
-        }
-
         /// A comparison is shown, and the compared branch has commits to bring into the current one.
         /// The comparison's button merges, squashes or rebases by the strategy picked, as Merge,
         /// Squash and Merge and Rebase do (`mergeRefused`, `rewriteRefused`). git refuses to merge
@@ -954,30 +928,15 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        pub fn worktreeRemovable(removable: bool) bool {
-            return removable;
-        }
-
         /// The worktree of a row's menu is renamed: neither the main one nor a repository the list
         /// holds.
         pub fn worktreeRenamable(withheld: ?t.WorktreeRenameWithheld) uim.Holds(t.WorktreeRenameWithheld) {
             return if (withheld) |why| .{ .no = why } else .yes;
         }
 
-        /// The submodule of a row or of its menu is initialized: Open in New Window is offered.
-        pub fn submoduleInitialized(initialized: bool) bool {
-            return initialized;
-        }
-
         /// The worktree of a row's menu is not the one open: Switch to Worktree is offered (ADR 0225).
         pub fn worktreeNotOpen(open: bool) bool {
             return !open;
-        }
-
-        /// The branch of a row's menu is pinned to the top of the sidebar: Unpin is offered
-        /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
-        pub fn branchPinned(pinned: bool) bool {
-            return pinned;
         }
 
         /// The branch of a row's menu is not pinned: Pin is offered.
@@ -1036,37 +995,6 @@ pub fn Of(comptime M: type) type {
             return open == true;
         }
 
-        pub fn historyHasMore(hasMore: bool) bool {
-            return hasMore;
-        }
-
-        /// The history shows the details of one commit with a description, which a shell measures.
-        pub fn descriptionShown(shown: bool) bool {
-            return shown;
-        }
-
-        /// The description shown has its button: it is expanded, or longer than its box collapsed.
-        pub fn descriptionToggles(toggles: bool) bool {
-            return toggles;
-        }
-
-        /// The repository holds a stash, any stash: Stashed Changes is there
-        /// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
-        pub fn hasStash(value: bool) bool {
-            return value;
-        }
-
-        /// The current branch has its stash, the one GitDesk made on it, which a new one overwrites
-        /// (ADR 0247).
-        pub fn branchHasStash(value: bool) bool {
-            return value;
-        }
-
-        /// The review of the branches has a branch picked: its Delete is offered.
-        pub fn reviewHasPicks(picked: bool) bool {
-            return picked;
-        }
-
         /// The issue selected is open, and no issue under it is.
         pub fn canCloseIssue(selected: ?t.IssueState, openSubIssues: bool) uim.Holds(t.CloseIssueWithheld) {
             const state = selected orelse return .{ .no = .noIssue };
@@ -1086,24 +1014,6 @@ pub fn Of(comptime M: type) type {
         /// open to hold.
         pub fn canEditMirrors(workflowSource: ?t.WorkflowSource) uim.Holds(t.EditMirrorsWithheld) {
             return if (workflowSource == null) .{ .no = .unread } else .yes;
-        }
-
-        /// The order of the layout shown, the list's or the board's, has a second criterion, whose
-        /// direction can be chosen.
-        pub fn issuesSortedThen(sortedThen: bool) bool {
-            return sortedThen;
-        }
-
-        /// The issues are laid out as the graph, whose commits and people are shown and hidden, and
-        /// which zooms in and out.
-        pub fn issuesGraphed(graphed: bool) bool {
-            return graphed;
-        }
-
-        /// The issues are laid out as cards, on the board or the graph, which the arrow keys step
-        /// across.
-        pub fn issuesOnCards(onCards: bool) bool {
-            return onCards;
         }
 
         /// The issue selected is closed, and no issue above it is.
@@ -1324,12 +1234,6 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// A `git am` or a rebase that applies patches waits at a patch that is not applied: skipping
-        /// it is offered.
-        pub fn patchNotApplied(notApplied: bool) bool {
-            return notApplied;
-        }
-
         /// What waits stopped where something is left to resolve or skip: a file is conflicted, or a
         /// patch is not applied
         /// (docs/adr/index.md#0187).
@@ -1341,59 +1245,16 @@ pub fn Of(comptime M: type) type {
             return !welcomeCompleted;
         }
 
-        pub fn welcomeDone(welcomeCompleted: bool) bool {
-            return welcomeCompleted;
-        }
-
-        pub fn startFailed(failed: bool) bool {
-            return failed;
-        }
-
-        /// A window has a working tree open.
-        pub fn anyRepositoryOpen(open: bool) bool {
-            return open;
-        }
-
-        /// The repository picked is open in another window.
-        pub fn repositoryElsewhere(elsewhere: bool) bool {
-            return elsewhere;
-        }
-
         pub fn notMade(made: bool) bool {
             return !made;
-        }
-
-        pub fn createsKnown(known: bool) bool {
-            return known;
-        }
-
-        pub fn repositoryMissing(missing: bool) bool {
-            return missing;
-        }
-
-        pub fn repositoryUntrusted(untrusted: bool) bool {
-            return untrusted;
         }
 
         pub fn repositoryLocatable(untrusted: bool) bool {
             return !untrusted;
         }
 
-        pub fn repositoryClonable(clonable: bool) bool {
-            return clonable;
-        }
-
-        pub fn addsUntrusted(untrusted: bool) bool {
-            return untrusted;
-        }
-
         pub fn noRepositoryOpen(open: bool) bool {
             return !open;
-        }
-
-        /// GitDesk keeps a repository, open or not.
-        pub fn hasRepositories(value: bool) bool {
-            return value;
         }
 
         /// The commit takes a file the filter hides, and asks first
@@ -1405,14 +1266,6 @@ pub fn Of(comptime M: type) type {
         /// The working tree has changes, and the filter shows some of them.
         pub fn changesShow(changes: bool, hidesEveryFile: bool) bool {
             return changes and !hidesEveryFile;
-        }
-
-        pub fn filterHidesEveryFile(value: bool) bool {
-            return value;
-        }
-
-        pub fn filterOptionOn(value: bool) bool {
-            return value;
         }
 
         pub fn droppedOnCommitList(payload: Payload) bool {
@@ -1468,20 +1321,6 @@ pub fn Of(comptime M: type) type {
             return !isComparing and !isMoving;
         }
 
-        /// The history lists the commits that changed a file, its renames followed.
-        pub fn showsFileHistory(ofFile: bool) bool {
-            return ofFile;
-        }
-
-        /// The history lists the commits of one person.
-        pub fn showsAuthorHistory(byAuthor: bool) bool {
-            return byAuthor;
-        }
-
-        pub fn moving(value: bool) bool {
-            return value;
-        }
-
         pub fn notMoving(value: bool) bool {
             return !value;
         }
@@ -1491,18 +1330,6 @@ pub fn Of(comptime M: type) type {
         /// are not draggable while a multi-commit operation is in progress.
         pub fn dragsCommits(isMoving: bool, operation: ?t.Operation) bool {
             return !isMoving and !rewriteRefused(operation);
-        }
-
-        pub fn placeCanGoUp(value: bool) bool {
-            return value;
-        }
-
-        pub fn placeCanGoDown(value: bool) bool {
-            return value;
-        }
-
-        pub fn placeByMoved(value: bool) bool {
-            return value;
         }
 
         /// The comparison's button rebases, and the working tree has changes on a branch, which can
@@ -1627,68 +1454,8 @@ pub fn Of(comptime M: type) type {
             });
         }
 
-        pub fn promptsDiscardingChanges(value: bool) bool {
-            return value;
-        }
-
-        pub fn promptsDiscardingStash(value: bool) bool {
-            return value;
-        }
-
-        pub fn promptsCheckingOutCommit(value: bool) bool {
-            return value;
-        }
-
-        pub fn promptsForcePushing(value: bool) bool {
-            return value;
-        }
-
-        pub fn promptsUndoCommit(value: bool) bool {
-            return value;
-        }
-
-        pub fn promptsRemovingWorktrees(value: bool) bool {
-            return value;
-        }
-
-        pub fn promptsRemovingRepositories(value: bool) bool {
-            return value;
-        }
-
         pub fn hasRemoteAndRemoteIdle(hasRemote: bool, remoteStatus: t.RemoteStatus) bool {
             return hasRemote and remoteStatus != .busy;
-        }
-
-        pub fn repositoryOpen(open: bool) bool {
-            return open;
-        }
-
-        pub fn headTreeWanted(wanted: bool) bool {
-            return wanted;
-        }
-
-        pub fn namingCommitsWanted(wanted: bool) bool {
-            return wanted;
-        }
-
-        pub fn templateSelected(selected: bool) bool {
-            return selected;
-        }
-
-        pub fn placeholderSelected(selected: bool) bool {
-            return selected;
-        }
-
-        pub fn valueSelected(selected: bool) bool {
-            return selected;
-        }
-
-        pub fn groupSelected(selected: bool) bool {
-            return selected;
-        }
-
-        pub fn customToolSelected(selected: bool) bool {
-            return selected;
         }
 
         /// A failure of a command of git in the working tree: git failed or stopped at conflicts, its
@@ -1714,20 +1481,12 @@ pub fn Of(comptime M: type) type {
             return open and aliases.openHasOne();
         }
 
-        pub fn statusUnread(unread: bool) bool {
-            return unread;
-        }
-
         // What the shell can do (ADR 0175). An action whose effect needs a case the shell can't is
         // absent, with no reason: it is not withheld, and no model shows it.
 
         /// The shell chooses a program, and a repository is open to open with it.
         pub fn shellChoosesProgram(can: bool, open: bool) bool {
             return can and open;
-        }
-
-        pub fn shipsCommandLineTool(ships: bool) bool {
-            return ships;
         }
 
         // What a request from outside GitDesk shows in the window it brought to the front. A window

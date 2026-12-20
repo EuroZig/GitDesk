@@ -639,10 +639,10 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.allowEmptyCommit"),
             .window(.@"repo.unresolved"),
         }, .why = t.CommitWithheld },
-        .{ .name = .canUndoCommit, .reads = &.{.window(.@"repo.canUndoCommit")} },
-        .{ .name = .amending, .reads = &.{.window(.@"repo.amending")} },
-        .{ .name = .coAuthorsShown, .reads = &.{.window(.@"repo.coAuthorsShown")} },
-        .{ .name = .comparing, .reads = &.{.window(.@"history.comparing")} },
+        .is(.canUndoCommit, .window(.@"repo.canUndoCommit")),
+        .is(.amending, .window(.@"repo.amending")),
+        .is(.coAuthorsShown, .window(.@"repo.coAuthorsShown")),
+        .is(.comparing, .window(.@"history.comparing")),
         .{ .name = .canMergeCompared, .reads = &.{
             .window(.@"history.comparing"),
             .window(.@"history.compareBehind"),
@@ -650,7 +650,7 @@ pub const machine: uim.Machine = .{
             .window(.@"history.mergeStrategy"),
             .window(.@"repo.operation"),
         }, .why = t.MergeComparedWithheld },
-        .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
+        .is(.worktreeRemovable, .projection(.worktreeRemovable)),
         // Rename… of a worktree's menu, as GitHub Desktop's: of a linked one alone.
         .{
             .name = .worktreeRenamable,
@@ -661,24 +661,25 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
         // The submodule of a row or its menu is initialized: it opens in a window of its own.
-        .{ .name = .submoduleInitialized, .reads = &.{.projection(.submoduleIsInitialized)} },
+        .is(.submoduleInitialized, .projection(.submoduleIsInitialized)),
         // The branch of a row's menu is pinned, or not: Unpin or Pin is offered (ADR 0293).
-        .{ .name = .branchPinned, .reads = &.{.projection(.branchIsPinned)} },
+        .is(.branchPinned, .projection(.branchIsPinned)),
         .{ .name = .branchNotPinned, .reads = &.{.projection(.branchIsPinned)} },
         // The menu of a file is of a row its list shows, in a repository that is open: a click on
         // a row that is gone opens none, and the menu closes as its row goes.
         .{ .name = .changedFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsChanged) } },
         .{ .name = .commitFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.pathIsOfCommits) } },
         .{ .name = .treeFileListed, .reads = &.{ .window(.repositoryOpen), .projection(.treeHolds) } },
-        .{ .name = .showsFilesAtCommit, .reads = &.{.window(.filesAtCommit)} },
+        // The area Files shows the files of a commit a commit's menu named.
+        .is(.showsFilesAtCommit, .window(.filesAtCommit)),
         // The menu of a commit is of one the history lists, and that of a diff's gutter of rows of
         // the diff shown, as the menu of a file is of its row.
         .{ .name = .commitListed, .reads = &.{ .window(.repositoryOpen), .projection(.commitIsListed) } },
         .{ .name = .entryListed, .reads = &.{ .window(.repositoryOpen), .projection(.reflogHolds) } },
         // The menu of a ref is of one the refs read hold, and copies the SHA of one that points at
-        // an object.
+        // an object: HEAD on a branch without a commit points at none.
         .{ .name = .refListed, .reads = &.{ .window(.repositoryOpen), .projection(.refsHold) } },
-        .{ .name = .refPointsAtObject, .reads = &.{.projection(.refHasObject)} },
+        .is(.refPointsAtObject, .projection(.refHasObject)),
         // HEAD is reset to an entry of the reflog while nothing waits, as git refuses a reset
         // --keep in the middle of one.
         .{ .name = .nothingWaits, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
@@ -696,19 +697,25 @@ pub const machine: uim.Machine = .{
             .projection(.diffIsOfCommit),
             .projection(.diffHasRow),
         } },
-        .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
+        .is(.historyHasMore, .window(.@"history.hasMore")),
         .{ .name = .canSearchHistory, .reads = &.{ .window(.@"history.comparing"), .window(.@"history.moving") } },
-        // The history lists the commits that changed a file: Show All Commits ends it.
-        .{ .name = .showsFileHistory, .reads = &.{.window(.@"history.ofFile")} },
+        // The history lists the commits that changed a file, its renames followed: Show All Commits
+        // ends it.
+        .is(.showsFileHistory, .window(.@"history.ofFile")),
         // The history lists the commits of one person: Show Everyone's Commits ends it.
-        .{ .name = .showsAuthorHistory, .reads = &.{.window(.@"history.byAuthor")} },
-        // The description of the commit the history shows, and its button.
-        .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
-        .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },
-        .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
-        .{ .name = .branchHasStash, .reads = &.{.window(.@"repo.branchHasStash")} },
-        // The review of the branches has a branch picked (docs/decisions.md).
-        .{ .name = .reviewHasPicks, .reads = &.{.window(.@"repo.reviewPicked")} },
+        .is(.showsAuthorHistory, .window(.@"history.byAuthor")),
+        // The history shows the details of one commit with a description, which a shell measures;
+        // and the description has its button: it is expanded, or longer than its box collapsed.
+        .is(.descriptionShown, .window(.@"selection.descriptionShown")),
+        .is(.descriptionToggles, .window(.@"selection.descriptionToggles")),
+        // The repository holds a stash, any stash: Stashed Changes is there
+        // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+        .is(.hasStash, .window(.@"repo.hasStash")),
+        // The current branch has its stash, the one GitDesk made on it, which a new one overwrites
+        // (ADR 0247).
+        .is(.branchHasStash, .window(.@"repo.branchHasStash")),
+        // The review of the branches has a branch picked: its Delete is offered (docs/decisions.md).
+        .is(.reviewHasPicks, .window(.@"repo.reviewPicked")),
         // Close Issue and Reopen Issue, of the issue selected: git-native-issuez closes none with
         // an open sub-issue, and opens none under a closed one
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
@@ -726,11 +733,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .titleSavable, .reads = &.{.window(.@"issues.titleWrong")}, .why = t.TitleSaveWithheld },
         // The control of the order of the layout shown: the direction of its second criterion
         // while it has one.
-        .{ .name = .issuesSortedThen, .reads = &.{.window(.@"issues.sortedThen")} },
+        .is(.issuesSortedThen, .window(.@"issues.sortedThen")),
         // Show Commits and Show People: the graph alone has them.
-        .{ .name = .issuesGraphed, .reads = &.{.window(.@"issues.graphed")} },
+        .is(.issuesGraphed, .window(.@"issues.graphed")),
         // The arrow keys step across the cards of the board and the graph.
-        .{ .name = .issuesOnCards, .reads = &.{.window(.@"issues.onCards")} },
+        .is(.issuesOnCards, .window(.@"issues.onCards")),
         // Sync Issues talks to the remote, as Fetch does.
         .{ .name = .canSyncIssues, .reads = &.{.window(.@"repo.remoteStatus")}, .why = t.SyncIssuesWithheld },
         // Edit Columns writes the workflow states to `.gitissuez`: not where git's config sets
@@ -837,34 +844,39 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.hasTrackedChanges"),
             .window(.@"repo.patchNotApplied"),
         }, .why = t.ContinueWithheld },
-        .{ .name = .patchNotApplied, .reads = &.{.window(.@"repo.patchNotApplied")} },
+        // A `git am` or a rebase that applies patches waits at a patch that is not applied: skipping
+        // it is offered.
+        .is(.patchNotApplied, .window(.@"repo.patchNotApplied")),
         .{ .name = .stoppedAtConflict, .reads = &.{
             .window(.@"repo.conflicted"),
             .window(.@"repo.patchNotApplied"),
         } },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
-        .{ .name = .welcomeDone, .reads = &.{.state(.@"app.welcomeCompleted")} },
-        .{ .name = .startFailed, .reads = &.{.state(.@"app.startFailed")} },
-        .{ .name = .anyRepositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
-        .{ .name = .repositoryElsewhere, .reads = &.{.projection(.repositoryElsewhere)} },
+        .is(.welcomeDone, .state(.@"app.welcomeCompleted")),
+        .is(.startFailed, .state(.@"app.startFailed")),
+        // A window has a working tree open.
+        .is(.anyRepositoryOpen, .state(.@"app.repositoryOpen")),
+        // The repository picked is open in another window.
+        .is(.repositoryElsewhere, .projection(.repositoryElsewhere)),
         // What a dialog that makes or adds a repository made is open in another window, which came
         // to the front: the dialog closes
         // (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
         .{ .name = .notMade, .reads = &.{.window(.made)} },
         // The dialog that creates a repository names a folder that holds one GitDesk knows.
-        .{ .name = .createsKnown, .reads = &.{.window(.createsKnown)} },
-        .{ .name = .repositoryMissing, .reads = &.{.window(.missing)} },
+        .is(.createsKnown, .window(.createsKnown)),
+        .is(.repositoryMissing, .window(.missing)),
         // git refused the repository the window can't open, or the folder the dialog that adds one
         // names as typed, as another user's: the view or the dialog offers to trust it.
-        .{ .name = .repositoryUntrusted, .reads = &.{.window(.untrusted)} },
+        .is(.repositoryUntrusted, .window(.untrusted)),
         // The repository the window can't open is not refused as another user's: its folder can be
         // located, as GitHub Desktop offers Locate… beside Trust Repository never.
         .{ .name = .repositoryLocatable, .reads = &.{.window(.untrusted)} },
         // And the saved state keeps the URL of its default remote: it can be cloned again.
-        .{ .name = .repositoryClonable, .reads = &.{.window(.clonable)} },
-        .{ .name = .addsUntrusted, .reads = &.{.window(.addsUntrusted)} },
+        .is(.repositoryClonable, .window(.clonable)),
+        .is(.addsUntrusted, .window(.addsUntrusted)),
         .{ .name = .noRepositoryOpen, .reads = &.{.window(.repositoryOpen)} },
-        .{ .name = .hasRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
+        // GitDesk keeps a repository, open or not.
+        .is(.hasRepositories, .state(.@"app.hasRepositories")),
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
             .window(.@"filter.hidesIncluded"),
             .state(.@"settings.prompts.committingHiddenChanges"),
@@ -875,8 +887,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .largeFilesOfAmend, .reads = &.{.param(.commitKind)} },
         .{ .name = .largeFilesOfFixup, .reads = &.{.param(.commitKind)} },
         .{ .name = .changesShow, .reads = &.{ .window(.@"repo.hasChanges"), .window(.@"filter.hidesEveryFile") } },
-        .{ .name = .filterHidesEveryFile, .reads = &.{.window(.@"filter.hidesEveryFile")} },
-        .{ .name = .filterOptionOn, .reads = &.{.window(.@"filter.optionOn")} },
+        .is(.filterHidesEveryFile, .window(.@"filter.hidesEveryFile")),
+        .is(.filterOptionOn, .window(.@"filter.optionOn")),
         .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
         .{ .name = .droppedOnItself, .reads = &.{ .payload, .window(.@"history.branch") } },
@@ -888,12 +900,12 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.operation"),
         } },
         // Commits moved by the keyboard (ADR 0184).
-        .{ .name = .moving, .reads = &.{.window(.@"history.moving")} },
+        .is(.moving, .window(.@"history.moving")),
         .{ .name = .notMoving, .reads = &.{.window(.@"history.moving")} },
         .{ .name = .dragsCommits, .reads = &.{ .window(.@"history.moving"), .window(.@"repo.operation") } },
-        .{ .name = .placeCanGoUp, .reads = &.{.window(.@"history.placeUp")} },
-        .{ .name = .placeCanGoDown, .reads = &.{.window(.@"history.placeDown")} },
-        .{ .name = .placeByMoved, .reads = &.{.window(.@"history.placeByMoved")} },
+        .is(.placeCanGoUp, .window(.@"history.placeUp")),
+        .is(.placeCanGoDown, .window(.@"history.placeDown")),
+        .is(.placeByMoved, .window(.@"history.placeByMoved")),
         // A rewrite of the current branch over changes asks to stash them first (ADR 0210): the
         // comparison's button rebases over them, and what the dialog that asked was opened for.
         .{ .name = .rebasesOverChanges, .reads = &.{
@@ -928,40 +940,40 @@ pub const machine: uim.Machine = .{
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
         .{ .name = .bringsChangesOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
         .{ .name = .choseToLeaveChanges, .reads = &.{.payload} },
-        .{ .name = .promptsDiscardingChanges, .reads = &.{.state(.@"settings.prompts.discardingChanges")} },
-        .{ .name = .promptsDiscardingStash, .reads = &.{.state(.@"settings.prompts.discardingStash")} },
-        .{ .name = .promptsCheckingOutCommit, .reads = &.{.state(.@"settings.prompts.checkingOutCommit")} },
-        .{ .name = .promptsForcePushing, .reads = &.{.state(.@"settings.prompts.forcePushing")} },
-        .{ .name = .promptsUndoCommit, .reads = &.{.state(.@"settings.prompts.undoCommit")} },
-        .{ .name = .promptsRemovingWorktrees, .reads = &.{.state(.@"settings.prompts.removingWorktrees")} },
-        .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
+        .is(.promptsDiscardingChanges, .state(.@"settings.prompts.discardingChanges")),
+        .is(.promptsDiscardingStash, .state(.@"settings.prompts.discardingStash")),
+        .is(.promptsCheckingOutCommit, .state(.@"settings.prompts.checkingOutCommit")),
+        .is(.promptsForcePushing, .state(.@"settings.prompts.forcePushing")),
+        .is(.promptsUndoCommit, .state(.@"settings.prompts.undoCommit")),
+        .is(.promptsRemovingWorktrees, .state(.@"settings.prompts.removingWorktrees")),
+        .is(.promptsRemovingRepositories, .state(.@"settings.prompts.removingRepositories")),
         // The pane Templates has a commit template selected (ADR 0292).
-        .{ .name = .templateSelected, .reads = &.{.state(.@"app.templateSelected")} },
+        .is(.templateSelected, .state(.@"app.templateSelected")),
         // Its Message has a placeholder selected, and the list of its values a value (ADR 0315).
-        .{ .name = .placeholderSelected, .reads = &.{.state(.@"app.placeholderSelected")} },
-        .{ .name = .valueSelected, .reads = &.{.state(.@"app.valueSelected")} },
+        .is(.placeholderSelected, .state(.@"app.placeholderSelected")),
+        .is(.valueSelected, .state(.@"app.valueSelected")),
         // The pane Repositories has a group selected (ADR 0296).
-        .{ .name = .groupSelected, .reads = &.{.state(.@"app.groupSelected")} },
+        .is(.groupSelected, .state(.@"app.groupSelected")),
         // The sheet Custom Tools has a tool selected (ADR 0297).
-        .{ .name = .customToolSelected, .reads = &.{.state(.@"app.customToolSelected")} },
+        .is(.customToolSelected, .state(.@"app.customToolSelected")),
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{
             .window(.@"repo.hasRemote"),
             .window(.@"repo.remoteStatus"),
         } },
-        .{ .name = .repositoryOpen, .reads = &.{.window(.repositoryOpen)} },
+        .is(.repositoryOpen, .window(.repositoryOpen)),
         // The window of a repository open holds none of HEAD's files, or those of another commit
         // than HEAD is now: `ReadHeadFiles` reads them.
-        .{ .name = .headTreeWanted, .reads = &.{.window(.headTreeWanted)} },
+        .is(.headTreeWanted, .window(.headTreeWanted)),
         // The graph of the issues shows their commits, and the commits whose messages name the
         // issues it shows were read of no other HEAD or for fewer issues: `ReadNamingCommits`
         // reads them.
-        .{ .name = .namingCommitsWanted, .reads = &.{.window(.namingCommitsWanted)} },
+        .is(.namingCommitsWanted, .window(.namingCommitsWanted)),
         // The error the dialog holds is a failure of a command of git in the working tree open,
         // which a terminal there can look into.
         .{ .name = .failedInGit, .reads = &.{ .@"error", .window(.repositoryOpen) } },
         // The open repository has an alias (ADR 0172).
         .{ .name = .openRepositoryHasAlias, .reads = &.{ .window(.aliases), .window(.repositoryOpen) } },
-        .{ .name = .statusUnread, .reads = &.{.window(.@"repo.statusUnread")} },
+        .is(.statusUnread, .window(.@"repo.statusUnread")),
         // What the shell can do, as the settings it created the core with say
         // (docs/adr/index.md#0175).
         // The shell chooses the program to open the repository open with.
@@ -971,7 +983,7 @@ pub const machine: uim.Machine = .{
         } },
         // The shell ships a command line tool to link, and what a request from outside GitDesk
         // asks the window to show (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
-        .{ .name = .shipsCommandLineTool, .reads = &.{.state(.@"app.commandLineTool")} },
+        .is(.shipsCommandLineTool, .state(.@"app.commandLineTool")),
         .{ .name = .arrivesInWorktree, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesInHistory, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesToAdd, .reads = &.{ .view, .window(.arrival) } },
@@ -2119,5 +2131,5 @@ pub const refusals = @import("machine/refusals.zig").Of(M);
 
 /// The functions of the machine's conditions (`machine.conditions`), each taking the variables
 /// its condition reads, in their order (src/machine/conditions.zig): what the machine's
-/// `holds_of` gives for `M`.
+/// `holds_of` gives for `M`. A condition that is one `bool` it reads (`.is`) has none.
 pub const conditions = @import("machine/conditions.zig").Of(M);

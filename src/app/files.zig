@@ -17,6 +17,7 @@ const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
 const eql = core.eql;
+const invalid = core.invalid;
 /// The model of the window whose files they are.
 const Window = core.Window;
 
@@ -532,10 +533,6 @@ fn before(nodes: []Node, x: u32, y: u32) bool {
         .gt => false,
         .eq => std.mem.lessThan(u8, one.name, other.name),
     };
-}
-
-fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
 test "the rows of a tree hold each folder before what it holds, folders first, by name" {

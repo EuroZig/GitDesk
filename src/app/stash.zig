@@ -11,6 +11,7 @@ const must = uim.must;
 const t = core.t;
 const Rt = core.Rt;
 const eql = core.eql;
+const invalid = core.invalid;
 /// The model of the window whose area it is.
 const Window = core.Window;
 
@@ -112,8 +113,4 @@ pub fn showRequest(
 pub fn selectedRequest(a: Allocator, comptime op: core.M.Operation, app: *const Window) Rt.Prepared(op) {
     const entry = selectedStash(app) orelse return invalid(op, "the repository holds no stash");
     return .{ .request = .{ .sha = must(a.dupe(u8, entry.sha)) } };
-}
-
-fn invalid(comptime op: core.M.Operation, cause: []const u8) Rt.Prepared(op) {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }

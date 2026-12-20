@@ -19,6 +19,7 @@ const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
+const invalid = core.invalid;
 /// The model of the window whose authors they are.
 const Window = core.Window;
 
@@ -195,7 +196,7 @@ pub fn showRequest(
     switch (call.action) {
         .@"issue.person.show" => |chosen| {
             if (!Window.mentions(a, app, chosen.author) and !Window.issueGraphShows(a, app, .person, chosen.author))
-                return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "the issue mentions no such person" } };
+                return invalid(.@"Op.ShowAuthors", "the issue mentions no such person");
             return .{ .request = .{ .weeks = mentionedWeeks(a, app, chosen.author) } };
         },
         // The author of the place Back or Forward goes to, where the area lists them.
@@ -241,13 +242,9 @@ pub fn selectRequest(
     call: Rt.Call(.@"Op.SelectAuthor"),
 ) Rt.Prepared(.@"Op.SelectAuthor") {
     const place = call.action.@"author.select".authorId;
-    const people = app.authors.people.get() orelse return invalid("no authors were read");
-    if (place >= people.len) return invalid("the area lists no such author");
+    const people = app.authors.people.get() orelse return invalid(.@"Op.SelectAuthor", "no authors were read");
+    if (place >= people.len) return invalid(.@"Op.SelectAuthor", "the area lists no such author");
     return .{ .request = .{ .weeks = weeksRequest(a, app, people[place]) } };
-}
-
-fn invalid(cause: []const u8) Rt.Prepared(.@"Op.SelectAuthor") {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
 /// What `Git.AuthorWeeks` reads of `person`: their commits, and which of the commits the issues

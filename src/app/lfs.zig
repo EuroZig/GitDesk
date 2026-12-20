@@ -46,13 +46,6 @@ pub fn extensionPattern(a: Allocator, extension: []const u8) []const u8 {
     return must(a.print("*{s}", .{extension}));
 }
 
-/// Whether `patterns`, those `.gitattributes` stores with Git LFS (`Status.lfsPatterns`), holds
-/// `wanted` as it is written.
-pub fn tracked(patterns: []const []const u8, wanted: []const u8) bool {
-    for (patterns) |p| if (std.mem.eql(u8, p, wanted)) return true;
-    return false;
-}
-
 test "a file's pattern is its path with what Git LFS escapes escaped" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -61,8 +54,6 @@ test "a file's pattern is its path with what Git LFS escapes escaped" {
     try std.testing.expectEqualStrings("we[[:space:]]ird\\[1\\].bin", pattern(a, "we ird[1].bin"));
     try std.testing.expectEqualStrings("st\\*r\\?.bin", pattern(a, "st*r?.bin"));
     try std.testing.expectEqualStrings("*.psd", extensionPattern(a, ".psd"));
-    try std.testing.expect(tracked(&.{ "*.psd", "art/cover.psd" }, "art/cover.psd"));
-    try std.testing.expect(!tracked(&.{"*.psd"}, "art/cover.psd"));
 }
 
 test "a diff of a file stored with Git LFS gives its size, or its old size and its new one" {

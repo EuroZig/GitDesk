@@ -10,6 +10,7 @@ const must = uim.must;
 const t = core.t;
 const Rt = core.Rt;
 const eql = core.eql;
+const invalid = core.invalid;
 /// The model of the window whose reflog it is.
 const Window = core.Window;
 
@@ -91,8 +92,4 @@ fn selectedEntry(app: *const Window) ?struct { entry: t.ReflogEntry, place: usiz
 /// time.
 fn sameEntry(x: t.ReflogEntry, y: t.ReflogEntry) bool {
     return eql(x.commit.sha, y.commit.sha) and eql(x.subject, y.subject) and x.time == y.time;
-}
-
-fn invalid(comptime op: core.M.Operation, cause: []const u8) Rt.Prepared(op) {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }

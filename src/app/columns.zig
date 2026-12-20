@@ -15,6 +15,8 @@ const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
 const eql = core.eql;
+const invalid = core.invalid;
+const op: M.Operation = .@"Op.EditColumns";
 /// The model of the window whose dialog it is.
 const Window = core.Window;
 
@@ -41,25 +43,21 @@ pub fn presetColumns(app: *Window) void {
 
 /// `prepare` of `Op.EditColumns`: a row removed or moved is one of the list, which keeps one at
 /// least, and a row moved lands before one of it, or last, somewhere else than where it is.
-pub fn columnsEditable(app: *const Window, call: Rt.Call(.@"Op.EditColumns")) Rt.Prepared(.@"Op.EditColumns") {
+pub fn columnsEditable(app: *const Window, call: Rt.Call(op)) Rt.Prepared(op) {
     const count = rowsOf(app).len;
     switch (call.action) {
         .@"issues.columns.add" => {},
         .@"issues.columns.remove" => |choice| {
-            if (choice.column >= count) return invalid("the list has no such row");
-            if (count == 1) return invalid("the list names one workflow state at least");
+            if (choice.column >= count) return invalid(op, "the list has no such row");
+            if (count == 1) return invalid(op, "the list names one workflow state at least");
         },
         .@"issues.columns.move" => |move| {
             const before = move.beforeColumn orelse count;
-            if (move.column >= count or before > count) return invalid("the list has no such row");
-            if (before == move.column or before == move.column + 1) return invalid("the row is there already");
+            if (move.column >= count or before > count) return invalid(op, "the list has no such row");
+            if (before == move.column or before == move.column + 1) return invalid(op, "the row is there already");
         },
     }
     return .{ .request = {} };
-}
-
-fn invalid(cause: []const u8) Rt.Prepared(.@"Op.EditColumns") {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
 /// The list as `action` changes it, which `prepare` checked: a state added last, named as no row

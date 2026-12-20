@@ -1281,8 +1281,8 @@ pub const Window = struct {
     /// call changes when it starts, its first step changes (ADR 0079).
     pub fn prepare(app: *const Window, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
         if (check.problem(call.action) orelse check.problem(call.params)) |why|
-            return .{ .fail = .{ .name = .@"Input.Invalid", .cause = why } };
-        if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
+            return invalid(op, why);
+        if (app.recheck(a, op, call.form)) |refused| return .{ .fail = refused };
         return requests.build(a, op, app, call);
     }
 
@@ -1739,6 +1739,12 @@ pub fn optionalEql(a: ?[]const u8, b: ?[]const u8) bool {
 
 pub fn eql(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
+}
+
+/// The request of a call of `op` that fails at once with `Input.Invalid`, whose route is quiet,
+/// for `cause`.
+pub fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
+    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
 /// A commit of the tests, named `sha`.

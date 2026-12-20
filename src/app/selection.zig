@@ -8,6 +8,7 @@ const Always = uim.Always;
 const must = uim.must;
 const core = @import("../app.zig");
 const diffs = @import("diffs.zig");
+const forms = @import("forms.zig");
 const Held = @import("held.zig").Held;
 const t = core.t;
 const FileOf = core.FileOf;
@@ -230,8 +231,7 @@ pub fn changedFilesSelected(app: *const Window) ?[]const []const u8 {
 /// Whether the changed file at `path` is selected, alone or among several.
 pub fn changeSelected(app: *const Window, path: []const u8) bool {
     if (app.selectedChangedFile()) |selected| return std.mem.eql(u8, selected, path);
-    for (app.changedFilesSelected() orelse &.{}) |one| if (std.mem.eql(u8, one, path)) return true;
-    return false;
+    return forms.contains(app.changedFilesSelected() orelse &.{}, path);
 }
 
 /// The text selected of the diff shown, where it names rows of the layout diffs are shown in: of
@@ -273,8 +273,7 @@ pub fn menuChangedFile(app: *const Window, path: []const u8) ?[]const u8 {
 /// Whether the menu of the changed file `path` is of several: `path` is one of the changed files
 /// selected together.
 pub fn menuOfSeveralFiles(app: *const Window, path: []const u8) bool {
-    for (app.changedFilesSelected() orelse &.{}) |one| if (std.mem.eql(u8, one, path)) return true;
-    return false;
+    return forms.contains(app.changedFilesSelected() orelse &.{}, path);
 }
 
 /// The one commit the history has selected, which the menu bar's items of a commit are given;
@@ -298,9 +297,7 @@ pub fn menuCommit(app: *const Window, sha: []const u8) ?[]const u8 {
 /// selected.
 pub fn menuOfSeveral(app: *const Window, sha: []const u8) bool {
     const shas = app.selection.commits.get() orelse return false;
-    if (shas.len < 2) return false;
-    for (shas) |one| if (std.mem.eql(u8, one, sha)) return true;
-    return false;
+    return shas.len >= 2 and forms.contains(shas, sha);
 }
 
 /// Whether the history shows the commits selected: some are, and the list shows every one of

@@ -220,11 +220,6 @@ pub const no_language_calls = [_]NoLanguageCall{
 
 pub const no_language = [_]NoLanguage{
     .{
-        .path = "app/authors.zig",
-        .literals = &.{"\"the issue mentions no such person\""},
-        .why = "the cause of `Input.Invalid`, as the calls of `invalid` give it",
-    },
-    .{
         .path = "app/check.zig",
         .literals = &.{
             "\" must not be empty\"",

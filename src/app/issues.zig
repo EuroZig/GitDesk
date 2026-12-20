@@ -23,6 +23,7 @@ const Rt = core.Rt;
 const must = uim.must;
 const Always = uim.Always;
 const eql = core.eql;
+const invalid = core.invalid;
 /// The model of the window whose issues they are.
 const Window = core.Window;
 
@@ -1106,27 +1107,15 @@ fn picker(
     holds: Holds,
 ) t.IssuePicker {
     const text = forms.trimmed(typed);
-    const Ranked = struct {
-        score: fuzzy.Score,
-        candidate: Candidate,
-
-        fn closer(_: void, x: @This(), y: @This()) bool {
-            return x.score.closer(y.score);
-        }
-    };
-    var ranked: std.ArrayList(Ranked) = .empty;
-    for (candidates) |candidate| if (closeness(candidate.issue, text)) |score|
-        must(ranked.append(a, .{ .score = score, .candidate = candidate }));
-    // Stable: those as close as each other stay in the list's order.
-    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
-    const listed = must(a.alloc(t.IssueMatch, ranked.items.len));
-    for (listed, ranked.items) |*match, r| match.* = .{
-        .id = r.candidate.issue.id,
-        .shortId = r.candidate.issue.shortId,
-        .title = r.candidate.issue.title,
-        .state = r.candidate.issue.state,
-        .picked = r.candidate.picked,
-    };
+    var ranked: fuzzy.Ranked(t.IssueMatch) = .{};
+    for (candidates) |candidate| if (closeness(candidate.issue, text)) |score| must(ranked.add(a, score, .{
+        .id = candidate.issue.id,
+        .shortId = candidate.issue.shortId,
+        .title = candidate.issue.title,
+        .state = candidate.issue.state,
+        .picked = candidate.picked,
+    }));
+    const listed = must(ranked.closest(a, null));
     const none = holds == .one and text.len == 0;
     return .{
         .matches = listed,
@@ -1186,21 +1175,9 @@ fn refPicker(
     };
     must(candidates.appendSlice(a, others.items));
     const text = forms.trimmed(typed);
-    const Ranked = struct {
-        score: fuzzy.Score,
-        match: t.RefMatch,
-
-        fn closer(_: void, x: @This(), y: @This()) bool {
-            return x.score.closer(y.score);
-        }
-    };
-    var ranked: std.ArrayList(Ranked) = .empty;
-    for (candidates.items) |match| if (fuzzy.score(match.name, text)) |score|
-        must(ranked.append(a, .{ .score = score, .match = match }));
-    // Stable: those as close as each other stay in the list's order.
-    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
-    const listed = must(a.alloc(t.RefMatch, ranked.items.len));
-    for (listed, ranked.items) |*match, r| match.* = r.match;
+    var ranked: fuzzy.Ranked(t.RefMatch) = .{};
+    for (candidates.items) |match| if (fuzzy.score(match.name, text)) |score| must(ranked.add(a, score, match));
+    const listed = must(ranked.closest(a, null));
     return .{
         .matches = listed,
         .empty = if (listed.len == 0) texts.noRefPickable(language, text.len != 0) else null,
@@ -1280,10 +1257,6 @@ fn authorsOf(a: Allocator, read: t.Issues) []const Person {
     for (out, people.keys(), people.values()) |*person, email, name| person.* = .{ .name = name, .email = email };
     std.mem.sort(Person, out, {}, Person.before);
     return out;
-}
-
-fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
 // ---- the board ----
@@ -2005,7 +1978,7 @@ fn namingRequest(a: Allocator, app: *const Window) ?t.NamingCommitsRequest {
     var numbers: std.ArrayList(u64) = .empty;
     for (read.issues) |issue| if (filter.shows(issue)) {
         const searched = links.searchedBy(a, issue);
-        if (!holdsText(prefixes.items, searched.prefix)) must(prefixes.append(a, searched.prefix));
+        if (!forms.contains(prefixes.items, searched.prefix)) must(prefixes.append(a, searched.prefix));
         for (searched.numbers) |number| {
             if (std.mem.findScalar(u64, numbers.items, number) == null) must(numbers.append(a, number));
         }
@@ -2016,11 +1989,6 @@ fn namingRequest(a: Allocator, app: *const Window) ?t.NamingCommitsRequest {
         .prefixes = prefixes.items,
         .numbers = numbers.items,
     });
-}
-
-fn holdsText(list: []const []const u8, text: []const u8) bool {
-    for (list) |item| if (eql(item, text)) return true;
-    return false;
 }
 
 /// Whether the window wants the commits whose messages name the issues the graph shows, which the
@@ -2041,7 +2009,7 @@ pub fn namingWanted(app: *const Window) bool {
 /// of `now` among `before`'s.
 fn covers(before: t.NamingCommitsRequest, now: t.NamingCommitsRequest) bool {
     if (!eql(before.from, now.from)) return false;
-    for (now.prefixes) |prefix| if (!holdsText(before.prefixes, prefix)) return false;
+    for (now.prefixes) |prefix| if (!forms.contains(before.prefixes, prefix)) return false;
     for (now.numbers) |number| if (std.mem.findScalar(u64, before.numbers, number) == null) return false;
     return true;
 }

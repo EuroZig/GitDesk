@@ -976,23 +976,10 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
 fn compareList(a: Allocator, app: *const Window) t.CompareListModel {
     const h = &app.history;
     const text = forms.trimmed(app.compare_filter.get());
-    const Ranked = struct {
-        score: fuzzy.Score,
-        item: t.BranchItem,
-
-        fn closer(_: void, x: @This(), y: @This()) bool {
-            return x.score.closer(y.score);
-        }
-    };
-    var ranked: std.ArrayList(Ranked) = .empty;
-    for (branches(a, app, app.st().branch)) |item| {
-        const score = fuzzy.score(item.name, text) orelse continue;
-        must(ranked.append(a, .{ .score = score, .item = item }));
-    }
-    // Stable: those as close as each other stay in the status's order.
-    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
-    const shown = must(a.alloc(t.BranchItem, ranked.items.len));
-    for (shown, ranked.items) |*item, r| item.* = r.item;
+    var ranked: fuzzy.Ranked(t.BranchItem) = .{};
+    for (branches(a, app, app.st().branch)) |item|
+        if (fuzzy.score(item.name, text)) |score| must(ranked.add(a, score, item));
+    const shown = must(ranked.closest(a, null));
     return .{
         .branches = shown,
         .compared = if (h.comparing) h.compare_branch.get() else null,
@@ -1128,17 +1115,15 @@ fn movedAt(a: Allocator, app: *const Window, entry: t.ReflogEntry) []const u8 {
     return texts.when(a, app.shared.clock(), moved);
 }
 
-/// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is
-/// deleted with all of them (docs/adr/index.md#0123).
 /// The items that track the changed file at `path` with Git LFS, and every file of its extension,
 /// each "Untrack …" where `.gitattributes` tracks it so, as the request of `Op.TrackWithLfs` asks.
 fn lfsItems(a: Allocator, app: *const Window, path: []const u8) struct { file: []const u8, extension: ?[]const u8 } {
     const patterns = app.st().lfsPatterns;
     const extension = (t.Path{ .path = path }).extension();
     return .{
-        .file = texts.lfsFile(app.shared.language, lfs.tracked(patterns, lfs.pattern(a, path))),
+        .file = texts.lfsFile(app.shared.language, forms.contains(patterns, lfs.pattern(a, path))),
         .extension = if (extension) |dot|
-            texts.lfsExtension(a, app.shared.language, dot, lfs.tracked(patterns, lfs.extensionPattern(a, dot)))
+            texts.lfsExtension(a, app.shared.language, dot, forms.contains(patterns, lfs.extensionPattern(a, dot)))
         else
             null,
     };
@@ -1195,6 +1180,8 @@ fn folderItems(a: Allocator, path: []const u8) []const t.FolderItem {
     return out;
 }
 
+/// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is
+/// deleted with all of them (docs/adr/index.md#0123).
 fn tagItems(a: Allocator, language: t.Language, tags: []const []const u8) []const t.TagItem {
     if (tags.len < 2) return &.{};
     const out = must(a.alloc(t.TagItem, tags.len));
@@ -1268,37 +1255,17 @@ fn repositoryList(a: Allocator, app: *const Window) t.RepositoryListModel {
 /// The repositories of `paths` the filter's text `text` shows: all of them in their order while it
 /// is empty, else those whose name or folder's name it matches, the closest first.
 fn filtered(a: Allocator, app: *const Window, paths: []const []const u8, text: []const u8) []const t.RepositoryItem {
-    const Ranked = struct {
-        score: fuzzy.Score,
-        item: t.RepositoryItem,
-
-        fn closer(_: void, x: @This(), y: @This()) bool {
-            return x.score.closer(y.score);
-        }
-    };
-    var ranked: std.ArrayList(Ranked) = .empty;
+    var ranked: fuzzy.Ranked(t.RepositoryItem) = .{};
     for (paths) |path| {
         const name = app.repositoryName(path);
-        const score = closerOf(fuzzy.score(name, text), fuzzy.score(forms.lastPart(path), text)) orelse continue;
-        const item: t.RepositoryItem = .{
+        const score = fuzzy.closer(fuzzy.score(name, text), fuzzy.score(forms.lastPart(path), text)) orelse continue;
+        must(ranked.add(a, score, .{
             .path = path,
             .name = name,
             .inNewWindow = texts.inNewWindow(a, app.shared.language, name),
-        };
-        must(ranked.append(a, .{ .score = score, .item = item }));
+        }));
     }
-    // Stable: those as close as each other stay in the order they are kept.
-    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
-    const out = must(a.alloc(t.RepositoryItem, ranked.items.len));
-    for (out, ranked.items) |*item, r| item.* = r.item;
-    return out;
-}
-
-/// The closer of two matches, either of which may be none.
-fn closerOf(x: ?fuzzy.Score, y: ?fuzzy.Score) ?fuzzy.Score {
-    const a = x orelse return y;
-    const b = y orelse return x;
-    return if (b.closer(a)) b else a;
+    return must(ranked.closest(a, null));
 }
 
 /// The branches of the current repository but `except`, in the status's order, for the comparison,

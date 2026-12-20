@@ -15,6 +15,8 @@ const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
 const eql = core.eql;
+const invalid = core.invalid;
+const op: M.Operation = .@"Op.EditMirrorRows";
 /// The model of the window whose dialog it is.
 const Window = core.Window;
 
@@ -52,26 +54,23 @@ pub fn presetMirrors(app: *Window) void {
 
 /// `prepare` of `Op.EditMirrorRows`: a row removed or picked is one of the list, and a row picked
 /// is not the default already.
-pub fn mirrorRowsEditable(app: *const Window, call: Rt.Call(.@"Op.EditMirrorRows")) Rt.Prepared(.@"Op.EditMirrorRows") {
+pub fn mirrorRowsEditable(app: *const Window, call: Rt.Call(op)) Rt.Prepared(op) {
     const rows = rowsOf(app);
     switch (call.action) {
         .@"issues.mirrors.add" => {},
-        .@"issues.mirrors.remove" => |choice| if (choice.mirror >= rows.len) return invalid("the list has no such row"),
+        .@"issues.mirrors.remove" => |choice| if (choice.mirror >= rows.len)
+            return invalid(op, "the list has no such row"),
         .@"issues.mirrors.default" => |choice| {
-            if (choice.mirror >= rows.len) return invalid("the list has no such row");
-            if (rows[choice.mirror].isDefault) return invalid("the row is the default already");
+            if (choice.mirror >= rows.len) return invalid(op, "the list has no such row");
+            if (rows[choice.mirror].isDefault) return invalid(op, "the row is the default already");
         },
     }
     return .{ .request = {} };
 }
 
-fn invalid(cause: []const u8) Rt.Prepared(.@"Op.EditMirrorRows") {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
-}
-
 /// The list as `action` changes it, which `prepare` checked: a mirror added last, with no address
 /// yet and the name proposed for none, a row removed, or a row made the default and no other.
-pub fn editMirrorRows(app: *Window, action: M.CallAction(.@"Op.EditMirrorRows")) void {
+pub fn editMirrorRows(app: *Window, action: M.CallAction(op)) void {
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
     const a = arena.allocator();

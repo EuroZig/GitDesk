@@ -217,13 +217,12 @@ pub fn valuesListed(a: Allocator, app: *const Window) ?struct { completion: t.Co
         typed = at.beforeCaret[start..];
         if (std.mem.findAny(u8, typed, "\r\n") != null) return null;
     } else if (!at_placeholder) return null;
-    var ranked: std.ArrayList(Ranked) = .empty;
+    var ranked: Ranked = .{};
     for (filling.values) |value| {
         const score = fuzzy.score(value, typed) orelse continue;
-        const item: t.CompletionItem = .{ .kind = .value, .insert = value, .detail = "", .spaced = false };
-        must(ranked.append(a, .{ .score = score, .item = item }));
+        must(ranked.add(a, score, .{ .kind = .value, .insert = value, .detail = "", .spaced = false }));
     }
-    const items = closest(a, ranked.items);
+    const items = must(ranked.closest(a, most));
     if (items.len == 0) return null;
     // Nothing typed, the placeholder is what a pick replaces.
     const end = if (typed.len == 0 and at_placeholder) start + filling.placeholder.len else start + typed.len;
@@ -256,31 +255,8 @@ fn startsWith(runs: []const t.Run, before: []const u8) bool {
     return rest.len == 0;
 }
 
-/// A row and how close it is to what was typed.
-const Ranked = struct {
-    score: fuzzy.Score,
-    item: t.CompletionItem,
-
-    fn closer(_: void, x: Ranked, y: Ranked) bool {
-        return x.score.closer(y.score);
-    }
-};
-
-/// The rows of `ranked`, the closest first, those as close as each other in their order, `most` of
-/// them at most.
-fn closest(a: Allocator, ranked: []Ranked) []const t.CompletionItem {
-    std.mem.sort(Ranked, ranked, {}, Ranked.closer);
-    const out = must(a.alloc(t.CompletionItem, @min(ranked.len, most)));
-    for (out, ranked[0..out.len]) |*item, r| item.* = r.item;
-    return out;
-}
-
-/// The closer of two scores, either of which may be none.
-fn closer(x: ?fuzzy.Score, y: ?fuzzy.Score) ?fuzzy.Score {
-    const one = x orelse return y;
-    const other = y orelse return one;
-    return if (other.closer(one)) other else one;
-}
+/// Rows, each with how close it is to what was typed, listed `most` at most.
+const Ranked = fuzzy.Ranked(t.CompletionItem);
 
 /// The issues of the area Issues, in the list's order, by what is typed: the start of the number on
 /// the default mirror's forge or of the id, else the title as `fuzzy` ranks it. Each inserts what a
@@ -288,12 +264,12 @@ fn closer(x: ?fuzzy.Score, y: ?fuzzy.Score) ?fuzzy.Score {
 /// else its id on its first forge (`gh#40`), else its short id after a `#`.
 fn issues(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
     const read = app.issues.get() orelse return &.{};
-    var ranked: std.ArrayList(Ranked) = .empty;
+    var ranked: Ranked = .{};
     for (read.issues) |issue| {
         const number: ?[]const u8 = if (issue.number) |n| must(a.print("{d}", .{n})) else null;
         const by_id = typed.len != 0 and (std.ascii.startsWithIgnoreCase(issue.id, typed) or
             if (number) |n| std.mem.startsWith(u8, n, typed) else false);
-        const score = closer(if (by_id) .{ .tier = .prefix } else null, fuzzy.score(issue.title, typed)) orelse
+        const score = fuzzy.closer(if (by_id) .{ .tier = .prefix } else null, fuzzy.score(issue.title, typed)) orelse
             continue;
         const insert = if (number) |n|
             must(a.print("#{s}", .{n}))
@@ -301,10 +277,9 @@ fn issues(a: Allocator, app: *const Window, typed: []const u8) []const t.Complet
             must(a.print("{s}#{d}", .{ issue.forgeIds[0].label, issue.forgeIds[0].number }))
         else
             must(a.print("#{s}", .{issue.shortId}));
-        const item: t.CompletionItem = .{ .kind = .issue, .insert = insert, .detail = issue.title };
-        must(ranked.append(a, .{ .score = score, .item = item }));
+        must(ranked.add(a, score, .{ .kind = .issue, .insert = insert, .detail = issue.title }));
     }
-    return closest(a, ranked.items);
+    return must(ranked.closest(a, most));
 }
 
 /// The closing words that start with what is typed after a `#`, two letters or more whatever their
@@ -335,18 +310,18 @@ fn closingFirst(
 /// The commits of the current branch the status read, newest first, by what is typed: the start of
 /// the sha, else the summary as `fuzzy` ranks it. Each inserts its short sha.
 fn commits(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
-    var ranked: std.ArrayList(Ranked) = .empty;
+    var ranked: Ranked = .{};
     for (app.st().commits) |commit| {
         const by_sha = typed.len != 0 and std.ascii.startsWithIgnoreCase(commit.sha, typed);
-        const score = closer(if (by_sha) .{ .tier = .prefix } else null, fuzzy.score(commit.summary, typed)) orelse
-            continue;
-        must(ranked.append(a, .{ .score = score, .item = .{
+        const by_summary = fuzzy.score(commit.summary, typed);
+        const score = fuzzy.closer(if (by_sha) .{ .tier = .prefix } else null, by_summary) orelse continue;
+        must(ranked.add(a, score, .{
             .kind = .commit,
             .insert = texts.shortSha(commit.sha),
             .detail = commit.summary,
-        } }));
+        }));
     }
-    return closest(a, ranked.items);
+    return must(ranked.closest(a, most));
 }
 
 /// The changed files of the working tree, in the list's order, then the files of `tree` none of
@@ -360,21 +335,19 @@ fn files(
     code: bool,
 ) []const t.CompletionItem {
     var changed: std.StringHashMapUnmanaged(void) = .empty;
-    var ranked: std.ArrayList(Ranked) = .empty;
+    var ranked: Ranked = .{};
     for (changes) |change| {
         must(changed.put(a, change.path, {}));
         const score = fuzzy.score(change.path, typed) orelse continue;
-        const item: t.CompletionItem = .{ .kind = .file, .insert = change.path, .detail = "", .code = code };
-        must(ranked.append(a, .{ .score = score, .item = item }));
+        must(ranked.add(a, score, .{ .kind = .file, .insert = change.path, .detail = "", .code = code }));
     }
     for (tree) |entry| {
         // A submodule is no file an issue's text refers to (`references.knowsPath`).
         if (entry.kind == .submodule or changed.contains(entry.path)) continue;
         const score = fuzzy.score(entry.path, typed) orelse continue;
-        const item: t.CompletionItem = .{ .kind = .file, .insert = entry.path, .detail = "", .code = code };
-        must(ranked.append(a, .{ .score = score, .item = item }));
+        must(ranked.add(a, score, .{ .kind = .file, .insert = entry.path, .detail = "", .code = code }));
     }
-    return closest(a, ranked.items);
+    return must(ranked.closest(a, most));
 }
 
 /// A name and an e-mail address an issue or a commit names someone by.
@@ -456,15 +429,7 @@ fn peopleOffered(
     if (std.mem.trim(u8, typed, " \t").len == 0) return &.{};
     const found = persons(a, signatures, known_logins);
     std.mem.sort(Person, found, {}, Person.before);
-    const RankedPerson = struct {
-        score: fuzzy.Score,
-        who: t.CoAuthor,
-
-        fn closerOf(_: void, x: @This(), y: @This()) bool {
-            return x.score.closer(y.score);
-        }
-    };
-    var ranked: std.ArrayList(RankedPerson) = .empty;
+    var ranked: fuzzy.Ranked(t.CoAuthor) = .{};
     for (found) |person| {
         if (person.names.items.len == 0) continue;
         const left_out = left_out: for (person.emails.items) |e| {
@@ -472,25 +437,27 @@ fn peopleOffered(
             for (picked) |p| if (std.ascii.eqlIgnoreCase(e, p.email)) break :left_out true;
         } else false;
         if (left_out) continue;
-        var email = person.emails.items[0];
-        var score: ?fuzzy.Score = null;
-        for (person.emails.items) |e| if (fuzzy.score(e, typed)) |s| {
-            if (score == null or s.closer(score.?)) {
-                score = s;
-                email = e;
-            }
-        };
-        if (person.login) |l| score = closer(score, fuzzy.score(l, typed));
-        for (person.names.items) |n| score = closer(score, fuzzy.score(n, typed));
-        must(ranked.append(a, .{
-            .score = score orelse continue,
-            .who = .{ .name = person.names.items[0], .email = email },
-        }));
+        const scored = scorePerson(person, typed);
+        must(ranked.add(a, scored.score orelse continue, .{ .name = person.names.items[0], .email = scored.email }));
     }
-    std.mem.sort(RankedPerson, ranked.items, {}, RankedPerson.closerOf);
-    const out = must(a.alloc(t.CoAuthor, @min(ranked.items.len, most)));
-    for (out, ranked.items[0..out.len]) |*who, r| who.* = r.who;
-    return out;
+    return must(ranked.closest(a, most));
+}
+
+/// How close `person` is to `typed`: the closest of their e-mails, their login and their names as
+/// `fuzzy` ranks them, null where none matches; and the e-mail closest to it, the first of those
+/// as close, their first where none matches.
+fn scorePerson(person: Person, typed: []const u8) struct { score: ?fuzzy.Score, email: []const u8 } {
+    var email = person.emails.items[0];
+    var score: ?fuzzy.Score = null;
+    for (person.emails.items) |e| if (fuzzy.score(e, typed)) |s| {
+        if (score == null or s.closer(score.?)) {
+            score = s;
+            email = e;
+        }
+    };
+    if (person.login) |l| score = fuzzy.closer(score, fuzzy.score(l, typed));
+    for (person.names.items) |n| score = fuzzy.closer(score, fuzzy.score(n, typed));
+    return .{ .score = score, .email = email };
 }
 
 /// The people of `signatures`, one row each, by what is typed: any of their names, e-mails or their
@@ -509,18 +476,11 @@ fn listed(
     const found = persons(a, signatures, logins);
     std.mem.sort(Person, found, {}, Person.before);
 
-    var ranked: std.ArrayList(Ranked) = .empty;
+    var ranked: Ranked = .{};
     for (found) |person| {
-        var email = person.emails.items[0];
-        var by_email: ?fuzzy.Score = null;
-        for (person.emails.items) |e| if (fuzzy.score(e, typed)) |s| {
-            if (by_email == null or s.closer(by_email.?)) {
-                by_email = s;
-                email = e;
-            }
-        };
-        var score = closer(by_email, if (person.login) |l| fuzzy.score(l, typed) else null);
-        for (person.names.items) |n| score = closer(score, fuzzy.score(n, typed));
+        const scored = scorePerson(person, typed);
+        const score = scored.score orelse continue;
+        const email = scored.email;
         const name = if (person.names.items.len != 0) person.names.items[0] else "";
         const insert = if (person.login) |l|
             must(a.print("@{s}", .{l}))
@@ -533,12 +493,9 @@ fn listed(
             must(a.print("{s} <{s}>", .{ name, email }))
         else
             email;
-        must(ranked.append(a, .{
-            .score = score orelse continue,
-            .item = .{ .kind = .person, .insert = insert, .detail = detail },
-        }));
+        must(ranked.add(a, score, .{ .kind = .person, .insert = insert, .detail = detail }));
     }
-    return closest(a, ranked.items);
+    return must(ranked.closest(a, most));
 }
 
 /// The people `signatures` name, in the order they are first named. Two signatures are one person

@@ -3,9 +3,11 @@
 //! as the text starts with what was typed, then as it holds it whole at the start of a word, then
 //! whole elsewhere, then as its characters stand nearer to each other, and in each of those the
 //! earlier it starts. It is how a field finds an issue by some characters of its title
-//! (`issues.zig`).
+//! (`issues.zig`), and how the filters of lists and the completions rank what they show, the
+//! closest first (`Ranked`).
 
 const std = @import("std");
+const Allocator = std.mem.Allocator;
 
 /// How close a text is to what was typed: the less, the closer, compared as `closer` does.
 pub const Score = struct {
@@ -73,6 +75,41 @@ pub fn score(text: []const u8, typed: []const u8) ?Score {
     return best;
 }
 
+/// The closer of two scores, either of which may be none.
+pub fn closer(x: ?Score, y: ?Score) ?Score {
+    const one = x orelse return y;
+    const other = y orelse return one;
+    return if (other.closer(one)) other else one;
+}
+
+/// Items of type `T`, each added with how close it is to what was typed, which `closest` lists.
+pub fn Ranked(comptime T: type) type {
+    return struct {
+        rows: std.ArrayList(Row) = .empty,
+
+        const Self = @This();
+        const Row = struct { score: Score, item: T };
+
+        pub fn add(r: *Self, a: Allocator, close: Score, item: T) Allocator.Error!void {
+            try r.rows.append(a, .{ .score = close, .item = item });
+        }
+
+        /// The items, the closest first, those as close as each other in the order they were added,
+        /// `most` of them at most where it is given.
+        pub fn closest(r: *Self, a: Allocator, most: ?usize) Allocator.Error![]T {
+            // Stable: those as close as each other stay in the order they were added.
+            std.mem.sort(Row, r.rows.items, {}, before);
+            const out = try a.alloc(T, @min(r.rows.items.len, most orelse r.rows.items.len));
+            for (out, r.rows.items[0..out.len]) |*item, row| item.* = row.item;
+            return out;
+        }
+
+        fn before(_: void, x: Row, y: Row) bool {
+            return x.score.closer(y.score);
+        }
+    };
+}
+
 fn same(x: u8, y: u8) bool {
     return std.ascii.toLower(x) == std.ascii.toLower(y);
 }
@@ -105,4 +142,20 @@ test "a match is closer as the text starts with it, holds it at a word, holds it
         score("Readme, old", "ro").?,
     };
     for (order[0 .. order.len - 1], order[1..]) |x, y| try std.testing.expect(x.closer(y));
+}
+
+test "items are listed the closest first, those as close in the order they were added" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var ranked: Ranked([]const u8) = .{};
+    for ([_][]const u8{ "Arrows", "Rows", "Recover", "Robe", "Bread" }) |text|
+        if (score(text, "ro")) |s| try ranked.add(a, s, text);
+    const all = try ranked.closest(a, null);
+    try std.testing.expectEqual(4, all.len);
+    for (all, [_][]const u8{ "Rows", "Robe", "Arrows", "Recover" }) |x, y| try std.testing.expectEqualStrings(y, x);
+    try std.testing.expectEqual(2, (try ranked.closest(a, 2)).len);
+    try std.testing.expectEqual(null, closer(null, null));
+    try std.testing.expectEqual(score("Rows", "ro"), closer(score("Arrows", "ro"), score("Rows", "ro")));
+    try std.testing.expectEqual(score("Arrows", "ro"), closer(score("Arrows", "ro"), null));
 }

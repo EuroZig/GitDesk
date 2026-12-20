@@ -30,6 +30,7 @@ const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
+const invalid = core.invalid;
 const Always = uim.Always;
 
 /// The request of a call of `op`. It holds what its steps need beside the
@@ -549,7 +550,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :track .{
                 .pattern = pattern,
                 .file = if (call.action == .@"changes.file.lfs") dupe(a, file.path) else null,
-                .untrack = lfs.tracked(app.st().lfsPatterns, pattern),
+                // `.gitattributes` tracks it with Git LFS as it is written.
+                .untrack = forms.contains(app.st().lfsPatterns, pattern),
             };
         },
         // Commit Anyway of the question on files over 100 MiB takes them as they are.
@@ -830,11 +832,6 @@ fn authorHistoryPage(
             }) };
         },
     }
-}
-
-/// The call can't be made into a request: what it names is not there.
-fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
-    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
 /// The text `id`, with no values, in the language of `app`.

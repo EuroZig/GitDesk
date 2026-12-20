@@ -164,7 +164,7 @@ pub fn pinnedBranches(app: *const Window) []const []const u8 {
 
 /// How long a branch goes without a commit before it is stale: six months, Tower's default
 /// (docs/decisions.md).
-pub const stale_after: i64 = 183 * std.time.ms_per_day;
+const stale_after: i64 = 183 * std.time.ms_per_day;
 
 /// What the status says of the tip of the local branch `branch`: when it was committed and whether
 /// it is fully merged into the default branch; null for a branch without a commit.

@@ -47,7 +47,7 @@ pub const Show = struct {
 };
 
 /// The fewest cards a row of the issues no relation joins holds.
-pub const least_width = 4;
+const least_width = 4;
 
 /// What the window read that the texts' references are found against (`references.zig`).
 pub const Known = references.Known;

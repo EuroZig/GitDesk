@@ -181,7 +181,7 @@ fn oneLine(a: Allocator, text: []const u8) []const u8 {
 
 /// `text` with the user and the password left out of each URL in it, "https://ada:secret@host/x"
 /// as "https://host/x".
-pub fn withoutCredentials(a: Allocator, text: []const u8) []const u8 {
+fn withoutCredentials(a: Allocator, text: []const u8) []const u8 {
     var out: std.ArrayList(u8) = .empty;
     var rest = text;
     while (std.mem.indexOf(u8, rest, "://")) |scheme_end| {

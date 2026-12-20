@@ -188,7 +188,7 @@ pub fn rowPlace(hunks: []const t.DiffHunk, row: u32) ?RowPlace {
 }
 
 /// The lines of the hunk `index` of `hunks`, as indexes into their lines: `start` up to `end`.
-pub fn hunkLines(hunks: []const t.DiffHunk, index: usize) ?struct { start: usize, end: usize } {
+fn hunkLines(hunks: []const t.DiffHunk, index: usize) ?struct { start: usize, end: usize } {
     if (index >= hunks.len) return null;
     var start: usize = 0;
     for (hunks[0..index]) |hunk| start += hunk.lines.len;

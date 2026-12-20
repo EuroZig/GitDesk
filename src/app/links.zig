@@ -346,7 +346,7 @@ pub fn endsWithClosingWord(text: []const u8) bool {
 /// `origin` or else the first, as GitHub Desktop's `findDefaultRemote` names it; null where that
 /// is not on github.com. GitHub Desktop links the issues of the repository a fork is of, which it
 /// asks GitHub's API for, and finds its remote by the name `upstream`.
-pub fn repositoryPage(a: Allocator, remotes: []const t.RemoteInfo) ?[]const u8 {
+fn repositoryPage(a: Allocator, remotes: []const t.RemoteInfo) ?[]const u8 {
     for (remotes) |remote| if (std.mem.eql(u8, remote.name, "upstream")) {
         if (pageOf(a, remote.url orelse break)) |page| return page;
     };

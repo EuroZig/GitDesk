@@ -997,7 +997,7 @@ fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
 
 /// The details of `commit`, its message with its links and references, without the button of its
 /// description: the history's, and the reflog's of the commit of the entry selected.
-pub fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.CommitDetails {
+fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.CommitDetails {
     return .{
         .sha = commit.sha,
         .shortSha = texts.shortSha(commit.sha),

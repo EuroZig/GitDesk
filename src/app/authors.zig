@@ -417,7 +417,7 @@ const months_weeks = 104;
 /// from the first to the last, those without a commit among them; the axis of time names each
 /// month, or each year past two years, at its first week, and the first week where the next name
 /// is far enough from it.
-pub fn chartOf(a: Allocator, language: t.Language, weeks: []const t.WeekCount) t.WeekChart {
+fn chartOf(a: Allocator, language: t.Language, weeks: []const t.WeekCount) t.WeekChart {
     if (weeks.len == 0) return .{ .summary = texts.authorCommits(a, language, 0) };
     const first = weeks[0].monday;
     const last = weeks[weeks.len - 1].monday;

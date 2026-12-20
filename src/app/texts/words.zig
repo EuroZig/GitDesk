@@ -54,7 +54,7 @@ pub fn operationWords(language: t.Language, operation: t.Operation) ?OperationWo
 /// conjunctions and the prepositions of up to four letters inside it, and a word that starts with
 /// none, such as a number or a path. A title that is a whole question, "Trust example.com?", is a
 /// sentence, and is not asked of.
-pub fn titleCased(text: []const u8) bool {
+fn titleCased(text: []const u8) bool {
     const small = [_][]const u8{
         "a",  "an", "the", "and", "but",  "or",   "nor",  "for",  "to", "in",
         "on", "at", "by",  "of",  "from", "with", "into", "onto", "as",

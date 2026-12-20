@@ -636,7 +636,7 @@ pub const intraline_limit = 1024;
 /// The parts of `old` and of `new` that differ: what is left of each between the start they have
 /// in common and the end they have in common, the end not reaching into the start, at the starts
 /// of characters. Null for a part that is empty.
-pub fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
+fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
     const continues = struct {
         fn at(text: []const u8, i: usize) bool {
             return i < text.len and text[i] & 0xC0 == 0x80;
@@ -779,7 +779,7 @@ pub fn wordRows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: u
 /// The length of the word `text` starts with: a run of letters, digits and `_`, bytes from 0x80
 /// counting as letters so that a word of UTF-8 stays whole; a run of white space but line breaks;
 /// or any other character alone, a line break too. 0 for an empty text.
-pub fn wordLength(text: []const u8) usize {
+fn wordLength(text: []const u8) usize {
     if (text.len == 0) return 0;
     const class: *const fn (u8) bool = if (isWordByte(text[0]))
         &isWordByte

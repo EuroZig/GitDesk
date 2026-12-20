@@ -104,7 +104,7 @@ pub const IssuesArea = struct {
 
     /// Whether the detail of the issue selected shows: on the list always, on the board and the
     /// graph while it is not hidden.
-    pub fn detailShows(area: *const IssuesArea) bool {
+    fn detailShows(area: *const IssuesArea) bool {
         return area.layout == .list or !area.detail_hidden;
     }
 
@@ -122,7 +122,7 @@ pub const IssuesArea = struct {
     }
 
     /// The order of the layout shown: the board's, or the list's, which the graph follows.
-    pub fn shownOrder(area: *const IssuesArea) t.IssueOrder {
+    fn shownOrder(area: *const IssuesArea) t.IssueOrder {
         return if (area.layout == .board) area.board_order else area.order;
     }
 
@@ -156,7 +156,7 @@ pub const IssuesArea = struct {
 };
 
 /// The commits `Git.IssueCommits` read for an issue, by its id.
-pub const Related = struct {
+const Related = struct {
     issue: []const u8,
     read: t.IssueCommits,
 };
@@ -168,7 +168,7 @@ pub const Naming = struct {
 };
 
 /// The graph of the issues as it was laid out, and what it was made of as a number (`graphKey`).
-pub const KeptGraph = struct {
+const KeptGraph = struct {
     key: u64,
     graph: t.IssueGraph,
 };
@@ -540,7 +540,7 @@ fn readDescription(app: *Window, text: []const u8) void {
 }
 
 /// The edit of `text` ends: its field of the form holds nothing again.
-pub fn endIssueEdit(app: *Window, text: t.IssueText) void {
+fn endIssueEdit(app: *Window, text: t.IssueText) void {
     app.issues_area.editing.remove(text);
     if (text == .description) {
         app.issues_area.description_changed = false;

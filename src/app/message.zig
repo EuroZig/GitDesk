@@ -69,7 +69,7 @@ fn cut(a: Allocator, out: *std.ArrayList(Part), text: []const u8, before: ?u8, k
 
 /// The parts of `text` as the details draw them: an address's help is the address, an issue's its
 /// title, a person's their e-mail address and a commit's its summary.
-pub fn messageParts(a: Allocator, text: []const u8, context: links.Context, k: references.Known) []const t.MessagePart {
+fn messageParts(a: Allocator, text: []const u8, context: links.Context, k: references.Known) []const t.MessagePart {
     const found = parts(a, text, context, k);
     const out = must(a.alloc(t.MessagePart, found.len));
     for (out, found) |*part, f| part.* = if (f.link) |link| switch (link) {

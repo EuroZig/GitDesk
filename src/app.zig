@@ -117,7 +117,7 @@ pub const Untrusted = struct {
 };
 
 /// How often the current repository is fetched in the background: the interval of `Fetch.Due`.
-pub const auto_fetch_every: uim.Every = .minutes(5);
+const auto_fetch_every: uim.Every = .minutes(5);
 /// How often `Clock.Minute` posts `minute` with the time, for the times worded by how long ago,
 /// and at once as a working tree opens, so the first rows are worded by it
 /// (docs/adr/index.md#0157,
@@ -1663,7 +1663,7 @@ pub const Window = struct {
 /// a repository pushes with its button busy; a deletion of a branch that deletes it on the remote
 /// too is none, as GitHub Desktop deletes it with its button idle. Sync Issues talks to the remote
 /// as a fetch and a push do, and is one, as are the fetches of one remote and of all.
-pub fn isRemoteCall(call: *const Running) bool {
+fn isRemoteCall(call: *const Running) bool {
     if (call.call(.@"Op.SaveRepositorySettings")) |save| return (save.request orelse return false).publish != null;
     return switch (call.op) {
         .@"Op.Fetch",

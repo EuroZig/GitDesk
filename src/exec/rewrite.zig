@@ -156,9 +156,8 @@ pub fn reword(work: *Work, request: t.MessageEdit) !void {
     const r = &work.run;
     const message = try messageOf(work, request.summary, request.description) orelse
         return r.fail("the message has no summary", .{});
-    const head = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
-    if (head.code != 0) return r.fail("the branch has no commit", .{});
-    if (request.sha.len >= 4 and std.mem.startsWith(u8, head.stdout, request.sha)) {
+    const head = try r.commitOf("HEAD") orelse return r.fail("the branch has no commit", .{});
+    if (request.sha.len >= 4 and std.mem.startsWith(u8, head, request.sha)) {
         // git amends beside a revert that waits and refuses beside a merge or a pick; GitDesk
         // amends beside none, as it rewords no older commit beside one.
         if (try waiting.waiting(r)) |what| {
@@ -276,9 +275,7 @@ fn oldestOf(work: *Work, named: []const []const u8) ![]const u8 {
 
 /// The parent of the commit `sha`, by its full sha; null for a first commit.
 fn parentOf(work: *Work, sha: []const u8) !?[]const u8 {
-    const output = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", try work.arena.print("{s}^", .{sha}) });
-    if (output.code != 0) return null;
-    return std.mem.trim(u8, output.stdout, " \r\n");
+    return work.run.commitOf(try work.arena.print("{s}^", .{sha}));
 }
 
 /// The commits after `base` up to HEAD, or all of them up to HEAD, oldest

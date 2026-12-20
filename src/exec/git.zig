@@ -496,6 +496,9 @@ pub const ConfigScope = enum {
     }
 };
 
+/// The refs of local branches, `refs/heads/`, or of tags, `refs/tags/`.
+pub const RefKind = enum { heads, tags };
+
 /// How far a command that reports its progress has come.
 pub const Progress = struct {
     /// What git is doing, such as `Receiving objects`.
@@ -748,6 +751,48 @@ pub const Run = struct {
         var each = std.mem.tokenizeAny(u8, try r.out(args), "\r\n");
         while (each.next()) |one| try found.append(r.arena, one);
         return found.items;
+    }
+
+    /// The sha of the commit `rev` names; null where it names none, as HEAD of a branch without a
+    /// commit, or where git can't read it, as a reflog's entry past its end, which fails with exit
+    /// code 128 and not 1. `rev` is given after `--end-of-options`, so it is never read as an option.
+    pub fn commitOf(r: *Run, rev: []const u8) Error!?[]const u8 {
+        const commit = try r.arena.print("{s}^{{commit}}", .{rev});
+        const output = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "--end-of-options", commit });
+        if (output.code != 0) return null;
+        return std.mem.trimEnd(u8, output.stdout, "\r\n");
+    }
+
+    /// The full ref HEAD names, as `refs/heads/main`, the one of a branch without a commit too; null
+    /// while HEAD is detached.
+    pub fn headRef(r: *Run) Error!?[]const u8 {
+        return r.configLine(&.{ "symbolic-ref", "--quiet", "HEAD" });
+    }
+
+    /// The branch HEAD is on, the one without a commit too; null while HEAD is detached.
+    pub fn currentBranch(r: *Run) Error!?[]const u8 {
+        const ref = try r.headRef() orelse return null;
+        const heads = "refs/heads/";
+        return if (std.mem.startsWith(u8, ref, heads)) ref[heads.len..] else ref;
+    }
+
+    /// Checks out the local branch `branch` where another is checked out, or HEAD is detached.
+    pub fn switchUnlessCurrent(r: *Run, branch: []const u8) Error!void {
+        if (try r.currentBranch()) |current| if (std.mem.eql(u8, current, branch)) return;
+        _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", branch });
+    }
+
+    /// The name git reads as the ref `refs/<kind>/<name>`, which a merge's message names: the name
+    /// alone, or the full name where a ref of the other kind has the name, which git would take
+    /// first or find ambiguous.
+    pub fn refName(r: *Run, kind: RefKind, name: []const u8) Error![]const u8 {
+        const other: RefKind = switch (kind) {
+            .heads => .tags,
+            .tags => .heads,
+        };
+        const clash = try r.arena.print("refs/{t}/{s}", .{ other, name });
+        if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", clash })) return name;
+        return r.arena.print("refs/{t}/{s}", .{ kind, name });
     }
 
     /// `path`, which git names from the folder the commands run in, as an absolute path.

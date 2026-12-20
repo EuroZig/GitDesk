@@ -273,11 +273,8 @@ pub const Search = struct {
     /// whatever the case of its letters; null where none does.
     fn namedBy(r: *Run, from: []const u8, text: []const u8) git.Error!?[]const u8 {
         const prefix = shaPrefix(r.arena, text) orelse return null;
-        const asked = try r.arena.print("{s}^{{commit}}", .{prefix});
-        const output = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "--end-of-options", asked });
-        if (output.code != 0) return null;
+        const sha = try r.commitOf(prefix) orelse return null;
         // A ref of that name is not the commit of the prefix.
-        const sha = std.mem.trim(u8, output.stdout, " \r\n");
         if (!std.mem.startsWith(u8, sha, prefix)) return null;
         if (!try r.succeeds(&.{ "merge-base", "--is-ancestor", sha, from })) return null;
         return sha;

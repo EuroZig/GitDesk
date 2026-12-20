@@ -345,15 +345,12 @@ const show_one = [_][]const u8{ "show", "--format=", "--no-show-signature", "--d
 /// tree where that is the first commit of the repository.
 pub fn beforeOldest(r: *git.Run, shas: []const []const u8) ![]const u8 {
     const parent = try r.arena.print("{s}~1", .{shas[shas.len - 1]});
-    const has_parent = try r.succeeds(&.{
-        "rev-parse", "--verify", "--quiet", "--end-of-options", try r.arena.print("{s}^{{commit}}", .{parent}),
-    });
-    return if (has_parent) parent else emptyTree(r);
+    return if (try r.commitOf(parent) != null) parent else emptyTree(r);
 }
 
 /// Whether the branch has a commit.
 pub fn hasHead(r: *git.Run) !bool {
-    return r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
+    return try r.commitOf("HEAD") != null;
 }
 
 /// The id of the tree with nothing in it, in the hash of the repository. git knows that tree
@@ -624,13 +621,11 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
     if (try what_waits.waiting(r)) |waiting|
         return r.fail("a {t} is in progress", .{waiting.operation()});
     if ((try r.out(&.{ "ls-files", "--unmerged", "-z" })).len != 0) return r.fail("a file is conflicted", .{});
-    const ref = try r.exec(&.{ "symbolic-ref", "--quiet", "HEAD" });
-    if (ref.code != 0) return r.fail("HEAD is on no branch", .{});
-    const head = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
-    if (head.code != 0) return r.fail("the branch has no commit", .{});
-    if (!std.mem.eql(u8, std.mem.trimEnd(u8, head.stdout, "\r\n"), sha))
+    const branch = try r.headRef() orelse return r.fail("HEAD is on no branch", .{});
+    const head = try r.commitOf("HEAD") orelse return r.fail("the branch has no commit", .{});
+    if (!std.mem.eql(u8, head, sha))
         return r.fail("HEAD is not the commit {s}", .{sha});
-    if (try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^" }))
+    if (try r.commitOf("HEAD^") != null)
         return r.fail("the commit {s} has a parent", .{sha});
 
     // The files the commit has that the working tree lacks, deleted in it or in the index too.
@@ -651,7 +646,6 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
         const from = try a.print("--pathspec-from-file={s}", .{where});
         _ = try r.out(&.{ literal, "checkout", "HEAD", from, "--pathspec-file-nul" });
     }
-    const branch = std.mem.trimEnd(u8, ref.stdout, "\r\n");
     _ = try r.out(&.{ "update-ref", "-m", "Reverting first commit", "-d", branch, sha });
     _ = try r.out(&.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "." });
 }

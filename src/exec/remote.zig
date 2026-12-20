@@ -14,7 +14,6 @@ const shared = @import("shared.zig");
 const branches = @import("branches.zig");
 const disk = @import("disk.zig");
 const branch_config = @import("branch_config.zig");
-const stash = @import("stash.zig");
 const signing = @import("signing.zig");
 const ssh_keys = @import("ssh_keys.zig");
 const submodules = @import("submodules.zig");
@@ -41,8 +40,7 @@ pub fn remoteNamed(work: *Work, branch: ?[]const u8) !?[]const u8 {
 
 /// Whether the repository has the remote `name`, as `git remote` lists it.
 fn hasRemote(work: *Work, name: []const u8) !bool {
-    var remotes = std.mem.tokenizeAny(u8, try work.run.out(&.{"remote"}), "\r\n");
-    while (remotes.next()) |remote| if (std.mem.eql(u8, remote, name)) return true;
+    for (try work.run.lines(&.{"remote"})) |remote| if (std.mem.eql(u8, remote, name)) return true;
     return false;
 }
 
@@ -108,12 +106,8 @@ fn folderOf(io: Io, path: []const u8) !Folder {
 pub fn setRemote(work: *Work, request: t.RemoteSettings) !void {
     try work.inSubject();
     const url = request.remoteUrl orelse return;
-    const r = &work.run;
-    var names = std.mem.tokenizeAny(u8, try r.out(&.{"remote"}), "\r\n");
-    const known = while (names.next()) |name| {
-        if (std.mem.eql(u8, name, request.remote)) break true;
-    } else false;
-    _ = try r.out(&.{ "remote", if (known) "set-url" else "add", "--", request.remote, url });
+    const known = try hasRemote(work, request.remote);
+    _ = try work.run.out(&.{ "remote", if (known) "set-url" else "add", "--", request.remote, url });
 }
 
 /// Renames the remote `request.remote` to `request.name`, with the branches git keeps of it and
@@ -183,8 +177,7 @@ pub fn fetch(work: *Work, request: t.FetchRequest) !void {
         // Each remote in the order git lists them, as `git fetch --all` fetches them; the first that
         // fails ends the fetch, those before it fetched.
         .all => {
-            var remotes = std.mem.tokenizeAny(u8, try work.run.out(&.{"remote"}), " \r\n");
-            while (remotes.next()) |remote| try fetchNamed(work, remote, try fetchHeadOf(work, remote));
+            for (try work.run.lines(&.{"remote"})) |remote| try fetchNamed(work, remote, try fetchHeadOf(work, remote));
         },
     }
 }
@@ -203,7 +196,7 @@ const FetchHead = enum { write, keep };
 /// Whether the fetch of `remote` writes `FETCH_HEAD`: where it is the remote of the branch HEAD is
 /// on, as `remoteOf` finds it, or of none where HEAD is detached.
 fn fetchHeadOf(work: *Work, remote: []const u8) !FetchHead {
-    const own = try remoteNamed(work, try stash.currentBranch(&work.run)) orelse return .keep;
+    const own = try remoteNamed(work, try work.run.currentBranch()) orelse return .keep;
     return if (std.mem.eql(u8, own, remote)) .write else .keep;
 }
 
@@ -278,7 +271,7 @@ pub fn pull(work: *Work, request: t.FetchRequest) !t.RemoteEnd {
 /// status reads it (`branch_config.pullConfigOf`): `branch.<name>.rebase`, else `pull.rebase`; a merge
 /// where neither says anything, and on a detached HEAD.
 fn pullsBy(work: *Work) !branch_config.PullBy {
-    const branch = try stash.currentBranch(&work.run) orelse return .merge;
+    const branch = try work.run.currentBranch() orelse return .merge;
     return branch_config.pullConfigOf(try branchesConfigured(work), branch).by;
 }
 
@@ -313,7 +306,7 @@ fn fetchedForMerge(work: *Work) !bool {
 /// longer has it.
 fn nothingToPull(work: *Work, remote: []const u8) !void {
     const r = &work.run;
-    const branch = try stash.currentBranch(r) orelse
+    const branch = try r.currentBranch() orelse
         return r.fail("HEAD is on no branch: there is no branch to pull into", .{});
     const merge = try configOf(work, try work.arena.print("branch.{s}.merge", .{branch}));
     const of_branch = try configOf(work, try work.arena.print("branch.{s}.remote", .{branch}));

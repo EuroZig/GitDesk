@@ -21,14 +21,6 @@ const submodules = @import("submodules.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
-/// The name git reads as the branch `branch`: its own, or its full name where a tag has the same
-/// name, which git would take first.
-pub fn refOf(work: *Work, branch: []const u8) ![]const u8 {
-    const tag = try work.arena.print("refs/tags/{s}", .{branch});
-    if (!try work.run.succeeds(&.{ "show-ref", "--verify", "--quiet", tag })) return branch;
-    return work.arena.print("refs/heads/{s}", .{branch});
-}
-
 /// Makes the branch `request.name` at `request.from`, or at the current commit.
 /// It is not checked out.
 pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
@@ -265,7 +257,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     try work.inSubject();
     const r = &work.run;
     const branch = request.branch;
-    const current = try stash.currentBranch(r);
+    const current = try r.currentBranch();
     const default = try refs_of.defaultBranch(r, current);
     if (std.mem.eql(u8, branch, default)) return r.fail("{s} is the default branch, and is not deleted", .{branch});
     if (current) |on| if (std.mem.eql(u8, on, branch)) {
@@ -312,7 +304,7 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     // `%m` marks a commit of the left side only, HEAD, with `<`, and one of the right side only with
     // `>`; without `--left-right`, every commit with `>`.
     const unborn = !try changes.hasHead(r);
-    const full = try refOf(work, branch);
+    const full = try r.refName(.heads, branch);
     const range = if (unborn) full else try a.print("HEAD...{s}", .{full});
     const format = "--format=%m" ++ history_of.History.fields_format;
     const text = try r.out(&([_][]const u8{ "log", "-z", "--left-right", format, "--date=raw" } ++
@@ -340,7 +332,7 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
 pub fn mergeTree(work: *Work, branch: []const u8) !t.Mergeability {
     try work.inSubject();
     if (!try changes.hasHead(&work.run)) return .unknown;
-    return mergeabilityOf(work, try refOf(work, branch));
+    return mergeabilityOf(work, try work.run.refName(.heads, branch));
 }
 
 /// What a merge of `theirs`, a name git reads as a commit, into HEAD would do, as

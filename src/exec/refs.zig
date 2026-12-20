@@ -319,29 +319,22 @@ const every_ref_args = [_][]const u8{
         "%(committerdate:unix)%00%(subject)%00%(*committerdate:unix)%00%(*subject)",
 };
 
-const head_ref_args = [_][]const u8{ "symbolic-ref", "--quiet", "HEAD" };
-
 const head_commit_args = [_][]const u8{
     "log", "-1", "--format=%H%x00%ct%x00%s", "--no-color", "--no-show-signature", "--end-of-options", "HEAD", "--",
 };
 
 /// Every ref of the repository `r` runs in, HEAD first, each with what it points at: one
-/// `git for-each-ref` with no pattern, beside the ref HEAD names (`git symbolic-ref`). git 2.36 has
+/// `git for-each-ref` with no pattern, beside the ref HEAD names (`Run.headRef`). git 2.36 has
 /// no `--include-root-refs`, so HEAD is read apart: as the row of the ref it names, or, detached,
 /// as its commit (`git log -1`).
 pub fn all(r: *Run) git.Error!t.Refs {
     const io = r.io;
     // Both are awaited before a failure returns: each uses the arena of the work.
     var listed_read = io.async(git.besideOf(Run.out), .{ r.*, .{&every_ref_args} });
-    const named = r.exec(&head_ref_args);
+    const named = r.headRef();
     const listed_out = listed_read.await(io);
-    const head_ref = try named;
-    const symref = switch (head_ref.code) {
-        0 => std.mem.trimEnd(u8, head_ref.stdout, "\r\n"),
-        // HEAD names a commit, not a ref.
-        1 => "",
-        else => return r.failed(&head_ref_args, head_ref),
-    };
+    // Detached, HEAD names a commit, not a ref.
+    const symref = try named orelse "";
     const rows = try parseAll(r.arena, try listed_out.take(r));
     const logged = if (symref.len == 0) try r.out(&head_commit_args) else "";
     const head = headOf(rows, symref, logged);

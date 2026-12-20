@@ -124,10 +124,10 @@ pub fn topLevel(work: *Work, path: []const u8) !t.Path {
 /// one in a repository git refuses as another user's, which the dialog that adds it then says.
 pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
     const folder = folderOf(work, asked.path) orelse return .{};
-    work.run = work.run.in(folder);
-    const top_said = try work.run.exec(&.{ "rev-parse", "--show-toplevel" });
-    if (top_said.code != 0) return .{};
-    const top = std.mem.trimEnd(u8, top_said.stdout, "\r\n");
+    const top = (topLevel(work, folder) catch |e| switch (e) {
+        error.GitFailed, error.OtherOwner => return .{},
+        else => return e,
+    }).path;
     if (top.len == 0) return .{};
     // A file is named from the top by the folder that holds it, as git names that folder.
     const prefix = if (asked.look == .file and folder.len != asked.path.len)
@@ -147,10 +147,7 @@ pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
             found.branch = try work.run.succeeds(&.{ "rev-parse", "--verify", "--quiet", name });
         },
         .commit => {
-            const revision = try std.mem.concat(work.arena, u8, &.{ ref, "^{commit}" });
-            const said = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", "--end-of-options", revision });
-            if (said.code != 0) return found;
-            const sha = std.mem.trimEnd(u8, said.stdout, "\r\n");
+            const sha = try work.run.commitOf(ref) orelse return found;
             found.sha = sha;
             found.inHead = try work.run.succeeds(&.{ "merge-base", "--is-ancestor", sha, "HEAD" });
             if (!found.inHead) found.holders = try holdersOf(work, sha);

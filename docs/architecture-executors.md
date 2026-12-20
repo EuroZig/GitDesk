@@ -153,9 +153,12 @@ Why: [ADR 0042](adr/index.md#0042).
     `status.zig`: running git, and other programs to their end (`git.runProgram`), with what
     more than one command needs of it (a key of git's config of a scope unset, set or not,
     `Run.unsetConfig`; the lines a command printed, `Run.lines`; a word quoted for the shell,
-    `git.shellQuoted`), the words of a disk's error, the patterns `.gitattributes` stores with Git LFS, the saved
-    state, a patch read into the machine's types, git's stack of
-    stashes read into the entries that name a branch, what the status reads, each by what it
+    `git.shellQuoted`; the commit a rev names, `Run.commitOf`; the ref and the branch HEAD is on,
+    `Run.headRef` and `Run.currentBranch`, and a switch to a branch that is not it,
+    `Run.switchUnlessCurrent`; the name git reads as a branch or a tag where a ref of the other
+    kind has its name, `Run.refName`), the words of a disk's error, the patterns
+    `.gitattributes` stores with Git LFS, the saved state, a patch read into the machine's
+    types, git's stack of stashes read into the entries that name a branch, what the status reads, each by what it
     reads, into the machine's types (the refs and the counts of the branches against HEAD, what
     git's config says of the branches, the parent each is stacked on and what it lacks of it
     among it, what waits and where it stands, the history and its count), the authors of every

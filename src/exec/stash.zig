@@ -26,20 +26,9 @@ pub fn entries(r: *git.Run) ![]const Entry {
     return stash_entries.parseEntries(r.arena, try r.out(&stash_entries.list_args), null);
 }
 
-/// The branch HEAD is on, the one without a commit too; null while HEAD is detached.
-pub fn currentBranch(r: *git.Run) !?[]const u8 {
-    const args: []const []const u8 = &.{ "symbolic-ref", "--quiet", "HEAD" };
-    const read = try r.exec(args);
-    if (read.code == 1) return null;
-    if (read.code != 0) return r.failed(args, read);
-    const ref = std.mem.trim(u8, read.stdout, " \r\n");
-    const heads = "refs/heads/";
-    return if (std.mem.startsWith(u8, ref, heads)) ref[heads.len..] else ref;
-}
-
 /// The branch HEAD is on, which a stash is made on and taken from; it fails while HEAD is detached.
 fn stashingBranch(r: *git.Run) ![]const u8 {
-    return try currentBranch(r) orelse r.fail("HEAD is detached: only a branch has a stash", .{});
+    return try r.currentBranch() orelse r.fail("HEAD is detached: only a branch has a stash", .{});
 }
 
 /// The stash whose commit is `sha`, where it lies on git's stack now; it fails where the stack holds

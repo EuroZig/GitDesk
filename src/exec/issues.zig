@@ -12,7 +12,6 @@ const issuez = @import("issuez");
 const gitdesk_issues = @import("gitdesk_issues");
 const shared = @import("shared.zig");
 const remote_file = @import("remote.zig");
-const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 const refusals = @import("gitdesk_machine").refusals;
@@ -26,7 +25,7 @@ pub fn read(work: *Work) !t.Issues {
     defer git.close();
     // Open checks the flag and keeps it not: each request of git after it does.
     git.cancel = &work.job.cancelled;
-    const remote = try remote_file.remoteNamed(work, try stash.currentBranch(&work.run));
+    const remote = try remote_file.remoteNamed(work, try work.run.currentBranch());
     return gitdesk_issues.read(GitProcess, work.arena, &git, remote) catch |e|
         failed(work, e, git.lastStderr(), .read);
 }
@@ -44,7 +43,7 @@ pub fn create(work: *Work, request: t.NewIssue) !t.CreatedIssue {
 pub fn edit(work: *Work, request: t.IssueEdit) !void {
     var git = try open(work, .write);
     defer git.close();
-    const head = if (request.change == .closedByHead) try headSha(work) else null;
+    const head = if (request.change == .closedByHead) try work.run.commitOf("HEAD") else null;
     return gitdesk_issues.edit(GitProcess, work.arena, &git, request, head) catch |e|
         failed(work, e, git.lastStderr(), .write);
 }
@@ -82,13 +81,6 @@ pub fn editMirrors(work: *Work, request: t.MirrorsEdit) !void {
         return failed(work, e, git.lastStderr(), .write);
     const refusal = refused orelse return;
     return work.refuse(refusals.mirrorError(refusal.reason), refusal.name);
-}
-
-/// The sha of the commit HEAD names; null where it names none, on a branch without a commit.
-fn headSha(work: *Work) !?[]const u8 {
-    const output = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
-    if (output.code != 0) return null;
-    return std.mem.trim(u8, output.stdout, " \r\n");
 }
 
 /// Syncs the issues of the repository of the call's subject with the remote a fetch of

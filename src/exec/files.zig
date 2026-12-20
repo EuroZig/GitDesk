@@ -16,7 +16,7 @@ const Run = git.Run;
 pub fn tree(work: *Work, request: t.FilesRequest) !t.FileTree {
     try work.inSubject();
     const r = &work.run;
-    const commit = try commitOf(r, request.rev) orelse {
+    const commit = try r.commitOf(request.rev) orelse {
         if (std.mem.eql(u8, request.rev, "HEAD")) return .{ .rev = request.rev };
         return r.fail("the repository has no commit {s}", .{request.rev});
     };
@@ -35,7 +35,7 @@ pub fn content(work: *Work, request: t.FileAt) !t.FileContent {
         out.content = .missing;
         return out;
     };
-    const read = try r.head(&.{ "cat-file", "blob", object }, t.file_limit + 1);
+    const read = try r.head(&.{ "cat-file", "blob", "--end-of-options", object }, t.file_limit + 1);
     switch (kindOf(read)) {
         .text => {},
         else => |kind| {
@@ -56,8 +56,12 @@ pub fn content(work: *Work, request: t.FileAt) !t.FileContent {
 pub fn blame(work: *Work, request: t.FileAt) !t.Blame {
     try work.inSubject();
     const r = &work.run;
-    if (try blobOf(r, request) == null) return .{ .rev = request.rev, .path = request.path };
-    const said = try r.out(&.{ "blame", "--porcelain", request.rev, "--", request.path });
+    const none: t.Blame = .{ .rev = request.rev, .path = request.path };
+    if (try blobOf(r, request) == null) return none;
+    // By its sha, which is never read as an option: `git blame` reads what follows
+    // `--end-of-options` wrongly where `--` follows it.
+    const commit = try r.commitOf(request.rev) orelse return none;
+    const said = try r.out(&.{ "blame", "--porcelain", commit, "--", request.path });
     const read = try parseBlame(r.arena, said);
     return .{ .rev = request.rev, .path = request.path, .commits = read.commits, .lines = read.lines };
 }
@@ -66,20 +70,10 @@ pub fn blame(work: *Work, request: t.FileAt) !t.Blame {
 /// null where the commit has no such file, or a submodule there, which has no content here.
 fn blobOf(r: *Run, at: t.FileAt) !?[]const u8 {
     const object = try r.arena.print("{s}:{s}", .{ at.rev, at.path });
-    const output = try r.exec(&.{ "cat-file", "-t", object });
+    const output = try r.exec(&.{ "cat-file", "-t", "--end-of-options", object });
     if (output.code != 0) return null;
     if (!std.mem.eql(u8, std.mem.trim(u8, output.stdout, " \r\n"), "blob")) return null;
     return object;
-}
-
-/// The sha of the commit `rev` names; null where it names none, as HEAD of a branch without a
-/// commit.
-fn commitOf(r: *Run, rev: []const u8) !?[]const u8 {
-    const asked = try r.arena.print("{s}^{{commit}}", .{rev});
-    // `rev` is HEAD or a sha the app core checked, never an option.
-    const output = try r.exec(&.{ "rev-parse", "--verify", "--quiet", asked });
-    if (output.code != 0) return null;
-    return std.mem.trim(u8, output.stdout, " \r\n");
 }
 
 /// What `read`, the first bytes of a file up to one past `t.file_limit`, is.

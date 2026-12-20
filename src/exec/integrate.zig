@@ -12,7 +12,6 @@ const std = @import("std");
 const shared = @import("shared.zig");
 const branches = @import("branches.zig");
 const conflicts = @import("conflicts.zig");
-const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -31,7 +30,7 @@ const t = shared.t;
 pub fn merge(work: *Work, request: t.MergeRequest) !void {
     try work.inSubject();
     const r = &work.run;
-    const branch = try branches.refOf(work, request.branch);
+    const branch = try r.refName(.heads, request.branch);
     switch (request.strategy) {
         .merge => _ = try r.out(&.{ "merge", "--no-edit", "--end-of-options", branch }),
         .squash => {
@@ -50,7 +49,7 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
 /// of it. Changes of the working tree make git refuse, and nothing changes.
 pub fn rebase(work: *Work, branch: []const u8) !void {
     try work.inSubject();
-    _ = try work.run.out(&.{ "rebase", "--end-of-options", try branches.refOf(work, branch) });
+    _ = try work.run.out(&.{ "rebase", "--end-of-options", try work.run.refName(.heads, branch) });
 }
 
 /// Checks out the branch `request.branch` if it is not the current one, and
@@ -64,10 +63,7 @@ pub fn cherryPick(work: *Work, request: t.CherryPickRequest) !t.PickEnd {
     const r = &work.run;
     if (request.shas.len == 0) return r.fail("no commit to pick is named", .{});
     const picks = try oldestFirst(work, request.shas);
-    const current = try stash.currentBranch(r);
-    if (current == null or !std.mem.eql(u8, current.?, request.branch)) {
-        _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", request.branch });
-    }
+    try r.switchUnlessCurrent(request.branch);
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(work.arena, &.{ "cherry-pick", "--end-of-options" });
     try args.appendSlice(work.arena, picks);
@@ -89,11 +85,11 @@ pub fn revert(work: *Work, sha: []const u8) !t.PickEnd {
 /// changes (`test/exec_test.zig`, "a revert git refuses over changes in its way ends with them").
 fn picked(work: *Work, args: []const []const u8, shas: []const []const u8) !t.PickEnd {
     const r = &work.run;
-    const before = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
+    const before = try r.commitOf("HEAD") orelse "";
     const ran = try r.exec(args);
     if (ran.code == 0) return .{};
-    const after = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
-    if (!std.mem.eql(u8, before.stdout, after.stdout) or work.indexLocked()) return r.failed(args, ran);
+    const after = try r.commitOf("HEAD") orelse "";
+    if (!std.mem.eql(u8, before, after) or work.indexLocked()) return r.failed(args, ran);
     const in_the_way = try branches.inTheWayOfPicks(work, shas);
     if (in_the_way.len == 0) return r.failed(args, ran);
     _ = try r.out(&.{ args[0], "--quit" });

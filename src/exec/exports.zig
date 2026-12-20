@@ -13,12 +13,10 @@ const t = shared.t;
 
 /// Writes the files of `request.rev` to `request.path`, as `git archive --format=zip` writes
 /// them: the tree of the commit, with no folder around it. git makes the file before it reads
-/// what to write, so the tree is found first: a rev that names none writes no file.
+/// what to write, so the commit is found first: a rev that names none writes no file.
 pub fn archive(work: *Work, request: t.ArchiveRequest) !void {
     try work.inSubject();
-    const tree = try std.fmt.allocPrint(work.arena, "{s}^{{tree}}", .{request.rev});
-    const found = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", "--end-of-options", tree });
-    if (found.code != 0) return work.run.fail("There is no commit {s}", .{request.rev});
+    if (try work.run.commitOf(request.rev) == null) return work.run.fail("There is no commit {s}", .{request.rev});
     const output = try std.fmt.allocPrint(work.arena, "--output={s}", .{request.path});
     _ = try work.run.out(&.{ "archive", "--format=zip", output, "--end-of-options", request.rev });
 }

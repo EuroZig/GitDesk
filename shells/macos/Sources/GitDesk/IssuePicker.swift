@@ -372,7 +372,7 @@ final class MatchCell: NSTableCellView {
     /// Shows `match`, or None for nil, of the picker named `name`, with its checkmark where it is
     /// `checked`.
     func show(_ match: IssuePicker.Match?, of name: String, checked: Bool) {
-        let id = match.map { "\(name).match:\($0.key)" } ?? "\(name).match.none"
+        let id = match.map(\.key).map { key in "\(name).match:\(key)" } ?? "\(name).match.none"
         check.alphaValue = checked ? 1 : 0
         check.setAccessibilityElement(checked)
         check.setAccessibilityIdentifier(checked ? "\(id).checked" : "")

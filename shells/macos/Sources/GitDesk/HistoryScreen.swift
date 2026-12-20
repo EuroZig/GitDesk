@@ -19,16 +19,15 @@ import CGitDesk
 
 @MainActor
 final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
-    /// The list: the comparison and the commits.
-    private let listPane = NSView()
-    /// The detail: the commit's details over its files and the diff.
-    private let detailPane = NSView()
+    /// The list, the comparison and the commits, and the detail, the commit's details over its
+    /// files and the diff.
+    private let panes: CommitPanes
     private let core: Core
     /// The last event: what the list shows and which actions are offered.
     private var shown: Shown?
-    private let scroll = NSScrollView()
+    private var scroll: NSScrollView { panes.scroll }
     /// The commits. A right click on one asks for its menu.
-    private let table = MenuTable()
+    private var table: MenuTable { panes.table }
     /// What the list is the history of: the branch shown, or the detached HEAD.
     private let title: NSTextField = {
         let title = headerLabel("history.title")
@@ -106,17 +105,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var moving = false
     /// The row the place was drawn over last.
     private var placeRow: Int?
-    /// The notice, which shows while the model has one.
-    private let notice = NoticeBox(identifier: "history.notice")
     private let details: CommitDetailsView
-    /// The line under the details, which shows with them.
-    private let detailsLine = separator(vertical: false)
-    private let filesLabel = headerLabel("history.filesLabel")
-    private let files: CommittedFileList
-    private let filesColumn = NSView()
-    private let diff: DiffPane
-    /// The files and the diff, side by side.
-    private let bottom: SplitView
     /// How many commits are loaded: the rows of the list.
     private var loaded = 0
     /// How many lanes the graph beside the commits has, the width of its column; 0 for none.
@@ -133,8 +122,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var shaRows: [String: Int]?
     /// The number of loaded commits `history.loadMore` was sent at: once for each page.
     private var askedMore: Int?
-    /// The selection of the rows is being set from an event, not by the user.
-    private var applying = false
     /// A row drawn shows a commit whose selection the table doesn't have yet.
     private var syncPending = false
     /// How many commits are read at once.
@@ -147,11 +134,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     init(core: Core) {
         self.core = core
         details = CommitDetailsView(core: core)
-        diff = DiffPane(core: core)
-        files = CommittedFileList(identifier: "history.files", prefix: "commitFile") { path in
+        panes = CommitPanes(core: core, name: "history", filePrefix: "commitFile") { path in
             core.send(path, gd_send_commitFile_select)
         }
-        bottom = SplitView("history.files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
         comparison = CompareBar(core: core)
         search = SearchField(core: core, placeholder: text(GD_TEXT_search_history), identifier: "history.search",
                              action: GD_ACTION_history_search, send: gd_send_history_search)
@@ -186,23 +171,24 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         fileLabel.lineBreakMode = .byTruncatingMiddle
         fileLabel.setContentHuggingPriority(.init(1), for: .horizontal)
         super.init()
-        files.contextMenu = { [weak self] path in
+        panes.files.contextMenu = { [weak self] path in
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
             core.send(path, gd_send_commitFile_contextMenu)
         }
         search.field.setContentHuggingPriority(.init(1), for: .horizontal)
 
-        setUpList(table, in: scroll, column: "commit")
-        table.tableColumns[0].resizingMask = .autoresizingMask
-        table.rowHeight = 44
+        // The list: the search, the person whose commits it holds, the file whose history it is, the
+        // count of the commits or the tabs of a comparison, the hint of a move, over the commits,
+        // which run under the bar of the merge while a comparison is shown. The button that
+        // compares is the toolbar's.
+        let left = panes.listPane
+        let searchBar = row([search.field], spacing: 6)
+        searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+        panes.showList(of: self, column: "commit", identifier: "history.commits",
+                       header: [searchBar, authorBar, fileBar, behindBar, countHeader, comparison.tabs, moveBar])
         // Rows that touch, so the lines of the graph go on from one to the next.
         table.intercellSpacing = NSSize(width: table.intercellSpacing.width, height: 0)
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsMultipleSelection = true
-        table.allowsEmptySelection = true
-        table.dataSource = self
-        table.delegate = self
-        table.setAccessibilityIdentifier("history.commits")
         table.asked = { [weak self] row in self?.openMenu(row) }
         table.keys = { [weak self] event in self?.moveKey(event) ?? false }
         placeLine.isHidden = true
@@ -211,29 +197,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         table.registerForDraggedTypes([HistoryScreen.commitType])
         // Moved within the list, copied onto a branch of the sidebar.
         table.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
-        files.files.scroll.automaticallyAdjustsContentInsets = false
-        files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
-
-        // The list: the search, the person whose commits it holds, the file whose history it is, the
-        // count of the commits or the tabs of a comparison, the hint of a move, over the commits,
-        // which run under the bar of the merge while a comparison is shown. The button that
-        // compares is the toolbar's.
-        let left = listPane
-        let searchBar = row([search.field], spacing: 6)
-        searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        let stack = column([searchBar, authorBar, fileBar, behindBar, countHeader, comparison.tabs, moveBar,
-                            scroll], spacing: 0)
         moveBar.isHidden = true
         authorBar.isHidden = true
         fileBar.isHidden = true
         behindBar.isHidden = true
-        for part in stack.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        scroll.setContentHuggingPriority(.init(1), for: .vertical)
-        for part in [stack, comparison.empty, comparison.mergeBar, carried] as [NSView] {
+        for part in [comparison.empty, comparison.mergeBar, carried] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             left.addSubview(part)
         }
@@ -243,10 +211,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             carried.leadingAnchor.constraint(equalTo: left.leadingAnchor),
             carried.trailingAnchor.constraint(equalTo: left.trailingAnchor),
             carried.bottomAnchor.constraint(equalTo: left.bottomAnchor),
-            stack.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: left.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: left.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: left.bottomAnchor),
             comparison.empty.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 24),
             comparison.empty.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 24),
             comparison.empty.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -24),
@@ -264,45 +228,12 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                                                name: NSView.frameDidChangeNotification, object: table)
         carried.changedAppearance = { [weak self] in self?.carryAgain() }
 
-        // The files of the commit, under their count.
-        // The count lines up with the names of the files under it.
-        let filesHeader = paneHeader([filesLabel], leading: 24)
-        for part in [filesHeader, files.files.scroll] as [NSView] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            filesColumn.addSubview(part)
-        }
-        NSLayoutConstraint.activate([
-            filesHeader.topAnchor.constraint(equalTo: filesColumn.topAnchor),
-            filesHeader.leadingAnchor.constraint(equalTo: filesColumn.leadingAnchor),
-            filesHeader.trailingAnchor.constraint(equalTo: filesColumn.trailingAnchor),
-            files.files.scroll.topAnchor.constraint(equalTo: filesHeader.bottomAnchor),
-            files.files.scroll.leadingAnchor.constraint(equalTo: filesColumn.leadingAnchor),
-            files.files.scroll.trailingAnchor.constraint(equalTo: filesColumn.trailingAnchor),
-            files.files.scroll.bottomAnchor.constraint(equalTo: filesColumn.bottomAnchor),
-        ])
-
         // The detail: the notice and the details over the files and the diff.
-        let right = column([notice.view, details.view, detailsLine, bottom], spacing: 0)
-        for part in right.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
-        }
-        bottom.setContentHuggingPriority(.init(1), for: .vertical)
-        // The files and the diff keep room under a description expanded, which scrolls in the rest.
-        bottom.heightAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
-        details.view.setContentHuggingPriority(.required, for: .vertical)
-        let rightView = detailPane
-        right.translatesAutoresizingMaskIntoConstraints = false
-        rightView.addSubview(right)
-        NSLayoutConstraint.activate([
-            right.topAnchor.constraint(equalTo: rightView.safeAreaLayoutGuide.topAnchor),
-            right.leadingAnchor.constraint(equalTo: rightView.leadingAnchor),
-            right.trailingAnchor.constraint(equalTo: rightView.trailingAnchor),
-            right.bottomAnchor.constraint(equalTo: rightView.bottomAnchor),
-        ])
+        panes.showDetail(details.view)
     }
 
     var content: ScreenContent {
-        .panes(list: listPane, detail: detailPane, leastList: 240, leastDetail: 520)
+        .panes(list: panes.listPane, detail: panes.detailPane,leastList: 240, leastDetail: 520)
     }
 
     func render(_ shown: Shown) {
@@ -322,7 +253,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             ranges = [:]
             shaRows = nil
         }
-        notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
+        panes.notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
         search.show(text(model.search), in: shown)
@@ -350,22 +281,17 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         countHeader.isHidden = comparing
         inset()
 
-        if !same {
-            applying = true
-            table.reloadData()
-            applying = false
-        }
+        if !same { panes.reload() }
         syncSelection()
         showMove(optional(model.has_moving, model.moving), of: shown)
 
         details.render(optional(model.has_commit, model.commit), of: shown)
-        detailsLine.isHidden = model.has_commit == 0
-        filesLabel.stringValue = optional(model.has_filesLabel, model.filesLabel) ?? ""
-        files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0), of: shown,
-                     canSelect:shown.can(GD_ACTION_commitFile_select))
-        bottom.hide(0, model.has_files == 0 && model.has_filesLabel == 0)
+        panes.detailsLine.isHidden = model.has_commit == 0
         // The diff is of the commit selected, which the menu of its gutter names.
-        diff.render(model.diff, of: shown, commit: optional(model.has_commit, model.commit).map { text($0.sha) })
+        panes.render(files: model.has_files != 0 ? list(model.files, model.files_len) : nil,
+                     label: optional(model.has_filesLabel, model.filesLabel),
+                     canSelect: shown.can(GD_ACTION_commitFile_select), diff: model.diff,
+                     commit: optional(model.has_commit, model.commit).map { text($0.sha) }, of: shown)
     }
 
     func anchor(for view: gd_view_id) -> NSView? {
@@ -396,10 +322,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             guard let commit = commit(row) else { continue }
             if commit.selected != 0 { selected.insert(row) } else { selected.remove(row) }
         }
-        guard selected != table.selectedRowIndexes else { return }
-        applying = true
-        table.selectRowIndexes(selected, byExtendingSelection: false)
-        applying = false
+        panes.select(selected)
     }
 
     /// The commit at `index`, read with its neighbours if the event didn't carry it. A read the core
@@ -455,7 +378,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     func tableViewSelectionDidChange(_: Notification) {
-        guard !applying else { return }
+        guard !panes.applying else { return }
         let shas = table.selectedRowIndexes.compactMap { commit($0).map { text($0.sha) } }
         if let shown, shown.can(GD_ACTION_commit_select), !shas.isEmpty {
             core.select(commits: shas)

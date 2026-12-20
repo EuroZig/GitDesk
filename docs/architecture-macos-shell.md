@@ -76,8 +76,10 @@ Why: [ADR 0045](adr/index.md#0045).
     `CommitDetails.swift`, `Compare.swift` (the comparison, whose button the toolbar's center holds) and
     `MovedCommits.swift`,
     `StashScreen.swift`, the stashes and the details of the one selected over its files and
-    diff, as the history shows a commit, `CommittedFiles.swift`, the files of a commit or of a
-    stash, and
+    diff, as the history shows a commit, `ReflogScreen.swift`, the entries of the reflog and the
+    commit of the one selected, so shown too, `CommitPanes.swift`, the panes these three share: the
+    list under its header, the details over the files and the diff, and the selection of the
+    list set from an event, `CommittedFiles.swift`, the files of a commit or of a stash, and
     `IssuesScreen.swift` with `IssueDetail.swift`, `IssuesBoard.swift` and `IssuesGraph.swift`,
     the area Issues as a list, a board or a graph, `IssueCanvas.swift`, what the board and the
     graph share: the view their cards stand in and a card's clicks and background, and

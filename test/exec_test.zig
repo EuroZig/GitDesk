@@ -289,6 +289,44 @@ test "the index of one file is set back, on a branch with a commit and on one wi
     try expectEqualStrings("A  a.txt\n M b.txt\n", try s.git("work", &.{ "status", "--porcelain" }));
 }
 
+test "an unstage, an untrack and a discard of more paths than fit an argument list reach git from a file" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const a = s.arena();
+    // Some 3.6 MB of paths, more than the arguments of a program may be on macOS and on Linux.
+    const name = try a.alloc(u8, 200);
+    @memset(name, 'f');
+    const folder = try std.fs.path.join(a, &.{ name, name, name });
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (0..6000) |i| {
+        const path = try a.print("{s}/a file *{d}.txt", .{ folder, i });
+        try paths.append(a, path);
+        try s.write(try a.print("work/{s}", .{path}), "x\n");
+    }
+    const count = paths.items.len;
+
+    // On a branch without a commit, an unstage takes the files out of the index.
+    _ = try s.git("work", &.{ "add", "--all" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = paths.items });
+    try expectEqual(0, (try s.git("work", &.{ "ls-files", "-z" })).len);
+    try expect(!try s.exists("work/.git/GITDESK_PATHS"));
+
+    _ = try s.git("work", &.{ "add", "--all" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add the files" });
+    for (paths.items) |path| try s.write(try a.print("work/{s}", .{path}), "changed\n");
+    _ = try s.git("work", &.{ "add", "--all" });
+    try expectEqual(count, std.mem.count(u8, try s.git("work", &.{ "diff", "--cached", "--name-only", "-z" }), "\x00"));
+
+    // An unstage sets the index back to the last commit, and a discard the files.
+    try s.call(.@"Git.ResetIndex", repo, .{ .paths = paths.items });
+    try expectEqual(0, (try s.git("work", &.{ "diff", "--cached", "--name-only", "-z" })).len);
+    try expectEqual(count, std.mem.count(u8, try s.git("work", &.{ "diff", "--name-only", "-z" }), "\x00"));
+    try s.call(.@"Git.RestoreFiles", repo, .{ .paths = paths.items });
+    try expectEqual(0, (try s.git("work", &.{ "status", "--porcelain", "-z" })).len);
+    try expect(!try s.exists("work/.git/GITDESK_PATHS"));
+}
+
 test "amending replaces the last commit, and undoing a commit brings its changes back" {
     const s = try Sandbox.create();
     defer s.destroy();

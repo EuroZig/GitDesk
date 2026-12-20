@@ -39,15 +39,30 @@ pub fn bringAlong(r: *Run, how: Update) git.Error!void {
 
 /// Checks out in the submodules of the working tree `r` runs in, those within them too, the commit
 /// recorded, throwing away the changes of their working trees, after a discard, as GitHub Desktop's
-/// `resetSubmodulePaths` runs it: the one at `path`, or all of them. A path that is no submodule, and
-/// one not initialized, are left as they are, as git does.
-pub fn reset(r: *Run, path: ?[]const u8) git.Error!void {
+/// `resetSubmodulePaths` runs it: those of `paths`, or all of them, in one command. `paths` may be
+/// very many, so only those the index has as submodules are named to git, as arguments: few are. A
+/// path that is no submodule, and one not initialized, are left as they are, as git does.
+pub fn reset(r: *Run, paths: ?[]const []const u8) git.Error!void {
     if (!try hasSubmodules(r)) return;
-    if (path) |one| {
-        _ = try r.out(&.{ git.literal, "submodule", "update", "--recursive", "--force", "--", one });
-    } else {
+    const some = paths orelse {
         _ = try r.out(&.{ "submodule", "update", "--recursive", "--force" });
+        return;
+    };
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(r.arena, &.{ git.literal, "submodule", "update", "--recursive", "--force", "--" });
+    const named = args.items.len;
+    // `<mode> <object> <stage> TAB <path> NUL` for each entry; a submodule's mode is 160000.
+    var entries = std.mem.tokenizeScalar(u8, try r.out(&.{ "ls-files", "--stage", "-z" }), 0);
+    while (entries.next()) |entry| {
+        if (!std.mem.startsWith(u8, entry, "160000 ")) continue;
+        const tab = std.mem.indexOfScalar(u8, entry, '\t') orelse continue;
+        const submodule = entry[tab + 1 ..];
+        for (some) |path| {
+            if (std.mem.eql(u8, path, submodule)) break;
+        } else continue;
+        try args.append(r.arena, submodule);
     }
+    if (args.items.len != named) _ = try r.out(args.items);
 }
 
 /// Updates the submodule at `request.path` of the working tree of the call's subject: cloned where

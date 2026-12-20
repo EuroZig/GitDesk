@@ -411,28 +411,38 @@ pub fn namingCommits(work: *Work, request: t.NamingCommitsRequest) !t.NamingComm
 // ---- the index and commits ----
 
 /// Sets the index of the files at `paths`, or of every file, back to what the last
-/// commit has: nothing, on a branch without one.
+/// commit has: nothing, on a branch without one. The files are named to git in a file
+/// (`Work.pathspecFile`).
 pub fn resetIndex(work: *Work, paths: ?[]const []const u8) !void {
     try work.inSubject();
     const r = &work.run;
-    if (!try hasHead(r)) return untrack(r, paths);
-    var args: std.ArrayList([]const u8) = .empty;
+    if (!try hasHead(r)) return untrack(work, paths);
     // Every file is the pathspec `.`; a file is named as it is, not as a pattern.
-    if (paths != null) try args.append(work.arena, literal);
-    try args.appendSlice(work.arena, &.{ "reset", "--quiet", "--" });
-    try args.appendSlice(work.arena, paths orelse &.{"."});
-    _ = try r.out(args.items);
+    const files = paths orelse {
+        _ = try r.out(&.{ "reset", "--quiet", "--", "." });
+        return;
+    };
+    const file = try work.pathspecFile(git.paths_file, "", files);
+    defer file.delete(work.io);
+    _ = try r.out(&.{ literal, "reset", "--quiet", file.option, "--pathspec-file-nul" });
 }
 
 /// Takes the files at `paths`, or every file, out of the index, and leaves them in the working
-/// tree, where git tracks none of them after it.
-fn untrack(r: *git.Run, paths: ?[]const []const u8) !void {
-    var args: std.ArrayList([]const u8) = .empty;
+/// tree, where git tracks none of them after it. The files are named to git in a file
+/// (`Work.pathspecFile`).
+fn untrack(work: *Work, paths: ?[]const []const u8) !void {
+    const r = &work.run;
     // Every file is the pathspec `.`; a file is named as it is, not as a pattern.
-    if (paths != null) try args.append(r.arena, literal);
-    try args.appendSlice(r.arena, &.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--" });
-    try args.appendSlice(r.arena, paths orelse &.{"."});
-    _ = try r.out(args.items);
+    const files = paths orelse {
+        _ = try r.out(&.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "." });
+        return;
+    };
+    const file = try work.pathspecFile(git.paths_file, "", files);
+    defer file.delete(work.io);
+    _ = try r.out(&.{
+        literal,     "rm",                  "-r", "--cached", "--force", "--quiet", "--ignore-unmatch",
+        file.option, "--pathspec-file-nul",
+    });
 }
 
 /// The files of `request.paths` over `request.over` bytes in the working tree that Git LFS doesn't
@@ -510,16 +520,20 @@ pub fn apply(work: *Work, request: t.Patch) !void {
 }
 
 /// Adds the patch of picked lines `files` to the index the work's commands use, as `apply` stages
-/// it, with the patch in the file `patch_file` of the git folder while git reads it.
+/// it, with the paths of `files` and then the patch in the file `patch_file` of the git folder while
+/// git reads them: the paths are named to git in a file (`Work.pathspecFile`).
 pub fn stage(work: *Work, files: []const t.FilePatch, patch_file: []const u8) !void {
     const r = &work.run;
-    const a = work.arena;
+    if (files.len == 0) return r.fail("the patch names no file", .{});
+    {
+        const paths = try work.arena.alloc([]const u8, files.len);
+        for (files, paths) |file, *path| path.* = file.path;
+        const file = try work.pathspecFile(patch_file, "", paths);
+        defer file.delete(work.io);
+        _ = try r.out(&.{ literal, "add", "--intent-to-add", file.option, "--pathspec-file-nul" });
+    }
     const where = try writtenPatch(work, files, patch_file);
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
-    var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ literal, "add", "--intent-to-add", "--" });
-    for (files) |file| try args.append(a, file.path);
-    _ = try r.out(args.items);
     _ = try r.out(&.{ "apply", "--cached", "--whitespace=nowarn", "--", where });
 }
 
@@ -648,7 +662,7 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
         _ = try r.out(&.{ literal, "checkout", "HEAD", file.option, "--pathspec-file-nul" });
     }
     _ = try r.out(&.{ "update-ref", "-m", "Reverting first commit", "-d", branch, sha });
-    try untrack(r, null);
+    try untrack(work, null);
 }
 
 // ---- discarding ----
@@ -661,7 +675,7 @@ pub fn resetHard(work: *Work) !void {
     if (try hasHead(r)) {
         _ = try r.out(&.{ "reset", "--quiet", "--hard", "HEAD" });
         try submodules.reset(r, null);
-    } else try untrack(r, null);
+    } else try untrack(work, null);
 }
 
 /// Deletes the files git doesn't track: those at `paths`, or all of them.
@@ -678,14 +692,16 @@ pub fn clean(work: *Work, paths: ?[]const []const u8) !void {
 }
 
 /// The files at `paths` as the last commit has them; a submodule among them checks out the commit
-/// it records. git refuses them all where the last commit has one of them not.
+/// it records. git refuses them all where the last commit has one of them not. The files are named
+/// to git in a file (`Work.pathspecFile`).
 pub fn restoreFiles(work: *Work, paths: []const []const u8) !void {
     try work.inSubject();
-    var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(work.arena, &.{ literal, "checkout", "--quiet", "HEAD", "--" });
-    try args.appendSlice(work.arena, paths);
-    _ = try work.run.out(args.items);
-    for (paths) |path| try submodules.reset(&work.run, path);
+    {
+        const file = try work.pathspecFile(git.paths_file, "", paths);
+        defer file.delete(work.io);
+        _ = try work.run.out(&.{ literal, "checkout", "--quiet", "HEAD", file.option, "--pathspec-file-nul" });
+    }
+    try submodules.reset(&work.run, paths);
 }
 
 // ---- files ----

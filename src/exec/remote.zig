@@ -34,7 +34,12 @@ pub fn remoteOf(work: *Work, branch: ?[]const u8) ![]const u8 {
 
 /// The remote of `branch`, as `remoteOf` finds it; null where the repository has none.
 pub fn remoteNamed(work: *Work, branch: ?[]const u8) !?[]const u8 {
-    const remotes = try work.run.out(&.{"remote"});
+    return remoteAmong(work, branch, try work.run.out(&.{"remote"}));
+}
+
+/// The remote of `branch`, as `remoteOf` finds it among `remotes`, what `git remote` printed; null
+/// where it names none.
+fn remoteAmong(work: *Work, branch: ?[]const u8, remotes: []const u8) !?[]const u8 {
     return branch_config.remoteNameOf(try branchesConfigured(work), branch, remotes);
 }
 
@@ -173,11 +178,17 @@ pub fn fetch(work: *Work, request: t.FetchRequest) !void {
     work.watch();
     switch (request.remotes) {
         .ofBranch => _ = try fetchRemote(work, request.branch),
-        .named => |remote| try fetchNamed(work, remote, try fetchHeadOf(work, remote)),
+        .named => |remote| {
+            const own = try remoteNamed(work, try work.run.currentBranch());
+            try fetchNamed(work, remote, fetchHeadOf(own, remote));
+        },
         // Each remote in the order git lists them, as `git fetch --all` fetches them; the first that
-        // fails ends the fetch, those before it fetched.
+        // fails ends the fetch, those before it fetched. The current branch's remote is found once.
         .all => {
-            for (try work.run.lines(&.{"remote"})) |remote| try fetchNamed(work, remote, try fetchHeadOf(work, remote));
+            const remotes = try work.run.out(&.{"remote"});
+            const own = try remoteAmong(work, try work.run.currentBranch(), remotes);
+            var each = std.mem.tokenizeAny(u8, remotes, "\r\n");
+            while (each.next()) |remote| try fetchNamed(work, remote, fetchHeadOf(own, remote));
         },
     }
 }
@@ -193,11 +204,10 @@ fn fetchRemote(work: *Work, branch: ?[]const u8) ![]const u8 {
 /// `--no-write-fetch-head` leaves it as it was, also where the fetch fails.
 const FetchHead = enum { write, keep };
 
-/// Whether the fetch of `remote` writes `FETCH_HEAD`: where it is the remote of the branch HEAD is
-/// on, as `remoteOf` finds it, or of none where HEAD is detached.
-fn fetchHeadOf(work: *Work, remote: []const u8) !FetchHead {
-    const own = try remoteNamed(work, try work.run.currentBranch()) orelse return .keep;
-    return if (std.mem.eql(u8, own, remote)) .write else .keep;
+/// Whether the fetch of `remote` writes `FETCH_HEAD`: where it is `own`, the remote of the branch
+/// HEAD is on, as `remoteOf` finds it, or of none where HEAD is detached.
+fn fetchHeadOf(own: ?[]const u8, remote: []const u8) FetchHead {
+    return if (own != null and std.mem.eql(u8, own.?, remote)) .write else .keep;
 }
 
 /// Fetches the remote `remote`, and prunes the branches it no longer has. A name git doesn't know

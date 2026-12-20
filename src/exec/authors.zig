@@ -46,18 +46,12 @@ fn fixes(r: *Run, email: []const u8, named: []const []const u8) git.Error![]cons
     return parseFixes(r.arena, out, email, shas);
 }
 
-/// Those of `named` that git can take as a sha or a part of one: four to 64 hexadecimal digits.
-/// Anything else, which git would read as a ref or an option, is left out.
+/// Those of `named` that git can take as a sha or a part of one (`history.isShaLike`): anything
+/// else, which git would read as a ref or an option, is left out.
 fn shaLike(a: Allocator, named: []const []const u8) Allocator.Error![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
-    for (named) |text| if (isShaLike(text)) try out.append(a, text);
+    for (named) |text| if (history.isShaLike(text)) try out.append(a, text);
     return out.items;
-}
-
-fn isShaLike(text: []const u8) bool {
-    if (text.len < 4 or text.len > 64) return false;
-    for (text) |c| if (!std.ascii.isHex(c)) return false;
-    return true;
 }
 
 /// The arguments that list, for each of `shas` that names a commit, its sha and its author's

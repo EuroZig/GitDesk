@@ -104,6 +104,14 @@ pub const History = struct {
     /// they are shown whatever `log.excludeDecoration` of git's config leaves out.
     pub const decorations = [_][]const u8{ "--decorate=full", "--decorate-refs=refs/tags/" };
 
+    /// The arguments every log the history reads starts with: a record of `fmt` for each commit,
+    /// `format` or one with fields of its own in front of `fields_format`, the date raw, the tags
+    /// decorated, and neither colours nor signatures, whatever git's config asks for.
+    pub fn logOf(comptime fmt: []const u8) [6 + decorations.len][]const u8 {
+        return [_][]const u8{ "log", "-z", fmt, "--date=raw" } ++ decorations ++
+            [_][]const u8{ "--no-color", "--no-show-signature" };
+    }
+
     /// `limit` commits of the history of `tip` after its first `offset`, in the order `order`:
     /// `HEAD`, or the sha of a commit, which git reads as itself whatever HEAD
     /// is. Null for a branch without a commit, which has none. Without a
@@ -160,10 +168,9 @@ pub const Reflog = struct {
     }
 
     fn argsOf(a: Allocator, limit: u32) Allocator.Error![]const []const u8 {
-        const args = [_][]const u8{ "log", "--walk-reflogs", "--ignore-missing", "-z", format, "--date=raw" } ++
-            History.decorations ++ [_][]const u8{
-            "--no-color",       "--no-show-signature", try a.print("--max-count={d}", .{limit}),
-            "--end-of-options", "HEAD",                "--",
+        const args = History.logOf(format) ++ [_][]const u8{
+            "--walk-reflogs",   "--ignore-missing", try a.print("--max-count={d}", .{limit}),
+            "--end-of-options", "HEAD",             "--",
         };
         return a.dupe([]const u8, &args);
     }
@@ -304,11 +311,7 @@ pub fn relatedArgs(a: Allocator, request: t.IssueCommitsRequest) Allocator.Error
     if (request.prefix.len != 0) {
         var prefix: std.ArrayList(u8) = .empty;
         try prefix.appendSlice(a, "--grep=");
-        // A character of the id is matched as it is: any but a letter or a digit is escaped.
-        for (request.prefix) |c| {
-            if (!std.ascii.isAlphanumeric(c)) try prefix.append(a, '\\');
-            try prefix.append(a, c);
-        }
+        try appendLiteral(a, &prefix, request.prefix);
         try args.append(a, prefix.items);
     }
     for (request.numbers) |number| try args.append(a, try a.print("--grep=#0*{d}([^0-9]|$)", .{number}));
@@ -330,19 +333,14 @@ pub fn naming(r: *Run, request: t.NamingCommitsRequest) git.Error!t.NamingCommit
 /// numbers, each an alternation, which git matches in one walk.
 pub fn namingArgs(a: Allocator, request: t.NamingCommitsRequest) Allocator.Error![]const []const u8 {
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ "log", "-z", History.format, "--date=raw" });
-    try args.appendSlice(a, &History.decorations);
-    try args.appendSlice(a, &.{ "--no-color", "--no-show-signature", "--regexp-ignore-case", "--extended-regexp" });
+    try args.appendSlice(a, &History.logOf(History.format));
+    try args.appendSlice(a, &.{ "--regexp-ignore-case", "--extended-regexp" });
     if (request.prefixes.len != 0) {
         var pattern: std.ArrayList(u8) = .empty;
         try pattern.appendSlice(a, "--grep=(");
         for (request.prefixes, 0..) |prefix, i| {
             if (i != 0) try pattern.append(a, '|');
-            // A character of an id is matched as it is: any but a letter or a digit is escaped.
-            for (prefix) |c| {
-                if (!std.ascii.isAlphanumeric(c)) try pattern.append(a, '\\');
-                try pattern.append(a, c);
-            }
+            try appendLiteral(a, &pattern, prefix);
         }
         try pattern.append(a, ')');
         try args.append(a, pattern.items);
@@ -358,11 +356,26 @@ pub fn namingArgs(a: Allocator, request: t.NamingCommitsRequest) Allocator.Error
     return args.items;
 }
 
-/// `text` in small letters where it can be a prefix of a sha, four hex digits or more and no more
-/// than a sha has; null otherwise.
+/// Appends `text` to the extended regular expression `pattern`, matched as it is: a character that
+/// is neither a letter nor a digit is escaped.
+fn appendLiteral(a: Allocator, pattern: *std.ArrayList(u8), text: []const u8) Allocator.Error!void {
+    for (text) |c| {
+        if (!std.ascii.isAlphanumeric(c)) try pattern.append(a, '\\');
+        try pattern.append(a, c);
+    }
+}
+
+/// Whether git can take `text` as a sha or a prefix of one: four hex digits or more, and no more
+/// than a sha has. Anything else git would read as a ref or an option.
+pub fn isShaLike(text: []const u8) bool {
+    if (text.len < 4 or text.len > 64) return false;
+    for (text) |c| if (!std.ascii.isHex(c)) return false;
+    return true;
+}
+
+/// `text` in small letters where it can be a prefix of a sha (`isShaLike`); null otherwise.
 pub fn shaPrefix(a: Allocator, text: []const u8) ?[]const u8 {
-    if (text.len < 4 or text.len > 64) return null;
-    for (text) |c| if (!std.ascii.isHex(c)) return null;
+    if (!isShaLike(text)) return null;
     return std.ascii.allocLowerString(a, text) catch null;
 }
 
@@ -391,9 +404,7 @@ pub fn authorArgs(a: Allocator, from: []const u8, email: []const u8) Allocator.E
 /// The commits `found` that are among the shas `written` printed, in their order, each with its
 /// path where they have paths.
 pub fn keptOf(a: Allocator, found: Followed, written: []const u8) Allocator.Error!Followed {
-    var by: std.StringHashMapUnmanaged(void) = .empty;
-    var lines = std.mem.tokenizeAny(u8, written, "\r\n");
-    while (lines.next()) |sha| try by.put(a, sha, {});
+    const by = try shaSet(a, written);
     var shas: std.ArrayList([]const u8) = .empty;
     var paths: std.ArrayList([]const u8) = .empty;
     for (found.shas, 0..) |sha, i| {
@@ -452,9 +463,7 @@ pub fn parseFollowed(a: Allocator, path: []const u8, text: []const u8) Allocator
 /// The commits of a file's history `followed` whose message holds a text, the shas `grep`
 /// printed: `named`, where the file's history has it, first, then the others in their order.
 pub fn narrowed(a: Allocator, followed: Followed, named: ?[]const u8, grep: []const u8) Allocator.Error!Followed {
-    var said: std.StringHashMapUnmanaged(void) = .empty;
-    var lines = std.mem.tokenizeAny(u8, grep, "\r\n");
-    while (lines.next()) |sha| try said.put(a, sha, {});
+    const said = try shaSet(a, grep);
     var shas: std.ArrayList([]const u8) = .empty;
     var paths: std.ArrayList([]const u8) = .empty;
     if (named) |sha| for (followed.shas, followed.paths) |changed, path| if (std.mem.eql(u8, changed, sha)) {
@@ -473,9 +482,8 @@ pub fn narrowed(a: Allocator, followed: Followed, named: ?[]const u8, grep: []co
 /// The arguments of the log of the commits `shas`, each alone and in the order given.
 fn pageArgs(a: Allocator, shas: []const []const u8) Allocator.Error![]const []const u8 {
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ "log", "-z", History.format, "--date=raw" });
-    try args.appendSlice(a, &History.decorations);
-    try args.appendSlice(a, &.{ "--no-color", "--no-show-signature", "--no-walk=unsorted", "--end-of-options" });
+    try args.appendSlice(a, &History.logOf(History.format));
+    try args.appendSlice(a, &.{ "--no-walk=unsorted", "--end-of-options" });
     try args.appendSlice(a, shas);
     try args.append(a, "--");
     return args.items;
@@ -494,11 +502,8 @@ pub const Span = struct {
 /// merge brought right after it.
 pub fn logArgs(a: Allocator, from: []const u8, page: Span) Allocator.Error![]const []const u8 {
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ "log", "-z", History.format, "--date=raw" });
-    try args.appendSlice(a, &History.decorations);
+    try args.appendSlice(a, &History.logOf(History.format));
     try args.appendSlice(a, &.{
-        "--no-color",
-        "--no-show-signature",
         try a.print("--skip={d}", .{page.offset}),
         try a.print("--max-count={d}", .{page.limit}),
     });
@@ -524,10 +529,16 @@ pub fn unpushedArgs(from: []const u8) [7][]const u8 {
 /// Marks each of `commits` that is not among `unpushed`, what `unpushedArgs` printed, as pushed:
 /// every commit listed is of the history `unpushed` was read of.
 pub fn markPushed(a: Allocator, commits: []t.CommitInfo, unpushed: []const u8) Allocator.Error!void {
-    var local: std.StringHashMapUnmanaged(void) = .empty;
-    var lines = std.mem.tokenizeAny(u8, unpushed, "\r\n");
-    while (lines.next()) |sha| try local.put(a, sha, {});
+    const local = try shaSet(a, unpushed);
     for (commits) |*commit| commit.pushed = !local.contains(commit.sha);
+}
+
+/// The shas `text` names, as `git rev-list` prints them, one a line.
+fn shaSet(a: Allocator, text: []const u8) Allocator.Error!std.StringHashMapUnmanaged(void) {
+    var set: std.StringHashMapUnmanaged(void) = .empty;
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |sha| try set.put(a, sha, {});
+    return set;
 }
 
 /// Reads the output of `git log -z --date=raw --decorate=full` with

@@ -75,12 +75,8 @@ pub fn restack(work: *Work, request: t.RestackRequest) !void {
     if (request.steps.len == 0) return r.fail("no branch to restack is named", .{});
     const lowest = request.steps[0];
     const last = request.steps[request.steps.len - 1].branch;
-    const onto = std.mem.trim(u8, try r.out(&.{
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        try a.print("refs/heads/{s}^{{commit}}", .{lowest.parent}),
-    }), " \r\n");
+    const onto = try r.commitOf(try a.print("refs/heads/{s}", .{lowest.parent})) orelse
+        return r.fail("the branch {s} has no commit", .{lowest.parent});
 
     var todo: std.Io.Writer.Allocating = .init(a);
     const w = &todo.writer;

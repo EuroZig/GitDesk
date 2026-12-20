@@ -307,9 +307,8 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     const full = try r.refName(.heads, branch);
     const range = if (unborn) full else try a.print("HEAD...{s}", .{full});
     const format = "--format=%m" ++ history_of.History.fields_format;
-    const text = try r.out(&([_][]const u8{ "log", "-z", "--left-right", format, "--date=raw" } ++
-        history_of.History.decorations ++
-        [_][]const u8{ "--no-color", "--no-show-signature", "--end-of-options", range, "--" }));
+    const text = try r.out(&(history_of.History.logOf(format) ++
+        [_][]const u8{ "--left-right", "--end-of-options", range, "--" }));
     const commits = try history_of.parseLog(a, text);
     const left = try a.alloc(bool, commits.len);
     for (commits, left) |*commit, *of_head| {

@@ -175,21 +175,18 @@ pub fn branchTipsOf(
     for (refs.branches, 0..) |branch, i| if (std.mem.eql(u8, branch, default) and i < refs.tips.len) {
         default_tip = refs.tips[i];
     };
+    var listed: std.StringHashMapUnmanaged(void) = .empty;
+    var lines = std.mem.tokenizeAny(u8, merged, "\r\n");
+    while (lines.next()) |line| try listed.put(a, cut(line, "refs/heads/") orelse continue, {});
     var out: std.ArrayList(t.BranchTip) = .empty;
     for (refs.branches, 0..) |branch, i| {
         const tip = if (i < refs.tips.len) refs.tips[i] else "";
         if (tip.len == 0) continue;
-        const listed = listed: {
-            var lines = std.mem.tokenizeAny(u8, merged, "\r\n");
-            while (lines.next()) |line| {
-                if (std.mem.eql(u8, cut(line, "refs/heads/") orelse continue, branch)) break :listed true;
-            }
-            break :listed false;
-        };
+        const at_default = std.mem.eql(u8, branch, default) or std.mem.eql(u8, tip, default_tip);
         try out.append(a, .{
             .branch = branch,
             .committed = if (i < refs.committed.len) refs.committed[i] else 0,
-            .merged = listed and !std.mem.eql(u8, branch, default) and !std.mem.eql(u8, tip, default_tip),
+            .merged = listed.contains(branch) and !at_default,
         });
     }
     return out.items;

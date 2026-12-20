@@ -55,6 +55,18 @@ pub const Selection = struct {
     /// `SelectedCommits` resets `isExpanded` (docs/decisions.md).
     description: Description = .{},
 
+    /// Lets go of what the selection holds, as its window closes.
+    pub fn deinit(selection: *Selection) void {
+        selection.file.clear();
+        selection.changed_files.clear();
+        selection.diff.clear();
+        selection.asked.clear();
+        selection.commits.clear();
+        selection.commit_files.clear();
+        selection.signature.clear();
+        selection.* = undefined;
+    }
+
     /// What holds of a selection between two messages: a diff is shown with its hunks and the
     /// number of its read, one that is not shown can't be expanded and is not read, and a file is
     /// selected, or a diff shown, by the request the selection keeps as asked for last. No file

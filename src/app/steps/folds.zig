@@ -476,12 +476,11 @@ fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
     if (!app.showsOther()) return false;
     if (asked.order != app.shared.history_options.order) return false;
     const shown = app.shownBranch().?;
-    const prefix = "refs/heads/";
-    const from = std.mem.cutPrefix(u8, asked.from, prefix) orelse {
+    const from = std.mem.cutPrefix(u8, asked.from, core.BranchOf.heads) orelse {
         // `refs/remotes/<remote>/<name>`: a remote's name may hold a slash, so both parts are
         // matched whole.
         const remote = shown.remote orelse return false;
-        const rest = std.mem.cutPrefix(u8, asked.from, "refs/remotes/") orelse return false;
+        const rest = std.mem.cutPrefix(u8, asked.from, core.BranchOf.remotes) orelse return false;
         const name = std.mem.cutPrefix(u8, rest, remote) orelse return false;
         return name.len != 0 and name[0] == '/' and eql(name[1..], shown.branch);
     };

@@ -87,7 +87,10 @@ pub fn namedBy(a: Allocator, issue: t.Issue, known: Known, naming: []const Namin
     var issues: std.ArrayList([]const u8) = .empty;
     var commits: std.ArrayList([]const u8) = .empty;
     var people: std.ArrayList([]const u8) = .empty;
-    if (issue.fixedBy) |written| if (written.len != 0) once(a, &commits, fixedSha(written, known.commits));
+    if (issue.fixedBy) |written| if (written.len != 0) {
+        // The one commit known that `written` starts; `written` where none or several do.
+        once(a, &commits, references.uniqueCommit(known.commits, written) orelse written);
+    };
     const comments = must(a.alloc([]const u8, issue.comments.len));
     for (issue.comments, comments) |comment, *text| text.* = comment.text;
     for ([_][]const []const u8{ &.{issue.description}, comments }) |texts| for (texts) |text| {
@@ -110,17 +113,6 @@ pub fn namedBy(a: Allocator, issue: t.Issue, known: Known, naming: []const Namin
 fn once(a: Allocator, list: *std.ArrayList([]const u8), value: []const u8) void {
     for (list.items) |item| if (std.mem.eql(u8, item, value)) return;
     must(list.append(a, value));
-}
-
-/// The sha of the one commit of `lists` that `written` starts, whatever the case; `written` where
-/// none or several do.
-fn fixedSha(written: []const u8, lists: []const []const t.CommitInfo) []const u8 {
-    var sha: ?[]const u8 = null;
-    for (lists) |list| for (list) |c| if (std.ascii.startsWithIgnoreCase(c.sha, written)) {
-        if (sha) |one| if (!std.mem.eql(u8, one, c.sha)) return written;
-        sha = c.sha;
-    };
-    return sha orelse written;
 }
 
 /// The graph of `shown`, `named` what each names, by the rules of this file's comment.

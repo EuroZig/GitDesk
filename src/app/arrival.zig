@@ -74,7 +74,7 @@ pub fn step(
         if (r.branch) |branch| {
             app.showBranch(.{ .branch = branch });
             return .{ .@"Git.Log" = .{
-                .from = branchRef(call.keep, branch),
+                .from = core.BranchOf.ref(.{ .branch = branch }, call.keep),
                 .offset = 0,
                 .limit = t.page_size,
                 .order = app.shared.history_options.order,
@@ -99,11 +99,6 @@ pub fn step(
             },
         },
     }
-}
-
-/// `refs/heads/<branch>`, in `a`: the branch by its full ref, so a tag of its name is not read.
-fn branchRef(a: Allocator, branch: []const u8) []const u8 {
-    return must(std.fmt.allocPrint(a, "refs/heads/{s}", .{branch}));
 }
 
 /// Once the history shown holds the commit the call selects, the commit selected and its diff

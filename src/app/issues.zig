@@ -1187,9 +1187,15 @@ fn refPicker(
 /// How close `issue` is to `typed`: its title as `fuzzy` ranks it, or an id that starts with it,
 /// with a `#` before it or not, as close as a title that does; null where neither matches.
 fn closeness(issue: t.Issue, typed: []const u8) ?fuzzy.Score {
-    const id = if (typed.len != 0 and typed[0] == '#') typed[1..] else typed;
-    if (id.len != 0 and std.ascii.startsWithIgnoreCase(issue.id, id)) return .{ .tier = .prefix };
+    if (idStarts(issue, typed)) return .{ .tier = .prefix };
     return fuzzy.score(issue.title, typed);
+}
+
+/// Whether the id of `issue` starts with `typed`, whatever the case, with a `#` before it or not;
+/// not where `typed` is empty or `#` alone.
+fn idStarts(issue: t.Issue, typed: []const u8) bool {
+    const id = std.mem.cutPrefix(u8, typed, "#") orelse typed;
+    return id.len != 0 and std.ascii.startsWithIgnoreCase(issue.id, id);
 }
 
 /// Names, each once, in the order they were put.
@@ -1841,9 +1847,7 @@ const Filter = struct {
 /// Whether `issue` holds the search text `text`: its title holds it, whatever the case of its
 /// letters, or its id starts with it, with a `#` before it or not.
 fn matches(issue: t.Issue, text: []const u8) bool {
-    if (std.ascii.findIgnoreCase(issue.title, text) != null) return true;
-    const id = if (text[0] == '#') text[1..] else text;
-    return id.len != 0 and std.ascii.startsWithIgnoreCase(issue.id, id);
+    return std.ascii.findIgnoreCase(issue.title, text) != null or idStarts(issue, text);
 }
 
 /// Whether an open issue of `read` blocks `issue`.

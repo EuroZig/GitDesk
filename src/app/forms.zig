@@ -17,6 +17,7 @@ const M = gitdesk.M;
 const t = gitdesk.types;
 const Rt = uim.Runtime(M);
 const Touched = @import("../app.zig").Touched;
+const BranchOf = @import("../app.zig").BranchOf;
 const texts = @import("texts.zig");
 const must = uim.must;
 const words = @import("gitdesk_machine").words;
@@ -1451,8 +1452,8 @@ pub fn refNamed(known: []const t.KnownRef, name: []const u8) ?usize {
     for (known, 0..) |ref, i| if (std.mem.eql(u8, ref.name, name)) return i;
     for (known, 0..) |ref, i| {
         const prefix = switch (ref.kind) {
-            .branch => "refs/heads/",
-            .remoteBranch => "refs/remotes/",
+            .branch => BranchOf.heads,
+            .remoteBranch => BranchOf.remotes,
             .tag => "refs/tags/",
         };
         if (std.mem.startsWith(u8, name, prefix) and std.mem.eql(u8, name[prefix.len..], ref.name)) return i;

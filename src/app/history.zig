@@ -83,7 +83,32 @@ pub const HistoryModel = struct {
         /// Of a file's history, the path the file has in each commit found, beside it.
         paths: Held([]const []const u8) = .{},
         total: u32 = 0,
+
+        fn deinit(search: *Search, gpa: Allocator) void {
+            search.text.clear();
+            search.file.clear();
+            search.author.clear();
+            search.from.clear();
+            search.found.deinit(gpa);
+            search.paths.clear();
+            search.* = undefined;
+        }
     };
+
+    /// Lets go of what the history holds, as its window closes.
+    pub fn deinit(h: *HistoryModel, gpa: Allocator) void {
+        h.commits.deinit(gpa);
+        h.compare_branch.clear();
+        h.compare_asked.clear();
+        h.ahead.deinit(gpa);
+        h.behind.deinit(gpa);
+        h.moving.clear();
+        h.branch.clear();
+        h.remote.clear();
+        h.branch_commits.deinit(gpa);
+        h.search.deinit(gpa);
+        h.* = undefined;
+    }
 
     /// What holds of the history between two messages: a comparison shown is of a branch and has
     /// both its sides, and none shown has neither; a remote is that of a branch shown, and no
@@ -138,10 +163,16 @@ pub const BranchOf = struct {
         };
     }
 
-    /// Its full ref: `refs/heads/<branch>`, or `refs/remotes/<remote>/<branch>`.
+    /// What a local branch's full ref has before its name.
+    pub const heads = "refs/heads/";
+    /// What a remote's branch's full ref has before the remote's name.
+    pub const remotes = "refs/remotes/";
+
+    /// Its full ref: `refs/heads/<branch>`, or `refs/remotes/<remote>/<branch>`. A branch named
+    /// by its full ref is read, and not a tag of its name.
     pub fn ref(b: BranchOf, a: Allocator) []const u8 {
-        if (b.remote) |remote| return must(a.print("refs/remotes/{s}/{s}", .{ remote, b.branch }));
-        return must(a.print("refs/heads/{s}", .{b.branch}));
+        if (b.remote) |remote| return must(a.print(remotes ++ "{s}/{s}", .{ remote, b.branch }));
+        return must(a.print(heads ++ "{s}", .{b.branch}));
     }
 
     /// Its name as a person reads it: `feature/login`, or of a remote's `origin/feature/login`.

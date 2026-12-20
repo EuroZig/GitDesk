@@ -86,6 +86,7 @@ pub const CommitList = struct {
 
     /// The place of the commit `sha` in the list, the first being 0; null if the list doesn't hold it.
     pub fn placeOf(list: *const CommitList, sha: []const u8) ?usize {
+        // The `orelse` widens the `u32` the map holds to a `usize`, which a `?u32` does not coerce to.
         return list.places.get(sha) orelse return null;
     }
 

@@ -187,13 +187,18 @@ fn commit(text: []const u8, at: usize, lists: []const []const t.CommitInfo) ?Fou
     const end = wordEnd(text, at, std.ascii.isHex);
     const length = end - at;
     if (length < shortest_sha or length > 40 or goesOn(text, end)) return null;
-    const typed = text[at..end];
+    return .{ .kind = .commit, .to = uniqueCommit(lists, text[at..end]) orelse return null, .end = end };
+}
+
+/// The sha of the one commit of `lists` whose sha starts with `prefix`, whatever the case; null
+/// where none or several do.
+pub fn uniqueCommit(lists: []const []const t.CommitInfo, prefix: []const u8) ?[]const u8 {
     var sha: ?[]const u8 = null;
-    for (lists) |list| for (list) |c| if (std.ascii.startsWithIgnoreCase(c.sha, typed)) {
+    for (lists) |list| for (list) |c| if (std.ascii.startsWithIgnoreCase(c.sha, prefix)) {
         if (sha) |one| if (!std.mem.eql(u8, one, c.sha)) return null;
         sha = c.sha;
     };
-    return .{ .kind = .commit, .to = sha orelse return null, .end = end };
+    return sha;
 }
 
 /// Where the characters of `text` from `from` that `takes` takes end.

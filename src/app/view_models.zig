@@ -359,7 +359,7 @@ fn branchTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
     var rows: std.ArrayList(t.BranchRow) = .empty;
     var open: std.ArrayList(u32) = .empty;
     for (names.items) |name| {
-        const parent, const title = placeInTree(a, &rows, &open, local_prefix, null, name);
+        const parent, const title = placeInTree(a, &rows, &open, core.BranchOf.heads, null, name);
         must(rows.append(a, localRow(a, app, name, title, parent, selected)));
     }
     return rows.items;
@@ -378,9 +378,6 @@ fn pinnedRows(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
     return rows;
 }
 
-/// What names a local branch's row before its name: its full ref is `refs/heads/<name>`.
-const local_prefix = "refs/heads/";
-
 /// The row of the local branch `name`, titled `title`, under the row `parent`, with its marks: the
 /// branch checked out, the default one, one not published, one fully merged, one stale, one behind
 /// its parent, one another worktree has checked out, and the one the history shows, `selected`.
@@ -397,7 +394,7 @@ fn localRow(
     const tip = app.branchTip(name);
     return .{
         .kind = .branch,
-        .id = must(a.print("{s}{s}", .{ local_prefix, name })),
+        .id = core.BranchOf.ref(.{ .branch = name }, a),
         .name = title,
         .parent = parent,
         .branch = name,
@@ -437,7 +434,7 @@ fn remoteTree(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
     var i: usize = 0;
     while (i < known.len) {
         const remote = known[i].remote;
-        const prefix = must(a.print("refs/remotes/{s}/", .{remote}));
+        const prefix = must(a.print(core.BranchOf.remotes ++ "{s}/", .{remote}));
         const top: u32 = @intCast(rows.items.len);
         must(rows.append(a, .{ .kind = .remote, .id = prefix, .name = remote, .remote = remote }));
         open.clearRetainingCapacity();

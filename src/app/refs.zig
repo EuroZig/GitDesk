@@ -140,8 +140,8 @@ pub fn refsModel(a: Allocator, app: *const Window, chrome: t.Chrome, running: []
     return out;
 }
 
-const heads = "refs/heads/";
-const remotes = "refs/remotes/";
+const heads = core.BranchOf.heads;
+const remotes = core.BranchOf.remotes;
 const tags = "refs/tags/";
 
 /// The row of `ref`, which is under `space`.

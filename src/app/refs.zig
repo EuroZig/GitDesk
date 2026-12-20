@@ -153,7 +153,7 @@ fn refRow(app: *const Window, ref: t.Ref, space: []const u8) t.RefRow {
         .ref = ref.name,
         .name = ref.name[space.len..],
         .sha = texts.shortSha(ref.object),
-        .kind = if (ref.kind) |kind| @tagName(kind) else "",
+        .kind = objectKind(ref.kind),
         .target = ref.symref,
         .subject = ref.subject,
     };
@@ -180,6 +180,15 @@ fn refRow(app: *const Window, ref: t.Ref, space: []const u8) t.RefRow {
         }
     }
     return row;
+}
+
+/// The kind a ref's row says, as git names it: the row says it where what the ref points at is
+/// no commit, as an annotated tag or a tree, and is empty for a commit and for none.
+fn objectKind(kind: ?t.ObjectKind) []const u8 {
+    return switch (kind orelse return "") {
+        .commit => "",
+        .tag, .tree, .blob => |other| @tagName(other),
+    };
 }
 
 /// The commit a tag leads to: the one it points at, or an annotated tag's through it; null where

@@ -1037,8 +1037,8 @@ pub const RefRow = struct {
     name: []const u8 = "",
     /// The short SHA of the object it points at; empty where it points at none.
     sha: []const u8 = "",
-    /// The kind of that object, as git names it: "commit", "tag", "tree" or "blob"; empty for
-    /// none.
+    /// The kind of that object where it is no commit, as git names it: "tag", "tree" or "blob";
+    /// empty for a commit and for none.
     kind: []const u8 = "",
     /// The ref a symbolic one names: `refs/heads/main`; empty for another.
     target: []const u8 = "",

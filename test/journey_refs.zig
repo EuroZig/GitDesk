@@ -180,7 +180,8 @@ test "every ref is listed under its namespace, a note, a stash and an issue's re
     const head = listed_rows[0];
     try expectEqualStrings("HEAD", head.name);
     try expectEqualStrings("a1a1a1a", head.sha);
-    try expectEqualStrings("commit", head.kind);
+    // A ref's row says the kind of what it points at where that is no commit alone.
+    try expectEqualStrings("", head.kind);
     try expectEqualStrings("refs/heads/main", head.target);
     try expectEqualStrings("Add the parser", head.subject);
     try expectEqual(t.RefShows.nothing, head.shows);
@@ -190,7 +191,7 @@ test "every ref is listed under its namespace, a note, a stash and an issue's re
     const issue = listed_rows[10];
     try expectEqualStrings("0b3c", issue.name);
     try expectEqualStrings("1551e5e", issue.sha);
-    try expectEqualStrings("commit", issue.kind);
+    try expectEqualStrings("", issue.kind);
     try expectEqual(t.RefShows.nothing, issue.shows);
     const note = listed_rows[12];
     try expectEqualStrings("commits", note.name);
@@ -215,6 +216,7 @@ test "every ref is listed under its namespace, a note, a stash and an issue's re
     try expectEqualStrings("tag", tag.kind);
     try expectEqual(t.RefShows.commit, tag.shows);
     try expectEqualStrings("a1a1a1a1", tag.commit);
+    for (listed_rows, 0..) |row, i| if (i != 8) try expectEqualStrings("", row.kind);
 }
 
 test "the search narrows the refs to those whose name or subject holds it, each under its heading" {

@@ -162,27 +162,9 @@ pub const Replay = struct {
     }
 
     /// How the build the session was recorded on stands to the one that replays it.
-    pub const Builds = enum {
-        /// The same commit, without changes: a message that differs is a fault.
-        same,
-        /// The same commit, each with uncommitted changes, which may differ.
-        same_commit,
-        /// Another build, or one that names none replays: a change between the two may lead a
-        /// message otherwise.
-        other,
-        /// The log names none.
-        unnamed,
-    };
-
-    pub fn builds(replay: *const Replay) Builds {
-        const recorded = replay.recorded_on orelse return .unnamed;
-        const replayed = replay.replayed_on orelse return .other;
-        if (!std.mem.eql(u8, recorded, replayed)) return .other;
-        return if (std.mem.endsWith(u8, recorded, changes)) .same_commit else .same;
+    pub fn builds(replay: *const Replay) gitdesk_build.Builds {
+        return .of(replay.recorded_on, replay.replayed_on);
     }
-
-    /// What the build of a commit with uncommitted changes ends in (`tools/build_name.zig`).
-    const changes = "+changes";
 
     /// The build that replays, as a report names it.
     fn replayedOn(replay: *const Replay) []const u8 {

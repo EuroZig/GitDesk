@@ -21,31 +21,10 @@ const uim = @import("uim");
 /// its place in `uim.Outline(M).nodes`.
 pub const Open = union(enum) { message: usize, node: usize };
 
-/// How the build that recorded a log stands to the one that replays it.
-pub const Builds = enum {
-    /// The same commit, without changes: a message that differs is a fault.
-    same,
-    /// The same commit, each with uncommitted changes, which may differ.
-    same_commit,
-    /// Another build, or one that names none replays: a change between the two may lead a
-    /// message otherwise.
-    other,
-    /// The log names none.
-    unnamed,
-
-    /// What the build of a commit with uncommitted changes ends in (`tools/build_name.zig`).
-    const changes = "+changes";
-
-    pub fn of(recorded: ?[]const u8, replayed: ?[]const u8) Builds {
-        const r = recorded orelse return .unnamed;
-        const p = replayed orelse return .other;
-        if (!std.mem.eql(u8, r, p)) return .other;
-        return if (std.mem.endsWith(u8, r, changes)) .same_commit else .same;
-    }
-};
-
-/// The pane of a step of a log of the compiled machine `M`.
-pub fn Step(comptime M: type) type {
+/// The pane of a step of a log of the compiled machine `M`, replayed on the build `Build` names:
+/// its name, `build`, null where it names none, and `Builds.of`, which says how the build a log
+/// was recorded on stands to it.
+pub fn Step(comptime M: type, comptime Build: type) type {
     return struct {
         const Follow = uim.Follow(M);
         const Outline = uim.Outline(M);
@@ -139,15 +118,8 @@ pub fn Step(comptime M: type) type {
         };
 
         /// Draws the step `k` of `follow`, as it was where `past` is of it; `read_at` holds the
-        /// time each line was read, in nanoseconds, and `build` names the build that replays.
-        /// Returns what a click opens.
-        pub fn draw(
-            follow: *const Follow,
-            k: usize,
-            past: ?*const Past,
-            read_at: []const i128,
-            build: ?[]const u8,
-        ) ?Open {
+        /// time each line was read, in nanoseconds. Returns what a click opens.
+        pub fn draw(follow: *const Follow, k: usize, past: ?*const Past, read_at: []const i128) ?Open {
             const step = &follow.steps.items[k];
             var open: ?Open = null;
             var scroll = dvui.scrollArea(@src(), .{}, .{ .expand = .both, .style = .content, .background = true });
@@ -157,7 +129,7 @@ pub fn Step(comptime M: type) type {
                 .font = .theme(.heading),
             });
             if (step.rejected) |reason| dvui.label(@src(), "Rejected: {t}", .{reason}, .{ .style = .err });
-            if (step.differs) |part| differs(follow, step, part, build);
+            if (step.differs) |part| differs(follow, step, part);
             if (step.reports) |e| if (reportsOn(follow, e, read_at)) {
                 open = .{ .message = follow.effects.items[e].at };
             };
@@ -287,12 +259,7 @@ pub fn Step(comptime M: type) type {
 
         /// A message whose check differs: in which part, what of the step that part is, and the
         /// two builds.
-        fn differs(
-            follow: *const Follow,
-            step: *const Follow.Step,
-            part: uim.message_log.Part,
-            build: ?[]const u8,
-        ) void {
+        fn differs(follow: *const Follow, step: *const Follow.Step, part: uim.message_log.Part) void {
             var box = dvui.box(@src(), .{}, .{
                 .expand = .horizontal,
                 .style = .err,
@@ -321,8 +288,8 @@ pub fn Step(comptime M: type) type {
             if (part == .sources and step.runs.len == 0)
                 dvui.labelNoFmt(@src(), "This replay turned no run on or off", .{}, .{});
             const recorded = if (follow.reader) |r| r.build else null;
-            const replayed = build orelse "one that names none";
-            const builds = Builds.of(recorded, build);
+            const replayed = Build.build orelse "one that names none";
+            const builds = Build.Builds.of(recorded, Build.build);
             switch (builds) {
                 .same, .same_commit => dvui.label(@src(), "Recorded and replayed on build {s}", .{recorded.?}, .{}),
                 .other => dvui.label(@src(), "Recorded on build {s}, replayed on {s}", .{ recorded.?, replayed }, .{}),

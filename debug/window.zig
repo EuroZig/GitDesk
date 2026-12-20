@@ -23,10 +23,13 @@ const Outline = @import("outline.zig").Outline;
 /// How often the window looks at the file's size, in microseconds.
 pub const look_every_us = 250 * std.time.us_per_ms;
 
-/// The debug window of a log of the compiled machine `M`.
-pub fn Window(comptime M: type) type {
+/// The debug window of a log of the compiled machine `M`, replayed on the build `Build` names:
+/// its name, `build`, null where it names none, and `Builds.of`, which says how the build a log
+/// was recorded on stands to it.
+pub fn Window(comptime M: type, comptime Build: type) type {
     return struct {
         const Self = @This();
+        const Pane = Step(M, Build);
         pub const Follow = uim.Follow(M);
 
         gpa: Allocator,
@@ -42,13 +45,10 @@ pub fn Window(comptime M: type) type {
         stopped: ?Stopped = null,
         /// Whether the file was there at the last look.
         found: bool = false,
-        /// The build that replays: this one's, as the project names it; null for one that names
-        /// none.
-        build: ?[]const u8,
         /// The message opened; null for the last.
         selected: ?usize = null,
         /// The message opened as it was, replayed again; null while the last is opened.
-        past: ?Step(M).Past = null,
+        past: ?Pane.Past = null,
         split: f32 = 0.6,
         split_left: f32 = 0.45,
         timeline: Timeline(M) = .{},
@@ -61,11 +61,10 @@ pub fn Window(comptime M: type) type {
             cant_read: anyerror,
         };
 
-        /// The window on the log file `path`, which replays it on the runtimes `maker` makes, on
-        /// the build `build`. It keeps a pointer to itself in its follow from the first look: it
-        /// stays where it is.
-        pub fn init(gpa: Allocator, io: Io, path: []const u8, build: ?[]const u8, maker: Follow.Maker) Self {
-            return .{ .gpa = gpa, .io = io, .path = path, .build = build, .follow = .init(gpa, maker) };
+        /// The window on the log file `path`, which replays it on the runtimes `maker` makes. It
+        /// keeps a pointer to itself in its follow from the first look: it stays where it is.
+        pub fn init(gpa: Allocator, io: Io, path: []const u8, maker: Follow.Maker) Self {
+            return .{ .gpa = gpa, .io = io, .path = path, .follow = .init(gpa, maker) };
         }
 
         pub fn deinit(w: *Self) void {
@@ -146,7 +145,7 @@ pub fn Window(comptime M: type) type {
                 if (left.showSecond()) {
                     if (at) |k| {
                         const past = if (w.past) |*p| p else null;
-                        opens = Step(M).draw(&w.follow, k, past, w.read_at.items, w.build);
+                        opens = Pane.draw(&w.follow, k, past, w.read_at.items);
                     } else dvui.labelNoFmt(@src(), "No message yet", .{}, .{ .gravity_x = 0.5, .gravity_y = 0.5 });
                 }
             }
@@ -191,7 +190,7 @@ pub fn Window(comptime M: type) type {
             const f = &w.follow;
             if (f.reader) |r| dvui.label(@src(), "recorded on {s}, replayed on {s}", .{
                 r.build orelse "a build it doesn't name",
-                w.build orelse "one that names none",
+                Build.build orelse "one that names none",
             }, .{ .gravity_y = 0.5 });
             dvui.label(@src(), "{d} messages, {d} effects", .{ f.steps.items.len, f.effects.items.len }, .{
                 .gravity_y = 0.5,

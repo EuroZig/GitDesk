@@ -21,7 +21,7 @@ const gitdesk_build = @import("gitdesk_build");
 const App = gitdesk_app.App;
 const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
-const Window = @import("window.zig").Window(M);
+const Window = @import("window.zig").Window(M, gitdesk_build);
 const Follow = Window.Follow;
 
 pub const dvui_app: dvui.App = .{
@@ -138,7 +138,7 @@ fn init(_: *dvui.Window) !void {
         .app => |app| startApp(process, app.program, app.logs),
     };
     maker = .{ .gpa = process.gpa };
-    window = .init(process.gpa, process.io, path, gitdesk_build.build, .of(&maker));
+    window = .init(process.gpa, process.io, path, .of(&maker));
 }
 
 fn deinit(_: *dvui.Window) void {

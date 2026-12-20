@@ -431,7 +431,9 @@ The levels are the library's. GitDesk's tests at each level:
     [ADR 0160](adr/index.md#0160)).
     It replays the log once through, and hears from the library how each message ended
     ([ADR 0135](adr/index.md#0135)). The build is the text `tools/build_name.zig` prints at
-    every build, as the module `gitdesk_build` the core, the replay and the simulation import
+    every build, as the module `gitdesk_build` the core, the replay, the debug window and the
+    simulation import, with `Builds`, by which the replay and the debug window say how the build
+    a log was recorded on stands to the one that replays it
     ([ADR 0281](adr/0281-a-log-names-the-build-it-was-recorded-on.md))
 - Following a log
   - What: The session of each journey, recorded as a log in memory and followed a line at a

@@ -111,6 +111,22 @@ pub fn patchFilesWithheld(
     };
 }
 
+/// Why Apply Patch is not offered, as `patchFilesWithheld` says it.
+pub fn applyPatchWithheld(
+    a: Allocator,
+    language: Language,
+    reason: t.ApplyPatchWithheld,
+    operation: ?t.Operation,
+    conflicted: u32,
+) []const u8 {
+    const same: t.ChangesPatchWithheld = switch (reason) {
+        .noRepository => .noRepository,
+        .conflicted => .conflicted,
+        .waiting => .waiting,
+    };
+    return patchFilesWithheld(a, language, same, operation, conflicted);
+}
+
 /// Why Stash Checked Files is not offered, as `stashWithheld` says it, or no box is checked, or
 /// every one is (docs/decisions.md).
 pub fn stashCheckedWithheld(
@@ -151,19 +167,16 @@ pub fn createBranchWithheld(language: Language, reason: t.CreateBranchWithheld) 
 }
 
 /// Why Create Branch from Entry… and Reset to Entry… of the menu bar are not offered, with the
-/// `operation` that waits.
+/// `operation` that waits. The reasons of Create Branch from Entry… are among those of a reset.
 pub fn entryWithheld(
     a: Allocator,
     language: Language,
-    comptime Reason: type,
-    reason: Reason,
+    reason: t.ResetToEntryWithheld,
     operation: ?t.Operation,
 ) []const u8 {
     return switch (reason) {
-        inline else => |r| if (comptime std.mem.eql(u8, @tagName(r), "waiting"))
-            continueOrAbortFirst(a, language, operation)
-        else
-            plain(language, .select_reflog_entry),
+        .waiting => continueOrAbortFirst(a, language, operation),
+        .noEntry => plain(language, .select_reflog_entry),
     };
 }
 
@@ -378,41 +391,91 @@ pub fn selectedCommitsWithheld(
     reason: Reason,
     operation: ?t.Operation,
 ) []const u8 {
+    comptime {
+        for (selected_commits_reasons) |Listed| {
+            if (Listed == Reason) break;
+        } else @compileError("not a reason of the commits selected: " ++ @typeName(Reason));
+    }
     return switch (reason) {
-        inline else => |r| if (comptime std.mem.eql(u8, @tagName(r), "waiting"))
-            continueOrAbortFirst(a, language, operation)
-        else
-            plain(language, comptime selectedCommitsText(@tagName(r))),
+        inline else => |r| switch (comptime @field(SelectedCommitsReason, @tagName(r))) {
+            .waiting => continueOrAbortFirst(a, language, operation),
+            inline else => |same| plain(language, comptime selectedCommitsText(same)),
+        },
     };
 }
 
-/// The text of a reason of the conditions of the commits selected, by its name.
-fn selectedCommitsText(comptime name: []const u8) words.PlainId {
-    const texts = .{
-        .{ "moving", .finish_moving },
-        .{ "otherBranch", .other_branch_commits },
-        .{ "comparing", .clear_comparison },
-        .{ "searching", .clear_search },
-        .{ "fileHistory", .show_all_to_change },
-        .{ "byAuthor", .show_everyones_to_change },
-        .{ "notOne", .select_one_commit },
-        .{ "noneSelected", .select_to_reorder },
-        .{ "notSeveral", .select_to_squash },
-        .{ "mergeInTheWay", .merge_before_squash },
-        .{ "notHead", .amend_latest_only },
-        .{ "head", .head_checked_out },
-        .{ "pushed", .reset_pushed },
-        .{ "notRewritable", .merge_before_reorder },
-        .{ "afterMerge", .merge_before_edit },
-        .{ "untagged", .untagged_commit },
-        .{ "merge", .merge_has_no_patch },
-        .{ "amending", .finish_amending },
-        .{ "nothingIncluded", .include_files },
-        .{ "pastMerge", .merge_before_fixup },
-        .{ "noFixups", .no_fixups },
+/// The reasons of the conditions of the commits selected, each of them one case or more of
+/// `SelectedCommitsReason`.
+const selected_commits_reasons = [_]type{
+    t.OneCommitWithheld,  t.RevertWithheld,         t.CherryPickWithheld,
+    t.AmendWithheld,      t.CheckoutCommitWithheld, t.ResetWithheld,
+    t.TagWithheld,        t.PatchWithheld,          t.ReorderWithheld,
+    t.SquashWithheld,     t.EditMessageWithheld,    t.FixupWithheld,
+    t.AutosquashWithheld,
+};
+
+/// The cases of the reasons of the commits selected, which share their names: each is a case of
+/// one of `selected_commits_reasons` or more.
+const SelectedCommitsReason = enum {
+    waiting,
+    moving,
+    otherBranch,
+    comparing,
+    searching,
+    fileHistory,
+    byAuthor,
+    notOne,
+    noneSelected,
+    notSeveral,
+    mergeInTheWay,
+    notHead,
+    head,
+    pushed,
+    notRewritable,
+    afterMerge,
+    untagged,
+    merge,
+    amending,
+    nothingIncluded,
+    pastMerge,
+    noFixups,
+};
+
+comptime {
+    for (std.meta.tags(SelectedCommitsReason)) |case| {
+        for (selected_commits_reasons) |Reason| {
+            if (@hasField(Reason, @tagName(case))) break;
+        } else @compileError("no reason of the commits selected is " ++ @tagName(case));
+    }
+}
+
+/// The text of a reason of the conditions of the commits selected, but `waiting`, whose text
+/// names the operation.
+fn selectedCommitsText(comptime reason: SelectedCommitsReason) words.PlainId {
+    return switch (reason) {
+        .waiting => @compileError("the text of waiting names the operation"),
+        .moving => .finish_moving,
+        .otherBranch => .other_branch_commits,
+        .comparing => .clear_comparison,
+        .searching => .clear_search,
+        .fileHistory => .show_all_to_change,
+        .byAuthor => .show_everyones_to_change,
+        .notOne => .select_one_commit,
+        .noneSelected => .select_to_reorder,
+        .notSeveral => .select_to_squash,
+        .mergeInTheWay => .merge_before_squash,
+        .notHead => .amend_latest_only,
+        .head => .head_checked_out,
+        .pushed => .reset_pushed,
+        .notRewritable => .merge_before_reorder,
+        .afterMerge => .merge_before_edit,
+        .untagged => .untagged_commit,
+        .merge => .merge_has_no_patch,
+        .amending => .finish_amending,
+        .nothingIncluded => .include_files,
+        .pastMerge => .merge_before_fixup,
+        .noFixups => .no_fixups,
     };
-    for (texts) |text| if (std.mem.eql(u8, text[0], name)) return text[1];
-    @compileError("no text for the reason " ++ name);
 }
 
 test "why continuing is not offered is worded for each reason, with the files still conflicted" {

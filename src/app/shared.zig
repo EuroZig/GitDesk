@@ -745,8 +745,8 @@ pub const Shared = struct {
     /// The worktree whose folder was `from` is at `to`: a repository that keeps it open keeps it
     /// there, and its draft is there.
     pub fn worktreeMoved(shared: *Shared, from: []const u8, to: []const u8) void {
-        movedIn(t.RepositoryWorktree, shared.gpa, &shared.open_worktrees, "worktree", from, to);
-        movedIn(KeptDraft, shared.gpa, &shared.drafts, "work_tree", from, to);
+        movedIn(t.RepositoryWorktree, shared.gpa, &shared.open_worktrees, .worktree, from, to);
+        movedIn(KeptDraft, shared.gpa, &shared.drafts, .work_tree, from, to);
         // The draft went along.
         Always.at(.draft_moved_with_its_worktree, shared.draftOf(from) == null);
     }
@@ -756,15 +756,16 @@ pub const Shared = struct {
         comptime Item: type,
         gpa: Allocator,
         held: *Held([]const Item),
-        comptime field: []const u8,
+        comptime field: std.meta.FieldEnum(Item),
         from: []const u8,
         to: []const u8,
     ) void {
+        const name = @tagName(field);
         var moved: std.ArrayList(Item) = .empty;
         defer moved.deinit(gpa);
         for (held.get() orelse return) |item| {
             var kept = item;
-            if (eql(@field(item, field), from)) @field(kept, field) = to;
+            if (eql(@field(item, name), from)) @field(kept, name) = to;
             must(moved.append(gpa, kept));
         }
         held.set(gpa, moved.items);

@@ -266,16 +266,16 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
                 .primary = plain(in, .begin_rebase),
                 .destructive = false,
             },
-            .reorder => forcePush(a, in, "reorder", rebase.branch),
-            .squash => forcePush(a, in, "squash", rebase.branch),
-            .editMessage => forcePush(a, in, "edit", rebase.branch),
-            .autosquash => forcePush(a, in, "autosquash", rebase.branch),
+            .reorder => forcePush(a, in, .reorder, rebase.branch),
+            .squash => forcePush(a, in, .squash, rebase.branch),
+            .editMessage => forcePush(a, in, .edit, rebase.branch),
+            .autosquash => forcePush(a, in, .autosquash, rebase.branch),
             // As a rebase's, of the line of branches it rewrites (ADR 0299).
-            .restack => forcePush(a, in, "restack", rebase.branch),
+            .restack => forcePush(a, in, .restack, rebase.branch),
             // The warning is of a rewrite of the branch alone.
             .pull, .pullMerge, .revert, .cherryPick, .stash, .checkout => unreachable,
         },
-        .amendForcePush => |branch| forcePush(a, in, "amend", branch),
+        .amendForcePush => |branch| forcePush(a, in, .amend, branch),
         // A rejected publish: the remote kept a branch of the name, which a fetch brings as the
         // remote's branch, not as the upstream of this one
         // (docs/adr/index.md#0109).
@@ -332,11 +332,17 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
 
 /// The warning that a rewrite of the published `branch`, `rewrite`, will require a force push: its
 /// texts `<rewrite>_force_push`, `<rewrite>_force_push_message` and `begin_<rewrite>`.
-fn forcePush(a: Allocator, language: Language, comptime rewrite: []const u8, branch: []const u8) t.Confirmation {
+fn forcePush(
+    a: Allocator,
+    language: Language,
+    comptime rewrite: enum { reorder, squash, edit, autosquash, restack, amend },
+    branch: []const u8,
+) t.Confirmation {
+    const name = @tagName(rewrite);
     return .{
-        .title = plain(language, @field(words.PlainId, rewrite ++ "_force_push")),
-        .message = say(a, language, @field(words.Id, rewrite ++ "_force_push_message"), .{ .branch = branch }),
-        .primary = plain(language, @field(words.PlainId, "begin_" ++ rewrite)),
+        .title = plain(language, comptime @field(words.PlainId, name ++ "_force_push")),
+        .message = say(a, language, comptime @field(words.Id, name ++ "_force_push_message"), .{ .branch = branch }),
+        .primary = plain(language, comptime @field(words.PlainId, "begin_" ++ name)),
         .destructive = false,
     };
 }

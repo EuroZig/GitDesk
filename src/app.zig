@@ -1543,13 +1543,7 @@ pub const Window = struct {
             .canPushBranch => texts.pushBranchWithheld(in, reason),
             .changesOnBranch => texts.stashWithheld(a, in, reason, waiting, conflicted),
             .changesPatchable => texts.patchFilesWithheld(a, in, reason, waiting, conflicted),
-            .patchApplicable => texts.patchFilesWithheld(
-                a,
-                in,
-                std.meta.stringToEnum(t.ChangesPatchWithheld, @tagName(reason)).?,
-                waiting,
-                conflicted,
-            ),
+            .patchApplicable => texts.applyPatchWithheld(a, in, reason, waiting, conflicted),
             .checkedStashable => texts.stashCheckedWithheld(a, in, reason, waiting, conflicted),
             .canCreateBranch => texts.createBranchWithheld(in, reason),
             .canCloseIssue => texts.closeIssueWithheld(in, reason),
@@ -1584,9 +1578,10 @@ pub const Window = struct {
             .canCommitFixup,
             .canAutosquash,
             => texts.selectedCommitsWithheld(a, in, M.ReasonOf(condition), reason, waiting),
-            .entrySelected,
-            .canResetToEntry,
-            => texts.entryWithheld(a, in, M.ReasonOf(condition), reason, waiting),
+            .entrySelected => texts.entryWithheld(a, in, switch (reason) {
+                .noEntry => .noEntry,
+            }, waiting),
+            .canResetToEntry => texts.entryWithheld(a, in, reason, waiting),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,
         };

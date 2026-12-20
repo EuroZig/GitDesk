@@ -94,6 +94,25 @@ pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head 
 /// The files of a stash or of commits that modify `app.js`.
 pub const app_js_modified: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
 
+/// The lines of `app.js`'s one hunk: a, then "let b = 1;" replaced by "let b = 3;", then d. Its
+/// rows, from 1: the header, a, -let b = 1;, +let b = 3;, d.
+pub const app_js_lines: []const t.DiffLine = &.{
+    .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
+    .{ .kind = .removed, .oldLine = 2, .text = "let b = 1;" },
+    .{ .kind = .added, .newLine = 2, .text = "let b = 3;" },
+    .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "d" },
+};
+
+/// The diff of the changed `app.js`, of one hunk of `app_js_lines`.
+pub const app_js_diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{.{
+    .header = "@@ -1,3 +1,3 @@",
+    .oldStart = 1,
+    .oldLines = 3,
+    .newStart = 1,
+    .newLines = 3,
+    .lines = app_js_lines,
+}} };
+
 /// The stashes of a repository where `main`, checked out, has the stash GitDesk made on it: an hour
 /// before the journeys start.
 pub const main_stash: []const t.StashEntry = &.{stashOf("main", true)};
@@ -1121,6 +1140,18 @@ pub const Journey = struct {
         return null;
     }
 
+    /// The words of why the view shown withholds `action`; an error while it is offered or absent.
+    pub fn why(j: *const Journey, action: M.Action) ![]const u8 {
+        return ((try j.withheld(action)) orelse return error.NotWithheld).why;
+    }
+
+    /// `action` is offered in the view shown: an error that names the view where it isn't.
+    pub fn expectOffered(j: *const Journey, action: M.Action) !void {
+        if (try j.can(action)) return;
+        std.debug.print("{t} is not offered in {t}\n", .{ action, (try j.top()).view });
+        return error.TestExpectedOffered;
+    }
+
     /// The live state of the app and of the window the journey follows, valid until the next
     /// message. A window of none, and no window, has none open.
     pub fn state(j: *Journey) State {
@@ -1145,4 +1176,185 @@ pub const Journey = struct {
         try std.testing.expectEqual(ops.len, running.len);
         for (ops, running) |op, r| try std.testing.expectEqual(op, r.op);
     }
+
+    /// What a tour does in each view it opens.
+    pub const Act = *const fn (*Journey, M.View) anyerror!void;
+
+    /// Opens each view of `toured` over the repository as `over` holds it, and does `act` there: the
+    /// views of a repository that accept the global actions, the menus and the popovers among them.
+    /// A repository without a submodule has no menu of one.
+    pub fn tour(j: *Journey, over: Over, act: Act) !void {
+        j.notify(.{ .status = j.status(over) });
+        try j.settle(over);
+        for (toured) |view| {
+            if (view == .SubmoduleContextMenu and over.submodules.len == 0) continue;
+            try j.openView(view, over);
+            try act(j, view);
+            try j.home(over);
+        }
+    }
+
+    /// Each read that waits is answered as the repository `over` holds it: the diff of `app.js`
+    /// (`app_js_diff`), the tree of HEAD, the reflog, the files of the stash, the authors, the
+    /// status. A fetch is left to run: a tour over a busy remote holds one all along.
+    pub fn settle(j: *Journey, over: Over) !void {
+        while (true) {
+            const calls = j.rt.calls(j.arena.allocator());
+            const call = for (calls) |c| {
+                if (c.request.call.op == .@"Op.Fetch") continue;
+                if (j.rt.awaits(c.request.call.id)) break c;
+            } else return;
+            const result: M.Result = switch (call.request.waitsFor().?) {
+                .@"Git.Diff" => .{ .@"Git.Diff" = app_js_diff },
+                .@"Git.Status" => .{ .@"Git.Status" = j.status(over) },
+                .@"Git.Files" => .{ .@"Git.Files" = tour_tree },
+                .@"Git.Reflog" => .{ .@"Git.Reflog" = tour_reflog },
+                .@"Git.Issues" => .{ .@"Git.Issues" = .{} },
+                .@"Git.Authors" => .{ .@"Git.Authors" = .{} },
+                .@"Git.Refs" => .{ .@"Git.Refs" = .{} },
+                // View showed or hid a part of the sidebar.
+                .@"State.Settings" => .{ .@"State.Settings" = {} },
+                .@"Git.StashEntryFiles" => .{ .@"Git.StashEntryFiles" = .{
+                    .sha = j.status(over).stashes[0].sha,
+                    .files = app_js_modified,
+                } },
+                .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = j.status(over).commits, .total = 2 } },
+                else => |effect| {
+                    std.debug.print("{t} waits for {t}\n", .{ call.request.call.op, effect });
+                    return error.TestUnexpectedStep;
+                },
+            };
+            j.resolve(call.request.call.id, .{ .result = result });
+        }
+    }
+
+    /// Opens `view` from the changes, the repository as `over` holds it: the menus of its last
+    /// branch, of origin's `main`, of `demo` among the worktrees and of its first submodule, of the
+    /// commit `b2` and of its `app.js`. The gutter's menu picks lines of a change, which nothing
+    /// does while an operation waits: then it is the menu of the gutter of `b2`'s diff.
+    pub fn openView(j: *Journey, view: M.View, over: Over) !void {
+        switch (view) {
+            .ChangesView => {},
+            .ChangesFilterPopover => j.send(.@"changesFilter.open", {}),
+            .ChangedFileContextMenu => j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" }),
+            .DiffGutterContextMenu => if (over.operation != null) {
+                try j.selectCommit(over);
+                j.send(.@"commitFile.select", .{ .path = "app.js" });
+                try j.settle(over);
+                j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2", .path = "app.js", .from = 3, .to = 4 });
+            } else {
+                j.send(.@"changes.file.select", .{ .path = "app.js" });
+                try j.settle(over);
+                j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
+            },
+            .DiffTextContextMenu, .DiffSettingsPopover => {
+                j.send(.@"changes.file.select", .{ .path = "app.js" });
+                try j.settle(over);
+                if (view == .DiffTextContextMenu)
+                    j.send(.@"diff.text.contextMenu", .{})
+                else
+                    j.send(.@"diffSettings.open", {});
+            },
+            .RemoteActionMenu => j.send(.@"remoteMenu.toggle", {}),
+            .RepositoryListFoldout => j.send(.@"repositoryList.toggle", {}),
+            .BranchContextMenu => j.send(.@"branch.contextMenu", .{ .branch = over.branches[over.branches.len - 1] }),
+            .RemoteBranchContextMenu => j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "main" }),
+            .RemoteContextMenu => j.send(.@"remote.contextMenu", .{ .remote = "origin" }),
+            .WorktreeContextMenu => j.send(.@"worktree.contextMenu", .{ .worktree = demo }),
+            .SubmoduleContextMenu => {
+                const path = over.submodules[0].path;
+                j.send(.@"submodule.contextMenu", .{
+                    .submodule = path,
+                    .submoduleFolder = try std.mem.concat(j.arena.allocator(), u8, &.{ demo, "/", path }),
+                });
+            },
+            .HistoryView, .CommitContextMenu => {
+                j.send(.@"area.select", .{ .area = .history });
+                try j.settle(over);
+                if (view == .CommitContextMenu) j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+            },
+            .CommittedFileContextMenu => {
+                try j.selectCommit(over);
+                j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
+            },
+            .StashView, .StashFileContextMenu => {
+                j.send(.@"area.select", .{ .area = .stash });
+                try j.settle(over);
+                if (view == .StashFileContextMenu) j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
+            },
+            .ReflogView => j.send(.@"area.select", .{ .area = .reflog }),
+            .FilesView, .TreeFileContextMenu => {
+                j.send(.@"area.select", .{ .area = .files });
+                try j.settle(over);
+                if (view == .TreeFileContextMenu) j.send(.@"files.file.contextMenu", .{ .path = "app.js" });
+            },
+            .IssuesView => j.send(.@"area.select", .{ .area = .issues }),
+            .AuthorsView => j.send(.@"area.select", .{ .area = .authors }),
+            // Hidden at first, the area Refs is shown by View first.
+            .RefsView => {
+                if (!j.state().settings.showRefs) {
+                    j.send(.@"sidebar.refs.toggle", {});
+                    try j.settle(over);
+                }
+                j.send(.@"area.select", .{ .area = .refs });
+            },
+            else => unreachable,
+        }
+        try j.settle(over);
+        const top_view = (j.top() catch |e| {
+            std.debug.print("the tour could not open {t}\n", .{view});
+            return e;
+        }).view;
+        std.testing.expectEqual(view, top_view) catch |e| {
+            std.debug.print("the tour opened {t}, not {t}\n", .{ top_view, view });
+            return e;
+        };
+    }
+
+    /// The history, with `b2` selected and its files read: `app.js`, modified.
+    pub fn selectCommit(j: *Journey, over: Over) !void {
+        j.send(.@"area.select", .{ .area = .history });
+        try j.settle(over);
+        j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+        try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = app_js_modified } }, j.status(over));
+    }
+
+    /// Back to the changes from what an act left open: a dialog is cancelled, a menu dismissed.
+    pub fn home(j: *Journey, over: Over) !void {
+        for (0..4) |_| {
+            if ((try j.top()).view == .ChangesView) return;
+            if (try j.can(.@"dialog.cancel")) {
+                j.send(.@"dialog.cancel", {});
+            } else if (try j.can(.dismiss)) {
+                j.send(.dismiss, {});
+            } else {
+                j.send(.@"area.select", .{ .area = .changes });
+            }
+            try j.settle(over);
+        }
+        try j.expectView(.ChangesView);
+    }
 };
+
+/// The views a tour opens, each from the changes, in the order it opens them.
+const toured = [_]M.View{
+    .ChangesView,          .ChangesFilterPopover,    .ChangedFileContextMenu, .DiffTextContextMenu,
+    .DiffSettingsPopover,  .DiffGutterContextMenu,   .RemoteActionMenu,       .RepositoryListFoldout,
+    .BranchContextMenu,    .RemoteBranchContextMenu, .RemoteContextMenu,      .WorktreeContextMenu,
+    .SubmoduleContextMenu, .HistoryView,             .CommitContextMenu,      .CommittedFileContextMenu,
+    .StashView,            .StashFileContextMenu,    .ReflogView,             .FilesView,
+    .TreeFileContextMenu,  .IssuesView,              .AuthorsView,            .RefsView,
+};
+
+/// The files of HEAD the area Files lists on a tour.
+const tour_tree: t.FileTree = .{ .rev = "HEAD", .commit = "b2", .entries = &.{
+    .{ .path = "README.md" },
+    .{ .path = "app.js" },
+} };
+
+/// Where HEAD was on a tour: the commit `b2`.
+const tour_reflog: t.Reflog = .{ .entries = &.{.{
+    .commit = .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+    .subject = "checkout: moving from main to feature/ui",
+    .time = 1794839400,
+}} };

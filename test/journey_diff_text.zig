@@ -13,27 +13,13 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// The lines of `app.js`'s hunk: a, then "let b = 1;" replaced by "let b = 3;", then d. Its rows,
-/// from 1: the header, a, -let b = 1;, +let b = 3;, d.
-const lines: []const t.DiffLine = &.{
-    .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
-    .{ .kind = .removed, .oldLine = 2, .text = "let b = 1;" },
-    .{ .kind = .added, .newLine = 2, .text = "let b = 3;" },
-    .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "d" },
-};
+const lines = journey.app_js_lines;
 
 /// The diff of `app.js` of one hunk of `of`, which grows down where `grows`.
 fn diffOf(j: *Journey, of: []const t.DiffLine, grows: bool) t.LoadedDiff {
-    const hunks = j.arena.allocator().alloc(t.DiffHunk, 1) catch @panic("out of memory");
-    hunks[0] = .{
-        .header = "@@ -1,3 +1,3 @@",
-        .oldStart = 1,
-        .oldLines = 3,
-        .newStart = 1,
-        .newLines = 3,
-        .lines = of,
-        .growsDown = grows,
-    };
+    const hunks = j.arena.allocator().dupe(t.DiffHunk, journey.app_js_diff.hunks) catch @panic("out of memory");
+    hunks[0].lines = of;
+    hunks[0].growsDown = grows;
     return .{ .path = "app.js", .hunks = hunks };
 }
 

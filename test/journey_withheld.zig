@@ -13,10 +13,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// The `why` of `action`, which the top view withholds; an error while it is offered or absent.
-fn why(j: *Journey, action: M.Action) ![]const u8 {
-    return ((try j.withheld(action)) orelse return error.NotWithheld).why;
-}
+const why = Journey.why;
 
 /// The states of the repository each reason of the global actions' conditions is given in: no
 /// remote; a branch not published; ahead, behind and diverged; up to date with no changes; HEAD
@@ -35,77 +32,34 @@ const states = [_]Over{
     .{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0 },
 };
 
-/// The status of `demo` as `over` says, which every view the journeys open here stays open over.
-/// The stashed changes' view is visited in the states with a stash alone, the menu of a changed
-/// file in those with a change, and the menus of a commit and of a file of commits in those with a
-/// commit.
+/// The state the views are opened in: on `main`, with a stash.
+const opened: Over = .{ .stashes = journey.main_stash };
+
+/// `view`, opened over `opened`, stays open as the status of `demo` turns to each of `states` it
+/// is of, and back: the stashed changes' views are of the states with a stash, the menu of a
+/// changed file of those with a change, and the menus of a commit and of a file of commits of
+/// those with a commit. A view over the diff of the changed `app.js` is opened again in each state
+/// with changes, as a status reloads the diff, which closes it.
 fn visit(j: *Journey, view: M.View) !void {
     for (states) |over| {
-        if (view == .StashView and over.stashes.len == 0) continue;
-        if (view == .ChangedFileContextMenu and over.changes.len == 0) continue;
-        if (view == .CommittedFileContextMenu and over.commits.len == 0) continue;
-        if (view == .CommitContextMenu and over.commits.len == 0) continue;
+        const of = switch (view) {
+            .StashView, .StashFileContextMenu => over.stashes.len != 0,
+            .ChangedFileContextMenu, .DiffSettingsPopover, .DiffGutterContextMenu => over.changes.len != 0,
+            .CommitContextMenu, .CommittedFileContextMenu => over.commits.len != 0,
+            else => true,
+        };
+        if (!of) continue;
         j.notify(.{ .status = j.status(over) });
+        if (view == .DiffSettingsPopover or view == .DiffGutterContextMenu) {
+            try j.home(over);
+            try j.openView(view, over);
+        }
         expectEqual(view, (try j.top()).view) catch |e| {
             std.debug.print("{t} closed under the status {any}\n", .{ view, over });
             return e;
         };
     }
-    // The state the views were opened in again.
-    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
-}
-
-/// `view`, which `open` opens over the diff of the changed `app.js`, in each state that has
-/// changes: a status closes a view over a diff, as it reloads the diff. The history opens it over
-/// no changes. The gutter's menu picks lines of a change, which nothing does while an operation
-/// waits (`while_waiting`).
-fn visitOpening(j: *Journey, view: M.View, while_waiting: bool, open: *const fn (*Journey) void) !void {
-    for (states) |over| {
-        if (over.changes.len == 0) continue;
-        if (over.operation != null and !while_waiting) continue;
-        j.notify(.{ .status = j.status(over) });
-        try showDiff(j, over);
-        // A status without changes left none selected.
-        j.send(.@"changes.file.select", .{ .path = "app.js" });
-        try showDiff(j, over);
-        open(j);
-        expectEqual(view, (try j.top()).view) catch |e| {
-            std.debug.print("{t} is not open under the status {any}\n", .{ view, over });
-            return e;
-        };
-        j.send(.dismiss, {});
-    }
-    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
-    try showDiff(j, .{ .stashes = journey.main_stash });
-}
-
-/// The lines of `app.js`'s one hunk, whose rows, from 1, are the header and these.
-const lines: []const t.DiffLine = &.{
-    .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
-    .{ .kind = .removed, .oldLine = 2, .text = "let b = 1;" },
-    .{ .kind = .added, .newLine = 2, .text = "let b = 3;" },
-    .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "d" },
-};
-
-const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{.{
-    .header = "@@ -1,3 +1,3 @@",
-    .oldStart = 1,
-    .oldLines = 3,
-    .newStart = 1,
-    .newLines = 3,
-    .lines = lines,
-}} };
-
-/// The diff of `app.js` is shown: the loads of it the statuses asked for are answered.
-fn showDiff(j: *Journey, over: Over) !void {
-    while (j.rt.calls(j.arena.allocator()).len != 0) {
-        const r = try j.request(.@"Op.LoadDiff");
-        switch (r.waitsFor() orelse return error.TestExpectedStep) {
-            .@"Git.Diff" => try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }),
-            .@"Git.Status" => try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(over) }),
-            else => return error.TestExpectedStep,
-        }
-    }
+    j.notify(.{ .status = j.status(opened) });
 }
 
 test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in every view of a repository" {
@@ -141,70 +95,17 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     try expectEqualStrings("The default branch can't be deleted", try why(j, .@"branch.delete.open"));
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     try expect(try j.can(.@"branch.delete.open"));
-    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
 
-    // The views of the changes and the menus and popovers over them.
-    try visit(j, .ChangesView);
-    j.send(.@"changesFilter.open", {});
-    try visit(j, .ChangesFilterPopover);
-    j.send(.dismiss, {});
-    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
-    try visit(j, .ChangedFileContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stashes = journey.main_stash }) });
-    j.send(.@"diff.text.contextMenu", .{});
-    try visit(j, .DiffTextContextMenu);
-    j.send(.dismiss, {});
-    try showDiff(j, .{ .stashes = journey.main_stash });
-    try visitOpening(j, .DiffSettingsPopover, true, struct {
-        fn open(o: *Journey) void {
-            o.send(.@"diffSettings.open", {});
-        }
-    }.open);
-    try visitOpening(j, .DiffGutterContextMenu, false, struct {
-        fn open(o: *Journey) void {
-            o.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
-        }
-    }.open);
-    j.send(.@"remoteMenu.toggle", {});
-    try visit(j, .RemoteActionMenu);
-    j.send(.dismiss, {});
-    j.send(.@"repositoryList.toggle", {});
-    try visit(j, .RepositoryListFoldout);
-    j.send(.dismiss, {});
-    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
-    try visit(j, .BranchContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "feature-x" });
-    try visit(j, .RemoteBranchContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"worktree.contextMenu", .{ .worktree = journey.demo });
-    try visit(j, .WorktreeContextMenu);
-    j.send(.dismiss, {});
-
-    // The history, a commit's menu and the menu of a file of a commit.
-    j.send(.@"area.select", .{ .area = .history });
-    try visit(j, .HistoryView);
-    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
-    try visit(j, .CommitContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
-        .stashes = journey.main_stash,
-    }));
-    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
-    try visit(j, .CommittedFileContextMenu);
-    j.send(.dismiss, {});
+    // Every view of a repository, the menus and popovers among them.
+    try j.tour(opened, visit);
 
     // Over the diff of a file of a commit, with no changes: the popover of the diff's settings and
     // the menu of its gutter.
+    try j.selectCommit(opened);
     const none: Over = .{ .changes = &.{}, .stashes = journey.main_stash };
     j.notify(.{ .status = j.status(none) });
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(none));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = journey.app_js_diff }, j.status(none));
     j.send(.@"diffSettings.open", {});
     try j.expectStack(&.{ .HistoryView, .DiffSettingsPopover });
     j.send(.dismiss, {});
@@ -230,11 +131,6 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.HistoryView});
-    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
-
-    // The stashed changes.
-    j.send(.@"area.select", .{ .area = .stash });
-    try visit(j, .StashView);
 }
 
 test "the area Refs says why the global actions are not offered, as every view of a repository does" {

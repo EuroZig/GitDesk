@@ -52,192 +52,9 @@ const behind: Over = .{
     .submodules = &submodules,
 };
 
-/// The files of HEAD the area Files lists.
-const tree: t.FileTree = .{ .rev = "HEAD", .commit = "b2", .entries = &.{
-    .{ .path = "README.md" },
-    .{ .path = "app.js" },
-} };
-
-/// Where HEAD was: the commit of `main` it is on.
-const reflog: t.Reflog = .{ .entries = &.{.{
-    .commit = .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
-    .subject = "checkout: moving from main to feature/ui",
-    .time = 1794839400,
-}} };
-
-/// The one hunk of `app.js`, whose rows, from 1, are the header and these lines.
-const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{.{
-    .header = "@@ -1,3 +1,3 @@",
-    .oldStart = 1,
-    .oldLines = 3,
-    .newStart = 1,
-    .newLines = 3,
-    .lines = &.{
-        .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
-        .{ .kind = .removed, .oldLine = 2, .text = "let b = 1;" },
-        .{ .kind = .added, .newLine = 2, .text = "let b = 3;" },
-        .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "d" },
-    },
-}} };
-
-/// Each read that waits is answered as the repository `over` holds it: a diff of `app.js`, the
-/// tree, the reflog, the files of the stash, the authors, the status.
-fn settle(j: *Journey, over: Over) !void {
-    while (true) {
-        const calls = j.rt.calls(j.arena.allocator());
-        // A fetch is left to run: a tour over a busy remote holds one all along.
-        const call = for (calls) |c| {
-            if (c.request.call.op == .@"Op.Fetch") continue;
-            if (j.rt.awaits(c.request.call.id)) break c;
-        } else return;
-        const id = call.request.call.id;
-        const result: M.Result = switch (call.request.waitsFor().?) {
-            .@"Git.Diff" => .{ .@"Git.Diff" = diff },
-            .@"Git.Status" => .{ .@"Git.Status" = j.status(over) },
-            .@"Git.Files" => .{ .@"Git.Files" = tree },
-            .@"Git.Reflog" => .{ .@"Git.Reflog" = reflog },
-            .@"Git.Issues" => .{ .@"Git.Issues" = .{} },
-            .@"Git.Authors" => .{ .@"Git.Authors" = .{} },
-            .@"Git.Refs" => .{ .@"Git.Refs" = .{} },
-            // View showed or hid a part of the sidebar.
-            .@"State.Settings" => .{ .@"State.Settings" = {} },
-            .@"Git.StashEntryFiles" => .{ .@"Git.StashEntryFiles" = .{
-                .sha = j.status(over).stashes[0].sha,
-                .files = journey.app_js_modified,
-            } },
-            .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = j.status(over).commits, .total = 2 } },
-            else => |effect| {
-                std.debug.print("{t} waits for {t}\n", .{ call.request.call.op, effect });
-                return error.TestUnexpectedStep;
-            },
-        };
-        j.resolve(id, .{ .result = result });
-    }
-}
-
-/// What a tour does in each view it opens.
-const Act = *const fn (*Journey, M.View) anyerror!void;
-
-/// The views the tour opens, each from the changes, in the order it opens them.
-const toured = [_]M.View{
-    .ChangesView,          .ChangesFilterPopover,    .ChangedFileContextMenu, .DiffTextContextMenu,
-    .DiffSettingsPopover,  .DiffGutterContextMenu,   .RemoteActionMenu,       .RepositoryListFoldout,
-    .BranchContextMenu,    .RemoteBranchContextMenu, .RemoteContextMenu,      .WorktreeContextMenu,
-    .SubmoduleContextMenu, .HistoryView,             .CommitContextMenu,      .CommittedFileContextMenu,
-    .StashView,            .StashFileContextMenu,    .ReflogView,             .FilesView,
-    .TreeFileContextMenu,  .IssuesView,              .AuthorsView,            .RefsView,
-};
-
-/// Opens `view` from the changes, the repository as `over` holds it.
-fn open(j: *Journey, view: M.View, over: Over) !void {
-    switch (view) {
-        .ChangesView => {},
-        .ChangesFilterPopover => j.send(.@"changesFilter.open", {}),
-        .ChangedFileContextMenu => j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" }),
-        .DiffTextContextMenu, .DiffSettingsPopover, .DiffGutterContextMenu => {
-            j.send(.@"changes.file.select", .{ .path = "app.js" });
-            try settle(j, over);
-            switch (view) {
-                .DiffTextContextMenu => j.send(.@"diff.text.contextMenu", .{}),
-                .DiffSettingsPopover => j.send(.@"diffSettings.open", {}),
-                else => j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 }),
-            }
-        },
-        .RemoteActionMenu => j.send(.@"remoteMenu.toggle", {}),
-        .RepositoryListFoldout => j.send(.@"repositoryList.toggle", {}),
-        .BranchContextMenu => j.send(.@"branch.contextMenu", .{ .branch = "feature/ui" }),
-        .RemoteBranchContextMenu => j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "main" }),
-        .RemoteContextMenu => j.send(.@"remote.contextMenu", .{ .remote = "origin" }),
-        .WorktreeContextMenu => j.send(.@"worktree.contextMenu", .{ .worktree = journey.demo }),
-        .SubmoduleContextMenu => j.send(.@"submodule.contextMenu", .{
-            .submodule = submodules[0].path,
-            .submoduleFolder = journey.demo ++ "/" ++ submodules[0].path,
-        }),
-        .HistoryView, .CommitContextMenu, .CommittedFileContextMenu => {
-            j.send(.@"area.select", .{ .area = .history });
-            try settle(j, over);
-            switch (view) {
-                .CommitContextMenu => j.send(.@"commit.contextMenu", .{ .sha = "b2" }),
-                .CommittedFileContextMenu => {
-                    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-                    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
-                        .files = journey.app_js_modified,
-                    } }, j.status(over));
-                    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
-                },
-                else => {},
-            }
-        },
-        .StashView, .StashFileContextMenu => {
-            j.send(.@"area.select", .{ .area = .stash });
-            try settle(j, over);
-            if (view == .StashFileContextMenu) j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
-        },
-        .ReflogView => j.send(.@"area.select", .{ .area = .reflog }),
-        .FilesView, .TreeFileContextMenu => {
-            j.send(.@"area.select", .{ .area = .files });
-            try settle(j, over);
-            if (view == .TreeFileContextMenu) j.send(.@"files.file.contextMenu", .{ .path = "app.js" });
-        },
-        .IssuesView => j.send(.@"area.select", .{ .area = .issues }),
-        .AuthorsView => j.send(.@"area.select", .{ .area = .authors }),
-        // Hidden at first, the area Refs is shown by View first.
-        .RefsView => {
-            if (!j.state().settings.showRefs) {
-                j.send(.@"sidebar.refs.toggle", {});
-                try settle(j, over);
-            }
-            j.send(.@"area.select", .{ .area = .refs });
-        },
-        else => unreachable,
-    }
-    try settle(j, over);
-    const top = j.top() catch |e| {
-        std.debug.print("the tour could not open {t}\n", .{view});
-        return e;
-    };
-    expectEqual(view, top.view) catch |e| {
-        std.debug.print("the tour opened {t}, not {t}\n", .{ top.view, view });
-        return e;
-    };
-}
-
-/// Back to the changes from what an act left open: a dialog is cancelled, a menu dismissed.
-fn home(j: *Journey, over: Over) !void {
-    for (0..4) |_| {
-        const top = (try j.top()).view;
-        if (top == .ChangesView) return;
-        if (try j.can(.@"dialog.cancel")) {
-            j.send(.@"dialog.cancel", {});
-        } else if (try j.can(.dismiss)) {
-            j.send(.dismiss, {});
-        } else {
-            j.send(.@"area.select", .{ .area = .changes });
-        }
-        try settle(j, over);
-    }
-    try j.expectView(.ChangesView);
-}
-
-/// Opens each view of `toured` over the repository as `over` holds it, and does `act` there.
-fn tour(j: *Journey, over: Over, act: Act) !void {
-    j.notify(.{ .status = j.status(over) });
-    try settle(j, over);
-    for (toured) |view| {
-        // The gutter's menu picks lines of a change, which nothing does while an operation waits.
-        if (view == .DiffGutterContextMenu and over.operation != null) continue;
-        try open(j, view, over);
-        try act(j, view);
-        try home(j, over);
-    }
-}
-
 /// Sends `action` where it is offered, and cancels the dialog it opens: an error where it isn't.
-fn sendAndCancel(j: *Journey, view: M.View, comptime action: M.Action, payload: M.PayloadOf(action)) !void {
-    if (!try j.can(action)) {
-        std.debug.print("{t} is not offered in {t}\n", .{ action, view });
-        return error.TestExpectedOffered;
-    }
+fn sendAndCancel(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action)) !void {
+    try j.expectOffered(action);
     j.send(action, payload);
     try expect(try j.can(.@"dialog.cancel"));
     j.send(.@"dialog.cancel", {});
@@ -245,50 +62,47 @@ fn sendAndCancel(j: *Journey, view: M.View, comptime action: M.Action, payload: 
 
 fn restackAndGitFlow(j: *Journey, view: M.View) !void {
     // The changes are stashed first, which the dialog asks.
-    try sendAndCancel(j, view, .@"branch.restack", {});
-    try home(j, behind);
-    try open(j, view, behind);
-    try sendAndCancel(j, view, .@"gitflow.finish.open", {});
-    try home(j, behind);
-    try open(j, view, behind);
-    try sendAndCancel(j, view, .@"gitflow.start.open", .{ .kind = .feature });
-    try home(j, behind);
-    try open(j, view, behind);
-    try sendAndCancel(j, view, .@"gitflow.edit.open", {});
+    try sendAndCancel(j, .@"branch.restack", {});
+    try j.home(behind);
+    try j.openView(view, behind);
+    try sendAndCancel(j, .@"gitflow.finish.open", {});
+    try j.home(behind);
+    try j.openView(view, behind);
+    try sendAndCancel(j, .@"gitflow.start.open", .{ .kind = .feature });
+    try j.home(behind);
+    try j.openView(view, behind);
+    try sendAndCancel(j, .@"gitflow.edit.open", {});
 }
 
-fn stashChecked(j: *Journey, view: M.View) !void {
+fn stashChecked(j: *Journey, _: M.View) !void {
     // The branch has a stash: the files checked are stashed once the person says so.
-    try sendAndCancel(j, view, .@"changes.stashChecked", {});
+    try sendAndCancel(j, .@"changes.stashChecked", {});
 }
 
 /// View › Show Refs in Sidebar, chosen twice: the area Refs is shown or hidden, and back as it was.
-fn toggleRefs(j: *Journey, view: M.View) !void {
+fn toggleRefs(j: *Journey, _: M.View) !void {
     const was = j.state().settings.showRefs;
-    if (!try j.can(.@"sidebar.refs.toggle")) {
-        std.debug.print("sidebar.refs.toggle is not offered in {t}\n", .{view});
-        return error.TestExpectedOffered;
-    }
+    try j.expectOffered(.@"sidebar.refs.toggle");
     j.send(.@"sidebar.refs.toggle", {});
-    try settle(j, behind);
+    try j.settle(behind);
     try expectEqual(!was, j.state().settings.showRefs);
     j.send(.@"sidebar.refs.toggle", {});
-    try settle(j, behind);
+    try j.settle(behind);
     try expectEqual(was, j.state().settings.showRefs);
 }
 
 test "View › Show Refs in Sidebar acts from every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try tour(j, behind, toggleRefs);
+    try j.tour(behind, toggleRefs);
 }
 
 /// View › Back, then Forward: the window goes to the place behind on its trail, and to the one it
 /// came from again, which shows without the menu or popover. Another area shown and Back again put
 /// a place ahead, and `view` opened again, Forward goes there from it.
 fn backAndForward(j: *Journey, view: M.View) !void {
-    try sendOffered(j, view, .@"window.back");
-    try sendOffered(j, view, .@"window.forward");
+    try sendOffered(j, .@"window.back");
+    try sendOffered(j, .@"window.forward");
     const away: t.Area = switch (view) {
         .HistoryView,
         .CommitContextMenu,
@@ -305,39 +119,36 @@ fn backAndForward(j: *Journey, view: M.View) !void {
         else => .history,
     };
     j.send(.@"area.select", .{ .area = away });
-    try settle(j, behind);
-    try sendOffered(j, view, .@"window.back");
-    try open(j, view, behind);
-    try sendOffered(j, view, .@"window.forward");
+    try j.settle(behind);
+    try sendOffered(j, .@"window.back");
+    try j.openView(view, behind);
+    try sendOffered(j, .@"window.forward");
 }
 
 /// Sends `action`, which takes no payload, where it is offered: an error where it isn't.
-fn sendOffered(j: *Journey, view: M.View, comptime action: M.Action) !void {
-    if (!try j.can(action)) {
-        std.debug.print("{t} is not offered in {t}\n", .{ action, view });
-        return error.TestExpectedOffered;
-    }
+fn sendOffered(j: *Journey, comptime action: M.Action) !void {
+    try j.expectOffered(action);
     j.send(action, {});
-    try settle(j, behind);
+    try j.settle(behind);
 }
 
 test "View › Back and Forward act from every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(behind) });
-    try settle(j, behind);
+    try j.settle(behind);
     // The History behind the Changes, so that each view opened from the Changes has a place behind.
     j.send(.@"area.select", .{ .area = .history });
-    try settle(j, behind);
+    try j.settle(behind);
     j.send(.@"area.select", .{ .area = .changes });
-    try settle(j, behind);
-    try tour(j, behind, backAndForward);
+    try j.settle(behind);
+    try j.tour(behind, backAndForward);
 }
 
 test "Restack and the items of git-flow act from every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try tour(j, behind, restackAndGitFlow);
+    try j.tour(behind, restackAndGitFlow);
 }
 
 test "Stash Checked Files acts from every view of a repository, and says there why not" {
@@ -345,10 +156,10 @@ test "Stash Checked Files acts from every view of a repository, and says there w
     defer j.destroy();
     j.notify(.{ .status = j.status(behind) });
     j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
-    try tour(j, behind, stashChecked);
+    try j.tour(behind, stashChecked);
     // No file checked.
     j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
-    try tour(j, behind, struct {
+    try j.tour(behind, struct {
         fn act(o: *Journey, _: M.View) !void {
             const held = (try o.withheld(.@"changes.stashChecked")) orelse return error.TestExpectedWithheld;
             try expectEqual(M.Reason{ .checkedStashable = .noneChecked }, held.reason);
@@ -370,14 +181,14 @@ test "Restack says why not in every view of a repository: a branch of the stack 
         .{ .path = journey.demo, .branch = "feature/ui", .main = true },
         .{ .path = "/r/demo-api", .branch = "feature/api" },
     };
-    try tour(j, elsewhere, struct {
+    try j.tour(elsewhere, struct {
         fn act(o: *Journey, _: M.View) !void {
             try restackWithheld(o, .inWorktree);
         }
     }.act);
     var restacked = behind;
     restacked.branchTips = restacked_tips;
-    try tour(j, restacked, struct {
+    try j.tour(restacked, struct {
         fn act(o: *Journey, _: M.View) !void {
             try restackWithheld(o, .upToDate);
         }
@@ -390,7 +201,7 @@ test "Push says why not in every view of a repository whose branch is behind its
     var pulled = behind;
     pulled.published = &.{ "main", "feature/ui" };
     pulled.behind = 1;
-    try tour(j, pulled, struct {
+    try j.tour(pulled, struct {
         fn act(o: *Journey, _: M.View) !void {
             const held = (try o.withheld(.@"remote.push")) orelse return error.TestExpectedWithheld;
             try expectEqual(M.reasonOf(.canPush, .behind), held.reason);
@@ -400,13 +211,10 @@ test "Push says why not in every view of a repository whose branch is behind its
 
 /// The items Waits For of a milestone's menu in the sidebar, which is beside every view: offered,
 /// and, with no milestone read, refused in the message that sends them, quietly.
-fn waitForMilestone(j: *Journey, view: M.View) !void {
+fn waitForMilestone(j: *Journey, _: M.View) !void {
     const choice: t.MilestoneWaitChoice = .{ .milestone = "m1", .waitsFor = "m2" };
     inline for (.{ .@"milestone.waitFor", .@"milestone.stopWaiting" }) |action| {
-        if (!try j.can(action)) {
-            std.debug.print("{t} is not offered in {t}\n", .{ action, view });
-            return error.TestExpectedOffered;
-        }
+        try j.expectOffered(action);
         j.send(action, choice);
         try expectEqual(0, j.unresolved());
     }
@@ -415,7 +223,7 @@ fn waitForMilestone(j: *Journey, view: M.View) !void {
 test "The items Waits For of a milestone's menu act from every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try tour(j, behind, waitForMilestone);
+    try j.tour(behind, waitForMilestone);
 }
 
 const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };
@@ -438,14 +246,14 @@ fn compare(j: *Journey, view: M.View) !void {
 test "Open in Diff Tool acts from the views of a file of the changes or of the commits selected" {
     const j = try Journey.start(.{ .settings = .{ .diffTool = vscode } });
     defer j.destroy();
-    try tour(j, behind, compare);
+    try j.tour(behind, compare);
     // The history with a file of its commit selected.
     j.send(.@"area.select", .{ .area = .history });
-    try settle(j, behind);
+    try j.settle(behind);
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(behind));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    try settle(j, behind);
+    try j.settle(behind);
     try expect(try j.can(.@"file.openInDiffTool"));
     j.send(.@"file.openInDiffTool", {});
     const call = try j.params(.@"Op.OpenInDiffTool");
@@ -461,9 +269,9 @@ test "Force Push acts from the menu of a diff's gutter of a branch that diverged
     diverged.ahead = 1;
     diverged.behind = 1;
     j.notify(.{ .status = j.status(diverged) });
-    try settle(j, diverged);
-    try open(j, .DiffGutterContextMenu, diverged);
-    try sendAndCancel(j, .DiffGutterContextMenu, .@"remote.forcePush", {});
+    try j.settle(diverged);
+    try j.openView(.DiffGutterContextMenu, diverged);
+    try sendAndCancel(j, .@"remote.forcePush", {});
 }
 
 test "Pull and Force Push act from the menu of a stashed file of a branch that diverged, and Push says why not" {
@@ -474,12 +282,12 @@ test "Pull and Force Push act from the menu of a stashed file of a branch that d
     diverged.ahead = 1;
     diverged.behind = 1;
     j.notify(.{ .status = j.status(diverged) });
-    try settle(j, diverged);
-    try open(j, .StashFileContextMenu, diverged);
+    try j.settle(diverged);
+    try j.openView(.StashFileContextMenu, diverged);
     try expect(!try j.can(.@"remote.push"));
-    try sendAndCancel(j, .StashFileContextMenu, .@"remote.forcePush", {});
-    try home(j, diverged);
-    try open(j, .StashFileContextMenu, diverged);
+    try sendAndCancel(j, .@"remote.forcePush", {});
+    try j.home(diverged);
+    try j.openView(.StashFileContextMenu, diverged);
     try expect(try j.can(.@"remote.pull"));
     j.send(.@"remote.pull", {});
     try expect(j.unresolved() != 0);
@@ -497,8 +305,8 @@ test "Remove Alias acts from the stash, the area Files, the changes' filter and 
         const j = try Journey.start(.{ .aliases = &.{.{ .repository = journey.demo, .alias = "Demo app" }} });
         defer j.destroy();
         j.notify(.{ .status = j.status(behind) });
-        try settle(j, behind);
-        try open(j, view, behind);
+        try j.settle(behind);
+        try j.openView(view, behind);
         try expect(try j.can(.@"repository.alias.remove"));
         j.send(.@"repository.alias.remove", {});
         try j.finishWith(.@"Op.RemoveAlias", j.status(behind));
@@ -510,22 +318,14 @@ test "Delete Branch and Update from Default Branch act from the menu of a stashe
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(behind) });
-    try settle(j, behind);
-    try open(j, .StashFileContextMenu, behind);
-    try sendAndCancel(j, .StashFileContextMenu, .@"branch.delete.open", {});
-    try home(j, behind);
-    try open(j, .StashFileContextMenu, behind);
+    try j.settle(behind);
+    try j.openView(.StashFileContextMenu, behind);
+    try sendAndCancel(j, .@"branch.delete.open", {});
+    try j.home(behind);
+    try j.openView(.StashFileContextMenu, behind);
     try expect(try j.can(.@"branch.updateFromDefault"));
     j.send(.@"branch.updateFromDefault", {});
     try expect(j.unresolved() != 0);
-}
-
-fn checkOutSelected(j: *Journey, view: M.View) !void {
-    if (!try j.can(.@"branch.checkoutSelected")) {
-        std.debug.print("branch.checkoutSelected is not offered in {t}\n", .{view});
-        return error.TestExpectedOffered;
-    }
-    j.send(.@"branch.checkoutSelected", {});
 }
 
 test "Check Out of the branch the history shows acts from the stash, Files, the changes' filter, the diff, menus" {
@@ -544,11 +344,12 @@ test "Check Out of the branch the history shows acts from the stash, Files, the 
     };
     for (views) |view| {
         j.send(.@"branch.show", .{ .branch = "develop" });
-        try settle(j, behind);
-        try home(j, behind);
-        try open(j, view, behind);
-        try checkOutSelected(j, view);
-        try home(j, behind);
+        try j.settle(behind);
+        try j.home(behind);
+        try j.openView(view, behind);
+        try j.expectOffered(.@"branch.checkoutSelected");
+        j.send(.@"branch.checkoutSelected", {});
+        try j.home(behind);
     }
 }
 
@@ -562,13 +363,13 @@ fn absentOverRemoteBranch(j: *Journey) !void {
 /// Push Branch… opens its dialog where it is offered: everywhere but over a remote's branch's menu.
 fn pushBranch(j: *Journey, view: M.View) !void {
     if (view == .RemoteBranchContextMenu) return absentOverRemoteBranch(j);
-    try sendAndCancel(j, view, .@"branch.push.open", {});
+    try sendAndCancel(j, .@"branch.push.open", {});
 }
 
 test "Push Branch opens from every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try tour(j, behind, pushBranch);
+    try j.tour(behind, pushBranch);
 }
 
 /// Push Branch is withheld for `reason` in the view on top, but over a local branch's menu, which
@@ -614,7 +415,7 @@ test "Push Branch says why not in every view of a repository" {
     inline for (cases) |case| {
         const j = try Journey.start(.{});
         defer j.destroy();
-        try tour(j, case.over, struct {
+        try j.tour(case.over, struct {
             fn act(o: *Journey, view: M.View) !void {
                 try pushBranchWithheld(o, view, case.reason);
             }
@@ -624,9 +425,9 @@ test "Push Branch says why not in every view of a repository" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(behind) });
-    try settle(j, behind);
+    try j.settle(behind);
     j.send(.@"remote.fetch", {});
-    try tour(j, behind, struct {
+    try j.tour(behind, struct {
         fn act(o: *Journey, view: M.View) !void {
             try pushBranchWithheld(o, view, .busy);
         }

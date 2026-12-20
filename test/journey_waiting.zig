@@ -14,10 +14,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// The `why` of `action`, which the top view withholds; an error while it is offered or absent.
-fn why(j: *Journey, action: M.Action) ![]const u8 {
-    return ((try j.withheld(action)) orelse return error.NotWithheld).why;
-}
+const why = Journey.why;
 
 const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
 
@@ -98,19 +95,6 @@ test "while an operation waits, Rebase, Reorder, a drag and Cherry-pick say why,
     try expectEqual(0, j.unresolved());
 }
 
-/// The diff of `app.js`, of one line changed.
-const diff: t.LoadedDiff = .{ .path = "app.js", .hunks = &.{.{
-    .header = "@@ -1,1 +1,1 @@",
-    .oldStart = 1,
-    .oldLines = 1,
-    .newStart = 1,
-    .newLines = 1,
-    .lines = &.{
-        .{ .kind = .removed, .oldLine = 1, .text = "let b = 1;" },
-        .{ .kind = .added, .newLine = 1, .text = "let b = 3;" },
-    },
-}} };
-
 /// While a cherry-pick waits, the view on top says why Merge and Rebase are not offered.
 fn saysWhy(j: *Journey, view: M.View) !void {
     errdefer std.debug.print("in {t}\n", .{view});
@@ -122,65 +106,10 @@ fn saysWhy(j: *Journey, view: M.View) !void {
 
 test "while a cherry-pick waits, every view of a repository says why Merge and Rebase are not offered" {
     // Merge and Rebase are global actions, which every view of a repository that accepts them
-    // withholds: the menus and the popovers among them.
+    // withholds: the menus and the popovers among them. The gutter's menu is of a commit's diff.
     const j = try Journey.start(.{});
     defer j.destroy();
-    const pick: Over = .{ .operation = .cherryPick, .stashes = journey.main_stash };
-    j.notify(.{ .status = j.status(pick) });
-
-    // The changes, and the menus and popovers over them.
-    try saysWhy(j, .ChangesView);
-    j.send(.@"changesFilter.open", {});
-    try saysWhy(j, .ChangesFilterPopover);
-    j.send(.dismiss, {});
-    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
-    try saysWhy(j, .ChangedFileContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(pick));
-    j.send(.@"diff.text.contextMenu", .{});
-    try saysWhy(j, .DiffTextContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"diffSettings.open", {});
-    try saysWhy(j, .DiffSettingsPopover);
-    j.send(.dismiss, {});
-    j.send(.@"remoteMenu.toggle", {});
-    try saysWhy(j, .RemoteActionMenu);
-    j.send(.dismiss, {});
-    j.send(.@"repositoryList.toggle", {});
-    try saysWhy(j, .RepositoryListFoldout);
-    j.send(.dismiss, {});
-    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
-    try saysWhy(j, .BranchContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "feature-x" });
-    try saysWhy(j, .RemoteBranchContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"worktree.contextMenu", .{ .worktree = journey.demo });
-    try saysWhy(j, .WorktreeContextMenu);
-    j.send(.dismiss, {});
-
-    // The history, a commit's menu, the menu of a file of a commit and the menu of its gutter.
-    j.send(.@"area.select", .{ .area = .history });
-    try saysWhy(j, .HistoryView);
-    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
-    try saysWhy(j, .CommitContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(pick));
-    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
-    try saysWhy(j, .CommittedFileContextMenu);
-    j.send(.dismiss, {});
-    j.send(.@"commitFile.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(pick));
-    j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2", .path = "app.js", .from = 2, .to = 3 });
-    try saysWhy(j, .DiffGutterContextMenu);
-    j.send(.dismiss, {});
-
-    // The stashed changes.
-    j.send(.@"area.select", .{ .area = .stash });
-    try saysWhy(j, .StashView);
+    try j.tour(.{ .operation = .cherryPick, .stashes = journey.main_stash }, saysWhy);
 }
 
 test "the comparison's button says why it merges nothing where git refuses it, by the strategy picked" {

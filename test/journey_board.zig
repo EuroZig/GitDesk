@@ -122,8 +122,7 @@ fn expectCards(j: *Journey, ids: []const []const []const u8) !void {
 fn boardOf(read: t.Issues) !*Journey {
     const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
     return j;
 }

@@ -311,11 +311,7 @@ test "a read of the worktree left behind is dropped" {
 test "the next start opens the worktree the repository had open, or its own folder if it is gone" {
     const kept = try Journey.begin();
     defer kept.destroy();
-    try kept.gitFound(journey.new_git);
-    try kept.answer(.@"Op.LoadAppState", .{ .@"State.Read" = kept.saved(.{
-        .worktrees = &.{.{ .repository = journey.demo, .worktree = review }},
-    }) });
-    try kept.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try kept.loadSaved(kept.saved(.{ .worktrees = &.{.{ .repository = journey.demo, .worktree = review }} }));
     try expectEqualStrings(review, (try kept.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try kept.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = reviewStatus(kept) });
     try expectEqualStrings(journey.demo, kept.app.current.get().?);
@@ -323,11 +319,7 @@ test "the next start opens the worktree the repository had open, or its own fold
 
     const gone = try Journey.begin();
     defer gone.destroy();
-    try gone.gitFound(journey.new_git);
-    try gone.answer(.@"Op.LoadAppState", .{ .@"State.Read" = gone.saved(.{
-        .worktrees = &.{.{ .repository = journey.demo, .worktree = "/r/gone" }},
-    }) });
-    try gone.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try gone.loadSaved(gone.saved(.{ .worktrees = &.{.{ .repository = journey.demo, .worktree = "/r/gone" }} }));
     try expectEqualStrings("/r/gone", (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try gone.fail(.@"Op.OpenWindow", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
     try expectEqualStrings(journey.demo, (try gone.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);

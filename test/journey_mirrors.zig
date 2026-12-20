@@ -49,8 +49,7 @@ fn issue(comptime id: []const u8, ids: []const t.ForgeId) t.Issue {
 fn openedAs(read: t.Issues, layout: t.IssuesLayout) !*Journey {
     const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.send(.@"issues.layout", .{ .issuesLayout = layout });
     try expect(try j.can(.@"issues.mirrors.open"));
     j.send(.@"issues.mirrors.open", {});
@@ -477,16 +476,11 @@ test "a row the list has not, or the default picked again, does nothing and says
 test "Edit Mirrors is not offered before the issues are read" {
     const j = try Journey.begin();
     defer j.destroy();
-    const options: journey.Options = .{};
-    try j.gitFound(options.git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
-    const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+    try j.loadSaved(j.saved(.{}));
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
     try j.fail(.@"Op.ReadIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     // The area reads them as it shows; until they are read, the mirrors are not known.
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     try expect(!try j.can(.@"issues.mirrors.open"));
     try expectEqualStrings("The issues are not read yet", (try j.withheld(.@"issues.mirrors.open")).?.why);
     try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });

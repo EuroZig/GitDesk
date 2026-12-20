@@ -161,6 +161,8 @@ pub const Options = struct {
     pinned_branches: []const t.RepositoryBranches = &.{},
     /// The groups of the repositories the saved state keeps.
     repository_groups: []const t.RepositoryGroup = &.{},
+    /// How the saved state says the windows of its repositories lay out their issues.
+    issues_layouts: []const t.WindowIssuesLayout = &.{},
     /// The branch a new repository starts on that git's global config names, if any.
     new_repository_branch: ?[]const u8 = null,
     /// How git's global config signs.
@@ -553,19 +555,31 @@ pub const Journey = struct {
 
     /// The steps of Op.LoadAppState, answered as the executors do with the state `options` say.
     pub fn load(j: *Journey, options: Options) !void {
+        try j.loadAs(options, j.saved(options));
+        // The window a quit saved opens, and reads its repository, then its issues.
+        if (!options.blank) {
+            try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
+            try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = options.issues });
+        }
+    }
+
+    /// The steps of Op.LoadAppState up to the windows it opens: git found, `read` as the saved
+    /// state, and git's identity Ada's. The windows `read` names wait for their repositories.
+    pub fn loadSaved(j: *Journey, read: t.SavedState) !void {
+        try j.loadAs(.{}, read);
+    }
+
+    /// git found as `options` say, `read` as the saved state, and git's identity Ada's, with the
+    /// branch and the signing of git's global config `options` say.
+    fn loadAs(j: *Journey, options: Options, read: t.SavedState) !void {
         try j.gitFound(options.git);
-        try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
+        try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = read });
         const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
         try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{
             .identity = identity,
             .defaultBranch = options.new_repository_branch,
             .signing = options.signing,
         } });
-        // The window a quit saved opens, and reads its repository, then its issues.
-        if (!options.blank) {
-            try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
-            try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = options.issues });
-        }
     }
 
     /// The first step of Op.LoadAppState, git's version, answered as `version` of `git_program`.
@@ -588,6 +602,7 @@ pub const Journey = struct {
             .tagsToPush = options.tags_to_push,
             .pinnedBranches = options.pinned_branches,
             .repositoryGroups = options.repository_groups,
+            .issuesLayouts = options.issues_layouts,
         };
     }
 
@@ -864,6 +879,12 @@ pub const Journey = struct {
     pub fn resolveAt(j: *Journey, id: u64, at: u32, outcome: Rt.Outcome) void {
         j.ev = j.eventOf(j.rt.resolve(id, at, outcome));
         j.collect();
+    }
+
+    /// The area Issues shown, and HEAD's files it reads beside the issues read as none.
+    pub fn showIssues(j: *Journey) !void {
+        j.send(.@"area.select", .{ .area = .issues });
+        try j.readHeadFiles(&.{});
     }
 
     /// The area Issues shown reads HEAD's files beside the issues, which an issue's text completes

@@ -124,8 +124,7 @@ fn expectRows(j: *Journey, ids: []const []const u8) !void {
 fn shownWith(read: t.Issues) !*Journey {
     const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.asked.clearRetainingCapacity();
     return j;
 }
@@ -134,11 +133,7 @@ fn shownWith(read: t.Issues) !*Journey {
 fn opening() !*Journey {
     const j = try Journey.begin();
     errdefer j.destroy();
-    const options: journey.Options = .{};
-    try j.gitFound(options.git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
-    const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+    try j.loadSaved(j.saved(.{}));
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
     return j;
 }
@@ -1729,8 +1724,7 @@ test "an issue written while View shows the Refs reads them, then the issues, wh
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .refs });
     try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = .{} });
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.send(.@"issue.select", .{ .issue = blocker_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     const written: t.Refs = .{ .refs = &.{.{

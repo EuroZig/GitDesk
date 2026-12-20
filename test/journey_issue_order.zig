@@ -115,8 +115,7 @@ fn expectItems(
 fn shown() !*Journey {
     const j = try Journey.start(.{ .issues = example });
     errdefer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.asked.clearRetainingCapacity();
     return j;
 }
@@ -247,8 +246,7 @@ fn movedTo(j: *Journey) !t.IssuePlace {
 fn byPriorityThenManual(read: t.Issues) !*Journey {
     const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
     j.send(.@"issues.sort", .{ .criterion = .priority });
     j.send(.@"issues.sort.then", .{ .criterion = .rank });
@@ -377,12 +375,10 @@ test "the order is kept as the layout is: the repository opened again takes it, 
     // Another repository opened in the window has its own, and this one opened again its order,
     // as the layout is kept.
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     try expectEqual(t.IssueOrder{}, (try issues(j)).order);
     try j.switchTo(journey.demo, j.status(.{}));
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     try expectEqual(order, (try issues(j)).order);
 
     // The list in its order, laid out as the list, is saved with the window.
@@ -394,17 +390,9 @@ test "the order is kept as the layout is: the repository opened again takes it, 
     try expectEqual(board_order, quit.issuesLayouts[0].boardOrder);
 
     // The next start reads it, and the window of the repository sorts its list and its board so.
-    const k = try Journey.begin();
+    const k = try Journey.start(.{ .issues = example, .issues_layouts = quit.issuesLayouts });
     defer k.destroy();
-    try k.gitFound(journey.new_git);
-    var saved = k.saved(.{});
-    saved.issuesLayouts = quit.issuesLayouts;
-    try k.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try k.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try k.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = k.status(.{}) });
-    try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
-    k.send(.@"area.select", .{ .area = .issues });
-    try k.readHeadFiles(&.{});
+    try k.showIssues();
     try expectEqual(order, (try issues(k)).order);
     k.send(.@"issues.layout", .{ .issuesLayout = .board });
     try expectEqual(board_order, (try issues(k)).order);
@@ -437,7 +425,6 @@ test "a window closed with its list in an order opens again in it" {
     j.send(.@"repository.openInNewWindow", .{ .repository = journey.demo });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
     try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     try expectEqual(t.IssueOrder{ .first = .{ .criterion = .rank } }, (try issues(j)).order);
 }

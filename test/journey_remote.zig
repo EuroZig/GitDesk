@@ -1399,14 +1399,10 @@ test "a file clicked while a push takes its tags shows its diff, by the changes 
 test "the tags that wait survive a quit, and are counted when the window opens again" {
     const j = try Journey.begin();
     defer j.destroy();
-    const options: journey.Options = .{ .tags_to_push = &.{
+    try j.loadSaved(j.saved(.{ .tags_to_push = &.{
         .{ .repository = journey.demo, .tags = &.{"v1"} },
         .{ .repository = "/r/other", .tags = &.{"v9"} },
-    } };
-    try j.gitFound(options.git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
-    const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+    } }));
     // The window's status asks of its repository's tags alone.
     const read = try j.step(.@"Op.OpenWindow", .@"Git.Status");
     try expectEqual(1, read.tags.len);

@@ -298,15 +298,10 @@ test "a window quit on the graph opens on it, with the commits and the people it
 
     const k = try Journey.begin();
     defer k.destroy();
-    try k.gitFound(journey.new_git);
-    var saved = k.saved(.{});
-    saved.issuesLayouts = quit.issuesLayouts;
-    try k.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try k.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try k.loadSaved(k.saved(.{ .issues_layouts = quit.issuesLayouts }));
     try k.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = k.status(.{ .commits = &commits }) });
     try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
-    k.send(.@"area.select", .{ .area = .issues });
-    try k.readHeadFiles(&.{});
+    try k.showIssues();
     try k.answer(.@"Op.ReadNamingCommits", .{ .@"Git.NamingCommits" = .{} });
     try expectEqual(0, k.unresolved());
     const model = try k.modelOf(.IssuesView);

@@ -266,9 +266,7 @@ test "a folder from the Dock over a repository gone opens its repository" {
     var saved = j.saved(.{});
     saved.repositories = &.{ "/r/gone", demo };
     saved.windows = &.{"/r/gone"};
-    try j.gitFound(journey.new_git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.loadSaved(saved);
     _ = try j.step(.@"Op.OpenWindow", .@"Git.Status");
     try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try j.expectView(.MissingRepositoryView);

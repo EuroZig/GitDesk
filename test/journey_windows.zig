@@ -371,8 +371,7 @@ test "the settings open at the pane shown last, after a restart too" {
 test "a window quit on the board of its issues opens on the board, and one a file says nothing of on the list" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     try expectEqual(.list, (try j.modelOf(.IssuesView)).layout);
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
     j.send(.@"app.quit", {});
@@ -382,17 +381,9 @@ test "a window quit on the board of its issues opens on the board, and one a fil
     try expectEqual(.board, quit.issuesLayouts[0].layout);
 
     // The next start reads it, and the window of the repository opens on the board.
-    const k = try Journey.begin();
+    const k = try Journey.start(.{ .issues_layouts = quit.issuesLayouts });
     defer k.destroy();
-    try k.gitFound(journey.new_git);
-    var saved = k.saved(.{});
-    saved.issuesLayouts = quit.issuesLayouts;
-    try k.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try k.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try k.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = k.status(.{}) });
-    try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
-    k.send(.@"area.select", .{ .area = .issues });
-    try k.readHeadFiles(&.{});
+    try k.showIssues();
     try expectEqual(.board, (try k.modelOf(.IssuesView)).layout);
     // Its next quit saves it on the board again.
     k.send(.@"app.quit", {});
@@ -404,8 +395,7 @@ test "a window quit on the board of its issues opens on the board, and one a fil
     // none.
     const older = try Journey.start(.{});
     defer older.destroy();
-    older.send(.@"area.select", .{ .area = .issues });
-    try older.readHeadFiles(&.{});
+    try older.showIssues();
     try expectEqual(.list, (try older.modelOf(.IssuesView)).layout);
     older.send(.@"app.quit", {});
     try expectEqual(0, (try older.step(.@"Op.SaveWindows", .@"State.Windows")).issuesLayouts.len);
@@ -414,8 +404,7 @@ test "a window quit on the board of its issues opens on the board, and one a fil
 test "a window quit with the detail beside its board hidden opens with it hidden" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
     j.send(.@"issues.detail.toggle", {});
     j.send(.@"app.quit", {});
@@ -426,17 +415,9 @@ test "a window quit with the detail beside its board hidden opens with it hidden
 
     // The next start reads it, and the window of the repository opens on the board, its detail
     // hidden.
-    const k = try Journey.begin();
+    const k = try Journey.start(.{ .issues_layouts = quit.issuesLayouts });
     defer k.destroy();
-    try k.gitFound(journey.new_git);
-    var saved = k.saved(.{});
-    saved.issuesLayouts = quit.issuesLayouts;
-    try k.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try k.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try k.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = k.status(.{}) });
-    try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
-    k.send(.@"area.select", .{ .area = .issues });
-    try k.readHeadFiles(&.{});
+    try k.showIssues();
     const model = try k.modelOf(.IssuesView);
     try expectEqual(.board, model.layout);
     try expect(model.detailHidden);
@@ -455,8 +436,7 @@ test "a window closed on the board of its issues opens again on the board, and t
     const j = try Journey.start(.{});
     defer j.destroy();
     const first = j.window.?;
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
@@ -472,8 +452,7 @@ test "a window closed on the board of its issues opens again on the board, and t
     try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
     try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
     try expect(j.window.? != first and j.window.? != other);
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     try expectEqual(.board, (try j.modelOf(.IssuesView)).layout);
 
     // Closed on the list, the next one shows the list.
@@ -483,8 +462,7 @@ test "a window closed on the board of its issues opens again on the board, and t
     j.sendIn(other, .@"repository.openInNewWindow", .{ .repository = demo });
     try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
     try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
-    j.send(.@"area.select", .{ .area = .issues });
-    try j.readHeadFiles(&.{});
+    try j.showIssues();
     try expectEqual(.list, (try j.modelOf(.IssuesView)).layout);
 
     // What a closed window kept is no window's at the quit: the file names the windows open.
@@ -530,9 +508,7 @@ test "a window closes, and with none open the app offers its actions; a new wind
 test "a window closed while it reads its repository closes once the read ends, a quit beside it" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.gitFound(journey.new_git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(.{}) });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.loadSaved(j.saved(.{}));
     const first = j.windows()[0].id;
     j.sendIn(first, .@"app.settings.open", {});
     j.sendIn(first, .@"window.close", {});
@@ -545,12 +521,10 @@ test "a window closed while it reads its repository closes once the read ends, a
 test "a quit while the windows still read their repositories saves each by the one it opens" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.gitFound(journey.new_git);
     var saved = j.saved(.{});
     saved.repositories = &.{ demo, "/r/other", "/r/gone" };
     saved.windows = &.{ demo, "/r/other" };
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.loadSaved(saved);
     try expectEqual(2, j.windows().len);
     j.sendIn(null, .@"app.quit", {});
     const windows = (try j.step(.@"Op.SaveWindows", .@"State.Windows")).windows;

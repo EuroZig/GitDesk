@@ -364,7 +364,14 @@ none crosses as JSON text.
   branch or a tag the window read none of that the issue is not about already, a name with a
   comma, which git-native-issuez refuses among several and reads back alone as the names between
   its commas, or
-  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. The
+  no change, with `Input.Invalid`, whose route is quiet; done, an edit of a text ends. An item
+  of a picker, a label, a branch or a tag, or a blocker, toggles alone: `issue.label.toggle`,
+  `issue.ref.toggle` and `issue.blocker.toggle` give it to the issue selected or take it away,
+  and `issue.new.label.toggle`, `issue.new.ref.toggle` and `issue.new.blocker.toggle` put it in
+  the field of the sheet New Issue, last, or take it out, every time the field holds it
+  (`Op.EditNewIssue`, which reads nothing and refuses quietly what the issue can't take). The
+  names of new labels the sheet's field of tokens sends are held without the white space around
+  them, each once, and none blank (`forms.tokens`). The
   branches and tags offered (`RefPicker`), in the detail and in the sheet, are those the issues
   were read with (`Issues.refs`): every local branch, remote's branch and tag of the repository. A
   description is written with the count of its edits the person read as the edit began; where

@@ -62,8 +62,15 @@ fn facts(app: *const Window) forms.Facts {
 /// Field edits from the shell: each field an edit sends is touched. The steps of a call edit
 /// the forms too, through the store, which touches nothing.
 pub fn edit(app: *Window, comptime form: M.Form, _: M.WindowRef, fields: M.FieldsOf(form)) void {
+    var arena: ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    var given = fields;
+    // The names of new labels typed, each without the white space around it, once, and none blank.
+    if (comptime form == .NewIssueDialog) if (fields.newLabels) |names| {
+        given.newLabels = forms.tokens(arena.allocator(), names);
+    };
     // The name of a mirror added follows its address while it is the one proposed.
-    if (comptime form == .EditMirrorsDialog) app.mirrorsEdited(fields) else app.forms.edit(form, fields);
+    if (comptime form == .EditMirrorsDialog) app.mirrorsEdited(given) else app.forms.edit(form, given);
     // The branch on the remote follows the remote picked while the person typed none.
     if (comptime form == .PushBranchDialog) if (fields.remote) |remote| if (app.pushed_branch.get()) |branch| {
         const branch_field = @backingInt(std.meta.FieldEnum(t.PushBranchFields).branch);

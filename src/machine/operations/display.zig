@@ -165,6 +165,15 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"Git.CreateIssue", .@"Git.Issues", .@"Git.Refs" },
     },
+    // Toggle a label, a branch or a tag, or a blocker of the sheet New Issue in or out of its
+    // field; one the issues read hold none of, or one the issue can't take, does nothing, and says
+    // nothing.
+    .{
+        .name = .@"Op.EditNewIssue",
+        .then = .stay,
+        .errors = errors.invalid_input_stays,
+        .mode = .concurrent,
+    },
     // Begin to edit the title or the description of the issue selected in place, or end it
     // unwritten. With no issue selected it does nothing, and says nothing.
     .{

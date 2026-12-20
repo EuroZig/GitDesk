@@ -1294,6 +1294,127 @@ test "a new issue is about the branches and tags its sheet picks of the reposito
     );
 }
 
+/// The items of the change the newest call of `Op.EditIssue` writes, given and taken away.
+fn toggledItems(j: *Journey) !t.Additions {
+    return switch (try change(j)) {
+        .labels, .refs, .blockedBy => |both| both,
+        else => error.TestUnexpectedResult,
+    };
+}
+
+/// The newest call of `Op.EditIssue` is done, and read the issues `read`.
+fn wrote(j: *Journey, read: t.Issues) !void {
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = read });
+}
+
+test "an item picked of the labels, the branches and tags or the blockers of an issue is given or taken away alone" {
+    const j = try shownWith(about_refs);
+    defer j.destroy();
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+
+    // The sub-issue has `bug`: picked, it goes; `ui` comes.
+    j.send(.@"issue.label.toggle", .{ .label = 0 });
+    var items = try toggledItems(j);
+    try expectEqualDeep(@as([]const []const u8, &.{"bug"}), items.remove);
+    try expectEqual(0, items.add.len);
+    try expect((try change(j)) == .labels);
+    try wrote(j, about_refs);
+    j.send(.@"issue.label.toggle", .{ .label = 1 });
+    items = try toggledItems(j);
+    try expectEqualDeep(@as([]const []const u8, &.{"ui"}), items.add);
+    try expectEqual(0, items.remove.len);
+    try wrote(j, about_refs);
+    // A name it is about goes, though the repository has none of it; another comes.
+    j.send(.@"issue.ref.toggle", .{ .ref = "old-idea" });
+    items = try toggledItems(j);
+    try expect((try change(j)) == .refs);
+    try expectEqualDeep(@as([]const []const u8, &.{"old-idea"}), items.remove);
+    try wrote(j, about_refs);
+    j.send(.@"issue.ref.toggle", .{ .ref = "v0.9" });
+    try expectEqualDeep(@as([]const []const u8, &.{"v0.9"}), (try toggledItems(j)).add);
+    try wrote(j, about_refs);
+    // The issue that blocks it no more, and another that blocks it.
+    j.send(.@"issue.blocker.toggle", .{ .blocker = blocker_id });
+    try expect((try change(j)) == .blockedBy);
+    try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), (try toggledItems(j)).remove);
+    try wrote(j, about_refs);
+    j.send(.@"issue.blocker.toggle", .{ .blocker = closed_id });
+    try expectEqualDeep(@as([]const []const u8, &.{closed_id}), (try toggledItems(j)).add);
+    try wrote(j, about_refs);
+
+    // What can't be written does nothing, and says nothing: a label that is not there, a name the
+    // repository has none of, a name with a comma, the issue itself, and one that is not there.
+    j.send(.@"issue.label.toggle", .{ .label = 9 });
+    j.send(.@"issue.ref.toggle", .{ .ref = "nope" });
+    j.send(.@"issue.ref.toggle", .{ .ref = "a,b" });
+    j.send(.@"issue.blocker.toggle", .{ .blocker = sub_id });
+    j.send(.@"issue.blocker.toggle", .{ .blocker = "gone" });
+    try expectEqual(0, j.unresolved());
+}
+
+test "an item picked of the labels, the branches and tags or the blockers of the sheet New Issue toggles alone" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.send(.@"issue.new.open", {});
+    j.edit(.{ .NewIssueDialog = .{ .title = "Rows" } });
+
+    // A label picked is held, last; picked again, it is held no more.
+    j.send(.@"issue.new.label.toggle", .{ .label = 1 });
+    j.send(.@"issue.new.label.toggle", .{ .label = 0 });
+    try expectEqualDeep(@as([]const u32, &.{ 1, 0 }), (try j.form(.NewIssueDialog)).fields.labels.?);
+    try expectEqualStrings("bug, ui", (try j.modelOf(.NewIssueDialog)).labelsHeld);
+    j.send(.@"issue.new.label.toggle", .{ .label = 1 });
+    try expectEqualDeep(@as([]const u32, &.{0}), (try j.form(.NewIssueDialog)).fields.labels.?);
+    // So is a branch or a tag, by its name.
+    j.send(.@"issue.new.ref.toggle", .{ .ref = "main" });
+    j.send(.@"issue.new.ref.toggle", .{ .ref = "v0.9" });
+    try expectEqualStrings("main, v0.9", (try j.modelOf(.NewIssueDialog)).refsHeld);
+    j.send(.@"issue.new.ref.toggle", .{ .ref = "main" });
+    try expectEqualDeep(@as([]const []const u8, &.{"v0.9"}), (try j.form(.NewIssueDialog)).fields.refs.?);
+    // And an issue that blocks it, by its id; one the field holds twice goes, every time, and comes
+    // back once.
+    j.edit(.{ .NewIssueDialog = .{ .blockedBy = &.{ blocker_id, blocker_id } } });
+    j.send(.@"issue.new.blocker.toggle", .{ .blocker = blocker_id });
+    try expectEqual(0, (try j.form(.NewIssueDialog)).fields.blockedBy.?.len);
+    j.send(.@"issue.new.blocker.toggle", .{ .blocker = closed_id });
+    j.send(.@"issue.new.blocker.toggle", .{ .blocker = blocker_id });
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ closed_id, blocker_id }),
+        (try j.form(.NewIssueDialog)).fields.blockedBy.?,
+    );
+    try expectEqualStrings(
+        "A milestone shows its progress, The library reads the issues",
+        (try j.modelOf(.NewIssueDialog)).blockedByHeld,
+    );
+
+    // What the issue can't take changes nothing, and says nothing: a label that is not there, a
+    // name the repository has none of, a name with a comma, and an issue that is not there.
+    j.send(.@"issue.new.label.toggle", .{ .label = 9 });
+    j.send(.@"issue.new.ref.toggle", .{ .ref = "nope" });
+    j.send(.@"issue.new.ref.toggle", .{ .ref = "a,b" });
+    j.send(.@"issue.new.blocker.toggle", .{ .blocker = "gone" });
+    const form = try j.form(.NewIssueDialog);
+    try expectEqualDeep(@as([]const u32, &.{0}), form.fields.labels.?);
+    try expectEqualDeep(@as([]const []const u8, &.{"v0.9"}), form.fields.refs.?);
+    try expectEqual(2, form.fields.blockedBy.?.len);
+    try expect(form.valid());
+
+    // The names of new labels typed are held without the white space around them, once, and none
+    // blank.
+    j.edit(.{ .NewIssueDialog = .{ .newLabels = &.{ " design ", "", "  ", "ui", "design" } } });
+    try expectEqualDeep(
+        @as([]const []const u8, &.{ "design", "ui" }),
+        (try j.form(.NewIssueDialog)).fields.newLabels.?,
+    );
+    j.send(.@"dialog.submit", {});
+    const request = (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue";
+    try expectEqualDeep(@as([]const []const u8, &.{ "bug", "design", "ui" }), request.labels);
+    try expectEqualDeep(@as([]const []const u8, &.{"v0.9"}), request.refs);
+    try expectEqualDeep(@as([]const []const u8, &.{ closed_id, blocker_id }), request.blockedBy);
+}
+
 test "a tag on a commit that is not loaded is picked, as the issues are read with every tag" {
     const j = try shownWith(example);
     defer j.destroy();

@@ -677,6 +677,26 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
             }
             break :blockers .{ .blockedBy = additions(a, issue.blockedBy, wanted.keys()) };
         },
+        .@"issue.label.toggle" => |picked| label: {
+            if (picked.label >= read.labels.len) return invalid(op, plain(app.shared.language, .no_such_label));
+            const name = must(a.dupe([]const u8, &.{read.labels[picked.label]}));
+            const has = std.mem.findScalar(u32, issue.labels, picked.label) != null;
+            break :label .{ .labels = if (has) .{ .remove = name } else .{ .add = name } };
+        },
+        .@"issue.ref.toggle" => |picked| ref: {
+            const name = must(a.dupe([]const u8, &.{picked.ref}));
+            const had = aboutNames(a, issue.refs);
+            if (forms.contains(had, picked.ref)) break :ref .{ .refs = .{ .remove = name } };
+            if (forms.refsError(app.shared.language, read.refs, name, had)) |why| return invalid(op, why);
+            break :ref .{ .refs = .{ .add = name } };
+        },
+        .@"issue.blocker.toggle" => |picked| blocker: {
+            const id = must(a.dupe([]const u8, &.{picked.blocker}));
+            if (forms.contains(issue.blockedBy, picked.blocker)) break :blocker .{ .blockedBy = .{ .remove = id } };
+            if (forms.blockerError(a, app.shared.language, read, issue.id, picked.blocker)) |why|
+                return invalid(op, why);
+            break :blocker .{ .blockedBy = .{ .add = id } };
+        },
         .@"issue.move" => unreachable,
     };
     switch (change) {
@@ -925,6 +945,70 @@ pub fn newIssue(a: Allocator, app: *const Window) t.NewIssue {
         .parent = forms.idOf(v.parent),
         .blockedBy = blockers.keys(),
     });
+}
+
+/// `prepare` of `Op.EditNewIssue`: a label toggled is one the issues read have, and a branch, a
+/// tag or a blocker the field does not hold is one the issue can take, of the issues read and the
+/// branches and tags of the repository they were read with.
+pub fn newIssueEditable(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.EditNewIssue"),
+) Rt.Prepared(.@"Op.EditNewIssue") {
+    const op = .@"Op.EditNewIssue";
+    const v = app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog);
+    const read = app.issues.get() orelse t.Issues{};
+    const language = app.shared.language;
+    switch (call.action) {
+        .@"issue.new.label.toggle" => |picked| if (picked.label >= read.labels.len)
+            return invalid(op, plain(language, .no_such_label)),
+        .@"issue.new.ref.toggle" => |picked| if (!holdsId(v.refs orelse &.{}, picked.ref)) {
+            if (forms.refsError(language, read.refs, &.{picked.ref}, &.{})) |why| return invalid(op, why);
+        },
+        .@"issue.new.blocker.toggle" => |picked| if (!holdsId(v.blockedBy orelse &.{}, picked.blocker)) {
+            if (forms.blockerError(a, language, read, null, picked.blocker)) |why| return invalid(op, why);
+        },
+    }
+    return .{ .request = {} };
+}
+
+/// The field of the sheet New Issue that `action` toggles, which `prepare` checked: without the
+/// item where it holds it, every time it holds it, else with it last. The field counts as edited.
+pub fn editNewIssue(app: *Window, action: M.CallAction(.@"Op.EditNewIssue")) void {
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A copy: the store frees what it held as it takes the field.
+    const v = uim.typed.clone(a, app.forms.get(.NewIssueDialog) orelse uim.FormStore(M).initial(.NewIssueDialog));
+    const Field = M.FieldOf(.NewIssueDialog);
+    const field: Field = switch (action) {
+        .@"issue.new.label.toggle" => |picked| labels: {
+            var places: std.ArrayList(u32) = .empty;
+            const had = std.mem.findScalar(u32, v.labels orelse &.{}, picked.label) != null;
+            for (v.labels orelse &.{}) |place| if (place != picked.label) must(places.append(a, place));
+            if (!had) must(places.append(a, picked.label));
+            app.forms.edit(.NewIssueDialog, .{ .labels = places.items });
+            break :labels .labels;
+        },
+        .@"issue.new.ref.toggle" => |picked| refs: {
+            app.forms.edit(.NewIssueDialog, .{ .refs = toggled(a, v.refs orelse &.{}, picked.ref) });
+            break :refs .refs;
+        },
+        .@"issue.new.blocker.toggle" => |picked| blockers: {
+            app.forms.edit(.NewIssueDialog, .{ .blockedBy = toggled(a, v.blockedBy orelse &.{}, picked.blocker) });
+            break :blockers .blockedBy;
+        },
+    };
+    app.touched.getPtr(.NewIssueDialog).set(@backingInt(field));
+}
+
+/// `items` without each that is `item` without the white space around it, where one is; else with
+/// `item` last.
+fn toggled(a: Allocator, items: []const []const u8, item: []const u8) []const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    for (items) |x| if (!eql(forms.trimmed(x), item)) must(out.append(a, x));
+    if (out.items.len == items.len) must(out.append(a, item));
+    return out.items;
 }
 
 /// The view model of the sheet New Issue: what its fields offer, of the issues read, and what its

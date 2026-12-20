@@ -1494,6 +1494,17 @@ pub fn labelError(language: Language, name: []const u8) ?[]const u8 {
     return if (std.mem.findAny(u8, name, ",\r\n") != null) plain(language, .label_no_comma) else null;
 }
 
+/// The names a field of tokens holds, as typed: each without the white space around it, once, in
+/// their order, and none blank. In `a`.
+pub fn tokens(a: Allocator, typed: []const []const u8) []const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    for (typed) |name| {
+        const token = trimmed(name);
+        if (token.len != 0 and !contains(names.items, token)) must(names.append(a, token));
+    }
+    return names.items;
+}
+
 /// The id a field of a milestone or of a parent holds, without the white space around it; null for
 /// none.
 pub fn idOf(text: ?[]const u8) ?[]const u8 {

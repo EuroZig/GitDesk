@@ -392,6 +392,27 @@ pub const IssueBlockers = struct {
     blockedBy: []const []const u8 = &.{},
 };
 
+/// A label the issues have, by its place in `IssuesModel.labels`, which the issue selected
+/// (`issue.label.toggle`) or the sheet New Issue (`issue.new.label.toggle`) takes away where it
+/// has it, and is given where not.
+pub const LabelToggle = struct {
+    label: u32,
+};
+
+/// A branch or a tag, by its name as a picker of them offers it (`IssueDetails.refPicker`,
+/// `NewIssueModel.refPicker`), which the issue selected (`issue.ref.toggle`) or the sheet New Issue
+/// (`issue.new.ref.toggle`) is about no more where it is about it, and is about where not.
+pub const RefToggle = struct {
+    ref: []const u8,
+};
+
+/// An issue, by its id, which blocks the issue selected (`issue.blocker.toggle`) or the one the
+/// sheet New Issue writes (`issue.new.blocker.toggle`) no more where it blocks it, and blocks it
+/// where not.
+pub const BlockerToggle = struct {
+    blocker: []const u8,
+};
+
 /// A milestone of the sidebar, by its id, whose issues `milestone.select` shows.
 pub const MilestoneChoice = struct {
     milestone: []const u8,

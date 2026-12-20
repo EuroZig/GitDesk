@@ -442,6 +442,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.FilterAuthors",
         .@"Op.FilterRefs",
         .@"Op.EditColumns",
+        .@"Op.EditNewIssue",
         .@"Op.EditMirrorRows",
         .@"Op.EditIssueText",
         .@"Op.ToggleDontShowAgain",

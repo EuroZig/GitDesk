@@ -697,6 +697,11 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.milestone", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMilestone },
             .{ .name = .@"issue.parent", .do = .to(.@"Op.EditIssue"), .payload = t.IssueParent },
             .{ .name = .@"issue.blockedBy", .do = .to(.@"Op.EditIssue"), .payload = t.IssueBlockers },
+            // An item of a picker of the labels, the branches and tags or the blockers: the issue
+            // has it no more where it has it, and has it where not.
+            .{ .name = .@"issue.label.toggle", .do = .to(.@"Op.EditIssue"), .payload = t.LabelToggle },
+            .{ .name = .@"issue.ref.toggle", .do = .to(.@"Op.EditIssue"), .payload = t.RefToggle },
+            .{ .name = .@"issue.blocker.toggle", .do = .to(.@"Op.EditIssue"), .payload = t.BlockerToggle },
             // A card of the board dropped in a column, at a place among its cards, or moved up or
             // down its own, which only an order by Manual lets it (`IssueCard.lands`); and the issue
             // selected moved to a column by Move to or its workflow state's pop-up, in the list as

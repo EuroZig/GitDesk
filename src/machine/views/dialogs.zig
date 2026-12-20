@@ -61,6 +61,11 @@ pub const views: []const uim.def.View = &.{
             // `completion` completes; and the list closed (docs/decisions.md).
             .{ .name = .@"issue.new.complete", .do = .to(.@"Op.Complete"), .payload = t.CompletionAt },
             .{ .name = .@"issue.new.completion.close", .do = .to(.@"Op.Complete") },
+            // An item of a picker of the labels, the branches and tags or the blockers: the field
+            // holds it no more where it holds it, and holds it where not.
+            .{ .name = .@"issue.new.label.toggle", .do = .to(.@"Op.EditNewIssue"), .payload = t.LabelToggle },
+            .{ .name = .@"issue.new.ref.toggle", .do = .to(.@"Op.EditNewIssue"), .payload = t.RefToggle },
+            .{ .name = .@"issue.new.blocker.toggle", .do = .to(.@"Op.EditNewIssue"), .payload = t.BlockerToggle },
             activated,
         },
     },

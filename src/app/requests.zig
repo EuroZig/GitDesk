@@ -497,6 +497,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ShowAuthors" => return Window.authorsShown(a, app, call),
         .@"Op.SelectAuthor" => return Window.authorSelectable(a, app, call),
         .@"Op.CreateIssue" => Window.newIssue(a, app),
+        // A label, a branch or a tag, or a blocker toggled in the sheet New Issue is one it can take.
+        .@"Op.EditNewIssue" => return Window.newIssueEditable(a, app, call),
         .@"Op.EditIssueText" => return app.issueTextEditable(call),
         .@"Op.EditIssue" => return Window.issueEdit(a, app, call),
         .@"Op.CommentOnIssue" => return Window.commentRequest(a, app),

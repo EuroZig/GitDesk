@@ -108,18 +108,29 @@ fn inOrder(comptime op: M.Operation, kept: *const Kept, asked: M.Next(op)) void 
         .done => Always.at(.done_call_failed_nothing_and_holds_nothing, kept.failure == null and kept.held == null),
         .fail => {},
         inline else => |_, tag| {
-            if (kept.held != null) Always.at(.held_status_waits_for_the_save, comptime saves(@tagName(tag)));
-            if (kept.status_read) Always.at(.no_command_after_the_status, comptime saves(@tagName(tag)) or
-                (readsOnly(@tagName(tag)) and !std.mem.eql(u8, @tagName(tag), "Git.Status")));
+            // A question is no effect: neither a save nor a read.
+            const effect = comptime effectOf(tag);
+            const saving = comptime if (effect) |e| saves(e) else false;
+            const reading = comptime if (effect) |e| readsOnly(e) and e != .@"Git.Status" else false;
+            if (kept.held != null) Always.at(.held_status_waits_for_the_save, saving);
+            if (kept.status_read) Always.at(.no_command_after_the_status, saving or reading);
         },
     }
 }
 
-/// Whether the step of the name `name` makes the saved state name, keep at another folder or forget
-/// a repository.
-fn saves(comptime name: []const u8) bool {
-    return std.mem.eql(u8, name, "State.Open") or std.mem.eql(u8, name, "State.Forget") or
-        std.mem.eql(u8, name, "State.Relocate");
+/// The effect the tag `tag` of a step a call asks for or of one that ended names (`M.Next`,
+/// `M.Last`); null for the call's end, its failure and a question.
+fn effectOf(comptime tag: anytype) ?M.Effect {
+    return if (@hasField(M.Effect, @tagName(tag))) @field(M.Effect, @tagName(tag)) else null;
+}
+
+/// Whether the step of `effect` makes the saved state name, keep at another folder or forget a
+/// repository.
+fn saves(comptime effect: M.Effect) bool {
+    return switch (effect) {
+        .@"State.Open", .@"State.Forget", .@"State.Relocate" => true,
+        else => false,
+    };
 }
 
 fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
@@ -163,10 +174,11 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
     };
     switch (ended) {
         inline else => |outcome, tag| {
-            if (comptime std.mem.eql(u8, @tagName(tag), "asked")) return questionEnded(app, op, call, outcome);
-            const effect = @field(M.Effect, @tagName(tag));
+            // What ended is an effect, or the question asked.
+            if (comptime effectOf(tag) == null) return questionEnded(app, op, call, outcome);
+            const effect = comptime effectOf(tag).?;
             // What ended is the step the call asked for last.
-            Always.at(.step_ended_is_the_one_asked_last, std.mem.eql(u8, @tagName(call.step.?), @tagName(tag)));
+            Always.at(.step_ended_is_the_one_asked_last, M.effectOf(op, std.meta.activeTag(call.step.?)) == effect);
             switch (outcome) {
                 .result => |result| {
                     if (check.problem(result)) |why| return .{ .fail = .{ .name = .@"Result.Invalid", .cause = why } };
@@ -613,7 +625,7 @@ fn succeeded(
     // The saved state names what the call opens: the model takes the status held for it (ADR 0138).
     if (kept.held) |held| {
         // The step that ended is the one that saved it.
-        Always.at(.held_status_waits_for_the_save, comptime saves(@tagName(effect)));
+        Always.at(.held_status_waits_for_the_save, comptime saves(effect));
         return taken(app, op, call, held);
     }
     // The saved state names the worktree moved where the window shows it, whose status couldn't be
@@ -1712,26 +1724,38 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), asked: M.Next(op)) M.Next(op) {
     if (comptime @TypeOf(call.kept.*) != Kept) return asked;
     const read = switch (asked) {
-        inline else => |_, tag| comptime readsOnly(@tagName(tag)) or
-            (std.mem.eql(u8, @tagName(tag), "Git.SyncIssues") and !writesIssues(op)),
+        inline else => |_, tag| comptime if (effectOf(tag)) |effect|
+            readsOnly(effect) or (effect == .@"Git.SyncIssues" and !writesIssues(op))
+        else
+            false,
     };
     if (!read) return asked;
     return recordOf(app, op, call) orelse end(op, call);
 }
 
-/// Whether the step of the name `name` is a read that follows a call's commands: the status, the
-/// diff shown, the comparison, the history, the reflog, the files of the stash selected, the files
-/// of the area Files, the authors, the issues, the commits related to one and those that name them.
-fn readsOnly(comptime name: []const u8) bool {
-    const reads = [_][]const u8{
-        "Git.Status",          "Git.Diff",   "Git.Log",          "Git.Compare",       "Git.Reflog",
-        "Git.Refs",            "Git.Files",  "Git.FileContent",  "Git.Blame",         "Git.Authors",
-        "Git.StashEntryFiles", "Git.Issues", "Git.IssueCommits", "Git.NamingCommits", "Git.AuthorWeeks",
+/// Whether the step of `effect` is a read that follows a call's commands: the status, the diff
+/// shown, the comparison, the history, the reflog, the files of the stash selected, the files of
+/// the area Files, the authors, the issues, the commits related to one and those that name them.
+fn readsOnly(comptime effect: M.Effect) bool {
+    return switch (effect) {
+        .@"Git.Status",
+        .@"Git.Diff",
+        .@"Git.Log",
+        .@"Git.Compare",
+        .@"Git.Reflog",
+        .@"Git.Refs",
+        .@"Git.Files",
+        .@"Git.FileContent",
+        .@"Git.Blame",
+        .@"Git.Authors",
+        .@"Git.StashEntryFiles",
+        .@"Git.Issues",
+        .@"Git.IssueCommits",
+        .@"Git.NamingCommits",
+        .@"Git.AuthorWeeks",
+        => true,
+        else => false,
     };
-    for (reads) |read| {
-        if (std.mem.eql(u8, name, read)) return true;
-    }
-    return false;
 }
 
 /// What records what a call that stops did, where the status would have come first: the saved

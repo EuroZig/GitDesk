@@ -67,7 +67,7 @@ pub fn setPartial(app: *Window, path: []const u8, file: ?lines.PartialFile) void
         Always.at(.a_pick_for_each_line, f.picks.len == lines.lineCount(f.hunks));
         Always.at(.partial_file_not_left_out, !app.isExcluded(path));
     }
-    app.partial.setAllBut(app.gpa, &.{"path"}, path, file);
+    app.partial.setAllBut(app.gpa, &.{.path}, path, file);
 }
 
 /// How much of the changes of the file at `path` the next commit includes.

@@ -582,7 +582,7 @@ fn compared(app: *Window, branch: []const u8, result: t.Compared) void {
 /// null.
 fn setAlias(app: *Window, repository: []const u8, alias: ?[]const u8) void {
     const added: ?t.RepositoryAlias = if (alias) |name| .{ .repository = repository, .alias = name } else null;
-    app.shared.aliases.setAllBut(app.gpa, &.{"repository"}, repository, added);
+    app.shared.aliases.setAllBut(app.gpa, &.{.repository}, repository, added);
     // The repository has the one alias, or none.
     Always.at(.repository_has_one_alias, core.optionalEql(app.aliasOf(repository), alias));
 }
@@ -912,7 +912,7 @@ pub fn forgotten(app: *Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void 
 /// The repository `repository` has `worktree` open from now on, or its own folder for null.
 fn keepsOpen(app: *Window, repository: []const u8, worktree: ?[]const u8) void {
     const added: ?t.RepositoryWorktree = if (worktree) |path| .{ .repository = repository, .worktree = path } else null;
-    app.shared.open_worktrees.setAllBut(app.gpa, &.{"repository"}, repository, added);
+    app.shared.open_worktrees.setAllBut(app.gpa, &.{.repository}, repository, added);
     // The repository keeps the one worktree open, or none.
     Always.at(.repository_keeps_one_worktree_open, core.optionalEql(app.openWorktreeOf(repository), worktree));
 }

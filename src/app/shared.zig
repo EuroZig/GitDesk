@@ -175,7 +175,7 @@ pub const Shared = struct {
     /// The tags of `repository` that wait for its next push are `tags` from now on, a copy of them.
     pub fn setTagsWaiting(shared: *Shared, repository: []const u8, tags: []const []const u8) void {
         const added: ?t.RepositoryTags = if (tags.len != 0) .{ .repository = repository, .tags = tags } else null;
-        shared.tags_to_push.setAllBut(shared.gpa, &.{"repository"}, repository, added);
+        shared.tags_to_push.setAllBut(shared.gpa, &.{.repository}, repository, added);
         Always.at(.repository_has_one_list_of_tags_waiting, shared.tagsWaiting(repository).len == tags.len);
     }
 
@@ -192,7 +192,7 @@ pub const Shared = struct {
             .{ .repository = repository, .branches = branches }
         else
             null;
-        shared.pinned_branches.setAllBut(shared.gpa, &.{"repository"}, repository, added);
+        shared.pinned_branches.setAllBut(shared.gpa, &.{.repository}, repository, added);
         Always.at(.repository_has_one_list_of_branches_pinned, shared.pinnedOf(repository).len == branches.len);
     }
 
@@ -207,7 +207,7 @@ pub const Shared = struct {
     /// it is held for null.
     pub fn setRemoteUrl(shared: *Shared, repository: []const u8, url: ?[]const u8) void {
         const added: ?t.RepositoryUrl = if (url) |u| .{ .repository = repository, .url = u } else null;
-        shared.remote_urls.setAllBut(shared.gpa, &.{"repository"}, repository, added);
+        shared.remote_urls.setAllBut(shared.gpa, &.{.repository}, repository, added);
         Always.at(.repository_has_one_url_saved, optionalEql(shared.remoteUrlOf(repository), url));
     }
 
@@ -589,9 +589,9 @@ pub const Shared = struct {
         // The ids the settings name, saved and applied.
         var named: std.ArrayList([]const u8) = .empty;
         const waiting = shared.pending.get() orelse t.AppSettingsFields{};
-        inline for (.{ "diffTool", "mergeTool" }) |kind| {
-            if (@field(shared.settings, kind)) |program| must(named.append(a, program.id));
-            if (@field(waiting, kind)) |choice| switch (choice) {
+        inline for ([_]forms.ProgramKind{ .diffTool, .mergeTool }) |kind| {
+            if (@field(shared.settings, @tagName(kind))) |program| must(named.append(a, program.id));
+            if (@field(waiting, @tagName(kind))) |choice| switch (choice) {
                 .default => {},
                 .program => |id| must(named.append(a, id)),
             };
@@ -733,7 +733,7 @@ pub const Shared = struct {
     /// empty one is no draft.
     pub fn setDraft(shared: *Shared, work_tree: []const u8, repository: []const u8, d: Draft) void {
         const kept: KeptDraft = .{ .work_tree = work_tree, .repository = repository, .draft = d };
-        shared.drafts.setAllBut(shared.gpa, &.{"work_tree"}, work_tree, if (d.isEmpty()) null else kept);
+        shared.drafts.setAllBut(shared.gpa, &.{.work_tree}, work_tree, if (d.isEmpty()) null else kept);
         Always.at(.draft_kept_as_set, Draft.same(shared.draftOf(work_tree) orelse .{}, d));
     }
 
@@ -773,7 +773,7 @@ pub const Shared = struct {
     /// The working trees of `repository`, its own folder among them, have no draft from now on:
     /// it left the list.
     pub fn dropDraftsOf(shared: *Shared, repository: []const u8) void {
-        shared.drafts.setAllBut(shared.gpa, &.{ "repository", "work_tree" }, repository, null);
+        shared.drafts.setAllBut(shared.gpa, &.{ .repository, .work_tree }, repository, null);
         Always.at(.drafts_of_a_repository_gone_with_it, shared.draftOf(repository) == null);
     }
 

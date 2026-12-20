@@ -52,11 +52,13 @@ pub const Place = struct {
     author: ?[]const u8 = null,
 
     /// The names a place owns, beside its branch.
-    const names = .{ "commit", "path", "issue", "milestone", "author" };
+    const names = [_]std.meta.FieldEnum(Place){ .commit, .path, .issue, .milestone, .author };
 
     fn same(place: Place, other: Place) bool {
         if (place.kind != other.kind) return false;
-        inline for (names) |name| if (!optionalEql(@field(place, name), @field(other, name))) return false;
+        inline for (names) |name| {
+            if (!optionalEql(@field(place, @tagName(name)), @field(other, @tagName(name)))) return false;
+        }
         const mine = place.branch orelse return other.branch == null;
         const theirs = other.branch orelse return false;
         return eql(mine.branch, theirs.branch) and optionalEql(mine.remote, theirs.remote);
@@ -90,8 +92,8 @@ pub const Place = struct {
 
     fn copy(place: Place, gpa: Allocator) Place {
         var out = place;
-        inline for (names) |name| if (@field(place, name)) |text| {
-            @field(out, name) = must(gpa.dupe(u8, text));
+        inline for (names) |name| if (@field(place, @tagName(name))) |text| {
+            @field(out, @tagName(name)) = must(gpa.dupe(u8, text));
         };
         const of = place.branch orelse return out;
         out.branch = .{
@@ -102,7 +104,7 @@ pub const Place = struct {
     }
 
     fn free(place: Place, gpa: Allocator) void {
-        inline for (names) |name| if (@field(place, name)) |text| gpa.free(text);
+        inline for (names) |name| if (@field(place, @tagName(name))) |text| gpa.free(text);
         const of = place.branch orelse return;
         gpa.free(of.branch);
         if (of.remote) |remote| gpa.free(remote);

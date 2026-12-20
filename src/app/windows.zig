@@ -354,7 +354,7 @@ pub const App = struct {
                     w.issues_area.board_order = kept.boardOrder;
                     w.issues_area.show_commits = kept.showCommits;
                     w.issues_area.show_people = kept.showPeople;
-                    app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, null);
+                    app.shared.issues_layouts.setAllBut(app.gpa, &.{.repository}, repository, null);
                     break;
                 };
                 if (app.shared.handoff.get()) |handed| if (eql(handed.open.repository, repository)) {
@@ -380,7 +380,7 @@ pub const App = struct {
         if (w.current.get() orelse w.opened_for.get()) |repository| {
             const kept = w.issues_area.keptAs(repository);
             const held: ?t.WindowIssuesLayout = if (kept.isDefault()) null else kept;
-            app.shared.issues_layouts.setAllBut(app.gpa, &.{"repository"}, repository, held);
+            app.shared.issues_layouts.setAllBut(app.gpa, &.{.repository}, repository, held);
         }
         w.destroy();
     }

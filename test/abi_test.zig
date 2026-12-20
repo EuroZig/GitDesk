@@ -215,12 +215,12 @@ test "a core is not created without the folder of its state or git, and says why
     try expectEqual(null, h.gd_create(&no_state, null));
     try expectEqual(null, h.gd_create(&no_state, &why));
     try expect(why.kind == h.GD_CREATE_FAILURE_SETTINGS);
-    try expect(std.mem.indexOf(u8, std.mem.sliceTo(&why.text, 0), "stateDir") != null);
+    try expect(std.mem.find(u8, std.mem.sliceTo(&why.text, 0), "stateDir") != null);
     var no_git = complete;
     no_git.git = null;
     try expectEqual(null, h.gd_create(&no_git, &why));
     try expect(why.kind == h.GD_CREATE_FAILURE_SETTINGS);
-    try expect(std.mem.indexOf(u8, std.mem.sliceTo(&why.text, 0), "git") != null);
+    try expect(std.mem.find(u8, std.mem.sliceTo(&why.text, 0), "git") != null);
     // A path that is not absolute is refused by the project's create, by the name of its error.
     var relative_state = complete;
     relative_state.stateDir = "state";

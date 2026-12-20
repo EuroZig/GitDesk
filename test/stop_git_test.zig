@@ -251,7 +251,7 @@ const Core = struct {
         defer std.testing.allocator.free(result);
         var lines = std.mem.tokenizeScalar(u8, written, '\n');
         while (lines.next()) |line| {
-            if (std.mem.indexOf(u8, line, "\"resolve\"") != null and std.mem.indexOf(u8, line, result) != null) return;
+            if (std.mem.find(u8, line, "\"resolve\"") != null and std.mem.find(u8, line, result) != null) return;
         }
         std.debug.print("no result of {t} in the log:\n{s}\n", .{ effect, written });
         return error.TestExpectedReport;

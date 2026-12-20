@@ -1,7 +1,7 @@
 //! The macOS shell's layer, checked from its Swift source: a shell only draws views and reports
 //! what the user does (ADR 0229). The build copies the `.swift` files of
 //! `shells/macos/Sources/GitDesk/` and hands their folder to the test as `sources`; the test
-//! tokenizes each (test/swift_tokens.zig) and holds three rules:
+//! tokenizes each (test/swift_tokens.zig) and holds four rules:
 //!
 //! - **Wording.** A string literal a person reads is one of the platform's words,
 //!   `platform_words`; any other is reported. Where it stands decides whether a person reads it:

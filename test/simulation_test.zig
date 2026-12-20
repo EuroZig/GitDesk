@@ -156,7 +156,7 @@ const Since = struct {
 };
 
 // The journeys (test/journeys_test.zig), which the coverage test runs for the points they reach
-// (`journeyPoints`), and which run as tests of their own here too. The exploration in brief and
+// (`journey.reachAll`), and which run as tests of their own here too. The exploration in brief and
 // that of the day hold no coverage, and build none. The sessions through a host
 // (test/hosted_simulation_test.zig) are built into this binary too, on the same modules and
 // options: a binary of their own would compile the world and the app core a second time.

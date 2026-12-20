@@ -252,7 +252,7 @@ pub const Core = struct {
         var out: [views.len - unbound.len]uim.sim.Measure(Core) = undefined;
         var at: usize = 0;
         inline for (views) |view| {
-            if (comptime std.mem.indexOfScalar(M.View, &unbound, view) != null) continue;
+            if (comptime std.mem.findScalar(M.View, &unbound, view) != null) continue;
             const Of = struct {
                 fn built(_: *Core, work: *const uim.sim.Work) u64 {
                     return work.of(view).rows;

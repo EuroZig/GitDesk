@@ -2008,7 +2008,7 @@ fn headMoved(world: *World, repo: *Repo, before: ?Head, by: []const u8) !void {
         if (eql(was.branch, repo.branch) and sameText(was.tip, now)) return;
         if (repo.reflog.items.len > was.entries) return;
     }
-    const name = by[(std.mem.indexOfScalar(u8, by, '.') orelse 0) + 1 ..];
+    const name = by[(std.mem.findScalar(u8, by, '.') orelse 0) + 1 ..];
     try repo.reflog.append(world.w(), .{ .sha = now, .subject = name });
 }
 

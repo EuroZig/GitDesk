@@ -23,7 +23,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualSlices = std.testing.expectEqualSlices;
 
 /// Twenty lines, so that a change of one of them leaves lines no diff shows.
-const ten_lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
+const twenty_lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
 
 /// A commit git's stash holds none of, as a stash that is gone names.
 const gone_stash = "0000000000000000000000000000000000000000";
@@ -230,7 +230,7 @@ test "a commit holds the files it names, and only those" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.commitFile("work", "old name.txt", "old\n", "Add a file to delete");
 
@@ -325,7 +325,7 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     try s.write("work/a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\nten\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n");
     try s.write("work/new.txt", "new\nfile");
     try s.write("work/image.bin", "\x00\x01\x02\x00binary");
@@ -472,7 +472,7 @@ test "a diff of the working tree reads the index and leaves it as it is" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     // The file is as committed, with another time than the index holds for it: a command that
     // refreshes the index writes it, and takes its lock from a command that changes it.
     const long_ago: std.Io.Timestamp = .fromNanoseconds(978_307_200 * 1_000_000_000);
@@ -493,7 +493,7 @@ test "on a branch without a commit, a file's diff is the working tree's against 
     try s.write("fresh/gone.txt", "gone\n");
     _ = try s.git("fresh", &.{ "add", "--", "a.txt", "gone.txt" });
     // Changed since it was staged: the diff shows what the working tree has, and so does a commit.
-    try s.write("fresh/a.txt", ten_lines);
+    try s.write("fresh/a.txt", twenty_lines);
     try s.remove("fresh/gone.txt");
     const index = try s.read("fresh/.git/index");
 
@@ -522,7 +522,7 @@ test "on a branch without a commit, a file's diff is the working tree's against 
 
     // A commit holds the files it names as the working tree has them.
     _ = try s.commit(repo, message("Add a"), &.{"a.txt"});
-    try expectEqualStrings(ten_lines, try s.git("fresh", &.{ "show", "HEAD:a.txt" }));
+    try expectEqualStrings(twenty_lines, try s.git("fresh", &.{ "show", "HEAD:a.txt" }));
 }
 
 /// Expects `diff` to be of a file deleted whole, whose one line was `line`.
@@ -654,7 +654,7 @@ test "hidden white space: a line whose indentation alone changed is context, and
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     try s.commitFile("work", "b.txt", "one\n  two\nthree\n", "Add b");
     // The line 10 changed, the line 12 indented and the line 20 with a space at its end.
     try s.write("work/a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\nten\n11\n    12\n13\n14\n15\n16\n17\n18\n19\n20 \n");
@@ -3838,7 +3838,7 @@ test "renames of one file on both sides conflict: it is deleted by both, each na
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try s.init("work");
-        try s.commitFile("work", "f.txt", ten_lines, "Add f");
+        try s.commitFile("work", "f.txt", twenty_lines, "Add f");
         _ = try s.git("work", &.{ "switch", "--quiet", "-c", "there" });
         _ = try s.git("work", &.{ "mv", "f.txt", "h.txt" });
         _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Rename f to h" });
@@ -5296,7 +5296,7 @@ test "the paths and the patch for git the disk refuses to write in the git folde
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     try s.write("work/a.txt", edited_lines);
     const patch = try toStage(s, repo, "a.txt", &.{"2b"});
     try setMode(s, "work/.git", 0o500);
@@ -6185,7 +6185,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
     try expectEqual(1, try stashCount(s, "work"));
     const twice = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
-    try expect(std.mem.indexOf(u8, twice, "already exists in working directory") != null);
+    try expect(std.mem.find(u8, twice, "already exists in working directory") != null);
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
 
     // A tracked file of the stash comes back over the file as the commit has it, and is refused
@@ -6195,7 +6195,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     const of_a = (try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made.?;
     try s.write("work/a.txt", "a, mine\n");
     const changed = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "a.txt" });
-    try expect(std.mem.indexOf(u8, changed, "patch does not apply") != null);
+    try expect(std.mem.find(u8, changed, "patch does not apply") != null);
     try expectEqualStrings("a, mine\n", try s.read("work/a.txt"));
     _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
     try s.call(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "a.txt" });
@@ -8277,8 +8277,8 @@ test "an issue moved in its column is placed before or after another, or last, w
     try expectEqual(null, (try issueIn(read, rows)).rank);
     try expectEqual(null, (try issueIn(read, first)).rank);
     // Its state stays as it was: none, which is the first.
-    try expect(std.mem.indexOf(u8, try issueTip(s, second), "X-Workflow-State") == null);
-    try expect(std.mem.indexOf(u8, try issueTip(s, second), try s.arena().print("X-Rank: {s}", .{key})) != null);
+    try expect(std.mem.find(u8, try issueTip(s, second), "X-Workflow-State") == null);
+    try expect(std.mem.find(u8, try issueTip(s, second), try s.arena().print("X-Rank: {s}", .{key})) != null);
 
     // After it: right below it, above those without a key.
     try s.call(.@"Git.EditIssue", repo, .{ .issue = first, .change = .{ .move = .{
@@ -8331,7 +8331,7 @@ test "an issue moved to another state takes its state and its place there, and o
     for ([_][]const u8{ rows, list }) |id| {
         const issue = try issueIn(read, id);
         try expectEqualStrings("ready", read.workflowStates[issue.workflow.?]);
-        try expect(std.mem.indexOf(u8, try issueTip(s, id), "X-Workflow-State: ready") != null);
+        try expect(std.mem.find(u8, try issueTip(s, id), "X-Workflow-State: ready") != null);
     }
     try expect(std.mem.order(u8, (try issueIn(read, list)).rank.?, (try issueIn(read, rows)).rank.?) == .lt);
 
@@ -8359,8 +8359,8 @@ test "an issue moved to another state takes its state and its place there, and o
     try expectEqual(.open, open.state);
     try expectEqualStrings("in-progress", read.workflowStates[open.workflow.?]);
     const tip = try issueTip(s, milestone);
-    try expect(std.mem.indexOf(u8, tip, "X-Workflow-State: in-progress") != null);
-    try expect(std.mem.indexOf(u8, tip, try s.arena().print("X-Rank: {s}", .{open.rank.?})) != null);
+    try expect(std.mem.find(u8, tip, "X-Workflow-State: in-progress") != null);
+    try expect(std.mem.find(u8, tip, try s.arena().print("X-Rank: {s}", .{open.rank.?})) != null);
 
     // A state git's config doesn't name the library refuses, in its words, and nothing is written.
     const refused = try s.expectFailure(.@"Git.EditIssue", repo, .{ .issue = rows, .change = .{ .move = .{
@@ -8398,15 +8398,15 @@ test "workflow states are written to .gitissuez, its comments kept, read back wi
     try expectEqualStringLists(&own, read.workflowStates);
     var written = try s.read("work/.gitissuez");
     for ([_][]const u8{ "# Shared by everyone.", "# What counts as done.", "doneStates = wontfix" }) |kept| {
-        try expect(std.mem.indexOf(u8, written, kept) != null);
+        try expect(std.mem.find(u8, written, kept) != null);
     }
-    try expect(std.mem.indexOf(u8, written, "workflowStates = todo,doing,in-review") != null);
+    try expect(std.mem.find(u8, written, "workflowStates = todo,doing,in-review") != null);
 
     // The defaults unset the key, and nothing else.
     try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &defaults });
     written = try s.read("work/.gitissuez");
-    try expect(std.mem.indexOf(u8, written, "workflowStates") == null);
-    try expect(std.mem.indexOf(u8, written, "doneStates = wontfix") != null);
+    try expect(std.mem.find(u8, written, "workflowStates") == null);
+    try expect(std.mem.find(u8, written, "doneStates = wontfix") != null);
     read = try s.call(.@"Git.Issues", repo, {});
     try expectEqual(.defaults, read.workflowSource);
     try expectEqualStringLists(&defaults, read.workflowStates);
@@ -8442,9 +8442,9 @@ test "a workflow state renamed moves its issues, those that name none in the fir
     try expectEqual(4, read.configuredStates);
     try expectEqualStringLists(&.{ "todo", "ready", "doing", "review" }, read.workflowStates);
     try expectEqualStrings("doing", read.workflowStates[(try issueIn(read, list)).workflow.?]);
-    try expect(std.mem.indexOf(u8, try issueTip(s, list), "X-Workflow-State: doing") != null);
+    try expect(std.mem.find(u8, try issueTip(s, list), "X-Workflow-State: doing") != null);
     try expectEqualStrings("todo", read.workflowStates[(try issueIn(read, rows)).workflow.?]);
-    try expect(std.mem.indexOf(u8, try issueTip(s, rows), "X-Workflow-State: todo") != null);
+    try expect(std.mem.find(u8, try issueTip(s, rows), "X-Workflow-State: todo") != null);
     // An issue in a state not renamed is not written.
     try expectEqualStrings(review_tip, try issueTip(s, milestone));
 }
@@ -9526,7 +9526,7 @@ fn discardLines(s: *Sandbox, repo: []const u8, path: []const u8, texts: []const 
     try s.call(.@"Git.Apply", repo, .{ .files = &.{try toDiscard(s, repo, path, texts)}, .action = .discard });
 }
 
-/// The lines of `ten_lines` with a line changed, one added and one removed near the start, and one
+/// The lines of `twenty_lines` with a line changed, one added and one removed near the start, and one
 /// changed near the end: two hunks.
 const edited_lines = "1\ntwo\n3\n2b\n4\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\neighteen\n19\n20\n";
 
@@ -9534,7 +9534,7 @@ test "a commit takes the picked lines of a file, in a hunk and across hunks, and
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     try s.write("work/a.txt", edited_lines);
     const diff = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "a.txt" } }));
     try expectEqual(2, diff.hunks.len);
@@ -9607,7 +9607,7 @@ test "a discard takes picked lines back out of the working tree, and leaves the 
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     try s.write("work/a.txt", edited_lines);
     try s.write("work/new.txt", "x\ny\nz\n");
 
@@ -9638,7 +9638,7 @@ test "a patch whose lines a file no longer has is refused, and leaves the index 
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.commitFile("work", "a.txt", twenty_lines, "Add a");
     try s.write("work/a.txt", edited_lines);
     const patch = try toStage(s, repo, "a.txt", &.{"2b"});
     const back = try toDiscard(s, repo, "a.txt", &.{"2b"});
@@ -10406,7 +10406,7 @@ test "a submodule update clones one not initialized, and a submodule is removed 
     try s.call(.@"Git.SubmoduleRemove", repo, .{ .path = "vendor/core" });
     try expectEqual(1, (try s.status(repo)).submodules.len);
     try std.testing.expectError(error.FileNotFound, s.read("work/vendor/core/core.txt"));
-    try expectEqual(null, std.mem.indexOf(u8, try s.read("work/.gitmodules"), "vendor/core"));
+    try expectEqual(null, std.mem.find(u8, try s.read("work/.gitmodules"), "vendor/core"));
     // Its repository stays in .git/modules, and git refuses to add one at its path again, with its
     // words, where it would take that repository whatever URL is given.
     const kept_file = try s.git("work", &.{ "--git-dir=.git/modules/vendor/core", "show", "HEAD:core.txt" });

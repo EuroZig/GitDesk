@@ -3312,7 +3312,7 @@ fn checkCommitOptions(
             .{ said.options.len, held.items.len },
         );
         const counted = if (said.label) |label|
-            std.fmt.parseInt(usize, label[0 .. std.mem.indexOfScalar(u8, label, ' ') orelse label.len], 10) catch null
+            std.fmt.parseInt(usize, label[0 .. std.mem.findScalar(u8, label, ' ') orelse label.len], 10) catch null
         else
             0;
         if (counted != held.items.len) try problems.add(

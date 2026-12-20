@@ -1201,7 +1201,7 @@ Repository › Open With…. It names the folder `GITDESK_STATE_DIR` names, if i
 `~/Library/Application Support/GitDesk`, and the first `git` on its `PATH`, else
 `/usr/bin/git`. Started from the Finder or the Dock, without a terminal, it takes git's `PATH`,
 `SSH_AUTH_SOCK`, `GIT_SSH_COMMAND` and the others from the person's login shell, which it asks
-once at its start, as a terminal has them
+once at its start, off the main thread, as a terminal has them
 ([ADR 0310](docs/adr/0310-git-runs-with-the-environment-a-terminal-has.md)); a key picked in a
 repository's settings is taken over that `GIT_SSH_COMMAND` ([decisions](docs/decisions.md)). Where `gd_create`
 makes no core it returns `NULL` and says why in the `gd_create_failure` a shell passes: a kind,

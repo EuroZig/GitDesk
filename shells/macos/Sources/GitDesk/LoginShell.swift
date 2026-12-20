@@ -4,11 +4,22 @@ import Foundation
 /// (docs/adr/0310-git-runs-with-the-environment-a-terminal-has.md), as GitHub Desktop asks for it
 /// (`shellNeedsPatching` and `updateEnvironmentForProcess` of `app/src/lib/shell.ts`).
 enum LoginShell {
+    /// Hands `read` on the main thread `environment(over:)` of the app's environment, which is
+    /// read on another thread: a slow profile holds up the app's first window five seconds at
+    /// most, and its main thread not at all.
+    static func read(_ read: @escaping @MainActor @Sendable ([String: String]) -> Void) {
+        let environment = ProcessInfo.processInfo.environment
+        DispatchQueue.global(qos: .userInitiated).async {
+            let gits = Self.environment(over: environment)
+            DispatchQueue.main.async { read(gits) }
+        }
+    }
+
     /// `environment`, the app's, where the app was started from a terminal, which gave it a `PWD`.
     /// Started from the Finder or the Dock, without one: the variables the login shell, `SHELL`
     /// else `/bin/bash`, prints when run as `-ilc`, over the app's, each that is not empty; the
     /// app's alone where the shell fails or doesn't end in five seconds.
-    static func environment(over environment: [String: String]) -> [String: String] {
+    private static func environment(over environment: [String: String]) -> [String: String] {
         guard environment["PWD"]?.isEmpty ?? true,
             let printed = printed(by: environment["SHELL"] ?? "/bin/bash")
         else { return environment }

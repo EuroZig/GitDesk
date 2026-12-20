@@ -122,7 +122,9 @@ Why: [ADR 0045](adr/index.md#0045).
   else `/bin/bash`, once, as `-ilc` with an awk that prints each variable between two NULs, and
   takes each that is not empty; where the shell fails or doesn't end in five seconds, it is ended
   and the app's own are taken, as GitHub Desktop does
-  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md)). It names the
+  ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md)). The shell runs on a
+  thread of its own, which leaves the main thread free, and the core is made on the main
+  thread once it has ended: a slow profile holds up the first window, not the app. It names the
   askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
   there, as for the executable run outside the bundle, where git asks nothing
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It names the command line

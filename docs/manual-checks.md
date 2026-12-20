@@ -358,7 +358,8 @@ Not run by anyone:
   and `GIT_SSH_COMMAND="ssh -v" git fetch` in the terminal offers first the key the person
   expects. An agent socket, `GIT_SSH_COMMAND` or `GIT_SSH` the person's login shell's profile
   sets, such as 1Password's agent in `.zprofile` or `env.nu`, reaches GitDesk started from the
-  Dock, and a profile that is slow or waits for input delays its start by five seconds at most;
+  Dock, and a profile that is slow or waits for input delays its first window by five seconds at
+  most, while the app answers: Quit of its menu in the Dock ends it;
   the smoke test asks a login shell of its own
   ([ADR 0310](adr/0310-git-runs-with-the-environment-a-terminal-has.md))
 - [ ] The key a repository connects with, against a real host with the person's own keys and

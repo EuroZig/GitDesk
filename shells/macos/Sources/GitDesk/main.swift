@@ -26,10 +26,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let windows { windows.open(urls) } else { handed += urls }
     }
 
+    /// The core is made once the environment git runs with is read, which may take the login
+    /// shell five seconds, on another thread (`LoginShell.read`).
     func applicationDidFinishLaunching(_: Notification) {
+        LoginShell.read { [weak self] gits in self?.start(git: gits) }
+    }
+
+    /// Makes the core, with `gits` the environment git runs with, and starts its session.
+    private func start(git gits: [String: String]) {
         // The core's words, which the header has with no core (`GD_TEXT_<name>`); OK is AppKit's.
         var why = gd_create_failure()
-        guard let session = Session(why: &why) else {
+        guard let session = Session(git: gits, why: &why) else {
             let said = withUnsafeBytes(of: why.text) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
             NSLog("GitDesk: the core could not be created (%u): %@", why.kind.rawValue, said)
             let alert = NSAlert()
@@ -92,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The system, or the app itself, asks the app to end: the core is asked to quit, which it
     /// takes whatever runs, the start among it, and the app answers once the core has ended the
     /// session, or withdrawn the quit. A quit already on its way is answered later again
-    /// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md).
+    /// (docs/adr/0265-a-quit-runs-the-machines-quit-operation-whatever-blocks.md). Before the
+    /// core is made, while the login shell is read, the app ends at once.
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         if ended { return .terminateNow }
         guard let windows else { return .terminateNow }

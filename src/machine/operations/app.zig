@@ -4,10 +4,8 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const kept = @import("../kept.zig");
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // Check git's version, then load the repositories, the settings and the identity, and open
     // the windows the last quit saved.
@@ -17,7 +15,6 @@ pub const operations: []const uim.def.Operation = &.{
         // Any failure, a git too old among them, ends on the view of a start that failed, in the
         // window of no repository.
         .errors = &.{.{ .name = .any, .do = .open(.Repository) }},
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         // git's version comes before any other effect of git
@@ -35,7 +32,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.@"Op.ReadIssues"),
         .errors = &.{.{ .name = .any, .do = .to(.@"App.Route") }},
         .params = t.RepositoryWindow,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.Status", .@"State.Open" },
     },
@@ -48,7 +44,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.SaveWindows",
         .then = .quit,
         .request = t.OpenWindows,
-        .keeps_of = kept.Of,
         .effects = &.{.@"State.Windows"},
     },
     // Write git user.name/user.email and mark onboarding complete.
@@ -57,7 +52,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Welcomed" },
         .then = .to(.@"App.Route"),
         .request = t.Identity,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Read the keys that can sign and the diff and merge tools installed, then the editors and the
@@ -67,7 +61,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ListPrograms",
         .effects = &.{ .@"Git.SigningKeys", .@"Git.CompareTools", .@"External.Programs" },
         .then = .to(.AppSettingsDialog),
-        .keeps_of = kept.Of,
     },
     // A field of the settings applied, or a pane shown: what waits to be saved takes it, and the
     // settings are saved with it
@@ -101,7 +94,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .mode = .concurrent,
         .request = t.AppSettingsRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Tick or clear the box "Do not show this message again" of the confirmation shown.
@@ -113,7 +105,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.OpenExternalParams,
         .request = t.OpenRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -126,7 +117,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.MaybePath,
         .request = t.DiffToolRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -138,7 +128,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .params = t.HelpOpen,
         .request = t.OpenRequest,
-        .keeps_of = kept.Of,
     },
     // Open the address of a link in the default browser: of the commit the history shows, or of the
     // text of the issue selected; a part that is no such link opens nothing, and says nothing.
@@ -148,7 +137,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .request = t.OpenRequest,
-        .keeps_of = kept.Of,
     },
     // A request from outside GitDesk, in no window: git says which working tree holds the folder,
     // and what the branch or the revision it names is there (`Git.Locate`); the window of that
@@ -160,7 +148,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.OpenFromOutside",
         .then = .openWith(.Repository, .to(.@"Arrive.Route")),
         .request = t.Outside,
-        .keeps_of = kept.Of,
         .effects = &.{.@"Git.Locate"},
     },
     // GitDesk › Install Command Line Tool…: the link to the tool the shell ships, made by the
@@ -170,7 +157,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.InstallCommandLineTool",
         .then = .to(.CommandLineToolInstalledDialog),
         .request = t.CommandLineTool,
-        .keeps_of = kept.Of,
         .effects = &.{.@"CommandLineTool.Install"},
     },
     // The app's log, as it is when the person asks, written as text to a file the person picks in
@@ -181,7 +167,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"External.SaveAs", .@"Log.Write" },
         .then = .stay,
         .request = t.LogExport,
-        .keeps_of = kept.Of,
     },
     // Copy a name, path, SHA, tag or diff text (what from params).
     .{
@@ -190,7 +175,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.CopyParams,
         .request = t.ClipboardText,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },

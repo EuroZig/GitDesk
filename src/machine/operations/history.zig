@@ -5,14 +5,12 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const kept = @import("../kept.zig");
 const head_moves = @import("head_moves.zig");
 
 /// A save panel cancelled closes the menu it was asked from, with no error.
 const saved_cancelled: []const uim.def.ErrorRoute = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }};
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // git reset --mixed to an unpushed commit.
     .{
@@ -21,7 +19,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.ChangesView),
         .params = t.Commit,
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Detached checkout of a commit.
@@ -33,7 +30,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.ChangesView),
         .params = t.Commit,
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git revert. One git refuses over changes in its way asks to stash them, as a pull whose merge
@@ -48,7 +44,6 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .params = t.Commit,
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, revert the commit, and restore them, for a revert git refused over changes
@@ -68,7 +63,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.MaybeSha,
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Start moving commits by the keyboard in the history: the commit of the menu, or the
@@ -88,7 +82,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .params = t.StashedDrop,
         .request = t.CommitsBefore,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Interactive rebase to squash commits, with the message of the squash dialog.
@@ -99,7 +92,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .params = t.SquashDrop,
         .request = t.SquashRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, reorder or squash as `Op.ReorderCommits` and `Op.SquashCommits` do, and
@@ -118,7 +110,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.StashedDrop,
         .request = t.CommitsBefore,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     .{
@@ -135,7 +126,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.StashedDrop,
         .request = t.SquashRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // The message of a commit, from the dialog that edits it: HEAD's is amended, alone; an older
@@ -149,7 +139,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.HistoryView),
         .params = t.MaybeSha,
         .request = t.MessageEdit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, edit an older commit's message as `Op.EditCommitMessage` does, and
@@ -168,7 +157,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.MaybeSha,
         .request = t.MessageEdit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // The changes included committed as a `fixup!` or a `squash!` of the commit of the menu, else
@@ -189,7 +177,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeFixup.Route"), .quiet = true }},
         .params = t.FixupParams,
         .request = t.CommitRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // An interactive rebase that folds the `fixup!` and `squash!` commits of the current branch's
@@ -201,7 +188,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .request = t.AutosquashRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, autosquash as `Op.Autosquash` does, and restore them; one that stops
@@ -219,7 +205,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .request = t.AutosquashRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git tag; the tag waits for the next push (ADR 0253).
@@ -229,7 +214,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Commit,
         .request = t.TagRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git tag -d; a tag deleted waits for no push (ADR 0253).
@@ -239,7 +223,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.DeleteTagParams,
         .request = t.Tags,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // The files of a commit, a branch or a tag as `git archive --format=zip` writes them, and
@@ -252,7 +235,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = saved_cancelled,
         .params = t.ExportParams,
         .request = t.ArchiveExport,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -263,7 +245,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = saved_cancelled,
         .params = t.MaybeSha,
         .request = t.PatchExport,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -273,7 +254,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .mode = .concurrent,
         .request = t.HistoryPage,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Log", .@"Git.Status" },
@@ -287,7 +267,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.HistoryView),
         .mode = .concurrent,
         .request = t.HistoryPage,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Log"},
@@ -301,7 +280,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.Arrive",
         .then = .to(.HistoryView),
         .request = t.ArriveRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },
@@ -315,7 +293,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .mode = .concurrent,
         .request = t.HistoryPage,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Log"},
@@ -330,7 +307,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
         .params = t.MaybePath,
         .request = t.HistoryPage,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Log"},
@@ -346,7 +322,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.HistoryView),
         .mode = .concurrent,
         .request = t.HistoryPage,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Log"},
@@ -369,7 +344,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ShowReflog",
         .then = .to(.ReflogView),
         .mode = .concurrent,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Reflog"},
@@ -380,7 +354,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ShowRefs",
         .then = .to(.RefsView),
         .mode = .concurrent,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Refs"},
@@ -400,7 +373,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Commit,
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
 };

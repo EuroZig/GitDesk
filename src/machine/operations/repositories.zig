@@ -4,10 +4,8 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
-const kept = @import("../kept.zig");
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // git init + optional README/.gitignore/LICENSE + initial commit (ADR 0120). What it makes,
     // the one that adds and the one that clones open in the window they were made in, with the
@@ -18,7 +16,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"State.Open", .@"Git.Status" },
         .then = .reopenWith(.Repository),
         .request = t.CreateRepositoryRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Register an existing working tree: the path of the dialog that adds one, or the folder the
@@ -31,7 +28,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .reopenWith(.Repository),
         .errors = &.{.{ .name = .@"Repository.OtherOwner", .do = .to(.@"Untrusted.Route"), .quiet = true }},
         .request = t.Path,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Trust Repository of the dialog that adds one: add the folder git refused as another user's
@@ -42,7 +38,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{.@"Git.Trust"},
         .then = .to(.@"Op.AddLocalRepository"),
         .request = t.Path,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Trust Repository of the view of a repository the window can't open: trust its folder as
@@ -52,7 +47,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{.@"Git.Trust"},
         .then = .reopen(.Repository),
         .request = t.Path,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Locate… of the view of a repository the window can't open: the folder the person picks in
@@ -66,7 +60,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .reopenWith(.Repository),
         .errors = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }},
         .request = t.RelocateRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git clone with progress, of the dialog's URL into its folder; or Clone Again of the view of a
@@ -78,7 +71,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .reopenWith(.Repository),
         .cancellable = true,
         .request = t.CloneRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Read the keys that can sign, then what the repository settings start with: the URL of
@@ -88,7 +80,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.LoadRepositorySettings",
         .effects = &.{ .@"Git.SigningKeys", .@"Git.RepositorySettings" },
         .then = .to(.RepositorySettingsDialog),
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -118,7 +109,6 @@ pub const operations: []const uim.def.Operation = &.{
         .cancellable = true,
         .params = t.RepositorySettingsParams,
         .request = t.RepositorySettingsRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Forget the repository the params name, else the one open, and move its folder to the trash
@@ -129,7 +119,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.@"App.Route"),
         .params = t.MaybeRepository,
         .request = t.RemoveRepositoryRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"State.PromptOff", .@"Folder.Trash", .@"State.Forget", .@"Git.Status" },
     },
@@ -141,7 +130,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"State.Rename", .@"Git.Status" },
         .then = .back,
         .request = t.RepositoryAlias,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -152,7 +140,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"State.Rename", .@"Git.Status" },
         .then = .back,
         .request = t.Repository,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -168,7 +155,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Repository.Missing", .do = .to(.RemoveMissingRepositoryDialog), .quiet = true }},
         .params = t.Repository,
         .request = t.OpenRepository,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Open another worktree of the current repository in its place, and read its issues after it
@@ -179,7 +165,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.@"Op.ReadIssues"),
         .params = t.Worktree,
         .request = t.OpenRepository,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Open the working tree a request from outside GitDesk came from, a worktree of the window's
@@ -191,7 +176,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"State.Open", .@"Git.Status" },
         .then = .to(.@"Op.ReadArrivedIssues"),
         .request = t.OpenRepository,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git worktree add.
@@ -200,7 +184,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.WorktreeAdd", .@"Git.Status" },
         .then = .back,
         .request = t.AddWorktreeRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git worktree move of a linked worktree to the folder of its new name, as GitHub Desktop's
@@ -213,7 +196,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Worktree,
         .request = t.RenameWorktreeRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git submodule update --init --recursive of one submodule, which may clone it and ask as a
@@ -226,7 +208,6 @@ pub const operations: []const uim.def.Operation = &.{
         .cancellable = true,
         .params = t.Submodule,
         .request = t.SubmoduleUpdateRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git submodule add, which clones the submodule and asks as a fetch does (docs/decisions.md).
@@ -237,7 +218,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .cancellable = true,
         .request = t.SubmoduleAddRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git submodule deinit and git rm of one submodule; its repository stays in .git/modules.
@@ -247,7 +227,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Submodule,
         .request = t.SubmoduleRemoveRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git worktree remove.
@@ -257,7 +236,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Worktree,
         .request = t.Worktree,
-        .keeps_of = kept.Of,
         .subject = true,
     },
 };

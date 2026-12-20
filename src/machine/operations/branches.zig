@@ -4,11 +4,9 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
-const kept = @import("../kept.zig");
 const head_moves = @import("head_moves.zig");
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // git branch <name> [<commit>]; then check it out.
     .{
@@ -17,7 +15,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .replace(.@"Checkout.Route"),
         .params = t.MaybeStartPoint,
         .request = t.CreateBranchRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git switch, carrying uncommitted changes. A remote's branch checks out the local branch
@@ -32,7 +29,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
         .params = t.CheckoutParams,
         .request = t.SwitchRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash changes on the current branch, then switch. A switch that fails restores them
@@ -54,7 +50,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
         .params = t.CheckoutParams,
         .request = t.SwitchRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git branch -m; a branch pinned keeps its pin, on its new name (ADR 0293).
@@ -64,7 +59,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.MaybeBranch,
         .request = t.RenameBranchRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git branch -D (+ optional remote delete). The deletion on the remote may ask, and a call
@@ -86,7 +80,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.MaybeBranch,
         .request = t.DeleteBranchRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git branch -D of each branch the review of the branches picked, one after the other, on no
@@ -105,7 +98,6 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .then = .back,
         .request = t.DeleteBranchesRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Tick or clear the box of a branch of the review of the branches.
@@ -118,7 +110,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Branch,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     .{
@@ -127,7 +118,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Branch,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // The branch a branch is stacked on, or none, in git's config
@@ -137,7 +127,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.SetParent", .@"Git.Status" },
         .then = .back,
         .request = t.BranchParentPick,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Set Up Git-Flow and Edit Git-Flow: git-flow's keys, as `git flow init` writes them
@@ -147,7 +136,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.SetUpGitFlow", .@"Git.Status", .@"Git.Refs" },
         .then = .back,
         .request = t.GitFlow,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Start Feature and the others: git branch from git-flow's base of the kind, which git-flow's
@@ -158,7 +146,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .replace(.@"Checkout.Route"),
         .params = t.GitFlowStart,
         .request = t.CreateBranchRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Finish Feature and the others: the branch merged into its base, which is checked out, and
@@ -174,7 +161,6 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .params = t.MaybeBranch,
         .request = t.GitFlowFinish,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
@@ -189,7 +175,6 @@ pub const operations: []const uim.def.Operation = &.{
             .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
         },
         .request = t.MergeRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // What a merge of the branch picked in the merge or the rebase dialog into the current one
@@ -203,7 +188,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .any, .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.MergeTree"},
@@ -215,7 +199,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.BeginRewrite",
         .effects = &.{.@"State.PromptOff"},
         .then = .to(.@"RewriteConfirmed.Route"),
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Rebase the current branch onto the chosen base, or onto the compared branch once the
@@ -232,7 +215,6 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .params = t.RebaseParams,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, rebase the current branch onto the base of the rebase dialog or onto the
@@ -258,7 +240,6 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .params = t.StashForParams,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Restack a branch and those under it onto their parents, in one rebase that stops at a
@@ -271,7 +252,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .params = t.RestackParams,
         .request = t.RestackRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, restack as `Op.Restack` does, and restore them; one that stops keeps the
@@ -290,7 +270,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.RestackParams,
         .request = t.RestackRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Cherry-pick commit(s) onto a branch. One git refuses over changes in its way, once it switched
@@ -306,7 +285,6 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .params = t.CherryPickParams,
         .request = t.CherryPickRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, pick the commits onto the current branch, the one the refused pick switched
@@ -327,7 +305,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.CherryPickParams,
         .request = t.CherryPickRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git branch <name>, not checked out; then the cherry-pick dialog's commit picked onto it, as
@@ -346,7 +323,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"NewBranchPickConflict.Route") }},
         .params = t.CherryPickParams,
         .request = t.NewBranchPick,
-        .keeps_of = kept.Of,
         .subject = true,
     },
 };

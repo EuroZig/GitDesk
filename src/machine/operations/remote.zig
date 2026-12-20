@@ -5,11 +5,9 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
-const kept = @import("../kept.zig");
 const head_moves = @import("head_moves.zig");
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // git fetch the tracking remote; from the dialog that says a Push Branch was rejected, the remote
     // it pushed to, which syncs no issues, as a fetch of one remote syncs none. This and the other
@@ -30,7 +28,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.FetchOf,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git fetch one remote, from the menu of its row in the sidebar, and every remote, one after the
@@ -45,7 +42,6 @@ pub const operations: []const uim.def.Operation = &.{
         .cancellable = true,
         .params = t.Remote,
         .request = t.Remote,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     .{
@@ -55,7 +51,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .mode = .detached,
         .cancellable = true,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git pull (merge or rebase per config). A merge that changes of the working tree are in
@@ -76,7 +71,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Stash the changes, pull, and restore them, for a pull that rebases, which git refuses over
@@ -99,7 +93,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .cancellable = true,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git push (commits and tags). A push that succeeds takes the tags that wait (ADR 0253).
@@ -117,7 +110,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git push --force-with-lease.
@@ -134,7 +126,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git push -u for a new branch. The remote refuses it when it kept a branch of the name
@@ -153,7 +144,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.Branch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git push of a branch to the remote and the branch on it the dialog Push Branch picked, with
@@ -175,7 +165,6 @@ pub const operations: []const uim.def.Operation = &.{
         .cancellable = true,
         .params = t.MaybeBranch,
         .request = t.PushBranchRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git remote add, which fetches nothing, as GitHub Desktop's `addRemote` does: the remote's
@@ -185,7 +174,6 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.SetRemote", .@"Git.Status" },
         .then = .back,
         .request = t.RemoteSettings,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git remote set-url.
@@ -195,7 +183,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Remote,
         .request = t.RemoteSettings,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git remote rename, which renames its branches and the upstreams on it. A branch of it the
@@ -207,7 +194,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Remote,
         .request = t.RenameRemoteRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git remote remove, which deletes its branches and the upstreams on it.
@@ -217,7 +203,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Remote,
         .request = t.Remote,
-        .keeps_of = kept.Of,
         .subject = true,
     },
 };

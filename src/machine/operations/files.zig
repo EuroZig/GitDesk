@@ -3,10 +3,8 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const kept = @import("../kept.zig");
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // Show the area Files, its tree read again, and the file selected with it where one is, its
     // blame after it while the area shows it; what was read before shows until they arrive, but of
@@ -17,7 +15,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
         .params = t.MaybeSha,
         .request = t.FilesShown,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" },
@@ -31,7 +28,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .request = t.FileShown,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.FileContent", .@"Git.Blame" },
@@ -43,7 +39,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .mode = .concurrent,
         .request = t.BlameShown,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Blame"},

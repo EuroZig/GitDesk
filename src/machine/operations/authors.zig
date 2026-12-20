@@ -3,10 +3,8 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const kept = @import("../kept.zig");
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // Show the area Authors, its authors read again, and the commits of the author selected by week
     // with them; what was read before shows until they arrive. A person an issue's text mentions,
@@ -18,7 +16,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .request = t.AuthorsShown,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Authors", .@"Git.AuthorWeeks" },
@@ -31,7 +28,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .request = t.AuthorsShown,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.AuthorWeeks"},

@@ -1,7 +1,8 @@
 //! What a call of an operation with effects keeps between its steps, until it ends: what the
 //! app core's `step` found on the way (src/app/steps.zig). It stays in the core. What it points
-//! to is allocated with the call's `keep`. The operations name `Of` as their `keeps_of`, so the
-//! library hands it the compiled machine, and this file imports no machine.
+//! to is allocated with the call's `keep`. src/machine.zig names `Of` as the `keeps_of` of each
+//! operation with effects, so the library hands it the compiled machine, and this file imports no
+//! machine.
 
 const t = @import("../types.zig");
 

@@ -12,6 +12,7 @@ pub const types = @import("types.zig");
 pub const words = @import("words.zig");
 pub const texts = words.Machine;
 pub const shipped = @import("shipped.zig");
+const kept = @import("machine/kept.zig");
 const t = types;
 
 /// The views and the operations of the machine, each area in a file of its own, which `machine`
@@ -1776,9 +1777,9 @@ pub const machine: uim.Machine = .{
     // One that can change the working tree, the index, HEAD or the stash lists `Git.Diff` after its
     // `Git.Status`: it reads the diff that is shown again once its commands are done. An error it
     // routes none of falls back to the routes of the kind of the window its call was made in.
-    .operations = operations.app ++ operations.repositories ++ operations.remote ++ operations.branches ++
+    .operations = keeping(operations.app ++ operations.repositories ++ operations.remote ++ operations.branches ++
         operations.conflicts ++ operations.display ++ operations.changes ++ operations.history ++ operations.files ++
-        operations.authors,
+        operations.authors),
     // The effects: each one git command, one read of several such as the status, or one change of
     // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
     // last step of every call that asks for it ends its call
@@ -2094,7 +2095,19 @@ pub const Payload = M.Payload;
 
 /// What a call of an operation with effects keeps between its steps, until it ends
 /// (src/machine/kept.zig): `M.KeptOf(op)` of each such operation.
-pub const Kept = @import("machine/kept.zig").Of(M);
+pub const Kept = kept.Of(M);
+
+/// The operations `ops`, each with effects keeping what `kept.Of` gives between its steps.
+fn keeping(comptime ops: []const uim.def.Operation) []const uim.def.Operation {
+    comptime {
+        var out = ops[0..ops.len].*;
+        for (&out) |*op| {
+            if (op.effects.len > 0) op.keeps_of = kept.Of;
+        }
+        const done = out;
+        return &done;
+    }
+}
 
 /// The errors an edit of the mirrors and of the workflow states is refused with, one per reason of
 /// its refusal, and the refusal an error is (src/machine/refusals.zig).

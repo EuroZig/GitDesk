@@ -3,12 +3,10 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const kept = @import("../kept.zig");
 const head_moves = @import("head_moves.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // Load the diff for the selected file, commit(s) or stash file; expand context.
     .{
@@ -16,7 +14,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .mode = .concurrent,
         .request = t.DiffRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Diff", .@"Git.Status" },
@@ -28,7 +25,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.RefreshStatus",
         .then = .stay,
         .mode = .concurrent,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = head_moves.effects(&.{
@@ -42,7 +38,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ReadIssues",
         .then = .to(.@"App.Route"),
         .mode = .concurrent,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Issues"},
@@ -54,7 +49,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ReadArrivedIssues",
         .then = .to(.@"Arrive.Route"),
         .mode = .concurrent,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Issues"},
@@ -70,7 +64,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.@"Op.ReadIssueCommits"),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Issues"},
@@ -83,7 +76,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ReadHeadFiles",
         .then = .stay,
         .mode = .concurrent,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Files"},
@@ -110,7 +102,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .to(.IssuesView), .quiet = true }},
         .mode = .concurrent,
         .request = t.IssueCommitsRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.IssueCommits"},
@@ -124,7 +115,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .mode = .concurrent,
         .request = t.NamingCommitsRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.NamingCommits"},
@@ -141,7 +131,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .request = t.IssueCommitShown,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },
@@ -170,7 +159,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
         .request = t.NewIssue,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.CreateIssue", .@"Git.Issues", .@"Git.Refs" },
     },
@@ -196,7 +184,6 @@ pub const operations: []const uim.def.Operation = &.{
             .{ .name = .@"Input.Invalid", .do = .stay, .quiet = true },
         },
         .request = t.IssueEdit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
@@ -208,7 +195,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .request = t.MilestoneEdit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditMilestone", .@"Git.Issues", .@"Git.Refs" },
     },
@@ -229,7 +215,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
         .request = t.WorkflowStatesEdit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditWorkflowStates", .@"Git.Status", .@"Git.Diff", .@"Git.Refs", .@"Git.Issues" },
     },
@@ -264,7 +249,6 @@ pub const operations: []const uim.def.Operation = &.{
             .{ .name = .@"Issue.MirrorDefaults", .do = .stay, .quiet = true },
         },
         .request = t.MirrorsEdit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditMirrors", .@"Git.Status", .@"Git.Diff", .@"Git.Issues" },
     },
@@ -278,7 +262,6 @@ pub const operations: []const uim.def.Operation = &.{
             .{ .name = .@"Input.Invalid", .do = .stay, .quiet = true },
         },
         .request = t.IssueEdit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
@@ -288,7 +271,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .request = t.IssueEdit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
@@ -297,7 +279,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .request = t.IssueEdit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
     },
@@ -312,7 +293,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.HeadBranch,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Compute ahead/behind commit lists against the compare branch, or clear them. A name that no
@@ -324,7 +304,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
         .params = t.MaybeBranch,
         .request = t.MaybeBranch,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Compare", .@"Git.Status" },
@@ -344,7 +323,6 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
         .effects = &.{.@"State.ShowDiffs"},
         .request = t.DiffSettings,
-        .keeps_of = kept.Of,
     },
     // Select text of the diff shown, or all of it; from its menu, the menu closes. A selection
     // of rows a diff read again no longer has selects nothing, and says nothing.
@@ -382,7 +360,6 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .request = t.DiffRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.Diff"},
@@ -407,7 +384,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .params = t.SaveDiffSettingsParams,
         .request = t.DiffSettings,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -422,7 +398,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .stay,
         .params = t.SaveHistoryOptionsParams,
         .request = t.HistoryOptions,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },

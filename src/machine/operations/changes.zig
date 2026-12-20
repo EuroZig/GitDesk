@@ -3,11 +3,9 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
-const kept = @import("../kept.zig");
 const head_moves = @import("head_moves.zig");
 
-/// The operations of the area, those with effects keeping what `kept.Of` gives between their
-/// steps.
+/// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // Show the Changes, as Back and Forward go to them: the window moves along its trail as the
     // call starts, before the view opens (src/app/trail.zig).
@@ -28,7 +26,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.DiscardParams,
         .request = t.DiscardRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Append a path or several, a folder of one or an extension's pattern to .gitignore.
@@ -38,7 +35,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.IgnoreParams,
         .request = t.IgnoreRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Track a file or an extension with Git LFS in `.gitattributes`, or untrack the one tracked.
@@ -48,7 +44,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.Path,
         .request = t.LfsTrackRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git commit with summary, description, co-author trailers and commit options: the files
@@ -80,7 +75,6 @@ pub const operations: []const uim.def.Operation = &.{
             .{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeCommit.Route"), .quiet = true },
         },
         .request = t.CommitRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git commit --amend, which asks before it takes files over 100 MiB as a commit does.
@@ -98,7 +92,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .errors = &.{.{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeAmend.Route"), .quiet = true }},
         .request = t.CommitRequest,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Enter amend mode: prefill the message from HEAD, and the field Co-Authors with the co-authors
@@ -111,7 +104,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ConfirmAmend",
         .effects = &.{.@"State.PromptOff"},
         .then = .to(.@"Op.BeginAmend"),
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // Leave amend mode, the message and the co-authors kept (docs/decisions.md).
@@ -125,7 +117,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.UndoCommit",
         .then = .back,
         .request = t.UndoCommitRequest,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = head_moves.effects(&.{
             .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.UndoFirstCommit", .@"Git.Status", .@"Git.Diff",
@@ -140,7 +131,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.ChangesView),
         .params = t.StashPath,
         .request = t.StashFiles,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"Git.StashPush", .@"Git.StashFiles", .@"Git.Status", .@"Git.Diff", .@"Git.Refs" },
     },
@@ -152,7 +142,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.StashView),
         .mode = .concurrent,
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.StashEntryFiles"},
@@ -162,7 +151,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .mode = .concurrent,
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
         .effects = &.{.@"Git.StashEntryFiles"},
@@ -177,7 +165,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .to(.ChangesView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // The change of one file of the stash selected brought back into the working tree, as Tower
@@ -189,7 +176,6 @@ pub const operations: []const uim.def.Operation = &.{
         // The file of its menu, or the one selected that the menu bar's item is given.
         .params = t.MaybePath,
         .request = t.StashFile,
-        .keeps_of = kept.Of,
         .subject = true,
     },
     // git stash drop of the stash selected.
@@ -197,7 +183,6 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.DiscardStash",
         .then = .to(.ChangesView),
         .request = t.Commit,
-        .keeps_of = kept.Of,
         .subject = true,
         .effects = &.{ .@"State.PromptOff", .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff", .@"Git.Refs" },
     },
@@ -212,7 +197,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .errors = picked_cancelled,
         .request = t.ChangesPatchExport,
-        .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
@@ -224,7 +208,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .errors = picked_cancelled,
         .request = t.PickFile,
-        .keeps_of = kept.Of,
         .subject = true,
     },
 };

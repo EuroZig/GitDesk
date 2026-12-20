@@ -36,8 +36,9 @@ pub const Project = struct {
     /// executors' watcher of a working tree
     /// (docs/adr/index.md#0156,
     /// docs/adr/index.md#0157,
-    /// docs/adr/index.md#0158).
-    source_routes: [3]Host.SourceRoute,
+    /// docs/adr/index.md#0158). One per source, in the machine's order: a source that has no
+    /// runner fails to compile (`routeSources`).
+    source_routes: [std.meta.tags(M.Source).len]Host.SourceRoute,
 
     /// Fails as `SettingsError` if the folder, git or the askpass helper is not an absolute path.
     pub fn create(gpa: Allocator, io: Io, settings: M.Settings) !*Project {
@@ -55,13 +56,23 @@ pub const Project = struct {
             .gpa = gpa,
             .app_core = gitdesk_app.App.create(gpa, .of(settings)),
             .executors = executors,
-            .source_routes = .{
-                Host.sourceRoute(.@"Fetch.Due", uim.host.every),
-                Host.sourceRoute(.@"Folder.Watch", &executors.watcher),
-                Host.sourceRoute(.@"Clock.Minute", uim.host.every),
-            },
+            .source_routes = routeSources(executors),
         };
         return project;
+    }
+
+    /// The route of each source of the machine to its runner. The switch names every source, so
+    /// one the machine adds fails to compile until it is routed here.
+    fn routeSources(executors: *exec.Executors) [std.meta.tags(M.Source).len]Host.SourceRoute {
+        var source_routes: [std.meta.tags(M.Source).len]Host.SourceRoute = undefined;
+        inline for (&source_routes, 0..) |*route, i| {
+            const source = comptime std.meta.tags(M.Source)[i];
+            route.* = switch (source) {
+                .@"Fetch.Due", .@"Clock.Minute" => Host.sourceRoute(source, uim.host.every),
+                .@"Folder.Watch" => Host.sourceRoute(source, &executors.watcher),
+            };
+        }
+        return source_routes;
     }
 
     pub fn destroy(project: *Project) void {

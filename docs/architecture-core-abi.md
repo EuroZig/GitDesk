@@ -12,7 +12,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals, which
   posts `minute` with the time it reads from the clock of the host's `Io`
   ([ADR 0152](adr/index.md#0152),
-  [ADR 0158](adr/index.md#0158)).
+  [ADR 0158](adr/index.md#0158)). Its routes of the sources are one per source of the machine,
+  from a switch that names each: a source the machine adds and the project does not route
+  fails to compile.
 - **Intervals.** The source `Fetch.Due` starts `AutoFetch` every five minutes while a remote is
   idle: it has the condition of its task, so it is off while its task has no use, and its
   interval starts again when it is on again; it does not start the task as it is turned on.

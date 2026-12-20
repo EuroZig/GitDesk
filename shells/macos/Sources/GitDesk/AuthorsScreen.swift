@@ -9,16 +9,14 @@ import AppKit
 import CGitDesk
 
 @MainActor
-final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
     /// The rows are read from the core this many at a time.
     private static let chunk = 2000
     private let listPane = NSView()
     private let detailPane = NSView()
     private let core: Core
     private var shown: Shown?
-    private let search = NSSearchField()
-    /// The text of the search sent last, or the model's.
-    private var searchSent = ""
+    private let search: SearchField
     private let scroll = NSScrollView()
     private let table = NSTableView()
     private let count: NSTextField = {
@@ -58,6 +56,8 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     init(core: Core) {
         self.core = core
+        search = SearchField(core: core, placeholder: text(GD_TEXT_search_authors), identifier: "authors.search",
+                             action: GD_ACTION_authors_search, send: gd_send_authors_search)
         super.init()
         setUpList(table, in: scroll, column: "author")
         table.tableColumns[0].resizingMask = .autoresizingMask
@@ -70,20 +70,13 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        search.placeholderString = text(GD_TEXT_search_authors)
-        search.sendsSearchStringImmediately = true
-        search.delegate = self
-        search.target = self
-        search.action = #selector(searchAction)
-        search.setAccessibilityIdentifier("authors.search")
-        search.setAccessibilityLabel(text(GD_TEXT_search_authors))
-        search.setContentHuggingPriority(.init(1), for: .horizontal)
+        search.field.setContentHuggingPriority(.init(1), for: .horizontal)
 
         // The list: the search, then the title and the count over the authors.
         let title = headerLabel("authors.title")
         title.textColor = .labelColor
         title.stringValue = text(gd_Area_text(language, GD_Area_authors))
-        let searchBar = row([search], spacing: 6)
+        let searchBar = row([search.field], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         let stack = column([searchBar, paneHeader([title, count]), scroll], spacing: 0)
         for part in stack.arrangedSubviews {
@@ -153,11 +146,7 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         self.shown = shown
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         count.stringValue = text(model.count)
-        if search.currentEditor() == nil, search.stringValue != text(model.search) {
-            search.stringValue = text(model.search)
-        }
-        searchSent = text(model.search)
-        search.enable(GD_ACTION_authors_search, in: shown)
+        search.show(text(model.search), in: shown)
         let said = optional(model.has_noMatch, model.noMatch)
         noMatch.stringValue = said ?? ""
         noMatch.isHidden = said == nil
@@ -217,25 +206,6 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         if let shown, shown.can(GD_ACTION_author_select), row >= 0, row < rows.count {
             core.send(gd_AuthorPick(authorId: rows[row].id), gd_send_author_select)
         }
-    }
-
-    // ---- the search ----
-
-    func controlTextDidChange(_: Notification) {
-        sendSearch()
-    }
-
-    /// The field's action: the clear button and Escape empty the field and send it, which a
-    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
-    @objc private func searchAction() {
-        sendSearch()
-    }
-
-    /// Sends the text of the field, unless it was sent last or is the model's.
-    private func sendSearch() {
-        guard let shown, shown.can(GD_ACTION_authors_search), search.stringValue != searchSent else { return }
-        searchSent = search.stringValue
-        core.send(search.stringValue, gd_send_authors_search)
     }
 }
 

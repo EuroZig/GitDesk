@@ -10,7 +10,7 @@ import AppKit
 import CGitDesk
 
 @MainActor
-final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineViewDelegate, NSSearchFieldDelegate {
+final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineViewDelegate {
     /// The rows are read from the core this many at a time.
     private static let chunk = 2000
     /// The widest the names' column gets, so the subjects keep room.
@@ -18,9 +18,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     private let pane = NSView()
     private let core: Core
     private var shown: Shown?
-    private let search = NSSearchField()
-    /// The text of the search sent last, or the model's.
-    private var searchSent = ""
+    private let search: SearchField
     private let scroll = NSScrollView()
     private let outline = MenuOutline()
     private let count: NSTextField = {
@@ -88,6 +86,8 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
 
     init(core: Core) {
         self.core = core
+        search = SearchField(core: core, placeholder: text(GD_TEXT_search_refs), identifier: "refs.search",
+                             action: GD_ACTION_refs_search, send: gd_send_refs_search)
         super.init()
         setUpList(outline, in: scroll, column: "ref")
         outline.outlineTableColumn = outline.tableColumns.first
@@ -106,20 +106,13 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        search.placeholderString = text(GD_TEXT_search_refs)
-        search.sendsSearchStringImmediately = true
-        search.delegate = self
-        search.target = self
-        search.action = #selector(searchAction)
-        search.setAccessibilityIdentifier("refs.search")
-        search.setAccessibilityLabel(text(GD_TEXT_search_refs))
-        search.setContentHuggingPriority(.init(1), for: .horizontal)
+        search.field.setContentHuggingPriority(.init(1), for: .horizontal)
 
         // The notice, the search, then the title and the count over the refs.
         let title = headerLabel("refs.title")
         title.textColor = .labelColor
         title.stringValue = text(gd_Area_text(language, GD_Area_refs))
-        let searchBar = row([search], spacing: 6)
+        let searchBar = row([search.field], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         let stack = column([notice.view, searchBar, paneHeader([title, count]), scroll], spacing: 0)
         for part in stack.arrangedSubviews {
@@ -154,11 +147,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         self.shown = shown
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         count.stringValue = text(model.count)
-        if search.currentEditor() == nil, search.stringValue != text(model.search) {
-            search.stringValue = text(model.search)
-        }
-        searchSent = text(model.search)
-        search.enable(GD_ACTION_refs_search, in: shown)
+        search.show(text(model.search), in: shown)
         let said = optional(model.has_noMatch, model.noMatch)
         noMatch.stringValue = said ?? ""
         noMatch.isHidden = said == nil
@@ -302,25 +291,6 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
         tree.toggled(notification, open: false)
-    }
-
-    // ---- the search ----
-
-    func controlTextDidChange(_: Notification) {
-        sendSearch()
-    }
-
-    /// The field's action: the clear button and Escape empty the field and send it, which a
-    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
-    @objc private func searchAction() {
-        sendSearch()
-    }
-
-    /// Sends the text of the field, unless it was sent last or is the model's.
-    private func sendSearch() {
-        guard let shown, shown.can(GD_ACTION_refs_search), search.stringValue != searchSent else { return }
-        searchSent = search.stringValue
-        core.send(search.stringValue, gd_send_refs_search)
     }
 }
 

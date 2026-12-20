@@ -193,6 +193,69 @@ final class FormField: NSObject, NSTextFieldDelegate {
     }
 }
 
+/// A search field whose text the core holds, as the history's search and the changes' filter.
+/// Each keystroke sends its text with `send` while the event offers `action`, and so do the clear
+/// button and Escape, which empty it: the field sends its text at once
+/// (`sendsSearchStringImmediately`), and a text the field and its action both tell of is sent
+/// once. It shows the core's text while it is not being typed into, as the core has each keystroke.
+@MainActor
+final class SearchField: NSObject, NSSearchFieldDelegate {
+    let field = NSSearchField()
+    private let action: gd_action_id
+    private let send: (String) -> Void
+    /// The last event: whether it offers the action.
+    private var shown: Shown?
+    /// The text sent last, or the core's.
+    private var sent = ""
+
+    /// A field with `placeholder`, which also names it for VoiceOver.
+    init<Payload: TextPayload>(core: Core, placeholder: String, identifier: String, action: gd_action_id,
+                               send: @escaping SendWith<Payload>) {
+        self.action = action
+        self.send = { core.send($0, send) }
+        super.init()
+        field.placeholderString = placeholder
+        field.setAccessibilityLabel(placeholder)
+        field.setAccessibilityIdentifier(identifier)
+        field.sendsSearchStringImmediately = true
+        field.delegate = self
+        field.target = self
+        field.action = #selector(searched)
+    }
+
+    /// Shows `value`, the core's text, unless the field is being typed into, and enables the field
+    /// while `shown` offers the action.
+    func show(_ value: String, in shown: Shown) {
+        self.shown = shown
+        if field.currentEditor() == nil, field.stringValue != value {
+            field.stringValue = value
+        }
+        sent = value
+        field.enable(action, in: shown)
+    }
+
+    /// The field takes the focus, its text selected.
+    func focus() {
+        field.window?.makeFirstResponder(field)
+    }
+
+    func controlTextDidChange(_: Notification) {
+        sendText()
+    }
+
+    /// The field's action: its clear button and Escape, and each keystroke.
+    @objc private func searched() {
+        sendText()
+    }
+
+    /// Sends the text of the field, unless it was sent last or is the core's.
+    private func sendText() {
+        guard let shown, shown.can(action), field.stringValue != sent else { return }
+        sent = field.stringValue
+        send(sent)
+    }
+}
+
 /// A text of several lines of a form the core holds, which sends and shows its value as a
 /// `FormField` does. Its placeholder is a label over it while it is empty.
 @MainActor

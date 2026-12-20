@@ -249,14 +249,12 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
 /// list the search, Open and Closed and the pop-ups are three rows, each the list's width; over the
 /// board they are one row, the search a column's width.
 @MainActor
-final class IssuesFilter: NSObject, NSSearchFieldDelegate {
+final class IssuesFilter: NSObject {
     private let core: Core
     /// The last event: which actions are offered.
     private var shown: Shown?
     /// The text of the search, which each keystroke sends.
-    private let search = NSSearchField()
-    /// The text of the search sent last, or the model's.
-    private var searchSent = ""
+    private let search: SearchField
     /// Open and Closed, in the order of their segments.
     private static let states = [GD_IssueState_open, GD_IssueState_closed]
     private let state = NSSegmentedControl()
@@ -305,6 +303,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
 
     init(core: Core, wide: Bool) {
         self.core = core
+        search = SearchField(core: core, placeholder: text(GD_TEXT_search_issues), identifier: "issues.search",
+                             action: GD_ACTION_issues_search, send: gd_send_issues_search)
         notPushedLine = row([symbol("arrow.up.circle", size: 11), notPushed], spacing: 4)
         unmergedLine = row([symbol("exclamationmark.triangle.fill", size: 11, color: .systemYellow), unmerged],
                            spacing: 4)
@@ -325,10 +325,10 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         if wide {
             // The search as wide as a column of the board, the filter after it; on a narrow board
             // the search gives way before the pop-ups do.
-            let wide = search.widthAnchor.constraint(equalToConstant: IssueBoard.columnWidth)
+            let wide = search.field.widthAnchor.constraint(equalToConstant: IssueBoard.columnWidth)
             wide.priority = .init(700)
             wide.isActive = true
-            search.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+            search.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
             // At the bar's trailing end, the board's Edit Columns…, a quiet button of a symbol.
             let edit = ActionButton("", identifier: "issues.columns.open", stands: GD_ACTION_issues_columns_open) {
                 core.send(gd_send_issues_columns_open)
@@ -359,8 +359,9 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             }
             commitsToggle = commits
             peopleToggle = people
-            let bar = row([search, state, labelMenu, authorMenu, NSView(), edit, commits, people, toggle], spacing: 8)
-            bar.setCustomSpacing(12, after: search)
+            let bar = row([search.field, state, labelMenu, authorMenu, NSView(), edit, commits, people, toggle],
+                          spacing: 8)
+            bar.setCustomSpacing(12, after: search.field)
             bar.edgeInsets = insets
             bars = [bar]
         } else {
@@ -368,8 +369,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             detailToggle = nil
             commitsToggle = nil
             peopleToggle = nil
-            search.setContentHuggingPriority(.init(1), for: .horizontal)
-            let searchBar = row([search], spacing: 6)
+            search.field.setContentHuggingPriority(.init(1), for: .horizontal)
+            let searchBar = row([search.field], spacing: 6)
             searchBar.edgeInsets = insets
             // Open and Closed across the list's width, and under them the two pop-ups, each half
             // of it: beside Open and Closed the list's narrow width leaves them too little room.
@@ -382,13 +383,6 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             bars = [searchBar, stateBar, menusBar]
         }
         super.init()
-        search.placeholderString = text(GD_TEXT_search_issues)
-        search.sendsSearchStringImmediately = true
-        search.delegate = self
-        search.target = self
-        search.action = #selector(searchAction)
-        search.setAccessibilityIdentifier("issues.search")
-        search.setAccessibilityLabel(text(GD_TEXT_search_issues))
         state.segmentCount = Self.states.count
         for (segment, case_) in Self.states.enumerated() {
             state.setLabel(text(gd_IssueState_text(language, case_)), forSegment: segment)
@@ -436,12 +430,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         self.shown = shown
         title.stringValue = text(model.title)
         count.stringValue = text(model.rowsLabel)
-        // The text the core holds, unless the field is being typed into: the core has each keystroke.
-        if search.currentEditor() == nil, search.stringValue != text(model.search) {
-            search.stringValue = text(model.search)
-        }
-        searchSent = text(model.search)
-        search.enable(GD_ACTION_issues_search, in: shown)
+        search.show(text(model.search), in: shown)
         state.selectedSegment = Self.states.firstIndex(of: model.state) ?? 0
         state.enable(GD_ACTION_issues_state, in: shown)
         let labels = list(model.labels, model.labels_len)
@@ -527,24 +516,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
 
     /// The field takes the focus, its text selected.
     func focusSearch() {
-        search.window?.makeFirstResponder(search)
-    }
-
-    func controlTextDidChange(_: Notification) {
-        sendSearch()
-    }
-
-    /// The field's action: the clear button and Escape empty the field and send it, which a
-    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
-    @objc private func searchAction() {
-        sendSearch()
-    }
-
-    /// Sends the text of the field, unless it was sent last or is the model's.
-    private func sendSearch() {
-        guard let shown, shown.can(GD_ACTION_issues_search), search.stringValue != searchSent else { return }
-        searchSent = search.stringValue
-        core.send(search.stringValue, gd_send_issues_search)
+        search.focus()
     }
 
     @objc private func stateChosen() {

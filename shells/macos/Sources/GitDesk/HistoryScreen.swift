@@ -18,7 +18,7 @@ import AppKit
 import CGitDesk
 
 @MainActor
-final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
     /// The list: the comparison and the commits.
     private let listPane = NSView()
     /// The detail: the commit's details over its files and the diff.
@@ -45,9 +45,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private lazy var countHeader = paneHeader([title, count])
     private let comparison: CompareBar
     /// The search of the history, whose text each keystroke sends.
-    private let search = NSSearchField()
-    /// The text of the search sent last, or the model's.
-    private var searchSent = ""
+    private let search: SearchField
     /// The text of the search the last event drawn has.
     private var searchShown = ""
     /// What file the list is the history of, with the button that lists every commit again, which
@@ -155,6 +153,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         bottom = SplitView("history.files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
         comparison = CompareBar(core: core)
+        search = SearchField(core: core, placeholder: text(GD_TEXT_search_history), identifier: "history.search",
+                             action: GD_ACTION_history_search, send: gd_send_history_search)
         moveDrop = ActionButton(text(GD_TEXT_move_here), identifier: "reorder.drop", stands: GD_ACTION_reorder_drop) {
             core.send(gd_send_reorder_drop)
         }
@@ -190,14 +190,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
             core.send(path, gd_send_commitFile_contextMenu)
         }
-        search.placeholderString = text(GD_TEXT_search_history)
-        search.sendsSearchStringImmediately = true
-        search.delegate = self
-        search.target = self
-        search.action = #selector(searchAction)
-        search.setAccessibilityIdentifier("history.search")
-        search.setAccessibilityLabel(text(GD_TEXT_search_history))
-        search.setContentHuggingPriority(.init(1), for: .horizontal)
+        search.field.setContentHuggingPriority(.init(1), for: .horizontal)
 
         setUpList(table, in: scroll, column: "commit")
         table.tableColumns[0].resizingMask = .autoresizingMask
@@ -228,7 +221,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // which run under the bar of the merge while a comparison is shown. The button that
         // compares is the toolbar's.
         let left = listPane
-        let searchBar = row([search], spacing: 6)
+        let searchBar = row([search.field], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         let stack = column([searchBar, authorBar, fileBar, behindBar, countHeader, comparison.tabs, moveBar,
                             scroll], spacing: 0)
@@ -332,15 +325,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
-        // The text the core holds, unless the field is being typed into: the core has each keystroke.
-        if search.currentEditor() == nil, search.stringValue != text(model.search) {
-            search.stringValue = text(model.search)
-        }
+        search.show(text(model.search), in: shown)
         // Another search lists other commits, whose next page is asked for once again.
         if text(model.search) != searchShown { askedMore = nil }
         searchShown = text(model.search)
-        searchSent = searchShown
-        search.enable(GD_ACTION_history_search, in: shown)
         // The file whose history the list holds, and the button that ends it.
         let fileHistory = optional(model.has_fileHistory, model.fileHistory).map { text($0) }
         fileBar.isHidden = fileHistory == nil
@@ -638,24 +626,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     /// Edit › Find › Find…: the field takes the focus, its text selected.
     func focusSearch() {
-        search.window?.makeFirstResponder(search)
-    }
-
-    func controlTextDidChange(_: Notification) {
-        sendSearch()
-    }
-
-    /// The field's action: the clear button and Escape empty the field and send it, which a
-    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
-    @objc private func searchAction() {
-        sendSearch()
-    }
-
-    /// Sends the text of the field, unless it was sent last or is the model's.
-    private func sendSearch() {
-        guard let shown, shown.can(GD_ACTION_history_search), search.stringValue != searchSent else { return }
-        searchSent = search.stringValue
-        core.send(search.stringValue, gd_send_history_search)
+        search.focus()
     }
 
     private func openMenu(_ row: Int) {

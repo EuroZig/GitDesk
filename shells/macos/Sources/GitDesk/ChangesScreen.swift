@@ -11,7 +11,7 @@ import AppKit
 import CGitDesk
 
 @MainActor
-final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
     /// The list: the filter, the files and the commit form.
     private let listPane = NSView()
     private let core: Core
@@ -23,10 +23,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var rowsShown: [String] = []
 
     /// The text of the filter, which each keystroke sends, and the button of its options.
-    private let filter = NSSearchField()
-    /// The text of the filter sent last, or the model's: the field and its action each tell of a
-    /// keystroke, which is sent once.
-    private var filterSent = ""
+    private let filter: SearchField
     private let filterOptions: ActionButton
     /// The symbol of the button of the options while one is on, and while none is: each made once.
     private static let optionsOn = optionsSymbol("line.3.horizontal.decrease.circle.fill")
@@ -113,6 +110,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             coAuthors.focusOnShow = coAuthors.view.isHidden
             core.send(gd_send_commit_coAuthors_toggle)
         }
+        filter = SearchField(core: core, placeholder: text(GD_TEXT_filter), identifier: "changes.filter",
+                             action: GD_ACTION_changes_filter, send: gd_send_changes_filter)
         filterOptions = ActionButton("", identifier: "changes.filterOptions", stands: GD_ACTION_changesFilter_open) {
             core.send(gd_send_changesFilter_open)
         }
@@ -173,13 +172,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         includeAll.target = self
         includeAll.action = #selector(toggleAll)
         includeAll.setAccessibilityIdentifier("changes.includeAll")
-        filter.placeholderString = text(GD_TEXT_filter)
-        filter.sendsSearchStringImmediately = true
-        filter.delegate = self
-        filter.target = self
-        filter.action = #selector(filterAction)
-        filter.setAccessibilityIdentifier("changes.filter")
-        filter.controlSize = .regular
+        filter.field.controlSize = .regular
         filterOptions.bezelStyle = .glass
         filterOptions.imagePosition = .imageOnly
         filterOptions.help = text(GD_TEXT_filter_options_help)
@@ -191,7 +184,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         hidesAllBox.alignment = .centerX
         hidesAllBox.isHidden = true
         // The fields that show their names as placeholders alone are named by them for VoiceOver.
-        filter.setAccessibilityLabel(text(GD_TEXT_filter))
         summary.field.setAccessibilityLabel(text(GD_TEXT_commit_summary))
         details.text.setAccessibilityLabel(text(GD_TEXT_commit_description))
         summary.field.controlSize = .large
@@ -256,9 +248,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         branchLabel.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.defaultLow.rawValue - 1),
                                                             for: .horizontal)
         // The filter over the files: its field, and the button of its options.
-        let filterBar = row([filter, filterOptions], spacing: 6)
+        let filterBar = row([filter.field, filterOptions], spacing: 6)
         filterBar.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        filter.setContentHuggingPriority(.init(1), for: .horizontal)
+        filter.field.setContentHuggingPriority(.init(1), for: .horizontal)
         // The commit button, and by it the button of the options of the next commit.
         let commitRow = row([commit, commitOptions], spacing: 6)
         // Each field with its error and its hint under it.
@@ -323,12 +315,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let branch = optional(model.has_branchLabel, model.branchLabel)
         branchLabel.stringValue = branch ?? ""
         branchLabel.isHidden = branch == nil
-        // The text the core holds, unless the field is being typed into: the core has each keystroke.
-        if filter.currentEditor() == nil, filter.stringValue != text(model.filter) {
-            filter.stringValue = text(model.filter)
-        }
-        filterSent = text(model.filter)
-        filter.enable(GD_ACTION_changes_filter, in: shown)
+        filter.show(text(model.filter), in: shown)
         filterOptions.enable(shown)
         showOptions(on: model.filterOptionOn != 0)
         let hidden = optional(model.has_filterHidesAll, model.filterHidesAll)
@@ -542,24 +529,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         if filterOptions.image !== image { filterOptions.image = image }
         filterOptions.contentTintColor = on ? .controlAccentColor : nil
         filterOptions.setAccessibilityValue(on ? text(GD_TEXT_filter_options_on) : text(GD_TEXT_filter_options_off))
-    }
-
-    /// A keystroke in the field.
-    func controlTextDidChange(_: Notification) {
-        sendFilter()
-    }
-
-    /// The field's action: the clear button and Escape empty the field and send it, which a
-    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
-    @objc private func filterAction() {
-        sendFilter()
-    }
-
-    /// Sends the text of the field, unless it was sent last or is the model's.
-    private func sendFilter() {
-        guard let shown, shown.can(GD_ACTION_changes_filter), filter.stringValue != filterSent else { return }
-        filterSent = filter.stringValue
-        core.send(filter.stringValue, gd_send_changes_filter)
     }
 
     // ---- the file list ----

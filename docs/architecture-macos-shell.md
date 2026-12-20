@@ -533,6 +533,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `Controls.swift`: an item per row, one object per id across events, a row found by its id
   through an index, the rows each row holds, and the rows open or closed, which an event's
   changes keep without writing them to the user defaults, and the user's write.
+  The search fields of the changes, the history, the issues, the authors and the refs are each a
+  `SearchField` of `Controls.swift`, which sends its text with each keystroke, its clear button
+  and Escape, each text once, and shows the model's text while it is not being typed into.
   The history finds the row of a commit by its sha, as a move by the keyboard draws its place and
   the rows it carries, through an index of the commits loaded made once for each `rowsKey`.
   The view is drawn

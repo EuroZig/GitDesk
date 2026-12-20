@@ -142,6 +142,9 @@
 #   branches           the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
+#   branch-folders       a folder of branches opened by its triangle, its branch drawn under it and
+#                        the rows after it each further down, a branch the remote lacks marked not
+#                        published, light and dark
 #   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
 #                        light and dark, its history, its pin kept across a launch and through a
 #                        rename, and Unpin
@@ -406,6 +409,8 @@
 #   remotes              a remote added by the button of the sidebar's group, fetched, renamed and
 #                        its URL edited from its menu, fetched again by Repository › Fetch All
 #                        Remotes, and origin removed, naming the branches that track it
+#   remotes-menu         Repository › Remotes: a submenu for each remote, one renamed, its URL
+#                        edited and removed from the menu bar, and the item dimmed with no remote
 #   push-to             Push Branch… of the Branch menu and of a branch's menu: its sheet, light
 #                        and dark, a branch with no upstream pushed to a second remote under
 #                        another name, its hint, and the upstream it then tracks, read back with
@@ -883,6 +888,19 @@ layout() {
     case $1 in split) was=unified ;; unified) was=split ;; esac
     sed -i '' "s/\"$was\"/\"$1\"/" "$tmp/state/state.json"
     grep -q "\"$1\"" "$tmp/state/state.json"
+}
+
+# The id of the issue `git issue create` reports on its output, read from standard input.
+created() { sed -n 's/^Created issue //p'; }
+
+# An issue named $1 that records its export to the forge $2, as `github:ada/engine`, as number $3:
+# the id of the issue.
+on_forge() {
+  made="$(git issue create "$1" | created)"
+  ref="$(git for-each-ref --format='%(refname)' "refs/issues/$made*")"
+  record="$(git commit-tree "$ref^{tree}" -p "$ref" -m "Record export #$3" -m "Provider-ID: $2#$3")"
+  git update-ref "$ref" "$record"
+  echo "$made"
 }
 
 # The whole id of the milestone named $1 of `git issue`, which names its row of the sidebar.
@@ -2890,7 +2908,7 @@ numbers_repo
 git init -q --bare "$tmp/remote.git"
 git config --global url."$tmp/remote.git".insteadOf https://github.com/ada/engine.git
 git remote add origin https://github.com/ada/engine.git
-issue="$(git issue create -l todo "Links in a message" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo "Links in a message" | created)"
 short="$(printf %.7s "$issue")"
 git commit -q --allow-empty -m "Fix the list (#12)" -m "Builds $short. Thanks @grace!
 See https://example.com/notes"
@@ -2899,16 +2917,8 @@ first="$(git rev-parse HEAD)"
 # a mirror records an issue it exported, by an update of its Provider-ID alone.
 printf '[mirror "github"]\n    url = github:ada/engine\n    alias = gh\n' > .gitissuez
 git add .gitissuez
-on_forge() {
-  made="$(git issue create "$1" | sed -n 's/^Created issue //p')"
-  ref="$(git for-each-ref --format='%(refname)' "refs/issues/$made*")"
-  record="$(git commit-tree "$ref^{tree}" -p "$ref" -m "Record export to GitHub #$2" \
-    -m "Provider-ID: github:ada/engine#$2")"
-  git update-ref "$ref" "$record"
-  echo "$made"
-}
-forty="$(on_forge "On the forge" 40)"
-forty_one="$(on_forge "Numbered there too" 41)"
+forty="$(on_forge "On the forge" github:ada/engine 40)"
+forty_one="$(on_forge "Numbered there too" github:ada/engine 41)"
 git commit -q -m "Close gh#40 and #41" -m "See #40."
 open_repo
 # The summary's issue of github.com, the description's person and address open in the browser,
@@ -2970,7 +2980,7 @@ git add .gitissuez
 git commit -q -m "Add the mirror"
 spelled="$(git rev-parse HEAD~1)"
 short="$(printf %.7s "$spelled")"
-issue="$(git issue create -l todo "Spell the numbers" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo "Spell the numbers" | created)"
 ishort="$(printf %.7s "$issue")"
 # numbers.txt modified: a change of the status, which the core knows without the area Files.
 echo 401 >> numbers.txt
@@ -3562,7 +3572,6 @@ session
 part_issue_commits() {
 begin issue-commits
 numbers_repo
-created() { sed -n 's/^Created issue //p'; }
 issue="$(git issue create -l todo "Related commits" | created)"
 other="$(git issue create "Nothing names it" | created)"
 short="$(printf %.7s "$issue")"
@@ -3640,10 +3649,8 @@ gone sidebar.refs/heads/release-next.current
 wait sidebar.refs/heads/main.background
 gone sidebar.refs/heads/release-next.background
 # The group closes and opens by its header's disclosure control, light and dark.
-appearance light
-snapshot $out/8q-sidebar-open-light
+$(light_and_dark $out/8q-sidebar-open-light $out/8q-sidebar-open-dark)
 appearance dark
-snapshot $out/8q-sidebar-open-dark
 disclose sidebar.branches
 gone sidebar.refs/heads/main
 wait sidebar.branches
@@ -3692,10 +3699,7 @@ wait sidebar.refs/heads/main.current
 wait sidebar.refs/heads/main.background
 gone sidebar.refs/heads/feature/a.background
 menubartitle menubar.branch.checkoutSelected Check Out feature/a
-snapshot $out/8i-window-history-branch-1100
-appearance dark
-snapshot $out/8i-window-history-branch-1100-dark
-appearance light
+$(light_and_dark $out/8i-window-history-branch-1100 $out/8i-window-history-branch-1100-dark)
 select sidebar.history
 rowselected sidebar.history
 rowunselected sidebar.refs/heads/feature/a
@@ -4515,7 +4519,6 @@ numbers_repo
 # one blocked by another; in the second an issue of its own. The newest is listed first.
 git issue milestone create "1 Reading" > /dev/null
 git issue milestone create "2 Writing" > /dev/null
-created() { sed -n 's/^Created issue //p'; }
 parent="$(git issue create -l todo -l core --milestone-id "1 Reading" --workflow in-progress \
     -m "The area Issues reads what the repository keeps." -m "## Done when" \
     -m "- the list shows every issue
@@ -4964,7 +4967,6 @@ numbers_repo
 git branch feature/rows
 git tag v1.0
 # An issue about a branch the repository has none of, as git-native-issuez writes one.
-created() { sed -n 's/^Created issue //p'; }
 issue="$(git issue create -l todo "Draw the rows" | created)"
 git issue edit "$issue" --ref gone-branch > /dev/null
 open_repo
@@ -5059,7 +5061,6 @@ session
 part_issue_authors() {
 begin issue-authors
 numbers_repo
-created() { sed -n 's/^Created issue //p'; }
 # Two issues of Ada's, two of Grace's, and one of another Ada Lovelace's, of another address.
 by() { GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" git issue create -l todo "$3" | created; }
 ada1="$(git issue create -l todo "Read the issues" | created)"
@@ -5200,7 +5201,6 @@ begin issue-board
 numbers_repo
 # An issue in each of git-native-issuez's workflow states but review, one in a state only it names,
 # a parent assigned to Ada with a sub-issue, one blocked, and one closed.
-created() { sed -n 's/^Created issue //p'; }
 parent="$(git issue create -l core -a ada@example.com --workflow in-progress "Read the issues" | created)"
 board="$(git issue create -l todo --parent "$parent" "Draw the board" | created)"
 cards="$(git issue create --workflow ready --blocked-by "$board" "Draw the cards" | created)"
@@ -5448,7 +5448,6 @@ session
 part_issue_graph() {
 begin issue-graph
 numbers_repo
-created() { sed -n 's/^Created issue //p'; }
 # Ada has a login on the mirror's forge by a `[person]`, by which a text names her.
 printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
 printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
@@ -5681,7 +5680,6 @@ session
 part_issue_order() {
 begin issue-order
 numbers_repo
-created() { sed -n 's/^Created issue //p'; }
 # Six issues, each told apart by its priority and then its workflow state: two high, one in
 # progress and one in the backlog, and two of the milestone 1 Release.
 git issue milestone create "1 Release" > /dev/null
@@ -5797,7 +5795,6 @@ session
 part_issue_board_order() {
 begin issue-board-order
 numbers_repo
-created() { sed -n 's/^Created issue //p'; }
 # Four cards in the backlog, two of them high, and one ready, each in the person's order by its
 # key, as issues made in one second are in no order of their own.
 plan="$(git issue create -p high --rank b "Plan the board" | created)"
@@ -5927,7 +5924,6 @@ part_issue_workflow() {
 begin issue-workflow
 numbers_repo
 # A parent with an open sub-issue, in backlog: done work takes it not.
-created() { sed -n 's/^Created issue //p'; }
 parent="$(git issue create "Read the issues" | created)"
 git issue create --parent "$parent" "Draw the list" > /dev/null
 in_state() { git issue ls --workflow "$1" -f oneline | grep -q "^$parent "; }
@@ -5974,7 +5970,6 @@ part_issue_columns() {
 begin issue-columns
 numbers_repo
 # An issue in ready and one in review, of git-native-issuez's workflow states; no .gitissuez.
-created() { sed -n 's/^Created issue //p'; }
 ready="$(git issue create --workflow ready "Draw the cards" | created)"
 review="$(git issue create --workflow review "Review the board" | created)"
 test -n "$review" && test ! -e .gitissuez
@@ -6140,13 +6135,6 @@ git issue mirror add gitea:git.example.org/ada/engine > /dev/null
 git add .gitissuez
 git commit -q -m "Mirror the issues"
 cp .gitissuez "$tmp/gitissuez"
-on_forge() {
-  made="$(git issue create "$1" | sed -n 's/^Created issue //p')"
-  ref="$(git for-each-ref --format='%(refname)' "refs/issues/$made*")"
-  record="$(git commit-tree "$ref^{tree}" -p "$ref" -m "Record export #$3" -m "Provider-ID: $2#$3")"
-  git update-ref "$ref" "$record"
-  echo "$made"
-}
 forty="$(on_forge "On GitHub" github:ada/engine 40)"
 on_forge "On Codeberg" forgejo:ada/engine 7 > /dev/null
 # What `git issue mirror` leaves of the edit below, in a clone: codeberg removed, a mirror added on
@@ -6545,7 +6533,7 @@ session
 part_back_forward() {
 begin back-forward
 numbers_repo
-issue="$(git issue create -l todo "Spell the numbers" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo "Spell the numbers" | created)"
 open_repo
 # The toolbar's Back and Forward, beside the sidebar, and View's Back ⌘[ and Forward ⌘]: dimmed in
 # the first place shown, each its help the place it goes to. The Changes, the History and the
@@ -7717,7 +7705,7 @@ test -z "$(git status --porcelain)"
 part_completion() {
 begin completion
 numbers_repo
-issue="$(git issue create -l todo "Spell every number" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo "Spell every number" | created)"
 short="$(printf %.7s "$issue")"
 older="$(git rev-parse --short=7 HEAD~1)"
 open_repo
@@ -7801,7 +7789,7 @@ git issue show "$issue" | grep -q "^Fixed-By: $(git rev-parse HEAD)$"
 part_issue_completion() {
 begin issue-completion
 numbers_repo
-issue="$(git issue create -l todo -m "Every number in words." "Spell every number" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo -m "Every number in words." "Spell every number" | created)"
 short="$(printf %.7s "$issue")"
 # Ada, the author of everything, has a login on the mirror's forge by a `[person]`; Bob, the author
 # of the last commit, has none.
@@ -7991,7 +7979,7 @@ git issue show "$new" --raw | grep -qF "Like #$short after $older by Bob Builder
 part_issue_rich_text() {
 begin issue-rich-text
 numbers_repo
-other="$(git issue create -l todo "Spell every number" | sed -n 's/^Created issue //p')"
+other="$(git issue create -l todo "Spell every number" | created)"
 short="$(printf %.7s "$other")"
 # A description of each block the editor knows and of one it doesn't, HTML, in spellings the
 # editor doesn't write: `_a_`, `*` bullets, a fence of tildes and a table whose pipes line up.
@@ -8018,7 +8006,7 @@ const x = 1;
 after="${before/Make this word strong./Make this **word** strong.
 
 [a link](https://example.com/a)}"
-issue="$(git issue create -l todo -m "$before" "Write the plan" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo -m "$before" "Write the plan" | created)"
 # The other issue's thread starts with a comment of a list and a quote.
 git issue comment "$other" -m 'A *first* look:
 
@@ -8273,7 +8261,7 @@ After the table, a paragraph.
 |---|---|---|---|---|---|
 | $long | $long | $long | $long | $long | the end |
 $(for i in $(seq 1 30); do printf '\nA paragraph after the tables, %s.\n' "$i"; done)"
-issue="$(git issue create -l todo -m "$description" "Count the fruit" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo -m "$description" "Count the fruit" | created)"
 open_repo
 # The description is read with each table a grid: its cells in a table view, the header's bold, the
 # bold and the link of a cell's runs; a link of a cell opens its page. The wide table is wider than
@@ -8342,7 +8330,7 @@ Between the tables.
 | it     | was  |
 
 After the tables.'
-issue="$(git issue create -l todo -m "$description" "Edit the fruit" | sed -n 's/^Created issue //p')"
+issue="$(git issue create -l todo -m "$description" "Edit the fruit" | created)"
 open_repo
 # A paragraph edited and saved leaves both tables as they were read, byte for byte.
 cat > "$tmp/script" <<SCRIPT
@@ -8488,7 +8476,6 @@ case "$raw" in *"$want"*) ;; *) echo "the description is not as expected:"; echo
 part_issue_references() {
 begin issue-references
 numbers_repo
-created() { sed -n 's/^Created issue //p'; }
 # Ada, the author of everything, has a login on the mirror's forge by a `[person]`.
 printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
 printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez

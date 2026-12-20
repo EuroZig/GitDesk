@@ -90,6 +90,20 @@
 //   key <keys>          presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
 //                        return, up, down, delete or space
 //   focused <id>         until the text field with this identifier has the keyboard focus
+//   unfocused <id>       until it has not
+//   gridmark <id> <name> keeps the widths of the columns and the heights of the rows of a table
+//                        under this name
+//   gridsame <id> <name> until the table has the widths and heights kept under this name
+//   tableselected <id>   until the table's text is selected as one, as the text of a table is
+//   rowtext <id> <text>  scrolls to the first row of a table that shows this text, made where it
+//                        lies under the list's edge
+//   lastshown <id>       until the last row of a table is in view
+//   textline <id> <n> <text>  until line n, from 1, of a text view is these words; a line broken
+//                        within a paragraph or a cell is a line
+//   linedrag <id> <from> <to>  a mouse drag over a text view from the start of one line, from 1,
+//                        to the end of another
+//   copytext <text>      puts the plain text on the clipboard, as another app copies it, with \n
+//                        for a line break
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
 //   choose <id> <text>   picks the item with this text from the list of a combo box or a popup, or
@@ -100,9 +114,6 @@
 //   options <id> <count>  until the list of a combo box or a popup has this many items, or a
 //                        segmented control this many segments
 //   segment <id> <text>  until the segmented control shows the segment with this label selected
-//   expand <id>          opens the list of a combo box, as VoiceOver or its button opens it, for its
-//                        snapshot
-//   collapse <id>        closes it
 //   expect <id> <text>   until the view shows a text that contains this one
 //   is <id> <text>       until the view shows this text and no other: the title of a button, else
 //                        the text of a control or a text view; for a count, which `expect` takes
@@ -1664,21 +1675,6 @@ final class UIScript {
             } else {
                 return retry("\(argument) offers \(rows), not \"\(rest)\"")
             }
-        case "expand", "collapse":
-            // The list of a combo box opens or closes, as VoiceOver opens it.
-            guard let box = find(argument) as? NSComboBox else { return retry("no combo box \(argument)") }
-            // The cell's own actions of its button, which AppKit doesn't publish: the accessibility
-            // value says the list is open without opening it.
-            let expand = command[0] == "expand"
-            let shown = {
-                NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("ComboBox") }
-            }
-            if shown() != expand, let cell = box.cell {
-                let action = NSSelectorFromString(expand ? "popUp:" : "dismissPopUp:")
-                if !cell.responds(to: action) { fail("the combo box \(argument) can't be opened or closed") }
-                cell.perform(action, with: nil)
-                if shown() != expand { return retry("the list of \(argument) didn't open or close") }
-            }
         default:
             return nil
         }
@@ -1801,15 +1797,14 @@ final class UIScript {
             }
             guard let row else { return retry("no row of \(argument) shows \"\(rest)\"") }
             table.scrollRowToVisible(row)
-        case "lastshown", "lastunshown":
+        case "lastshown":
             // Whether the last row of the table is in view, as a list that follows its newest row
             // shows it.
             guard let table = find(argument) as? NSTableView, table.numberOfRows > 0 else {
                 return retry("no table \(argument) with rows")
             }
-            let shown = table.visibleRect.intersects(table.rect(ofRow: table.numberOfRows - 1))
-            if shown != (command[0] == "lastshown") {
-                return retry("the last row of \(argument) is\(shown ? "" : " not") in view")
+            if !table.visibleRect.intersects(table.rect(ofRow: table.numberOfRows - 1)) {
+                return retry("the last row of \(argument) is not in view")
             }
         case "wheel":
             // A scroll of a wheel or a trackpad over the view, in points sideways and down.

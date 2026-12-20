@@ -221,10 +221,10 @@ pub fn snapshot(
     const submodules_listed = try submodules_out.take(r);
     const paths = try paths_out.take(r);
     const kept = try what_waits.waitingAt(r, paths);
-    // The worktree the status is read in is named as the status names it, which may differ from
-    // git's name of it by a link on the way.
     const fetched = try lastFetched(r, pathOf(paths, .fetch_head));
     const cut_at = try history_of.cutAt(r, pathOf(paths, .shallow));
+    // The worktree the status is read in is named as the status names it, which may differ from
+    // git's name of it by a link on the way.
     const names = [_]Named{ .{ .git = pathOf(paths, .top), .named = repository }, listed };
     const worktrees = try parseWorktrees(a, try worktrees_out.take(r), &names);
     const in_progress: ?t.Operation = if (kept) |w|
@@ -243,7 +243,9 @@ pub fn snapshot(
     // waits the conflicts git holds of the files resolved, are read beside the history, and
     // awaited before a failure of it returns. git keeps what it holds past the end of the
     // operation, so it is read only while one waits. Only a branch with a commit has a stash of
-    // its own (ADR 0247).
+    // its own (ADR 0247). The stacked branches are found before the first of these reads
+    // starts, so that a failure to find them leaves no read unawaited.
+    const stacked = try branch_config.presentOf(a, try branch_config.stackedOf(a, branch_remotes), refs.branches);
     const stash_branch: ?[]const u8 = if (tip == .branch) branch else null;
     const stashes_args = .{ r.*, .{stash_branch} };
     var stash_read = if (tree.stashes != 0) io.async(git.besideOf(readStashes), stashes_args) else null;
@@ -279,7 +281,6 @@ pub fn snapshot(
     var merged_into_read = if (merges) io.async(git.besideOf(refs_of.mergedInto), .{ r.*, .{default} }) else null;
     // The commits of its parent each stacked branch lacks, which mark its row "Behind parent"
     // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
-    const stacked = try branch_config.presentOf(a, try branch_config.stackedOf(a, branch_remotes), refs.branches);
     const behind_args = .{ r.*, .{ stacked, default } };
     var behind_read = if (stacked.len != 0) io.async(git.besideOf(branch_config.countBehind), behind_args) else null;
     // The history of the commit the status names, so that its count is of that commit whatever

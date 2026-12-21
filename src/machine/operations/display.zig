@@ -188,14 +188,7 @@ pub const operations: []const uim.def.Operation = &.{
     // the issues again, whether the write failed or not. A change that names what the issues read
     // hold none of, or a text not edited, and a move where the card can't land or would land where
     // it is, do nothing, and say nothing.
-    .{
-        .name = .@"Op.EditIssue",
-        .then = .stay,
-        .errors = errors.invalid_input_stays,
-        .request = t.IssueEdit,
-        .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
-    },
+    issueEdit(.@"Op.EditIssue"),
     // Make a milestone of the sidebar wait for another, or stop waiting for it; then read the issues
     // again, whether the write failed or not. A milestone the issues read hold none of, or one the
     // menu doesn't offer, does nothing, and says nothing.
@@ -272,25 +265,11 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .request = t.IssueEdit,
         .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
+        .effects = issue_edited,
     },
     // Close the issue selected, or open it again, and read the issues again.
-    .{
-        .name = .@"Op.CloseIssue",
-        .then = .stay,
-        .errors = errors.invalid_input_stays,
-        .request = t.IssueEdit,
-        .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
-    },
-    .{
-        .name = .@"Op.ReopenIssue",
-        .then = .stay,
-        .errors = errors.invalid_input_stays,
-        .request = t.IssueEdit,
-        .subject = true,
-        .effects = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" },
-    },
+    issueEdit(.@"Op.CloseIssue"),
+    issueEdit(.@"Op.ReopenIssue"),
     // Merge the issues of the remote a fetch uses, and push them, as `git issue sync` does, then read
     // the issues again, whether the sync failed or not. It asks as a fetch does, and is cancelled
     // as one is.
@@ -418,3 +397,19 @@ pub const operations: []const uim.def.Operation = &.{
     // Choose the strategy for the compare-view merge button.
     .{ .name = .@"Op.SetMergeStrategy", .then = .back, .mode = .concurrent, .params = t.SetMergeStrategyParams },
 };
+
+/// What a write of a change of the issue selected runs, then reads again.
+const issue_edited: []const uim.def.Name = &.{ .@"Git.EditIssue", .@"Git.Issues", .@"Git.Refs" };
+
+/// A write of a change of the issue selected that names what the issues read hold none of does
+/// nothing, and says nothing: an edit, a close, and an open again.
+fn issueEdit(comptime name: uim.def.Name) uim.def.Operation {
+    return .{
+        .name = name,
+        .then = .stay,
+        .errors = errors.invalid_input_stays,
+        .request = t.IssueEdit,
+        .subject = true,
+        .effects = issue_edited,
+    };
+}

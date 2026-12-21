@@ -4,6 +4,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const head_moves = @import("head_moves.zig");
+const errors = @import("errors.zig");
 
 /// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
@@ -44,7 +45,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ContinueOperation",
         .effects = head_moves.effects(&.{ .@"Git.Continue", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.@"Stopped.Route"),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .errors = errors.conflict_opens_dialog,
         .subject = true,
     },
     // Leave out the patch a `git am` or a rebase that applies patches stopped at, which is not
@@ -56,7 +57,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.SkipPatch",
         .effects = head_moves.effects(&.{ .@"Git.Skip", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.@"Stopped.Route"),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .errors = errors.conflict_opens_dialog,
         .subject = true,
     },
     // Abort the merge/rebase/cherry-pick/revert/patches: the branch, the index and the files it

@@ -8,6 +8,28 @@ pub const invalid_input_stays: []const uim.def.ErrorRoute = &.{
     .{ .name = .@"Input.Invalid", .do = .stay, .quiet = true },
 };
 
+/// A save panel or an open panel cancelled ends the call, and closes what it was asked from, with no
+/// error.
+pub const cancelled_ends: []const uim.def.ErrorRoute = &.{
+    .{ .name = .Cancelled, .do = .back, .quiet = true },
+};
+
+/// A call that stops at a conflict shows the conflicts in their dialog, in place of the top view.
+pub const conflict_opens_dialog: []const uim.def.ErrorRoute = &.{
+    .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+};
+
+/// A call whose restore of the changes conflicts closes the dialogs and shows the changes, whose
+/// banner opens the conflicts.
+pub const conflict_shows_changes: []const uim.def.ErrorRoute = &.{
+    .{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) },
+};
+
+/// A push the remote refuses, as it holds commits the branch lacks, opens the dialog that says so.
+pub const push_rejected: []const uim.def.ErrorRoute = &.{
+    .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
+};
+
 /// A call that stashed and stops at a conflict: `StashConflict.Route` chooses what shows the
 /// conflicts once the top view closed.
 pub const conflict_after_stash: []const uim.def.ErrorRoute = &.{

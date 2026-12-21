@@ -27,7 +27,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.CheckoutBranch",
         .effects = head_moves.effects(&.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff" }),
         .then = .back,
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
+        .errors = errors.conflict_shows_changes,
         .params = t.CheckoutParams,
         .request = t.SwitchRequest,
         .subject = true,
@@ -48,7 +48,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Diff",
         }),
         .then = .home,
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
+        .errors = errors.conflict_shows_changes,
         .params = t.CheckoutParams,
         .request = t.SwitchRequest,
         .subject = true,
@@ -224,14 +224,7 @@ pub const operations: []const uim.def.Operation = &.{
     // after a rebase that fails without stopping (docs/adr/index.md#0218).
     .{
         .name = .@"Op.StashAndRebase",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.Rebase",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.Rebase"),
         .then = .home,
         // As `Op.Rebase`: the question closes, and the rebase dialog under it shows why; the
         // questions close, the one that overwrites the stash too (ADR 0247).
@@ -250,7 +243,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.Restack",
         .effects = head_moves.effects(&.{ .@"Git.Restack", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .errors = errors.conflict_opens_dialog,
         .params = t.RestackParams,
         .request = t.RestackRequest,
         .subject = true,
@@ -259,14 +252,7 @@ pub const operations: []const uim.def.Operation = &.{
     // stash, as `Op.StashAndRebase` does.
     .{
         .name = .@"Op.StashAndRestack",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.Restack",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.Restack"),
         .then = .home,
         .errors = errors.conflict_after_stash,
         .params = t.RestackParams,
@@ -294,14 +280,7 @@ pub const operations: []const uim.def.Operation = &.{
     // `Op.StashAndRevert` does. Done, it closes the dialogs that asked.
     .{
         .name = .@"Op.StashAndCherryPick",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.CherryPick",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.CherryPick"),
         .then = .home,
         .errors = errors.conflict_after_stash,
         .params = t.CherryPickParams,

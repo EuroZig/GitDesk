@@ -4,6 +4,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const head_moves = @import("head_moves.zig");
+const errors = @import("errors.zig");
 
 /// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
@@ -80,15 +81,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git commit --amend, which asks before it takes files over 100 MiB as a commit does.
     .{
         .name = .@"Op.AmendCommit",
-        .effects = head_moves.effects(&.{
-            .@"Git.LargeFiles",
-            .@"Git.ResetIndex",
-            .@"Git.Add",
-            .@"Git.Apply",
-            .@"Git.Commit",
-            .@"Git.Status",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.commit,
         .then = .back,
         .errors = &.{.{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeAmend.Route"), .quiet = true }},
         .request = t.CommitRequest,
@@ -163,7 +156,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.RestoreStash",
         .effects = &.{ .@"Git.StashPop", .@"Git.Status", .@"Git.Diff", .@"Git.Refs" },
         .then = .to(.ChangesView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
+        .errors = errors.conflict_shows_changes,
         .request = t.Commit,
         .subject = true,
     },
@@ -195,7 +188,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.CreatePatch",
         .effects = &.{ .@"External.SaveAs", .@"Git.ChangesPatch" },
         .then = .back,
-        .errors = picked_cancelled,
+        .errors = errors.cancelled_ends,
         .request = t.ChangesPatchExport,
         .subject = true,
         .reads = true,
@@ -206,11 +199,8 @@ pub const operations: []const uim.def.Operation = &.{
             .@"External.PickFile", .@"Git.ApplyPatch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare",
         }),
         .then = .back,
-        .errors = picked_cancelled,
+        .errors = errors.cancelled_ends,
         .request = t.PickFile,
         .subject = true,
     },
 };
-
-/// A save panel or an open panel cancelled ends the call, with no error.
-const picked_cancelled: []const uim.def.ErrorRoute = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }};

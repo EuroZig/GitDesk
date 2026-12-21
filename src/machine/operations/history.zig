@@ -8,9 +8,6 @@ const t = @import("../../types.zig");
 const head_moves = @import("head_moves.zig");
 const errors = @import("errors.zig");
 
-/// A save panel cancelled closes the menu it was asked from, with no error.
-const saved_cancelled: []const uim.def.ErrorRoute = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }};
-
 /// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
     // git reset --mixed to an unpushed commit.
@@ -52,14 +49,7 @@ pub const operations: []const uim.def.Operation = &.{
     // restores it, as `Op.StashAndPull` does. Done, it closes the dialogs that asked.
     .{
         .name = .@"Op.StashAndRevert",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.Revert",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.Revert"),
         .then = .home,
         .errors = errors.conflict_after_stash,
         .params = t.MaybeSha,
@@ -80,7 +70,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ReorderCommits",
         .effects = head_moves.effects(&.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .errors = errors.conflict_opens_dialog,
         .params = t.StashedDrop,
         .request = t.CommitsBefore,
         .subject = true,
@@ -90,7 +80,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.SquashCommits",
         .effects = head_moves.effects(&.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .errors = errors.conflict_opens_dialog,
         .params = t.SquashDrop,
         .request = t.SquashRequest,
         .subject = true,
@@ -99,14 +89,7 @@ pub const operations: []const uim.def.Operation = &.{
     // restore them; one that stops keeps the stash (ADR 0210).
     .{
         .name = .@"Op.StashAndReorder",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.Reorder",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.Reorder"),
         .then = .to(.HistoryView),
         .errors = errors.conflict_after_stash,
         .params = t.StashedDrop,
@@ -115,14 +98,7 @@ pub const operations: []const uim.def.Operation = &.{
     },
     .{
         .name = .@"Op.StashAndSquash",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.Squash",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.Squash"),
         .then = .to(.HistoryView),
         .errors = errors.conflict_after_stash,
         .params = t.StashedDrop,
@@ -146,14 +122,7 @@ pub const operations: []const uim.def.Operation = &.{
     // restore them; one that stops keeps the stash (ADR 0210).
     .{
         .name = .@"Op.StashAndEditMessage",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.Reword",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.Reword"),
         .then = .to(.HistoryView),
         .errors = errors.conflict_after_stash,
         .params = t.MaybeSha,
@@ -165,15 +134,7 @@ pub const operations: []const uim.def.Operation = &.{
     // 100 MiB; a squash takes the commit form's message where it has a summary (docs/decisions.md).
     .{
         .name = .@"Op.CommitFixup",
-        .effects = head_moves.effects(&.{
-            .@"Git.LargeFiles",
-            .@"Git.ResetIndex",
-            .@"Git.Add",
-            .@"Git.Apply",
-            .@"Git.Commit",
-            .@"Git.Status",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.commit,
         .then = .back,
         .errors = &.{.{ .name = .@"Commit.LargeFiles", .do = .to(.@"LargeFixup.Route"), .quiet = true }},
         .params = t.FixupParams,
@@ -187,7 +148,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.Autosquash",
         .effects = head_moves.effects(&.{ .@"Git.Autosquash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .errors = errors.conflict_opens_dialog,
         .request = t.AutosquashRequest,
         .subject = true,
     },
@@ -195,14 +156,7 @@ pub const operations: []const uim.def.Operation = &.{
     // keeps the stash (ADR 0210).
     .{
         .name = .@"Op.StashAndAutosquash",
-        .effects = head_moves.effects(&.{
-            .@"Git.StashPush",
-            .@"Git.Autosquash",
-            .@"Git.StashPop",
-            .@"Git.Status",
-            .@"Git.Diff",
-            .@"Git.Compare",
-        }),
+        .effects = head_moves.stashed(.@"Git.Autosquash"),
         .then = .to(.HistoryView),
         .errors = errors.conflict_after_stash,
         .request = t.AutosquashRequest,
@@ -233,7 +187,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.ExportArchive",
         .effects = &.{ .@"External.SaveAs", .@"Git.Archive" },
         .then = .back,
-        .errors = saved_cancelled,
+        .errors = errors.cancelled_ends,
         .params = t.ExportParams,
         .request = t.ArchiveExport,
         .subject = true,
@@ -243,7 +197,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.SavePatch",
         .effects = &.{ .@"External.SaveAs", .@"Git.FormatPatch" },
         .then = .back,
-        .errors = saved_cancelled,
+        .errors = errors.cancelled_ends,
         .params = t.MaybeSha,
         .request = t.PatchExport,
         .subject = true,

@@ -36,7 +36,7 @@ pub const operations: []const uim.def.Operation = &.{
     // reads again what a fetch reads, and syncs no issues: their remote is the one Fetch fetches.
     .{
         .name = .@"Op.FetchRemote",
-        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log", .@"Git.Refs" },
+        .effects = fetched_without_issues,
         .asks = asked_by_git,
         .then = .back,
         .mode = .detached,
@@ -47,7 +47,7 @@ pub const operations: []const uim.def.Operation = &.{
     },
     .{
         .name = .@"Op.FetchAllRemotes",
-        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log", .@"Git.Refs" },
+        .effects = fetched_without_issues,
         .asks = asked_by_git,
         .then = .back,
         .mode = .detached,
@@ -97,22 +97,7 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
     },
     // git push (commits and tags). A push that succeeds takes the tags that wait (ADR 0253).
-    .{
-        .name = .@"Op.Push",
-        .effects = &.{
-            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush", .@"Git.SyncIssues",
-            .@"Git.Status", .@"Git.Log",    .@"Git.Refs",   .@"Git.Issues",
-        },
-        .asks = asked_by_git,
-        .then = .back,
-        .errors = &.{
-            .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
-        },
-        .mode = .detached,
-        .cancellable = true,
-        .request = t.Branch,
-        .subject = true,
-    },
+    push(.@"Op.Push"),
     // git push --force-with-lease.
     .{
         .name = .@"Op.ForcePush",
@@ -131,22 +116,7 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // git push -u for a new branch. The remote refuses it when it kept a branch of the name
     // with commits this one lacks (ADR 0109).
-    .{
-        .name = .@"Op.PublishBranch",
-        .effects = &.{
-            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush", .@"Git.SyncIssues",
-            .@"Git.Status", .@"Git.Log",    .@"Git.Refs",   .@"Git.Issues",
-        },
-        .asks = asked_by_git,
-        .then = .back,
-        .errors = &.{
-            .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
-        },
-        .mode = .detached,
-        .cancellable = true,
-        .request = t.Branch,
-        .subject = true,
-    },
+    push(.@"Op.PublishBranch"),
     // git push of a branch to the remote and the branch on it the dialog Push Branch picked, with
     // the tags that wait, which it takes as any push does (ADR 0253); by force with lease where the
     // dialog says so. It syncs no issues: their remote is the one Push pushes to, as a fetch of
@@ -159,9 +129,7 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .asks = asked_by_git,
         .then = .back,
-        .errors = &.{
-            .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
-        },
+        .errors = errors.push_rejected,
         .mode = .detached,
         .cancellable = true,
         .params = t.MaybeBranch,
@@ -207,3 +175,27 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
     },
 };
+
+/// What a fetch of one remote or of every remote runs and reads again.
+const fetched_without_issues: []const uim.def.Name = &.{
+    .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log", .@"Git.Refs",
+};
+
+/// A push of the branch checked out, with the tags that wait, which syncs the issues with the
+/// remote: Push, and Publish Branch, which pushes it with `-u`.
+fn push(comptime name: uim.def.Name) uim.def.Operation {
+    return .{
+        .name = name,
+        .effects = &.{
+            .@"Git.Push",   .@"Git.Answer", .@"Git.GiveUp", .@"State.TagsToPush", .@"Git.SyncIssues",
+            .@"Git.Status", .@"Git.Log",    .@"Git.Refs",   .@"Git.Issues",
+        },
+        .asks = asked_by_git,
+        .then = .back,
+        .errors = errors.push_rejected,
+        .mode = .detached,
+        .cancellable = true,
+        .request = t.Branch,
+        .subject = true,
+    };
+}

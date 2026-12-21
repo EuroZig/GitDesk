@@ -4,6 +4,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
+const errors = @import("errors.zig");
 
 /// The operations of the area.
 pub const operations: []const uim.def.Operation = &.{
@@ -58,7 +59,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.RelocateRepository",
         .effects = &.{ .@"External.PickFolder", .@"Git.TopLevel", .@"Git.Status", .@"State.Relocate" },
         .then = .reopenWith(.Repository),
-        .errors = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }},
+        .errors = errors.cancelled_ends,
         .request = t.RelocateRequest,
         .subject = true,
     },

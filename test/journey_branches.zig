@@ -1138,7 +1138,7 @@ fn expectInvalidBase(j: *Journey, why: []const u8) !void {
     const form = try j.form(.RebaseDialog);
     try expectEqualStrings(why, form.errors.branch.?);
     try expect(!form.valid());
-    try expectEqual(null, shown.top().view_model.RebaseDialog.status); // no base to rebase onto is picked
+    try expectEqual(null, (try j.topModel(.RebaseDialog)).status); // no base to rebase onto is picked
     try expect(!try j.can(.@"dialog.submit"));
 }
 

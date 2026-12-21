@@ -216,8 +216,7 @@ fn cardOf(j: *Journey, id: []const u8) !t.IssueCard {
 
 /// The place the newest call of `Op.EditIssue` moves its issue to.
 fn movedTo(j: *Journey) !t.IssuePlace {
-    const r = (try j.request(.@"Op.EditIssue")).request;
-    return r.@"Op.EditIssue".change.move.place;
+    return (try j.params(.@"Op.EditIssue")).change.move.place;
 }
 
 /// A session whose window opened `demo`, which keeps `read`, with the area Issues shown as a board

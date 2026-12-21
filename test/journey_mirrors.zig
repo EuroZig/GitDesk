@@ -476,7 +476,7 @@ test "a row the list has not, or the default picked again, does nothing and says
 test "Edit Mirrors is not offered before the issues are read" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.loadSaved(j.saved(.{}));
+    try j.loadSaved(Journey.saved(.{}));
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
     try j.fail(.@"Op.ReadIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     // The area reads them as it shows; until they are read, the mirrors are not known.

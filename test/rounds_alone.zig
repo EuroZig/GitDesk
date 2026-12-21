@@ -27,7 +27,7 @@ test "each point of the machine is reached by a journey, settled, or one the rou
         if (std.mem.endsWith(u8, test_fn.name, "rounds_alone.test.each point of the machine is reached by a " ++
             "journey, settled, or one the rounds alone reach")) break i;
     } else return error.TestNotFound;
-    _ = try journey.run(tests[own + 1 ..]);
+    _ = try journey.run(tests[own + 1 ..], journey.Unhooked{});
     const reached = &journey.reached;
     var settled: S.PointSet = .{};
     for (&never) |p| settled.put(p);

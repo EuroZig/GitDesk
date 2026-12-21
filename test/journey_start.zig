@@ -102,7 +102,7 @@ test "a window whose repository is gone says it can't find it, and the repositor
     defer j.destroy();
     // git's config names no identity.
     try j.gitFound(journey.new_git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.savedMissing() });
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = Journey.savedMissing() });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     // The executor finds the folder gone (ADR 0165): the window says it can't find it, as GitHub
@@ -133,7 +133,7 @@ test "a window whose repository is gone says it can't find it, and the repositor
 test "Remove forgets the repository a window can't find, which then shows none" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.startMissing(j.savedMissing());
+    try j.startMissing(Journey.savedMissing());
     j.send(.@"missing.remove", {});
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
@@ -147,7 +147,7 @@ test "Remove forgets the repository a window can't find, which then shows none" 
 /// state keeps beside `demo` with `saved_urls` and the alias "Gone app": the window shows
 /// `MissingRepositoryView`.
 fn startGone(j: *Journey, saved_urls: []const t.RepositoryUrl) !void {
-    var saved = j.savedMissing();
+    var saved = Journey.savedMissing();
     saved.aliases = &.{.{ .repository = "/r/gone", .alias = "Gone app" }};
     saved.remoteUrls = saved_urls;
     saved.pinnedBranches = &.{.{ .repository = "/r/gone", .branches = &.{"main"} }};
@@ -158,7 +158,7 @@ fn startGone(j: *Journey, saved_urls: []const t.RepositoryUrl) !void {
 test "a status that opens saves the URL of its default remote, without a password, where it changed" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.loadSaved(j.saved(.{ .remote_urls = &.{} }));
+    try j.loadSaved(Journey.saved(.{ .remote_urls = &.{} }));
     const with_password = "https://ada:s3cret@example.com/ada/demo.git";
     const secret: []const t.RemoteInfo = &.{.{ .name = "origin", .url = with_password }};
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .remotes = secret }) });
@@ -210,7 +210,7 @@ test "Locate… keeps a repository whose folder is gone at the folder picked, wi
 test "Locate… asks which of the tags that wait and the branches pinned of the repository are gone" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.savedMissing();
+    var saved = Journey.savedMissing();
     saved.tagsToPush = &.{.{ .repository = "/r/gone", .tags = &.{ "v1", "v2" } }};
     saved.pinnedBranches = &.{.{ .repository = "/r/gone", .branches = &.{ "main", "old" } }};
     try j.startMissing(saved);
@@ -312,7 +312,7 @@ test "Clone Again clones the URL kept into the folder the repository was in, and
 test "Clone Again is not offered for a repository git refuses as another user's, nor Locate…" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{ "/r/theirs", demo };
     saved.windows = &.{"/r/theirs"};
     saved.remoteUrls = &.{.{ .repository = "/r/theirs", .url = journey.demo_url }};
@@ -335,7 +335,7 @@ fn otherOwners(folder: []const u8) journey.Rt.OpError {
 test "a window whose repository is another owner's says so, and Trust Repository trusts it and opens it" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{ "/r/theirs", demo };
     saved.windows = &.{"/r/theirs"};
     try j.loadSaved(saved);
@@ -460,7 +460,7 @@ test "a quit while the start loads the app's state saves no windows, and waits f
     // Its next step is told to stop.
     try j.gitFound(journey.new_git);
     try expect((try j.request(.@"Op.LoadAppState")).stopping);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(.{}) });
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = Journey.saved(.{}) });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     // The start stops: it opens no window, and the session ends.
     try expect(j.ev == .finished);
@@ -558,7 +558,7 @@ test "a git whose version can't be read fails the start as git that failed, on t
 test "a status that fails as a repository locked as its window opens leaves it with none, as one gone" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{ "/r/busy", demo };
     saved.windows = &.{ "/r/busy", demo };
     try j.loadSaved(saved);
@@ -579,7 +579,7 @@ test "a status that fails as a repository locked as its window opens leaves it w
 test "the windows a quit saved open once each, those of repositories the list doesn't hold not at all" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{ "/r/busy", demo };
     saved.windows = &.{ "/r/forgotten", demo, "/r/busy", demo };
     try j.loadSaved(saved);
@@ -591,7 +591,7 @@ test "the windows a quit saved open once each, those of repositories the list do
 test "git missing as a window reads its repository leaves the window with none, and says why" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.loadSaved(j.saved(.{}));
+    try j.loadSaved(Journey.saved(.{}));
     try expectEqualStrings(demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     try j.fail(.@"Op.OpenWindow", .{ .name = .@"Git.Missing", .cause = "git was not found at /usr/bin/git" });
     try expectEqual(0, j.unresolved());
@@ -603,7 +603,7 @@ test "a result that holds what its type can't rule out is refused, and goes the 
     const j = try Journey.begin();
     defer j.destroy();
     j.expects_internal = true;
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{""};
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
@@ -953,7 +953,7 @@ test "removing the repository of a window leaves it with none, and the other win
 test "a removal of the repository of a window saves its window with none" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{ demo, "/r/gone" };
     try j.loadSaved(saved);
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
@@ -1006,7 +1006,7 @@ const of_the_app = [_]journey.M.Action{
 test "a start whose saved window doesn't open shows the blank slate" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.savedMissing();
+    var saved = Journey.savedMissing();
     saved.repositories = &.{ "/r/gone", "/r/lost" };
     try j.startMissing(saved);
     try expectEqual(0, j.unresolved());
@@ -1041,7 +1041,7 @@ fn pickGone(j: *Journey, path: []const u8) !void {
 test "the blank slate opens the list, where a repository whose folder is gone asks to be removed" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{"/r/gone"};
     saved.windows = &.{};
     try j.loadSaved(saved);
@@ -1081,7 +1081,7 @@ test "the blank slate opens the list, where a repository whose folder is gone as
 test "a repository whose folder is gone is kept by Cancel, and the one open stays" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{ demo, "/r/gone" };
     try j.loadSaved(saved);
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });

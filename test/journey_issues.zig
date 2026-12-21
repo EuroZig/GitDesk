@@ -106,7 +106,7 @@ const example: t.Issues = .{
 fn opening() !*Journey {
     const j = try Journey.begin();
     errdefer j.destroy();
-    try j.loadSaved(j.saved(.{}));
+    try j.loadSaved(Journey.saved(.{}));
     try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{}) });
     return j;
 }
@@ -1023,8 +1023,7 @@ fn change(j: *Journey) !t.IssueChange {
 
 /// The change the newest call of `op`, which writes one, writes.
 fn changeOf(j: *Journey, comptime op: M.Operation) !t.IssueChange {
-    const r = (try j.request(op)).request;
-    return @field(r, @tagName(op)).change;
+    return (try j.params(op)).change;
 }
 
 test "the title and the description are edited in place, and the title is needed" {

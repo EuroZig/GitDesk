@@ -1236,7 +1236,7 @@ test "what a commit's menu offers depends on the commit" {
     try expectEqualStrings("A tag named stable already exists", form.errors.name.?);
     j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha);
+    try expectEqualStrings("b2", (try j.params(.@"Op.CreateTag")).sha);
     const tag = try j.params(.@"Op.CreateTag");
     try expectEqualStrings("v2", tag.name);
     try expectEqualStrings("b2", tag.sha);

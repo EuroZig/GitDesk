@@ -507,7 +507,7 @@ test "a window closes, and with none open the app offers its actions; a new wind
 test "a window closed while it reads its repository closes once the read ends, a quit beside it" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.loadSaved(j.saved(.{}));
+    try j.loadSaved(Journey.saved(.{}));
     const first = j.windows()[0].id;
     j.sendIn(first, .@"app.settings.open", {});
     j.sendIn(first, .@"window.close", {});
@@ -520,7 +520,7 @@ test "a window closed while it reads its repository closes once the read ends, a
 test "a quit while the windows still read their repositories saves each by the one it opens" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = Journey.saved(.{});
     saved.repositories = &.{ demo, "/r/other", "/r/gone" };
     saved.windows = &.{ demo, "/r/other" };
     try j.loadSaved(saved);

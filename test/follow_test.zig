@@ -34,25 +34,8 @@ test "each journey's log, followed a line at a time, holds the effects it handed
     defer following.deinit();
     journey.recording = following.recording();
     defer journey.recording = null;
-    var ran: usize = 0;
-    var otherwise: usize = 0;
-    for (builtin.test_functions) |test_fn| {
-        if (!journey.isJourney(test_fn.name)) continue;
-        test_fn.func() catch |err| switch (err) {
-            error.SkipZigTest => continue,
-            else => {
-                std.debug.print("the journey {s} failed while it was recorded: {t}\n", .{ test_fn.name, err });
-                return err;
-            },
-        };
-        if (following.failed) |err| {
-            std.debug.print("the log of the journey {s} was followed otherwise: {t}\n", .{ test_fn.name, err });
-            following.failed = null;
-            otherwise += 1;
-        }
-        ran += 1;
-    }
-    if (otherwise != 0) return error.TestFollowedOtherwise;
+    const ran = try journey.run(builtin.test_functions, &following);
+    if (following.otherwise != 0) return error.TestFollowedOtherwise;
     try expect(ran != 0);
     // Each journey makes one session or more.
     try expect(following.followed >= ran);
@@ -72,6 +55,16 @@ const Following = struct {
     reports: usize = 0,
     /// Why the first log of the journey that runs followed otherwise, cleared as the next starts.
     failed: ?anyerror = null,
+    /// How many journeys had a log that was followed otherwise.
+    otherwise: usize = 0,
+
+    /// Called after each journey: reports a log that was followed otherwise, and counts it.
+    pub fn after(f: *Following, name: []const u8) !void {
+        const err = f.failed orelse return;
+        std.debug.print("the log of the journey {s} was followed otherwise: {t}\n", .{ name, err });
+        f.failed = null;
+        f.otherwise += 1;
+    }
 
     fn deinit(f: *Following) void {
         for (f.sessions.items) |s| s.destroy();

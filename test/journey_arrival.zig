@@ -262,7 +262,7 @@ test "a folder from the Dock over the start's error offers to add the repository
 test "a folder from the Dock over a repository gone opens its repository" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.startMissing(j.savedMissing());
+    try j.startMissing(Journey.savedMissing());
     j.sendIn(j.window, .@"app.openFolder", .{ .path = demo });
     try expectEqualStrings(demo, (try j.step(.@"Op.OpenFromOutside", .@"Git.Locate")).path);
     try j.answer(.@"Op.OpenFromOutside", .{ .@"Git.Locate" = .{ .top = demo } });

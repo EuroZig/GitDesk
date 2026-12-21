@@ -373,8 +373,8 @@ test "a path completed in a description is saved as a code span, byte for byte" 
     const runs: []const t.Run = &.{ .{ .text = "See " }, .{ .text = "notes.txt", .code = true }, .{ .text = " too" } };
     j.edit(.{ .IssueForm = .{ .description = .{ .blocks = &.{.{ .kind = .paragraph, .runs = runs }} } } });
     j.send(.@"issue.description.save", {});
-    const r = (try j.request(.@"Op.EditIssue")).request;
-    try expectEqualStrings("See `notes.txt` too", r.@"Op.EditIssue".change.description.text);
+    const r = try j.params(.@"Op.EditIssue");
+    try expectEqualStrings("See `notes.txt` too", r.change.description.text);
 }
 
 /// What the list of the sheet New Issue holds, or null while none shows.

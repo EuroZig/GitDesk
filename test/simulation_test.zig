@@ -259,7 +259,7 @@ fn switchToNewest(j: *journey.Journey) !void {
 /// The window's repository is gone, and is located at the newest worktree of the ordinary state,
 /// /r/wt-2: its status is read, and the saved state doesn't name it yet.
 fn locateAtNewest(j: *journey.Journey) !void {
-    try j.startMissing(j.savedMissing());
+    try j.startMissing(journey.Journey.savedMissing());
     j.send(.@"missing.locate", {});
     try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/r/wt-2" } });
     try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/wt-2" } });

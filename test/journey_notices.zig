@@ -33,7 +33,7 @@ test "the error dialog shows the notice the window holds, which goes once the ca
     try j.failWith(.@"Op.StashAll", .{ .name = .@"Git.Failed", .cause = "no" }, j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     const shown = try j.shown();
-    try expectEqualStrings(offline, shown.top().view_model.ErrorDialog.notice.?.text);
+    try expectEqualStrings(offline, (try j.topModel(.ErrorDialog)).notice.?.text);
     try expectEqualStrings(offline, shown.modelOf(.ChangesView).?.notice.?.text);
     // The fetch works while the dialog is open: the notice goes from it.
     try fetchWorks(j);

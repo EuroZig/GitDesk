@@ -499,7 +499,7 @@ test "the primary remote button does what the remote needs" {
     try expectEqualStrings("Publishing the branch\u{2026}", (try j.busy()).?);
     // The remote's button is busy as it is for a publish, and no fetch is due meanwhile.
     try expectEqual(.busy, j.state().repo.remoteStatus);
-    const button = (try j.shown()).stack[0].view_model.ChangesView.chrome.remote;
+    const button = (try j.modelOf(.ChangesView)).chrome.remote;
     try expect(button.busy);
     try expectEqualStrings("Publishing branch", button.title);
     try std.testing.expectError(error.SourceOff, j.startTask(.AutoFetch));
@@ -1087,8 +1087,8 @@ const with_topic: []const t.RemoteBranchInfo = &.{
 /// not null.
 fn expectSwitch(j: *Journey, op: journey.M.Operation, branch: []const u8, track: ?[]const u8) !void {
     const asked = switch (op) {
-        .@"Op.CheckoutBranch" => (try j.request(op)).request.@"Op.CheckoutBranch",
-        .@"Op.StashAndCheckout" => (try j.request(op)).request.@"Op.StashAndCheckout",
+        .@"Op.CheckoutBranch" => try j.params(.@"Op.CheckoutBranch"),
+        .@"Op.StashAndCheckout" => try j.params(.@"Op.StashAndCheckout"),
         else => return error.TestExpectedCheckout,
     };
     try expectEqualStrings(branch, asked.branch);
@@ -1405,7 +1405,7 @@ test "a file clicked while a push takes its tags shows its diff, by the changes 
 test "the tags that wait survive a quit, and are counted when the window opens again" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.loadSaved(j.saved(.{ .tags_to_push = &.{
+    try j.loadSaved(Journey.saved(.{ .tags_to_push = &.{
         .{ .repository = journey.demo, .tags = &.{"v1"} },
         .{ .repository = "/r/other", .tags = &.{"v9"} },
     } }));

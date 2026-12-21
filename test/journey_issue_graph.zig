@@ -318,7 +318,7 @@ test "a window quit on the graph opens on it, with the commits and the people it
 
     const k = try Journey.begin();
     defer k.destroy();
-    try k.loadSaved(k.saved(.{ .issues_layouts = quit.issuesLayouts }));
+    try k.loadSaved(Journey.saved(.{ .issues_layouts = quit.issuesLayouts }));
     try k.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = k.status(.{ .commits = &commits }) });
     try k.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
     try k.showIssues();

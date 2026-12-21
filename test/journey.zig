@@ -45,14 +45,20 @@ pub fn isJourney(name: []const u8) bool {
 /// each journey is run (`run`). The points are those of the journeys of the same build, never of
 /// a list another build left.
 pub fn reachAll(out: *S.PointSet) !usize {
-    const ran = try run(@import("builtin").test_functions);
+    const ran = try run(@import("builtin").test_functions, Unhooked{});
     out.add(&reached);
     return ran;
 }
 
+/// The hook of a run that follows no journey.
+pub const Unhooked = struct {
+    pub fn after(_: Unhooked, _: []const u8) !void {}
+};
+
 /// Runs each journey of `tests`, as its own test runs it, and fails, naming the first that
-/// fails; its points go to `reached`. How many ran.
-pub fn run(tests: []const std.builtin.TestFn) !usize {
+/// fails; its points go to `reached`. `hook.after(name)` is called after each journey that ran,
+/// and may fail the run. How many ran.
+pub fn run(tests: []const std.builtin.TestFn, hook: anytype) !usize {
     var ran: usize = 0;
     for (tests) |test_fn| {
         if (!isJourney(test_fn.name)) continue;
@@ -63,6 +69,7 @@ pub fn run(tests: []const std.builtin.TestFn) !usize {
                 return e;
             },
         };
+        try hook.after(test_fn.name);
         ran += 1;
     }
     return ran;
@@ -579,7 +586,7 @@ pub const Journey = struct {
 
     /// The steps of Op.LoadAppState, answered as the executors do with the state `options` say.
     pub fn load(j: *Journey, options: Options) !void {
-        try j.loadAs(options, j.saved(options));
+        try j.loadAs(options, Journey.saved(options));
         // The window a quit saved opens, and reads its repository, then its issues.
         if (!options.blank) {
             try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
@@ -595,8 +602,8 @@ pub const Journey = struct {
 
     /// What `State.Read` reads at a start whose one window is of `gone`, a repository whose folder
     /// is gone, which the saved state keeps before `demo`.
-    pub fn savedMissing(j: *Journey) t.SavedState {
-        var read = j.saved(.{});
+    pub fn savedMissing() t.SavedState {
+        var read = Journey.saved(.{});
         read.repositories = &.{ gone, demo };
         read.windows = &.{gone};
         return read;
@@ -631,7 +638,7 @@ pub const Journey = struct {
     }
 
     /// What `State.Read` reads at start.
-    pub fn saved(_: *Journey, options: Options) t.SavedState {
+    pub fn saved(options: Options) t.SavedState {
         return .{
             .welcomeCompleted = options.welcome_completed,
             .repositories = if (options.blank) &.{} else options.repositories orelse &.{demo},

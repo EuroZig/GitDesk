@@ -21,8 +21,7 @@ const url = "git@github.com:ada/r.git";
 /// Opens the repository settings on what `read` says.
 fn open(j: *Journey, read: t.RepositorySettings) !void {
     j.send(.@"repository.settings.open", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.SigningKeys" = .{} });
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    try j.loadRepositorySettings(read);
 }
 
 fn model(j: *Journey) !t.FormDialogModel {

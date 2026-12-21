@@ -41,10 +41,9 @@ struct IssueCardEntry: Equatable {
     let progress: String?
     let blocked: Bool
     let selected: Bool
-    /// It lands not in done work, while an issue under it is open, nor in a workflow state's column,
-    /// while it is done and an issue above it is closed.
-    let staysOpen: Bool
-    let staysDone: Bool
+    /// The columns it can be moved to, one per column in the board's order: its own checked, and
+    /// each with the move last in it, none for its own and one it lands not in.
+    let targets: [Pick]
     /// The gaps of its column a drop of it lands in, the first and the last; nil where the board's
     /// order reorders it in none.
     let lands: ClosedRange<Int>?
@@ -63,8 +62,7 @@ struct IssueCardEntry: Equatable {
         progress = optional(card.has_progress, card.progress)
         blocked = card.blocked != 0
         selected = card.selected != 0
-        staysOpen = card.staysOpen != 0
-        staysDone = card.staysDone != 0
+        targets = list(card.targets, card.targets_len).map(Pick.init)
         lands = optional(card.has_lands, card.lands).map { Int($0.first) ... Int($0.last) }
         up = optional(card.has_up, card.up).map(CardMove.init)
         down = optional(card.has_down, card.down).map(CardMove.init)
@@ -100,10 +98,9 @@ struct CardMove: Equatable {
 }
 
 /// Where the card of an issue lands on the board, as the model's fields say alone: its own column
-/// at another place among the gaps the board's order lets it (`lands`), and another column that
-/// takes a card of another (`takesCards`), but done work for a card that stays open and a workflow
-/// state for one that stays done. The core refuses the rest quietly. A place is a gap of a column:
-/// before its card at that index, its count after the last.
+/// at another place among the gaps the board's order lets it (`lands`), and another column its
+/// targets give a move to. The core refuses the rest quietly. A place is a gap of a column: before
+/// its card at that index, its count after the last.
 struct CardPlaces {
     let columns: [IssueColumn]
     /// The card's column, and its place in it.
@@ -123,9 +120,7 @@ struct CardPlaces {
 
     /// The column at `to` takes the card.
     func takes(_ to: Int) -> Bool {
-        if to == column { return true }
-        let target = columns[to]
-        return target.takesCards && (target.done ? !card.staysOpen : !card.staysDone)
+        to == column || (to < card.targets.count && card.targets[to].sentMove != nil)
     }
 
     /// Where a drop at the gap `gap` of the column at `to` lands, where the board lands a card of
@@ -141,11 +136,6 @@ struct CardPlaces {
     func move(_ to: Int, gap: Int?) -> CardMove {
         let cards = columns[to].cards
         return CardMove(issue: card.id, column: to, before: gap.flatMap { $0 < cards.count ? cards[$0].id : nil })
-    }
-
-    /// Move to: last in another column that takes it; nil for its own and one that doesn't.
-    func moveTo(_ to: Int) -> CardMove? {
-        to != column && takes(to) ? move(to, gap: nil) : nil
     }
 
     /// Move Up and Move Down, as the model gives them.
@@ -176,19 +166,20 @@ enum CardMenu {
         let move: CardMove?
     }
 
-    /// The items of Move to for the card of `places`.
+    /// The items of Move to of the columns `picks`, as the core offers them.
+    static func targets(_ picks: [Pick]) -> [Target] {
+        picks.map { Target(name: $0.title, checked: $0.checked, move: $0.sentMove) }
+    }
+
+    /// The items of Move to for the card of `places`, its targets.
     static func targets(_ places: CardPlaces) -> [Target] {
-        places.columns.enumerated().map { c, column in
-            Target(name: column.name, checked: c == places.column, move: places.moveTo(c))
-        }
+        targets(places.card.targets)
     }
 
     /// The items of Move to for the issue of `issue`, the detail's workflow states, as the list
     /// offers them.
     static func targets(_ issue: gd_IssueDetails) -> [Target] {
-        list(issue.workflowStates, issue.workflowStates_len).map(Pick.init).map {
-            Target(name: $0.title, checked: $0.checked, move: $0.sentMove)
-        }
+        targets(list(issue.workflowStates, issue.workflowStates_len).map(Pick.init))
     }
 
     /// The submenu Move to of `targets`, each item identified under `id`, made by `item` from its

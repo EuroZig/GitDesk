@@ -340,9 +340,9 @@ Why: [ADR 0045](adr/index.md#0045).
   the app alone, a move) once the pointer moved three points from its press, carrying its image
   drawn as a card not selected and its issue's id in `IssueBoard.cardType`; each column is a
   destination of that type, which takes a card of its own board only. Where a card lands is read
-  from the model's fields alone (`CardPlaces`, `CardLanding`: `takesCards`, `staysOpen`,
-  `staysDone`, the gaps of its own column the board's order lets it land in, `IssueCard.lands`,
-  and its own place), and the column draws a `DropLine` there while the drag is over it,
+  from the model's fields alone (`CardPlaces`, `CardLanding`: another column where the card's
+  `IssueCard.targets` give it a move, the gaps of its own column the board's order lets it land
+  in, `IssueCard.lands`, and its own place), and the column draws a `DropLine` there while the drag is over it,
   scrolling near its top and bottom, the board sideways near its edges. Over a gap of its own
   column outside `lands` the column shows `IssuesModel.reorderRefused` in a `DropRefusal`; over
   another column it draws the line while `reorderRefused` is null, the board sorted by Manual
@@ -351,7 +351,7 @@ Why: [ADR 0045](adr/index.md#0045).
   column ringed (`CardMove`). The button of the order (`IssueSortButton`) is in the header of the
   board as of the list, drawn from the same `IssuesModel.order`, `sortBy` and `thenBy`, which are
   the board's while it is shown. A card's context menu (`CardMenu`) has Move to, a submenu of the
-  columns, built from `IssuesModel.columns` for the card, and Move Up and Move Down, the card's
+  columns, built from the card's `IssueCard.targets` as `Pick`s, and Move Up and Move Down, the card's
   `up` and `down`, each sending `issue.move`, worded by `GD_TEXT_move_to`, `GD_TEXT_move_up` and
   `GD_TEXT_move_down`. The detail's workflow state is a `PickButton` of
   `IssueDetails.workflowStates`, `IssueDetails.column` beside it and one without a move dimmed,

@@ -780,6 +780,19 @@ numbers_repo() {
     seq 1 400 > new.txt
 }
 
+# numbers_repo, with a mirror of .gitissuez, github:ada/engine, on whose forge Ada, the author of
+# everything, has a login by a `[person]`, committed as "Add the mirror" with the options given to
+# the commit: $spelled is the commit that spelled 200, and $short its id of 7 characters.
+mirrored_repo() {
+    numbers_repo
+    printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
+    printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
+    git add .gitissuez
+    git commit -q "$@" -m "Add the mirror"
+    spelled="$(git rev-parse HEAD~1)"
+    short="$(printf %.7s "$spelled")"
+}
+
 # numbers_repo, with lines.txt of 1 to 30, committed, and committed again without line 5.
 lines_repo() {
     numbers_repo
@@ -868,10 +881,10 @@ hung() {
     kill -9 "$pid" $(started "$pid")
 }
 
-# A session that finishes the onboarding, from the global config, and adds the repository of
-# the part, or the one at the path $1: the app starts on it from then on.
-open_repo() {
-    cat > "$tmp/script" <<SCRIPT
+# The lines of a UI script that finish the onboarding, from the global config, and add the
+# repository of the part, or the one at the path $1. A script has it as `$(onboarding $long)`.
+onboarding() {
+    cat <<SCRIPT
 expect welcome.name Ada Lovelace
 click welcome.finish
 wait blank.addLocal
@@ -881,8 +894,13 @@ wait dialog.submit
 click dialog.submit
 gone dialog.title
 wait changes.filesLabel
-quit
 SCRIPT
+}
+
+# A session that finishes the onboarding and adds the repository of the part, or the one at the
+# path $1: the app starts on it from then on.
+open_repo() {
+    { onboarding "$@"; echo quit; } > "$tmp/script"
     session
 }
 
@@ -2975,14 +2993,7 @@ session
 
 part_history_references() {
 begin history-references
-numbers_repo
-# Ada, the author of everything, has a login on the mirror's forge by a `[person]`.
-printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
-printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
-git add .gitissuez
-git commit -q -m "Add the mirror"
-spelled="$(git rev-parse HEAD~1)"
-short="$(printf %.7s "$spelled")"
+mirrored_repo
 issue="$(git issue create -l todo "Spell the numbers" | created)"
 ishort="$(printf %.7s "$issue")"
 # numbers.txt modified: a change of the status, which the core knows without the area Files.
@@ -5450,13 +5461,8 @@ session
 # ---- the graph of the issues ----
 part_issue_graph() {
 begin issue-graph
-numbers_repo
-# Ada has a login on the mirror's forge by a `[person]`, by which a text names her.
-printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
-printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
-git add .gitissuez
-git commit -q -m "Add the mirror"
-short="$(printf %.7s "$(git rev-parse HEAD~1)")"
+# Ada's login on the mirror's forge, by which a text names her.
+mirrored_repo
 # A blocker; a parent in progress whose description names the commit and Ada; its two sub-issues,
 # the first waiting for the blocker, the second for the first; one whose text names the blocker;
 # and six no relation joins.
@@ -6444,15 +6450,7 @@ git push -q -u origin main
 git fetch -q
 git commit -q --allow-empty -m "Not pushed"
 cat > "$tmp/script" <<SCRIPT
-expect welcome.name Ada Lovelace
-click welcome.finish
-wait blank.addLocal
-click blank.addLocal
-type field:path $long
-wait dialog.submit
-click dialog.submit
-gone dialog.title
-wait changes.filesLabel
+$(onboarding "$long")
 width 1024
 select sidebar.history
 wait toolbar.compare
@@ -7791,16 +7789,11 @@ git issue show "$issue" | grep -q "^Fixed-By: $(git rev-parse HEAD)$"
 # ---- a word completed in an issue's text ----
 part_issue_completion() {
 begin issue-completion
-numbers_repo
+# Bob, the author of the last commit, has no login on the mirror's forge.
+mirrored_repo --author "Bob Builder <bob@example.com>"
+older="$(git rev-parse --short=7 HEAD~1)"
 issue="$(git issue create -l todo -m "Every number in words." "Spell every number" | created)"
 short="$(printf %.7s "$issue")"
-# Ada, the author of everything, has a login on the mirror's forge by a `[person]`; Bob, the author
-# of the last commit, has none.
-printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
-printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
-git add .gitissuez
-git commit -q --author "Bob Builder <bob@example.com>" -m "Add the mirror"
-older="$(git rev-parse --short=7 HEAD~1)"
 open_repo
 # The comment field, the description edited in the detail and New Issue's description each list
 # the issues after `#`, which Return inserts by `#` and the short id, and the commits after `c:`,
@@ -8478,14 +8471,7 @@ case "$raw" in *"$want"*) ;; *) echo "the description is not as expected:"; echo
 # ---- the references of an issue's text, drawn as chips ----
 part_issue_references() {
 begin issue-references
-numbers_repo
-# Ada, the author of everything, has a login on the mirror's forge by a `[person]`.
-printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
-printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
-git add .gitissuez
-git commit -q -m "Add the mirror"
-spelled="$(git rev-parse HEAD~1)"
-short="$(printf %.7s "$spelled")"
+mirrored_repo
 # numbers.txt modified: a change of the status, which the core knows without the area Files.
 echo 401 >> numbers.txt
 other="$(git issue create -l todo "Spell the numbers" | created)"
@@ -8689,22 +8675,41 @@ test "$(git status --porcelain)" = "?? new.txt"
 # the file not executable again and can't be applied either: the skip is done, with no failure,
 # and the dialog names that commit (ADR 0187). Skipping that one applies the last, which ends the
 # rebase as `git rebase --skip` does.
-git checkout -q -b executable
-git update-index --chmod=+x -- numbers.txt
-git commit -qm "Make numbers executable"
-git checkout -q -- numbers.txt
-git update-index --chmod=-x -- numbers.txt
-git commit -qm "Make numbers not executable"
-git checkout -q -- numbers.txt
-echo e > e.txt
-git add e.txt
-git commit -qm "Add e"
-git checkout -q main
-git rm -q numbers.txt
-git commit -qm "Delete numbers"
-git checkout -q executable
-git rebase -q --apply main > /dev/null 2>&1 || true
-test -d .git/rebase-apply
+# The branch executable, whose first commit makes numbers.txt executable, followed, with `undone`
+# as $1, by one that makes it not executable again and one that adds e.txt; main deletes the
+# file, and the branch is rebased onto it by applying patches, which stops at the first commit.
+# $began is the branch before the rebase.
+executable_rebase() {
+    git checkout -q -b executable
+    git update-index --chmod=+x -- numbers.txt
+    git commit -qm "Make numbers executable"
+    git checkout -q -- numbers.txt
+    if [ "${1-}" = undone ]; then
+        git update-index --chmod=-x -- numbers.txt
+        git commit -qm "Make numbers not executable"
+        git checkout -q -- numbers.txt
+        echo e > e.txt
+        git add e.txt
+        git commit -qm "Add e"
+    fi
+    began="$(git rev-parse HEAD)"
+    git checkout -q main
+    git rm -q numbers.txt
+    git commit -qm "Delete numbers"
+    git checkout -q executable
+    git rebase -q --apply main > /dev/null 2>&1 || true
+    test -d .git/rebase-apply
+}
+# The rebase over, the branch executable is still checked out with nothing changed; it is deleted,
+# and main is where the part began.
+leave_executable() {
+    test "$(git branch --show-current)" = "executable"
+    test "$(git status --porcelain)" = "?? new.txt"
+    git checkout -q main
+    git branch -q -D executable
+    git reset -q --hard "$before"
+}
+executable_rebase undone
 test ! -f .git/rebase-apply/applying
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -8732,13 +8737,9 @@ run test ! -e $tmp/repo/.git/rebase-apply
 quit
 SCRIPT
 session
-test "$(git branch --show-current)" = "executable"
 test "$(git log --format=%s main..HEAD)" = "Add e"
 test "$(git rev-parse HEAD~1)" = "$(git rev-parse main)"
-test "$(git status --porcelain)" = "?? new.txt"
-git checkout -q main
-git branch -q -D executable
-git reset -q --hard "$before"
+leave_executable
 test "$(git status --porcelain)" = "?? new.txt"
 # A `git am` given up at a patch that is not applied: the abort asks first, and leaves main where
 # the `git am` began.
@@ -8813,17 +8814,7 @@ test "$(git status --porcelain)" = "?? new.txt"
 git reset -q --hard "$before"
 # A rebase that applies patches given up at a commit that is not applied: the abort asks first,
 # and leaves the branch where the rebase began.
-git checkout -q -b executable
-git update-index --chmod=+x -- numbers.txt
-git commit -qm "Make numbers executable"
-git checkout -q -- numbers.txt
-began="$(git rev-parse HEAD)"
-git checkout -q main
-git rm -q numbers.txt
-git commit -qm "Delete numbers"
-git checkout -q executable
-git rebase -q --apply main > /dev/null 2>&1 || true
-test -d .git/rebase-apply
+executable_rebase
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 click banner.conflicts
@@ -8837,12 +8828,8 @@ run test ! -e $tmp/repo/.git/rebase-apply
 quit
 SCRIPT
 session
-test "$(git branch --show-current)" = "executable"
 test "$(git rev-parse HEAD)" = "$began"
-test "$(git status --porcelain)" = "?? new.txt"
-git checkout -q main
-git branch -q -D executable
-git reset -q --hard "$before"
+leave_executable
 # A rebase that applies patches and takes a white space error for a failure
 # (`--whitespace=error`) stops at a commit that adds a line with a trailing space, with nothing
 # conflicted: skipping it ends the rebase, the branch then main's.

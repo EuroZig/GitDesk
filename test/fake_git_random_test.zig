@@ -18,9 +18,8 @@
 //! issues and milestones each side read before it by their places in the order of the titles and
 //! names, which are the same on both sides, and its result is the issues each side reads after it.
 //!
-//! A difference the fake keeps is named in `named`, with why. It ends its sequence, since the two
-//! repositories part there, and the next starts afresh. One that is not named fails the test,
-//! which prints the seed, the sequence and the step, and the sequence shortened to the steps that
+//! Every difference fails the test, which prints the seed, the sequence and the step, and the
+//! sequence shortened to the steps that
 //! still part them, written as `cases` holds them: a difference fixed keeps its sequence there,
 //! taken before the seeds, which draw other sequences once the effects drawn change.
 //!
@@ -743,8 +742,7 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     // a message of a stash made by `git stash` names a commit by its sha.
     try w.writeAll("\nstashes:");
     for (s.stashes) |e| try w.print(" {s} {?s} {any} {any},", .{ e.place, e.branch, e.message != null, e.ofBranch });
-    // The branches the sides are named by, on a line of their own: the line of the operation is
-    // what a named difference reads.
+    // The branches the sides are named by, on a line of their own.
     try w.print("\nrebased {?s}, merged {?s}", .{ s.rebasedBranch, s.mergedBranch });
     try w.print("\noperation {?t}{s}{s}, patch {?s}, conflicts:", .{
         s.operation,
@@ -988,29 +986,6 @@ const Parted = struct {
     real_before: []const u8,
 };
 
-/// A difference the fake keeps, and why.
-const Named = struct {
-    why: []const u8,
-    holds: *const fn (p: *const Parted) bool,
-};
-
-/// The differences the fake keeps from git, each with why. One ends its sequence.
-const named: []const Named = &.{};
-
-test "no difference is named of a command that stops at a conflict on one side alone" {
-    const status = "on main, default main\noperation null, patch null, conflicts:\n1 commits:\n  Add a\n";
-    const merging = "on main, default main\noperation merge, patch null, conflicts: a.txt\n1 commits:\n  Add a\n";
-    const parted: Parted = .{
-        .step = .{ .effect = .@"Git.Merge", .a = 0, .b = 0, .c = 1 },
-        .at = 1,
-        .fake = .{ .ended = .{ .result = "" }, .status = status },
-        .real = .{ .ended = .{ .result = "" }, .status = merging },
-        .fake_before = status,
-        .real_before = status,
-    };
-    try std.testing.expectEqual(null, nameOf(&parted));
-}
-
 /// Did the effect end the same on both sides: with the same result, or with an error of the same
 /// name?
 fn sameEnd(p: *const Parted) bool {
@@ -1018,11 +993,6 @@ fn sameEnd(p: *const Parted) bool {
         .result => |text| p.real.ended == .result and std.mem.eql(u8, text, p.real.ended.result),
         .failed => |failed| p.real.ended == .failed and p.real.ended.failed.name == failed.name,
     };
-}
-
-fn nameOf(p: *const Parted) ?usize {
-    for (named, 0..) |n, i| if (n.holds(p)) return i;
-    return null;
 }
 
 /// A repository of each side, made for one sequence.
@@ -1355,7 +1325,7 @@ const Pair = struct {
             if (effect == .@"Git.Apply") {
                 // The diff of the change the patch is of, as the app core read it to pick lines.
                 fake_view.diff = try pair.fakeDiff(a, fake_view, step);
-                real_view.diff = try pair.realDiff(a, real_view, step);
+                real_view.diff = try pair.realDiff(real_view, step);
             }
             if (effect == .@"Git.CreateIssue" or effect == .@"Git.EditIssue" or effect == .@"Git.EditMilestone") {
                 fake_view.issues = try byTitle(a, try pair.fakeIssues(a));
@@ -1499,14 +1469,20 @@ const Pair = struct {
     fn fakeDiff(pair: *Pair, a: Allocator, v: *const View, step: Step) !?t.LoadedDiff {
         const path = v.change(step, step.a) orelse return null;
         const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
-        return pair.world.perform(a, .@"Git.Diff", pair.fake_path, request) catch null;
+        // A diff that fails is none to pick lines of; any other error is the test's.
+        return pair.world.perform(a, .@"Git.Diff", pair.fake_path, request) catch |e| switch (e) {
+            error.Failed => null,
+            else => e,
+        };
     }
 
-    fn realDiff(pair: *Pair, a: Allocator, v: *const View, step: Step) !?t.LoadedDiff {
+    fn realDiff(pair: *Pair, v: *const View, step: Step) !?t.LoadedDiff {
         const path = v.change(step, step.a) orelse return null;
         const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
-        _ = a;
-        return pair.s.call(.@"Git.Diff", pair.real_path, request) catch null;
+        return pair.s.call(.@"Git.Diff", pair.real_path, request) catch |e| switch (e) {
+            error.OpFailed => null,
+            else => e,
+        };
     }
 };
 
@@ -1591,9 +1567,7 @@ fn withFirstLine(a: Allocator, text: []const u8, line: []const u8) ![]const u8 {
 const Course = union(enum) {
     /// The two sides agreed after every step.
     agreed,
-    /// They parted where a named difference holds: its place in `named`.
-    named: usize,
-    /// They parted where no named difference holds.
+    /// They parted.
     parted: Parted,
 };
 
@@ -1645,7 +1619,6 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
             .real_before = real_before,
         };
         if (agree(&parted)) continue;
-        if (nameOf(&parted)) |n| return .{ .named = n };
         return .{ .parted = parted };
     }
     return .agreed;
@@ -1662,7 +1635,7 @@ fn printEnded(ended: Ended) void {
     }
 }
 
-test "the fake and git agree on random sequences of effects, but where a difference is named" {
+test "the fake and git agree on random sequences of effects" {
     const s = try Sandbox.create();
     defer s.destroy();
     // git's log shows the newest commits first, and of those written at one time, the one it
@@ -1679,16 +1652,8 @@ test "the fake and git agree on random sequences of effects, but where a differe
         number += 1;
         var taken: usize = 0;
         switch (try run(s, app, number, case, &taken)) {
+            // A case is a sequence the two once parted at, and agree on since it was fixed.
             .agreed => {},
-            // A case is a sequence the two once parted at, and agree on since it was fixed: one
-            // that parts where a difference is named ends before its end, and holds nothing more.
-            .named => |n| {
-                for (named, 0..) |difference, k| if (k == n)
-                    std.debug.print("the case {d} ended where the difference {d} is named: {s}\n", .{
-                        i, n + 1, difference.why,
-                    });
-                return error.TestCaseEndedOnANamedDifference;
-            },
             .parted => |first| {
                 std.debug.print("the case {d}, step {d}:\n", .{ i, first.at });
                 return shorten(s, app, &number, case, first);
@@ -2176,7 +2141,7 @@ fn runSeed(s: *Sandbox, app: *gitdesk_app.App, seed: u64, number: *usize, steps:
         number.* += 1;
         const course = try run(s, app, number.*, steps.items, &taken);
         switch (course) {
-            .agreed, .named => {},
+            .agreed => {},
             .parted => |first| {
                 std.debug.print("seed 0x{x}, its sequence {d}, step {d}:\n", .{ seed, sequence, first.at });
                 return shorten(s, app, number, steps.items, first);
@@ -2186,7 +2151,7 @@ fn runSeed(s: *Sandbox, app: *gitdesk_app.App, seed: u64, number: *usize, steps:
 }
 
 /// Fails with the sequence `steps`, which parted the two sides at `first`, shortened: each step
-/// left out whose leaving out still parts them where no difference is named. It prints the steps
+/// left out whose leaving out still parts them. It prints the steps
 /// as `cases` holds them.
 fn shorten(s: *Sandbox, app: *gitdesk_app.App, number: *usize, steps: []const Step, first: Parted) !void {
     var short = try s.arena().dupe(Step, steps[0 .. first.at + 1]);
@@ -2206,7 +2171,7 @@ fn shorten(s: *Sandbox, app: *gitdesk_app.App, number: *usize, steps: []const St
             else => {},
         }
     }
-    std.debug.print("the fake and git part, where no difference is named, after:\n", .{});
+    std.debug.print("the fake and git part after:\n", .{});
     for (short) |step| {
         std.debug.print("    .{{ .effect = .@\"{t}\", .a = {d}, .b = {d}, .c = {d}", .{
             step.effect, step.a, step.b, step.c,

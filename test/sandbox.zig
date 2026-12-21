@@ -187,8 +187,9 @@ pub const Sandbox = struct {
 
     /// The executors again, as after a restart of the app: with the state the file holds.
     pub fn restart(s: *Sandbox) !void {
+        const executors = try exec.Executors.create(s.gpa, s.io, s.options());
         s.executors.destroy();
-        s.executors = try exec.Executors.create(s.gpa, s.io, s.options());
+        s.executors = executors;
     }
 
     /// What the executors are created with, as a core creates them from its settings.
@@ -490,28 +491,7 @@ pub const Sandbox = struct {
     /// effect failed; `failure` then says why. A command that talks to a remote ends with no
     /// question of git's, or fails as `error.TestGitAsked`.
     pub fn runJob(s: *Sandbox, comptime effect: M.Effect, test_job: *Host.TestJob(effect)) !Plain(effect) {
-        const result = try s.runAsked(effect, test_job);
-        if (comptime M.ResultOf(effect) == t.RemoteEnd) {
-            if (result.prompt) |prompt| {
-                std.debug.print("{t} ended with git's question: {any}\n", .{ effect, prompt });
-                return error.TestGitAsked;
-            }
-            // A pull whose merge changes are in the way of merged nothing: `runAsked` tells it.
-            if (result.inTheWay.len != 0) {
-                std.debug.print("{t} merged nothing, as changes are in the way: {any}\n", .{ effect, result.inTheWay });
-                return error.TestInTheWay;
-            }
-            return;
-        }
-        // A revert or a cherry-pick git refused over changes in its way: `runAsked` tells it.
-        if (comptime M.ResultOf(effect) == t.PickEnd) {
-            if (result.inTheWay.len != 0) {
-                std.debug.print("{t} did nothing, as changes are in the way: {any}\n", .{ effect, result.inTheWay });
-                return error.TestInTheWay;
-            }
-            return;
-        }
-        return result;
+        return plain(effect, try s.runAsked(effect, test_job));
     }
 
     /// Runs the executor of `effect` on `test_job`, and returns its result, a question of git's
@@ -586,6 +566,32 @@ pub const Sandbox = struct {
 pub fn Plain(comptime effect: M.Effect) type {
     const Result = M.ResultOf(effect);
     return if (Result == t.RemoteEnd or Result == t.PickEnd) void else Result;
+}
+
+/// What a test reads of `result`, the result of `effect`, as `Plain` names it, for real git and
+/// the fake alike. A command that talks to a remote and ends with a question fails as
+/// `error.TestGitAsked`; a pull, a revert or a cherry-pick that did nothing over changes in its
+/// way fails as `error.TestInTheWay`.
+pub fn plain(comptime effect: M.Effect, result: M.ResultOf(effect)) !Plain(effect) {
+    if (comptime M.ResultOf(effect) == t.RemoteEnd) {
+        if (result.prompt) |prompt| {
+            std.debug.print("{t} ended with git's question: {any}\n", .{ effect, prompt });
+            return error.TestGitAsked;
+        }
+        if (result.inTheWay.len != 0) {
+            std.debug.print("{t} merged nothing, as changes are in the way: {any}\n", .{ effect, result.inTheWay });
+            return error.TestInTheWay;
+        }
+        return;
+    }
+    if (comptime M.ResultOf(effect) == t.PickEnd) {
+        if (result.inTheWay.len != 0) {
+            std.debug.print("{t} did nothing, as changes are in the way: {any}\n", .{ effect, result.inTheWay });
+            return error.TestInTheWay;
+        }
+        return;
+    }
+    return result;
 }
 
 /// The message of a commit with `summary` and nothing else to it.

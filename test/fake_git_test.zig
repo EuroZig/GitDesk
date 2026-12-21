@@ -60,15 +60,7 @@ const Fake = struct {
     }
 
     fn call(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !sandbox.Plain(effect) {
-        const result = try f.world.perform(f.arena(), effect, f.path, request);
-        // The world's git asks nothing.
-        if (comptime M.ResultOf(effect) == t.RemoteEnd) return std.testing.expectEqual(null, result.prompt);
-        // A revert or a cherry-pick refused over changes in its way did nothing, as the sandbox tells it.
-        if (comptime M.ResultOf(effect) == t.PickEnd) {
-            if (result.inTheWay.len != 0) return error.TestInTheWay;
-            return;
-        }
-        return result;
+        return sandbox.plain(effect, try f.world.perform(f.arena(), effect, f.path, request));
     }
 
     fn fails(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !void {

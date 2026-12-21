@@ -659,7 +659,7 @@ GitDesk: the area Issues lays its issues out as the list or as a board
 center while the area is shown (`IssuesLayout.text`, each segment's tooltip its item of View,
 `IssuesLayout.item`), where the comparison's button stands over the History, as the common
 control of the view; and by View › Show as List and Show as Board, checked as each is shown,
-without keys, as ⌘1 to ⌘6 are the areas'. In the overflow menu it is an item with the two as its
+without keys, as ⌘1 to ⌘8 are the areas'. In the overflow menu it is an item with the two as its
 submenu. The board takes the list's place and fills the window beside the sidebar while no card
 is selected; a card selected shows the issue in the detail, as the list's row does, in a pane at
 the trailing side of the board, 360 points wide at least, a thin divider between them, the board

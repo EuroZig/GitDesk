@@ -1,6 +1,6 @@
 // The menus: those of a menu view or a foldout of the machine, and the menu bar. An item is
 // there, or enabled, while the event offers its action. The words are the core's, but for those
-// of the platform: the app, File, Edit, View, Window and Help menus and their standard items,
+// of the platform: the app, File, Edit, Format, Font, View, Window and Help menus and their standard items,
 // Finder and the default program (ADR 0098).
 
 import AppKit
@@ -1499,7 +1499,7 @@ enum MainMenu {
                           gd_send_history_author_clear))
         view.addItem(.separator())
         // How the issues are laid out, as Finder's View has its layouts, each checked while the
-        // issues are so, and no key: ⌘1 to ⌘6 are the areas'.
+        // issues are so, and no key: ⌘1 to ⌘8 are the areas'.
         for (layout, name) in [(GD_IssuesLayout_list, "list"), (GD_IssuesLayout_board, "board"),
                                (GD_IssuesLayout_graph, "graph")] {
             let choice = gd_IssuesLayoutChoice(issuesLayout: layout)
@@ -1628,7 +1628,8 @@ enum MainMenu {
         repository.addItem(item(text(GD_TEXT_add_submodule_ellipsis), GD_ACTION_submodule_add_open,
                                 gd_send_submodule_add_open))
         // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of
-        // its issue, as GitDesk styles no text, and ⌘R, Tower's key that reloads from the remote.
+        // its issue, which Format › Font › Italic shares while a text is edited (`italic`), and ⌘R,
+        // Tower's key that reloads from the remote.
         let newIssueItem = item(text(GD_TEXT_new_issue_ellipsis), GD_ACTION_issue_new_open, gd_send_issue_new_open,
                                 key: "i")
         newIssue = newIssueItem

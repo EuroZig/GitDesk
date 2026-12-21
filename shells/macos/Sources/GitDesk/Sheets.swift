@@ -81,8 +81,8 @@ final class SheetWindow: NSWindow {
 
 /// What every dialog has: a title, a message, a notice, its body, the error that led to it, and
 /// its buttons, Cancel and the primary one, after any others. Every dialog is as wide as
-/// `DialogFrame.width`, but for the conflicts, which list files, and a text the app ships, which
-/// are wider.
+/// `DialogFrame.width`, but for a confirmation that lists files, the conflicts, the mirrors, the
+/// custom tools (all `DialogFrame.wide`) and a text the app ships, which are wider.
 @MainActor
 class DialogFrame: NSObject, Sheet {
     static let width: CGFloat = 480

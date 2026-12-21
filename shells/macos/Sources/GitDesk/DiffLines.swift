@@ -1094,8 +1094,8 @@ final class DiffLines: NSView {
     /// The mark of a word the text of `side` draws at the UTF-16 offset `column` of the line in the
     /// row at `index`: removed, struck through over the red of a part that differs, linebreak, a
     /// removed line break over that red unstruck, in the diff's own font, whose glyph is one
-    /// character wide as every other, added, over its green, or none; nil where the line has no
-    /// such character.
+    /// character wide as every other, added, over its green, other where it is struck through or
+    /// tinted otherwise, or none; nil where the line has no such character.
     func textMark(row index: Int, side: DiffSide, column: Int) -> String? {
         guard line(index, side) != nil, let storage = view(side).text.textStorage else { return nil }
         let shownStarts = starts(side)

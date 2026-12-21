@@ -109,11 +109,11 @@ final class AreaCell: IconCell {
 }
 
 /// The header of a group, as the sidebar style draws a group's: its title, and for the groups
-/// Worktrees and Remote Branches the button that adds one, a symbol at its trailing end before the
-/// control that opens and closes the group, with the core's words as its help, which sends
-/// `worktree.new.open` or `remote.add.open`. The button shows while the pointer is over the header,
-/// as the disclosure control does and as Mail's header shows Add Mailbox; it is there for VoiceOver
-/// and a click all the while.
+/// Worktrees, Remote Branches and Submodules the button that adds one, a symbol at its trailing end
+/// before the control that opens and closes the group, with the core's words as its help, which sends
+/// `worktree.new.open`, `remote.add.open` or `submodule.add.open`. The button shows while the
+/// pointer is over the header, as the disclosure control does and as Mail's header shows Add
+/// Mailbox; it is there for VoiceOver and a click all the while.
 final class GroupCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("group")
 

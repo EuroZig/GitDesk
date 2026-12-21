@@ -8,7 +8,7 @@ import AppKit
 import CGitDesk
 
 /// A row of the list, as the form holds it and the model says of it.
-private struct ColumnEntry: Equatable {
+private struct ColumnEntry {
     var name: String
     let was: String?
     let refused: String?

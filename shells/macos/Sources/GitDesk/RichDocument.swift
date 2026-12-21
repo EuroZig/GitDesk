@@ -453,7 +453,9 @@ enum RichText {
         return looks
     }
 
-    /// The keys `looks` sets, which `restyle` takes away where it doesn't.
+    /// The keys `restyle` takes away before it draws a paragraph again: those `looks` sets (strikethrough,
+    /// background, underline, tooltip, link) and those other code puts on a text (shadow, obliqueness,
+    /// expansion, kern, baseline offset, superscript, stroke width).
     static let drawn: [NSAttributedString.Key] = [.strikethroughStyle, .backgroundColor, .underlineStyle,
                                                           .toolTip, .link, .shadow, .obliqueness, .expansion,
                                                           .kern, .baselineOffset, .superscript, .strokeWidth]

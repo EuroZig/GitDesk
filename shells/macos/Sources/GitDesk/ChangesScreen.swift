@@ -744,7 +744,7 @@ final class ChangesFilterView: NSObject, PopoverContent {
             for choice in given {
                 let option = choice.option
                 let box = CheckBox(title: "", identifier: "filter:\(option.rawValue)")
-                box.toggled = { [core] _ in 
+                box.toggled = { [core] _ in
                     core.send(gd_FilterOptionToggle(filterOption: option), gd_send_changesFilter_toggle)
                 }
                 options.addArrangedSubview(box)

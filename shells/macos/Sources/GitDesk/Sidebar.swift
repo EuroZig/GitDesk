@@ -31,7 +31,7 @@ import CGitDesk
 /// `worktree.contextMenu`, each with its folder, and the button of the group's header
 /// `worktree.new.open` (docs/adr/index.md#0225). A submodule's row is not selected either: a
 /// double click sends `submodule.select`, a right click `submodule.contextMenu`, each with its path
-/// and its folder.
+/// and its folder, and the button of the group's header `submodule.add.open`.
 final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private let core: Core
     private let outline = Outline()

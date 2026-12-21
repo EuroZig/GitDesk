@@ -19,16 +19,16 @@ const git = @import("git.zig");
 
 /// How much of each file is read at most, against a file of any size: 64 MiB. A line past it,
 /// and the line it cuts, have no colours.
-pub const syntax_limit = 64 * 1024 * 1024;
+const syntax_limit = 64 * 1024 * 1024;
 
 /// How far ahead of where the tokeniser is, in lines, the first line of a run may lie for the
 /// lines between to be tokenised: a run further is tokenised anew near it. Tokenising a thousand
 /// lines costs some milliseconds, a part of `syntax_budget` the exact colours are worth.
-pub const sync_reach = 1000;
+const sync_reach = 1000;
 
 /// How many lines above a run the tokeniser starts anew where the run lies past `sync_reach`:
 /// a construct opened further above, and still open, is not seen.
-pub const sync_lines = 200;
+const sync_lines = 200;
 
 comptime {
     std.debug.assert(sync_lines <= sync_reach);

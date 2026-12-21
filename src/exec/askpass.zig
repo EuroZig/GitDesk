@@ -660,7 +660,7 @@ fn forgetSecret(given: t.Answer) void {
 }
 
 /// What a question of git or ssh asks, as far as its words say.
-pub const Question = struct {
+const Question = struct {
     /// `Username for 'https://example.com': `: the host, with its port.
     username: ?[]const u8 = null,
     /// `Password for 'https://ada@example.com': `.
@@ -672,7 +672,7 @@ pub const Question = struct {
 };
 
 /// What `question` asks; none of the fields where it is another question.
-pub fn readQuestion(question: []const u8) Question {
+fn readQuestion(question: []const u8) Question {
     const text = std.mem.trimEnd(u8, question, "\r\n");
     if (quoted(text, "Username for '")) |url| {
         const named = git.urlOf(url) orelse return .{};

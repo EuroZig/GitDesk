@@ -134,7 +134,7 @@ fn headOf(r: *Run, path: []const u8) git.Error!?[]const u8 {
 /// entries of mode 160000, the submodules, it keeps each path once: of stage 0 current, at the
 /// commit recorded, and of a stage of a conflict conflicted, at no commit, as `git submodule
 /// status` names it.
-pub fn parseGitlinks(a: Allocator, text: []const u8) Allocator.Error![]t.SubmoduleInfo {
+fn parseGitlinks(a: Allocator, text: []const u8) Allocator.Error![]t.SubmoduleInfo {
     const no_commit = comptime @as([64]u8, @splat('0'));
     var out: std.ArrayList(t.SubmoduleInfo) = .empty;
     var entries = std.mem.splitScalar(u8, text, 0);
@@ -388,7 +388,7 @@ fn lastFetched(r: *Run, path: ?[]const u8) Allocator.Error!?i64 {
 /// and `prunable` with a reason or without, which an empty line ends. The main worktree is the
 /// first; a bare repository is no worktree. A worktree of `names` is named as the first that names
 /// it does, any other by git's path. A HEAD of zeros is a branch without a commit.
-pub fn parseWorktrees(a: Allocator, text: []const u8, names: []const Named) Allocator.Error![]const t.WorktreeInfo {
+fn parseWorktrees(a: Allocator, text: []const u8, names: []const Named) Allocator.Error![]const t.WorktreeInfo {
     var out: std.ArrayList(t.WorktreeInfo) = .empty;
     var record: ?t.WorktreeInfo = null;
     var bare = false;
@@ -433,7 +433,7 @@ fn nameOf(names: []const Named, path: []const u8) []const u8 {
 
 // ---- the working tree: git status --porcelain=v2 -z ----
 
-pub const Tree = struct {
+const Tree = struct {
     /// The name of the branch, or `(detached)`.
     head: []const u8 = "",
     /// The sha of the commit HEAD is at; empty while it has none.
@@ -448,7 +448,7 @@ pub const Tree = struct {
 
     /// What HEAD is on: no branch where git names it `(detached)`, else a branch, without a commit
     /// where git names the commit `(initial)`.
-    pub fn tip(tree: Tree) t.Tip {
+    fn tip(tree: Tree) t.Tip {
         if (std.mem.eql(u8, tree.head, "(detached)")) return .detached;
         return if (tree.unborn) .unborn else .branch;
     }
@@ -460,7 +460,7 @@ pub const Tree = struct {
 /// staged and that is in the working tree again, which git names deleted and then untracked, is
 /// untracked, as GitHub Desktop's `buildStatusMap` keeps one entry of a path. An unmerged path
 /// git names twice is one conflict, as the later entry says.
-pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
+fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
     var tree: Tree = .{};
     var changes: OnePerPath(t.Change) = .{};
     var conflicts: OnePerPath(t.Conflict) = .{};

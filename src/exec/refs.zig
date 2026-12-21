@@ -133,7 +133,7 @@ pub fn countBranches(
 /// a space, and those HEAD has that it hasn't. A ref that moved since its tip was read takes the
 /// tip counted. git lists the refs in the order of `asked`, its own, and may list more: a ref asked
 /// for is a prefix of those under it.
-pub fn readAheadBehind(text: []const u8, counts: []t.BranchCount, asked: []const usize) void {
+fn readAheadBehind(text: []const u8, counts: []t.BranchCount, asked: []const usize) void {
     var next: usize = 0;
     var lines = std.mem.tokenizeAny(u8, text, "\r\n");
     while (lines.next()) |line| {
@@ -340,7 +340,7 @@ pub fn all(r: *Run) git.Error!t.Refs {
 
 /// Reads the output of `git for-each-ref` with the format of `every_ref_args`: a ref a line, its
 /// subject and date those of the commit it points at, an annotated tag's through the tag.
-pub fn parseAll(a: Allocator, text: []const u8) Allocator.Error![]const t.Ref {
+fn parseAll(a: Allocator, text: []const u8) Allocator.Error![]const t.Ref {
     var rows: std.ArrayList(t.Ref) = .empty;
     var lines = std.mem.tokenizeScalar(u8, text, '\n');
     while (lines.next()) |line| {
@@ -374,7 +374,7 @@ pub fn parseAll(a: Allocator, text: []const u8) Allocator.Error![]const t.Ref {
 /// HEAD as a ref: where it names `symref`, a full ref, it points at what that ref's row of `rows`
 /// points at, at nothing where none is of it, a branch without a commit; where `symref` is empty,
 /// detached, at the commit of `logged`, the output of `head_commit_args`.
-pub fn headOf(rows: []const t.Ref, symref: []const u8, logged: []const u8) t.Ref {
+fn headOf(rows: []const t.Ref, symref: []const u8, logged: []const u8) t.Ref {
     if (symref.len != 0) {
         for (rows) |row| if (std.mem.eql(u8, row.name, symref)) {
             var head = row;

@@ -150,7 +150,7 @@ pub const Git = struct {
     }
 
     /// Whether the program is there, and is a file that runs, by what the file system says of it.
-    pub fn startable(git: *const Git, io: Io) bool {
+    fn startable(git: *const Git, io: Io) bool {
         return runs(io, git.program);
     }
 
@@ -1010,7 +1010,7 @@ fn tellProgress(report: Run.Report, text: []const u8, from: usize) usize {
 
 /// What a progress line of git says: `Receiving objects:  45% (9/20)`, with
 /// `remote: ` before it for what the other side counts.
-pub fn parseProgress(text: []const u8) ?Progress {
+fn parseProgress(text: []const u8) ?Progress {
     var rest = std.mem.trim(u8, text, " \t");
     if (std.mem.startsWith(u8, rest, "remote: ")) rest = rest["remote: ".len..];
     const colon = std.mem.findScalar(u8, rest, ':') orelse return null;

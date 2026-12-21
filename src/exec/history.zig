@@ -102,7 +102,7 @@ pub const History = struct {
     const fields = 8;
     /// The refs `%D` names, by their full names: the tags, which are all it is read for. Named,
     /// they are shown whatever `log.excludeDecoration` of git's config leaves out.
-    pub const decorations = [_][]const u8{ "--decorate=full", "--decorate-refs=refs/tags/" };
+    const decorations = [_][]const u8{ "--decorate=full", "--decorate-refs=refs/tags/" };
 
     /// The arguments every log the history reads starts with: a record of `fmt` for each commit,
     /// `format` or one with fields of its own in front of `fields_format`, the date raw, the tags
@@ -179,7 +179,7 @@ pub const Reflog = struct {
 /// Reads the output of `Reflog`'s log: for each entry its selector at its raw date and what moved
 /// HEAD, then a commit as `parseLog` reads one. A commit is named as often as HEAD was at it. An
 /// entry whose selector holds no date is at the time 0.
-pub fn parseReflog(a: Allocator, text: []const u8) Allocator.Error![]t.ReflogEntry {
+fn parseReflog(a: Allocator, text: []const u8) Allocator.Error![]t.ReflogEntry {
     var entries: std.ArrayList(t.ReflogEntry) = .empty;
     var fields = std.mem.splitScalar(u8, text, 0);
     while (true) {
@@ -305,7 +305,7 @@ pub fn related(r: *Run, request: t.IssueCommitsRequest) git.Error!t.IssueCommits
 /// The arguments that list the shas of the commits of the history of `request.from` whose message
 /// holds the issue's prefix, whatever the case of its letters, or `#`, zeros or none, and one of
 /// its numbers with no digit after it: what each text that names it as a link holds.
-pub fn relatedArgs(a: Allocator, request: t.IssueCommitsRequest) Allocator.Error![]const []const u8 {
+fn relatedArgs(a: Allocator, request: t.IssueCommitsRequest) Allocator.Error![]const []const u8 {
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &.{ "rev-list", "--regexp-ignore-case", "--extended-regexp" });
     if (request.prefix.len != 0) {
@@ -331,7 +331,7 @@ pub fn naming(r: *Run, request: t.NamingCommitsRequest) git.Error!t.NamingCommit
 /// of the prefixes of the issues' ids, whatever the case of its letters, or `#`, zeros or none, and
 /// one of their numbers with no digit after it: one pattern for the prefixes and one for the
 /// numbers, each an alternation, which git matches in one walk.
-pub fn namingArgs(a: Allocator, request: t.NamingCommitsRequest) Allocator.Error![]const []const u8 {
+fn namingArgs(a: Allocator, request: t.NamingCommitsRequest) Allocator.Error![]const []const u8 {
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &History.logOf(History.format));
     try args.appendSlice(a, &.{ "--regexp-ignore-case", "--extended-regexp" });
@@ -374,7 +374,7 @@ pub fn isShaLike(text: []const u8) bool {
 }
 
 /// `text` in small letters where it can be a prefix of a sha (`isShaLike`); null otherwise.
-pub fn shaPrefix(a: Allocator, text: []const u8) ?[]const u8 {
+fn shaPrefix(a: Allocator, text: []const u8) ?[]const u8 {
     if (!isShaLike(text)) return null;
     return std.ascii.allocLowerString(a, text) catch null;
 }
@@ -402,7 +402,7 @@ fn matchArgs(a: Allocator, from: []const u8, match: Match) Allocator.Error![]con
 
 /// The commits `found` that are among the shas `written` printed, in their order, each with its
 /// path where they have paths.
-pub fn keptOf(a: Allocator, found: Followed, written: []const u8) Allocator.Error!Followed {
+fn keptOf(a: Allocator, found: Followed, written: []const u8) Allocator.Error!Followed {
     const by = try shaSet(a, written);
     var shas: std.ArrayList([]const u8) = .empty;
     var paths: std.ArrayList([]const u8) = .empty;
@@ -425,7 +425,7 @@ pub fn listed(a: Allocator, named: ?[]const u8, grep: []const u8) Allocator.Erro
 
 /// The commits of the history of a file, newest first, and its path in each: the shas, and the
 /// paths beside them; no paths for a search by a text alone.
-pub const Followed = struct {
+const Followed = struct {
     shas: []const []const u8,
     paths: []const []const u8 = &.{},
 };
@@ -433,7 +433,7 @@ pub const Followed = struct {
 /// The arguments that list the commits of the history of `from` that changed the file at `path`,
 /// its renames followed, each with the path the file has in it: a record `commit <sha>`, then the
 /// path after a newline, each ended by NUL.
-pub fn followArgs(a: Allocator, from: []const u8, path: []const u8) Allocator.Error![]const []const u8 {
+fn followArgs(a: Allocator, from: []const u8, path: []const u8) Allocator.Error![]const []const u8 {
     const args = [_][]const u8{
         "log",              "-z", "--follow", "--format=commit %H", "--name-only", "--no-color",
         "--end-of-options", from, "--",       path,
@@ -443,7 +443,7 @@ pub fn followArgs(a: Allocator, from: []const u8, path: []const u8) Allocator.Er
 
 /// Reads what `followArgs` printed. A merge git lists names no path: it has the path of the commit
 /// listed before it, newer, or `path` where none is, which is the file's as the history starts.
-pub fn parseFollowed(a: Allocator, path: []const u8, text: []const u8) Allocator.Error!Followed {
+fn parseFollowed(a: Allocator, path: []const u8, text: []const u8) Allocator.Error!Followed {
     var shas: std.ArrayList([]const u8) = .empty;
     var paths: std.ArrayList([]const u8) = .empty;
     var records = std.mem.splitScalar(u8, text, 0);
@@ -461,7 +461,7 @@ pub fn parseFollowed(a: Allocator, path: []const u8, text: []const u8) Allocator
 
 /// The commits of a file's history `followed` whose message holds a text, the shas `grep`
 /// printed: `named`, where the file's history has it, first, then the others in their order.
-pub fn narrowed(a: Allocator, followed: Followed, named: ?[]const u8, grep: []const u8) Allocator.Error!Followed {
+fn narrowed(a: Allocator, followed: Followed, named: ?[]const u8, grep: []const u8) Allocator.Error!Followed {
     const said = try shaSet(a, grep);
     var shas: std.ArrayList([]const u8) = .empty;
     var paths: std.ArrayList([]const u8) = .empty;

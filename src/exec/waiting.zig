@@ -242,7 +242,7 @@ fn stoppedToEdit(r: *Run, folder: []const u8) Allocator.Error!bool {
 
 /// Whether the last step of `done`, the steps a rebase by git's sequencer has done, is an
 /// `edit`. git writes each step there with its command in full.
-pub fn lastStepEdits(done: []const u8) bool {
+fn lastStepEdits(done: []const u8) bool {
     var lines = std.mem.splitBackwardsAny(u8, done, "\r\n");
     while (lines.next()) |line| {
         const word = commandOf(line) orelse continue;
@@ -253,7 +253,7 @@ pub fn lastStepEdits(done: []const u8) bool {
 
 /// What the list of git's sequencer, `todo`, does: its first step picks or
 /// reverts. An empty list has nothing left.
-pub fn sequencerKind(todo: []const u8) ?Waiting {
+fn sequencerKind(todo: []const u8) ?Waiting {
     var lines = std.mem.tokenizeAny(u8, todo, "\r\n");
     while (lines.next()) |line| {
         const word = commandOf(line) orelse continue;
@@ -374,7 +374,7 @@ pub const unmerged_args = [_][]const u8{ git.literal, "ls-files", "--unmerged", 
 
 /// Reads the output of `git ls-files --unmerged -z`: the conflicted files both sides have, stage 2
 /// and stage 3, once each, as conflicts both sides modified, which is all `markedIn` asks of them.
-pub fn parseBothSides(a: Allocator, text: []const u8) Allocator.Error![]const t.Conflict {
+fn parseBothSides(a: Allocator, text: []const u8) Allocator.Error![]const t.Conflict {
     var both: std.ArrayList(t.Conflict) = .empty;
     // The path whose stages were read last, and whether it has stage 2 and stage 3: each path's
     // stages are listed together.

@@ -183,7 +183,7 @@ pub const PullBy = enum { merge, rebase, rebase_merges, interactive };
 
 /// How a pull brings the commits it fetched, as `value`, the value of `branch.<name>.rebase` or of
 /// `pull.rebase`, says: a merge where it is not set. A key set without a value is true.
-pub fn pullByOf(value: ?[]const u8) PullBy {
+fn pullByOf(value: ?[]const u8) PullBy {
     const set = value orelse return .merge;
     const is = std.ascii.eqlIgnoreCase;
     if (is(set, "merges") or is(set, "m")) return .rebase_merges;

@@ -66,7 +66,7 @@ pub fn of(a: std.mem.Allocator, format: t.ImageFormat, bytes: []const u8) !t.Ima
 /// The width and the height of the image of `format` that `bytes` are, as its header says them;
 /// null where the header is cut off or is not of that format. Of an icon, its largest image's; of
 /// an AVIF, its largest image's too.
-pub fn pixelsOf(format: t.ImageFormat, bytes: []const u8) ?t.Pixels {
+fn pixelsOf(format: t.ImageFormat, bytes: []const u8) ?t.Pixels {
     return switch (format) {
         .png => png(bytes),
         .jpeg => jpeg(bytes),

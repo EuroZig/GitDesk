@@ -98,7 +98,7 @@ pub fn linesOf(a: Allocator, text: []const u8) Allocator.Error![]const []const u
 
 /// Reads what `git ls-tree -r -z` printed: a record `<mode> <type> <object>\t<path>` for each
 /// file, ended by NUL.
-pub fn parseTree(a: Allocator, text: []const u8) Allocator.Error![]const t.TreeEntry {
+fn parseTree(a: Allocator, text: []const u8) Allocator.Error![]const t.TreeEntry {
     var out: std.ArrayList(t.TreeEntry) = .empty;
     var records = std.mem.splitScalar(u8, text, 0);
     while (records.next()) |record| {
@@ -120,14 +120,14 @@ pub fn parseTree(a: Allocator, text: []const u8) Allocator.Error![]const t.TreeE
 }
 
 /// The commits `git blame --porcelain` names, and for each line the place of its commit among them.
-pub const Blamed = struct {
+const Blamed = struct {
     commits: []const t.BlameCommit,
     lines: []const u32,
 };
 
 /// Reads what `git blame --porcelain` printed: for each line a header `<sha> <old> <new> [<count>]`,
 /// the fields of its commit the first time it is named, and the line after a tab.
-pub fn parseBlame(a: Allocator, text: []const u8) Allocator.Error!Blamed {
+fn parseBlame(a: Allocator, text: []const u8) Allocator.Error!Blamed {
     var commits: std.ArrayList(t.BlameCommit) = .empty;
     var places: std.StringHashMapUnmanaged(u32) = .empty;
     var lines: std.ArrayList(u32) = .empty;

@@ -57,7 +57,7 @@ fn shaLike(a: Allocator, named: []const []const u8) Allocator.Error![]const []co
 /// The arguments that list, for each of `shas` that names a commit, its sha and its author's
 /// address as the mailmap gives it, one a line, `<sha>\t<email>`; a part of a sha that names no
 /// commit, or more than one, is skipped.
-pub fn fixesArgs(a: Allocator, shas: []const []const u8) Allocator.Error![]const []const u8 {
+fn fixesArgs(a: Allocator, shas: []const []const u8) Allocator.Error![]const []const u8 {
     const head = [_][]const u8{
         "log",        "--no-walk=unsorted", "--ignore-missing",    "--use-mailmap",
         "--no-color", "--format=%H%x09%aE", "--no-show-signature",
@@ -71,7 +71,7 @@ pub fn fixesArgs(a: Allocator, shas: []const []const u8) Allocator.Error![]const
 
 /// Reads the output of `fixesArgs`: those of `shas` that a line of a commit by `email`, whatever
 /// the case of its letters, starts with, in their order.
-pub fn parseFixes(
+fn parseFixes(
     a: Allocator,
     text: []const u8,
     email: []const u8,
@@ -97,7 +97,7 @@ pub fn parseFixes(
 /// mailmap gives them, has the address `email`, whatever the case of its letters, one a line.
 /// `--author` matches the line `Name <email> time zone`: the address in its angle brackets, as a
 /// fixed string, is matched whole, and no part of a longer one, nor of a name.
-pub fn weeksArgs(a: Allocator, email: []const u8) Allocator.Error![]const []const u8 {
+fn weeksArgs(a: Allocator, email: []const u8) Allocator.Error![]const []const u8 {
     const args = [_][]const u8{
         "log",                  "--use-mailmap",   try a.print("--author=<{s}>", .{email}),
         "--regexp-ignore-case", "--fixed-strings", "--format=%ad",
@@ -109,7 +109,7 @@ pub fn weeksArgs(a: Allocator, email: []const u8) Allocator.Error![]const []cons
 /// Reads the output of `list_args`: each address once, whatever the case of its letters, with the
 /// commits of each of its lines, the name of the most of them, and the address so written of the
 /// most; the most commits first, and of as many those by address. A line that is none is skipped.
-pub fn parseShortlog(a: Allocator, text: []const u8) Allocator.Error![]const t.AuthorCount {
+fn parseShortlog(a: Allocator, text: []const u8) Allocator.Error![]const t.AuthorCount {
     var lines: std.ArrayList(t.AuthorCount) = .empty;
     var it = std.mem.tokenizeAny(u8, text, "\r\n");
     while (it.next()) |line| try lines.append(a, lineOf(line) orelse continue);
@@ -178,7 +178,7 @@ fn byCommits(_: void, a: t.AuthorCount, b: t.AuthorCount) bool {
 /// Reads the output of `weeksArgs`: the raw date of a commit a line, `<seconds> <zone>`, counted
 /// by the week of the day its author wrote it on in their time zone, the oldest week first. A line
 /// that holds no raw date is skipped.
-pub fn parseWeeks(a: Allocator, text: []const u8) Allocator.Error![]const t.WeekCount {
+fn parseWeeks(a: Allocator, text: []const u8) Allocator.Error![]const t.WeekCount {
     var counts: std.AutoArrayHashMapUnmanaged(i64, u32) = .empty;
     var it = std.mem.tokenizeAny(u8, text, "\r\n");
     while (it.next()) |line| {
@@ -195,7 +195,7 @@ pub fn parseWeeks(a: Allocator, text: []const u8) Allocator.Error![]const t.Week
 
 /// The Monday of the week of the time `time` in the time zone `offset` minutes east of UTC, in
 /// days since 1970-01-01, which was a Thursday.
-pub fn mondayOf(time: i64, offset: i16) i64 {
+fn mondayOf(time: i64, offset: i16) i64 {
     const day = @divFloor(time + @as(i64, offset) * 60, std.time.s_per_day);
     return day - @mod(day + 3, 7);
 }

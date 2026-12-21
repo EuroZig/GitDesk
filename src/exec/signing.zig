@@ -53,7 +53,7 @@ pub fn ran(work: *Work, argv: []const []const u8) !?[]const u8 {
 /// The keys of `listed`, as `gpg --list-secret-keys --with-colons` prints them, that can sign: a
 /// secret key that is not revoked, expired or disabled, whose capabilities name signing, by its
 /// fingerprint and its first user id.
-pub fn gpgKeys(a: std.mem.Allocator, listed: []const u8) ![]const t.SigningKey {
+fn gpgKeys(a: std.mem.Allocator, listed: []const u8) ![]const t.SigningKey {
     var found: std.ArrayList(t.SigningKey) = .empty;
     // The key of the `sec` line read last: whether it signs, its fingerprint and its user id. The
     // `fpr` after a subkey's line is the subkey's.
@@ -168,7 +168,7 @@ pub fn publicFiles(work: *Work) ![]const PublicFile {
 
 /// The keys the agent holds, as `ssh-add -L` lists them, but those whose data is one of `files`,
 /// each named to git by `key::` and the key.
-pub fn agentKeys(a: std.mem.Allocator, listed: []const u8, files: []const []const u8) ![]const t.SigningKey {
+fn agentKeys(a: std.mem.Allocator, listed: []const u8, files: []const []const u8) ![]const t.SigningKey {
     var found: std.ArrayList(t.SigningKey) = .empty;
     var lines = std.mem.tokenizeAny(u8, listed, "\r\n");
     next: while (lines.next()) |line| {
@@ -191,7 +191,7 @@ pub const PublicKey = struct {
 };
 
 /// The key of the first line of `text`; null where it holds none.
-pub fn publicKey(text: []const u8) ?PublicKey {
+fn publicKey(text: []const u8) ?PublicKey {
     const line = std.mem.trim(u8, text[0 .. std.mem.findScalar(u8, text, '\n') orelse text.len], " \t\r");
     var parts = std.mem.tokenizeAny(u8, line, " \t");
     const kind = parts.next() orelse return null;
@@ -227,7 +227,7 @@ fn formatOf(value: ?[]const u8) t.SigningFormat {
 }
 
 /// The value `key` of git's config takes for `signing`, as `git config` is handed it.
-pub fn valueOf(signing: t.Signing, key: t.ConfigKey) []const u8 {
+fn valueOf(signing: t.Signing, key: t.ConfigKey) []const u8 {
     return switch (key) {
         .commitGpgSign => if (signing.commits) "true" else "false",
         .tagGpgSign => if (signing.tags) "true" else "false",
@@ -296,7 +296,7 @@ pub fn signatureOf(r: *git.Run, sha: []const u8) !?t.Signature {
 
 /// The kind of key the signature in the header of the raw commit `raw` was made with; null where
 /// its header has none.
-pub fn signedWith(raw: []const u8) ?t.SigningFormat {
+fn signedWith(raw: []const u8) ?t.SigningFormat {
     const end = std.mem.find(u8, raw, "\n\n") orelse raw.len;
     const header = raw[0..end];
     var lines = std.mem.splitScalar(u8, header, '\n');
@@ -309,7 +309,7 @@ pub fn signedWith(raw: []const u8) ?t.SigningFormat {
 }
 
 /// What `%G?%x00%GS%x00%GK` printed of the commit `sha`, signed with a key of `format`.
-pub fn parseSignature(a: std.mem.Allocator, sha: []const u8, format: t.SigningFormat, said: []const u8) !t.Signature {
+fn parseSignature(a: std.mem.Allocator, sha: []const u8, format: t.SigningFormat, said: []const u8) !t.Signature {
     var fields = std.mem.splitScalar(u8, std.mem.trimEnd(u8, said, "\r\n"), 0);
     const letter = fields.next() orelse "";
     const signer = fields.next() orelse "";

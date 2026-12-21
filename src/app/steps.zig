@@ -1064,6 +1064,10 @@ fn readAgain(
     ended: ?ReadAgain,
 ) ?M.Next(op) {
     if (comptime (read == .tree or read == .content or read == .blame) and !readsTreeAgain(op)) return null;
+    // The settings saved move a ref only where they removed the remote or published a branch.
+    if (comptime op == .@"Op.SaveRepositorySettings") {
+        if (!call.request.removeRemote and call.request.publish == null) return null;
+    }
     return switch (read) {
         .diff => {
             if (comptime !readsAgain(op)) return null;

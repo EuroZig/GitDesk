@@ -1501,6 +1501,48 @@ test "a remote's menu renames it, edits its URL and removes it, asking first" {
     try j.expectView(.ChangesView);
 }
 
+test "the repository settings saved with the remote removed read the refs again, and a .gitignore saved none" {
+    const j = try Journey.start(.{ .settings = .{ .showRefs = true } });
+    defer j.destroy();
+    const remote_branch: t.Ref = .{
+        .name = "refs/remotes/origin/main",
+        .object = "a1a1a1a1",
+        .kind = .commit,
+        .subject = "Add the parser",
+        .committed = 1,
+    };
+    var main = remote_branch;
+    main.name = "refs/heads/main";
+    j.send(.@"area.select", .{ .area = .refs });
+    try j.answer(.@"Op.ShowRefs", .{ .@"Git.Refs" = .{ .refs = &.{ main, remote_branch } } });
+    try expectEqualStrings("2 refs", (try j.modelOf(.RefsView)).count);
+
+    j.send(.@"repository.settings.open", {});
+    try j.loadRepositorySettings(.{ .remoteUrl = "https://example.com/ada/demo.git" });
+    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "" } });
+    j.asked.clearRetainingCapacity();
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.RemoveRemote" = {} });
+    const removed = j.status(.{ .remote = false, .remoteName = null, .published = &.{}, .remotes = &.{} });
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Status" = removed });
+    // The remote's branches went with it, and the area Refs lists them no more.
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Refs" = .{ .refs = &.{main} } });
+    try j.expectSteps(&.{ .@"Git.RemoveRemote", .@"Git.Status", .@"Git.Refs" });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.RefsView});
+    try expectEqualStrings("1 ref", (try j.modelOf(.RefsView)).count);
+
+    // A save that removes no remote and publishes nothing moves no ref.
+    j.send(.@"repository.settings.open", {});
+    try j.loadRepositorySettings(.{});
+    j.edit(.{ .RepositorySettingsDialog = .{ .ignored = "zig-out/\n" } });
+    j.asked.clearRetainingCapacity();
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.SaveRepositorySettings", removed);
+    try j.expectSteps(&.{ .@"File.Write", .@"Git.Status" });
+    try expectEqual(0, j.unresolved());
+}
+
 test "Repository › Remotes renames a remote, edits its URL and removes it, by its name" {
     const j = try Journey.start(.{});
     defer j.destroy();

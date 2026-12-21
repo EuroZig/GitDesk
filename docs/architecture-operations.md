@@ -478,7 +478,8 @@ none crosses as JSON text.
   nothing. Where the window read them and View shows the area, they are read again after a
   refresh, after an operation that can move HEAD (above), and after one that moves another ref
   and lists `Git.Refs` among its effects: a fetch, a push, a branch made, renamed or deleted, a
-  tag made or deleted, a stash made, restored or dropped, a remote renamed or removed, git-flow
+  tag made or deleted, a stash made, restored or dropped, a remote renamed or removed, the
+  repository settings saved where they removed the remote or published a branch, git-flow
   set up, each after its status; and a write of the issues, before the issues it reads again,
   whether it failed or not.
   A tag's row sends `ref.commit.select`, `Op.ShowCommit`, whose `prepare` fails it with

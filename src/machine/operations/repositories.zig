@@ -85,7 +85,9 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Write what changed of the remote URL, .gitignore and the local git config, its identity, its
     // signing and the key it connects over SSH with (docs/decisions.md); publish the branch once a
-    // remote is set, where the dialog was opened to give it one.
+    // remote is set, where the dialog was opened to give it one. A remote removed or a branch
+    // published moves refs, which are read again after the status, as Remove Remote and Publish
+    // Branch read them.
     .{
         .name = .@"Op.SaveRepositorySettings",
         .effects = &.{
@@ -100,6 +102,8 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.GiveUp",
             .@"State.TagsToPush",
             .@"Git.Status",
+            .@"Git.Log",
+            .@"Git.Refs",
         },
         .asks = asked_by_git,
         .then = .back,

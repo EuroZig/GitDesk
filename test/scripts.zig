@@ -22,10 +22,14 @@ const M = @import("gitdesk_app").M;
 const t = @import("gitdesk_app").t;
 const words = @import("gitdesk_machine").words;
 
+/// The world of a check (`S.Check`), which is GitDesk's core beside the fake git.
+pub fn coreOf(world: *anyopaque) *gitdesk_world.Core {
+    return @ptrCast(@alignCast(world));
+}
+
 /// The window of the fake git's first repository, where `shown` shows it.
-fn firstWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
-    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
-    const first = core.git.repos.items[0].path;
+pub fn firstWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
+    const first = coreOf(world).git.repos.items[0].path;
     for (shown.windows) |*w| if (w.kind == .Repository) {
         const path = w.params.Repository.repository orelse continue;
         if (std.mem.eql(u8, path, first)) return w;
@@ -36,26 +40,31 @@ fn firstWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow 
 /// The problem where `firstWindow` finds none.
 const no_first_window = "no window is open on the first repository";
 
-/// The window of the fake git's first repository, where `shown` shows it with a view on top; null
-/// where it doesn't, which `noTop` names.
-fn firstWithTop(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow {
+/// The view on top of the window of the fake git's first repository, where `shown` shows it with
+/// one; null where it doesn't, which `noTop` names.
+pub fn topOf(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenView {
     const w = firstWindow(world, shown) orelse return null;
-    _ = w.top() orelse return null;
-    return w;
+    return w.top();
 }
 
-/// What `shown` lacks where `firstWithTop` finds nothing.
-fn noTop(world: *anyopaque, shown: *const Rt.Shown) []const u8 {
+/// What `shown` lacks where `topOf` finds nothing.
+pub fn noTop(world: *anyopaque, shown: *const Rt.Shown) []const u8 {
     const w = firstWindow(world, shown) orelse return no_first_window;
     std.debug.assert(w.top() == null);
     return "the first repository's window shows no view";
 }
 
+/// The problem where the first repository's window shows `top` in place of the view a check looks
+/// for.
+pub fn shownInstead(a: Allocator, top: *const Rt.OpenView) Allocator.Error![]const u8 {
+    return std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+}
+
 /// The diff with lines the first repository's window shows on its changes, where `shown` shows
 /// one; null where it doesn't, which `noDiff` names.
 fn diffShown(world: *anyopaque, shown: *const Rt.Shown) ?t.DiffView {
-    const w = firstWithTop(world, shown) orelse return null;
-    const model = w.top().?.modelOf(.ChangesView) orelse return null;
+    const top = topOf(world, shown) orelse return null;
+    const model = top.modelOf(.ChangesView) orelse return null;
     return switch (model.diff) {
         .lines => |lines| lines,
         else => null,
@@ -64,8 +73,8 @@ fn diffShown(world: *anyopaque, shown: *const Rt.Shown) ?t.DiffView {
 
 /// What `shown` lacks where `diffShown` finds nothing.
 fn noDiff(a: Allocator, world: *anyopaque, shown: *const Rt.Shown) Allocator.Error![]const u8 {
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const model = w.top().?.modelOf(.ChangesView) orelse
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    const model = top.modelOf(.ChangesView) orelse
         return "the first repository's window doesn't show its changes";
     return std.fmt.allocPrint(a, "the diff area shows {t}", .{model.diff});
 }
@@ -73,9 +82,8 @@ fn noDiff(a: Allocator, world: *anyopaque, shown: *const Rt.Shown) Allocator.Err
 /// The first repository's window shows its changes: the welcome is done, as no view of it is on
 /// top.
 fn onChanges(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const top = w.top().?;
-    if (top.view != .ChangesView) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    if (top.view != .ChangesView) return try shownInstead(a, top);
     return null;
 }
 
@@ -275,10 +283,8 @@ fn otherWindow(world: *anyopaque, shown: *const Rt.Shown) ?*const Rt.OpenWindow 
 
 /// The first repository's window asks whether to remove `other_repo`, whose folder is gone.
 fn asksToRemove(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const top = w.top().?;
-    const params = top.paramsOf(.RemoveMissingRepositoryDialog) orelse
-        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    const params = top.paramsOf(.RemoveMissingRepositoryDialog) orelse return try shownInstead(a, top);
     if (!std.mem.eql(u8, params.repository, other_repo))
         return try std.fmt.allocPrint(a, "it asks to remove {s}", .{params.repository});
     return null;
@@ -294,20 +300,18 @@ fn asksWhileShown(a: Allocator, world: *anyopaque, rt: *Rt, shown: *const Rt.Sho
 /// Remove brought the window of `other_repo` to the front and kept it: the first repository's
 /// window asks no more, and GitDesk knows the repository still.
 fn broughtForward(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
     const first = firstWindow(world, shown) orelse return no_first_window;
     if (first.find(.RemoveMissingRepositoryDialog) != null) return "the first repository's window still asks";
     const other = otherWindow(world, shown) orelse return "no other window shows " ++ other_repo;
     for (shown.windows) |*w| if (w.front > other.front)
         return try std.fmt.allocPrint(a, "a window of {t} is in front of it", .{w.kind});
-    for (core.app.none.repositoryList()) |known| if (std.mem.eql(u8, known, other_repo)) return null;
+    for (coreOf(world).app.none.repositoryList()) |known| if (std.mem.eql(u8, known, other_repo)) return null;
     return "GitDesk no longer knows " ++ other_repo;
 }
 
 /// The folder of the other repository is gone, and the first repository's window picks it from
-/// the list: it asks whether to remove it. The folder is there again, and a new window opens it:
-/// Remove brings that window to the front, and forgets nothing (`RemoveMissing.Route`).
-const repository_gone: []const S.Step = &.{
+/// the list: it asks whether to remove it.
+const asks_to_remove_gone: []const S.Step = &.{
     .settle,
     opened,
     .{ .change = .as(Change.repository_gone) },
@@ -315,6 +319,12 @@ const repository_gone: []const S.Step = &.{
     .{ .send = .{ .action = .@"repository.select", .payload = .{ .Repository = .{ .repository = other_repo } } } },
     .settle,
     .{ .check = .{ .what = "the first repository's window asks to remove " ++ other_repo, .problem = asksToRemove } },
+};
+
+/// The folder of the other repository is gone, and the first repository's window asks whether to
+/// remove it. The folder is there again, and a new window opens it: Remove brings that window to
+/// the front, and forgets nothing (`RemoveMissing.Route`).
+const repository_gone: []const S.Step = asks_to_remove_gone ++ &[_]S.Step{
     .{ .change = .as(Change.folders_back) },
     .{ .send = .{ .action = .@"window.new" } },
     .settle,
@@ -333,21 +343,18 @@ const repository_gone: []const S.Step = &.{
 /// The first repository's window shows the rebase dialog under the warning of a force push, and
 /// the dialog's base is not valid: the rebase failed before any step with `Form.Invalid`.
 fn baseInvalid(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const top = w.top().?;
-    if (top.view != .RebaseDialog) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
-    const failure = w.@"error" orelse return "the rebase dialog shows no error";
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    if (top.view != .RebaseDialog) return try shownInstead(a, top);
+    const failure = firstWindow(world, shown).?.@"error" orelse return "the rebase dialog shows no error";
     if (failure.name != .@"Form.Invalid") return try std.fmt.allocPrint(a, "it shows {t}", .{failure.name});
     return null;
 }
 
 /// The first repository's window shows the warning of a force push over the rebase dialog.
 fn warns(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const top = w.top().?;
-    if (top.view != .ConfirmRebaseForcePushDialog)
-        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
-    if (w.find(.RebaseDialog) == null) return "the warning is over no rebase dialog";
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    if (top.view != .ConfirmRebaseForcePushDialog) return try shownInstead(a, top);
+    if (firstWindow(world, shown).?.find(.RebaseDialog) == null) return "the warning is over no rebase dialog";
     return null;
 }
 
@@ -381,14 +388,7 @@ const base_deleted: []const S.Step = &.{
 /// which the session ends as the shell, and the status of the first repository's window is read
 /// next, which it holds, so the call waits there past the script, where a report late for the
 /// forget reaches the runtime and is refused as stale.
-const gone_forgotten: []const S.Step = &.{
-    .settle,
-    opened,
-    .{ .change = .as(Change.repository_gone) },
-    .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
-    .{ .send = .{ .action = .@"repository.select", .payload = .{ .Repository = .{ .repository = other_repo } } } },
-    .settle,
-    .{ .check = .{ .what = "the first repository's window asks to remove " ++ other_repo, .problem = asksToRemove } },
+const gone_forgotten: []const S.Step = asks_to_remove_gone ++ &[_]S.Step{
     .{ .send = .{ .action = .@"dialog.submit" } },
     .{ .effect = .{ .effect = .@"State.Forget" } },
     .{ .hold = .@"Git.Status" },
@@ -397,12 +397,10 @@ const gone_forgotten: []const S.Step = &.{
 /// The first repository's HEAD is on `orphan`, a branch without a commit, which is not the default
 /// branch: the first repository's window shows `view` on top.
 fn onOrphan(a: Allocator, world: *anyopaque, shown: *const Rt.Shown, view: M.View) Allocator.Error!?[]const u8 {
-    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
-    const tip = repo_file.tipStateOf(core.git.repos.items[0]);
+    const tip = repo_file.tipStateOf(coreOf(world).git.repos.items[0]);
     if (tip != .unborn) return try std.fmt.allocPrint(a, "HEAD is {t}", .{tip});
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const top = w.top().?;
-    if (top.view != view) return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    if (top.view != view) return try shownInstead(a, top);
     return null;
 }
 
@@ -484,14 +482,11 @@ const described_sha = "4e99f60";
 
 /// The history shows the commit made with a description, `described_sha`, which HEAD names.
 fn describedShown(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
-    const head = repo_file.tipOf(core.git.repos.items[0]) orelse "none";
+    const head = repo_file.tipOf(coreOf(world).git.repos.items[0]) orelse "none";
     if (!std.mem.eql(u8, head, described_sha))
         return try std.fmt.allocPrint(a, "HEAD names {s}, not {s}", .{ head, described_sha });
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const top = w.top().?;
-    const model = top.modelOf(.HistoryView) orelse
-        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    const model = top.modelOf(.HistoryView) orelse return try shownInstead(a, top);
     const commit = model.commit orelse return "the history shows no commit's details";
     if (commit.description == null) return "the commit shown has no description";
     // Both changes committed: the files of the commit selected are several, which the check holds
@@ -529,13 +524,10 @@ const described_commit: []const S.Step = &.{
 
 /// The first repository's window shows its changes, of which the filter hides the one there is.
 fn hidesTheOne(a: Allocator, world: *anyopaque, _: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const w = firstWithTop(world, shown) orelse return noTop(world, shown);
-    const top = w.top().?;
-    const model = top.modelOf(.ChangesView) orelse
-        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
+    const top = topOf(world, shown) orelse return noTop(world, shown);
+    const model = top.modelOf(.ChangesView) orelse return try shownInstead(a, top);
     const said = model.filterHidesAll orelse return "the filter hides no change";
-    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
-    const one = words.say(a, core.speaks, .filter_hides_all, .{ .count = words.count(1) });
+    const one = words.say(a, coreOf(world).speaks, .filter_hides_all, .{ .count = words.count(1) });
     if (!std.mem.eql(u8, said, one)) return try std.fmt.allocPrint(a, "the changes say \"{s}\"", .{said});
     return null;
 }
@@ -561,8 +553,7 @@ const filter_hides_the_one: []const S.Step = &.{
 /// The first repository is on `main` with nothing waiting, has a stash and the branch
 /// `outside.diverged_branch`, and its window shows its changes.
 fn divergedOverStash(a: Allocator, world: *anyopaque, rt: *Rt, shown: *const Rt.Shown) Allocator.Error!?[]const u8 {
-    const core: *gitdesk_world.Core = @ptrCast(@alignCast(world));
-    const repo = core.git.repos.items[0];
+    const repo = coreOf(world).git.repos.items[0];
     if (!std.mem.eql(u8, repo.branch, "main")) return try std.fmt.allocPrint(a, "HEAD is on {s}", .{repo.branch});
     if (repo.operation) |waits| return try std.fmt.allocPrint(a, "a {t} waits", .{waits});
     if (repo.git.stashes.items.len == 0) return "the repository has no stash";

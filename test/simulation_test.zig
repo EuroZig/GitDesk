@@ -19,6 +19,8 @@ const options = @import("simulation_options");
 const world = @import("gitdesk_world.zig");
 const S = world.S;
 const fixed = @import("simulation_seeds.zig");
+const scripts = @import("scripts.zig");
+const journey = @import("journey.zig");
 
 /// The brief exploration of `zig build test-fast`: two of the fixed seeds, a small part of their
 /// budget, one round in two directed as theirs, held to the invariants alone. A violation a step
@@ -155,6 +157,49 @@ const Since = struct {
     }
 };
 
+/// What each seed of an exploration reached, a line each.
+const Seeds = struct {
+    coverage: *const S.Coverage,
+
+    pub fn format(s: Seeds, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        for (s.coverage.explorations) |e| try w.print(
+            "seed {d}: {d} points in {d} rounds, {d} messages, {d} of them replayed\n",
+            .{ e.seed, e.reached, e.rounds, e.messages, e.replayed },
+        );
+    }
+};
+
+/// The points fewer than `fewer_than` of an exploration's `seeds` reached (`S.Coverage.writeThin`).
+const Thin = struct {
+    coverage: *const S.Coverage,
+    fewer_than: usize,
+    seeds: usize,
+
+    pub fn format(thin: Thin, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        try w.print("points fewer than {d} of the {d} seeds reached:\n", .{ thin.fewer_than, thin.seeds });
+        try thin.coverage.writeThin(w, thin.fewer_than);
+    }
+};
+
+/// Prints the violation a session through a host ended at, what its history replays to, and the
+/// history made shorter by replays to what the invariant needs: of the exploration, and of the
+/// sessions of test/hosted_simulation_test.zig.
+pub fn report(gpa: Allocator, maker: *const world.Maker, found: S.HostedViolation) !void {
+    std.debug.print("{f}\n", .{found});
+    const again = try S.replayHosted(gpa, maker, found.history);
+    defer if (again) |v| v.deinit();
+    std.debug.print("replayed: {s}\n", .{if (again) |v| v.problem else "no violation"});
+    const shrunk = try S.shrinkHosted(gpa, maker, &found, .{}) orelse
+        return std.debug.print("no replay came to it again: not made shorter\n", .{});
+    defer shrunk.deinit();
+    std.debug.print("made shorter, {d} messages of {d}, in {d} replays: {f}\n", .{
+        shrunk.messages(),
+        S.messagesOf(found.history),
+        shrunk.replays,
+        shrunk.violation,
+    });
+}
+
 // The journeys (test/journeys_test.zig), which the coverage test runs for the points they reach
 // (`journey.reachAll`), and which run as tests of their own here too. The exploration in brief and
 // that of the day hold no coverage, and build none. The sessions through a host
@@ -177,8 +222,57 @@ test {
     try @import("test_filters.zig").expectEachMatches(options.filters);
 }
 
+/// A draw of a change from outside the fake git, of a number below `below`, which is `is`.
+const Draw = struct { below: u8, is: u8 };
+
+/// The first seed whose draws are `draws`, in their order: what a change from outside the fake git
+/// does on it.
+fn seedDrawing(draws: []const Draw) u64 {
+    var seed: u64 = 0;
+    while (true) : (seed += 1) {
+        var prng: std.Random.DefaultPrng = .init(seed);
+        const r = prng.random();
+        for (draws) |d| {
+            if (r.uintLessThan(u8, d.below) != d.is) break;
+        } else return seed;
+    }
+}
+
+/// A terminal in a repository adds a worktree while it has fewer than two, and else removes the
+/// newest.
+const removes_newest_worktree: []const Draw = &.{.{ .below = 18, .is = 11 }};
+
+/// The main working tree of the ordinary state and its newest worktree, /r/wt-2.
+const main_and_newest = [_]journey.t.WorktreeInfo{
+    .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+    .{ .path = "/r/wt-2", .head = "b2" },
+};
+
+/// The window lists the worktrees of the ordinary state, and switches to the newest, /r/wt-2: its
+/// status is read, and the saved state doesn't name it yet.
+fn switchToNewest(j: *journey.Journey) !void {
+    j.notify(.{ .status = j.status(.{ .worktrees = &main_and_newest }) });
+    j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+}
+
+/// The window's repository is gone, and is located at the newest worktree of the ordinary state,
+/// /r/wt-2: its status is read, and the saved state doesn't name it yet.
+fn locateAtNewest(j: *journey.Journey) !void {
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", journey.demo };
+    saved.windows = &.{"/r/gone"};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    j.send(.@"missing.locate", {});
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/r/wt-2" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/wt-2" } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+}
+
 test "a change from outside spares the worktree a switch is opening" {
-    const journey = @import("journey.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
     var git: world.World = try .init(std.testing.allocator, j.core, null);
@@ -186,24 +280,11 @@ test "a change from outside spares the worktree a switch is opening" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // The ordinary state has the worktrees /r/wt-1 and /r/wt-2; the app opens the newest. Its
-    // status is read, and the saved state doesn't name it yet.
-    const listed = [_]journey.t.WorktreeInfo{
-        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
-        .{ .path = "/r/wt-2", .head = "b2" },
-    };
-    j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
-    j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
-    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try switchToNewest(j);
     // The simulator hands the world the calls the runtime holds.
     try git.handCalls(j.rt.calls(a));
     try std.testing.expect(git.opening("/r/wt-2"));
-    // A terminal adds a worktree while there are fewer than two, and else removes the newest.
-    var removes: u64 = 0;
-    while (true) : (removes += 1) {
-        var drawn: std.Random.DefaultPrng = .init(removes);
-        if (drawn.random().uintLessThan(u8, 18) == 11) break;
-    }
+    const removes = seedDrawing(removes_newest_worktree);
     // The same change in a world that holds no call removes it.
     var other: world.World = try .init(std.testing.allocator, j.core, null);
     defer other.deinit();
@@ -218,7 +299,6 @@ test "a change from outside spares the worktree a switch is opening" {
 }
 
 test "a change from outside spares the worktree a window shows, made in another working tree" {
-    const journey = @import("journey.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
     var git: world.World = try .init(std.testing.allocator, j.core, null);
@@ -227,24 +307,13 @@ test "a change from outside spares the worktree a window shows, made in another 
     defer arena.deinit();
     const a = arena.allocator();
     // The window has the newest worktree of the ordinary state open, and no call is in flight.
-    const listed = [_]journey.t.WorktreeInfo{
-        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
-        .{ .path = "/r/wt-2", .head = "b2" },
-    };
-    j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
-    j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
-    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try switchToNewest(j);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try git.handCalls(j.rt.calls(a));
     try std.testing.expect(!git.opening("/r/wt-2"));
     // A terminal in the main working tree, which another window shows, removes the newest
     // worktree while there are two: not the one this window shows.
-    var removes: u64 = 0;
-    while (true) : (removes += 1) {
-        var drawn: std.Random.DefaultPrng = .init(removes);
-        if (drawn.random().uintLessThan(u8, 18) == 11) break;
-    }
-    var prng: std.Random.DefaultPrng = .init(removes);
+    var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
     try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
 }
@@ -252,7 +321,6 @@ test "a change from outside spares the worktree a window shows, made in another 
 // A relocation leaves its window on the folder it saves, as a switch does: the round of seed 30
 // of the exploration's 32 seeds removed it while the saved state took it (round 11986).
 test "a change from outside spares the worktree a relocation is opening" {
-    const journey = @import("journey.zig");
     const j = try journey.Journey.begin();
     defer j.destroy();
     var git: world.World = try .init(std.testing.allocator, j.core, null);
@@ -260,28 +328,11 @@ test "a change from outside spares the worktree a relocation is opening" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // The window's repository is gone, and is located at the newest worktree of the ordinary
-    // state, /r/wt-2. Its status is read, and the saved state doesn't name it yet.
-    var saved = j.saved(.{});
-    saved.repositories = &.{ "/r/gone", journey.demo };
-    saved.windows = &.{"/r/gone"};
-    try j.gitFound(journey.new_git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
-    j.send(.@"missing.locate", {});
-    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/r/wt-2" } });
-    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/wt-2" } });
-    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try locateAtNewest(j);
     try git.handCalls(j.rt.calls(a));
     try std.testing.expect(git.opening("/r/wt-2"));
     // A terminal in the main working tree removes the newest worktree while there are two.
-    var removes: u64 = 0;
-    while (true) : (removes += 1) {
-        var drawn: std.Random.DefaultPrng = .init(removes);
-        if (drawn.random().uintLessThan(u8, 18) == 11) break;
-    }
-    var prng: std.Random.DefaultPrng = .init(removes);
+    var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
     try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
     try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
@@ -289,7 +340,6 @@ test "a change from outside spares the worktree a relocation is opening" {
 }
 
 test "a change from outside names the tags gone that wait for a repository located at a worktree" {
-    const journey = @import("journey.zig");
     const repo_file = @import("fake_git/repository.zig");
     const j = try journey.Journey.begin();
     defer j.destroy();
@@ -298,18 +348,7 @@ test "a change from outside names the tags gone that wait for a repository locat
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // The window's repository is gone, and is located at a worktree of the ordinary state.
-    var saved = j.saved(.{});
-    saved.repositories = &.{ "/r/gone", journey.demo };
-    saved.windows = &.{"/r/gone"};
-    try j.gitFound(journey.new_git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
-    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
-    j.send(.@"missing.locate", {});
-    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/r/wt-2" } });
-    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/wt-2" } });
-    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try locateAtNewest(j);
     try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.current.get().?);
     // Each tag of the worktree waits for a push of the repository the window knows it as.
@@ -319,13 +358,7 @@ test "a change from outside names the tags gone that wait for a repository locat
     try std.testing.expect(tags.items.len != 0);
     j.app.shared.setTagsWaiting("/r/wt-2", tags.items);
     // A terminal in it deletes a tag, and the status the watcher reads names it gone.
-    var deletes: u64 = 0;
-    while (true) : (deletes += 1) {
-        var drawn: std.Random.DefaultPrng = .init(deletes);
-        const r = drawn.random();
-        if (r.uintLessThan(u8, 18) == 17 and r.uintLessThan(u8, 7) == 5) break;
-    }
-    var prng: std.Random.DefaultPrng = .init(deletes);
+    var prng: std.Random.DefaultPrng = .init(seedDrawing(&.{ .{ .below = 18, .is = 17 }, .{ .below = 7, .is = 5 } }));
     const read = (try git.disturb(a, prng.random())).notified.status;
     try std.testing.expectEqual(tags.items.len - 1, repo.git.tags.items.len);
     try std.testing.expectEqual(1, read.goneTags.len);
@@ -333,7 +366,6 @@ test "a change from outside names the tags gone that wait for a repository locat
 }
 
 test "a fetch told to stop is killed at a stage the seed draws: before it fetched, or after" {
-    const journey = @import("journey.zig");
     const repo_file = @import("fake_git/repository.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
@@ -370,20 +402,36 @@ test "a fetch told to stop is killed at a stage the seed draws: before it fetche
 // Each script takes every step against the fake git, or fails naming the step it can't take
 // and what was shown instead (test/scripts.zig).
 test "every script takes its steps against the fake git" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     var histories: world.Histories = .{};
     defer histories.deinit();
     const maker: world.Maker = .{ .histories = &histories };
     var failed = false;
     for (&world.Maker.scripts) |*script| {
-        const course = try S.courseScript(std.testing.allocator, &maker, script, 0, .{});
-        defer course.deinit();
-        if (course.problem) |problem| {
-            std.debug.print("{s}\n", .{problem});
-            failed = true;
-        }
+        expectScriptOf(std.testing.allocator, &maker, script) catch |err| switch (err) {
+            error.TestUnexpectedViolation => failed = true,
+            else => return err,
+        };
     }
     if (failed) return error.TestUnexpectedViolation;
+}
+
+/// Takes the steps of `script` against the fake git, on `gpa`, or fails, printing the step it
+/// can't take and what was shown instead.
+fn expectScript(gpa: Allocator, script: *const S.Script) !void {
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    try expectScriptOf(gpa, &.{ .histories = &histories }, script);
+}
+
+/// `expectScript` with the worlds `maker` makes.
+fn expectScriptOf(gpa: Allocator, maker: *const world.Maker, script: *const S.Script) !void {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    const course = try S.courseScript(gpa, maker, script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
 }
 
 // Of the world alone. A newer call of an operation replaces one in flight of its working tree, a
@@ -444,10 +492,6 @@ test "the reads of a worktree moved are of it in its new folder" {
 // Commits lists the branch's commits again, as git gave them before the file's history: the
 // property of a step holds the branch's list alone to its first page (seed 5, round 261).
 test "a file's history ended over a branch not checked out lists the branch as git gave it" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "a file's history ends over feature-x", .steps = &.{
         .settle,
         .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
@@ -463,21 +507,12 @@ test "a file's history ended over a branch not checked out lists the branch as g
         .{ .send = .{ .action = .@"fileHistory.end" } },
         .settle,
     } };
-    const course = try S.courseScript(std.testing.allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.testing.allocator, &script);
 }
 
 // The branch the history shows, renamed, is shown by its new name with the commits git gave it by
 // its old one: the reads of a branch's history go with its rename (seed 15 of 32).
 test "a branch shown and renamed lists what git gave it by its old name" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "feature-x is shown and renamed", .steps = &.{
         .settle,
         .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
@@ -490,22 +525,13 @@ test "a branch shown and renamed lists what git gave it by its old name" {
         .{ .send = .{ .action = .@"dialog.submit" } },
         .settle,
     } };
-    const course = try S.courseScript(std.testing.allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.testing.allocator, &script);
 }
 
 // One commit selected in a file's history shows the diff of that file, by the path the history
 // gives it in that commit, and no list of the commit's files that would mark it selected (seeds 6
 // and 20 of 450000 messages).
 test "a commit selected in a file's history shows the file's diff, which no list marks" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "a commit is selected in a file's history", .steps = &.{
         .settle,
         .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
@@ -519,12 +545,7 @@ test "a commit selected in a file's history shows the file's diff, which no list
         .{ .send = .{ .action = .@"commit.select" } },
         .settle,
     } };
-    const course = try S.courseScript(std.testing.allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.testing.allocator, &script);
 }
 
 // A window reopened has a new model, with no notice and no sync that failed, though the model may
@@ -532,10 +553,6 @@ test "a commit selected in a file's history shows the file's diff, which no list
 // so, and a switch to the repository the window shows reopens it, on an allocator that hands the
 // memory of the model freed to the next model it makes (seed 2, round 1877).
 test "a window reopened where its model was owes no notice of a sync that failed before" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "a sync fails, and the window reopens on its repository", .steps = &.{
         .settle,
         .{ .send = .{ .action = .@"remote.primary", .window = .Repository } },
@@ -551,12 +568,7 @@ test "a window reopened where its model was owes no notice of a sync that failed
         } },
         .settle,
     } };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
 
 // Edit Columns writes `.gitissuez`, a file of the working tree, which changes the repository's
@@ -564,10 +576,6 @@ test "a window reopened where its model was owes no notice of a sync that failed
 // than the one it holds. Here a new window adds the repository the first shows, and reads its
 // status (seed 4, round 5952).
 test "the columns written to .gitissuez leave the window no status from before the write" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "the columns are written, and another window adds the repository", .steps = &.{
         .settle,
         .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .issues } } } },
@@ -586,22 +594,13 @@ test "the columns written to .gitissuez leave the window no status from before t
         .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
         .settle,
     } };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
 
 // The files of a stash are read from its commit, and change nothing a status holds: a status read
 // that fails after them is no read after a command, which the core would say is unread (seed 2,
 // round 4512).
 test "a status that fails after the files of a stash were read is no read after a command" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "the files of a stash are read, and a status fails", .steps = &.{
         .settle,
         .{ .send = .{ .action = .@"changes.stashAll", .window = .Repository } },
@@ -613,12 +612,7 @@ test "a status that fails after the files of a stash were read is no read after 
         .{ .effect = .{ .effect = .@"Git.Status", .end = .{ .fail = .@"Issue.WorkflowStateInvalid" } } },
         .settle,
     } };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
 
 /// The window of the fake git's first repository asks before a commit of a file over 100 MiB.
@@ -628,15 +622,9 @@ fn asksOverLargeFile(
     _: *S.Rt,
     shown: *const S.Rt.Shown,
 ) std.mem.Allocator.Error!?[]const u8 {
-    const core: *world.Core = @ptrCast(@alignCast(w));
-    const first = core.git.repos.items[0].path;
-    for (shown.windows) |*each| if (each.kind == .Repository) {
-        if (!std.mem.eql(u8, each.params.Repository.repository orelse continue, first)) continue;
-        const top = each.top() orelse return "the first repository's window shows no view";
-        if (top.view == .ConfirmCommitLargeFilesDialog) return null;
-        return try std.fmt.allocPrint(a, "its window shows {t}", .{top.view});
-    };
-    return "no window is open on the first repository";
+    const top = scripts.topOf(w, shown) orelse return scripts.noTop(w, shown);
+    if (top.view != .ConfirmCommitLargeFilesDialog) return try scripts.shownInstead(a, top);
+    return null;
 }
 
 // A commit reads the sizes of the files it takes before it changes anything, and asks before one
@@ -644,10 +632,6 @@ fn asksOverLargeFile(
 // no newer than the one the window holds. Here a new window adds the repository the first shows,
 // and reads its status (seed 208032, round 4547).
 test "a commit that asks before a file over 100 MiB leaves the window's status as new as any" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "a commit asks before a large file, a window adds its repository", .steps = &.{
         .settle,
         .{ .change = .as(world.Core.Change.large_file_saved) },
@@ -666,12 +650,7 @@ test "a commit that asks before a file over 100 MiB leaves the window's status a
         .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
         .settle,
     } };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
 
 // A window shows a linked worktree of the repository another window shows, as a repository of the
@@ -681,49 +660,44 @@ test "a commit that asks before a file over 100 MiB leaves the window's status a
 // (seed 208051 of the daily run, where the other window switched to the worktree after the
 // command, and read it).
 test "a command in a working tree two windows show leaves neither a status from before it" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{
         .name = "two windows show a worktree, and one removes a remote",
-        .steps = &.{
-            .settle,
-            .{ .send = .{
-                .action = .@"worktree.select",
-                .window = .Repository,
-                .payload = .{ .Worktree = .{ .worktree = "/r/wt-2" } },
-            } },
-            .settle,
-            .{ .change = .as(world.Core.Change.repository_gone) },
-            .settle,
-            .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
-            .{ .send = .{
-                .action = .@"repository.openInNewWindow",
-                .window = .Repository,
-                .payload = .{ .Repository = .{ .repository = "/work/other" } },
-            } },
-            .settle,
-            // The folder picked is the newest repository of the world, the worktree the first window
-            // shows.
-            .{ .send = .{ .action = .@"missing.locate", .window = .Repository } },
-            .settle,
-            .{ .send = .{
-                .action = .@"remote.remove.open",
-                .window = .Repository,
-                .payload = .{ .Remote = .{ .remote = "origin" } },
-            } },
-            .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
-            .settle,
-        },
+        .steps = &(two_windows_remove_origin ++ [_]S.Step{.settle}),
     };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
+
+/// The first window switches to the worktree /r/wt-2, and a new window shows the repository of the
+/// list whose folder is gone, located at that worktree: both show it, and the second submits the
+/// removal of the remote origin.
+const two_windows_remove_origin = [_]S.Step{
+    .settle,
+    .{ .send = .{
+        .action = .@"worktree.select",
+        .window = .Repository,
+        .payload = .{ .Worktree = .{ .worktree = "/r/wt-2" } },
+    } },
+    .settle,
+    .{ .change = .as(world.Core.Change.repository_gone) },
+    .settle,
+    .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
+    .{ .send = .{
+        .action = .@"repository.openInNewWindow",
+        .window = .Repository,
+        .payload = .{ .Repository = .{ .repository = "/work/other" } },
+    } },
+    .settle,
+    // The folder picked is the newest repository of the world, the worktree the first window
+    // shows.
+    .{ .send = .{ .action = .@"missing.locate", .window = .Repository } },
+    .settle,
+    .{ .send = .{
+        .action = .@"remote.remove.open",
+        .window = .Repository,
+        .payload = .{ .Remote = .{ .remote = "origin" } },
+    } },
+    .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+};
 
 /// The linked worktree /r/wt-1 is at /r/x, where its move failed.
 fn movedToX(
@@ -732,8 +706,7 @@ fn movedToX(
     _: *S.Rt,
     _: *const S.Rt.Shown,
 ) std.mem.Allocator.Error!?[]const u8 {
-    const core: *world.Core = @ptrCast(@alignCast(w));
-    if (core.git.find("/r/x") == null) return "the world left /r/wt-1 where it was";
+    if (scripts.coreOf(w).git.find("/r/x") == null) return "the world left /r/wt-1 where it was";
     return null;
 }
 
@@ -741,22 +714,13 @@ fn movedToX(
 // fails leaves it moved: the window that shows it, whose status can't be read at its old folder,
 // follows it to the new one (seed 9 of 32, round 1057).
 test "a worktree whose move failed after its folder moved is followed to its new folder" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{
         .name = "a worktree shown is moved, and git says it failed",
         // A seed whose world leaves the move done, as it draws whether it was.
         .seed = 8,
         .steps = &moved_failing,
     };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
 
 /// The window shows the linked worktree /r/wt-1, which is renamed x, and git says the move failed,
@@ -786,49 +750,16 @@ const moved_failing = [_]S.Step{
 // its status after it fail. The executors counted the read for the watcher of either, which reads
 // nothing of the change: both windows say the status is unread (seed 12, round 581).
 test "a status that couldn't be read after a command is unread in each window on its working tree" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{
         .name = "two windows show a worktree, and the status after a command in one fails",
-        .steps = &.{
-            .settle,
-            .{ .send = .{
-                .action = .@"worktree.select",
-                .window = .Repository,
-                .payload = .{ .Worktree = .{ .worktree = "/r/wt-2" } },
-            } },
-            .settle,
-            .{ .change = .as(world.Core.Change.repository_gone) },
-            .settle,
-            .{ .send = .{ .action = .@"repositoryList.toggle", .window = .Repository } },
-            .{ .send = .{
-                .action = .@"repository.openInNewWindow",
-                .window = .Repository,
-                .payload = .{ .Repository = .{ .repository = "/work/other" } },
-            } },
-            .settle,
-            .{ .send = .{ .action = .@"missing.locate", .window = .Repository } },
-            .settle,
-            .{ .send = .{
-                .action = .@"remote.remove.open",
-                .window = .Repository,
-                .payload = .{ .Remote = .{ .remote = "origin" } },
-            } },
-            .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+        .steps = &(two_windows_remove_origin ++ [_]S.Step{
             .{ .effect = .{ .effect = .@"Git.RemoveRemote" } },
             .{ .effect = .{ .effect = .@"Git.Status", .end = .{ .fail = .@"Git.Failed" } } },
             .{ .effect = .{ .effect = .@"Git.Status", .end = .{ .fail = .@"Git.Failed" } } },
             .settle,
-        },
+        }),
     };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
 
 /// The runs the read view shows of the new issue's text: of a paragraph, the text typed as it was
@@ -849,8 +780,7 @@ var read_back_in: std.EnumSet(std.meta.Tag(world.Speaks)) = .empty;
 
 /// The issue selected shows the runs of `typed_back`.
 fn readBack(a: Allocator, ptr: *anyopaque, _: *S.Rt, shown: *const S.Rt.Shown) Allocator.Error!?[]const u8 {
-    const core: *world.Core = @ptrCast(@alignCast(ptr));
-    read_back_in.insert(std.meta.activeTag(core.speaks));
+    read_back_in.insert(std.meta.activeTag(scripts.coreOf(ptr).speaks));
     for (shown.windows) |*w| {
         const model = (w.top() orelse continue).modelOf(.IssuesView) orelse continue;
         const blocks = (model.issue orelse return "no issue is selected").document.blocks;
@@ -877,7 +807,6 @@ fn readBack(a: Allocator, ptr: *anyopaque, _: *S.Rt, shown: *const S.Rt.Shown) A
 // 32), and the runs of a paragraph joined, where one of the world's texts follows another with no
 // space between (seed 14 of 32).
 test "a run's text with Markdown's marks reads back as typed, in English and in German" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     var histories: world.Histories = .{};
     defer histories.deinit();
     var alone: world.EnglishAlone = try .init(std.testing.allocator);
@@ -907,12 +836,10 @@ test "a run's text with Markdown's marks reads back as typed, in English and in 
     read_back_in = .empty;
     for ([_]u64{ 0, 2 }) |seed| {
         const script: S.Script = .{ .name = "an issue is made of a text with marks", .seed = seed, .steps = &steps };
-        const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-        defer course.deinit();
-        if (course.problem) |problem| {
-            std.debug.print("seed {d}: {s}\n", .{ seed, problem });
-            return error.TestUnexpectedViolation;
-        }
+        expectScriptOf(std.heap.smp_allocator, &maker, &script) catch |err| {
+            if (err == error.TestUnexpectedViolation) std.debug.print("at seed {d}\n", .{seed});
+            return err;
+        };
     }
     try std.testing.expect(read_back_in.contains(.english) and read_back_in.contains(.german));
 }
@@ -920,10 +847,6 @@ test "a run's text with Markdown's marks reads back as typed, in English and in 
 // The graph lays the issues out with no columns, as the list does: only the board has a column per
 // workflow state (seed 2, round 5756).
 test "the issues laid out as a graph have none of the board's columns" {
-    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
-    var histories: world.Histories = .{};
-    defer histories.deinit();
-    const maker: world.Maker = .{ .histories = &histories };
     const script: S.Script = .{ .name = "the issues are laid out as a graph", .steps = &.{
         .settle,
         .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .issues } } } },
@@ -935,12 +858,7 @@ test "the issues laid out as a graph have none of the board's columns" {
         } },
         .settle,
     } };
-    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
-    defer course.deinit();
-    if (course.problem) |problem| {
-        std.debug.print("{s}\n", .{problem});
-        return error.TestUnexpectedViolation;
-    }
+    try expectScript(std.heap.smp_allocator, &script);
 }
 
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
@@ -975,25 +893,9 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     defer found.deinit();
     const ran: Ran = .of(found.coverage, since);
     // What each seed of the day reached, the seeds beside one that ended at a violation too.
-    if (of_day != null) for (found.coverage.explorations) |e| std.debug.print(
-        "seed {d}: {d} points in {d} rounds, {d} messages, {d} of them replayed\n",
-        .{ e.seed, e.reached, e.rounds, e.messages, e.replayed },
-    );
+    if (of_day != null) std.debug.print("{f}", .{Seeds{ .coverage = &found.coverage }});
     if (found.violation) |v| {
-        std.debug.print("{f}\n", .{v});
-        const again = try S.replayHosted(gpa, &maker, v.history);
-        defer if (again) |each| each.deinit();
-        std.debug.print("replayed: {s}\n", .{if (again) |each| each.problem else "no violation"});
-        // Made shorter by replays, to what the invariant needs.
-        if (try S.shrinkHosted(gpa, &maker, &v, .{})) |shrunk| {
-            defer shrunk.deinit();
-            std.debug.print("made shorter, {d} messages of {d}, in {d} replays: {f}\n", .{
-                shrunk.messages(),
-                S.messagesOf(v.history),
-                shrunk.replays,
-                shrunk.violation,
-            });
-        } else std.debug.print("no replay came to it again: not made shorter\n", .{});
+        try report(gpa, &maker, v);
         // At the fixed seeds, `-Dthin` goes on to print what the seeds reached, the seed that
         // ended at the violation up to its round, and fails after it.
         if (options.thin == null or of_day != null) return error.TestUnexpectedViolation;
@@ -1012,13 +914,11 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         });
         std.debug.print("missed:\n", .{});
         for (found.coverage.missed) |p| std.debug.print("    {f},\n", .{p});
-        if (options.thin) |fewer_than| {
-            var out: std.Io.Writer.Allocating = .init(gpa);
-            defer out.deinit();
-            try out.writer.print("points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, explored.len });
-            try found.coverage.writeThin(&out.writer, fewer_than);
-            std.debug.print("{s}", .{out.written()});
-        }
+        if (options.thin) |fewer_than| std.debug.print("{f}", .{Thin{
+            .coverage = &found.coverage,
+            .fewer_than = fewer_than,
+            .seeds = explored.len,
+        }});
         return;
     }
 
@@ -1037,12 +937,10 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         var out: std.Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
         const w = &out.writer;
-        try w.print("points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, explored.len });
-        try found.coverage.writeThin(w, fewer_than);
-        for (found.coverage.explorations) |e| try w.print(
-            "seed {d}: {d} points in {d} rounds, {d} messages, {d} of them replayed\n",
-            .{ e.seed, e.reached, e.rounds, e.messages, e.replayed },
-        );
+        try w.print("{f}{f}", .{
+            Thin{ .coverage = &found.coverage, .fewer_than = fewer_than, .seeds = explored.len },
+            Seeds{ .coverage = &found.coverage },
+        });
         try w.print("points by kind: of the machine / reached\n", .{});
         const machine_kinds = world.countKinds(&world.all_points);
         for (world.kinds, machine_kinds, world.countKinds(&ran.reached)) |kind, has, reached| {

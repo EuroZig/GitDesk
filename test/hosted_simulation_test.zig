@@ -39,23 +39,8 @@ fn allocator() std.heap.SafeAllocator {
     return .init(std.heap.page_allocator, .{ .stack_trace_frames = 0 });
 }
 
-/// Prints the violation and what its history replays to.
-fn report(gpa: std.mem.Allocator, maker: *const world.Maker, found: S.HostedViolation) !void {
-    std.debug.print("{f}\n", .{found});
-    const again = try S.replayHosted(gpa, maker, found.history);
-    defer if (again) |v| v.deinit();
-    std.debug.print("replayed: {s}\n", .{if (again) |v| v.problem else "no violation"});
-    // Made shorter by replays, to what the invariant needs.
-    const shrunk = try S.shrinkHosted(gpa, maker, &found, .{}) orelse
-        return std.debug.print("no replay came to it again: not made shorter\n", .{});
-    defer shrunk.deinit();
-    std.debug.print("made shorter, {d} messages of {d}, in {d} replays: {f}\n", .{
-        shrunk.messages(),
-        S.messagesOf(found.history),
-        shrunk.replays,
-        shrunk.violation,
-    });
-}
+/// Prints the violation and what its history replays to, as the exploration does.
+const report = @import("simulation_test.zig").report;
 
 /// Prints the points `reached` holds, by kind beside those of the machine, and those it lacks.
 fn printPoints(what: []const u8, reached: *const S.PointSet) void {

@@ -1211,7 +1211,8 @@ test "what a commit's menu offers depends on the commit" {
         .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{ "v1", "stable" } },
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
-    j.notify(.{ .status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = tagged }) });
+    const tags_held: []const []const u8 = &.{ "stable", "v1" };
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = tagged, .tags = tags_held }) });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     try expect(try j.can(.@"commit.amend") and try j.can(.@"commit.reset"));
@@ -1250,6 +1251,20 @@ test "what a commit's menu offers depends on the commit" {
     try expectEqual(2, tags.len); // the tags of the commit, by their names
     try expectEqualStrings("v1", tags[0]);
     try expectEqualStrings("stable", tags[1]);
+}
+
+test "New Tag refuses the name of a local tag on a commit the history has not loaded" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // `v0.9` is on a commit of another branch, which no page of this one's history holds.
+    j.notify(.{ .status = j.status(.{ .tags = &.{ "v0.9", "v1" } }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.createTag", {});
+    j.edit(.{ .CreateTagDialog = .{ .name = "v0.9" } });
+    try expectEqualStrings("A tag named v0.9 already exists", (try j.form(.CreateTagDialog)).errors.name.?);
+    j.edit(.{ .CreateTagDialog = .{ .name = "v0.10" } });
+    try expect((try j.form(.CreateTagDialog)).valid());
 }
 
 test "a commit's menu offers the items of one commit alone while one is selected" {

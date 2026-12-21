@@ -176,8 +176,8 @@ pub const Named = struct {
 /// the newest `first_page.limit` commits of HEAD's history, the first page or more
 /// (`StatusRead.commits`), in its order. `repository` is the path that identifies the working tree read
 /// in, and the worktree `listed.git`, the repository's own folder, is named `listed.named`
-/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md). Of `tags`, those the
-/// repository lacks are gone (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+/// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md). Every local tag is read,
+/// and of `tags`, those the repository lacks are gone (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
 /// The branches whose tips `counted` names with HEAD have its counts, and are not counted again
 /// (`refs.countBranches`). The commits of the history are counted only where `totals` holds none
 /// of this working tree at its HEAD.
@@ -193,10 +193,9 @@ pub fn snapshot(
 ) git.Error!t.Status {
     const a = r.arena;
     const io = r.io;
-    const listing_refs = try refs_of.refsArgs(a, tags);
     // Every command is awaited before a failure returns: each uses the arena of the work.
     var tree_read = io.async(out_beside, .{ r.*, .{&status_args} });
-    var refs_read = io.async(out_beside, .{ r.*, .{listing_refs} });
+    var refs_read = io.async(out_beside, .{ r.*, .{&refs_of.status_refs_args} });
     var remotes_read = io.async(out_beside, .{ r.*, .{&remote_args} });
     var paths_read = io.async(out_beside, .{ r.*, .{&what_waits.operation_args} });
     var worktrees_read = io.async(out_beside, .{ r.*, .{&worktree_args} });
@@ -326,6 +325,7 @@ pub fn snapshot(
         .behind = tree.behind,
         // The app core counts the tags that wait for a push (ADR 0253).
         .unpushedTags = 0,
+        .tags = refs.tags,
         .goneTags = try refs_of.goneOf(a, refs, tags),
         .lastFetched = fetched,
         .pullRebases = !is_detached and branch_config.pullConfigOf(branch_remotes, branch).refusesChanges(),

@@ -1,5 +1,5 @@
 //! The refs of a repository as the status reads them: its branches with their tips, the times of
-//! those and their upstreams, the branches of its remotes, the tags asked about, all from one
+//! those and their upstreams, the branches of its remotes, its local tags, all from one
 //! `git for-each-ref`, the counts of each branch against HEAD, and the branches merged into the
 //! default one; and every ref under `refs/`, HEAD first, with what it points at
 //! (docs/architecture-executors.md).
@@ -18,15 +18,9 @@ const refs_args = [_][]const u8{
     "refs/remotes",
 };
 
-/// The arguments of the command that lists the refs: the branches, those of the remotes, and the
-/// tags `tags` where the repository has them, each by its full ref.
-pub fn refsArgs(a: Allocator, tags: []const []const u8) Allocator.Error![]const []const u8 {
-    if (tags.len == 0) return &refs_args;
-    var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &refs_args);
-    for (tags) |tag| try args.append(a, try std.mem.concat(a, u8, &.{ "refs/tags/", tag }));
-    return args.items;
-}
+/// The arguments of the command of a status that lists the refs: the branches, those of the
+/// remotes, and every local tag.
+pub const status_refs_args = refs_args ++ [_][]const u8{"refs/tags"};
 
 /// Of `tags`, those `refs` lacks.
 pub fn goneOf(a: Allocator, refs: Refs, tags: []const []const u8) Allocator.Error![]const []const u8 {
@@ -67,7 +61,8 @@ pub const Refs = struct {
     remote_refs: []const RemoteRef = &.{},
     /// The local branches that have an upstream, in git's order, each with it as a full ref.
     upstreams: []const Tracking = &.{},
-    /// The tags listed, by their names: only those asked for are.
+    /// The tags listed, by their names, in git's order: every local tag where the command asked
+    /// for them (`status_refs_args`), else none.
     tags: []const []const u8 = &.{},
 };
 

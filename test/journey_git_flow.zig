@@ -246,6 +246,22 @@ test "Finish Release names its tag by the version tag's prefix, merges into main
     try expect(finish.deleteBranch);
 }
 
+test "Finish Release says its tag is kept where a local tag of its name is on a commit not loaded" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const started: []const []const u8 = &.{ "main", "develop", "release/1.4" };
+    var tagged = flow;
+    tagged.prefixes.versionTag = "v";
+    // A Finish stopped after its tag left `v1.4` on the release's branch, which the history of
+    // `main` has not loaded.
+    j.notify(.{ .status = j.status(.{ .branches = started, .gitFlow = tagged, .tags = &.{"v1.4"} }) });
+    j.send(.@"branch.contextMenu", .{ .branch = "release/1.4" });
+    j.send(.@"gitflow.finish.open", {});
+    const checked = try j.form(.GitFlowFinishDialog);
+    try expect(checked.valid());
+    try expectEqualStrings("A tag named v1.4 already exists and is kept", checked.hints.tagName.?);
+}
+
 test "a Finish stopped by a conflict shows the conflicts, and a branch's menu finishes it once they are committed" {
     const j = try Journey.start(.{});
     defer j.destroy();

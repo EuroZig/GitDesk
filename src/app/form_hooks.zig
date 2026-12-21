@@ -33,7 +33,7 @@ fn facts(app: *const Window) forms.Facts {
         .showsRemote = if (app.shownBranch()) |shown| shown.remote != null else false,
         .repositories = app.repositoryList(),
         .home = app.shared.home.get(),
-        .commits = app.loadedCommits(),
+        .tags = s.tags,
         .worktrees = s.worktrees,
         .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
         .remotes = s.remotes,

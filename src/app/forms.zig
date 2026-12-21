@@ -41,8 +41,8 @@ pub const Facts = struct {
     repositories: []const []const u8,
     /// The person's home, from which a path typed from `~` is read; null where the shell names none.
     home: ?[]const u8 = null,
-    /// The commits loaded so far, for their tags.
-    commits: []const t.CommitInfo,
+    /// Every local tag of the repository, as the status lists them, whatever commit each is on.
+    tags: []const []const u8 = &.{},
     /// The worktrees of the current repository, for the branches they have checked out.
     worktrees: []const t.WorktreeInfo = &.{},
     /// The URL of `origin` as the repository settings read it; null where it has none.
@@ -688,7 +688,7 @@ fn check(
             const clean = sanitizeRef(a, raw);
             if (clean.len == 0) {
                 errors.tagName = plain(in, .required);
-            } else if (hasTag(facts, clean)) {
+            } else if (contains(facts.tags, clean)) {
                 hints.tagName = say(a, in, .tag_exists_kept, .{ .name = clean });
             } else if (!std.mem.eql(u8, clean, raw)) {
                 hints.tagName = say(a, in, .will_be_created_as, .{ .name = clean });
@@ -1157,7 +1157,7 @@ fn refName(
         errors.name = plain(in, .required);
     } else if (rule.rename and std.mem.eql(u8, clean, facts.branch)) {
         errors.name = plain(in, .enter_new_name);
-    } else if (if (rule.tag) hasTag(facts, clean) else contains(facts.branches, clean)) {
+    } else if (contains(if (rule.tag) facts.tags else facts.branches, clean)) {
         errors.name = say(a, in, rule.exists, .{ .name = clean });
     } else if (!std.mem.eql(u8, clean, raw)) {
         hints.name = say(a, in, rule.hint, .{ .name = clean });
@@ -1271,11 +1271,6 @@ fn checkedOutIn(worktrees: []const t.WorktreeInfo, current: []const u8, branch: 
 fn taken(a: Allocator, facts: Facts, path: []const u8) ?[]const u8 {
     if (!contains(facts.repositories, path)) return null;
     return say(a, facts.language, .holds_repository, .{ .path = path });
-}
-
-fn hasTag(facts: Facts, tag: []const u8) bool {
-    for (facts.commits) |commit| if (contains(commit.tags, tag)) return true;
-    return false;
 }
 
 /// `text` without the white space around it; "" for none.
@@ -1605,7 +1600,6 @@ const no_facts: Facts = .{
     .branch = "main",
     .branches = &.{ "main", "feature-x" },
     .repositories = &.{"/r/demo"},
-    .commits = &.{},
 };
 
 test "an issue can be about the branches and tags of the repository, by name or whole ref, none with a comma" {
@@ -1933,9 +1927,7 @@ test "a Finish of a release names its tag, and keeps a tag of that name; a featu
     try std.testing.expectEqualStrings("Required", required_.errors.tagName.?);
     const spaced = validate(a, .GitFlowFinishDialog, release, .{ .tagName = "v1 4", .deleteBranch = true });
     try std.testing.expectEqualStrings("Will be created as v1-4", spaced.hints.tagName.?);
-    var tagged = commitWith("Release", null);
-    tagged.tags = &.{"v1.4"};
-    release.commits = &.{tagged};
+    release.tags = &.{"v1.4"};
     const kept = validate(a, .GitFlowFinishDialog, release, .{ .tagName = "v1.4", .deleteBranch = true });
     try std.testing.expect(kept.valid());
     try std.testing.expectEqualStrings("A tag named v1.4 already exists and is kept", kept.hints.tagName.?);

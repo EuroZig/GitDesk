@@ -216,6 +216,7 @@ pub const Over = struct {
     ahead: u32 = 0,
     behind: u32 = 0,
     unpushedTags: u32 = 0,
+    tags: []const []const u8 = &.{},
     goneTags: []const []const u8 = &.{},
     gonePinned: []const []const u8 = &.{},
     branchTips: []const t.BranchTip = &.{},

@@ -1807,6 +1807,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .behind = behind,
         // The app core counts the tags that wait for a push, as the executor leaves it (ADR 0253).
         .unpushedTags = 0,
+        .tags = try tagNames(a, repo.git),
         .lastFetched = repo.fetched,
         .pullRebases = on_branch and mainOf(repo).pull_rebases,
         .changes = try statusChanges(world, a, repo),
@@ -2072,6 +2073,14 @@ fn branchNames(a: Allocator, repo: *const Repo) ![]const []const u8 {
         try names.append(a, repo.branch);
     for (repo.git.branches.items) |ref| try names.append(a, ref.name);
     return names.items;
+}
+
+/// Every tag of `git`, by its name, in the order of their bytes, as `git for-each-ref` lists them.
+fn tagNames(a: Allocator, git: *const GitDir) ![]const []const u8 {
+    const names = try a.alloc([]const u8, git.tags.items.len);
+    for (names, git.tags.items) |*name, ref| name.* = ref.name;
+    std.mem.sort([]const u8, names, {}, lessThan);
+    return names;
 }
 
 /// The branches whose upstream the last fetch saw on its remote.

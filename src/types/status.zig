@@ -233,6 +233,11 @@ pub const Status = struct {
     /// executor leaves 0, since it knows none of them
     /// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
     unpushedTags: u32,
+    /// Every local tag of the repository, by its name, in the order of their refs' bytes, as
+    /// `git for-each-ref` lists them: New Tag and a Finish of git-flow check a name against
+    /// them, whatever commit each is on, as GitHub Desktop checks its local tags
+    /// (docs/decisions.md).
+    tags: []const []const u8 = &.{},
     /// Of the tags the read asked about (`StatusRead.tags`), those the repository lacks: deleted
     /// outside GitDesk, they wait for no push.
     goneTags: []const []const u8 = &.{},

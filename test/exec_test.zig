@@ -7282,6 +7282,22 @@ test "a push takes a new tag along, and deleting it leaves the remote's" {
     try expectEqualStrings("v1.0\n", try tagList(s, "origin.git"));
 }
 
+test "the status lists every local tag, whatever its kind and its commit, in the order of their names" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
+    _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "v1" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "aside" });
+    try s.commitFile("work", "b.txt", "b\n", "Aside");
+    // On a commit the history of `main` doesn't hold.
+    _ = try s.git("work", &.{ "tag", "aside/v0.9" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    const tags = (try s.status(repo)).tags;
+    try expectEqual(2, tags.len);
+    try expectEqualStrings("aside/v0.9", tags[0]);
+    try expectEqualStrings("v1", tags[1]);
+}
+
 test "a push names the tags that wait for it, whatever their kind and commit, and the status says which are gone" {
     // docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md, "Tried".
     const s = try Sandbox.create();

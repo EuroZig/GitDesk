@@ -601,17 +601,14 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
     }
 
-    /// Space with no modifier includes or leaves out each file selected, as a click on its checkbox
-    /// does and as GitHub Desktop's Space does; Return stays the table's
-    /// (docs/ux/macos-conventions.md, "Accessibility"). True where it took the key.
+    /// Space with no modifier sends `changes.files.toggleInclude`, which includes or leaves out each
+    /// file the core has selected; Return stays the table's (docs/ux/macos-conventions.md,
+    /// "Accessibility"). True where it took the key.
     private func toggleSelected(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard event.charactersIgnoringModifiers == " ", modifiers.isEmpty else { return false }
-        let paths = selectedPaths
-        guard let shown, !paths.isEmpty else { return false }
-        if shown.can(GD_ACTION_changes_file_toggleInclude) {
-            for path in paths { core.send(path, gd_send_changes_file_toggleInclude) }
-        }
+        guard event.charactersIgnoringModifiers == " ", modifiers.isEmpty, let shown,
+              !selectedPaths.isEmpty else { return false }
+        if shown.can(GD_ACTION_changes_files_toggleInclude) { core.send(gd_send_changes_files_toggleInclude) }
         return true
     }
 

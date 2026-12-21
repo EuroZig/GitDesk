@@ -47,7 +47,7 @@ The levels are the library's. GitDesk's tests at each level:
     it names that holds no words, or a call that keeps none, fails the test too
 - The macOS shell's layer
   - What: The shell only draws views and reports what the user does
-    ([ADR 0229](adr/0229-what-is-the-cores-and-what-is-a-shells.md)). Four rules, on the tokens
+    ([ADR 0229](adr/0229-what-is-the-cores-and-what-is-a-shells.md)). Five rules, on the tokens
     of each `.swift` file of `shells/macos/Sources/GitDesk/`:
     - *Wording.* A string literal a person reads is one of the platform's words, which the check
       lists by name (the standard menus and their items, Finder and the default program, the
@@ -91,6 +91,10 @@ The levels are the library's. GitDesk's tests at each level:
       script, saves snapshots and runs commands, and `Drive.swift`, which reads the commands of a
       driven session and writes its answers. `UIScript.swift` and `Drive.swift` draw nothing a
       person reads, and are checked for IO alone
+    - *One action for what the person does.* A `send`, `select` or `drag` of `core` right in the
+      body of a `for` loop or of a closure of `forEach` is reported: the core acts on each of what
+      it holds in one action it gives them to, as `changes.files.toggleInclude` toggles each file
+      selected. One in a closure the loop makes, as a menu item's, is sent when that is called
 
     The literals in an interpolation are checked as the others; a regular expression literal is
     one token, and holds none. What the check still reports is listed in it, by file and literal
@@ -99,7 +103,8 @@ The levels are the library's. GitDesk's tests at each level:
     dividers and panes of a window stand and which groups of the sidebar are expanded, which
     `Controls.swift`, `Window.swift` and `Sidebar.swift` keep in the user defaults as AppKit's
     autosave keeps a split view and an outline view; and the Choose… button of a field of a
-    folder, whose open panel puts the folder chosen in the field. A test fails on an exception
+    folder, whose open panel puts the folder chosen in the field; and the co-authors taken out
+    of their field at once, each its own removal. A test fails on an exception
     nothing needs any more and on a word of the platform the shell doesn't say.
     Left to review: a rule on a model's text (`==`, `hasPrefix`, `contains` on what the core
     sent), a heuristic with false alarms; and state, since what a stored property is for needs a

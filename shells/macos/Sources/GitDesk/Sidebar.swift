@@ -243,6 +243,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let worktree: String?
         let trackedBy: String?
         let selected: Bool
+        /// Commits dragged from the history may be dropped on the row.
+        let takesCommits: Bool
 
         init(_ row: gd_BranchRow) {
             kind = row.kind
@@ -260,6 +262,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             worktree = optional(row.has_worktree, row.worktree)
             trackedBy = optional(row.has_trackedBy, row.trackedBy)
             selected = row.selected != 0
+            takesCommits = row.takesCommits != 0
         }
 
         /// A remote's row or a folder: it holds rows, opens and closes, and is never selected.
@@ -909,13 +912,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 
     // ---- commits dropped on a branch: the history's drag cherry-picks them onto it ----
 
-    /// The local branch of the row `item` that commits dragged from the history drop on, where the
-    /// view offers the drag: a remote's branch, a remote and a folder take none. A drop on the
-    /// branch the history lists is the core's to leave.
+    /// The branch of the row `item` that commits dragged from the history drop on, where the view
+    /// offers the drag and the model says the row takes commits. A drop on the branch the history
+    /// lists is the core's to leave.
     private func dropBranch(_ info: any NSDraggingInfo, on item: Any?, child index: Int) -> String? {
         guard index == NSOutlineViewDropOnItemIndex, shown?.can(GD_ACTION_commit_drag) == true,
               info.draggingPasteboard.canReadItem(withDataConformingToTypes: [HistoryScreen.commitType.rawValue]),
-              let picked = entry(of: item), picked.kind == GD_BranchRowKind_branch, picked.remote == nil
+              let picked = entry(of: item), picked.takesCommits
         else { return nil }
         return picked.branch
     }

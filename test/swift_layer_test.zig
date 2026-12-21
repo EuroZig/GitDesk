@@ -1,7 +1,7 @@
 //! The macOS shell's layer, checked from its Swift source: a shell only draws views and reports
 //! what the user does (ADR 0229). The build copies the `.swift` files of
 //! `shells/macos/Sources/GitDesk/` and hands their folder to the test as `sources`; the test
-//! tokenizes each (test/swift_tokens.zig) and holds four rules:
+//! tokenizes each (test/swift_tokens.zig) and holds five rules:
 //!
 //! - **Wording.** A string literal a person reads is one of the platform's words,
 //!   `platform_words`; any other is reported. Where it stands decides whether a person reads it:
@@ -32,6 +32,9 @@
 //!   the keychain, the clipboard and the open and save panels), a use of a name of `io_names`,
 //!   an initializer that reads `contentsOf:` a file or a `write(to:)`, only in the files of
 //!   `io_files`.
+//! - **One action for what the person does.** A call of `core_calls` on `core` right in the body
+//!   of a `for` loop or of a closure of `forEach` is reported: the core acts on each of what it
+//!   holds, as Space toggles each file it has selected, in one action it gives them to.
 //!
 //! The literals inside an interpolation are checked as the others, and are of a log line or a
 //! name where the literal around them is; a regex literal is one token, and holds none. The
@@ -49,7 +52,7 @@ const shell_report = @import("shell_report.zig");
 const Token = tokens.Token;
 const Allocator = std.mem.Allocator;
 
-const Rule = enum { wording, unlocalized, built_text, io };
+const Rule = enum { wording, unlocalized, built_text, io, sent_in_loop };
 
 const File = shell_report.File;
 
@@ -224,6 +227,13 @@ const exceptions = [_]Exception{
         .why = "the Choose… button of a field of a folder, which puts the folder chosen in the field, as typing " ++
             "its path does: the core gets it as the field's edit",
     },
+    .{
+        .path = "CoAuthorsField.swift",
+        .rule = .sent_in_loop,
+        .what = "send",
+        .why = "the tokens of co-authors the person took out of the field at once, each its own removal, " ++
+            "the last first",
+    },
 };
 
 const rules: Rules = .{
@@ -298,6 +308,41 @@ const io_names = [_][]const u8{
     "NSSavePanel",
 };
 
+/// The calls of the shell's `Core` that send the core what the person does.
+const core_calls = [_][]const u8{ "send", "select", "drag" };
+
+/// The call of `core_calls` whose name is the token at `i`, as `core.send` or `core?.send`, if it is
+/// one right in the body of a `for` loop or of a closure of `forEach`; one in a closure the loop
+/// makes, as a menu item's, is sent when that is called.
+fn sentInLoop(all: []const Token, i: usize) ?[]const u8 {
+    if (all[i].kind != .identifier or !has(&core_calls, all[i].text)) return null;
+    if (i + 1 >= all.len or !all[i + 1].is(.punctuation, "(")) return null;
+    if (i < 2 or !all[i - 1].is(.punctuation, ".")) return null;
+    const receiver = if (all[i - 2].is(.operator, "?") and i >= 3) i - 3 else i - 2;
+    if (!all[receiver].is(.identifier, "core")) return null;
+    // The brace the call is right in.
+    var depth: usize = 0;
+    var at = receiver;
+    const open = while (at > 0) {
+        at -= 1;
+        if (all[at].is(.punctuation, "}")) depth += 1;
+        if (all[at].is(.punctuation, "{")) {
+            if (depth == 0) break at;
+            depth -= 1;
+        }
+    } else return null;
+    if (open >= 1 and all[open - 1].is(.identifier, "forEach")) return all[i].text;
+    // Back over the head of a loop, `for x in xs.reversed()`, which holds no brace.
+    var k = open;
+    while (k > 0) {
+        k -= 1;
+        if (all[k].is(.punctuation, "{") or all[k].is(.punctuation, "}")) return null;
+        if (all[k].is(.identifier, "for") and !(k + 1 < all.len and all[k + 1].is(.punctuation, ":")))
+            return all[i].text;
+    }
+    return null;
+}
+
 /// What a literal is a part of, which the literals in its interpolations are too.
 const Context = struct { log: bool = false, name: bool = false };
 
@@ -344,6 +389,7 @@ const At = struct {
         const words_apart = has(at.rules.apart, at.path);
         for (all, 0..) |token, i| {
             if (!io_allowed) if (ioName(all, i)) |name| try at.report(token.line, .io, name);
+            if (sentInLoop(all, i)) |call| try at.report(token.line, .sent_in_loop, call);
             if (!words_apart and !outer.log) if (formatCall(all, i)) |call| {
                 if (!inLog(all, i)) try at.report(token.line, .built_text, call);
             };
@@ -880,6 +926,20 @@ test "the user defaults, the clipboard, the open panel and a write to a file are
     try expectReported("let panel = NSOpenPanel()", .io, 1, "NSOpenPanel");
     try expectReported("try data.write(to: url)", .io, 1, "write(to:)");
     try expectClean("let item = NSPasteboardItem(); let type = NSPasteboard.PasteboardType(\"org.x\")");
+}
+
+test "an action sent for each of a list is reported with its file and line" {
+    try expectReported(
+        \\let paths = selectedPaths
+        \\for path in paths.reversed() { core.send(path, gd_send_changes_file_toggleInclude) }
+    , .sent_in_loop, 2, "send");
+    try expectReported("shas.forEach { core?.drag(commits: [$0], onto: branch) }", .sent_in_loop, 1, "drag");
+    // A closure the loop makes sends when it is called; a label `for:` is no loop.
+    try expectClean(
+        \\for item in items { open.add(text(item.title), id: "menu.x") { core.send(item.send) } }
+        \\let row = view(for: item) { core.send(gd_send_changes_includeAll_toggle) }
+        \\core.send(gd_send_changes_files_toggleInclude)
+    );
 }
 
 test "a regex literal is no operator and holds no wording" {

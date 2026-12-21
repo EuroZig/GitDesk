@@ -108,6 +108,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let details: CommitDetailsView
     /// How many commits are loaded: the rows of the list.
     private var loaded = 0
+    /// The commits selected, dragged, may be dropped over the first row, as the model says.
+    private var takesDropAtTop = false
     /// How many lanes the graph beside the commits has, the width of its column; 0 for none.
     private var lanes = 0
     /// The first commits, which the event carries.
@@ -128,8 +130,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private static let chunk = 200
     /// The sha of a dragged commit, one per row dragged, which the sidebar's branches take too.
     static let commitType = NSPasteboard.PasteboardType("org.gitdesk.commit")
-    /// Beside its sha, whether the model says a reorder or a squash can write the commit again.
-    private static let rewritableType = NSPasteboard.PasteboardType("org.gitdesk.commit.rewritable")
 
     init(core: Core) {
         self.core = core
@@ -241,6 +241,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         self.shown = shown
         let commits = optional(model.has_commits, model.commits)
         loaded = Int(commits?.loaded ?? 0)
+        takesDropAtTop = model.takesDropAtTop != 0
         first = commits.map { list($0.items, $0.items_len) } ?? list(nil, 0)
         // Rows made of the same as those drawn are the same: the ranges read are kept, and the
         // rows are drawn again only where the core says they may differ.
@@ -394,13 +395,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     // ---- dragging commits: a drop between two rows moves them, a drop on a row squashes them, a
     // drop on a branch of the sidebar picks them onto it ----
 
-    /// The commit of `row`, dragged with the other selected rows if it is selected, and whether the
-    /// model says a reorder or a squash can write it again (`rewritable`).
+    /// The commit of `row`, dragged with the other selected rows if it is selected.
     func tableView(_: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
         guard let shown, shown.can(GD_ACTION_commit_drag), let dragged = commit(row) else { return nil }
         let item = NSPasteboardItem()
         item.setString(text(dragged.sha), forType: HistoryScreen.commitType)
-        item.setString(dragged.rewritable != 0 ? "1" : "0", forType: HistoryScreen.rewritableType)
         return item
     }
 
@@ -410,17 +409,14 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         operation == .on ? (row < loaded ? commit(row) : nil) : (row > 0 && row <= loaded ? commit(row - 1) : nil)
     }
 
-    /// A drop of commits of this list, each of which can be written again, between two loaded rows,
-    /// over the first or under the last, or on one: the row it names can be written again too.
+    /// A drop of commits of this list where the model says they may drop: on a row or right under
+    /// it as the row's `takesDrop` says, over the first row as `takesDropAtTop` does.
     func tableView(_: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
         guard (info.draggingSource as? NSTableView) === table, let shown, shown.can(GD_ACTION_commit_drag),
               row <= loaded, !(operation == .on && row == loaded) else { return [] }
-        let items = info.draggingPasteboard.pasteboardItems ?? []
-        guard items.allSatisfy({ $0.string(forType: HistoryScreen.rewritableType) == "1" }) else { return [] }
-        let target = dropTarget(row, operation)
-        if operation == .on || row > 0 { guard let target, target.rewritable != 0 else { return [] } }
-        return .move
+        let takes = operation == .on || row > 0 ? dropTarget(row, operation)?.takesDrop != 0 : takesDropAtTop
+        return takes ? .move : []
     }
 
     /// Sends `commit.drag`: between two rows or under the last, the commits go right before the

@@ -7,12 +7,13 @@
 //!     pub const build: ?[]const u8 = "69a82c9d+changes";
 //!     pub const Builds = enum { same, same_commit, other, unnamed, ... };
 //!
-//! `build.zig` runs it in the repository's folder at every build, and the core, the replay, the
-//! debug window and the simulation import what it prints as `gitdesk_build`: the first line of a
-//! log, and the head of a history the simulator keeps, name the build, and the replay and the
-//! debug window say by `Builds` whether a message whose check differs was led otherwise by a
-//! change between two builds or by a fault, each in the words the file holds beside it: the
-//! verdict, the name of a build that names none and the part of the check that differs.
+//! `build.zig` runs it at every build with the repository's folder, as an absolute path, its one
+//! argument, and asks git there; the core, the replay, the debug window and the simulation
+//! import what it prints as `gitdesk_build`: the first line of a log, and the head of a history
+//! the simulator keeps, name the build, and the replay and the debug window say by `Builds`
+//! whether a message whose check differs was led otherwise by a change between two builds or by
+//! a fault, each in the words the file holds beside it: the verdict, the name of a build that
+//! names none and the part of the check that differs.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -82,12 +83,15 @@ const builds =
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len != 2) std.process.fatal("usage: gitdesk-build-name <repository folder>", .{});
+    const root = args[1];
     var buffer: [256]u8 = undefined;
     var out = std.Io.File.stdout().writer(io, &buffer);
     const w = &out.interface;
-    if (try git(gpa, io, &.{ "git", "rev-parse", "--short", "HEAD" })) |commit| {
+    if (try git(gpa, io, &.{ "git", "-C", root, "rev-parse", "--short", "HEAD" })) |commit| {
         defer gpa.free(commit);
-        const status = try git(gpa, io, &.{ "git", "status", "--porcelain" });
+        const status = try git(gpa, io, &.{ "git", "-C", root, "status", "--porcelain" });
         defer if (status) |text| gpa.free(text);
         const changed = if (status) |text| text.len != 0 else false;
         try w.print("pub const build: ?[]const u8 = \"{s}{s}\";\n", .{

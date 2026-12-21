@@ -55,7 +55,10 @@ pub fn build(b: *std.Build) void {
     // The build GitDesk is made from: the commit, with `+changes` where git lists a change, which
     // the first line of a log and the head of a history the simulator keeps name
     // (docs/adr/0281-a-log-names-the-build-it-was-recorded-on.md). Git is asked at every build,
-    // by a step, and not here: the configuration of a build is cached.
+    // by a step, and not here: the configuration of a build is cached. A step that runs at every
+    // build writes its file in the cache's folder its arguments name, which worktrees that share
+    // the cache would share: the step is given the repository's folder as an absolute path, so
+    // that two worktrees that build at once each write a file of their own.
     const build_name_run = b.addRunArtifact(b.addExecutable(.{
         .name = "gitdesk-build-name",
         .root_module = b.createModule(.{
@@ -63,7 +66,7 @@ pub fn build(b: *std.Build) void {
             .target = b.graph.host,
         }),
     }));
-    build_name_run.setCwd(b.path("."));
+    build_name_run.addDirectoryArg2(b.path("."), .{ .make_absolute = true });
     build_name_run.has_side_effects = true;
     const build_name_file = build_name_run.captureStdOut(.{ .basename = "gitdesk_build.zig" });
     const build_name = b.createModule(.{ .root_source_file = build_name_file });

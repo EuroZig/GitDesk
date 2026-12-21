@@ -4,6 +4,12 @@
 
 const std = @import("std");
 
+/// The cause of a file the disk refused to write: the file, then why (`why` of `.write`).
+pub const not_written = "{s} can't be written, as {s}";
+
+/// The most bytes an executor reads of a file of the working tree or the git folder.
+pub const read_limit: std.Io.Limit = .limited(16 * 1024 * 1024);
+
 /// What was refused.
 pub const Act = enum {
     /// A file read.

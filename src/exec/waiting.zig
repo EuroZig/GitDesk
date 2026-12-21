@@ -10,6 +10,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
+const disk = @import("disk.zig");
 const refs_of = @import("refs.zig");
 const t = gitdesk.types;
 const Run = git.Run;
@@ -225,7 +226,7 @@ pub fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     // The list of the commits a cherry-pick or a revert of several has left, the one that
     // stopped first. git removes it once none is left.
     const todo_file = try r.absolute(pathOf(text, .sequencer_todo) orelse return null);
-    const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
+    const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, disk.read_limit) catch return null;
     return sequencerKind(todo);
 }
 
@@ -235,7 +236,7 @@ fn stoppedToEdit(r: *Run, folder: []const u8) Allocator.Error!bool {
     const amend = try std.fs.path.join(r.arena, &.{ folder, "amend" });
     Io.Dir.accessAbsolute(r.io, amend, .{}) catch return false;
     const done_file = try std.fs.path.join(r.arena, &.{ folder, "done" });
-    const done = Io.Dir.cwd().readFileAlloc(r.io, done_file, r.arena, .limited(16 * 1024 * 1024)) catch return false;
+    const done = Io.Dir.cwd().readFileAlloc(r.io, done_file, r.arena, disk.read_limit) catch return false;
     return lastStepEdits(done);
 }
 
@@ -284,7 +285,7 @@ pub const index_is_head_args = [_][]const u8{ "diff-index", "--cached", "--quiet
 pub fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
     const folder = try r.absolute(pathOf(paths, .rebase_apply) orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "final-commit" });
-    const message = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
+    const message = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, disk.read_limit) catch return null;
     const first = std.mem.trimEnd(u8, message[0 .. std.mem.findScalar(u8, message, '\n') orelse message.len], "\r");
     return if (first.len == 0) null else first;
 }

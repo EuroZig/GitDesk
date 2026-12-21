@@ -5,9 +5,7 @@
 //! can't be written.
 
 const std = @import("std");
-const Io = std.Io;
 const shared = @import("shared.zig");
-const disk = @import("disk.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -31,13 +29,11 @@ pub fn formatPatch(work: *Work, request: t.PatchRequest) !void {
         const patch = try work.run.out(&.{ "format-patch", "--stdout", "-1", "--end-of-options", sha });
         try text.appendSlice(work.arena, patch);
     }
-    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = request.path, .data = text.items }) catch |e|
-        return work.run.fail("{s} can't be written, as {s}", .{ request.path, disk.why(e, .write) orelse return e });
+    try work.write(request.path, request.path, text.items);
 }
 
 /// Writes the app's log, `request.text`, to `request.path`, in place of what the file held. It runs
 /// no git, and acts on no repository.
 pub fn writeLog(work: *Work, request: t.LogFile) !void {
-    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = request.path, .data = request.text }) catch |e|
-        return work.run.fail("{s} can't be written, as {s}", .{ request.path, disk.why(e, .write) orelse return e });
+    try work.write(request.path, request.path, request.text);
 }

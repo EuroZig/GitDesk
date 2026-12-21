@@ -626,11 +626,10 @@ test "the tags that wait for a push are kept per repository, and go with it" {
     try expectEqual(2, saved.tagsToPush.len);
     try expectEqualStrings("v1.1", saved.tagsToPush[1].tags[1]);
     // Written and read back; a file without them has none.
-    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
-    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
     try expectEqualStrings("/r/one", back.tagsToPush[1].repository);
-    try expectEqual(0, (try std.json.parseFromSliceLeaky(Saved, arena, "{}", options)).tagsToPush.len);
+    try expectEqual(0, (try std.json.parseFromSliceLeaky(Saved, arena, "{}", read_options)).tagsToPush.len);
     // None left of a repository pushed, and none of one forgotten.
     try saveTagsToPush(&saved, arena, .{ .repository = "/r/one" });
     try expectEqual(1, saved.tagsToPush.len);
@@ -651,12 +650,11 @@ test "the branches pinned are kept per repository, and go with it" {
     try expectEqual(2, saved.pinnedBranches.len);
     try expectEqualStrings("team/review", saved.pinnedBranches[1].branches[1]);
     // Written and read back under `pinnedBranches`; a file without them has none.
-    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
     try expect(std.mem.find(u8, written, "\"pinnedBranches\":[") != null);
-    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
     try expectEqualStrings("/r/one", back.pinnedBranches[1].repository);
-    try expectEqual(0, (try std.json.parseFromSliceLeaky(Saved, arena, "{}", options)).pinnedBranches.len);
+    try expectEqual(0, (try std.json.parseFromSliceLeaky(Saved, arena, "{}", read_options)).pinnedBranches.len);
     // None left of a repository whose last pin went, and none of one forgotten.
     try savePinnedBranches(&saved, arena, .{ .repository = "/r/one" });
     try expectEqual(1, saved.pinnedBranches.len);
@@ -668,10 +666,9 @@ test "a quit saves the windows open, and a file of one window opens the window o
     var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer scratch.deinit();
     const arena = scratch.allocator();
-    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
-    const older = try std.json.parseFromSliceLeaky(Saved, arena, "{\"current\":\"/r/one\"}", options);
+    const older = try std.json.parseFromSliceLeaky(Saved, arena, "{\"current\":\"/r/one\"}", read_options);
     try expectEqualStrings("/r/one", older.windowsToOpen()[0]);
-    const fresh = try std.json.parseFromSliceLeaky(Saved, arena, "{}", options);
+    const fresh = try std.json.parseFromSliceLeaky(Saved, arena, "{}", read_options);
     try expectEqual(0, fresh.windowsToOpen().len);
     var saved = older;
     try saveWindows(&saved, arena, .{ .windows = &.{ "/r/two", "/r/one" } });
@@ -686,8 +683,7 @@ test "a quit saves how the Issues of its windows are laid out, and a file withou
     var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer scratch.deinit();
     const arena = scratch.allocator();
-    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
-    var saved = try std.json.parseFromSliceLeaky(Saved, arena, "{\"windows\":[\"/r/one\"]}", options);
+    var saved = try std.json.parseFromSliceLeaky(Saved, arena, "{\"windows\":[\"/r/one\"]}", read_options);
     try expectEqual(0, saved.issuesLayouts.len);
     try saveWindows(&saved, arena, .{
         .windows = &.{ "/r/two", "/r/one" },
@@ -697,7 +693,7 @@ test "a quit saves how the Issues of its windows are laid out, and a file withou
     const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
     const kept = "\"issuesLayouts\":[{\"repository\":\"/r/one\",\"layout\":\"board\",\"detailHidden\":false,";
     try expect(std.mem.find(u8, written, kept) != null);
-    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
     try expectEqual(1, back.issuesLayouts.len);
     try expectEqualStrings("/r/one", back.issuesLayouts[0].repository);
     try expectEqual(t.IssuesLayout.board, back.issuesLayouts[0].layout);
@@ -777,14 +773,13 @@ test "a file without settings has the defaults, and one with some has the rest b
     var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer scratch.deinit();
     const arena = scratch.allocator();
-    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
-    const older = try std.json.parseFromSliceLeaky(Saved, arena, "{\"welcomeCompleted\":true}", options);
+    const older = try std.json.parseFromSliceLeaky(Saved, arena, "{\"welcomeCompleted\":true}", read_options);
     try expectEqual(t.StateSettings{}, older.settings);
     try expect(older.settings.prompts.forcePushing);
     try expectEqual(.ask, older.settings.branchSwitchBehavior);
     const some = try std.json.parseFromSliceLeaky(Saved, arena,
         \\{"settings":{"prompts":{"undoCommit":false,"gone":true},"branchSwitchBehavior":"stash"}}
-    , options);
+    , read_options);
     try expect(!some.settings.prompts.undoCommit and some.settings.prompts.discardingStash);
     try expectEqual(.stash, some.settings.branchSwitchBehavior);
     // A field GitDesk doesn't keep, such as one of notifications, is skipped as the store reads the
@@ -808,13 +803,13 @@ test "a file without settings has the defaults, and one with some has the rest b
     // The editor and the terminal written, read back, and skipped by a GitDesk that doesn't know them.
     const chosen: Saved = .{ .settings = .{ .editor = .{ .id = "dev.zed.Zed", .name = "Zed" } } };
     const written = try std.json.Stringify.valueAlloc(arena, chosen, .{});
-    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
     try expectEqualStrings("Zed", back.settings.editor.?.name);
     try expectEqual(null, back.settings.terminal);
     const Older = struct {
         settings: struct { prompts: t.StatePrompts = .{}, branchSwitchBehavior: t.BranchSwitchBehavior = .ask } = .{},
     };
-    const older_reads = try std.json.parseFromSliceLeaky(Older, arena, written, options);
+    const older_reads = try std.json.parseFromSliceLeaky(Older, arena, written, read_options);
     try expectEqual(.ask, older_reads.settings.branchSwitchBehavior);
 
     // The pane the settings showed last: a file without it opens at the first, it is written and
@@ -824,7 +819,7 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expectEqual(.integrations, older.settings.pane);
     const paned = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = .{ .pane = .prompts } }, .{});
     try expectEqual(.prompts, (try std.json.parseFromSliceLeaky(Saved, arena, paned, read_options)).settings.pane);
-    _ = try std.json.parseFromSliceLeaky(Older, arena, paned, options);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, paned, read_options);
     const newer = try std.json.parseFromSliceLeaky(Saved, arena,
         \\{"welcomeCompleted":true,"settings":{"pane":"accounts","branchSwitchBehavior":"stash"}}
     , read_options);
@@ -844,7 +839,7 @@ test "a file without settings has the defaults, and one with some has the rest b
     const looks = (try std.json.parseFromSliceLeaky(Saved, arena, appeared, read_options)).settings;
     try expectEqual(.eight, looks.tabSize);
     try expect(looks.absoluteDates);
-    _ = try std.json.parseFromSliceLeaky(Older, arena, appeared, options);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, appeared, read_options);
     const odd = try std.json.parseFromSliceLeaky(Saved, arena, "{\"settings\":{\"tabSize\":7}}", read_options);
     try expectEqual(.four, odd.settings.tabSize);
     const twelve = try std.json.parseFromSliceLeaky(std.json.Value, arena, "12", .{});
@@ -869,7 +864,7 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expectEqualStrings("Fix", listed[0].name);
     try expectEqualStrings("fix: \n\n# What broke\n", listed[0].text);
     try expectEqualStrings("Docs", listed[1].name);
-    _ = try std.json.parseFromSliceLeaky(Older, arena, templated, options);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, templated, read_options);
 
     // Whether the sidebar lists the Issues, the milestones, the Reflog and the Refs: a file without
     // them, an older GitDesk's, shows them but the Refs; shown or hidden against that, they are
@@ -886,7 +881,7 @@ test "a file without settings has the defaults, and one with some has the rest b
         const parsed = (try std.json.parseFromSliceLeaky(Saved, arena, toggled, read_options)).settings;
         for (std.enums.values(t.SidebarSection)) |other|
             try expectEqual(first.shows(other) != (other == section), parsed.shows(other));
-        _ = try std.json.parseFromSliceLeaky(Older, arena, toggled, options);
+        _ = try std.json.parseFromSliceLeaky(Older, arena, toggled, read_options);
     }
 
     // The tools the person added: a file without the list has none, they are written and read back
@@ -910,7 +905,7 @@ test "a file without settings has the defaults, and one with some has the rest b
         \\{"settings":{"customTools":[{"id":"custom-1","name":"Mine"}]}}
     , read_options);
     try expectEqual(null, sparse.settings.customTools[0].diff);
-    _ = try std.json.parseFromSliceLeaky(Older, arena, tooled, options);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, tooled, read_options);
 
     var saved: Saved = .{};
     try promptOff(&saved, arena, .{ .prompt = .removingWorktrees });

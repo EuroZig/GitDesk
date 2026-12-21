@@ -138,8 +138,7 @@ pub fn readSettings(work: *Work) !t.RepositorySettings {
     const name = try work.run.configLine(&.{ "config", "--local", "--get", "user.name" });
     const email = try work.run.configLine(&.{ "config", "--local", "--get", "user.email" });
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, ".gitignore" });
-    const limit: Io.Limit = .limited(16 * 1024 * 1024);
-    const ignored = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, limit) catch |e| switch (e) {
+    const ignored = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, disk.read_limit) catch |e| switch (e) {
         error.FileNotFound => "",
         else => return work.run.fail(".gitignore can't be read, as {s}", .{disk.why(e, .read) orelse return e}),
     };
@@ -343,8 +342,7 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
     const r = &work.run;
     const a = work.arena;
     const local = try a.print("refs/heads/{s}", .{request.branch});
-    if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", local }))
-        return r.fail("{s} has no commit to push", .{request.branch});
+    if (!try r.hasRef(local)) return r.fail("{s} has no commit to push", .{request.branch});
     const upstream = try branches.upstreamOf(work, request.branch);
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &.{ "push", "--porcelain", "--progress", "--follow-tags" });

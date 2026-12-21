@@ -889,9 +889,13 @@ pub const Run = struct {
             .heads => .tags,
             .tags => .heads,
         };
-        const clash = try r.arena.print("refs/{t}/{s}", .{ other, name });
-        if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", clash })) return name;
+        if (!try r.hasRef(try r.arena.print("refs/{t}/{s}", .{ other, name }))) return name;
         return r.arena.print("refs/{t}/{s}", .{ kind, name });
+    }
+
+    /// Whether the repository has the ref `ref`, a full one, as `refs/heads/main`.
+    pub fn hasRef(r: *Run, ref: []const u8) Error!bool {
+        return r.succeeds(&.{ "show-ref", "--verify", "--quiet", ref });
     }
 
     /// `path`, which git names from the folder the commands run in, as an absolute path.

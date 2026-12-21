@@ -255,7 +255,7 @@ pub const Search = struct {
 
     /// The shas of the commits found, in their order, and of a file its path in each.
     fn foundBy(r: *Run, from: []const u8, by: By) git.Error!Followed {
-        const written = if (by.author) |email| try r.out(try authorArgs(r.arena, from, email)) else null;
+        const written = if (by.author) |email| try r.out(try matchArgs(r.arena, from, .{ .author = email })) else null;
         const found = try foundByText(r, from, by.text, by.file) orelse
             return .{ .shas = try listed(r.arena, null, written.?) };
         return if (written) |shas| keptOf(r.arena, found, shas) else found;
@@ -270,7 +270,7 @@ pub const Search = struct {
             null;
         const searched = text orelse return followed;
         const named = try namedBy(r, from, searched);
-        const grep = try r.out(try grepArgs(r.arena, from, searched));
+        const grep = try r.out(try matchArgs(r.arena, from, .{ .text = searched }));
         if (followed) |changed| return try narrowed(r.arena, changed, named, grep);
         return .{ .shas = try listed(r.arena, named, grep) };
     }
@@ -379,24 +379,23 @@ pub fn shaPrefix(a: Allocator, text: []const u8) ?[]const u8 {
     return std.ascii.allocLowerString(a, text) catch null;
 }
 
-/// The arguments that list the shas of the commits of the history of `from` whose message, the
-/// summary and the description, holds `text` as it is, whatever the case of its letters.
-pub fn grepArgs(a: Allocator, from: []const u8, text: []const u8) Allocator.Error![]const []const u8 {
-    const args = [_][]const u8{
-        "rev-list",         "--regexp-ignore-case", "--fixed-strings", try a.print("--grep={s}", .{text}),
-        "--end-of-options", from,                   "--",
-    };
-    return a.dupe([]const u8, &args);
-}
+/// What a commit is found by, as a fixed string, whatever the case of its letters.
+const Match = union(enum) {
+    /// A text its message, the summary and the description, holds as it is.
+    text: []const u8,
+    /// The e-mail address of its author. `--author` matches the line `Name <email> time zone`: the
+    /// address in its angle brackets is matched whole, and no part of a longer one, nor of a name.
+    author: []const u8,
+};
 
-/// The arguments that list the shas of the commits of the history of `from` whose author has the
-/// e-mail address `email`, whatever the case of its letters. `--author` matches the line
-/// `Name <email> time zone`: the address in its angle brackets, as a fixed string, is matched
-/// whole, and no part of a longer one, nor of a name.
-pub fn authorArgs(a: Allocator, from: []const u8, email: []const u8) Allocator.Error![]const []const u8 {
+/// The arguments that list the shas of the commits of the history of `from` that `match` finds.
+fn matchArgs(a: Allocator, from: []const u8, match: Match) Allocator.Error![]const []const u8 {
+    const option = switch (match) {
+        .text => |text| try a.print("--grep={s}", .{text}),
+        .author => |email| try a.print("--author=<{s}>", .{email}),
+    };
     const args = [_][]const u8{
-        "rev-list",         "--regexp-ignore-case", "--fixed-strings", try a.print("--author=<{s}>", .{email}),
-        "--end-of-options", from,                   "--",
+        "rev-list", "--regexp-ignore-case", "--fixed-strings", option, "--end-of-options", from, "--",
     };
     return a.dupe([]const u8, &args);
 }
@@ -763,7 +762,7 @@ test "an author's commits keep those found in their order, with their paths, and
     const texts = try keptOf(a, .{ .shas = &.{ "aaa", "bbb" } }, "bbb\n");
     try expectEqual(0, texts.paths.len);
     try expectEqualStrings("bbb", texts.shas[0]);
-    const args = try authorArgs(a, "abc123", "ada@example.com");
+    const args = try matchArgs(a, "abc123", .{ .author = "ada@example.com" });
     try expectEqualStrings("--fixed-strings", args[2]);
     try expectEqualStrings("--author=<ada@example.com>", args[3]);
 }

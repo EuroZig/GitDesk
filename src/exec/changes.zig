@@ -640,7 +640,7 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
     const r = &work.run;
     if (try what_waits.waiting(r)) |waiting|
         return r.fail("a {t} is in progress", .{waiting.operation()});
-    if ((try r.out(&.{ "ls-files", "--unmerged", "-z" })).len != 0) return r.fail("a file is conflicted", .{});
+    if ((try r.out(&what_waits.unmerged_args)).len != 0) return r.fail("a file is conflicted", .{});
     const branch = try r.headRef() orelse return r.fail("HEAD is on no branch", .{});
     const head = try r.commitOf("HEAD") orelse return r.fail("the branch has no commit", .{});
     if (!std.mem.eql(u8, head, sha))
@@ -713,21 +713,14 @@ pub fn restoreFiles(work: *Work, paths: []const []const u8) !void {
 pub fn writeFile(work: *Work, request: t.FileText) !void {
     try work.inSubject();
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, request.path });
-    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = path, .data = request.text }) catch |e|
-        return notWritten(work, request.path, e);
-}
-
-/// Fails the work as the file `path` of the working tree couldn't be written, `e` being why.
-fn notWritten(work: *Work, path: []const u8, e: Io.Dir.WriteFileError) (git.Error || Io.Dir.WriteFileError) {
-    return work.run.fail("{s} can't be written, as {s}", .{ path, disk.why(e, .write) orelse return e });
+    try work.write(path, request.path, request.text);
 }
 
 /// Adds the lines `request.lines` at the end of the file `request.path` of the working tree.
 pub fn appendLines(work: *Work, request: t.FileLines) !void {
     try work.inSubject();
-    const cwd = Io.Dir.cwd();
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, request.path });
-    const old = cwd.readFileAlloc(work.io, path, work.arena, .limited(16 * 1024 * 1024)) catch |e| switch (e) {
+    const old = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, disk.read_limit) catch |e| switch (e) {
         error.FileNotFound => "",
         else => {
             const why = disk.why(e, .read) orelse return e;
@@ -738,6 +731,5 @@ pub fn appendLines(work: *Work, request: t.FileLines) !void {
     try text.appendSlice(work.arena, old);
     if (old.len != 0 and old[old.len - 1] != '\n') try text.append(work.arena, '\n');
     for (request.lines) |line| try text.print(work.arena, "{s}\n", .{line});
-    cwd.writeFile(work.io, .{ .sub_path = path, .data = text.items }) catch |e|
-        return notWritten(work, request.path, e);
+    try work.write(path, request.path, text.items);
 }

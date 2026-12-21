@@ -150,7 +150,7 @@ pub const Work = struct {
                 const why = store.whyNotWritten(e) orelse break :written null;
                 const path = std.fs.path.join(work.arena, &.{ work.x.store.dir, store.file_name }) catch
                     break :written null;
-                const cause = work.arena.print("{s} can't be written, as {s}", .{ path, why }) catch
+                const cause = work.arena.print(disk.not_written, .{ path, why }) catch
                     break :written null;
                 break :written .{ .name = .Internal, .cause = cause };
             } else null,
@@ -215,6 +215,13 @@ pub const Work = struct {
             return work.run.fail("the folder {s} can't be created, as {s}", .{ folder, why });
         };
         work.run = work.run.in(folder);
+    }
+
+    /// Writes `data` to the file at `path`, in place of what it held; one the disk refuses fails
+    /// with words that name it as `named`, the path the person knows it by.
+    pub fn write(work: *Work, path: []const u8, named: []const u8, data: []const u8) !void {
+        Io.Dir.cwd().writeFile(work.io, .{ .sub_path = path, .data = data }) catch |e|
+            return work.run.fail(disk.not_written, .{ named, disk.why(e, .write) orelse return e });
     }
 
     /// Writes `data` to the file `name` of the git folder, and returns its path, which the caller

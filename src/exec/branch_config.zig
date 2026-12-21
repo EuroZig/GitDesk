@@ -7,6 +7,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const t = @import("gitdesk_machine").types;
 const git = @import("git.zig");
+const has = @import("refs.zig").contains;
 
 /// The remote each branch names in git's config, with a branch to merge or without one, and how a
 /// pull of each brings the commits it fetched, with the keys a pull falls back on, and the URLs of
@@ -309,11 +310,6 @@ pub fn markTips(
         tip.behindParent = if (i < behind.len) behind[i] else 0;
     };
     return out;
-}
-
-fn has(names: []const []const u8, name: []const u8) bool {
-    for (names) |known| if (std.mem.eql(u8, known, name)) return true;
-    return false;
 }
 
 // ---- tests ----

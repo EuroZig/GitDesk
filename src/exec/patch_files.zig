@@ -41,8 +41,7 @@ pub fn create(work: *Work, request: t.ChangesPatchRequest) !void {
         "--src-prefix=a/", "--dst-prefix=b/",
     });
     if (patch.len == 0) return r.fail("the changes included are no change of the last commit", .{});
-    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = request.path, .data = patch }) catch |e|
-        return r.fail("{s} can't be written, as {s}", .{ request.path, disk.why(e, .write) orelse return e });
+    try work.write(request.path, request.path, patch);
 }
 
 /// Applies the patch the file at `path` holds. One `git format-patch` wrote, a mail of each commit,

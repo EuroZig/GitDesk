@@ -156,14 +156,15 @@ Why: [ADR 0042](adr/index.md#0042).
     `Run.unsetConfig`; the lines a command printed, `Run.lines`; a word quoted for the shell,
     `git.shellQuoted`; the commit a rev names, `Run.commitOf`; the ref and the branch HEAD is on,
     `Run.headRef` and `Run.currentBranch`, and a switch to a branch that is not it,
-    `Run.switchUnlessCurrent`; the name git reads as a branch or a tag where a ref of the other
-    kind has its name, `Run.refName`; texts sorted by their bytes, `git.sortTexts`; a remote's URL
-    in its parts, its user, its host and its port, `git.urlOf`), the words of a disk's error, the
-    patterns `.gitattributes` stores with Git LFS, the saved state, a patch read into the
-    machine's types, git's stack of stashes read into the entries that name a branch, what the
-    status reads, each by what it reads, into the machine's types (the refs and the counts of the
-    branches against HEAD, what git's config says of the branches, the parent each is stacked on
-    and what it lacks of it among it, what waits and where it stands, the history and its count),
+    `Run.switchUnlessCurrent`; whether a ref is there, `Run.hasRef`; the name git reads as a
+    branch or a tag where a ref of the other kind has its name, `Run.refName`; texts sorted by
+    their bytes, `git.sortTexts`; a remote's URL in its parts, its user, its host and its port,
+    `git.urlOf`), the words of a disk's error, the patterns `.gitattributes` stores with Git LFS,
+    the saved state, a patch read into the machine's types, git's stack of stashes read into the
+    entries that name a branch, what the status reads, each by what it reads, into the machine's
+    types (the refs and the counts of the branches against HEAD, what git's config says of the
+    branches, the parent each is stacked on and what it lacks of it among it, what waits and where
+    it stands, the history and its count),
     the authors of every branch and one author's commits by week, and the status snapshot, which
     reads the working tree, its worktrees and the stash and puts those together;
   - `diff_syntax.zig`: the colours of a diff's lines, its two files read and tokenised, on the

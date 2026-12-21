@@ -30,10 +30,10 @@ const t = shared.t;
 pub fn merge(work: *Work, request: t.MergeRequest) !void {
     try work.inSubject();
     const r = &work.run;
-    const branch = try r.refName(.heads, request.branch);
     switch (request.strategy) {
-        .merge => _ = try r.out(&.{ "merge", "--no-edit", "--end-of-options", branch }),
+        .merge => _ = try r.out(&.{ "merge", "--no-edit", "--end-of-options", try r.refName(.heads, request.branch) }),
         .squash => {
+            const branch = try r.refName(.heads, request.branch);
             _ = try r.out(&.{ "merge", "--squash", "--end-of-options", branch });
             // A branch the current one has brings nothing, and git writes no message for it: what
             // the index holds then is the user's, and stays.

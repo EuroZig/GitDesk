@@ -18,7 +18,7 @@ pub fn setUp(work: *Work, flow: t.GitFlow) !void {
     const production = try a.print("refs/heads/{s}", .{flow.production});
     const development = try a.print("refs/heads/{s}", .{flow.development});
     _ = try r.out(&.{ "rev-parse", "--verify", "--quiet", production });
-    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", development })) {
+    if (!try r.hasRef(development)) {
         _ = try r.out(&.{ "branch", "--no-track", "--end-of-options", flow.development, flow.production });
     }
     for (try branch_config.gitFlowKeys(a, flow)) |args| _ = try r.out(args);
@@ -56,9 +56,7 @@ pub fn finish(work: *Work, request: t.GitFlowFinish) !void {
     try work.inSubject();
     const r = &work.run;
     const a = work.arena;
-    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", try a.print("refs/heads/{s}", .{request.branch}) })) {
-        return;
-    }
+    if (!try r.hasRef(try a.print("refs/heads/{s}", .{request.branch}))) return;
     try r.switchUnlessCurrent(request.base);
     const branch = try r.refName(.heads, request.branch);
     if (!try r.succeeds(&.{ "merge-base", "--is-ancestor", branch, "HEAD" })) {
@@ -69,7 +67,7 @@ pub fn finish(work: *Work, request: t.GitFlowFinish) !void {
     }
     if (request.tag) |tag| {
         const ref = try a.print("refs/tags/{s}", .{tag.name});
-        if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", ref })) {
+        if (!try r.hasRef(ref)) {
             const message = try a.print("--message={s}", .{tag.message});
             _ = try r.out(&.{ "tag", "--annotate", message, "--end-of-options", tag.name, "HEAD" });
         }

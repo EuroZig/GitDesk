@@ -24,8 +24,7 @@ pub fn track(work: *Work, request: t.LfsTrackRequest) !void {
     try need(work);
     // Without Git LFS's filters in git's config, as before a `git lfs install`, git would commit the
     // files whole: the repository gets them, as `git lfs install --local` writes them.
-    if (try r.config(&.{ "config", "--get", "filter.lfs.process" }) == null)
-        _ = try r.out(&.{ "lfs", "install", "--local" });
+    if (!try hasFilter(r)) _ = try r.out(&.{ "lfs", "install", "--local" });
     if (request.file) |file|
         _ = try r.out(&.{ "lfs", "track", "--filename", "--", file })
     else
@@ -42,18 +41,23 @@ pub fn installInClone(work: *Work, path: []const u8) !void {
     if (try work.onSearchPath(git.lfs_program) == null) return;
     try work.in(path);
     const r = &work.run;
-    const filtered = try r.config(&.{ "config", "--get", "filter.lfs.process" }) != null;
+    const filtered = try hasFilter(r);
     _ = try r.out(&.{ "lfs", "install", "--local" });
     if (!filtered) _ = try r.talk(&.{ "lfs", "pull" });
+}
+
+/// Whether git's config, with the filters the executors hand it, sets Git LFS's filter, as
+/// `git lfs install` writes it.
+fn hasFilter(r: *git.Run) git.Error!bool {
+    return try r.config(&.{ "config", "--get", "filter.lfs.process" }) != null;
 }
 
 /// Takes the lines of `pattern` that set `filter=lfs` out of the top `.gitattributes`; the others
 /// stay as they are.
 fn untrack(work: *Work, pattern: []const u8) !void {
     const r = &work.run;
-    const cwd = Io.Dir.cwd();
     const path = try std.fs.path.join(work.arena, &.{ work.repository.?, ".gitattributes" });
-    const old = cwd.readFileAlloc(work.io, path, work.arena, .limited(16 * 1024 * 1024)) catch |e| {
+    const old = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, disk.read_limit) catch |e| {
         if (e == error.FileNotFound) return r.fail("{s} is not tracked with Git LFS", .{pattern});
         const why = disk.why(e, .read) orelse return e;
         return r.fail(".gitattributes can't be read, as {s}", .{why});
@@ -72,8 +76,7 @@ fn untrack(work: *Work, pattern: []const u8) !void {
         try kept.appendSlice(work.arena, line);
     }
     if (!taken) return r.fail("{s} is not tracked with Git LFS", .{pattern});
-    cwd.writeFile(work.io, .{ .sub_path = path, .data = kept.items }) catch |e|
-        return r.fail(".gitattributes can't be written, as {s}", .{disk.why(e, .write) orelse return e});
+    try work.write(path, ".gitattributes", kept.items);
 }
 
 /// Fails as `LfsNotFound` where the search path holds no `git-lfs`, which `git lfs` runs: with no

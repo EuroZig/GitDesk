@@ -9,6 +9,7 @@ const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const expectSays = sandbox.expectSays;
 const recorder = @import("recorder.zig");
 const App = gitdesk_app.App;
 const M = gitdesk_app.M;
@@ -238,10 +239,10 @@ test "from the first start to a commit: the onboarding, a repository, its change
         const welcome = try c.start();
         try expectEqual(.WelcomeConfigureGit, welcome.view);
         try expect(!welcome.can(.@"dialog.submit")); // git's config holds no identity yet
-        _ = try c.edit(.{ .WelcomeConfigureGit = .{ .name = "Ada Lovelace", .email = "ada@example.com" } });
+        _ = try c.edit(.{ .WelcomeConfigureGit = .{ .name = sandbox.user.name, .email = sandbox.user.email } });
         const blank = try c.send(.@"dialog.submit", {});
         try expectEqual(.NoRepositoriesView, blank.view);
-        try expect(std.mem.find(u8, try s.read(sandbox.global_config), "ada@example.com") != null);
+        try expectSays(try s.read(sandbox.global_config), sandbox.user.email);
 
         // Adding the repository shows its changes.
         const added = try c.addRepository(repo);
@@ -289,13 +290,13 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqualStrings("Change line six", commits.items[0].summary);
         try expectEqualStrings("Add a", commits.items[1].summary);
         try expect(!commits.items[0].pushed);
-        try expect(std.mem.startsWith(u8, commits.items[0].byline.?, "Ada Lovelace · "));
+        try expect(std.mem.startsWith(u8, commits.items[0].byline.?, sandbox.user.name ++ " · "));
         // Selected, it shows its author and the files it changes.
         const picked = try c.send(.@"commit.select", .{ .shas = &.{commits.items[0].sha} });
         try expectEqual(null, picked.failed);
         const details = picked.view_model.HistoryView;
-        try expectEqualStrings("Ada Lovelace", details.commit.?.authorName.?);
-        try expectEqualStrings("ada@example.com", details.commit.?.authorEmail.?);
+        try expectEqualStrings(sandbox.user.name, details.commit.?.authorName.?);
+        try expectEqualStrings(sandbox.user.email, details.commit.?.authorEmail.?);
         try expectEqual(1, details.files.?.len);
         try expectEqualStrings("a.txt", details.files.?[0].path);
         try expectEqual(.modified, details.files.?[0].kind);
@@ -332,7 +333,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.write("work/a.txt", "changed\n");
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     try expectEqual(.NoRepositoriesView, (try c.start()).view);
@@ -341,7 +342,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     try s.write("plain/file.txt", "x\n");
     const refused = try c.addRepository(try s.path("plain"));
     try expectEqualStrings("Git.Failed", refused.failed.?);
-    try expect(std.mem.find(u8, refused.cause, "not a git repository") != null);
+    try expectSays(refused.cause, "not a git repository");
     try expectEqual(null, refused.current);
 
     // Back in the blank slate, the real one opens.
@@ -353,7 +354,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     try s.writeScript("work/.git/hooks/pre-commit", "echo 'the hook says no' >&2\nexit 1");
     const failed = try c.commit("Change a");
     try expectEqualStrings("Git.Failed", failed.failed.?);
-    try expect(std.mem.find(u8, failed.cause, "the hook says no") != null);
+    try expectSays(failed.cause, "the hook says no");
     try expectEqual(1, failed.status.totalCommits);
 
     // The change is taken back behind the app's back: the status that comes with the diff says so.
@@ -374,7 +375,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     const failure = unknown.failure.?;
     try expectEqual(.@"Op.LoadDiff", failure.op);
     try expectEqual(.@"Git.Failed", failure.err.name);
-    try sandbox.expectSays(failure.err.cause, "bad object 0000000000000000000000000000000000000000");
+    try expectSays(failure.err.cause, "bad object 0000000000000000000000000000000000000000");
     try expectEqualStrings(failure.text, unknown.view_model.HistoryView.notice.?.text);
 }
 
@@ -400,7 +401,7 @@ test "a call that changes the repository shows the diff of the selected file as 
     try s.commitFile("work", "a.txt", twenty, "Add a");
     try s.write("work/a.txt", "1\ntwo\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -449,7 +450,7 @@ test "a file added with intent only is new, and discarding it deletes it and its
     try s.write("work/n.txt", "n\n");
     _ = try s.git("work", &.{ "add", "--intent-to-add", "--", "n.txt" });
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -472,7 +473,7 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
     try s.commitFile("work", "b.txt", "b\n", "Add b");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -548,7 +549,7 @@ test "a fetch from a remote over HTTP that wants a password asks in its dialog, 
     try s.identify("work");
     const repo = try s.path("work");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -576,7 +577,7 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     try s.commitFile("work", "a.txt", "ours\n", "Change a here");
     _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -600,7 +601,7 @@ test "a restored stash that conflicts shows the changes and their banner, has no
     _ = try s.git("work", &.{ "stash", "push", "--quiet", "-m", "!!GitHub_Desktop<main>" });
     try s.commitFile("work", "a.txt", "committed\n", "Change a");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -640,7 +641,7 @@ test "a rebase over changes whose restore conflicts shows the changes and their 
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
     try s.write("work/a.txt", "mine\n");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -671,7 +672,7 @@ test "a branch is created and checked out, renamed, switched to over changes, an
     try s.commitFile("work", "a.txt", "a on other\n", "Change a on other");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -736,7 +737,7 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -765,7 +766,7 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     const again = undone.view_model.ConflictsDialog.conflicts[0];
     // The one local branch at MERGE_HEAD names the merged side (ADR 0246).
     try expectEqualStrings("Modified on main and on topic", again.conflict);
-    try expect(std.mem.find(u8, try s.read("work/a.txt"), "<<<<<<<") != null);
+    try expectSays(try s.read("work/a.txt"), "<<<<<<<");
     resolved = try c.send(.@"conflict.useIncoming", .{ .path = "a.txt" });
     try expectEqual(1, resolved.view_model.ConflictsDialog.resolved.len);
     const continued = try c.send(.@"operation.continue", {});
@@ -785,7 +786,7 @@ test "a merge whose side taken was undone is given up" {
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -818,7 +819,7 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
     try s.gitFails("work", &.{ "am", "--quiet", "--3way", "../patches/0001-Change-a-on-topic.patch" });
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -868,7 +869,7 @@ test "a git am stopped in a terminal at a patch that doesn't apply says so, with
         "am", "--quiet", "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch",
     });
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -920,7 +921,7 @@ test "a patch whose conflict is resolved to the branch's side in the dialog is n
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
     try s.gitFails("work", &.{ "am", "--quiet", "--3way", "../patches/0001-Change-a-on-topic.patch" });
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -962,7 +963,7 @@ test "a skip or a continue that stops at the next patch is done, and the dialog 
     // (docs/adr/index.md#0187).
     try s.gitFails("work", &.{ "am", "--quiet", first, second });
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -1015,7 +1016,7 @@ test "a rebase stopped to edit in a terminal says what it waits for, and is cont
     _ = try s.git("work", &.{ "-c", editor, "rebase", "--quiet", "-i", "HEAD~2" });
     try s.write("work/b.txt", "b, changed\n");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -1085,7 +1086,7 @@ test "the changes are stashed and the stash dropped; a commit is tagged and its 
     try s.write("work/a.txt", "a, changed\n");
     try s.write("work/new.txt", "new\n");
 
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();

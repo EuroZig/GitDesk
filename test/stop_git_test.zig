@@ -265,7 +265,7 @@ test "a quit during a commit held in its hook waits for git, and the commit is m
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.write("work/b.txt", "b\n");
     try holdingHook(s, "work", "pre-commit");
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
 
     const c = try Core.create(s);
     defer c.destroy();
@@ -293,7 +293,7 @@ test "a quit during a rebase held in a hook, taken on its dialog, waits, and eve
     try s.commitFile("work", "f.txt", "f\n", "Add f");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try holdingHook(s, "work", "post-checkout");
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
 
     const c = try Core.create(s);
     defer c.destroy();
@@ -335,7 +335,7 @@ test "a quit during the merge of a pull held in its hook waits, and the pull mer
     // Fetched once by hand, the branch has diverged, and the pull is offered.
     _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
     try holdingHook(s, "work", "pre-merge-commit");
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
 
     const c = try Core.create(s);
     defer c.destroy();
@@ -365,7 +365,7 @@ test "a quit during a fetch kills it, and nothing is fetched" {
     _ = try s.git("work", &.{
         "config", "remote.origin.uploadpack", try s.arena().print("{s}; git-upload-pack", .{try holdLine(s)}),
     });
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
 
     const c = try Core.create(s);
     defer c.destroy();
@@ -394,7 +394,7 @@ test "a quit during a push held in its pre-push hook kills it with the hook, and
     const remote = try s.git("origin.git", &.{ "rev-parse", "main" });
     const hook_pid = "hook-pid";
     try writeScript(s, "work/.git/hooks/pre-push", try heldHookScript(s, hook_pid));
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
 
     const c = try Core.create(s);
     defer c.destroy();
@@ -423,7 +423,7 @@ test "a quit during a clone held in its post-checkout hook kills it with the hoo
     try writeScript(s, "template/hooks/post-checkout", try heldHookScript(s, hook_pid));
     _ = try s.git("", &.{ "config", "--global", "init.templateDir", try s.path("template") });
     try Io.Dir.cwd().createDirPath(s.io, try s.path("clones"));
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
 
     const c = try Core.create(s);
     defer c.destroy();
@@ -453,7 +453,7 @@ test "a commit runs to its end through destroy, which waits for it" {
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.write("work/b.txt", "b\n");
     try holdingHook(s, "work", "pre-commit");
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
 
     const c = try Core.create(s);
     defer c.destroy();
@@ -822,7 +822,7 @@ test "a search of the history typed over kills the git of the one before, which 
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.commitFile("work", "b.txt", "b\n", "Fix b");
-    try s.welcome("Ada Lovelace", "ada@example.com");
+    try s.welcome();
     // A git that holds the walk of the history for the first text, "fi", and no other, and writes
     // the id of its process.
     try writeScript(s, "held-git", try s.arena().print(

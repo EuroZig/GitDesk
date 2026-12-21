@@ -18,7 +18,7 @@ const expectChanges = sandbox.expectChanges;
 
 /// The ref of the branch HEAD of the repository `name` is on.
 fn branchRef(s: *Sandbox, name: []const u8) ![]const u8 {
-    return std.mem.trimEnd(u8, try s.git(name, &.{ "symbolic-ref", "--quiet", "HEAD" }), "\n");
+    return sandbox.trimmed(try s.git(name, &.{ "symbolic-ref", "--quiet", "HEAD" }));
 }
 
 /// Deletes the ref of the branch HEAD of `name` is on, which must name the commit HEAD names.

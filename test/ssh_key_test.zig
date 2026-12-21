@@ -18,7 +18,6 @@ const Sandbox = sandbox.Sandbox;
 const remotes = @import("remotes_that_ask.zig");
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
-const expect = std.testing.expect;
 
 /// What the test adds to the command git runs ssh with.
 fn testOptions(s: *Sandbox) ![]const u8 {
@@ -84,15 +83,15 @@ test "a key picked in the repository settings is the one key a fetch offers, the
 
     // The refused key picked: the fetch offers it alone, and fails, the agent's key not offered.
     try s.call(.@"Git.SetSshKey", repo, .{ .key = refused });
-    const command = std.mem.trimEnd(u8, try s.git("work", &.{ "config", "core.sshCommand" }), "\n");
+    const command = sandbox.trimmed(try s.git("work", &.{ "config", "core.sshCommand" }));
     out = try fetch(s, &agent, try std.mem.concat(s.arena(), u8, &.{ command, options }));
     try expectEqual(128, out.code);
-    try expect(std.mem.find(u8, out.stderr, "Permission denied (publickey)") != null);
+    try sandbox.expectSays(out.stderr, "Permission denied (publickey)");
     try expectEqualStrings("", try s.readOrEmpty("asked"));
 
     // The server's key with a passphrase picked: it is asked for, and lets the fetch in.
     try s.call(.@"Git.SetSshKey", repo, .{ .key = server.user_key });
-    const with_passphrase = std.mem.trimEnd(u8, try s.git("work", &.{ "config", "core.sshCommand" }), "\n");
+    const with_passphrase = sandbox.trimmed(try s.git("work", &.{ "config", "core.sshCommand" }));
     out = try fetch(s, &agent, try std.mem.concat(s.arena(), u8, &.{ with_passphrase, options }));
     try expectEqual(0, out.code);
     const question = try server.passphraseQuestion();

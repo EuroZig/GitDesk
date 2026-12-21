@@ -204,6 +204,16 @@ pub fn hookRefuses(repo: *const Repo, summary: []const u8, description: []const 
 /// What git says where the `prepare-commit-msg` hook refused a commit, the hook's own words first.
 pub const hook_refused = "the hook says no";
 
+/// The script of real git's `prepare-commit-msg` hook that `hook_refuses` stands for: it refuses a
+/// message holding `word`, saying `hook_refused`. It reads the message without git's comments,
+/// which name the commits around it in a rebase.
+pub fn refusingHook(a: Allocator, word: []const u8) ![]const u8 {
+    return a.print(
+        "grep -v '^#' \"$1\" | grep -q '{s}' && {{ echo '{s}' >&2; exit 1; }}\nexit 0",
+        .{ word, hook_refused },
+    );
+}
+
 /// The changes of the working tree put away by a stash push.
 pub const Stash = struct {
     /// Its commit, which names it however the stashes above it come and go.

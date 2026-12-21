@@ -14,6 +14,7 @@ const replay_tool = @import("gitdesk_replay");
 const sandbox = @import("sandbox.zig");
 const recorder = @import("recorder.zig");
 const Sandbox = sandbox.Sandbox;
+const expectSays = sandbox.expectSays;
 const gpa = std.testing.allocator;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -169,7 +170,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     // window of the repository added, the first, which took it for its own: the line of the result
     // that ended the addition holds the params it took.
     const window = uim.runtime.main_window;
-    try expect(std.mem.find(u8, text, "\"reopened\":[{\"Repository\":{\"repository\":\"") != null);
+    try expectSays(text, "\"reopened\":[{\"Repository\":{\"repository\":\"");
     try expectEqual(recorded.revision, replay.rt.revisionOf(window).?);
     try expectEqual(1, replay.rt.depth(window));
     try expectEqual(.ChangesView, replay.rt.top(window).?.view);
@@ -185,13 +186,13 @@ test "a session a shell recorded replays on the app core to the view it ended on
     var out: Io.Writer.Allocating = .init(gpa);
     defer out.deinit();
     try replay.report(&out.writer);
-    try expect(std.mem.find(u8, out.written(), "recorded with: state ") != null);
-    try expect(std.mem.find(u8, out.written(), "\nthe shell could: chooseProgram\n") != null);
-    try expect(std.mem.find(u8, out.written(), "1 refused\n") != null);
+    try expectSays(out.written(), "recorded with: state ");
+    try expectSays(out.written(), "\nthe shell could: chooseProgram\n");
+    try expectSays(out.written(), "1 refused\n");
     try expect(std.mem.find(u8, out.written(), "differs") == null);
     // The report names each window: the one window, of none at first, which took the repository
     // added.
-    try expect(std.mem.find(u8, out.written(), "window 1, Repository:\n  views: ChangesView\n") != null);
+    try expectSays(out.written(), "window 1, Repository:\n  views: ChangesView\n");
     try expect(std.mem.find(u8, out.written(), "window 2") == null);
 }
 
@@ -215,7 +216,7 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         var out: Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
         try replay.report(&out.writer);
-        try expect(std.mem.find(u8, out.written(), "cut off") != null);
+        try expectSays(out.written(), "cut off");
     }
 
     // A third message that is none of the machine: the two before it replay, and the report
@@ -234,8 +235,8 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         var out: Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
         try replay.report(&out.writer);
-        try expect(std.mem.find(u8, out.written(), "replayed 2 messages") != null);
-        try expect(std.mem.find(u8, out.written(), "unread: message 2 is no message of GitDesk") != null);
+        try expectSays(out.written(), "replayed 2 messages");
+        try expectSays(out.written(), "unread: message 2 is no message of GitDesk");
         try expect(std.mem.find(u8, out.written(), "cut off") == null);
     }
 
@@ -253,8 +254,8 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         try replay_tool.reportOtherMachine(&out.writer, "other.log", &reader);
         const mine = try std.fmt.allocPrint(gpa, "this machine's {x:0>16}\n", .{replay_tool.M.digest});
         defer gpa.free(mine);
-        try expect(std.mem.find(u8, out.written(), other[digest .. digest + 16]) != null);
-        try expect(std.mem.find(u8, out.written(), mine) != null);
+        try expectSays(out.written(), other[digest .. digest + 16]);
+        try expectSays(out.written(), mine);
     }
 
     // The effects of the third message other than the log says: the replay stops there.
@@ -275,7 +276,7 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         var out: Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
         try replay.report(&out.writer);
-        try expect(std.mem.find(u8, out.written(), "differs: message 2, in the effects it asked for") != null);
+        try expectSays(out.written(), "differs: message 2, in the effects it asked for");
 
         // Replayed on another build, the report says so at its start and where the replay stopped.
         const recorded_on = reader.build orelse return error.TestExpectedBuild;
@@ -287,11 +288,11 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         const start = try std.fmt.allocPrint(gpa, "\nbuild: recorded on {s}, replayed on 0000000: the builds " ++
             "differ\n", .{recorded_on});
         defer gpa.free(start);
-        try expect(std.mem.find(u8, other.written(), start) != null);
+        try expectSays(other.written(), start);
         const stop = try std.fmt.allocPrint(gpa, "\n  recorded on build {s}, replayed on 0000000: a change " ++
             "between them may lead this message otherwise; replay it on {s}\n", .{ recorded_on, recorded_on });
         defer gpa.free(stop);
-        try expect(std.mem.find(u8, other.written(), stop) != null);
+        try expectSays(other.written(), stop);
 
         // On the same commit, without changes, it is a fault.
         replay.recorded_on = "0000000";
@@ -299,8 +300,8 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         var same: Io.Writer.Allocating = .init(gpa);
         defer same.deinit();
         try replay.report(&same.writer);
-        try expect(std.mem.find(u8, same.written(), "\n  recorded and replayed on build 0000000: the app " ++
-            "decided by something the log does not hold, which is a fault\n") != null);
+        try expectSays(same.written(), "\n  recorded and replayed on build 0000000: the app " ++
+            "decided by something the log does not hold, which is a fault\n");
     }
 
     // A log that names no build, as the log of a build made outside a repository: it replays, and
@@ -321,7 +322,7 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         var out: Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
         try replay.report(&out.writer);
-        try expect(std.mem.find(u8, out.written(), "\nbuild: the log names none; replayed on ") != null);
+        try expectSays(out.written(), "\nbuild: the log names none; replayed on ");
     }
 }
 

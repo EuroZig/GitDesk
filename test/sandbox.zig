@@ -21,6 +21,10 @@ pub const Host = exec.Host;
 /// Where git keeps the global config in the sandbox: in its home.
 pub const global_config = "home/.gitconfig";
 
+/// The identity of the sandbox's user, which `Sandbox.identify` gives a repository and
+/// `Sandbox.welcome` the global config.
+pub const user = .{ .name = "Ada Lovelace", .email = "ada@example.com" };
+
 /// When a shell started the core of a sandbox, in milliseconds since 1970-01-01 00:00 UTC, as it
 /// passes it in its settings: when the shell of a journey started it.
 pub const started = @import("journey.zig").started;
@@ -420,9 +424,28 @@ pub const Sandbox = struct {
         return s.path(name);
     }
 
+    /// Gives the repository in the folder `name` the identity of the sandbox's user, `user`.
     pub fn identify(s: *Sandbox, name: []const u8) !void {
-        _ = try s.git(name, &.{ "config", "user.name", "Ada Lovelace" });
-        _ = try s.git(name, &.{ "config", "user.email", "ada@example.com" });
+        _ = try s.git(name, &.{ "config", "user.name", user.name });
+        _ = try s.git(name, &.{ "config", "user.email", user.email });
+    }
+
+    /// The paths `git ls-files --resolve-undo -z` lists in the repository in the folder `sub`, once
+    /// each, joined by commas, or `-` where it lists none.
+    pub fn resolveUndoPaths(s: *Sandbox, sub: []const u8) ![]const u8 {
+        const out = try s.git(sub, &.{ "ls-files", "--resolve-undo", "-z" });
+        var paths: std.ArrayList(u8) = .empty;
+        var last: []const u8 = "";
+        var entries = std.mem.splitScalar(u8, out, 0);
+        while (entries.next()) |entry| {
+            const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
+            const path_of = entry[tab + 1 ..];
+            if (std.mem.eql(u8, path_of, last)) continue;
+            if (paths.items.len != 0) try paths.append(s.arena(), ',');
+            try paths.appendSlice(s.arena(), path_of);
+            last = path_of;
+        }
+        return dash(paths.items);
     }
 
     /// Writes the file `file` of the repository `name` and commits it.
@@ -540,10 +563,11 @@ pub const Sandbox = struct {
         return s.failure.?.cause;
     }
 
-    /// The steps of the onboarding, as the app core asks for them: the identity, and that it is done.
-    pub fn welcome(s: *Sandbox, name: []const u8, email: []const u8) !void {
-        try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userName, .value = name });
-        try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userEmail, .value = email });
+    /// The steps of the onboarding, as the app core asks for them: the identity of the sandbox's
+    /// user, `user`, and that it is done.
+    pub fn welcome(s: *Sandbox) !void {
+        try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userName, .value = user.name });
+        try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userEmail, .value = user.email });
         try s.call(.@"State.Welcomed", null, {});
     }
 

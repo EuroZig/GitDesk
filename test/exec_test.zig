@@ -16,6 +16,7 @@ const expectFiles = sandbox.expectFiles;
 const expectSays = sandbox.expectSays;
 const expectEqualStringLists = sandbox.expectEqualStringLists;
 const plainDiff = sandbox.plainDiff;
+const trimmed = sandbox.trimmed;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualDeep = std.testing.expectEqualDeep;
@@ -99,12 +100,12 @@ test "a folder that is no repository has no top and no status" {
     defer s.destroy();
     try s.write("plain/file.txt", "x\n");
     const cause = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("plain") });
-    try expect(std.mem.find(u8, cause, "not a git repository") != null);
+    try expectSays(cause, "not a git repository");
     const gone = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("nowhere") });
     try expectSays(gone, "nowhere: it doesn't exist");
     // A status is of a repository GitDesk knows: one whose folder holds none is missing (ADR 0165).
     const plain = try s.path("plain");
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = plain, .repository = plain });
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, sandbox.readIn(plain));
     const state = try s.call(.@"State.Read", null, {});
     try expectEqual(0, state.repositories.len);
 }
@@ -121,7 +122,7 @@ test "a repository of another owner is refused with the folder git names, until 
     const refused = try s.expectError(.@"Git.TopLevel", .@"Repository.OtherOwner", null, .{
         .path = try s.path("theirs/src"),
     });
-    try expect(std.mem.find(u8, refused, "dubious ownership") != null);
+    try expectSays(refused, "dubious ownership");
     // The folder is the top of the working tree, as git names it, from a folder inside it too.
     try expectEqualStrings(repo, s.failure.?.data.?.@"Repository.OtherOwner".path);
     _ = try s.expectError(.@"Git.Status", .@"Repository.OtherOwner", null, sandbox.readIn(repo));
@@ -138,7 +139,7 @@ test "a repository of another owner is refused with the folder git names, until 
     try s.call(.@"Git.Trust", null, .{ .path = repo });
     const trusted = try s.git(".", &.{ "config", "--global", "--get-all", "safe.directory" });
     try expectEqualStrings(try std.mem.concat(s.arena(), u8, &.{ "/Volumes/Backup/elsewhere\n", repo, "\n" }), trusted);
-    try expect(std.mem.find(u8, try s.read(sandbox.global_config), "defaultBranch = main") != null);
+    try expectSays(try s.read(sandbox.global_config), "defaultBranch = main");
     try expectEqualStrings(repo, (try s.call(.@"Git.TopLevel", null, .{ .path = try s.path("theirs/src") })).path);
     try expectEqualStrings(repo, (try s.status(repo)).repository.?);
 }
@@ -258,8 +259,8 @@ test "a commit holds the files it names, and only those" {
     try expect(committed.version > before.version);
     try expectEqualStrings("Change a, add and delete a file", committed.commits[0].summary);
     const log = try s.git("work", &.{ "log", "-1", "--format=%B" });
-    try expect(std.mem.find(u8, log, "\n\nThe body\nof the message.\n") != null);
-    try expect(std.mem.find(u8, log, "Signed-off-by: Ada Lovelace <ada@example.com>") != null);
+    try expectSays(log, "\n\nThe body\nof the message.\n");
+    try expectSays(log, "Signed-off-by: " ++ sandbox.user.name ++ " <" ++ sandbox.user.email ++ ">");
     const files = try s.git("work", &.{ "show", "--format=", "--name-status", "HEAD" });
     try expectEqualStrings("M\ta.txt\nA\tnew file.txt\nD\told name.txt\n", files);
 
@@ -1272,7 +1273,7 @@ fn authorsRepo(s: *Sandbox) !void {
     const issue = try s.git("work", &.{
         "-c", "user.name=Zed", "-c", "user.email=zed@x.example", "commit-tree", "-m", "Issue", "HEAD^{tree}",
     });
-    _ = try s.git("work", &.{ "update-ref", "refs/issues/0000", std.mem.trimEnd(u8, issue, "\n") });
+    _ = try s.git("work", &.{ "update-ref", "refs/issues/0000", trimmed(issue) });
     _ = try s.git("work", &.{ "switch", "--quiet", "-" });
     try s.write("work/.mailmap", "Ann Lovelace <ann@new.example> <ann@old.example>\n" ++
         "Ann Lovelace <ann@new.example>\n");
@@ -1331,7 +1332,7 @@ test "the authors' fixes of issues are the commits the Fixed-By names whose auth
     try authorsRepo(s);
     var run = try s.runIn("work");
     const tip = try s.revParse("work", "HEAD");
-    const old = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }), "\n");
+    const old = trimmed(try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }));
     // Bob's tip in full and in part; Ann's first commit under the address the mailmap replaces; a
     // sha of no commit, a ref and an option, which name none.
     const named = [_][]const u8{ tip, tip[0..7], old[0..10], "deadbeefdeadbeef", "main", "--all" };
@@ -1489,7 +1490,7 @@ test "the status names the remote the branch's config names, else origin, else t
     _ = try s.git("work", &.{ "config", "branch.main.remote", "fork" });
     try expectEqualStrings("fork", (try s.status(repo)).remoteName.?);
     const fetched = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, .{ .branch = "main" });
-    try expect(std.mem.find(u8, fetched, "fork.git") != null);
+    try expectSays(fetched, "fork.git");
     // The upstream is on fork, whether or not a fetch has seen its branch.
     _ = try s.git("work", &.{ "config", "branch.main.merge", "refs/heads/main" });
     try expectEqualStrings("fork", (try s.status(repo)).remoteName.?);
@@ -1805,7 +1806,7 @@ test "the status tip is a branch, unborn, or detached at a commit, at a tag and 
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    const named = std.mem.trimEnd(u8, try s.git("work", &.{ "symbolic-ref", "--short", "HEAD" }), "\n");
+    const named = trimmed(try s.git("work", &.{ "symbolic-ref", "--short", "HEAD" }));
     const unborn = try s.status(repo);
     try expectEqual(.unborn, unborn.tip);
     try expectEqualStrings(named, unborn.branch);
@@ -1867,8 +1868,7 @@ test "the status counts each other branch against HEAD, but those the read says 
     for (wanted, read.branchCounts) |want, got| {
         try expectEqualStrings(want[0], got.branch);
         try expectEqual(t.AheadBehind{ .ahead = want[1], .behind = want[2] }, got.counts.?);
-        const tip = try s.git("work", &.{ "rev-parse", "--verify", want[0] });
-        try expectEqualStrings(std.mem.trimEnd(u8, tip, "\n"), got.tip);
+        try expectEqualStrings(try s.revParse("work", want[0]), got.tip);
     }
 
     // The tips the read names with HEAD are not counted again: they have the counts it names, here
@@ -1919,7 +1919,7 @@ test "the status marks a branch fully merged into the default one at another tip
         try expectEqualStrings(want[0], got.branch);
         try expectEqual(want[1], got.merged);
         const committed = try s.git("work", &.{ "log", "-1", "--format=%ct", want[0] });
-        try expectEqual(try std.fmt.parseInt(i64, std.mem.trimEnd(u8, committed, "\n"), 10), got.committed);
+        try expectEqual(try std.fmt.parseInt(i64, trimmed(committed), 10), got.committed);
     }
     // A repository of one branch has none merged.
     const one = try s.init("one");
@@ -2011,10 +2011,10 @@ test "an executor acts on the repository of its subject, and on no repository ar
     // Its folder holds no repository: each fails as `Repository.Missing` (ADR 0165).
     const missing: sandbox.M.Error = .@"Repository.Missing";
     const cause = try s.expectError(.@"Git.ResetHard", missing, inner, {});
-    try expect(std.mem.find(u8, cause, "not a git repository") != null);
+    try expectSays(cause, "not a git repository");
     _ = try s.expectError(.@"Git.Clean", missing, inner, .{});
     try expect(try s.exists("outer/inner/file.txt"));
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = inner, .repository = inner });
+    _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(inner));
     var empty = message("x");
     empty.allowEmpty = true;
     _ = try s.expectError(.@"Git.Commit", missing, try s.path("nowhere"), empty);
@@ -2051,7 +2051,7 @@ test "a branch is made at the current commit or at another, and is not checked o
 
     // A name that is taken, one git doesn't allow, one that looks like an option and a start that isn't there.
     const taken = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "topic" });
-    try expect(std.mem.find(u8, taken, "already exists") != null);
+    try expectSays(taken, "already exists");
     _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "two..dots" });
     _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "--all" });
     _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "nowhere", .from = "0000000" });
@@ -2131,7 +2131,7 @@ test "a switch git refuses over changes stashes them, switches and restores them
     _ = try s.git("work", &.{ "clean", "--quiet", "--force" });
     try s.write("work/a.txt", "1 here\n2\n3\n4\n5\n6\n");
     const conflicted = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "main" });
-    try expect(std.mem.find(u8, conflicted, "restored with conflicts") != null);
+    try expectSays(conflicted, "restored with conflicts");
     const on_main = try s.status(repo);
     try expectEqualStrings("main", on_main.branch);
     try expectEqual(1, on_main.conflicts.len);
@@ -2182,7 +2182,7 @@ test "a branch is renamed, the current one too, but not to a name that is taken"
     try expectEqual(2, renamed.branches.len);
 
     const taken = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "trunk", .name = "feature/topic" });
-    try expect(std.mem.find(u8, taken, "already exists") != null);
+    try expectSays(taken, "already exists");
     _ = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "nowhere", .name = "somewhere" });
     _ = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "trunk", .name = "two..dots" });
     try expectEqualStrings("trunk", (try s.status(repo)).branch);
@@ -2217,14 +2217,14 @@ test "a branch is deleted merged or not, the current one after a switch to the d
     try s.commitFile("work", "a.txt", "a on busy\n", "Change a on busy");
     try s.write("work/a.txt", "a, changed\n");
     const blocked = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "busy", .deleteRemote = false });
-    try expect(std.mem.find(u8, blocked, "would be overwritten") != null);
+    try expectSays(blocked, "would be overwritten");
     try expectEqualStrings("busy", (try s.status(repo)).branch);
     try expect(try hasBranch(s, "work", "busy"));
     try s.call(.@"Git.ResetHard", repo, {});
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
 
     const default = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "main", .deleteRemote = false });
-    try expect(std.mem.find(u8, default, "default branch") != null);
+    try expectSays(default, "default branch");
     _ = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "nowhere", .deleteRemote = false });
     try expect(try hasBranch(s, "work", "main"));
 }
@@ -2274,7 +2274,7 @@ test "a published branch is deleted on the remote too when asked, and renaming o
     _ = try s.git("origin.git", &.{ "config", "receive.denyDeletes", "true" });
     const deletion: t.DeleteBranchRequest = .{ .branch = "refused", .deleteRemote = true };
     const declined = try s.expectError(.@"Git.BranchDelete", .@"Remote.Failed", repo, deletion);
-    try expect(std.mem.find(u8, declined, "deletion prohibited") != null);
+    try expectSays(declined, "deletion prohibited");
     try expect(try hasBranch(s, "work", "refused"));
     try expect(try hasBranch(s, "origin.git", "refused"));
     try expectEqual(2, (try s.status(repo)).published.len);
@@ -2468,7 +2468,7 @@ test "a switch to a branch another worktree has checked out is refused, and chan
 
     const refused = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "side" });
     // git's words name the worktree.
-    try expect(std.mem.find(u8, refused, try s.path("wt-1")) != null);
+    try expectSays(refused, try s.path("wt-1"));
     const stayed = try s.status(repo);
     try expectEqualStrings("main", stayed.branch);
     try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, stayed.changes);
@@ -2585,7 +2585,7 @@ test "a remote's name may hold a slash, and its branches' refs are cut by the re
     // Both remotes' refspecs map team/one's branches: git makes the branch, sets no upstream,
     // refuses the rest as ambiguous and leaves the branch behind, unswitched.
     const ambiguous = try switchTrackFails(s, "both", "team/one", "main");
-    try expect(std.mem.find(u8, ambiguous, "ambiguous information for ref") != null);
+    try expectSays(ambiguous, "ambiguous information for ref");
     try expect(try hasBranch(s, "work", "both"));
     try expectNoUpstream(s, "work", "both");
     try expectEqualStrings("main", (try s.status(try s.path("work"))).branch);
@@ -2634,9 +2634,7 @@ test "a fetch of a remote by its name fetches a remote added, which the branch d
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try cloneOfOrigin(s, &.{});
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
-    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("fork.git"), "main:side" });
-    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+    try forkOfSeed(s);
     // fork is listed, with no branch yet.
     try expectEqualStrings("fork", (try s.status(repo)).remotes[0].name);
     for ((try s.status(repo)).remoteBranches) |got| try expect(!std.mem.eql(u8, got.remote, "fork"));
@@ -2652,16 +2650,14 @@ test "a fetch of a remote by its name fetches a remote added, which the branch d
         .branch = "main",
         .remotes = .{ .named = "nope" },
     });
-    try expect(std.mem.find(u8, unknown, "'nope' does not appear to be a git repository") != null);
+    try expectSays(unknown, "'nope' does not appear to be a git repository");
 }
 
 test "a fetch of all remotes fetches each, and prunes each" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try cloneOfOrigin(s, &.{"feature/x"});
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
-    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("fork.git"), "main:side" });
-    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+    try forkOfSeed(s);
     // origin gets a branch and loses one, which the fetch of every remote sees too.
     _ = try s.git("origin.git", &.{ "branch", "late", "main" });
     _ = try s.git("origin.git", &.{ "branch", "--delete", "--force", "feature/x" });
@@ -2673,16 +2669,14 @@ test "a fetch of all remotes fetches each, and prunes each" {
     // A remote that can't be reached fails the fetch, as git says.
     _ = try s.git("work", &.{ "remote", "add", "gone", try s.path("gone.git") });
     const said = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, .{ .branch = null, .remotes = .all });
-    try expect(std.mem.find(u8, said, "gone.git") != null);
+    try expectSays(said, "gone.git");
 }
 
 test "a fetch of a remote by its name writes FETCH_HEAD for the current branch's remote alone" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try cloneOfOrigin(s, &.{});
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
-    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("fork.git"), "main:side" });
-    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+    try forkOfSeed(s);
     const fetch_head = try s.path("work/.git/FETCH_HEAD");
     const long_ago: std.Io.Dir.SetTimestampsOptions = .{
         .modify_timestamp = .{ .new = .fromNanoseconds(1_794_920_580 * std.time.ns_per_s) },
@@ -2705,7 +2699,7 @@ test "a fetch of a remote by its name writes FETCH_HEAD for the current branch's
     try expect((try s.status(repo)).lastFetched.? > 1_794_920_580);
     // Each line ends with the URL fetched from, which git writes without its `.git`.
     const lines = try s.read("work/.git/FETCH_HEAD");
-    try expect(std.mem.find(u8, lines, "/origin\n") != null);
+    try expectSays(lines, "/origin\n");
     try expect(std.mem.find(u8, lines, "/fork\n") == null);
 
     // On a branch that tracks fork, fork's fetch writes it, and origin's leaves it.
@@ -2715,6 +2709,14 @@ test "a fetch of a remote by its name writes FETCH_HEAD for the current branch's
     try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
     try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .{ .named = "fork" } });
     try expect((try s.status(repo)).lastFetched.? > 1_794_920_580);
+}
+
+/// A second remote of `work`, `fork`: the bare repository `fork.git`, whose one branch `side` is
+/// what `main` of `seed` names.
+fn forkOfSeed(s: *Sandbox) !void {
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("fork.git"), "main:side" });
+    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
 }
 
 /// The switch of `work` to a branch `branch` made from the branch `name` of `remote`, tracking it,
@@ -2767,7 +2769,7 @@ test "a switch --create --track is refused where the name is taken or the remote
 
     // git's words name the branch that is there.
     const taken = try switchTrackFails(s, "loose", "origin", "loose");
-    try expect(std.mem.find(u8, taken, "'loose' already exists") != null);
+    try expectSays(taken, "'loose' already exists");
     try expectEqualStrings(main, try revParse(s, "work", "loose"));
     try expectNoUpstream(s, "work", "loose");
     _ = try switchTrackFails(s, "elsewhere", "origin", "elsewhere");
@@ -2788,7 +2790,7 @@ test "a switch --create --track is refused where the name is taken or the remote
     try s.write("work/b.txt", "b, here\n");
     _ = try s.git("work", &.{ "add", "--", "b.txt" });
     const conflicted = try switchTrackFails(s, "busy", "origin", "busy");
-    try expect(std.mem.find(u8, conflicted, "restored with conflicts") != null);
+    try expectSays(conflicted, "restored with conflicts");
     const busy = try s.status(repo);
     try expectEqualStrings("busy", busy.branch);
     try expectUpstream(s, "work", "busy", "origin", "refs/heads/busy");
@@ -2836,7 +2838,7 @@ fn commitOn(
     data: []const u8,
     summary: []const u8,
 ) !void {
-    const current = std.mem.trimEnd(u8, try s.git(name, &.{ "branch", "--show-current" }), "\n");
+    const current = trimmed(try s.git(name, &.{ "branch", "--show-current" }));
     _ = try s.git(name, &.{ "switch", "--quiet", branch });
     try s.commitFile(name, file, data, summary);
     _ = try s.git(name, &.{ "switch", "--quiet", current });
@@ -2885,7 +2887,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
     const before = try revParse(s, "work", "HEAD");
     const cause = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
-    try expect(std.mem.find(u8, cause, "CONFLICT") != null);
+    try expectSays(cause, "CONFLICT");
     const stopped = try s.status(repo);
     try expectEqual(.merge, stopped.operation.?);
     try expectEqual(1, stopped.conflicts.len);
@@ -2919,7 +2921,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     try commitOn(s, "work", "topic", "a.txt", "theirs again\n", "Change a on topic again");
     try s.write("work/a.txt", "a, changed\n");
     const blocked = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
-    try expect(std.mem.find(u8, blocked, "would be overwritten") != null);
+    try expectSays(blocked, "would be overwritten");
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
 }
@@ -3054,7 +3056,7 @@ test "a rebase writes the commits of the branch again on top of another, and one
     try commitOn(s, "work", "main", "e.txt", "e\n", "Add e on main");
     try s.write("work/b.txt", "b, changed\n");
     const refused = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
-    try expect(std.mem.find(u8, refused, "unstaged changes") != null);
+    try expectSays(refused, "unstaged changes");
     try expectEqual(4, (try s.status(repo)).totalCommits);
     try expectEqualStrings("b, changed\n", try s.read("work/b.txt"));
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
@@ -3115,7 +3117,7 @@ test "a rebase is refused over a change, added or not, and goes on over an untra
     // A change not added.
     try s.write("work/b.txt", "b, changed\n");
     const unstaged = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
-    try expect(std.mem.find(u8, unstaged, "unstaged changes") != null);
+    try expectSays(unstaged, "unstaged changes");
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
     try expectEqualStrings("b, changed\n", try s.read("work/b.txt"));
@@ -3348,7 +3350,7 @@ test "commits are picked onto the current branch or another, and a pick that sto
     const e = try revParse(s, "work", "topic");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on release");
     const cause = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{ x, e }, .branch = "release" });
-    try expect(std.mem.find(u8, cause, "could not apply") != null);
+    try expectSays(cause, "could not apply");
     const stopped = try s.status(repo);
     try expectEqual(.cherryPick, stopped.operation.?);
     try expectEqualStrings("a.txt", stopped.conflicts[0].path);
@@ -3573,7 +3575,7 @@ test "a rebase whose commit was resolved to nothing drops it on continue, or on 
 
 /// Deletes `file` in a commit on `branch` of the repository `name`, and goes back to the branch that was current.
 fn deleteOn(s: *Sandbox, name: []const u8, branch: []const u8, file: []const u8, summary: []const u8) !void {
-    const current = std.mem.trimEnd(u8, try s.git(name, &.{ "branch", "--show-current" }), "\n");
+    const current = trimmed(try s.git(name, &.{ "branch", "--show-current" }));
     _ = try s.git(name, &.{ "switch", "--quiet", branch });
     _ = try s.git(name, &.{ "rm", "--quiet", "--", file });
     _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
@@ -3947,7 +3949,7 @@ test "an edit stop of a rebase waits as a rebase that is editing, and is continu
     try rebaseWith(s, "work", "HEAD~2", steps);
     try s.write("work/b.txt", "b, changed\n");
     const refused = try s.expectFailure(.@"Git.Continue", repo, {});
-    try expect(std.mem.find(u8, refused, "edit all merge conflicts") != null);
+    try expectSays(refused, "edit all merge conflicts");
     try expectEqual(.rebase, (try s.status(repo)).operation.?);
     try expect((try s.status(repo)).editing);
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
@@ -4029,7 +4031,7 @@ test "continuing at an edit stop goes on over an untracked file, and refuses a c
             else => return e,
         };
         const st = try s.status(repo);
-        const log = std.mem.trimEnd(u8, try summaries(s, "work"), "\n");
+        const log = trimmed(try summaries(s, "work"));
         const in_head = (try s.git("work", &.{ "ls-tree", "--name-only", "HEAD", "--", file })).len != 0 and
             std.mem.eql(u8, "the user's\n", try s.git("work", &.{ "show", try s.arena().print("HEAD:{s}", .{file}) }));
         const porcelain = try s.git("work", &.{ "status", "--porcelain", "--", file });
@@ -4188,7 +4190,7 @@ test "a git am that stops at a patch that is not applied is not continued, and i
     // Continuing fails, and changes nothing: the patch is not skipped by it.
     const before = try amSnapshot(s);
     const refused = try s.expectFailure(.@"Git.Continue", repo, {});
-    try expect(std.mem.find(u8, refused, "not applied") != null);
+    try expectSays(refused, "not applied");
     try expectEqualStrings(before, try amSnapshot(s));
 
     // Skipped, the patch is left out, and the next one is applied: the `git am` is over.
@@ -4227,7 +4229,7 @@ test "a git am resolved to the branch's side is not applied either, and a skip f
     try expect(!(try s.status(repo)).patchNotApplied);
     const before = try amSnapshot(s);
     const refused = try s.expectFailure(.@"Git.Skip", repo, {});
-    try expect(std.mem.find(u8, refused, "would drop it") != null);
+    try expectSays(refused, "would drop it");
     try expectEqualStrings(before, try amSnapshot(s));
     try expectEqualStrings("M  o.txt\n", try s.git("work", &.{ "status", "--porcelain", "--untracked-files=no" }));
 
@@ -4247,13 +4249,13 @@ test "a patch skipped whose next one doesn't apply either stops there, done, and
     // The first patch twice: the second time it doesn't apply either. git exits non-zero, and the
     // skip, which left out its patch, is done (ADR 0187).
     try s.gitFails("work", &.{ "am", "--quiet", topic_patches[0], topic_patches[0] });
-    try expectEqualStrings("1", std.mem.trimEnd(u8, try s.read("work/.git/rebase-apply/next"), "\n"));
+    try expectEqualStrings("1", trimmed(try s.read("work/.git/rebase-apply/next")));
     try s.call(.@"Git.Skip", repo, {});
     const next = try s.status(repo);
     try expectEqual(.am, next.operation.?);
     try expect(next.patchNotApplied);
     try expectEqualStrings("Change a on topic", next.patch.?);
-    try expectEqualStrings("2", std.mem.trimEnd(u8, try s.read("work/.git/rebase-apply/next"), "\n"));
+    try expectEqualStrings("2", trimmed(try s.read("work/.git/rebase-apply/next")));
     try s.call(.@"Git.Skip", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
 }
@@ -4340,16 +4342,16 @@ fn stopInSeries(s: *Sandbox, series: Series) ![]const u8 {
 /// reverts; `-` where nothing waits there.
 fn placeIn(s: *Sandbox, series: Series) ![]const u8 {
     if (!try s.exists(series.placeFile())) return "-";
-    const place = std.mem.trimEnd(u8, try s.read(series.placeFile()), "\n");
+    const place = trimmed(try s.read(series.placeFile()));
     return switch (series) {
-        .cherry_pick, .revert => std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%s", place }), "\n"),
+        .cherry_pick, .revert => trimmed(try s.git("work", &.{ "log", "-1", "--format=%s", place })),
         else => place,
     };
 }
 
 /// The paths `git diff --name-only --diff-filter=U` lists, joined by commas; `-` for none.
 fn unmergedPaths(s: *Sandbox) ![]const u8 {
-    const out = std.mem.trimEnd(u8, try s.git("work", &.{ "diff", "--name-only", "--diff-filter=U" }), "\n");
+    const out = trimmed(try s.git("work", &.{ "diff", "--name-only", "--diff-filter=U" }));
     if (out.len == 0) return "-";
     return std.mem.replaceOwned(u8, s.arena(), out, "\n", ",");
 }
@@ -4364,7 +4366,7 @@ fn goOnInSeries(s: *Sandbox, series: Series, option: []const u8) ![]const u8 {
         output.code,
         try placeIn(s, series),
         try unmergedPaths(s),
-        std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%s" }), "\n"),
+        trimmed(try s.git("work", &.{ "log", "-1", "--format=%s" })),
     });
 }
 
@@ -4511,9 +4513,9 @@ fn waitsResolved(s: *Sandbox, waiting: Waiting) ![]const u8 {
         try s.gitFails("work", &.{ "merge", "--no-edit", "topic" });
     }
     if (waiting != .conflicts_left) _ = try s.git("work", &.{ "checkout", "HEAD", "--", "a.txt", "b.txt" });
-    const root = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }), "\n");
+    const root = trimmed(try s.git("work", &.{ "rev-list", "--max-parents=0", "HEAD" }));
     const tree = try s.arena().print("{s}^{{tree}}", .{root});
-    const side = std.mem.trimEnd(u8, try s.git("work", &.{ "commit-tree", tree, "-p", root, "-m", "Side" }), "\n");
+    const side = trimmed(try s.git("work", &.{ "commit-tree", tree, "-p", root, "-m", "Side" }));
     _ = try s.git("work", &.{ "branch", "side", side });
     return repo;
 }
@@ -4754,7 +4756,7 @@ test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not
             // git's state says nothing of the stop: the continue fails with git's words.
             .revert => {
                 const refused = try s.expectFailure(.@"Git.Continue", repo, {});
-                try expect(std.mem.find(u8, refused, "the hook says no") != null);
+                try expectSays(refused, "the hook says no");
             },
             else => unreachable,
         }
@@ -4771,7 +4773,7 @@ test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not
         // A revert with commits left and none picked refuses the change added
         // (issue 7232313).
         const words = if (series == .cherry_pick) "the hook says no" else "would be overwritten";
-        try expect(std.mem.find(u8, refused, words) != null);
+        try expectSays(refused, words);
         try expectEqualStrings(place, try placeIn(s, series));
         // Given up, the branch is where the operation started.
         try s.call(.@"Git.Abort", repo, {});
@@ -4779,7 +4781,7 @@ test "a next commit a hook refuses: git marks the stop of a cherry-pick, and not
         try expectEqual(null, over.operation);
         try expectEqual(0, over.changes.len);
         const start = if (series == .cherry_pick) "Change a on main" else "Change a again";
-        try expectEqualStrings(start, std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%s" }), "\n"));
+        try expectEqualStrings(start, trimmed(try s.git("work", &.{ "log", "-1", "--format=%s" })));
     }
 }
 
@@ -5095,7 +5097,7 @@ test "the first start has no state; the identity is written to git's global conf
     try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userName, .value = "Grace Hopper" });
     try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userEmail, .value = "grace@example.com" });
     try s.call(.@"State.Welcomed", null, {});
-    try expect(std.mem.find(u8, try s.read(sandbox.global_config), "name = Grace Hopper") != null);
+    try expectSays(try s.read(sandbox.global_config), "name = Grace Hopper");
     try s.restart();
     try expect((try s.call(.@"State.Read", null, {})).welcomeCompleted);
     const identity = (try s.call(.@"Git.Identity", null, {})).identity.?;
@@ -5140,14 +5142,14 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try expectEqual(.difference, loaded.diff.imageCompare);
     // The history's options, under a key of their own.
     try expect(!loaded.history.graph and loaded.history.order == .topology);
-    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"history\"") != null);
+    try expectSays(try s.read("state/state.json"), "\"history\"");
     // The tags that wait for a push (ADR 0253).
     try expectEqual(1, loaded.tagsToPush.len);
     try expectEqualStrings("v2", loaded.tagsToPush[0].tags[1]);
     // The branches pinned, under a key of their own (ADR 0293).
     try expectEqual(1, loaded.pinnedBranches.len);
     try expectEqualStrings("release/2026-12", loaded.pinnedBranches[0].branches[0]);
-    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"pinnedBranches\"") != null);
+    try expectSays(try s.read("state/state.json"), "\"pinnedBranches\"");
     // The groups of the repositories, an empty one too (ADR 0296).
     try expectEqual(2, loaded.repositoryGroups.len);
     try expectEqualStrings("Work", loaded.repositoryGroups[0].name);
@@ -5161,8 +5163,8 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try s.restart();
     try expectEqual(.words, (try s.call(.@"State.Read", null, {})).diff.layout);
     const file = try s.read("state/state.json");
-    try expect(std.mem.find(u8, file, "\"layout\": \"unified\"") != null);
-    try expect(std.mem.find(u8, file, "\"words\": true") != null);
+    try expectSays(file, "\"layout\": \"unified\"");
+    try expectSays(file, "\"words\": true");
 
     // Forgetting a repository forgets its alias, its tags and its pins, and takes it out of its
     // group, which stays.
@@ -5194,7 +5196,7 @@ test "the state keeps a repository's URL, and a repository relocated keeps its a
     try s.restart();
     const kept = try s.call(.@"State.Read", null, {});
     try expectEqualStrings(url, kept.remoteUrls[0].url);
-    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"remoteUrls\"") != null);
+    try expectSays(try s.read("state/state.json"), "\"remoteUrls\"");
 
     try s.call(.@"State.Relocate", null, .{ .repository = one, .to = moved, .url = url });
     try s.restart();
@@ -5216,7 +5218,7 @@ test "a state file that is not GitDesk's can't be read, and one of another versi
     defer s.destroy();
     try s.write("state/state.json", "not json");
     const cause = try s.expectFailure(.@"State.Read", null, {});
-    try expect(std.mem.find(u8, cause, "state") != null);
+    try expectSays(cause, "state");
     // The file is read again on the next try.
     try s.write("state/state.json", "{\"welcomeCompleted\": true, \"somethingNew\": [1, 2]}");
     const loaded = try s.call(.@"State.Read", null, {});
@@ -5259,7 +5261,7 @@ test "the settings are saved with the state, and a prompt turned off stays off a
     try expect(!settings.prompts.forcePushing and !settings.prompts.undoCommit);
     try expect(settings.prompts.removingRepositories);
     try expectEqual(.stash, settings.branchSwitchBehavior);
-    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"branchSwitchBehavior\": \"stash\"") != null);
+    try expectSays(try s.read("state/state.json"), "\"branchSwitchBehavior\": \"stash\"");
 }
 
 test "a write of the saved state the disk refuses says which file and why, in words" {
@@ -5382,7 +5384,7 @@ test "a new repository is made in its folder, where there is none yet" {
     try expectEqualStrings("main", status.branch);
 
     const cause = try s.expectFailure(.@"Git.Init", null, .{ .path = folder });
-    try expect(std.mem.find(u8, cause, "already holds a repository") != null);
+    try expectSays(cause, "already holds a repository");
 }
 
 test "a new repository starts on the default branch the global config names, else on main" {
@@ -5404,7 +5406,7 @@ test "the settings write the branch a new repository starts on to the global con
     // The sandbox's global config names main.
     try expectEqualStrings("main", (try s.call(.@"Git.Identity", null, {})).defaultBranch.?);
     try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .initDefaultBranch, .value = "trunk" });
-    try expect(std.mem.find(u8, try s.read(sandbox.global_config), "defaultBranch = trunk") != null);
+    try expectSays(try s.read(sandbox.global_config), "defaultBranch = trunk");
     const read = try s.call(.@"Git.Identity", null, {});
     try expectEqualStrings("trunk", read.defaultBranch.?);
     try expectEqual(null, read.identity); // the identity is apart from it
@@ -5703,8 +5705,8 @@ test "the status names the files resolved while a merge waits, and undoing makes
         } else return error.TestNotConflicted;
         try expectEqual(.{ kind.head, kind.incoming }, .{ c.head, c.incoming });
     }
-    try expect(std.mem.find(u8, try s.read("work/added.txt"), "<<<<<<<") != null);
-    try expect(std.mem.find(u8, try s.read("work/both.txt"), "<<<<<<<") != null);
+    try expectSays(try s.read("work/added.txt"), "<<<<<<<");
+    try expectSays(try s.read("work/both.txt"), "<<<<<<<");
     try expect(!try s.exists("work/ours gone.txt"));
     try expect(!try s.exists("work/theirs gone.txt"));
     // The file resolved in the terminal too.
@@ -6051,7 +6053,7 @@ test "git reads no system config with the settings of the sandbox, only the conf
         .env = &with_system,
     };
     const read = try run.out(&.{ "config", "--list" });
-    try expect(std.mem.find(u8, read, "credential.helper=from-the-system") != null);
+    try expectSays(read, "credential.helper=from-the-system");
 
     // …and not when it is, as the sandbox sets it.
     try with_system.put("GIT_CONFIG_NOSYSTEM", s.git_environment.noSystemConfig.?);
@@ -6097,7 +6099,7 @@ test "a git that is not at the path the settings name is not found" {
     defer missing.deinit();
     var run: sandbox.exec.git.Run = .{ .git = &missing, .io = s.io, .arena = s.arena(), .cwd = s.root };
     try std.testing.expectError(error.GitNotFound, run.out(&.{"--version"}));
-    try expect(std.mem.find(u8, run.cause, "nowhere") != null);
+    try expectSays(run.cause, "nowhere");
     // Git is looked for first: in a folder that is missing too, it is git that is.
     var elsewhere = run.in(try s.path("gone"));
     try std.testing.expectError(error.GitNotFound, elsewhere.out(&.{"--version"}));
@@ -6110,7 +6112,7 @@ test "a git that is not at the path the settings name is not found" {
     };
     var gone = present.in(try s.path("gone"));
     try std.testing.expectError(error.GitFailed, gone.out(&.{"--version"}));
-    try expect(std.mem.find(u8, gone.cause, "doesn't exist") != null);
+    try expectSays(gone.cause, "doesn't exist");
 
     // An executor fails as `Git.Missing`, with the same cause (ADR 0165).
     const repo = try s.init("work");
@@ -6118,8 +6120,8 @@ test "a git that is not at the path the settings name is not found" {
     var options = s.options();
     options.git = try s.path("nowhere/git");
     s.executors = try sandbox.exec.Executors.create(s.gpa, s.io, options);
-    const cause = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .worktree = repo, .repository = repo });
-    try expect(std.mem.find(u8, cause, "nowhere") != null);
+    const cause = try s.expectError(.@"Git.Status", .@"Git.Missing", null, sandbox.readIn(repo));
+    try expectSays(cause, "nowhere");
 }
 
 // ---- the stash and tags ----
@@ -6224,7 +6226,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
     try expectEqual(1, try stashCount(s, "work"));
     const twice = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = kept, .path = "new [1].txt" });
-    try expect(std.mem.find(u8, twice, "already exists in working directory") != null);
+    try expectSays(twice, "already exists in working directory");
     try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
 
     // A tracked file of the stash comes back over the file as the commit has it, and is refused
@@ -6234,7 +6236,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     const of_a = (try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).made.?;
     try s.write("work/a.txt", "a, mine\n");
     const changed = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "a.txt" });
-    try expect(std.mem.find(u8, changed, "patch does not apply") != null);
+    try expectSays(changed, "patch does not apply");
     try expectEqualStrings("a, mine\n", try s.read("work/a.txt"));
     _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
     try s.call(.@"Git.StashRestoreFile", repo, .{ .sha = of_a, .path = "a.txt" });
@@ -6663,7 +6665,7 @@ test "git keeps the branch a stash names in its message, by place, and a commit 
     _ = try s.git("work", &.{ "stash", "push", "--quiet", "--include-untracked", "-m", "!!GitHub_Desktop<main>" });
     _ = try s.git("work", &.{ "branch", "-m", "main", "trunk" });
     const top_args = [_][]const u8{ "log", "-g", "-1", "--format=%gs%x09%T%x09%P", "refs/stash" };
-    const top = std.mem.trim(u8, try s.git("work", &top_args), "\n");
+    const top = trimmed(try s.git("work", &top_args));
     var parts = std.mem.splitScalar(u8, top, '\t');
     try expectEqualStrings("On main: !!GitHub_Desktop<main>", parts.next().?);
     const tree = parts.next().?;
@@ -6674,12 +6676,12 @@ test "git keeps the branch a stash names in its message, by place, and a commit 
     try args.append(s.arena(), "commit-tree");
     while (parents.next()) |parent| try args.appendSlice(s.arena(), &.{ "-p", parent });
     try args.appendSlice(s.arena(), &.{ "-m", moved, "--no-gpg-sign", tree });
-    const made = std.mem.trim(u8, try s.git("work", args.items), "\n");
+    const made = trimmed(try s.git("work", args.items));
     _ = try s.git("work", &.{ "stash", "store", "-m", moved, made });
     _ = try s.git("work", &.{ "stash", "drop", "--quiet", "refs/stash@{1}" });
     const after = try stashLines(s);
     try expect(std.mem.startsWith(u8, after, "refs/stash@{0}\t"));
-    try expect(std.mem.find(u8, after, "\t" ++ moved ++ "\n") != null);
+    try expectSays(after, "\t" ++ moved ++ "\n");
     try expect(std.mem.find(u8, after, "<main>") == null);
     try expectEqual(3, try stashCount(s, "work"));
     // The stash made again pops as the one it was made from.
@@ -6704,7 +6706,7 @@ test "the stack of stashes is read whole: a marked stash, one with a message, a 
     try s.write("work/a.txt", "detached\n");
     _ = try s.git("work", &.{ "stash", "push", "--quiet" });
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "--short", "HEAD" }), "\n");
+    const head = trimmed(try s.git("work", &.{ "rev-parse", "--short", "HEAD" }));
     const plain = try s.arena().print("{s} Add a", .{head});
 
     const text = try s.git("work", &stash_entries.list_args);
@@ -6756,7 +6758,7 @@ test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, 
     try s.write("work/a.txt", "edited\n");
     const refused = try s.gitOutput("work", &pop);
     try expect(refused.code != 0);
-    try expect(std.mem.find(u8, refused.stderr, "would be overwritten by merge") != null);
+    try expectSays(refused.stderr, "would be overwritten by merge");
     try expectEqualStrings(kept, refused.stdout);
     try expectEqualStrings("edited\n", try s.read("work/a.txt"));
     try expectEqual(1, try stashCount(s, "work"));
@@ -6771,7 +6773,7 @@ test "git keeps a stash whose pop stops at a conflict, says so on stdout alone, 
     try s.write("work/new.txt", "in the way\n");
     const in_way = try s.gitOutput("work", &pop);
     try expect(in_way.code != 0);
-    try expect(std.mem.find(u8, in_way.stderr, "could not restore untracked files from stash") != null);
+    try expectSays(in_way.stderr, "could not restore untracked files from stash");
     try expectEqualStrings("b, stashed\n", try s.read("work/b.txt"));
     try expectEqualStrings("in the way\n", try s.read("work/new.txt"));
     try expectEqual(1, try stashCount(s, "work"));
@@ -6805,7 +6807,7 @@ test "a branch has one stash, which a new one overwrites, and others' lie apart 
     // A stash of main, made with GitHub Desktop's marker; a second one takes its place (ADR 0247).
     try s.write("work/a.txt", "first\n");
     try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
-    try expect(std.mem.find(u8, try stashLines(s), "\tOn main: !!GitHub_Desktop<main>\n") != null);
+    try expectSays(try stashLines(s), "\tOn main: !!GitHub_Desktop<main>\n");
     try s.write("work/a.txt", "second\n");
     try expect((try s.call(.@"Git.StashPush", repo, {})).made != null);
     try expectEqual(1, try stashCount(s, "work"));
@@ -6840,7 +6842,7 @@ test "a branch has one stash, which a new one overwrites, and others' lie apart 
     try s.call(.@"Git.StashDrop", repo, try branchStash(s, repo));
     try expect(!(try s.status(repo)).branchHasStash());
     try expectEqual(1, try stashCount(s, "work"));
-    try expect(std.mem.find(u8, try stashLines(s), "WIP on topic") != null);
+    try expectSays(try stashLines(s), "WIP on topic");
 }
 
 test "a renamed branch takes its stash along, and a deleted one leaves it" {
@@ -6923,7 +6925,7 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
 
     // A name that is taken, one git doesn't allow, one that looks like an option and a commit that isn't there.
     const taken = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = second });
-    try expect(std.mem.find(u8, taken, "already exists") != null);
+    try expectSays(taken, "already exists");
     _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "two..dots", .sha = second });
     _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "--list", .sha = second });
     _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "v3", .sha = "0000000000000000000000000000000000000000" });
@@ -6938,7 +6940,7 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
 
     // A tag that is not there fails, once the others are deleted; a name that looks like an option is a name.
     const missing = try s.expectFailure(.@"Git.TagDelete", repo, .{ .tags = &.{ "v1.0", "nowhere" } });
-    try expect(std.mem.find(u8, missing, "not found") != null);
+    try expectSays(missing, "not found");
     try expectEqualStrings("", try tagList(s, "work"));
     _ = try s.expectFailure(.@"Git.TagDelete", repo, .{ .tags = &.{"--list"} });
 }
@@ -7002,7 +7004,7 @@ test "export: commits are saved as one patch, the oldest first, which git am app
         .shas = &.{second},
         .path = try s.path("no/folder/a.patch"),
     });
-    try expect(std.mem.find(u8, unwritten, "can't be written") != null);
+    try expectSays(unwritten, "can't be written");
 }
 
 test "export: the app's log is written to the file picked, in place of what it held, in no repository" {
@@ -7014,7 +7016,7 @@ test "export: the app's log is written to the file picked, in place of what it h
     try expectEqualStrings("2026-11-17 14:03\tgit\tGit.Status: done\n", try s.read("log.txt"));
     const nowhere = try s.path("no/folder/log.txt");
     const unwritten = try s.expectFailure(.@"Log.Write", null, .{ .path = nowhere, .text = "" });
-    try expect(std.mem.find(u8, unwritten, "can't be written") != null);
+    try expectSays(unwritten, "can't be written");
 }
 
 test "patch: the changes included are written as a patch, untracked files and lines too, the index left" {
@@ -7070,20 +7072,20 @@ test "patch: the changes included are written as a patch, untracked files and li
     const fresh = try s.init("fresh");
     try s.write("fresh/x.txt", "x\n");
     try s.call(.@"Git.ChangesPatch", fresh, .{ .paths = &.{"x.txt"}, .path = try s.path("fresh.patch") });
-    try expect(std.mem.find(u8, try s.read("fresh.patch"), "new file mode") != null);
+    try expectSays(try s.read("fresh.patch"), "new file mode");
 
     // A file the last commit has as it is makes no patch, and a folder that is not there takes none.
     const none = try s.expectFailure(.@"Git.ChangesPatch", repo, .{
         .paths = &.{"e.txt"},
         .path = try s.path("e.patch"),
     });
-    try expect(std.mem.find(u8, none, "no change") != null);
+    try expectSays(none, "no change");
     try expect(!try s.exists("e.patch"));
     const unwritten = try s.expectFailure(.@"Git.ChangesPatch", repo, .{
         .paths = &.{"b.txt"},
         .path = try s.path("no/folder/b.patch"),
     });
-    try expect(std.mem.find(u8, unwritten, "can't be written") != null);
+    try expectSays(unwritten, "can't be written");
 }
 
 test "patch: a patch is applied to the working tree, and commits as commits, whole or not at all" {
@@ -7106,7 +7108,7 @@ test "patch: a patch is applied to the working tree, and commits as commits, who
     // Again, it doesn't apply, in git's words; a patch of two files one of which doesn't apply
     // changes neither.
     const twice = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("diff.patch") });
-    try expect(std.mem.find(u8, twice, "patch does not apply") != null);
+    try expectSays(twice, "patch does not apply");
     _ = try s.git("other", &.{ "checkout", "--", "a.txt" });
     try s.write("work/b.txt", "B\n");
     try s.write("both.patch", try s.git("work", &.{"diff"}));
@@ -7130,7 +7132,7 @@ test "patch: a patch is applied to the working tree, and commits as commits, who
     try s.commitFile("other", "b.txt", "not B\n", "Other");
     const head = try s.revParse("other", "HEAD");
     const stopped = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("two.patch") });
-    try expect(std.mem.find(u8, stopped, "b.txt") != null);
+    try expectSays(stopped, "b.txt");
     try expectEqualStrings(head, try s.revParse("other", "HEAD"));
     try expectEqualStrings("1\n", try s.read("other/a.txt"));
     try expectEqualStrings("", try s.git("other", &.{ "status", "--porcelain" }));
@@ -7140,13 +7142,13 @@ test "patch: a patch is applied to the working tree, and commits as commits, who
     _ = try s.gitOutput("other", &.{ "am", "--quiet", try s.path("two.patch") });
     try expect(try s.exists("other/.git/rebase-apply"));
     const waits = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("two.patch") });
-    try expect(std.mem.find(u8, waits, "waits") != null);
+    try expectSays(waits, "waits");
     try expect(try s.exists("other/.git/rebase-apply"));
     _ = try s.git("other", &.{ "am", "--abort" });
 
     // A file that is not there.
     const missing = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("gone.patch") });
-    try expect(std.mem.find(u8, missing, "can't be read") != null);
+    try expectSays(missing, "can't be read");
 }
 
 test "a branch whose upstream has another name pushes to it, by force too, as GitHub Desktop pushes" {
@@ -7321,7 +7323,7 @@ test "a push names the tags that wait for it, whatever their kind and commit, an
         .kind = .plain,
         .tags = &.{"light"},
     });
-    try expect(std.mem.find(u8, missing, "light") != null);
+    try expectSays(missing, "light");
 }
 
 // ---- cloning, the remote's URL and worktrees ----
@@ -7362,7 +7364,7 @@ test "a clone makes its folder and the folders on the way, reports progress, and
     try s.write("full/keep.txt", "keep\n");
     const full = try s.path("full");
     const refused = try s.expectFailure(.@"Git.Clone", full, .{ .source = source, .path = full });
-    try expect(std.mem.find(u8, refused, "already exists") != null);
+    try expectSays(refused, "already exists");
     try expectEqualStrings("keep\n", try s.read("full/keep.txt"));
     // A source that isn't there leaves no folder, and fails as a remote that does (ADR 0165).
     const nowhere = try s.path("clones/nowhere");
@@ -7373,7 +7375,7 @@ test "a clone makes its folder and the folders on the way, reports progress, and
     try s.write("nota/keep.txt", "keep\n");
     const not_a_repository: t.CloneRequest = .{ .source = try s.path("nota"), .path = nowhere };
     const said = try s.expectError(.@"Git.Clone", .@"Remote.Failed", nowhere, not_a_repository);
-    try expect(std.mem.find(u8, said, "does not exist") != null);
+    try expectSays(said, "does not exist");
     try expect(!try s.exists("clones/nowhere"));
     _ = try s.expectFailure(.@"Git.Clone", null, .{ .source = source, .path = "relative/work" });
 
@@ -7611,7 +7613,7 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     try expectEqual(.unchecked, signature.check);
     // With one set that names the key, written from the home as the settings may have it, it
     // holds, by its principal and the key's fingerprint.
-    const data = std.mem.trim(u8, try s.read("home/.ssh/id_ed25519.pub"), "\n");
+    const data = trimmed(try s.read("home/.ssh/id_ed25519.pub"));
     try s.write("home/.ssh/allowed_signers", try std.mem.concat(s.arena(), u8, &.{ "ada@example.com ", data, "\n" }));
     const allowed = "~/.ssh/allowed_signers";
     try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .gpgSshAllowedSignersFile, .value = allowed });
@@ -7622,7 +7624,7 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     try expect(std.mem.startsWith(u8, signature.key.?, "SHA256:"));
     // So is a tag.
     try s.call(.@"Git.Tag", repo, .{ .name = "v1", .sha = head });
-    try expect(std.mem.find(u8, try s.git("work", &.{ "cat-file", "tag", "v1" }), "BEGIN SSH SIGNATURE") != null);
+    try expectSays(try s.git("work", &.{ "cat-file", "tag", "v1" }), "BEGIN SSH SIGNATURE");
 
     // The repository's own config signs nothing: its commits are not signed.
     try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).signing);
@@ -7905,7 +7907,7 @@ test "the issues are read with their forge ids, by the mirrors of the work tree'
         const tree = try s.revParse("work", try s.arena().print("{s}^{{tree}}", .{ref}));
         const record = try s.arena().print("Record export\n\nProvider-ID: {s}\n", .{id});
         const tip = try s.revParse("work", ref);
-        const made = std.mem.trimEnd(u8, try s.git("work", &.{ "commit-tree", tree, "-p", tip, "-m", record }), "\n");
+        const made = trimmed(try s.git("work", &.{ "commit-tree", tree, "-p", tip, "-m", record }));
         _ = try s.git("work", &.{ "update-ref", ref, made });
     }
 
@@ -7963,7 +7965,7 @@ test "the issues are read with their assignees, and the logins of their people o
     const tip = try s.revParse("work", ref);
     const assign = "Assign\n\nAssignee: ada@example.com\n" ++
         "X-Assignees: ada@example.com, grace@users.noreply.github.com, bob@example.com\n";
-    const assigned = std.mem.trimEnd(u8, try s.git("work", &.{ "commit-tree", tree, "-p", tip, "-m", assign }), "\n");
+    const assigned = trimmed(try s.git("work", &.{ "commit-tree", tree, "-p", tip, "-m", assign }));
     _ = try s.git("work", &.{ "update-ref", ref, assigned });
 
     // Without `.gitissuez` no one has a login.
@@ -8042,7 +8044,7 @@ test "a sync of the issues pushes them to the remote, and merges what another cl
     // A remote that is not there fails as a fetch from it does, with git's words.
     _ = try s.git("work", &.{ "remote", "set-url", "origin", try s.path("gone.git") });
     const gone = try s.expectError(.@"Git.SyncIssues", .@"Remote.Failed", work, .{ .branch = "main" });
-    try expect(std.mem.find(u8, gone, "does not appear to be a git repository") != null);
+    try expectSays(gone, "does not appear to be a git repository");
     // Without a remote, there is nothing to sync with.
     _ = try s.git("work", &.{ "remote", "remove", "origin" });
     try expectEqualStrings(
@@ -8317,7 +8319,7 @@ test "an issue moved in its column is placed before or after another, or last, w
     try expectEqual(null, (try issueIn(read, first)).rank);
     // Its state stays as it was: none, which is the first.
     try expect(std.mem.find(u8, try issueTip(s, second), "X-Workflow-State") == null);
-    try expect(std.mem.find(u8, try issueTip(s, second), try s.arena().print("X-Rank: {s}", .{key})) != null);
+    try expectSays(try issueTip(s, second), try s.arena().print("X-Rank: {s}", .{key}));
 
     // After it: right below it, above those without a key.
     try s.call(.@"Git.EditIssue", repo, .{ .issue = first, .change = .{ .move = .{
@@ -8370,7 +8372,7 @@ test "an issue moved to another state takes its state and its place there, and o
     for ([_][]const u8{ rows, list }) |id| {
         const issue = try issueIn(read, id);
         try expectEqualStrings("ready", read.workflowStates[issue.workflow.?]);
-        try expect(std.mem.find(u8, try issueTip(s, id), "X-Workflow-State: ready") != null);
+        try expectSays(try issueTip(s, id), "X-Workflow-State: ready");
     }
     try expect(std.mem.order(u8, (try issueIn(read, list)).rank.?, (try issueIn(read, rows)).rank.?) == .lt);
 
@@ -8398,8 +8400,8 @@ test "an issue moved to another state takes its state and its place there, and o
     try expectEqual(.open, open.state);
     try expectEqualStrings("in-progress", read.workflowStates[open.workflow.?]);
     const tip = try issueTip(s, milestone);
-    try expect(std.mem.find(u8, tip, "X-Workflow-State: in-progress") != null);
-    try expect(std.mem.find(u8, tip, try s.arena().print("X-Rank: {s}", .{open.rank.?})) != null);
+    try expectSays(tip, "X-Workflow-State: in-progress");
+    try expectSays(tip, try s.arena().print("X-Rank: {s}", .{open.rank.?}));
 
     // A state git's config doesn't name the library refuses, in its words, and nothing is written.
     const refused = try s.expectFailure(.@"Git.EditIssue", repo, .{ .issue = rows, .change = .{ .move = .{
@@ -8437,15 +8439,15 @@ test "workflow states are written to .gitissuez, its comments kept, read back wi
     try expectEqualStringLists(&own, read.workflowStates);
     var written = try s.read("work/.gitissuez");
     for ([_][]const u8{ "# Shared by everyone.", "# What counts as done.", "doneStates = wontfix" }) |kept| {
-        try expect(std.mem.find(u8, written, kept) != null);
+        try expectSays(written, kept);
     }
-    try expect(std.mem.find(u8, written, "workflowStates = todo,doing,in-review") != null);
+    try expectSays(written, "workflowStates = todo,doing,in-review");
 
     // The defaults unset the key, and nothing else.
     try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &defaults });
     written = try s.read("work/.gitissuez");
     try expect(std.mem.find(u8, written, "workflowStates") == null);
-    try expect(std.mem.find(u8, written, "doneStates = wontfix") != null);
+    try expectSays(written, "doneStates = wontfix");
     read = try s.call(.@"Git.Issues", repo, {});
     try expectEqual(.defaults, read.workflowSource);
     try expectEqualStringLists(&defaults, read.workflowStates);
@@ -8481,9 +8483,9 @@ test "a workflow state renamed moves its issues, those that name none in the fir
     try expectEqual(4, read.configuredStates);
     try expectEqualStringLists(&.{ "todo", "ready", "doing", "review" }, read.workflowStates);
     try expectEqualStrings("doing", read.workflowStates[(try issueIn(read, list)).workflow.?]);
-    try expect(std.mem.find(u8, try issueTip(s, list), "X-Workflow-State: doing") != null);
+    try expectSays(try issueTip(s, list), "X-Workflow-State: doing");
     try expectEqualStrings("todo", read.workflowStates[(try issueIn(read, rows)).workflow.?]);
-    try expect(std.mem.find(u8, try issueTip(s, rows), "X-Workflow-State: todo") != null);
+    try expectSays(try issueTip(s, rows), "X-Workflow-State: todo");
     // An issue in a state not renamed is not written.
     try expectEqualStrings(review_tip, try issueTip(s, milestone));
 }
@@ -8834,9 +8836,9 @@ test "a worktree is added with a branch checked out, and removed with its change
     try expect(!try s.exists("trees/topic"));
     try expect(std.mem.find(u8, try s.git("work", &.{ "worktree", "list" }), "trees/topic") == null);
     const open = try s.expectFailure(.@"Git.WorktreeRemove", other, .{ .worktree = other });
-    try expect(std.mem.find(u8, open, "is open") != null);
+    try expectSays(open, "is open");
     const main = try s.expectFailure(.@"Git.WorktreeRemove", other, .{ .worktree = repo });
-    try expect(std.mem.find(u8, main, "main working tree") != null);
+    try expectSays(main, "main working tree");
     _ = try s.expectFailure(.@"Git.WorktreeRemove", repo, .{ .worktree = try s.path("trees/full") });
     try expect(try s.exists("trees/full/keep.txt"));
     try s.call(.@"Git.WorktreeRemove", repo, .{ .worktree = other });
@@ -8859,15 +8861,15 @@ test "a worktree is moved to a folder that is not there, with its changes, and g
     try s.write("trees/full/keep.txt", "keep\n");
     const full = try s.path("trees/full");
     const there = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = tree, .path = full });
-    try expect(std.mem.find(u8, there, "is there already") != null);
+    try expectSays(there, "is there already");
     try expect(try s.exists("trees/topic/a.txt"));
     // git moves no main worktree, and a locked one in its words.
     const main = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = repo, .path = try s.path("moved") });
-    try expect(std.mem.find(u8, main, "main working tree") != null);
+    try expectSays(main, "main working tree");
     _ = try s.git("work", &.{ "worktree", "lock", tree });
     const elsewhere = try s.path("trees/x");
     const locked = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = tree, .path = elsewhere });
-    try expect(std.mem.find(u8, locked, "locked") != null);
+    try expectSays(locked, "locked");
     _ = try s.git("work", &.{ "worktree", "unlock", tree });
 
     // Moved from within itself, it keeps its changes and its branch, and git lists it there.
@@ -8898,7 +8900,7 @@ test "a worktree move git fails after it renamed the folder leaves the worktree 
     defer setMode(s, "work/.git/worktrees/topic", 0o700) catch {};
     const moved = try s.path("trees/renamed");
     const said = try s.expectFailure(.@"Git.WorktreeMove", tree, .{ .worktree = tree, .path = moved });
-    try expect(std.mem.find(u8, said, "gitdir") != null);
+    try expectSays(said, "gitdir");
     try expect(!try s.exists("trees/topic"));
     try expectEqualStrings("topic", (try s.status(moved)).branch);
 }
@@ -9153,7 +9155,7 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     // Changes of the working tree: git refuses, and nothing changes.
     try s.write("work/f.txt", "changed\n");
     const refused = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .before = one });
-    try expect(std.mem.find(u8, refused, "unstaged changes") != null);
+    try expectSays(refused, "unstaged changes");
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
     try expectEqualStrings("changed\n", try s.read("work/f.txt"));
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "f.txt" });
@@ -9175,7 +9177,7 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-edit", "--no-ff", "side" });
     const merged = try revParse(s, "work", "HEAD");
     const merge = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .before = one });
-    try expect(std.mem.find(u8, merge, "is a merge") != null);
+    try expectSays(merge, "is a merge");
     try expectEqualStrings(merged, try revParse(s, "work", "HEAD"));
 
     // A commit after the merge moved right before the next one, under the row of the merge's
@@ -9214,7 +9216,7 @@ test "commits are squashed into another, which keeps its place and takes the mes
     });
     try expectEqualStrings("Add b, c and d\nAdd a\n", try summaries(s, "work"));
     const body = try s.git("work", &.{ "log", "-1", "--format=%B" });
-    try expectEqualStrings("Add b, c and d\n\n#12 asked for them\n\nAll three", std.mem.trimEnd(u8, body, "\n"));
+    try expectEqualStrings("Add b, c and d\n\n#12 asked for them\n\nAll three", trimmed(body));
     const files = try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" });
     try expectEqualStrings("b.txt\nc.txt\nd.txt\n", files);
     try expectEqualStrings(a, try revParse(s, "work", "HEAD~1"));
@@ -9226,7 +9228,7 @@ test "commits are squashed into another, which keeps its place and takes the mes
     try s.call(.@"Git.Squash", repo, squashRequest(&.{try revParse(s, "work", "HEAD")}, a, "Add a to d"));
     try expectEqualStrings("Add a to d\n", try summaries(s, "work"));
     const alone = try s.git("work", &.{ "log", "-1", "--format=%B" });
-    try expectEqualStrings("Add a to d", std.mem.trimEnd(u8, alone, "\n"));
+    try expectEqualStrings("Add a to d", trimmed(alone));
     try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
 
     // An older commit into a newer one: it moves to it.
@@ -9247,13 +9249,13 @@ test "commits are squashed into another, which keeps its place and takes the mes
     _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{}, head, "None"));
     _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, "0000000000", "Nowhere"));
     const unnamed = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, a, " \n"));
-    try expect(std.mem.find(u8, unnamed, "no summary") != null);
+    try expectSays(unnamed, "no summary");
     try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
 }
 
 /// The whole message of the commit `rev` of `work`, without the line breaks after it.
 fn bodyOf(s: *Sandbox, rev: []const u8) ![]const u8 {
-    return std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%B", rev }), "\n");
+    return trimmed(try s.git("work", &.{ "log", "-1", "--format=%B", rev }));
 }
 
 /// A commit of the index as the `how` of `sha`, with the message `summary` of its own.
@@ -9408,9 +9410,9 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     // A change not added.
     try s.write("work/a.txt", "a, changed\n");
     const reorder = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
-    try expect(std.mem.find(u8, reorder, "unstaged changes") != null);
+    try expectSays(reorder, "unstaged changes");
     const squash = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{d}, c, "Add c and d"));
-    try expect(std.mem.find(u8, squash, "unstaged changes") != null);
+    try expectSays(squash, "unstaged changes");
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
 
@@ -9460,7 +9462,7 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
     try s.call(.@"Git.Reword", repo, reword(b, "  Add b, the second ", "\n#7 asked for it\n\n"));
     try expectEqualStrings("Add d\nAdd c\nAdd b, the second\nAdd a\n", try summaries(s, "work"));
     const body = try s.git("work", &.{ "log", "-1", "--format=%B", "HEAD~2" });
-    try expectEqualStrings("Add b, the second\n\n#7 asked for it", std.mem.trimEnd(u8, body, "\n"));
+    try expectEqualStrings("Add b, the second\n\n#7 asked for it", trimmed(body));
     try expectEqualStrings("b.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD~2" }));
     try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
     try expectEqual(null, (try s.status(repo)).operation);
@@ -9477,7 +9479,7 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
     const parent = try revParse(s, "work", "HEAD~1");
     try s.call(.@"Git.Reword", repo, reword(try revParse(s, "work", "HEAD"), "Add d last", "Why"));
     const amended = try s.git("work", &.{ "log", "-1", "--format=%B" });
-    try expectEqualStrings("Add d last\n\nWhy", std.mem.trimEnd(u8, amended, "\n"));
+    try expectEqualStrings("Add d last\n\nWhy", trimmed(amended));
     try expectEqualStrings(parent, try revParse(s, "work", "HEAD~1"));
     try expectEqualStrings("d.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" }));
     try expectChanges(&.{
@@ -9495,7 +9497,7 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
 
     // What is not reworded: a blank summary, a commit of no history of the branch.
     const unnamed = try s.expectFailure(.@"Git.Reword", repo, reword(b, " \n", "Why"));
-    try expect(std.mem.find(u8, unnamed, "no summary") != null);
+    try expectSays(unnamed, "no summary");
     _ = try s.expectFailure(.@"Git.Reword", repo, reword("0000000000", "Nowhere", ""));
     _ = try s.expectFailure(.@"Git.Reword", repo, reword("--root", "Nowhere", ""));
     try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
@@ -9685,7 +9687,7 @@ test "a patch whose lines a file no longer has is refused, and leaves the index 
     try s.commitFile("work", "a.txt", "other\n", "Replace a");
     try s.call(.@"Git.ResetIndex", repo, .{});
     const cause = try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{patch}, .action = .stage });
-    try expect(std.mem.find(u8, cause, "patch does not apply") != null);
+    try expectSays(cause, "patch does not apply");
     _ = try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{back}, .action = .discard });
     try expectEqualStrings("other\n", try s.read("work/a.txt"));
     try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
@@ -9922,7 +9924,7 @@ test "a git that can't be started is Git.Missing: a file that doesn't run, or a 
     s.git_program = try s.path("plain/git");
     try s.restart();
     _ = try s.expectError(.@"Git.Version", .@"Git.Missing", null, {});
-    _ = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .worktree = repo, .repository = repo });
+    _ = try s.expectError(.@"Git.Status", .@"Git.Missing", null, sandbox.readIn(repo));
     try std.Io.Dir.cwd().createDirPath(s.io, try s.path("folder/git"));
     s.git_program = try s.path("folder/git");
     try s.restart();
@@ -9938,7 +9940,7 @@ test "a command that writes the index fails as Repository.Locked while another g
     try s.write("work/a.txt", "changed\n");
     try s.write("work/.git/index.lock", "");
     const said = try s.expectError(.@"Git.Add", .@"Repository.Locked", repo, .{ .paths = &.{"a.txt"} });
-    try expect(std.mem.find(u8, said, "index.lock") != null);
+    try expectSays(said, "index.lock");
     var allowed = message("Empty");
     allowed.allowEmpty = true;
     _ = try s.expectError(.@"Git.Commit", .@"Repository.Locked", repo, allowed);
@@ -9974,10 +9976,10 @@ test "a repository whose folder is gone, or holds no repository, is Repository.M
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "First");
     try s.remove("work/.git");
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = repo, .repository = repo });
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, sandbox.readIn(repo));
     _ = try s.expectError(.@"Git.Add", .@"Repository.Missing", repo, .{ .paths = &.{"a.txt"} });
     try s.remove("work");
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = repo, .repository = repo });
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, sandbox.readIn(repo));
     _ = try s.expectError(.@"Git.Commit", .@"Repository.Missing", repo, message("Second"));
     _ = try s.expectError(.@"File.Write", .@"Repository.Missing", repo, .{ .path = "b.txt", .text = "b\n" });
     // A linked worktree whose repository is gone holds none either.
@@ -9987,7 +9989,7 @@ test "a repository whose folder is gone, or holds no repository, is Repository.M
     const tree = try s.path("trees/topic");
     try s.call(.@"Git.WorktreeAdd", main, .{ .path = tree, .branch = "topic" });
     try s.remove("main");
-    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .worktree = tree, .repository = tree });
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, sandbox.readIn(tree));
 }
 
 test "a repository in a folder whose name holds a colon, once gone, is missing and not the one around it" {
@@ -10661,7 +10663,7 @@ test "a clone that stores files with Git LFS gets its hooks, and its files where
     try s.call(.@"Git.Clone", null, .{ .source = source, .path = pulled });
     try expect(try s.exists("pulled/.git/hooks/pre-push"));
     const filter = try s.git("pulled", &.{ "config", "--local", "filter.lfs.process" });
-    try expectEqualStrings("git-lfs filter-process", std.mem.trimEnd(u8, filter, "\n"));
+    try expectEqualStrings("git-lfs filter-process", trimmed(filter));
     try expectEqualStrings("one\x00two\n", try s.read("pulled/big.bin"));
 }
 
@@ -10674,7 +10676,7 @@ fn configValue(s: *Sandbox, sub: []const u8, key: []const u8) !?[]const u8 {
     const out = try s.gitOutput(sub, &.{ "config", "--get", key });
     if (out.code == 1) return null;
     try expectEqual(0, out.code);
-    return std.mem.trimEnd(u8, out.stdout, "\n");
+    return trimmed(out.stdout);
 }
 
 /// Whether `ancestor` is an ancestor of `of`, or the same commit, in the repository in `sub`.

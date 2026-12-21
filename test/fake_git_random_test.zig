@@ -58,6 +58,7 @@ const M = gitdesk_app.M;
 const fake = @import("gitdesk_world.zig");
 const commands = @import("fake_git/commands.zig");
 const fake_issues = @import("fake_git/issues.zig");
+const repo_file = @import("fake_git/repository.zig");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -497,9 +498,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             if (tags.items.len == 0 or s.other()) break :tags .{ .tags = try a.dupe([]const u8, &.{"v9"}) };
             break :tags .{ .tags = try a.dupe([]const u8, &.{tags.items[s.a % tags.items.len]}) };
         },
-        .@"Git.Diff" => .{ .extent = .{ .plain = .{
-            .working = .{ .path = view.change(s, s.a) orelse return null },
-        } } },
+        .@"Git.Diff" => sandbox.plainDiff(.{ .working = .{ .path = view.change(s, s.a) orelse return null } }),
         .@"Git.Log" => .{ .from = view.sha(s, 0, 1), .offset = s.a % 3, .limit = 5 },
         .@"Git.WorktreeAdd" => .{
             .path = try std.fs.path.join(a, &.{ view.root, try a.print("wt-{d}", .{at}) }),
@@ -953,7 +952,7 @@ fn markerWithoutSha(a: Allocator, line: []const u8) ![]const u8 {
 
 fn sorted(a: Allocator, list: []const []const u8) ![]const []const u8 {
     const copy = try a.dupe([]const u8, list);
-    std.mem.sort([]const u8, copy, {}, lessThan);
+    std.mem.sort([]const u8, copy, {}, repo_file.lessThan);
     return copy;
 }
 
@@ -961,10 +960,6 @@ fn sortedChanges(a: Allocator, list: []const t.Change) ![]const t.Change {
     const copy = try a.dupe(t.Change, list);
     std.mem.sort(t.Change, copy, {}, byPath);
     return copy;
-}
-
-fn lessThan(_: void, x: []const u8, y: []const u8) bool {
-    return std.mem.lessThan(u8, x, y);
 }
 
 fn byPath(_: void, x: t.Change, y: t.Change) bool {
@@ -1177,10 +1172,7 @@ const Pair = struct {
                 if (repo.git.hook_refuses == null) {
                     const word = hook_words[n % hook_words.len];
                     repo.git.hook_refuses = word;
-                    try pair.s.writeScript(hook, try a.print(
-                        "grep -v '^#' \"$1\" | grep -q '{s}' && {{ echo 'the hook says no' >&2; exit 1; }}\nexit 0",
-                        .{word},
-                    ));
+                    try pair.s.writeScript(hook, try repo_file.refusingHook(a, word));
                 } else {
                     repo.git.hook_refuses = null;
                     try pair.s.remove(hook);
@@ -1235,8 +1227,8 @@ const Pair = struct {
             const theirs_file = try a.print("mail-{d}.theirs", .{at});
             try pair.s.write(theirs_file, theirs);
             const written = try terminal.out(&.{ "hash-object", "-w", try pair.s.path(base_file) });
-            const from = std.mem.trim(u8, written, "\n");
-            const to = std.mem.trim(u8, try terminal.out(&.{ "hash-object", try pair.s.path(theirs_file) }), "\n");
+            const from = sandbox.trimmed(written);
+            const to = sandbox.trimmed(try terminal.out(&.{ "hash-object", try pair.s.path(theirs_file) }));
             first = .{
                 .subject = try a.print("Change {s} by mail {d}", .{ path, at }),
                 .does = .conflicts,
@@ -1468,7 +1460,7 @@ const Pair = struct {
 
     fn fakeDiff(pair: *Pair, a: Allocator, v: *const View, step: Step) !?t.LoadedDiff {
         const path = v.change(step, step.a) orelse return null;
-        const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
+        const request = sandbox.plainDiff(.{ .working = .{ .path = path } });
         // A diff that fails is none to pick lines of; any other error is the test's.
         return pair.world.perform(a, .@"Git.Diff", pair.fake_path, request) catch |e| switch (e) {
             error.Failed => null,
@@ -1478,7 +1470,7 @@ const Pair = struct {
 
     fn realDiff(pair: *Pair, v: *const View, step: Step) !?t.LoadedDiff {
         const path = v.change(step, step.a) orelse return null;
-        const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
+        const request = sandbox.plainDiff(.{ .working = .{ .path = path } });
         return pair.s.call(.@"Git.Diff", pair.real_path, request) catch |e| switch (e) {
             error.OpFailed => null,
             else => e,

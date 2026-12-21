@@ -23,6 +23,7 @@ const expectEqualStringLists = sandbox.expectEqualStringLists;
 const withoutShas = sandbox.withoutShas;
 
 const message = sandbox.message;
+const plainDiff = sandbox.plainDiff;
 
 test {
     // What the fake makes of the text of its files, which has no git of its own to compare with.
@@ -99,6 +100,14 @@ const Fake = struct {
 /// The commit `rev` of git's repository names.
 fn revParse(s: *Sandbox, rev: []const u8) ![]const u8 {
     return s.revParse("work", rev);
+}
+
+/// A bare repository `origin.git` of git's, the remote `origin` of git's repository `repo`; and
+/// `/fake/origin.git`, the fake's of its own.
+fn bothWithOrigin(s: *Sandbox, f: *Fake, repo: []const u8) !void {
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
+    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
 }
 
 test "the fake locates a folder, a branch and a commit as Git.Locate does in exec_test.zig" {
@@ -211,12 +220,10 @@ test "the files of several commits are those from before the oldest to the newes
     };
     for (cases) |case| {
         const shas = real[case.span[0]..case.span[1]];
-        const of_real = try s.call(.@"Git.Diff", repo, .{ .extent = .{ .plain = .{ .commits = .{ .shas = shas } } } });
+        const of_real = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = shas } }));
         try expectFiles(case.files, of_real.files);
         const fake_shas = faked[case.span[0]..case.span[1]];
-        const of_fake = try f.call(.@"Git.Diff", .{ .extent = .{ .plain = .{
-            .commits = .{ .shas = fake_shas },
-        } } });
+        const of_fake = try f.call(.@"Git.Diff", plainDiff(.{ .commits = .{ .shas = fake_shas } }));
         try expectFiles(case.files, of_fake.files);
     }
 }
@@ -302,7 +309,7 @@ const Both = struct {
             if (std.mem.eql(u8, c.path, "f.txt")) break true;
         } else false;
         if (!changed) return;
-        const request: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "f.txt" } } } };
+        const request = plainDiff(.{ .working = .{ .path = "f.txt" } });
         try std.testing.expectEqualStrings(
             try withoutShas(a, try linesOf(a, try b.s.call(.@"Git.Diff", b.repo, request))),
             try withoutShas(a, try linesOf(a, try b.f.call(.@"Git.Diff", request))),
@@ -818,15 +825,11 @@ test "a rebase onto a branch HEAD merged picks the commits but the merge, and st
     }
 }
 
-/// Gives both sides a `prepare-commit-msg` hook that refuses a message holding `word`, or none. It
-/// reads the message without git's comments, which name the commits around it in a rebase.
+/// Gives both sides a `prepare-commit-msg` hook that refuses a message holding `word`, or none.
 fn hookOf(b: *Both, word: ?[]const u8) !void {
     const file = "work/.git/hooks/prepare-commit-msg";
     if (word) |refused| {
-        try b.s.writeScript(file, try b.s.arena().print(
-            "grep -v '^#' \"$1\" | grep -q '{s}' && {{ echo '{s}' >&2; exit 1; }}\nexit 0",
-            .{ refused, repo_file.hook_refused },
-        ));
+        try b.s.writeScript(file, try repo_file.refusingHook(b.s.arena(), refused));
     } else try b.s.remove(file);
     b.f.repo.git.hook_refuses = word;
 }
@@ -1340,9 +1343,7 @@ test "the issues a repository keeps read the same, none and the example, with th
     for (without_remote.issues, faked.issues) |x, y| try expectEqual(x.updated, y.updated);
     // Without a remote, none is counted as not pushed; with one, each of them.
     try expectEqual(0, without_remote.notPushed);
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
-    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+    try bothWithOrigin(s, f, repo);
     const with_remote = try s.call(.@"Git.Issues", repo, {});
     try expectSameIssues(with_remote, try f.call(.@"Git.Issues", {}));
     try expectEqual(fake_issues.example_ids.len, with_remote.notPushed);
@@ -1432,9 +1433,7 @@ test "a sync of the issues pushes them the same, leaving none to push, and needs
     try std.testing.expectEqualStrings(no_remote, said);
     try f.fails(.@"Git.SyncIssues", .{ .branch = "main" });
     try std.testing.expectEqualStrings(no_remote, f.world.cause);
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
-    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+    try bothWithOrigin(s, f, repo);
     const before = try s.status(repo);
     _ = try s.call(.@"Git.SyncIssues", repo, .{ .branch = "main" });
     _ = try f.call(.@"Git.SyncIssues", .{ .branch = "main" });
@@ -1929,7 +1928,7 @@ test "a history with merges lists its commits by topology as git does, each with
     second.limit = 2;
     try std.testing.expectEqualStrings(real.commits[2].sha, (try s.call(.@"Git.Log", repo, second)).commits[0].sha);
     // And the status reads its first page in it.
-    var asked: t.StatusRead = .{ .worktree = repo, .repository = repo };
+    var asked = sandbox.readIn(repo);
     asked.order = .topology;
     const read = try s.call(.@"Git.Status", null, asked);
     try std.testing.expectEqualStrings("Add o", read.commits[1].summary);
@@ -1973,7 +1972,7 @@ test "a commit of some lines of a file leaves the others a change, and a new fil
     try f.change(&.{ .{ .path = "a.txt", .kind = .modified }, .{ .path = "n.txt", .kind = .new } });
 
     for ([_][]const u8{ "a.txt", "n.txt" }) |path| {
-        const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
+        const of = plainDiff(.{ .working = .{ .path = path } });
         try s.call(.@"Git.ResetIndex", repo, .{});
         try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), path, .stage));
         try s.call(.@"Git.Commit", repo, message("Some lines"));
@@ -2001,7 +2000,7 @@ test "a patch of lines the index already holds is refused" {
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
-    const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "a.txt" } } } };
+    const of = plainDiff(.{ .working = .{ .path = "a.txt" } });
     const real_patch = try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .stage);
     const fake_patch = try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .stage);
     try s.call(.@"Git.Apply", repo, real_patch);
@@ -2021,7 +2020,7 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
-    const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "a.txt" } } } };
+    const of = plainDiff(.{ .working = .{ .path = "a.txt" } });
     try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .discard));
     try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .discard));
     for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
@@ -2117,15 +2116,15 @@ test "a diff has git's lines, of a change, of a commit and of the stash, expande
     const heads = [_][]const u8{ try revParse(s, "HEAD"), f.head(0) };
     var commit_diffs: [2]t.LoadedDiff = undefined;
     for (heads, &commit_diffs, 0..) |head, *read, side| {
-        const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .commit = .{ .shas = &.{head}, .path = "b.txt" } } } };
+        const of = plainDiff(.{ .commit = .{ .shas = &.{head}, .path = "b.txt" } });
         read.* = try if (side == 0) s.call(.@"Git.Diff", repo, of) else f.call(.@"Git.Diff", of);
     }
     try expectSameDiff(commit_diffs[0], commit_diffs[1]);
     const real_stash = (try s.call(.@"Git.StashPush", repo, {})).made.?;
     const fake_stash = (try f.call(.@"Git.StashPush", {})).made.?;
     for ([_][]const u8{ "a.txt", "n.txt" }) |path| {
-        const real: t.DiffRequest = .{ .extent = .{ .plain = .{ .stash = .{ .sha = real_stash, .path = path } } } };
-        const faked: t.DiffRequest = .{ .extent = .{ .plain = .{ .stash = .{ .sha = fake_stash, .path = path } } } };
+        const real = plainDiff(.{ .stash = .{ .sha = real_stash, .path = path } });
+        const faked = plainDiff(.{ .stash = .{ .sha = fake_stash, .path = path } });
         try expectSameDiff(try s.call(.@"Git.Diff", repo, real), try f.call(.@"Git.Diff", faked));
     }
 }
@@ -2157,7 +2156,7 @@ test "a diff too long to read has no lines, and one not in UTF-8 says so, of the
     const paths = [_][]const u8{ long, latin };
     const contents = [_]t.DiffContent{ .tooLong, .text };
     for (paths, contents) |path, content| {
-        const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = path } } } };
+        const of = plainDiff(.{ .working = .{ .path = path } });
         for ([_]t.LoadedDiff{ try s.call(.@"Git.Diff", repo, of), try f.call(.@"Git.Diff", of) }) |diff| {
             try expectEqual(content, diff.content);
             try expectEqual(content == .text, diff.notUtf8);
@@ -2171,7 +2170,7 @@ test "a diff too long to read has no lines, and one not in UTF-8 says so, of the
     const heads = [_][]const u8{ try revParse(s, "HEAD"), f.head(0) };
     for (paths, contents) |path, content| {
         for (heads, 0..) |head, side| {
-            const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .commit = .{ .shas = &.{head}, .path = path } } } };
+            const of = plainDiff(.{ .commit = .{ .shas = &.{head}, .path = path } });
             const diff = try if (side == 0) s.call(.@"Git.Diff", repo, of) else f.call(.@"Git.Diff", of);
             try expectEqual(content, diff.content);
             try expectEqual(content == .text, diff.notUtf8);
@@ -2202,7 +2201,7 @@ test "an add of no path adds every change, a new file and the rest of one partly
     try f.call(.@"File.Write", .{ .path = ".gitignore", .text = "*.log\n" });
     try f.call(.@"File.Write", .{ .path = "x.log", .text = "x\n" });
 
-    const of: t.DiffRequest = .{ .extent = .{ .plain = .{ .working = .{ .path = "a.txt" } } } };
+    const of = plainDiff(.{ .working = .{ .path = "a.txt" } });
     try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .stage));
     try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .stage));
     try s.call(.@"Git.Add", repo, .{ .paths = &.{} });
@@ -2210,10 +2209,8 @@ test "an add of no path adds every change, a new file and the rest of one partly
     try s.call(.@"Git.Commit", repo, message("All"));
     try f.call(.@"Git.Commit", message("All"));
 
-    const real = try s.call(.@"Git.Diff", repo, .{ .extent = .{ .plain = .{
-        .commits = .{ .shas = &.{try revParse(s, "HEAD")} },
-    } } });
-    const faked = try f.call(.@"Git.Diff", .{ .extent = .{ .plain = .{ .commits = .{ .shas = &.{f.head(0)} } } } });
+    const real = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{try revParse(s, "HEAD")} } }));
+    const faked = try f.call(.@"Git.Diff", plainDiff(.{ .commits = .{ .shas = &.{f.head(0)} } }));
     for ([_][]const t.ChangedFile{ real.files, faked.files }) |files| try expectFiles(&.{
         .{ .path = ".gitignore", .kind = .new },
         .{ .path = "a.txt", .kind = .modified },
@@ -2250,8 +2247,8 @@ test "another git's lock of the index fails what writes it, and a folder that is
     try s.remove("work/.git");
     f.repo.away = .not_repository;
     const missing: M.Error = .@"Repository.Missing";
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = repo, .repository = repo });
-    try f.failsWith(.@"Git.Status", missing, .{ .worktree = f.path, .repository = f.path });
+    _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(repo));
+    try f.failsWith(.@"Git.Status", missing, sandbox.readIn(f.path));
     _ = try s.expectError(.@"Git.Log", missing, repo, .{ .from = "HEAD", .offset = 0, .limit = 1 });
     try f.failsWith(.@"Git.Log", missing, .{ .from = f.head(0), .offset = 0, .limit = 1 });
 }
@@ -2335,10 +2332,10 @@ test "a repository's folder in the trash is gone, and its linked worktrees hold 
     try s.remove("work");
     try f.call(.@"Folder.Trash", .{ .path = f.path });
     const missing: M.Error = .@"Repository.Missing";
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = repo, .repository = repo });
-    try f.failsWith(.@"Git.Status", missing, .{ .worktree = f.path, .repository = f.path });
+    _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(repo));
+    try f.failsWith(.@"Git.Status", missing, sandbox.readIn(f.path));
     // The linked worktree's folder is there, and its git folder went with the repository.
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = tree, .repository = tree });
+    _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(tree));
     try std.testing.expectError(
         error.Failed,
         f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
@@ -2412,7 +2409,7 @@ test "a linked worktree's folder in the trash is gone, and the main one lists it
     try s.remove("trees/topic");
     try f.call(.@"Folder.Trash", .{ .path = fake_tree });
     const missing: M.Error = .@"Repository.Missing";
-    _ = try s.expectError(.@"Git.Status", missing, null, .{ .worktree = tree, .repository = tree });
+    _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(tree));
     try std.testing.expectError(
         error.Failed,
         f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
@@ -2647,12 +2644,10 @@ test "a remote's branch is made a local branch that tracks it, which a taken nam
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+    try bothWithOrigin(s, f, repo);
     // `topic` is published, and its local branch deleted: the remote's alone is left.
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try s.call(.@"Git.Branch", repo, .{ .name = "topic" });
@@ -2689,13 +2684,11 @@ test "a branch that tracks a remote's branch of another name pushes to that bran
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+    try bothWithOrigin(s, f, repo);
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
 
     const made: t.SwitchRequest = .{ .branch = "feature", .track = .{ .remote = "origin", .branch = "main" } };
@@ -2718,14 +2711,12 @@ test "a branch pushed by force elsewhere refuses a push, by force too, until a f
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    const origin = try s.path("origin.git");
-    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = origin });
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+    try bothWithOrigin(s, f, repo);
+    const origin = try s.path("origin.git");
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
 
     // Someone else writes the commit again and pushes it by force.
@@ -2766,8 +2757,6 @@ test "a comparison, a merge and a push of a branch take the branch where a tag h
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.commitFile("work", "c.txt", "c\n", "Add c");
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
-    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
@@ -2777,7 +2766,7 @@ test "a comparison, a merge and a push of a branch take the branch where a tag h
     try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
     try f.call(.@"Git.Switch", .{ .branch = "main" });
     try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
-    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+    try bothWithOrigin(s, f, repo);
 
     const real_compared = try s.call(.@"Git.Compare", repo, .{ .branch = "side" });
     const fake_compared = try f.call(.@"Git.Compare", .{ .branch = "side" });
@@ -2802,15 +2791,13 @@ test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes n
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     // 2026-11-17 13:03 UTC, the world's time, which a fetch of the fake is made at.
     f.world.now = 1_794_920_580 * std.time.ms_per_s;
 
-    try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
-    try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+    try bothWithOrigin(s, f, repo);
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
     try expectEqual(null, (try s.status(repo)).lastFetched);

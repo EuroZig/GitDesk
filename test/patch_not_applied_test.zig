@@ -14,6 +14,7 @@
 const std = @import("std");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const repo_file = @import("fake_git/repository.zig");
 const linesWith = sandbox.linesWith;
 const trimmed = sandbox.trimmed;
 const dash = sandbox.dash;
@@ -161,33 +162,17 @@ fn amFiles(s: *Sandbox) ![]const u8 {
     var names: std.ArrayList([]const u8) = .empty;
     var entries = dir.iterate();
     while (try entries.next(s.io)) |entry| try names.append(s.arena(), try s.arena().dupe(u8, entry.name));
-    std.mem.sort([]const u8, names.items, {}, lessThan);
+    std.mem.sort([]const u8, names.items, {}, repo_file.lessThan);
     return std.mem.join(s.arena(), ",", names.items);
-}
-
-fn lessThan(_: void, a: []const u8, b: []const u8) bool {
-    return std.mem.order(u8, a, b) == .lt;
 }
 
 fn amFile(s: *Sandbox, name: []const u8) ![]const u8 {
     return s.read(try std.fs.path.join(s.arena(), &.{ am_folder, name }));
 }
 
-/// The paths `git ls-files --resolve-undo` lists, once each, joined by commas.
+/// The paths of the resolved conflicts git keeps in `work`.
 fn resolveUndo(s: *Sandbox) ![]const u8 {
-    const out = try s.git(repo_name, &.{ "ls-files", "--resolve-undo", "-z" });
-    var paths: std.ArrayList(u8) = .empty;
-    var last: []const u8 = "";
-    var entries = std.mem.splitScalar(u8, out, 0);
-    while (entries.next()) |entry| {
-        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
-        const path = entry[tab + 1 ..];
-        if (std.mem.eql(u8, path, last)) continue;
-        if (paths.items.len != 0) try paths.append(s.arena(), ',');
-        try paths.appendSlice(s.arena(), path);
-        last = path;
-    }
-    return dash(paths.items);
+    return s.resolveUndoPaths(repo_name);
 }
 
 /// Everything of the repository a command could change: HEAD, the index, the working tree, the

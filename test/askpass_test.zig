@@ -12,6 +12,7 @@ const Io = std.Io;
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
+const expectSays = sandbox.expectSays;
 const remotes = @import("remotes_that_ask.zig");
 const protocol = @import("gitdesk_askpass");
 const HttpRemote = remotes.HttpRemote;
@@ -140,7 +141,7 @@ test "a password the remote refuses ends the answer as Remote.Failed, with git's
     const answered = try answer(s, try credentials(s, "ada", "wrong"));
     try std.testing.expectError(error.OpFailed, answered.ended);
     try expectEqual(.@"Remote.Failed", s.failure.?.name);
-    try expect(std.mem.find(u8, s.failure.?.cause, "Authentication failed") != null);
+    try expectSays(s.failure.?.cause, "Authentication failed");
     try expect(!try s.exists("clone"));
     try expectNoneWaits(s);
 }
@@ -157,7 +158,7 @@ test "an answer longer than the helper reads is refused, says why, and ends its 
     const answered = try answer(s, .{ .credentials = .{ .username = "ada", .password = .{ .text = long } } });
     try std.testing.expectError(error.OpFailed, answered.ended);
     try expectEqual(.@"Git.Failed", s.failure.?.name);
-    try expect(std.mem.find(u8, s.failure.?.cause, "64 KiB") != null);
+    try expectSays(s.failure.?.cause, "64 KiB");
     // The executors overwrote their copy of the password all the same.
     for (answered.job.job.payload.@"Git.Answer".credentials.password.text) |c| try expectEqual(0, c);
     try expectNoneWaits(s);
@@ -277,7 +278,7 @@ test "an answer with no command that waits fails, and git asks nothing for a cal
     // terminal, and nothing waits.
     const plain: t.CloneRequest = .{ .source = try h.remote.url(s), .path = try s.path("clone") };
     const refused = try s.expectError(.@"Git.Clone", .@"Remote.Failed", null, plain);
-    try expect(std.mem.find(u8, refused, "terminal prompts disabled") != null);
+    try expectSays(refused, "terminal prompts disabled");
     try expectNoneWaits(s);
 
     // Without the helper the clone fails so too, though its call could ask.
@@ -287,7 +288,7 @@ test "an answer with no command that waits fails, and git asks nothing for a cal
     var request = plain;
     request.mayAsk = true;
     const cause = try s.expectError(.@"Git.Clone", .@"Remote.Failed", null, request);
-    try expect(std.mem.find(u8, cause, "terminal prompts disabled") != null);
+    try expectSays(cause, "terminal prompts disabled");
 }
 
 /// Starts the helper as git would, with `number` and the socket of the executors, and returns its

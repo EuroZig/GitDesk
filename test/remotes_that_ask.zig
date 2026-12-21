@@ -66,7 +66,7 @@ pub const HttpRemote = struct {
         try s.commitFile("source", "a.txt", "a\n", "Add a");
         _ = try s.git("", &.{ "clone", "--quiet", "--bare", "source", "r.git" });
         _ = try s.git("r.git", &.{"update-server-info"});
-        return std.mem.trimEnd(u8, try s.git("r.git", &.{ "rev-parse", "main" }), "\n");
+        return s.revParse("r.git", "main");
     }
 
     /// Answers each request until it is cancelled.

@@ -152,7 +152,7 @@ fn fileState(s: *Sandbox) ![]const u8 {
     if (!try s.exists(repo_name ++ "/f.txt")) return "absent";
     const data = try s.read(repo_name ++ "/f.txt");
     if (std.mem.find(u8, data, "<<<<<<<") != null) return "markers";
-    return std.mem.trimEnd(u8, data, "\n");
+    return sandbox.trimmed(data);
 }
 
 /// The stages git holds the conflict of `f.txt` from, as `git ls-files --resolve-undo` lists
@@ -310,12 +310,12 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
         _ = try s.git(repo_name, &.{ "switch", "--quiet", "theirs" });
         try s.gitFails(repo_name, &.{ "rebase", "main" });
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .incoming });
-        try result.print(a, "resolved:{s}", .{try resolvedPaths(s)});
+        try result.print(a, "resolved:{s}", .{try s.resolveUndoPaths(repo_name)});
         // Continued, git stops at the next commit's conflict: the continue is done (ADR 0187).
         try s.call(.@"Git.Continue", repo, {});
-        try result.print(a, " next:{s}", .{try resolvedPaths(s)});
+        try result.print(a, " next:{s}", .{try s.resolveUndoPaths(repo_name)});
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .incoming });
-        try result.print(a, " next-resolved:{s}", .{try resolvedPaths(s)});
+        try result.print(a, " next-resolved:{s}", .{try s.resolveUndoPaths(repo_name)});
     }
     for ([_][]const u8{ "merge", "pop", "cherry-pick", "commit-in-rebase" }) |then| {
         // A merge resolved and committed, then a command that stops at a conflict in another file,
@@ -348,7 +348,7 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
                 try expectEqual(.rebase, (try s.status(repo)).operation.?);
             }
         }
-        try result.print(a, " {s}:{s}", .{ then, try resolvedPaths(s) });
+        try result.print(a, " {s}:{s}", .{ then, try s.resolveUndoPaths(repo_name) });
     }
     // Surprising: the conflict of a file resolved is kept past a commit, also one by hand while
     // a rebase waits, and each command that stops at a conflict forgets it, the next pick of a
@@ -427,23 +427,6 @@ fn forgetting(operation: Operation) ![]const u8 {
         try result.print(gpa, " {s}:{s}", .{ how, dash(try resolveUndo(s)) });
     }
     return result.toOwnedSlice(gpa);
-}
-
-/// The paths `git ls-files --resolve-undo -z` lists, once each, joined by commas, or "-".
-fn resolvedPaths(s: *Sandbox) ![]const u8 {
-    const out = try s.git(repo_name, &.{ "ls-files", "--resolve-undo", "-z" });
-    var paths: std.ArrayList(u8) = .empty;
-    var last: []const u8 = "";
-    var entries = std.mem.splitScalar(u8, out, 0);
-    while (entries.next()) |entry| {
-        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
-        const path = entry[tab + 1 ..];
-        if (std.mem.eql(u8, path, last)) continue;
-        if (paths.items.len != 0) try paths.append(s.arena(), ',');
-        try paths.appendSlice(s.arena(), path);
-        last = path;
-    }
-    return dash(paths.items);
 }
 
 test "git forgets the conflicts it keeps when the operation ends" {
@@ -583,7 +566,7 @@ fn noUndo(operation: Operation, file: NotHeld) ![]const u8 {
     defer s.destroy();
     _ = try makeConflict(s, operation, .both_modified);
     const output = try s.gitOutput(repo_name, &.{ "update-index", "--unresolve", "--", path });
-    const said = std.mem.trimEnd(u8, try s.arena().print("{s}{s}", .{ output.stdout, output.stderr }), "\n");
+    const said = sandbox.trimmed(try s.arena().print("{s}{s}", .{ output.stdout, output.stderr }));
     const after = try s.git(repo_name, &.{ "status", "--porcelain=v1", "--", path });
 
     const g = try Sandbox.create();

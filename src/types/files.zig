@@ -218,10 +218,9 @@ pub const FileArea = union(enum) {
 /// The file the area Files shows: its path, and its lines, which the list `fileLines` holds.
 pub const FileView = struct {
     path: []const u8,
-    /// The folder of its path, without the slash after it, and its name: `src`, `app.js`.
-    folder: ?[]const u8 = null,
+    /// Its name, without its folder: `app.js`.
     name: []const u8,
-    /// The folder as the header shows it before the name, with the slash after it, as a file row
+    /// Its folder as the header shows it before the name, with the slash after it, as a file row
     /// has it: `src/`; null at the top of the working tree.
     folderShown: ?[]const u8 = null,
     /// How many lines it has.

@@ -816,7 +816,6 @@ fn connectionOf(a: Allocator, app: *const Window, read: t.RepositorySettings, c:
     return .{
         .host = c.host,
         .key = key,
-        .files = files,
         .filesText = if (files.len == 0) null else must(std.mem.join(a, "\n", files)),
     };
 }

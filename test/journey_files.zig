@@ -90,7 +90,6 @@ test "a file selected shows its lines, then the commit that last changed each, w
     var model = try j.modelOf(.FilesView);
     try expectEqual(3, model.selectedRow.?);
     const view = model.file.lines;
-    try expectEqualStrings("src", view.folder.?);
     try expectEqualStrings("app.js", view.name);
     // The header shows the folder as a file row does, with its slash.
     try expectEqualStrings("src/", view.folderShown.?);

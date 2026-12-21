@@ -141,11 +141,9 @@ pub const ConnectionModel = struct {
     /// agent's and ssh's own" where none is fixed, "ssh's own" where no agent is asked, "No key"
     /// where ssh has none; or the `core.sshCommand` GitDesk didn't write, as it is.
     key: []const u8,
-    /// The files of the keys ssh offers, in its order, after the agent's where it asks one:
-    /// "~/.ssh/id_ed25519". Empty under a `core.sshCommand` GitDesk didn't write.
-    files: []const []const u8 = &.{},
-    /// The files as the settings show them, one a line: "~/.ssh/id_ed25519\n~/.ssh/work"; null
-    /// where it lists none, when the row of the files is hidden.
+    /// The files of the keys ssh offers, in its order, after the agent's where it asks one, one a
+    /// line: "~/.ssh/id_ed25519\n~/.ssh/work"; null where it offers none, under a
+    /// `core.sshCommand` GitDesk didn't write too, when the row of the files is hidden.
     filesText: ?[]const u8 = null,
 };
 

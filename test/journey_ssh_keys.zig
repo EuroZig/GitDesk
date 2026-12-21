@@ -40,10 +40,7 @@ test "the repository settings show the key ssh resolves, and pick one into the r
     var shown = try model(j);
     try expectEqualStrings("github.com", shown.connection.?.host);
     try expectEqualStrings("The SSH agent's and ssh's own", shown.connection.?.key);
-    try expectEqual(2, shown.connection.?.files.len);
-    try expectEqualStrings("~/.ssh/id_ed25519", shown.connection.?.files[0]);
-    try expectEqualStrings("/keys/old", shown.connection.?.files[1]);
-    // The settings show them one a line.
+    // The settings show the files ssh offers one a line, in its order.
     try expectEqualStrings("~/.ssh/id_ed25519\n/keys/old", shown.connection.?.filesText.?);
     try expectEqualStrings(
         "SSH Agent and Config*, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work",
@@ -137,7 +134,7 @@ test "a core.sshCommand GitDesk didn't write is shown as it is, and kept unless 
     });
     var shown = try model(j);
     try expectEqualStrings(command, shown.connection.?.key);
-    try expectEqual(0, shown.connection.?.files.len);
+    try expectEqual(null, shown.connection.?.filesText);
     try expectEqualStrings(
         command ++ "/core.sshCommand*, SSH Agent and Config, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work",
         try j.itemNames(shown.sshKeys.?),

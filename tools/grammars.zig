@@ -69,6 +69,18 @@ const Grammar = struct {
         return .{ .package = .tm_grammars, .file = file, .license = license, .linguist = linguist };
     }
 
+    /// Its path in the package, in `arena`: a grammar of tm-grammars is `grammars/<file>.json`.
+    fn path(g: Grammar, arena: Allocator) Allocator.Error![]const u8 {
+        if (g.package != .tm_grammars) return g.file;
+        return std.fmt.allocPrint(arena, "grammars/{s}.json", .{g.file});
+    }
+
+    /// Whether `notice_file`, a file the `NOTICE` of tm-grammars names, is the grammar's.
+    fn isNoticeFile(g: Grammar, notice_file: []const u8) bool {
+        if (g.package != .tm_grammars or !std.mem.endsWith(u8, notice_file, ".json")) return false;
+        return std.mem.eql(u8, notice_file[0 .. notice_file.len - ".json".len], g.file);
+    }
+
     /// The name of its packed block.
     fn name(g: Grammar) []const u8 {
         const base = if (std.mem.findScalarLast(u8, g.file, '/')) |slash| g.file[slash + 1 ..] else g.file;
@@ -360,24 +372,17 @@ pub fn main(init: std.process.Init) !void {
         const packages = try Packages.open(io, args[2..6]);
         return writeNotices(arena, io, packages, args[6], args[7], args[8]);
     }
-    if (args.len == 6 and std.mem.eql(u8, args[1], "list")) return printPaths(io, args[2..6]);
+    if (args.len == 6 and std.mem.eql(u8, args[1], "list")) return printPaths(arena, io, args[2..6]);
     fail("usage: gitdesk-grammars grammars|notices|list <tm-grammars> <yaml> <taplo> <linguist> ...", .{});
 }
 
 /// Prints the path of each grammar shipped, a line each: what `zig build syntax-reference` hands
 /// vscode-textmate.
-fn printPaths(io: Io, paths: []const []const u8) !void {
+fn printPaths(arena: Allocator, io: Io, paths: []const []const u8) !void {
     var buffer: [4096]u8 = undefined;
     var out = Io.File.stdout().writer(io, &buffer);
     const w = &out.interface;
-    for (shipped) |g| {
-        const dir = paths[@backingInt(g.package)];
-        if (g.package == .tm_grammars) {
-            try w.print("{s}/grammars/{s}.json\n", .{ dir, g.file });
-        } else {
-            try w.print("{s}/{s}\n", .{ dir, g.file });
-        }
-    }
+    for (shipped) |g| try w.print("{s}/{s}\n", .{ paths[@backingInt(g.package)], try g.path(arena) });
     try w.flush();
 }
 
@@ -398,16 +403,13 @@ fn writeGrammars(arena: Allocator, io: Io, packages: Packages, out_path: []const
     var window: [std.compress.flate.max_window_len]u8 = undefined;
     for (shipped) |g| {
         if (g.package == .tm_grammars) {
-            const spdx = licenseOf(sections, g.file) orelse
+            const spdx = licenseOf(sections, g) orelse
                 fail("{s}: tm-grammars' NOTICE names no licence", .{g.file});
             if (!std.mem.eql(u8, spdx, g.license.spdx())) {
                 fail("{s}: tm-grammars' NOTICE names {s}, the list {s}", .{ g.file, spdx, g.license.spdx() });
             }
         }
-        const path = if (g.package == .tm_grammars)
-            try std.fmt.allocPrint(arena, "grammars/{s}.json", .{g.file})
-        else
-            g.file;
+        const path = try g.path(arena);
         const json = try packages.dir(g.package).readFileAlloc(io, path, arena, .unlimited);
         const bytes = syntax.convert.blockOf(arena, json) catch |err| fail("{s}: {t}", .{ path, err });
         const b = syntax.block.Block.init(bytes) catch |err| fail("{s}: its block reads as {t}", .{ path, err });
@@ -451,7 +453,7 @@ fn writeGrammars(arena: Allocator, io: Io, packages: Packages, out_path: []const
         }
         try w.writeAll("    },\n");
     }
-    try w.print("    .xml = \"{f}\",\n}};\n", .{std.zig.fmtString(table.xml.?)});
+    try w.print("    .xml = \"{f}\",\n}};\n", .{std.zig.fmtString(table.xml)});
     try out.writeFile(io, .{ .sub_path = "grammars.zig", .data = source.written() });
 }
 
@@ -508,10 +510,10 @@ fn field(line: []const u8, name: []const u8) ?[]const u8 {
     return std.mem.trim(u8, line[name.len..], " ");
 }
 
-/// The SPDX name the `NOTICE` gives the grammar of `file`, without `.json`.
-fn licenseOf(sections: []const Section, file: []const u8) ?[]const u8 {
+/// The SPDX name the `NOTICE` gives the grammar `g`.
+fn licenseOf(sections: []const Section, g: Grammar) ?[]const u8 {
     for (sections) |s| for (s.files) |f| {
-        if (std.mem.endsWith(u8, f, ".json") and std.mem.eql(u8, f[0 .. f.len - 5], file)) return s.spdx;
+        if (g.isNoticeFile(f)) return s.spdx;
     };
     return null;
 }
@@ -576,7 +578,7 @@ const Lists = struct {
     names: []const Pair,
     extensions: []const Pair,
     interpreters: []const Pair,
-    xml: ?[]const u8,
+    xml: []const u8,
 };
 
 /// The table of the languages of files: each name linguist gives a language, in lower case, with
@@ -764,8 +766,7 @@ fn writeNotices(
     for (sections) |s| {
         var files: std.ArrayList([]const u8) = .empty;
         for (s.files) |f| for (shipped) |g| {
-            if (g.package != .tm_grammars or !std.mem.endsWith(u8, f, ".json")) continue;
-            if (std.mem.eql(u8, f[0 .. f.len - 5], g.file)) try files.append(arena, f);
+            if (g.isNoticeFile(f)) try files.append(arena, f);
         };
         if (files.items.len == 0) continue;
         var kept = s;

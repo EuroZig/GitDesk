@@ -171,13 +171,6 @@ pub const Replay = struct {
         return replay.replayed_on orelse "one that names none";
     }
 
-    /// The open views of the window `id`, the bottom one first, in `a`.
-    pub fn views(replay: *const Replay, a: Allocator, id: u64) []const M.View {
-        const out = must(a.alloc(M.View, replay.rt.depth(id)));
-        for (out, 0..) |*view, i| view.* = replay.rt.frameAt(id, i).view;
-        return out;
-    }
-
     /// Writes where the replay ended.
     pub fn report(replay: *Replay, w: *std.Io.Writer) std.Io.Writer.Error!void {
         try w.print("recorded with: state {s}, git {s}\n", .{ replay.settings.stateDir, replay.settings.git });

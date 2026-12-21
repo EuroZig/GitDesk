@@ -108,11 +108,11 @@ test)
     done
     ;;
 smoke)
-    # The Mac is kept from sleeping for as long as the command runs, and its display awake, by a
-    # caffeinate that holds none of the command's output: one that kept a pipe open would keep
-    # whatever reads the output waiting after the command has ended. A run in the session of the
-    # second user (shells/macos/smoke.sh) needs no more: that the display is kept awake for it
-    # is untried, and kept until it is.
+    # A run in the session of the second user (shells/macos/smoke.sh): for as long as the command
+    # runs, `caffeinate -d -i -w` keeps the display from sleeping (-d) and the Mac from sleeping
+    # while idle (-i), and ends with this script's process (-w). It holds none of the command's
+    # output: one that kept a pipe open would keep whatever reads the output waiting after the
+    # command has ended.
     case " $* " in
     *" -Dsmoke-display "* | *" -Dsmoke-display=true "*) ;;
     *)

@@ -250,42 +250,24 @@ pub fn build(b: *std.Build) void {
     b.step("test-sim-daily", "Run the exploration in ReleaseSafe with seeds of the day, or of -Ddate or -Dseeds")
         .dependOn(&daily_run.step);
 
-    // What the view models cost with a long history or many changed files. It runs only when
-    // asked for, in the mode `-Doptimize` names.
-    const bench = b.addExecutable(.{
+    // What the view models cost with a long history or many changed files, and what the layout of
+    // the graph of the issues costs with hundreds of issues.
+    const app_imports: []const std.Build.Module.Import = &.{
+        .{ .name = "uim", .module = uim },
+        .{ .name = "gitdesk_app", .module = app },
+    };
+    addBench(b, target, optimize, test_step, .{
+        .step = "bench",
+        .description = "Measure what the view models cost with a long history or many changed files",
         .name = "view_models_bench",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/view_models_bench.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_app", .module = app },
-            },
-        }),
+        .imports = app_imports,
     });
-    b.step("bench", "Measure what the view models cost with a long history or many changed files")
-        .dependOn(&b.addRunArtifact(bench).step);
-    // Compiled by `test`, and not run, as the probe is.
-    test_step.dependOn(&bench.step);
-
-    // What the layout of the graph of the issues costs with hundreds of issues. It runs only when
-    // asked for, in the mode `-Doptimize` names.
-    const issue_graph_bench = b.addExecutable(.{
+    addBench(b, target, optimize, test_step, .{
+        .step = "bench-issue-graph",
+        .description = "Measure what the layout of the graph of the issues costs with hundreds of issues",
         .name = "issue_graph_bench",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/issue_graph_bench.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_app", .module = app },
-            },
-        }),
+        .imports = app_imports,
     });
-    b.step("bench-issue-graph", "Measure what the layout of the graph of the issues costs with hundreds of issues")
-        .dependOn(&b.addRunArtifact(issue_graph_bench).step);
-    test_step.dependOn(&issue_graph_bench.step);
 
     // The askpass helper git and ssh start to ask the person, a program of its own beside the core,
     // installed as `zig-out/bin/gitdesk-askpass`. A shell ships it and names it in the settings
@@ -407,21 +389,13 @@ pub fn build(b: *std.Build) void {
     addFastTest(b, fast_step, core);
 
     // What a read of the status costs against real git with a long history loaded, in a
-    // repository it makes or the one its argument names. It runs only when asked for.
-    const status_bench = b.addExecutable(.{
+    // repository it makes or the one its argument names.
+    addBench(b, target, optimize, test_step, .{
+        .step = "bench-status",
+        .description = "Measure what a read of the status costs with a long history loaded",
         .name = "status_bench",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/status_bench.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "gitdesk_core", .module = core }},
-        }),
+        .imports = &.{.{ .name = "gitdesk_core", .module = core }},
     });
-    const run_status_bench = b.addRunArtifact(status_bench);
-    run_status_bench.addPassthruArgs();
-    b.step("bench-status", "Measure what a read of the status costs with a long history loaded")
-        .dependOn(&run_status_bench.step);
-    test_step.dependOn(&status_bench.step);
 
     // The macOS shell, a Swift package that links the static library and reads the header, and
     // carries the askpass helper: what it needs of the core is installed, and no more. Its
@@ -711,7 +685,7 @@ const DebugShell = struct {
 fn addDebug(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
     uim: *std.Build.Module,
     app: *std.Build.Module,
     build_name: *std.Build.Module,
@@ -1248,6 +1222,35 @@ fn addSimulationTest(
             },
         }),
     });
+}
+
+/// A bench, the program `bench/<name>.zig`: it runs only when its step is asked for, in the mode
+/// `-Doptimize` names, with the arguments after `--`. `test` compiles it, and doesn't run it.
+fn addBench(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    test_step: *std.Build.Step,
+    bench: struct {
+        step: []const u8,
+        description: []const u8,
+        name: []const u8,
+        imports: []const std.Build.Module.Import,
+    },
+) void {
+    const exe = b.addExecutable(.{
+        .name = bench.name,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path(b.fmt("bench/{s}.zig", .{bench.name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = bench.imports,
+        }),
+    });
+    const run = b.addRunArtifact(exe);
+    run.addPassthruArgs();
+    b.step(bench.step, bench.description).dependOn(&run.step);
+    test_step.dependOn(&exe.step);
 }
 
 /// A test of `module`, which `test-fast` runs.

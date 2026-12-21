@@ -5,10 +5,11 @@
 //! It fills an app core with the commits loaded, one of them selected, and times `App.viewModel`
 //! of `HistoryView` and of `CommitContextMenu` on the selected commit, with the history alone and
 //! while it compares with a branch whose commits are none of those loaded, its tab "Behind" shown.
-//! The selected commit is the oldest loaded, or the oldest of the comparison. The changes view
-//! is timed with that many changed files, for reference: it lists every one of them. Last, it times
-//! a whole `shown` event of the runtime with one window of a repository and with three, which
-//! builds every view model of every window
+//! It does so with 500, 5 000 and 50 000 commits. The selected commit is the oldest loaded, or the
+//! oldest of the comparison. The changes view is timed with 1 000, 10 000 and 100 000 changed
+//! files, for reference: it lists every one of them. Last, it times a whole `shown` event of the
+//! runtime with one window of a repository and with three, which builds every view model of every
+//! window
 //! (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 
 const std = @import("std");
@@ -118,16 +119,14 @@ fn answerAll(a: Allocator, rt: *Rt, paths: []const []const u8, changes: usize) v
 }
 
 /// Microseconds per event the runtime builds, with every view model of every window open, over
-/// `events` events.
-fn timeEvents(io: Io, rt: *Rt, events: usize) f64 {
-    for (0..3) |_| std.mem.doNotOptimizeAway(rt.refresh());
-    var ns: i96 = 0;
-    for (0..events) |_| {
-        const began = Io.Timestamp.now(io, .awake);
-        std.mem.doNotOptimizeAway(rt.refresh());
-        ns += began.durationTo(Io.Timestamp.now(io, .awake)).nanoseconds;
-    }
-    return us(@as(f64, @floatFromInt(ns)) / @as(f64, @floatFromInt(events)));
+/// `events` events. The runtime builds them in arenas of its own.
+fn timeEvents(io: Io, gpa: Allocator, rt: *Rt, events: usize) f64 {
+    const call = struct {
+        fn of(_: Allocator, r: *Rt) @TypeOf(r.refresh()) {
+            return r.refresh();
+        }
+    }.of;
+    return us(timing.timeCalls(io, gpa, events, rt, call));
 }
 
 /// The cost of a `shown` event with one window of a repository and with three, each in its changes
@@ -146,7 +145,7 @@ fn windowsCost(io: Io, gpa: Allocator, out: *Io.Writer, changes: usize) !void {
         defer rt.destroy();
         _ = rt.start();
         answerAll(a, rt, paths[0..count], changes);
-        cost.* = timeEvents(io, rt, 200);
+        cost.* = timeEvents(io, gpa, rt, 200);
     }
     try out.print("{d:>8} | {d:>10.1} {d:>10.1}\n", .{ changes, each[0], each[1] });
     try out.flush();

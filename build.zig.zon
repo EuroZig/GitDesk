@@ -106,6 +106,7 @@
         "bench",
         "cli",
         "debug",
+        "shells",
         "src",
         "test",
         "third_party",

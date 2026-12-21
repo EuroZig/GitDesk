@@ -305,8 +305,8 @@ test "a log cut off, of another machine, or whose replay takes another course, s
             "decided by something the log does not hold, which is a fault\n") != null);
     }
 
-    // A log that names no build, as one recorded before a log named its build: it replays, and the
-    // report says it names none.
+    // A log that names no build, as the log of a build made outside a repository: it replays, and
+    // the report says it names none.
     {
         const member = try std.fmt.allocPrint(gpa, "\"build\":\"{s}\",", .{core.Project.build.?});
         defer gpa.free(member);

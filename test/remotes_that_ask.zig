@@ -222,17 +222,17 @@ pub const SshServer = struct {
         });
     }
 
-    /// Runs its arguments, the command of `sshd`, until the input of the shell ends, and then
-    /// kills it and waits for it; where `sshd` ends first, it says so in its output, as
-    /// `ended_line` and the status, and stops reading its input. A command started in the
-    /// background reads no input, so the input is handed to its reader as the descriptor 3.
+    /// Runs its arguments, the command of `sshd` or `ssh-agent`, until the input of the shell
+    /// ends, and then kills it and waits for it; where the command ends first, it says so in its
+    /// output, as `ended_line` and the status, and stops reading its input. A command started in
+    /// the background reads no input, so the input is handed to its reader as the descriptor 3.
     const watchdog =
         \\exec 3<&0
         \\"$@" &
-        \\sshd=$!
-        \\(read -r _ <&3; kill $sshd) &
+        \\held=$!
+        \\(read -r _ <&3; kill $held) &
         \\reader=$!
-        \\wait $sshd
+        \\wait $held
         \\status=$?
         \\kill $reader 2>/dev/null
         \\echo "
@@ -240,7 +240,7 @@ pub const SshServer = struct {
         \\ $status" >&2
     ;
 
-    /// Ends the input of the shell that holds `sshd`, and waits for both.
+    /// Ends the input of the shell that holds `sshd` or `ssh-agent`, and waits for both.
     fn endShell(io: Io, child: *std.process.Child) void {
         if (child.stdin) |input| input.close(io);
         child.stdin = null;
@@ -414,8 +414,8 @@ fn freePort(io: Io) !u16 {
     return server.socket.address.getPort();
 }
 
-/// What the shell that holds `sshd` writes once `sshd` ended, with its status.
-const ended_line = "sshd ended with";
+/// What the shell that holds `sshd` or `ssh-agent` writes once the command ended, with its status.
+const ended_line = "the command ended with";
 
 /// Waits until `sshd` says it listens, or the shell says it ended, some ten seconds at most.
 fn awaitListening(s: *Sandbox) !enum { listening, ended } {

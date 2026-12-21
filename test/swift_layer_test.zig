@@ -880,7 +880,12 @@ test "a sentence joined with +, formatted or joined with a word or a list's mark
     try expectReported("var text = count; text += \"files\"", .built_text, 1, "+= \"files\"");
     try expectReported("let s = String(format: \"%d\", n)", .built_text, 1, "String(format:)");
     try expectReported("let s = names.joined(separator: \" and \")", .built_text, 1, "joined(separator:) \" and \"");
-    try expectReported("\nlabel.stringValue = names.joined(separator: \", \")", .built_text, 2, "joined(separator:) \", \"");
+    try expectReported(
+        "\nlabel.stringValue = names.joined(separator: \", \")",
+        .built_text,
+        2,
+        "joined(separator:) \", \"",
+    );
     try expectClean(
         \\let key = "dividers." + name, tab = "\t" + badge, lines = texts.joined(separator: "\n")
         \\let path = folders.joined(separator: ":"), cells = row.joined(separator: "\t")

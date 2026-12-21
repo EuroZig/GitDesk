@@ -484,10 +484,13 @@ const World = struct {
     }
 };
 
-// The stash requires a stash, and leads to the changes, which require the repository; the menu of
-// a file of it requires a stash too. The menu of a file, of a commit, of a file of the area Files and of a diff's
-// gutter requires the repository and the row it is of. The Reflog, the Refs and the Issues require
-// the repository and the settings that show them, and lead to the history and the changes.
+// The changes, the history, the area Files and the authors require the repository, and lead to the
+// view of no repositories. The stash requires a stash, and leads to the changes; the menu of a file
+// of it requires a stash too. The menu of a file, of a commit, of a file of the area Files and of a
+// diff's gutter requires the repository and the row it is of. The Reflog, the Refs and the Issues
+// require the repository and the settings that show them, and the Reflog leads to the history, the
+// Refs and the Issues to the changes. Every other menu and popover over the repository requires
+// it, and each menu and popover is closed where what it requires is gone.
 test "a view that shows the repository requires it, and is left where it is gone" {
     inline for (gitdesk.machine.views) |v| {
         const view = @field(g.View, @tagName(v.name));
@@ -509,6 +512,14 @@ test "a view that shows the repository requires it, and is left where it is gone
                 else => .repositoryOpen,
             };
             try std.testing.expectEqual(holds, requires.holds);
+            const leads: uim.def.Target = switch (view) {
+                .ChangesView, .HistoryView, .FilesView, .AuthorsView => .to(.NoRepositoriesView),
+                .StashView, .RefsView, .IssuesView => .to(.ChangesView),
+                .ReflogView => .to(.HistoryView),
+                else => .back,
+            };
+            try std.testing.expectEqual(leads.where, requires.otherwise.where);
+            try std.testing.expectEqual(leads.name, requires.otherwise.name);
         }
     }
 }
@@ -792,17 +803,13 @@ test "the stacks a window of GitDesk can hold are within its max_depth, and one 
     // The library lists them from the tables, every condition and every error taken every way
     // and the slot of the window followed (ADR 0240).
     try uim.stacks.expectBoundedWith(g, sizes);
-    // The bound is the deepest of them: the changes with six dialogs over them, in a window of a
+    // The bound is the deepest of them: the changes with seven dialogs over them, in a window of a
     // repository; the settings hold their view with the sheet Custom Tools and the error over it
     // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md), and the about window its
     // view with the release notes or the third-party notices over it; the keyboard shortcuts their
-    // view alone.
+    // view alone; the log its view with the error of its export over it.
     const listed = uim.stacks.listing(g, sizes);
-    const depths = [_]usize{
-        listed.deepest(@backingInt(g.WindowKind.Repository)).len,
-        listed.deepest(@backingInt(g.WindowKind.Settings)).len,
-        listed.deepest(@backingInt(g.WindowKind.About)).len,
-        listed.deepest(@backingInt(g.WindowKind.KeyboardShortcuts)).len,
-    };
-    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 3, 2, 1 }, &depths);
+    var depths: [@typeInfo(g.WindowKind).@"enum".field_names.len]usize = undefined;
+    for (&depths, 0..) |*depth, kind| depth.* = listed.deepest(kind).len;
+    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 3, 2, 1, 2 }, &depths);
 }

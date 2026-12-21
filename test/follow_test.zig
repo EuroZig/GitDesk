@@ -70,7 +70,7 @@ const Following = struct {
     effects: usize = 0,
     outcomes: usize = 0,
     reports: usize = 0,
-    /// Why the first log followed otherwise.
+    /// Why the first log of the journey that runs followed otherwise, cleared as the next starts.
     failed: ?anyerror = null,
 
     fn deinit(f: *Following) void {

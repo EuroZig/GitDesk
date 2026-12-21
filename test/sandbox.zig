@@ -552,7 +552,8 @@ pub const Sandbox = struct {
         return s.call(.@"Git.Status", null, readIn(repository));
     }
 
-    /// The steps of a commit of `paths` with `summary`, as the app core asks for them, and the status after.
+    /// The steps of a commit of `paths` with the message `request`, as the app core asks for them,
+    /// and the status after.
     pub fn commit(s: *Sandbox, repository: []const u8, request: t.CommitMessage, paths: []const []const u8) !t.Status {
         try s.call(.@"Git.ResetIndex", repository, .{});
         if (paths.len != 0) try s.call(.@"Git.Add", repository, .{ .paths = paths });
@@ -562,7 +563,8 @@ pub const Sandbox = struct {
 };
 
 /// What a test reads of the result of `effect`: none of a command that talks to a remote, which
-/// asks nothing where nothing answers.
+/// asks nothing where nothing answers, nor of a revert or a cherry-pick, which ends with what was
+/// in its way.
 pub fn Plain(comptime effect: M.Effect) type {
     const Result = M.ResultOf(effect);
     return if (Result == t.RemoteEnd or Result == t.PickEnd) void else Result;

@@ -604,7 +604,6 @@ fn runHoldsDigit(text: []const u8, at: usize) bool {
     return false;
 }
 
-/// Appends every text `x` holds, a value of a view model or of an event, to `texts`.
 /// The fields of a view model that show back what the person typed, which a world's candidate for
 /// it, such as the start of a file's name, made and no text of the app's is.
 const typed_fields: std.StaticStringMap(void) = .initComptime(.{ .{"filter"}, .{"search"} });
@@ -617,6 +616,7 @@ fn isSplit(comptime T: type) bool {
     return T == gitdesk.types.MessagePart or T == gitdesk.types.Run;
 }
 
+/// Appends every text `x` holds, a value of a view model or of an event, to `texts`.
 fn textsIn(a: Allocator, texts: *std.ArrayList([]const u8), x: anytype) !void {
     const T = @TypeOf(x);
     switch (@typeInfo(T)) {

@@ -12,6 +12,7 @@ const words = @import("gitdesk_machine").words;
 const say = words.say;
 const Language = t.Language;
 const shortSha = @import("words.zig").shortSha;
+const dotted = @import("words.zig").dotted;
 const times = @import("times.zig");
 
 /// How many files a tree has: "No files", "1 file", "128 files".
@@ -39,7 +40,7 @@ pub fn blameCommit(a: Allocator, commit: t.BlameCommit) []const u8 {
 pub fn blameHelp(a: Allocator, commit: t.BlameCommit) []const u8 {
     const author = commit.author orelse return blameCommit(a, commit);
     const when = times.date(a, author, true);
-    return must(a.print("{s}\n{s} \u{00b7} {s}", .{ blameCommit(a, commit), author.name, when }));
+    return must(a.print("{s}\n{s}", .{ blameCommit(a, commit), dotted(a, author.name, when) }));
 }
 
 test "a tree counts its files" {

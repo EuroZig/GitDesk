@@ -124,11 +124,11 @@ pub fn waitsFor(a: Allocator, language: Language, names: []const []const u8) []c
 }
 
 /// An issue's ids on the forges, as `git issue show` lists them: "gh#40, codeberg#7"; null for none.
-pub fn forgeIds(a: Allocator, ids: []const t.ForgeId) ?[]const u8 {
+pub fn forgeIds(a: Allocator, language: Language, ids: []const t.ForgeId) ?[]const u8 {
     if (ids.len == 0) return null;
     const each = must(a.alloc([]const u8, ids.len));
     for (each, ids) |*text, id| text.* = must(a.print("{s}#{d}", .{ id.label, id.number }));
-    return must(std.mem.join(a, ", ", each));
+    return joined(a, language, each);
 }
 
 /// The branches and tags an issue is about, as its detail shows them: each that the repository has
@@ -256,8 +256,8 @@ test "an issue's forge ids are listed by their labels" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqual(null, forgeIds(a, &.{}));
-    try std.testing.expectEqualStrings("gh#40, codeberg#7", forgeIds(a, &.{
+    try std.testing.expectEqual(null, forgeIds(a, .english, &.{}));
+    try std.testing.expectEqualStrings("gh#40, codeberg#7", forgeIds(a, .english, &.{
         .{ .mirror = "github", .label = "gh", .number = 40 },
         .{ .mirror = "codeberg", .label = "codeberg", .number = 7 },
     }).?);

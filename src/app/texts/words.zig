@@ -24,6 +24,26 @@ pub fn joined(a: Allocator, language: t.Language, names: []const []const u8) []c
     return must(std.mem.join(a, plain(language, .separator), names));
 }
 
+/// Two parts of a line a middle dot sets apart, as a byline, the mark of a key and a line of the
+/// reflog have them: "Ada Lovelace · 3 hours ago". The dot is a mark of no language, the same in
+/// each.
+pub fn dotted(a: Allocator, first: []const u8, second: []const u8) []const u8 {
+    return must(std.mem.concat(a, u8, &.{ first, " \u{b7} ", second }));
+}
+
+/// What failed, and why if `cause` says it: "Couldn't fetch: unreachable".
+pub fn because(a: Allocator, language: t.Language, what: []const u8, cause: []const u8) []const u8 {
+    if (cause.len == 0) return must(a.dupe(u8, what));
+    return say(a, language, .failed_because, .{ .what = what, .cause = cause });
+}
+
+/// Two sentences one after the other, the second left out where it is empty: "Git refuses it.
+/// Trust it to continue."
+pub fn sentences(a: Allocator, language: t.Language, first: []const u8, second: []const u8) []const u8 {
+    if (second.len == 0) return must(a.dupe(u8, first));
+    return say(a, language, .sentences, .{ .first = first, .second = second });
+}
+
 /// How the texts name an operation that waits to be continued or aborted.
 pub const OperationWords = struct {
     /// In a sentence, after "continue", "abort" or "aborting": "the merge", "applying patches".
@@ -47,6 +67,13 @@ pub fn operationWords(language: t.Language, operation: t.Operation) ?OperationWo
         .am => .{ .object = plain(language, .applying_patches), .title = plain(language, .applying_patches_title) },
         .conflictsLeft => null,
     };
+}
+
+/// The button that aborts `operation`, which waits, and the title of the confirmation it opens:
+/// "Abort Merge". Null for conflicted files a command left that is over, which nothing aborts.
+pub fn abortOf(a: Allocator, language: t.Language, operation: t.Operation) ?[]const u8 {
+    const named = operationWords(language, operation) orelse return null;
+    return say(a, language, .abort_operation, .{ .operation = named.title });
 }
 
 /// `text` is in title case, as the title of an alert and a button are in macOS

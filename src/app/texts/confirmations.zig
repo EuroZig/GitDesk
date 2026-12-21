@@ -16,6 +16,7 @@ const Language = t.Language;
 const helpers = @import("words.zig");
 const listed = helpers.listed;
 const operationWords = helpers.operationWords;
+const abortOf = helpers.abortOf;
 const expectTitleCase = helpers.expectTitleCase;
 
 /// What a dialog asks before it acts, with the values its words name.
@@ -421,11 +422,13 @@ pub fn largeFiles(a: Allocator, language: Language, paths: []const []const u8) [
 /// (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
 fn abort(a: Allocator, language: Language, operation: ?t.Operation) t.Confirmation {
     const nothing = titled(plain(language, .abort), plain(language, .nothing_to_abort), true);
-    const named = operationWords(language, operation orelse return nothing) orelse return nothing;
+    const waiting = operation orelse return nothing;
+    const title = abortOf(a, language, waiting) orelse return nothing;
+    const named = operationWords(language, waiting).?;
     // Patches are applied one by one: the sentence names when.
     return titled(
-        say(a, language, .abort_operation, .{ .operation = named.title }),
-        if (operation == .am)
+        title,
+        if (waiting == .am)
             plain(language, .abort_patches_message)
         else
             say(a, language, .abort_message, .{ .operation = named.object }),
@@ -462,9 +465,6 @@ test "a confirmation's title and button are in title case, but a title that is a
         .{ .resetToEntry = .{ .branch = null, .commit = "a1" } },
         .{ .deleteTag = &.{"v1"} },
         .{ .deleteTag = &.{ "v1", "v2" } },
-        .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = .rebase } },
-        .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = .reorder } },
-        .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = .squash } },
         .{ .amendForcePush = "main" },
         .{ .pushRejected = .{ .branch = "main", .published = true } },
         .{ .abort = null },
@@ -479,6 +479,11 @@ test "a confirmation's title and button are in title case, but a title that is a
     for (std.enums.values(t.StashFor)) |stash_for| switch (stash_for) {
         .stash, .checkout => {},
         else => try asked.append(a, .{ .stashBeforeRebase = .{ .branch = "main", .stashFor = stash_for } }),
+    };
+    // Each rewrite that warns of a force push, of the branch alone.
+    for (std.enums.values(t.StashFor)) |rewrite| switch (rewrite) {
+        .pull, .pullMerge, .revert, .cherryPick, .stash, .checkout => {},
+        else => try asked.append(a, .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = rewrite } }),
     };
     const en: Language = .english;
     for (asked.items) |one| {

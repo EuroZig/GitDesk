@@ -10,6 +10,7 @@ const words = @import("gitdesk_machine").words;
 const say = words.say;
 const plain = words.plain;
 const Language = t.Language;
+const dotted = @import("words.zig").dotted;
 const SigningKey = t.SigningKey;
 const SigningKeyId = t.SigningKeyId;
 
@@ -26,7 +27,7 @@ pub fn aboutVersion(a: Allocator, language: Language) []const u8 {
 /// and "SSH · Agent" for one the agent alone holds.
 pub fn keyMark(a: Allocator, language: Language, key: SigningKey) []const u8 {
     const detail = if (key.detail.len != 0) key.detail else plain(language, .key_in_agent);
-    return say(a, language, .key_mark, .{ .kind = key.key.format.text(language), .detail = detail });
+    return dotted(a, key.key.format.text(language), detail);
 }
 
 /// The name of a key the config names that none found is: an SSH key the config holds itself, by

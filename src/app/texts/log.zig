@@ -16,7 +16,8 @@ const words = @import("gitdesk_machine").words;
 const say = words.say;
 const count = words.count;
 const Language = t.Language;
-const clock = @import("times.zig").clock;
+const times = @import("times.zig");
+const clock = times.clock;
 
 /// The longest a value of a request is named with, in bytes; a longer one is cut, and ends with an
 /// ellipsis.
@@ -108,9 +109,7 @@ pub fn line(a: Allocator, entry: t.LogEntry) []const u8 {
 /// The name of the file Export Log… proposes, by the day of `now`, where the person is:
 /// "GitDesk Log 2026-11-17.txt".
 pub fn exportedName(a: Allocator, language: Language, now: i64, utc_offset: i32) []const u8 {
-    const day = time(a, now, utc_offset);
-    const end = std.mem.findScalar(u8, day, ' ') orelse day.len;
-    return say(a, language, .log_file_name, .{ .day = day[0..end] });
+    return say(a, language, .log_file_name, .{ .day = times.day(a, times.daysAt(now, utc_offset)) });
 }
 
 /// `value`, a value of a request named `name`, null for the request itself, appended to `out`: a

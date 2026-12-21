@@ -11,6 +11,7 @@ const say = words.say;
 const plain = words.plain;
 const Language = t.Language;
 const shortSha = @import("words.zig").shortSha;
+const sentences = @import("words.zig").sentences;
 
 /// The title of the view of a window whose repository, `name`, can't be found, as GitHub Desktop
 /// words it.
@@ -42,7 +43,7 @@ pub fn trustToContinue(language: Language) []const u8 {
 /// Why an add of the folder `folder` that git refuses as another user's stopped, and what trusting
 /// it does: what the dialog that adds a repository says under its field.
 pub fn addsOtherOwners(a: Allocator, language: Language, folder: []const u8) []const u8 {
-    return must(a.print("{s} {s}", .{ otherOwner(a, language, folder), trustToContinue(language) }));
+    return sentences(a, language, otherOwner(a, language, folder), trustToContinue(language));
 }
 
 /// The title of the open panel the folder of the repository `name`, which can't be found, is

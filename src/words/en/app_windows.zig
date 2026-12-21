@@ -14,9 +14,8 @@ program_not_found: []const u8,
 /// (`FormDialogModel.diffTools`, `.mergeTools`, docs/decisions.md).
 no_tool: []const u8,
 
-/// The mark of a key that can sign, in the choices of the settings (`FormDialogModel.signingKeys`):
-/// its kind and what tells it from the others, or, for one the agent alone holds, the agent.
-key_mark: []const u8,
+/// What tells a key that can sign from the others in the choices of the settings
+/// (`FormDialogModel.signingKeys`), for one the agent alone holds: the agent.
 key_in_agent: []const u8,
 /// The name of an SSH key the config holds itself, which none found is, by its kind.
 key_of_kind: []const u8,
@@ -48,7 +47,6 @@ pub const en: @This() = .{
     .program_not_found = "Not found",
     .no_tool = "None",
 
-    .key_mark = "{[kind]s} \u{b7} {[detail]s}",
     .key_in_agent = "Agent",
     .key_of_kind = "{[kind]s} key",
 

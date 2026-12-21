@@ -14,6 +14,7 @@ const plain = words.plain;
 const count = words.count;
 const Language = core.t.Language;
 const civil = @import("times.zig").civil;
+const day = @import("times.zig").day;
 
 /// How many authors the list shows of `all`: "No authors", "1 author", "12 authors", and while a
 /// search narrows it "3 of 12 authors".
@@ -38,12 +39,6 @@ pub fn authorCommits(a: Allocator, language: Language, commits: usize) []const u
 pub fn issuesWorkedOn(a: Allocator, language: Language, issues: usize) []const u8 {
     if (issues == 0) return plain(language, .no_issues_worked_on);
     return say(a, language, .issues_worked_on, .{ .count = count(issues) });
-}
-
-/// The day `days` after 1970-01-01: "2026-03-02".
-pub fn day(a: Allocator, days: i64) []const u8 {
-    const year, const month, const of_month = civil(days);
-    return must(a.print("{d}-{d:0>2}-{d:0>2}", .{ year, @as(u32, @intCast(month)), @as(u32, @intCast(of_month)) }));
 }
 
 /// The month of the day `days` after 1970-01-01, as a number counted from year 0, which tells one

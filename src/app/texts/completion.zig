@@ -11,6 +11,7 @@ const words = @import("gitdesk_machine").words;
 const say = words.say;
 const plain = words.plain;
 const Language = t.Language;
+const joined = @import("words.zig").joined;
 
 /// Which files a field completes after `\`: the changed files of the working tree, or any file of
 /// the repository, HEAD's and the changed ones.
@@ -54,7 +55,7 @@ pub fn completionHelp(
         0 => "",
         1 => each[0],
         else => say(a, language, .completion_last, .{
-            .head = must(std.mem.join(a, ", ", each[0 .. each.len - 1])),
+            .head = joined(a, language, each[0 .. each.len - 1]),
             .last = each[each.len - 1],
         }),
     };

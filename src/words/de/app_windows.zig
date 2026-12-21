@@ -9,7 +9,6 @@ pub fn de(comptime Area: type) Area {
         .program_not_found = "Nicht gefunden",
         .no_tool = "Keines",
 
-        .key_mark = "{[kind]s} · {[detail]s}",
         .key_in_agent = "Agent",
         .key_of_kind = "{[kind]s}-Schlüssel",
 

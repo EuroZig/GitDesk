@@ -23,6 +23,12 @@ commit_named: []const u8,
 /// Text in the language's quotation marks.
 quoted: []const u8,
 
+/// What failed, and why: "Couldn't fetch: unreachable".
+failed_because: []const u8,
+
+/// Two sentences one after the other: "Git refuses it. Trust it to continue."
+sentences: []const u8,
+
 /// An operation that waits, in a sentence, after "continue", "abort" or "aborting", and in a
 /// title or a button, after "Abort" or "Continue".
 the_merge: []const u8,
@@ -43,6 +49,8 @@ pub const en: @This() = .{
     .listed = "{[head]s} and {[last]s}",
     .commit_named = "{[sha]s} \u{201c}{[summary]s}\u{201d}",
     .quoted = "\u{201c}{[text]s}\u{201d}",
+    .failed_because = "{[what]s}: {[cause]s}",
+    .sentences = "{[first]s} {[second]s}",
 
     .the_merge = "the merge",
     .merge_title = "Merge",

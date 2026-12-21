@@ -13,6 +13,7 @@ const say = words.say;
 const plain = words.plain;
 const count = words.count;
 const Language = t.Language;
+const dotted = @import("words.zig").dotted;
 
 /// When `author` wrote a commit, in their time zone: "2026-11-17 14:03", with the zone after it
 /// if `zone`: "2026-11-17 14:03 +0100".
@@ -36,10 +37,20 @@ pub fn clock(a: Allocator, at: i64, offset: i64) []const u8 {
     const there = at +| offset;
     const day_seconds = std.time.s_per_day;
     const seconds: u32 = @intCast(@mod(there, day_seconds));
-    const year, const month, const day = civil(@divFloor(there, day_seconds));
-    return must(a.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}", .{
-        year, @as(u32, @intCast(month)), @as(u32, @intCast(day)), seconds / 3600, seconds % 3600 / 60,
-    }));
+    const shown = day(a, @divFloor(there, day_seconds));
+    return must(a.print("{s} {d:0>2}:{d:0>2}", .{ shown, seconds / 3600, seconds % 3600 / 60 }));
+}
+
+/// The day `days` after 1970-01-01: "2026-03-02".
+pub fn day(a: Allocator, days: i64) []const u8 {
+    const year, const month, const of_month = civil(days);
+    return must(a.print("{d}-{d:0>2}-{d:0>2}", .{ year, @as(u32, @intCast(month)), @as(u32, @intCast(of_month)) }));
+}
+
+/// The day the time `at`, in milliseconds since 1970-01-01 00:00 UTC, falls on in a time zone
+/// `utc_offset` seconds ahead of UTC, counted from 1970-01-01.
+pub fn daysAt(at: i64, utc_offset: i32) i64 {
+    return @divFloor(@divFloor(at, std.time.ms_per_s) +| utc_offset, std.time.s_per_day);
 }
 
 /// The year, month and day of the day `days` after 1970-01-01, in the proleptic Gregorian
@@ -53,10 +64,10 @@ pub fn civil(days: i64) struct { i64, i64, i64 } {
         @divFloor(of_era, 146096), 365);
     const of_year = of_era - (365 * year_of_era + @divFloor(year_of_era, 4) - @divFloor(year_of_era, 100));
     const shifted = @divFloor(5 * of_year + 2, 153); // March is 0
-    const day = of_year - @divFloor(153 * shifted + 2, 5) + 1;
+    const of_month = of_year - @divFloor(153 * shifted + 2, 5) + 1;
     const month = if (shifted < 10) shifted + 3 else shifted - 9;
     const year = year_of_era + era * 400;
-    return .{ if (month <= 2) year + 1 else year, month, day };
+    return .{ if (month <= 2) year + 1 else year, month, of_month };
 }
 
 /// How long before a time `now` something was, as a time is worded by it
@@ -135,15 +146,14 @@ pub fn whenAt(a: Allocator, c: Clock, at: i64, offset: i64) []const u8 {
 /// Who wrote a commit and when, as a row of the history says it by the clock `c`:
 /// "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03".
 pub fn byline(a: Allocator, c: Clock, author: t.Author) []const u8 {
-    return must(a.print("{s} \u{00b7} {s}", .{ author.name, when(a, c, author) }));
+    return dotted(a, author.name, when(a, c, author));
 }
 
 /// The year of the time `at`, in milliseconds since 1970-01-01 00:00 UTC, in a time zone
 /// `utc_offset` seconds ahead of UTC: the year a new repository's license names
 /// (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
 pub fn yearOf(at: i64, utc_offset: i32) i64 {
-    const there = @divFloor(at, std.time.ms_per_s) +| utc_offset;
-    const shown, _, _ = civil(@divFloor(there, std.time.s_per_day));
+    const shown, _, _ = civil(daysAt(at, utc_offset));
     return shown;
 }
 

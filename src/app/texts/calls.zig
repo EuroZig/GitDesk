@@ -4,17 +4,17 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const uim = @import("uim");
 const core = @import("../../app.zig");
 const M = core.M;
 const t = core.t;
-const must = uim.must;
 const words = @import("gitdesk_machine").words;
 const say = words.say;
 const plain = words.plain;
 const Language = t.Language;
 const questions = @import("questions.zig");
 const operationWords = @import("words.zig").operationWords;
+const because = @import("words.zig").because;
+const sentences = @import("words.zig").sentences;
 
 /// Why a call fails whose commands happened, but whose status couldn't be read after them, twice
 /// (docs/adr/index.md#0137).
@@ -26,13 +26,6 @@ pub fn statusUnread(a: Allocator, language: Language, cause: []const u8) []const
 /// needs (docs/adr/index.md#0162). The text is allocated in `a`.
 pub fn gitTooOld(a: Allocator, language: Language, found: t.GitVersion, needed: t.Version) []const u8 {
     return say(a, language, .git_too_old, .{ .program = found.program, .found = found.version, .needed = needed });
-}
-
-/// `what` failed, and why if `cause` says it: "Couldn't fetch: unreachable". The text is allocated
-/// in `a`.
-fn because(a: Allocator, what: []const u8, cause: []const u8) []const u8 {
-    if (cause.len == 0) return must(a.dupe(u8, what));
-    return must(a.print("{s}: {s}", .{ what, cause }));
 }
 
 /// What a notice says: that a request of `op` failed, and why if `cause`
@@ -72,13 +65,13 @@ pub fn notice(a: Allocator, language: Language, op: M.Operation, cause: []const 
         .@"Op.StashAndCherryPick" => .notice_cherry_pick,
         else => .notice_something_went_wrong,
     };
-    return because(a, plain(language, what), cause);
+    return because(a, language, plain(language, what), cause);
 }
 
 /// What the notice says where a fetch or a push went through and the sync of the issues after it
 /// failed for `cause`. The text is allocated in `a`.
 pub fn issuesNotSynced(a: Allocator, language: Language, cause: []const u8) []const u8 {
-    return because(a, plain(language, .issues_not_synced), cause);
+    return because(a, language, plain(language, .issues_not_synced), cause);
 }
 
 /// What the notice says where a commit went through and the close of the issue `short_id` its
@@ -87,7 +80,7 @@ pub fn issueNotClosed(a: Allocator, language: Language, short_id: []const u8, ca
     const what = say(a, language, .issue_not_closed, .{ .id = short_id });
     if (cause.len == 0) return what;
     defer a.free(what);
-    return because(a, what, cause);
+    return because(a, language, what, cause);
 }
 
 /// The title of the alert of the app's error, which no window shows: what failed, the call of
@@ -313,8 +306,7 @@ pub fn shellFailure(
         .@"External.PickFile" => plain(language, .couldnt_ask_which_file),
         else => plain(language, .couldnt_do_this),
     };
-    if (said.len == 0) return must(a.print("{s}: {s}", .{ what, why }));
-    return must(a.print("{s}: {s} {s}", .{ what, why, said }));
+    return because(a, language, what, sentences(a, language, why, said));
 }
 
 /// Why a request failed with `Program.Missing`: the program is not there, by its name where the
@@ -379,8 +371,7 @@ pub fn lastingFailure(a: Allocator, language: Language, err: M.Error, about: Las
             plain(language, .repository_gone),
         else => unreachable,
     };
-    if (said.len == 0) return must(a.dupe(u8, why));
-    return must(a.print("{s} {s}", .{ why, said }));
+    return sentences(a, language, why, said);
 }
 
 /// What git asked of a command that waited for an answer and was given up, as the cause of its

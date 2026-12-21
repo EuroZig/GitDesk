@@ -9,6 +9,7 @@ const t = @import("../../app.zig").t;
 const words = @import("gitdesk_machine").words;
 const say = words.say;
 const Language = t.Language;
+const underHome = @import("form_dialogs.zig").underHome;
 
 /// The title of the dialog that signs in to `host` for git.
 pub fn signIn(a: Allocator, language: Language, host: []const u8) []const u8 {
@@ -32,8 +33,8 @@ pub fn passphraseMessage(a: Allocator, language: Language, key: []const u8, home
 /// the person's folder `home`, ended by an ellipsis where ssh cut it, without the bytes of a
 /// character it cut in two.
 pub fn keyPath(a: Allocator, key: []const u8, home: ?[]const u8) []const u8 {
-    if (!keyCut(key)) return homePath(a, key, home);
-    return must(a.print("{s}\u{2026}", .{homePath(a, wholeCharacters(key), home)}));
+    if (!keyCut(key)) return underHome(a, home, key);
+    return must(a.print("{s}\u{2026}", .{underHome(a, home, wholeCharacters(key))}));
 }
 
 /// Whether ssh may have cut the path `key` it names.
@@ -100,13 +101,4 @@ test "the passphrase's dialog names the key from ~, and ends a path ssh cut with
 pub fn gitQuestion(a: Allocator, text: []const u8) []const u8 {
     const trimmed = std.mem.trim(u8, text, " \t\r\n");
     return must(std.mem.replaceOwned(u8, a, trimmed, "\r\n", "\n"));
-}
-
-/// The path `path` as a dialog shows it: one in the person's folder `home` begins with `~`.
-fn homePath(a: Allocator, path: []const u8, home: ?[]const u8) []const u8 {
-    const folder = std.mem.trimEnd(u8, home orelse return path, "/");
-    if (folder.len == 0) return path;
-    const rest = std.mem.cutPrefix(u8, path, folder) orelse return path;
-    if (rest.len != 0 and rest[0] != '/') return path;
-    return must(a.print("~{s}", .{rest}));
 }

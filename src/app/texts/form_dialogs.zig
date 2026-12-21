@@ -178,7 +178,7 @@ pub fn noRemoteToPublish(a: Allocator, language: Language, branch: []const u8) [
 /// config, which no language translates.
 pub const ssh_command_mark = "core.sshCommand";
 
-/// `path` as the settings show it: with `~` for the home `home` it is in.
+/// `path` as the settings and git's questions show it: with `~` for the home `home` it is in.
 pub fn underHome(a: Allocator, home: ?[]const u8, path: []const u8) []const u8 {
     const folder = std.mem.trimEnd(u8, home orelse return path, "/");
     if (folder.len == 0 or !std.mem.startsWith(u8, path, folder)) return path;

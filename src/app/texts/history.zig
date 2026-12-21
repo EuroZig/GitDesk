@@ -15,6 +15,7 @@ const plain = words.plain;
 const count = words.count;
 const Language = t.Language;
 const listed = @import("words.zig").listed;
+const dotted = @import("words.zig").dotted;
 
 /// The help of Back or Forward, `word`, with the place it goes to: "Back to History", "Forward to
 /// feature/login"; the word alone where it goes nowhere (`Chrome.back`, `Chrome.forward`).
@@ -42,7 +43,7 @@ pub fn signatureLine(a: Allocator, language: Language, signature: t.Signature) t
     const kind = signature.format.text(language);
     const key = if (signature.key) |id| say(a, language, .signature_key, .{ .kind = kind, .id = id }) else "";
     const detail = if (signature.signer) |signer|
-        (if (key.len != 0) must(a.print("{s} · {s}", .{ signer, key })) else signer)
+        (if (key.len != 0) dotted(a, signer, key) else signer)
     else
         key;
     return .{ .standing = standing, .text = plain(language, text), .detail = detail };
@@ -122,15 +123,15 @@ pub fn noRefMatches(a: Allocator, language: Language, text: []const u8) []const 
 /// The line under what moved HEAD in a row of the reflog: the commit's short sha and its summary,
 /// and when HEAD moved there: "4e99f16 Fix it · 3 hours ago".
 pub fn reflogByline(a: Allocator, short_sha: []const u8, summary: []const u8, moved: []const u8) []const u8 {
-    if (summary.len == 0) return must(a.print("{s} \u{00b7} {s}", .{ short_sha, moved }));
-    return must(a.print("{s} {s} \u{00b7} {s}", .{ short_sha, summary, moved }));
+    if (summary.len == 0) return dotted(a, short_sha, moved);
+    return dotted(a, must(a.print("{s} {s}", .{ short_sha, summary })), moved);
 }
 
 /// What moved HEAD to an entry of the reflog, and when, as the detail says it:
 /// "reset: moving to HEAD~1 · 3 hours ago".
 pub fn reflogMoved(a: Allocator, subject: []const u8, moved: []const u8) []const u8 {
     if (subject.len == 0) return moved;
-    return must(a.print("{s} \u{00b7} {s}", .{ subject, moved }));
+    return dotted(a, subject, moved);
 }
 
 /// The help and what VoiceOver says of the button of a commit's description, by whether the

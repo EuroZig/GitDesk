@@ -14,6 +14,7 @@ const plain = words.plain;
 const count = words.count;
 const Language = t.Language;
 const operationWords = @import("words.zig").operationWords;
+const abortOf = @import("words.zig").abortOf;
 
 /// What the banner of `operation` says: what is left to do, with the
 /// number of `conflicts`, and what waits for it. A rebase stopped at an
@@ -121,7 +122,7 @@ pub fn conflictsDialog(a: Allocator, language: Language, s: t.Status) t.Conflict
     const title: []const u8, const abort: ?[]const u8, const go_on: ?[]const u8 =
         if (operationWords(language, waiting)) |named| .{
             say(a, language, .resolve_conflicts_before, .{ .operation = named.title }),
-            say(a, language, .abort_operation, .{ .operation = named.title }),
+            abortOf(a, language, waiting),
             say(a, language, .continue_operation, .{ .operation = named.title }),
         } else .{ plain(language, .resolve_conflicts), null, null };
     const rows = must(a.alloc(t.ConflictedFile, left));
@@ -177,11 +178,6 @@ pub fn conflictsDialog(a: Allocator, language: Language, s: t.Status) t.Conflict
     };
 }
 
-/// The button that aborts `operation`, which waits: the title of the confirmation it opens too.
-fn abortOf(a: Allocator, language: Language, operation: t.Operation) []const u8 {
-    return say(a, language, .abort_operation, .{ .operation = operationWords(language, operation).?.title });
-}
-
 /// What the conflicts dialog says of a patch that is not applied, named by its `subject` where it
 /// is known, else as `current`, on `branch`.
 fn notAppliedSummary(
@@ -226,24 +222,10 @@ test "the conflicts dialog's buttons and its own titles are in title case, and s
     const expectTitleCase = @import("words.zig").expectTitleCase;
     for (std.enums.values(t.Operation)) |operation| {
         for ([_]bool{ false, true }) |not_applied| {
-            const model = conflictsDialog(a, .english, .{
-                .version = 1,
-                .branch = "main",
-                .defaultBranch = "main",
-                .branches = &.{"main"},
-                .published = &.{},
-                .remote = false,
-                .ahead = 0,
-                .behind = 0,
-                .unpushedTags = 0,
-                .changes = &.{},
-                .operation = operation,
-                .patchNotApplied = not_applied and (operation == .am or operation == .rebase),
-                .conflicts = &.{},
-                .resolved = &.{},
-                .commits = &.{},
-                .totalCommits = 0,
-            });
+            var s = core.empty_status;
+            s.operation = operation;
+            s.patchNotApplied = not_applied and (operation == .am or operation == .rebase);
+            const model = conflictsDialog(a, .english, s);
             // GitHub Desktop's title of an operation that waits stays as it has it (docs/decisions.md).
             if (!std.mem.startsWith(u8, model.title, "Resolve conflicts")) try expectTitleCase(.english, model.title);
             if (model.abortButton) |button| try expectTitleCase(.english, button);
@@ -300,25 +282,11 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    var s: t.Status = .{
-        .version = 1,
-        .branch = "main",
-        .defaultBranch = "main",
-        .branches = &.{"main"},
-        .published = &.{},
-        .remote = false,
-        .ahead = 0,
-        .behind = 0,
-        .unpushedTags = 0,
-        .changes = &.{},
-        .operation = .am,
-        .patchNotApplied = true,
-        .patch = "Change a on topic",
-        .conflicts = &.{},
-        .resolved = &.{"a.txt"},
-        .commits = &.{},
-        .totalCommits = 0,
-    };
+    var s = core.empty_status;
+    s.operation = .am;
+    s.patchNotApplied = true;
+    s.patch = "Change a on topic";
+    s.resolved = &.{"a.txt"};
     const model = conflictsDialog(a, .english, s);
     try expectEqualStrings("Patch Not Applied", model.title);
     try expectEqualStrings(
@@ -356,29 +324,16 @@ test "a conflicted row counts the conflicts its markers mark, and one with none 
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
     const expectEqual = std.testing.expectEqual;
-    var s: t.Status = .{
-        .version = 1,
-        .branch = "main",
-        .defaultBranch = "main",
-        .branches = &.{"main"},
-        .published = &.{},
-        .remote = false,
-        .ahead = 0,
-        .behind = 0,
-        .unpushedTags = 0,
-        .changes = &.{},
-        .operation = .merge,
-        .conflicts = &.{
-            .{ .path = "one.txt", .head = .modified, .incoming = .modified, .marked = 1 },
-            .{ .path = "three.txt", .head = .added, .incoming = .added, .marked = 3 },
-            .{ .path = "done.txt", .head = .modified, .incoming = .modified, .marked = 0 },
-            .{ .path = "picture.png", .head = .modified, .incoming = .modified },
-            .{ .path = "gone.txt", .head = .modified, .incoming = .deleted },
-        },
-        .resolved = &.{"taken.txt"},
-        .commits = &.{},
-        .totalCommits = 0,
+    var s = core.empty_status;
+    s.operation = .merge;
+    s.conflicts = &.{
+        .{ .path = "one.txt", .head = .modified, .incoming = .modified, .marked = 1 },
+        .{ .path = "three.txt", .head = .added, .incoming = .added, .marked = 3 },
+        .{ .path = "done.txt", .head = .modified, .incoming = .modified, .marked = 0 },
+        .{ .path = "picture.png", .head = .modified, .incoming = .modified },
+        .{ .path = "gone.txt", .head = .modified, .incoming = .deleted },
     };
+    s.resolved = &.{"taken.txt"};
     var model = conflictsDialog(a, .english, s);
     try expectEqual(4, model.conflicts.len);
     try expectEqualStrings("1 conflict", model.conflicts[0].marked.?);
@@ -416,23 +371,10 @@ test "the conflicts dialog speaks of resolving only where a file was conflicted"
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
     const expectEqual = std.testing.expectEqual;
-    var s: t.Status = .{
-        .version = 1,
-        .branch = "main",
-        .defaultBranch = "main",
-        .branches = &.{"main"},
-        .published = &.{},
-        .remote = false,
-        .ahead = 0,
-        .behind = 0,
-        .unpushedTags = 0,
-        .changes = &.{},
-        .operation = .cherryPick,
-        .conflicts = &.{.{ .path = "a.txt", .head = .modified, .incoming = .modified }},
-        .resolved = &.{"b.txt"},
-        .commits = &.{},
-        .totalCommits = 0,
-    };
+    var s = core.empty_status;
+    s.operation = .cherryPick;
+    s.conflicts = &.{.{ .path = "a.txt", .head = .modified, .incoming = .modified }};
+    s.resolved = &.{"b.txt"};
     // A file conflicted: the count, and the line on resolving elsewhere.
     var model = conflictsDialog(a, .english, s);
     try expectEqualStrings("1 conflicted file", model.summary.?);
@@ -462,25 +404,13 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    var s: t.Status = .{
-        .version = 1,
-        .tip = .detached,
-        .branch = "",
-        .defaultBranch = "main",
-        .branches = &.{ "main", "topic" },
-        .published = &.{},
-        .remote = false,
-        .ahead = 0,
-        .behind = 0,
-        .unpushedTags = 0,
-        .changes = &.{},
-        .operation = .rebase,
-        .patchNotApplied = true,
-        .patch = "Make a executable",
-        .conflicts = &.{},
-        .commits = &.{},
-        .totalCommits = 0,
-    };
+    var s = core.empty_status;
+    s.tip = .detached;
+    s.branch = "";
+    s.branches = &.{ "main", "topic" };
+    s.operation = .rebase;
+    s.patchNotApplied = true;
+    s.patch = "Make a executable";
     const model = conflictsDialog(a, .english, s);
     try expectEqualStrings("Commit Not Applied", model.title);
     try expectEqualStrings(

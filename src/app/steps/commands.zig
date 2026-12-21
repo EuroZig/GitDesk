@@ -96,8 +96,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             .{ .@"Git.Init" = .{ .path = r.path } },
             // Its text is made once it is the command asked (`made`).
             if (r.readme) .{ .@"File.Write" = .{ .path = readme_path, .text = "" } } else null,
-            if (r.gitIgnore) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
-            if (r.license) |license| .{ .@"File.Write" = .{ .path = "LICENSE", .text = license } } else null,
+            if (r.gitIgnore) |ignored| .{ .@"File.Write" = .{ .path = gitignore_path, .text = ignored } } else null,
+            if (r.license) |license| .{ .@"File.Write" = .{ .path = license_path, .text = license } } else null,
             if (firstFiles(r)) |paths| .{ .@"Git.Add" = .{ .paths = paths } } else null,
             if (firstFiles(r) != null) .{ .@"Git.Commit" = .{
                 .summary = "Initial commit",
@@ -180,7 +180,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SaveRepositorySettings" => &.{
             if (r.removeRemote) .{ .@"Git.RemoveRemote" = .{ .remote = "origin" } } else null,
             if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remote = "origin", .remoteUrl = url } } else null,
-            if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
+            if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = gitignore_path, .text = ignored } } else null,
             if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
             if (r.localSigning) |config| .{ .@"Git.SetLocalSigning" = config } else null,
             if (r.sshKey) |key| .{ .@"Git.SetSshKey" = key } else null,
@@ -345,7 +345,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             // The list of the one file is made once it is the command asked (`made`).
             .lines => &.{ off, .{ .@"Git.Apply" = .{ .files = &.{}, .action = .discard } } },
         },
-        .@"Op.IgnorePath" => &.{.{ .@"File.AppendLines" = .{ .path = ".gitignore", .lines = r.patterns } }},
+        .@"Op.IgnorePath" => &.{.{ .@"File.AppendLines" = .{ .path = gitignore_path, .lines = r.patterns } }},
         .@"Op.TrackWithLfs" => &.{.{ .@"Git.LfsTrack" = r }},
         // Back to HEAD's parent, or, for the first commit, which has none, the branch without a
         // commit (docs/adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md).
@@ -502,6 +502,13 @@ fn made(comptime op: M.Operation, call: Rt.StepCall(op), s: M.Next(op)) M.Next(o
 /// The path of the README of a new repository, by which `made` knows the command that writes it.
 const readme_path = "README.md";
 
+/// The path of the file of a repository that names what git ignores, which a new repository, a
+/// template of ignores and an ignored path write.
+const gitignore_path = ".gitignore";
+
+/// The path of the license of a new repository.
+const license_path = "LICENSE";
+
 /// The step of a call of `op` that writes `value` to `key` of git's global config.
 fn global(comptime op: M.Operation, key: t.ConfigKey, value: []const u8) M.Next(op) {
     return .{ .@"Git.SetGlobalConfig" = .{ .key = key, .value = value } };
@@ -554,7 +561,7 @@ fn pinsSaved(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
 /// none, and then there is no first commit. Each choice of them is a list of its own, made at
 /// compile time.
 fn firstFiles(r: t.CreateRepositoryRequest) ?[]const []const u8 {
-    const files = [_][]const u8{ readme_path, ".gitignore", "LICENSE" };
+    const files = [_][]const u8{ readme_path, gitignore_path, license_path };
     const lists = comptime lists: {
         var each: [1 << files.len][]const []const u8 = undefined;
         for (&each, 0..) |*list, chosen| {

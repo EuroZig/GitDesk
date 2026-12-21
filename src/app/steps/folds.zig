@@ -485,35 +485,30 @@ fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
     return shown.remote == null and eql(from, shown.branch);
 }
 
+/// Takes the first page of a search, `page`, as what the search found, from where `asked` started
+/// it, in the place of anything it found before.
+fn searchFound(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void {
+    const h = &app.history;
+    if (asked.file) |file| {
+        const none: commit_list.CommitList = .{};
+        const paths = pathsJoined(app.gpa, &none, &.{}, page, file);
+        defer app.gpa.free(paths);
+        h.search.paths.set(app.gpa, paths);
+    }
+    h.search.from.set(app.gpa, asked.from);
+    h.search.found.set(app.gpa, page.commits);
+    h.search.total = page.total;
+    h.consistent();
+}
+
 /// Takes a page of the history: the first page of the branch the history shows, which keeps the
 /// pages loaded after it while it is unchanged, or a page that continues the commits loaded of the
 /// history listed. Any other is dropped.
 fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void {
     const h = &app.history;
-    if (searchAsked(app, asked)) {
-        if (asked.file) |file| {
-            const paths = pathsJoined(app.gpa, &h.search.found, &.{}, page, file);
-            defer app.gpa.free(paths);
-            h.search.paths.set(app.gpa, paths);
-        }
-        h.search.found.set(app.gpa, page.commits);
-        h.search.total = page.total;
-        h.consistent();
-        return;
-    }
-    // The search read again after a call that moved the history it lists starts from its newest
-    // commit: what it found takes the place of what it found before.
-    if (searchedAgain(app, asked)) {
-        const none: commit_list.CommitList = .{};
-        const paths = if (asked.file) |file| pathsJoined(app.gpa, &none, &.{}, page, file) else null;
-        defer if (paths) |each| app.gpa.free(each);
-        if (paths) |each| h.search.paths.set(app.gpa, each);
-        h.search.from.set(app.gpa, asked.from);
-        h.search.found.set(app.gpa, page.commits);
-        h.search.total = page.total;
-        h.consistent();
-        return;
-    }
+    // The first page of the search, or of the search read again after a call that moved the history
+    // it lists, from its newest commit: what it found takes the place of what it found before.
+    if (searchAsked(app, asked) or searchedAgain(app, asked)) return searchFound(app, asked, page);
     // A page of a branch read again after a call is of its history, whatever a search shows.
     if (!asked.searches() and branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};

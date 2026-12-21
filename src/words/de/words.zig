@@ -10,6 +10,8 @@ pub fn de(comptime Area: type) Area {
         .listed = "{[head]s} und {[last]s}",
         .commit_named = "{[sha]s} „{[summary]s}“",
         .quoted = "„{[text]s}“",
+        .failed_because = "{[what]s}: {[cause]s}",
+        .sentences = "{[first]s} {[second]s}",
 
         .the_merge = "den Merge",
         .merge_title = "Merge",

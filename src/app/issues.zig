@@ -1575,7 +1575,7 @@ fn boardColumns(
             card.* = .{
                 .id = issue.id,
                 .shortId = issue.shortId,
-                .forgeIds = texts.forgeIds(a, issue.forgeIds),
+                .forgeIds = texts.forgeIds(a, app.shared.language, issue.forgeIds),
                 .title = issue.title,
                 .state = issue.state,
                 .labels = issue.labels,
@@ -2239,7 +2239,7 @@ fn issueRows(
         row.* = .{
             .id = issue.id,
             .shortId = issue.shortId,
-            .forgeIds = texts.forgeIds(a, issue.forgeIds),
+            .forgeIds = texts.forgeIds(a, app.shared.language, issue.forgeIds),
             .title = issue.title,
             .state = issue.state,
             .labels = issue.labels,
@@ -2428,7 +2428,7 @@ fn details(
     return .{
         .id = issue.id,
         .shortId = issue.shortId,
-        .forgeIds = texts.forgeIds(a, issue.forgeIds),
+        .forgeIds = texts.forgeIds(a, app.shared.language, issue.forgeIds),
         .title = issue.title,
         .state = issue.state,
         .stateButton = switch (issue.state) {

@@ -140,7 +140,7 @@ What the decision relies on of Zig, that cases are made at compile time from a l
 enum literals, each checked against the variable's enum, decided at run time by comparing with
 the variable's value, and their ways worked out at compile time over every value and null, is
 tried in uim's
-[test/value_route_spike_test.zig](https://github.com/EuroZig/uim/blob/main/test/value_route_spike_test.zig),
+[test/value_route_test.zig](https://github.com/EuroZig/uim/blob/main/test/value_route_test.zig),
 on a route and a window of its own.
 
 ## Consequences

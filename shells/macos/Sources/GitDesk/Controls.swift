@@ -1009,6 +1009,89 @@ func headerLabel(_ identifier: String) -> NSTextField {
     return label
 }
 
+/// The count of a list in its pane's header, after its title, which gives way before it does.
+@MainActor
+func countLabel(_ identifier: String) -> NSTextField {
+    let count = headerLabel(identifier)
+    count.setContentCompressionResistancePriority(.required, for: .horizontal)
+    return count
+}
+
+/// A warning: `text`, in secondary text with `identifier`, after a yellow triangle on its first
+/// line's baseline.
+@MainActor
+func warningRow(_ text: NSTextField, identifier: String) -> NSStackView {
+    text.textColor = .secondaryLabelColor
+    text.setAccessibilityIdentifier(identifier)
+    let warning = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), text], spacing: 4)
+    warning.alignment = .firstBaseline
+    return warning
+}
+
+/// What a detail pane shows while nothing is selected: the area's `icon`, 44 points, over `label`,
+/// centred, which has `identifier`, with `under` under them where given, in the middle of the view
+/// returned.
+@MainActor
+func placeholderPane(icon: SidebarIcon, label: NSTextField, identifier: String, under: NSView? = nil) -> NSView {
+    let image = NSImageView()
+    image.image = icon.image(.default)
+    image.image?.size = NSSize(width: 44, height: 44)
+    image.contentTintColor = .tertiaryLabelColor
+    label.textColor = .secondaryLabelColor
+    label.alignment = .center
+    label.setAccessibilityIdentifier(identifier)
+    let middle = column([image, label] + (under.map { [$0] } ?? []), spacing: 12)
+    middle.alignment = .centerX
+    if under != nil { middle.setCustomSpacing(16, after: label) }
+    let pane = NSView()
+    middle.translatesAutoresizingMaskIntoConstraints = false
+    pane.addSubview(middle)
+    NSLayoutConstraint.activate([
+        middle.centerXAnchor.constraint(equalTo: pane.centerXAnchor),
+        middle.centerYAnchor.constraint(equalTo: pane.centerYAnchor),
+        middle.widthAnchor.constraint(lessThanOrEqualTo: pane.widthAnchor, constant: -40),
+    ])
+    return pane
+}
+
+/// Makes `table` a list of rows 44 points tall, of one column, `column` its identifier and
+/// `identifier` the table's, in `scroll`, whose rows `owner` gives and whose selection it is told of.
+@MainActor
+func setUpRows(_ table: NSTableView, in scroll: NSScrollView,
+               of owner: some NSTableViewDataSource & NSTableViewDelegate, column: String, identifier: String) {
+    setUpList(table, in: scroll, column: column)
+    table.tableColumns[0].resizingMask = .autoresizingMask
+    table.rowHeight = 44
+    table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+    table.allowsEmptySelection = true
+    table.dataSource = owner
+    table.delegate = owner
+    table.setAccessibilityIdentifier(identifier)
+}
+
+/// Puts `header` over `scroll`, the list, in `pane`, under its safe area, each as wide as the pane
+/// and the list taking the room left. Returns their column.
+@MainActor
+@discardableResult
+func placeList(_ scroll: NSScrollView, under header: [NSView], in pane: NSView) -> NSStackView {
+    scroll.automaticallyAdjustsContentInsets = false
+    scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
+    let stack = column(header + [scroll], spacing: 0)
+    for part in stack.arrangedSubviews {
+        part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+    scroll.setContentHuggingPriority(.init(1), for: .vertical)
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    pane.addSubview(stack)
+    NSLayoutConstraint.activate([
+        stack.topAnchor.constraint(equalTo: pane.safeAreaLayoutGuide.topAnchor),
+        stack.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
+        stack.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
+        stack.bottomAnchor.constraint(equalTo: pane.bottomAnchor),
+    ])
+    return stack
+}
+
 /// An SF Symbol at `size` points, tinted with `color`.
 @MainActor
 func symbol(_ name: String, size: CGFloat = 12, weight: NSFont.Weight = .regular,

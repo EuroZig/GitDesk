@@ -140,14 +140,10 @@ final class IssueDetailView {
                                          stands: GD_ACTION_issue_text_cancel) {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_cancel)
         }
-        descriptionNoteText.textColor = .secondaryLabelColor
-        descriptionNoteText.setAccessibilityIdentifier("issue.description.changed")
         // The note takes the width of the field under it, and wraps there.
         descriptionNoteText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         descriptionNoteText.setContentHuggingPriority(.init(1), for: .horizontal)
-        descriptionNote = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), descriptionNoteText],
-                              spacing: 4)
-        descriptionNote.alignment = .firstBaseline
+        descriptionNote = warningRow(descriptionNoteText, identifier: "issue.description.changed")
         let completing = CompletingFields(core: core, complete: gd_send_issue_complete,
                                           close: gd_send_issue_completion_close)
         self.completing = completing
@@ -209,24 +205,8 @@ final class IssueDetailView {
             document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
         ])
-        let image = NSImageView()
-        image.image = SidebarIcon.issues.image(.default)
-        image.image?.size = NSSize(width: 44, height: 44)
-        image.contentTintColor = .tertiaryLabelColor
-        placeholder.textColor = .secondaryLabelColor
-        placeholder.alignment = .center
-        placeholder.setAccessibilityIdentifier("issue.placeholder")
-        let middle = column([image, placeholder, newIssue], spacing: 12)
-        middle.alignment = .centerX
-        middle.setCustomSpacing(16, after: placeholder)
-        placeholderView = NSView()
-        middle.translatesAutoresizingMaskIntoConstraints = false
-        placeholderView.addSubview(middle)
-        NSLayoutConstraint.activate([
-            middle.centerXAnchor.constraint(equalTo: placeholderView.centerXAnchor),
-            middle.centerYAnchor.constraint(equalTo: placeholderView.centerYAnchor),
-            middle.widthAnchor.constraint(lessThanOrEqualTo: placeholderView.widthAnchor, constant: -40),
-        ])
+        placeholderView = placeholderPane(icon: .issues, label: placeholder, identifier: "issue.placeholder",
+                                          under: newIssue)
 
         let stack = column([notice.view, scroll], spacing: 0)
         for part in stack.arrangedSubviews {

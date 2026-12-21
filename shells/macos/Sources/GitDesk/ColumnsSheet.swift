@@ -34,11 +34,8 @@ final class ColumnsSheet: DialogFrame {
             add: (GD_ACTION_issues_columns_add, text(GD_TEXT_add_column)),
             remove: (GD_ACTION_issues_columns_remove, text(GD_TEXT_remove_column)),
             move: GD_ACTION_issues_columns_move))
-        noteText.textColor = .secondaryLabelColor
         noteText.preferredMaxLayoutWidth = DialogFrame.width - 64
-        noteText.setAccessibilityIdentifier("columns.note")
-        note = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), noteText], spacing: 4)
-        note.alignment = .firstBaseline
+        note = warningRow(noteText, identifier: "columns.note")
         let body = column([states.view, refusal], spacing: 4)
         for part in [states.view, refusal] { part.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
         super.init(core: core, body: [body, note])

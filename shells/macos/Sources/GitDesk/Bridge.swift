@@ -694,4 +694,23 @@ extension Core {
         guard case let (window, revision)? = shown else { return nil }
         return gd_slice(core, window, revision, list, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
+
+    /// The rows of a long list are read this many at a time.
+    static let chunk = 2000
+
+    /// The first `count` rows of the long list `id` of the view shown, read `chunk` at a time, each
+    /// the item `items` finds in a range made into a row by `make`. Nil if the view changed since
+    /// the event that was rendered. On the main thread only.
+    func readAll<Item, Row>(_ id: gd_list_id, count: Int, items: (UnsafePointer<gd_range>) -> UnsafePointer<Item>?,
+                            _ make: (Item) -> Row) -> [Row]? {
+        var read: [Row] = []
+        read.reserveCapacity(count)
+        while read.count < count {
+            guard let range = rows(id, offset: read.count, limit: Self.chunk) else { return nil }
+            let found = list(items(range.c), range.c.pointee.items_len)
+            if found.isEmpty { break }
+            read.append(contentsOf: found.map(make))
+        }
+        return read
+    }
 }

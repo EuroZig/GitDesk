@@ -70,30 +70,8 @@ final class CommitPanes {
     @discardableResult
     func showList(of owner: some NSTableViewDataSource & NSTableViewDelegate, column rowsColumn: String,
                   identifier: String, header: [NSView]) -> NSStackView {
-        setUpList(table, in: scroll, column: rowsColumn)
-        table.tableColumns[0].resizingMask = .autoresizingMask
-        table.rowHeight = 44
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        table.allowsEmptySelection = true
-        table.dataSource = owner
-        table.delegate = owner
-        table.setAccessibilityIdentifier(identifier)
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
-        let stack = column(header + [scroll], spacing: 0)
-        for part in stack.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        scroll.setContentHuggingPriority(.init(1), for: .vertical)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: listPane.safeAreaLayoutGuide.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: listPane.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: listPane.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: listPane.bottomAnchor),
-        ])
-        return stack
+        setUpRows(table, in: scroll, of: owner, column: rowsColumn, identifier: identifier)
+        return placeList(scroll, under: header, in: listPane)
     }
 
     /// Puts the notice and `details`, the details of the row selected, with `under` under them,

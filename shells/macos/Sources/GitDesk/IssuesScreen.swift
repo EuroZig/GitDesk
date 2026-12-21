@@ -276,11 +276,7 @@ final class IssuesFilter: NSObject {
         title.textColor = .labelColor
         return title
     }()
-    private let count: NSTextField = {
-        let count = headerLabel("issues.count")
-        count.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return count
-    }()
+    private let count = countLabel("issues.count")
     /// How many issues are not pushed, and how many could not be merged, each while the model says it.
     private let notPushed = IssuesFilter.statusText("issues.notPushed")
     private let unmerged = IssuesFilter.statusText("issues.unmerged")

@@ -11,8 +11,6 @@ import CGitDesk
 
 @MainActor
 final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineViewDelegate {
-    /// The rows are read from the core this many at a time.
-    private static let chunk = 2000
     /// The widest the names' column gets, so the subjects keep room.
     private static let widestName: CGFloat = 280
     private let pane = NSView()
@@ -21,11 +19,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     private let search: SearchField
     private let scroll = NSScrollView()
     private let outline = MenuOutline()
-    private let count: NSTextField = {
-        let count = headerLabel("refs.count")
-        count.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return count
-    }()
+    private let count = countLabel("refs.count")
     /// What the list says while the search finds no ref, in its middle.
     private let noMatch = label()
     private let notice = NoticeBox(identifier: "refs.notice")
@@ -170,19 +164,10 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     /// Reads the rows of the list anew, `count` of them, and draws them with the groups open that
     /// the user left open.
     private func readRows(_ count: Int) {
-        var read: [RefEntry] = []
-        read.reserveCapacity(count)
-        var offset = 0
-        while offset < count {
-            guard let range = core.rows(GD_LIST_refs, offset: offset, limit: Self.chunk) else {
-                // The view changed since the event: the next one reads them again.
-                rowsShown = nil
-                return
-            }
-            let items = list(gd_items_refs(range.c), range.c.pointee.items_len)
-            if items.isEmpty { break }
-            read.append(contentsOf: items.map(RefEntry.init))
-            offset += items.count
+        guard var read = core.readAll(GD_LIST_refs, count: count, items: { gd_items_refs($0) }, RefEntry.init) else {
+            // The view changed since the event: the next one reads them again.
+            rowsShown = nil
+            return
         }
         // A ref is held by the heading before it; HEAD, before every heading, is at the top.
         var heading: Int?

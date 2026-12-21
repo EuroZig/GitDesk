@@ -78,11 +78,8 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     init(core: Core) {
         add = ActionButton("", identifier: "mirrors.add", stands: GD_ACTION_issues_mirrors_add) {}
         remove = ActionButton("", identifier: "mirrors.remove", stands: GD_ACTION_issues_mirrors_remove) {}
-        noteText.textColor = .secondaryLabelColor
         noteText.preferredMaxLayoutWidth = DialogFrame.wide - 64
-        noteText.setAccessibilityIdentifier("mirrors.note")
-        note = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), noteText], spacing: 4)
-        note.alignment = .firstBaseline
+        note = warningRow(noteText, identifier: "mirrors.note")
         let buttons = listButtons(add: add, adding: text(GD_TEXT_add_mirror),
                                   remove: remove, removing: text(GD_TEXT_remove_mirror))
         let list = column([scroll, buttons], spacing: 0)

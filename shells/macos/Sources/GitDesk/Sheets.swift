@@ -218,11 +218,8 @@ final class ConfirmSheet: DialogFrame {
         choices.setAccessibilityRole(.radioGroup)
         choices.setAccessibilityIdentifier("dialog.choices")
         let warningText = label(size: NSFont.smallSystemFontSize)
-        warningText.textColor = .secondaryLabelColor
         warningText.preferredMaxLayoutWidth = DialogFrame.width - 64
-        warningText.setAccessibilityIdentifier("dialog.warning")
-        let warning = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), warningText], spacing: 4)
-        warning.alignment = .firstBaseline
+        let warning = warningRow(warningText, identifier: "dialog.warning")
         warning.isHidden = true
         let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
         box.setAccessibilityIdentifier("dialog.box")
@@ -879,11 +876,8 @@ final class BranchesReviewSheet: DialogFrame {
         empty.textColor = .secondaryLabelColor
         empty.setAccessibilityIdentifier("review.empty")
         let warningText = label(size: NSFont.smallSystemFontSize)
-        warningText.textColor = .secondaryLabelColor
         warningText.preferredMaxLayoutWidth = DialogFrame.width - 64
-        warningText.setAccessibilityIdentifier("dialog.warning")
-        let warning = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), warningText], spacing: 4)
-        warning.alignment = .firstBaseline
+        let warning = warningRow(warningText, identifier: "dialog.warning")
         self.empty = empty
         self.warning = warning
         self.warningText = warningText

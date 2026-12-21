@@ -10,8 +10,6 @@ import CGitDesk
 
 @MainActor
 final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
-    /// The rows are read from the core this many at a time.
-    private static let chunk = 2000
     private let listPane = NSView()
     private let detailPane = NSView()
     private let core: Core
@@ -19,17 +17,14 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let search: SearchField
     private let scroll = NSScrollView()
     private let table = NSTableView()
-    private let count: NSTextField = {
-        let count = headerLabel("authors.count")
-        count.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return count
-    }()
+    private let count = countLabel("authors.count")
     /// What the list says while the search finds no author, in its middle.
     private let noMatch = label()
     private let notice = NoticeBox(identifier: "authors.notice")
     private let page = AuthorPageView()
     private let placeholder = label()
-    private let placeholderView = NSView()
+    private lazy var placeholderView = placeholderPane(icon: .authors, label: placeholder,
+                                                       identifier: "authors.placeholder")
     /// The rows of the list, as the model lists them.
     private var rows: [AuthorRow] = []
     /// What the rows drawn were made of: an event that says the same is not read again.
@@ -59,16 +54,7 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         search = SearchField(core: core, placeholder: text(GD_TEXT_search_authors), identifier: "authors.search",
                              action: GD_ACTION_authors_search, send: gd_send_authors_search)
         super.init()
-        setUpList(table, in: scroll, column: "author")
-        table.tableColumns[0].resizingMask = .autoresizingMask
-        table.rowHeight = 44
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        table.allowsEmptySelection = true
-        table.dataSource = self
-        table.delegate = self
-        table.setAccessibilityIdentifier("authors.list")
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
+        setUpRows(table, in: scroll, of: self, column: "author", identifier: "authors.list")
 
         search.field.setContentHuggingPriority(.init(1), for: .horizontal)
 
@@ -78,24 +64,14 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         title.stringValue = text(gd_Area_text(language, GD_Area_authors))
         let searchBar = row([search.field], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        let stack = column([searchBar, paneHeader([title, count]), scroll], spacing: 0)
-        for part in stack.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        scroll.setContentHuggingPriority(.init(1), for: .vertical)
+        placeList(scroll, under: [searchBar, paneHeader([title, count])], in: listPane)
         noMatch.textColor = .secondaryLabelColor
         noMatch.alignment = .center
         noMatch.setAccessibilityIdentifier("authors.noMatch")
         noMatch.isHidden = true
-        for part in [stack, noMatch] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            listPane.addSubview(part)
-        }
+        noMatch.translatesAutoresizingMaskIntoConstraints = false
+        listPane.addSubview(noMatch)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: listPane.safeAreaLayoutGuide.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: listPane.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: listPane.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: listPane.bottomAnchor),
             noMatch.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
             noMatch.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
             noMatch.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -32),
@@ -107,17 +83,6 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         for part in [notice.view, page.view] {
             part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
         }
-        let image = NSImageView()
-        image.image = SidebarIcon.authors.image(.default)
-        image.image?.size = NSSize(width: 44, height: 44)
-        image.contentTintColor = .tertiaryLabelColor
-        placeholder.textColor = .secondaryLabelColor
-        placeholder.alignment = .center
-        placeholder.setAccessibilityIdentifier("authors.placeholder")
-        let middle = column([image, placeholder], spacing: 12)
-        middle.alignment = .centerX
-        middle.translatesAutoresizingMaskIntoConstraints = false
-        placeholderView.addSubview(middle)
         for part in [right, placeholderView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             detailPane.addSubview(part)
@@ -131,9 +96,6 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             placeholderView.leadingAnchor.constraint(equalTo: detailPane.leadingAnchor),
             placeholderView.trailingAnchor.constraint(equalTo: detailPane.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: detailPane.bottomAnchor),
-            middle.centerXAnchor.constraint(equalTo: placeholderView.centerXAnchor),
-            middle.centerYAnchor.constraint(equalTo: placeholderView.centerYAnchor),
-            middle.widthAnchor.constraint(lessThanOrEqualTo: placeholderView.widthAnchor, constant: -40),
         ])
     }
 
@@ -172,19 +134,11 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     /// Reads the rows of the list anew, `count` of them, and draws them.
     private func readRows(_ count: Int) {
-        var read: [AuthorRow] = []
-        read.reserveCapacity(count)
-        var offset = 0
-        while offset < count {
-            guard let range = core.rows(GD_LIST_authors, offset: offset, limit: Self.chunk) else {
-                // The view changed since the event: the next one reads them again.
-                rowsShown = nil
-                return
-            }
-            let items = list(gd_items_authors(range.c), range.c.pointee.items_len)
-            if items.isEmpty { break }
-            read.append(contentsOf: items.map(AuthorRow.init))
-            offset += items.count
+        guard let read = core.readAll(GD_LIST_authors, count: count, items: { gd_items_authors($0) },
+                                      AuthorRow.init) else {
+            // The view changed since the event: the next one reads them again.
+            rowsShown = nil
+            return
         }
         rows = read
         table.reloadData()

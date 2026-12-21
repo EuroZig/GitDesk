@@ -12,19 +12,13 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineViewDelegate {
-    /// The lines are read from the core this many at a time.
-    private static let chunk = 2000
     private let listPane = NSView()
     private let detailPane = NSView()
     private let core: Core
     private var shown: Shown?
     private let scroll = NSScrollView()
     private let outline = MenuOutline()
-    private let count: NSTextField = {
-        let count = headerLabel("files.count")
-        count.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return count
-    }()
+    private let count = countLabel("files.count")
     private let notice = NoticeBox(identifier: "files.notice")
     /// What commit the files are of, with the button that shows HEAD's again, which shows while the
     /// tree is of a commit a commit's menu named.
@@ -41,7 +35,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     /// The lines of the file, beside their gutter.
     private let lines = FileLinesView()
     private let placeholder = label()
-    private let placeholderView = NSView()
+    private lazy var placeholderView = placeholderPane(icon: .files, label: placeholder,
+                                                       identifier: "files.placeholder")
     /// The rows of the tree, as the model lists them, a folder before what it holds, and the
     /// folders open, by their paths. Its `applying` says the selection or the folders open are
     /// being set from an event, not by the user.
@@ -129,27 +124,13 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         outline.delegate = self
         outline.setAccessibilityIdentifier("files.tree")
         outline.asked = { [weak self] row in self?.openMenu(row) }
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
         // The list: the commit of the files where it is not HEAD, the title and the count over the
         // tree.
         let title = headerLabel("files.title")
         title.textColor = .labelColor
         title.stringValue = text(gd_Area_text(language, GD_Area_files))
-        let stack = column([atBar, paneHeader([title, count]), scroll], spacing: 0)
-        for part in stack.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        scroll.setContentHuggingPriority(.init(1), for: .vertical)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: listPane.safeAreaLayoutGuide.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: listPane.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: listPane.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: listPane.bottomAnchor),
-        ])
+        placeList(scroll, under: [atBar, paneHeader([title, count])], in: listPane)
 
         // The detail: the file's path over its lines, each beside its gutter and its number.
         folder.lineBreakMode = .byTruncatingHead
@@ -164,17 +145,6 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
         }
         linesScroll.setContentHuggingPriority(.init(1), for: .vertical)
-        let image = NSImageView()
-        image.image = SidebarIcon.files.image(.default)
-        image.image?.size = NSSize(width: 44, height: 44)
-        image.contentTintColor = .tertiaryLabelColor
-        placeholder.textColor = .secondaryLabelColor
-        placeholder.alignment = .center
-        placeholder.setAccessibilityIdentifier("files.placeholder")
-        let middle = column([image, placeholder], spacing: 12)
-        middle.alignment = .centerX
-        middle.translatesAutoresizingMaskIntoConstraints = false
-        placeholderView.addSubview(middle)
         for part in [right, placeholderView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             detailPane.addSubview(part)
@@ -188,9 +158,6 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             placeholderView.leadingAnchor.constraint(equalTo: detailPane.leadingAnchor),
             placeholderView.trailingAnchor.constraint(equalTo: detailPane.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: detailPane.bottomAnchor),
-            middle.centerXAnchor.constraint(equalTo: placeholderView.centerXAnchor),
-            middle.centerYAnchor.constraint(equalTo: placeholderView.centerYAnchor),
-            middle.widthAnchor.constraint(lessThanOrEqualTo: placeholderView.widthAnchor, constant: -40),
         ])
     }
 
@@ -232,19 +199,11 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
 
     /// Reads the rows of the tree anew, `count` of them, and draws them.
     private func readRows(_ count: Int) {
-        var read: [TreeRow] = []
-        read.reserveCapacity(count)
-        var offset = 0
-        while offset < count {
-            guard let range = core.rows(GD_LIST_fileTree, offset: offset, limit: Self.chunk) else {
-                // The view changed since the event: the next one reads them again.
-                rowsShown = nil
-                return
-            }
-            let items = list(gd_items_fileTree(range.c), range.c.pointee.items_len)
-            if items.isEmpty { break }
-            read.append(contentsOf: items.map(TreeRow.init))
-            offset += items.count
+        guard let read = core.readAll(GD_LIST_fileTree, count: count, items: { gd_items_fileTree($0) },
+                                      TreeRow.init) else {
+            // The view changed since the event: the next one reads them again.
+            rowsShown = nil
+            return
         }
         tree.set(read)
         outline.reloadData()
@@ -304,18 +263,10 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
 
     /// Reads the lines of the file shown anew, `count` of them, and draws them.
     private func readLines(_ count: Int) {
-        var read: [FileLine] = []
-        read.reserveCapacity(count)
-        var offset = 0
-        while offset < count {
-            guard let range = core.rows(GD_LIST_fileLines, offset: offset, limit: Self.chunk) else {
-                linesShown = nil
-                return
-            }
-            let items = list(gd_items_fileLines(range.c), range.c.pointee.items_len)
-            if items.isEmpty { break }
-            read.append(contentsOf: items.map(FilesScreen.line))
-            offset += items.count
+        guard let read = core.readAll(GD_LIST_fileLines, count: count, items: { gd_items_fileLines($0) },
+                                      FilesScreen.line) else {
+            linesShown = nil
+            return
         }
         lines.show(read)
     }

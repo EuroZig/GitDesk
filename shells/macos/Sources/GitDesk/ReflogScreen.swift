@@ -16,16 +16,13 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
     private let core: Core
     /// The last event: what the list shows and which actions are offered.
     private var shown: Shown?
-    private let count: NSTextField = {
-        let count = headerLabel("reflog.count")
-        count.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return count
-    }()
+    private let count = countLabel("reflog.count")
     private let details: CommitDetailsView
     /// What moved HEAD to the entry selected, and when, under its commit.
     private let moved = label(size: NSFont.smallSystemFontSize)
     private let placeholder = label()
-    private let placeholderView = NSView()
+    private lazy var placeholderView = placeholderPane(icon: .reflog, label: placeholder,
+                                                       identifier: "reflog.placeholder")
     /// The entries the event carries.
     private var rows: UnsafeBufferPointer<gd_ReflogRow> = list(nil, 0)
 
@@ -56,17 +53,6 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
         movedRow.setHuggingPriority(.defaultHigh, for: .vertical)
         panes.showDetail(details.view, under: [movedRow])
         let detailPane = panes.detailPane
-        let image = NSImageView()
-        image.image = SidebarIcon.reflog.image(.default)
-        image.image?.size = NSSize(width: 44, height: 44)
-        image.contentTintColor = .tertiaryLabelColor
-        placeholder.textColor = .secondaryLabelColor
-        placeholder.alignment = .center
-        placeholder.setAccessibilityIdentifier("reflog.placeholder")
-        let middle = column([image, placeholder], spacing: 12)
-        middle.alignment = .centerX
-        middle.translatesAutoresizingMaskIntoConstraints = false
-        placeholderView.addSubview(middle)
         placeholderView.translatesAutoresizingMaskIntoConstraints = false
         detailPane.addSubview(placeholderView)
         NSLayoutConstraint.activate([
@@ -74,9 +60,6 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
             placeholderView.leadingAnchor.constraint(equalTo: detailPane.leadingAnchor),
             placeholderView.trailingAnchor.constraint(equalTo: detailPane.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: detailPane.bottomAnchor),
-            middle.centerXAnchor.constraint(equalTo: placeholderView.centerXAnchor),
-            middle.centerYAnchor.constraint(equalTo: placeholderView.centerYAnchor),
-            middle.widthAnchor.constraint(lessThanOrEqualTo: placeholderView.widthAnchor, constant: -40),
         ])
     }
 

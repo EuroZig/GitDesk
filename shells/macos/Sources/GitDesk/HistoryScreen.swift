@@ -34,11 +34,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         title.textColor = .labelColor
         return title
     }()
-    private let count: NSTextField = {
-        let count = headerLabel("history.count")
-        count.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return count
-    }()
+    private let count = countLabel("history.count")
     /// The title and the count of the commits of the history, which the tabs of a comparison take
     /// the place of.
     private lazy var countHeader = paneHeader([title, count])
@@ -55,36 +51,14 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// Whose commits the list holds, with the button that lists everyone's again, which shows while
     /// the list holds the commits of one person. The name wraps to a second line in the bar's
     /// height beside the button, as the sentence of a branch behind its parent does.
-    private let authorLabel: NSTextField = {
-        let label = WidthWrappedLabel(wrappingLabelWithString: "")
-        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
-        label.textColor = .labelColor
-        label.isSelectable = false
-        label.maximumNumberOfLines = 2
-        label.cell?.truncatesLastVisibleLine = true
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        label.setContentHuggingPriority(.init(1), for: .horizontal)
-        label.setAccessibilityIdentifier("history.authorFilter")
-        return label
-    }()
+    private let authorLabel = HistoryScreen.barSentence(identifier: "history.authorFilter")
     private let authorEnd: ActionButton
     private lazy var authorBar = paneHeader([symbol("person"), authorLabel, authorEnd])
     /// How far the branch is behind its parent, with the button that restacks it, which shows
     /// while the current branch is behind its parent. The sentence wraps to a second line in the
     /// bar's height, as a sentence is not cut in its middle; past two lines its end gives way, and
     /// its tooltip holds it whole.
-    private let behindLabel: NSTextField = {
-        let label = WidthWrappedLabel(wrappingLabelWithString: "")
-        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
-        label.textColor = .labelColor
-        label.isSelectable = false
-        label.maximumNumberOfLines = 2
-        label.cell?.truncatesLastVisibleLine = true
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        label.setContentHuggingPriority(.init(1), for: .horizontal)
-        label.setAccessibilityIdentifier("history.behindParent")
-        return label
-    }()
+    private let behindLabel = HistoryScreen.barSentence(identifier: "history.behindParent")
     private let restack: ActionButton
     private lazy var behindBar = paneHeader([symbol("arrow.triangle.branch"), behindLabel, restack])
     /// What commits moved by the keyboard are, with the buttons that drop them and end the move,
@@ -130,6 +104,21 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private static let chunk = 200
     /// The sha of a dragged commit, one per row dragged, which the sidebar's branches take too.
     static let commitType = NSPasteboard.PasteboardType("org.gitdesk.commit")
+
+    /// The sentence of a bar over the list, with `identifier`, in the header's text, which wraps to
+    /// a second line in the bar's height beside its button and gives way first.
+    private static func barSentence(identifier: String) -> NSTextField {
+        let label = WidthWrappedLabel(wrappingLabelWithString: "")
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        label.textColor = .labelColor
+        label.isSelectable = false
+        label.maximumNumberOfLines = 2
+        label.cell?.truncatesLastVisibleLine = true
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.setContentHuggingPriority(.init(1), for: .horizontal)
+        label.setAccessibilityIdentifier(identifier)
+        return label
+    }
 
     init(core: Core) {
         self.core = core

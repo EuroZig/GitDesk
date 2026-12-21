@@ -3,6 +3,8 @@
 
 const Cases = @import("../../cases.zig").Cases;
 const settings = @import("settings.zig");
+const params = @import("params.zig");
+const machine = @import("../machine.zig").en;
 
 pub fn identityLabel(comptime Field: type) Cases(Field) {
     return .{
@@ -99,11 +101,11 @@ pub fn newIssueLabel(comptime Field: type) Cases(Field) {
         .description = "Description",
         .labels = "Labels",
         .newLabels = "New Labels",
-        .refs = "Branches and tags",
+        .refs = machine.issue_refs,
         .milestone = "Milestone",
         .parent = "Parent",
         .blockedBy = "Blocked by",
-        .refsSearch = "Branches and tags",
+        .refsSearch = machine.issue_refs,
         .parentSearch = "Parent",
         .blockedBySearch = "Blocked by",
     };
@@ -131,7 +133,7 @@ pub fn issueLabel(comptime Field: type) Cases(Field) {
         .title = "Title",
         .description = "Description",
         .comment = "Comment",
-        .refsSearch = "Branches and tags",
+        .refsSearch = machine.issue_refs,
         .parentSearch = "Parent",
         .blockedBySearch = "Blocked by",
     };
@@ -250,8 +252,8 @@ pub fn cherryPickLabel(comptime Field: type) Cases(Field) {
 /// button while it is chosen.
 pub fn mergeOrSquashText(comptime Choice: type) Cases(Choice) {
     return .{
-        .merge = "Create a merge commit",
-        .squash = "Squash and merge",
+        .merge = params.create_merge_commit,
+        .squash = params.squash_and_merge,
     };
 }
 

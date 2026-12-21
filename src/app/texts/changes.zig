@@ -6,6 +6,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../../app.zig");
+const M = core.M;
 const t = core.t;
 const must = uim.must;
 const words = @import("gitdesk_machine").words;
@@ -85,9 +86,10 @@ pub fn ignoreFolder(a: Allocator, folder: []const u8) []const u8 {
 }
 
 /// The item of a changed file's menu that tracks the file with Git LFS, or untracks it where
-/// `.gitattributes` tracks it by its name.
+/// `.gitattributes` tracks it by its name; the item that tracks it is the machine's text, which
+/// the menu bar shows while no changed file is selected.
 pub fn lfsFile(language: Language, untrack: bool) []const u8 {
-    return if (untrack) plain(language, .untrack_lfs_file) else plain(language, .track_lfs_file);
+    return if (untrack) plain(language, .untrack_lfs_file) else M.texts.of(language).track_with_git_lfs;
 }
 
 /// The item of a changed file's menu that tracks every file of its `extension`, which holds its

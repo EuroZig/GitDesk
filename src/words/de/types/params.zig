@@ -5,6 +5,10 @@
 const Cases = @import("../../cases.zig").Cases;
 const machine = @import("../machine.zig");
 
+/// The words of a merge's strategies that the merge dialog's choice (`forms.zig`) reads too.
+pub const create_merge_commit = "Merge-Commit erstellen";
+pub const squash_and_merge = "Squashen und mergen";
+
 pub fn filterOptionText(comptime Option: type) Cases(Option) {
     return .{
         .included = "Im Commit enthalten",
@@ -43,8 +47,8 @@ pub fn areaHelp(comptime Area: type) Cases(Area) {
 
 pub fn mergeStrategyText(comptime Strategy: type) Cases(Strategy) {
     return .{
-        .merge = "Merge-Commit erstellen",
-        .squash = "Squashen und mergen",
+        .merge = create_merge_commit,
+        .squash = squash_and_merge,
         .rebase = "Rebase",
     };
 }

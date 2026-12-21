@@ -1,11 +1,14 @@
 //! The machine's words in German, the header's texts of `../en/machine.zig`, which declares them
 //! and says what each is for (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
 
-/// The words a table of `types/` reads as a text of the machine too.
+/// The words a table of `types/` or of an area reads as a text of the machine too.
 pub const issues = "Issues";
 pub const issues_list = "Liste";
 pub const reflog = "Reflog";
 pub const stashed_changes = "Gestashte Änderungen";
+pub const issue_refs = "Branches und Tags";
+pub const discard_changes = "Änderungen verwerfen\u{a0}…";
+pub const ignore_file = "Datei ignorieren (zu .gitignore hinzufügen)";
 
 /// The machine's words in German, a value of the type of the machine's texts, which English's
 /// `of` hands in, so that `de/` imports nothing of `en/`.
@@ -133,7 +136,7 @@ pub fn de(comptime Machine: type) Machine {
         .forge_gitea = "Gitea",
         .forge_github = "GitHub Enterprise",
         .labels = "Labels",
-        .issue_refs = "Branches und Tags",
+        .issue_refs = issue_refs,
         .milestone = "Meilenstein",
         .parent_issue = "Übergeordnet",
         .blocked_by = "Blockiert durch",
@@ -376,7 +379,7 @@ pub fn de(comptime Machine: type) Machine {
         .remove_tool = "Werkzeug entfernen",
         .done = "Fertig",
 
-        .discard_changes = "Änderungen verwerfen\u{a0}…",
+        .discard_changes = discard_changes,
         .ignore_extension_of_selected = "Alle Dateien ihrer Endung ignorieren (zu .gitignore hinzufügen)",
         .track_with_git_lfs = "Mit Git LFS verfolgen",
         .lfs_extension_of_selected = "Alle Dateien ihrer Endung mit Git LFS verfolgen",
@@ -402,7 +405,7 @@ pub fn de(comptime Machine: type) Machine {
         .show_everyones_commits = "Commits aller Personen einblenden",
         .view_repository_at_commit = "Repository beim Commit ansehen",
         .show_current_files = "Aktuelle Dateien einblenden",
-        .ignore_file = "Datei ignorieren (zu .gitignore hinzufügen)",
+        .ignore_file = ignore_file,
         .ignore_folder = "Ordner ignorieren (zu .gitignore hinzufügen)",
         .open_in_editor = "Im Editor öffnen",
         .open_in_editor_ellipsis = "Im Editor öffnen\u{a0}…",

@@ -4,6 +4,10 @@
 const Cases = @import("../../cases.zig").Cases;
 const machine = @import("../machine.zig").en;
 
+/// The words of a merge's strategies that the merge dialog's choice (`forms.zig`) reads too.
+pub const create_merge_commit = "Create a merge commit";
+pub const squash_and_merge = "Squash and merge";
+
 /// An option of the filter of the changed files, as the popover offers it before its count.
 pub fn filterOptionText(comptime Option: type) Cases(Option) {
     return .{
@@ -47,8 +51,8 @@ pub fn areaHelp(comptime Area: type) Cases(Area) {
 /// it is picked.
 pub fn mergeStrategyText(comptime Strategy: type) Cases(Strategy) {
     return .{
-        .merge = "Create a merge commit",
-        .squash = "Squash and merge",
+        .merge = create_merge_commit,
+        .squash = squash_and_merge,
         .rebase = "Rebase",
     };
 }

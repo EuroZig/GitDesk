@@ -3,6 +3,7 @@
 //! the gutter's menu (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
 
 const Plural = @import("../plural.zig").Plural;
+const machine = @import("machine.zig").en;
 
 /// The title of the commit button: amending the last commit, committing on no branch, as GitHub
 /// Desktop's says, committing nothing included yet to a branch, and committing the files included.
@@ -23,8 +24,9 @@ committed: []const u8,
 amending_commit: []const u8,
 amending_last_commit: []const u8,
 
-/// The items of a changed file's menu that ignore every file of its extension, and that track or
-/// untrack it, or every file of its extension, with Git LFS.
+/// The items of a changed file's menu that ignore every file of its extension, and that untrack it,
+/// or track or untrack every file of its extension, with Git LFS; the item that tracks it is the
+/// machine's `track_with_git_lfs`.
 ignore_extension: []const u8,
 /// The items of a changed file's menu, and of the menu bar, that act on the files selected where
 /// they are several, in GitHub Desktop's words of `getDefaultContextMenu`; of one, the machine's
@@ -33,7 +35,6 @@ discard_selected_changes: Plural,
 ignore_selected_files: Plural,
 copy_paths: []const u8,
 copy_relative_paths: []const u8,
-track_lfs_file: []const u8,
 untrack_lfs_file: []const u8,
 track_lfs_extension: []const u8,
 untrack_lfs_extension: []const u8,
@@ -99,16 +100,15 @@ pub const en: @This() = .{
 
     .ignore_extension = "Ignore All *{[extension]s} Files (Add to .gitignore)",
     .discard_selected_changes = .{
-        .one = "Discard Changes\u{2026}",
+        .one = machine.discard_changes,
         .other = "Discard {[count]d} Selected Changes\u{2026}",
     },
     .ignore_selected_files = .{
-        .one = "Ignore File (Add to .gitignore)",
+        .one = machine.ignore_file,
         .other = "Ignore {[count]d} Selected Files (Add to .gitignore)",
     },
     .copy_paths = "Copy Paths",
     .copy_relative_paths = "Copy Relative Paths",
-    .track_lfs_file = "Track with Git LFS",
     .untrack_lfs_file = "Untrack from Git LFS",
     .track_lfs_extension = "Track All *{[extension]s} Files with Git LFS",
     .untrack_lfs_extension = "Untrack All *{[extension]s} Files from Git LFS",

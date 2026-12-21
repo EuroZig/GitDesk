@@ -1,6 +1,8 @@
 //! The words of the changes view and of the commit in German, of the type `../en/changes.zig`
 //! declares (docs/adr/0312-each-language-is-a-table-of-the-cores-words.md).
 
+const machine = @import("machine.zig");
+
 pub fn de(comptime Area: type) Area {
     return .{
         .amend_last_commit = "Letzten Commit ändern",
@@ -22,16 +24,15 @@ pub fn de(comptime Area: type) Area {
 
         .ignore_extension = "Alle *{[extension]s}-Dateien ignorieren (zu .gitignore hinzufügen)",
         .discard_selected_changes = .{
-            .one = "Änderungen verwerfen\u{a0}…",
+            .one = machine.discard_changes,
             .other = "{[count]d} ausgewählte Änderungen verwerfen\u{a0}…",
         },
         .ignore_selected_files = .{
-            .one = "Datei ignorieren (zu .gitignore hinzufügen)",
+            .one = machine.ignore_file,
             .other = "{[count]d} ausgewählte Dateien ignorieren (zu .gitignore hinzufügen)",
         },
         .copy_paths = "Pfade kopieren",
         .copy_relative_paths = "Relative Pfade kopieren",
-        .track_lfs_file = "Mit Git LFS verfolgen",
         .untrack_lfs_file = "Nicht mehr mit Git LFS verfolgen",
         .track_lfs_extension = "Alle *{[extension]s}-Dateien mit Git LFS verfolgen",
         .untrack_lfs_extension = "Alle *{[extension]s}-Dateien nicht mehr mit Git LFS verfolgen",

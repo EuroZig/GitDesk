@@ -646,7 +646,7 @@ done: []const u8,
 // The menu of a changed file. The item that ignores its extension is the view model's.
 discard_changes: []const u8,
 // Branch › the item that ignores the extension of the changed file selected, while none with one
-// is: the changes' model names the extension otherwise (`ChangesModel.ignoreExtension`)
+// is: the changes' model names the extension otherwise (`ChangesModel.fileItems.ignoreExtensions`)
 // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
 ignore_extension_of_selected: []const u8,
 // Branch › the items that track the changed file selected with Git LFS, and every file of its

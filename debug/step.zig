@@ -13,7 +13,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
-const Stringify = std.json.Stringify;
 const dvui = @import("dvui");
 const uim = @import("uim");
 const must = uim.must;
@@ -351,11 +350,7 @@ pub fn Step(comptime M: type, comptime Build: type) type {
 
 /// `value` as JSON, as a log writes it, in `a`.
 fn json(a: Allocator, value: anytype) []const u8 {
-    var out: std.Io.Writer.Allocating = .init(a);
-    var jw: Stringify = .{ .writer = &out.writer };
-    // A write into memory fails only where memory ran out.
-    uim.message_log.writeValue(&jw, value) catch @panic("out of memory");
-    return out.written();
+    return must(uim.message_log.valueAlloc(a, value));
 }
 
 /// How many members of an object or items of an array a tree shows, the rest counted.

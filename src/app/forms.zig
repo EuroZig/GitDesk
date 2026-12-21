@@ -17,10 +17,9 @@ const M = gitdesk.M;
 const t = gitdesk.types;
 const Rt = uim.Runtime(M);
 const Touched = @import("../app.zig").Touched;
-const BranchOf = @import("../app.zig").BranchOf;
 const texts = @import("texts.zig");
 const must = uim.must;
-const words = @import("gitdesk_machine").words;
+const words = gitdesk.words;
 const say = words.say;
 const plain = words.plain;
 const Language = t.Language;
@@ -482,54 +481,7 @@ fn check(
         .WelcomeConfigureGit, .AppSettingsDialog => {
             errors.name = required(in, v.name);
             errors.email = emailError(in, v.email);
-            // The branch a new repository starts on is saved as a name git takes, as GitHub
-            // Desktop's `RefNameTextBox` of its Git preferences says.
-            if (form == .AppSettingsDialog) if (v.defaultBranch) |raw| {
-                const clean = sanitizeRef(a, raw);
-                if (clean.len == 0) {
-                    errors.defaultBranch = plain(in, .required);
-                } else if (!std.mem.eql(u8, clean, raw)) {
-                    hints.defaultBranch = say(a, in, .will_be_saved_as, .{ .name = clean });
-                }
-            };
-            // A commit template is named, as the menu of the commit form lists it by its name
-            // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
-            if (form == .AppSettingsDialog and v.templateName != null) {
-                errors.templateName = required(in, v.templateName);
-            }
-            // A value of a placeholder keeps the placeholder whole, and is one of its values once
-            // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
-            if (form == .AppSettingsDialog) if (facts.selectedValue) |selected| {
-                const values = valuesIn(a, selected.text, selected.placeholder);
-                errors.templateValue = valueError(a, in, v.templateValue, values, selected.value);
-            };
-            // A group is named, and by a name no other group has, whatever the case, as the list
-            // of repositories heads its section with it (ADR 0296).
-            if (form == .AppSettingsDialog) if (v.groupName) |raw| {
-                errors.groupName = required(in, raw) orelse taken: {
-                    const name = trimmed(raw);
-                    for (facts.groups, 0..) |group, place| {
-                        if (facts.group) |selected| if (selected == place) continue;
-                        if (!std.ascii.eqlIgnoreCase(trimmed(group.name), name)) continue;
-                        break :taken say(a, in, .group_exists, .{ .name = trimmed(group.name) });
-                    }
-                    break :taken null;
-                };
-            };
-            // The file of the allowed signers says what it is for: GitDesk writes none of its lines.
-            if (form == .AppSettingsDialog) hints.allowedSigners = plain(in, .allowed_signers_hint);
-            // The message says how a pick reads it: its first line is the summary, a comment is
-            // taken out, and a placeholder is the person's to fill (ADR 0307).
-            if (form == .AppSettingsDialog) hints.templateText = plain(in, .template_text_hint);
-            // A program is one that was found, or the one the settings name (ADR 0207).
-            if (form == .AppSettingsDialog) inline for (ProgramKind.all) |kind| {
-                if (@field(v, @tagName(kind))) |choice| switch (choice) {
-                    .default => {},
-                    .program => |id| if (programOf(facts.found, facts.settings, kind, id) == null) {
-                        @field(errors, @tagName(kind)) = plain(in, .program_not_found_error);
-                    },
-                };
-            };
+            if (form == .AppSettingsDialog) checkSettings(a, facts, v, errors, hints);
         },
         .CreateRepositoryDialog => {
             errors.name = required(in, v.name);
@@ -709,7 +661,7 @@ fn check(
             if (bringsNothing(facts, v.branch))
                 texts.upToDate(a, in, facts.branch, v.branch.?)
             else if (form == .MergeDialog and unrelated(facts, v.branch))
-                words.plain(in, .unrelated_histories)
+                plain(in, .unrelated_histories)
             else
                 null,
         // Onto any branch but the one the history shows, any at all of a remote's (ADR 0215).
@@ -750,6 +702,63 @@ fn check(
             if (summary_left == null) errors.description = placeholderLeft(a, in, v.description);
             if (drawnLength(v.summary orelse "") > 50) hints.summary = plain(in, .summary_too_long);
         },
+    }
+}
+
+/// What `check` writes of the fields of the settings beside the name and the e-mail address.
+fn checkSettings(
+    a: Allocator,
+    facts: Facts,
+    v: M.FieldsOf(.AppSettingsDialog),
+    errors: anytype,
+    hints: anytype,
+) void {
+    const in = facts.language;
+    // The branch a new repository starts on is saved as a name git takes, as GitHub Desktop's
+    // `RefNameTextBox` of its Git preferences says.
+    if (v.defaultBranch) |raw| {
+        const clean = sanitizeRef(a, raw);
+        if (clean.len == 0) {
+            errors.defaultBranch = plain(in, .required);
+        } else if (!std.mem.eql(u8, clean, raw)) {
+            hints.defaultBranch = say(a, in, .will_be_saved_as, .{ .name = clean });
+        }
+    }
+    // A commit template is named, as the menu of the commit form lists it by its name
+    // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    if (v.templateName != null) errors.templateName = required(in, v.templateName);
+    // A value of a placeholder keeps the placeholder whole, and is one of its values once
+    // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
+    if (facts.selectedValue) |selected| {
+        const values = valuesIn(a, selected.text, selected.placeholder);
+        errors.templateValue = valueError(a, in, v.templateValue, values, selected.value);
+    }
+    // A group is named, and by a name no other group has, whatever the case, as the list of
+    // repositories heads its section with it (ADR 0296).
+    if (v.groupName) |raw| {
+        errors.groupName = required(in, raw) orelse taken: {
+            const name = trimmed(raw);
+            for (facts.groups, 0..) |group, place| {
+                if (facts.group) |selected| if (selected == place) continue;
+                if (!std.ascii.eqlIgnoreCase(trimmed(group.name), name)) continue;
+                break :taken say(a, in, .group_exists, .{ .name = trimmed(group.name) });
+            }
+            break :taken null;
+        };
+    }
+    // The file of the allowed signers says what it is for: GitDesk writes none of its lines.
+    hints.allowedSigners = plain(in, .allowed_signers_hint);
+    // The message says how a pick reads it: its first line is the summary, a comment is taken
+    // out, and a placeholder is the person's to fill (ADR 0307).
+    hints.templateText = plain(in, .template_text_hint);
+    // A program is one that was found, or the one the settings name (ADR 0207).
+    inline for (ProgramKind.all) |kind| {
+        if (@field(v, @tagName(kind))) |choice| switch (choice) {
+            .default => {},
+            .program => |id| if (programOf(facts.found, facts.settings, kind, id) == null) {
+                @field(errors, @tagName(kind)) = plain(in, .program_not_found_error);
+            },
+        };
     }
 }
 
@@ -842,9 +851,18 @@ pub fn namesCoAuthor(people: []const t.CoAuthor, who: t.CoAuthor) bool {
 
 /// The co-author a `Co-authored-by: name <email>` trailer names, whatever the case of its token.
 fn coAuthorTrailer(line: []const u8) ?t.CoAuthor {
-    const key = "co-authored-by:";
+    return coAuthorOf(afterCoAuthoredBy(line) orelse return null);
+}
+
+/// The token of a trailer that names a co-author, as git writes it whatever its case.
+const co_authored_by = "co-authored-by:";
+
+/// What `line` holds after `Co-authored-by:` where it starts with it, whatever the case of its
+/// token; null where it starts otherwise.
+fn afterCoAuthoredBy(line: []const u8) ?[]const u8 {
+    const key = co_authored_by;
     if (line.len < key.len or !std.ascii.eqlIgnoreCase(line[0..key.len], key)) return null;
-    return coAuthorOf(line[key.len..]);
+    return line[key.len..];
 }
 
 /// Whether each line of `paragraph` is a trailer, `Token: value`, its token letters, digits and
@@ -931,25 +949,39 @@ pub fn valuesIn(a: Allocator, text: []const u8, placeholder: t.Placeholder) []co
 /// The value of `placeholder`, one of `text`'s, at `place` among its values, as `placeholders`
 /// reads them; null where it has fewer.
 pub fn valueAt(text: []const u8, placeholder: t.Placeholder, place: u32) ?[]const u8 {
-    const between = text[placeholder.span.start + 2 .. placeholder.span.end - 2];
-    const bar = std.mem.findScalar(u8, between, '|') orelse return null;
-    const all = between[bar + 1 ..];
+    var values: Values = .of(text[placeholder.span.start + 2 .. placeholder.span.end - 2]);
     var at: u32 = 0;
-    var each = std.mem.splitScalar(u8, all, '|');
-    while (each.next()) |raw| {
-        const value = std.mem.trim(u8, raw, &std.ascii.whitespace);
-        if (value.len == 0) continue;
-        // One there before is left out.
-        var earlier = std.mem.splitScalar(u8, all[0 .. @intFromPtr(raw.ptr) - @intFromPtr(all.ptr)], '|');
-        const again = while (earlier.next()) |before| {
-            if (std.mem.eql(u8, std.mem.trim(u8, before, &std.ascii.whitespace), value)) break true;
-        } else false;
-        if (again) continue;
-        if (at == place) return value;
-        at += 1;
-    }
+    while (values.next()) |value| : (at += 1) if (at == place) return value;
     return null;
 }
+
+/// The values of what is between the marks of a placeholder, names after its name, in their order,
+/// each once: without the white space either side, and with none empty.
+const Values = struct {
+    /// What is after the first `|`.
+    all: []const u8,
+    each: std.mem.SplitIterator(u8, .scalar),
+
+    fn of(between: []const u8) Values {
+        const all = if (std.mem.findScalar(u8, between, '|')) |bar| between[bar + 1 ..] else "";
+        return .{ .all = all, .each = std.mem.splitScalar(u8, all, '|') };
+    }
+
+    fn next(values: *Values) ?[]const u8 {
+        while (values.each.next()) |raw| {
+            const value = std.mem.trim(u8, raw, &std.ascii.whitespace);
+            if (value.len == 0) continue;
+            // One there before is left out.
+            const start = @intFromPtr(raw.ptr) - @intFromPtr(values.all.ptr);
+            var earlier = std.mem.splitScalar(u8, values.all[0..start], '|');
+            const again = while (earlier.next()) |before| {
+                if (std.mem.eql(u8, std.mem.trim(u8, before, &std.ascii.whitespace), value)) break true;
+            } else false;
+            if (!again) return value;
+        }
+        return null;
+    }
+};
 
 /// `text` with `placeholder`, one of its, written again with its name and `values`, each behind a
 /// `|` (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
@@ -991,17 +1023,11 @@ fn valueError(
     return null;
 }
 
-/// The values `between`, what is between the marks of a placeholder, names after its name, in their
-/// order, each once.
+/// The values `between`, what is between the marks of a placeholder, as `Values` reads them.
 fn valuesOf(a: Allocator, between: []const u8) []const []const u8 {
-    const bar = std.mem.findScalar(u8, between, '|') orelse return &.{};
+    var each: Values = .of(between);
     var values: std.ArrayList([]const u8) = .empty;
-    var each = std.mem.splitScalar(u8, between[bar + 1 ..], '|');
-    while (each.next()) |raw| {
-        const value = std.mem.trim(u8, raw, &std.ascii.whitespace);
-        if (value.len == 0 or contains(values.items, value)) continue;
-        must(values.append(a, value));
-    }
+    while (each.next()) |value| must(values.append(a, value));
     return values.items;
 }
 
@@ -1092,19 +1118,17 @@ pub fn newToolId(a: Allocator, tools: []const t.CustomTool, chosen: []const []co
 /// `description` trimmed and without its `Co-authored-by` lines, each of which is added to
 /// `coauthors` unless it names a co-author there already.
 fn withoutCoauthors(a: Allocator, description: []const u8, coauthors: *std.ArrayList([]const u8)) []const u8 {
-    const key = "co-authored-by:";
     var kept: std.ArrayList(u8) = .empty;
     var lines = std.mem.splitScalar(u8, description, '\n');
     while (lines.next()) |raw| {
         const line = trimmed(raw);
-        if (line.len < key.len or !std.ascii.eqlIgnoreCase(line[0..key.len], key)) {
+        const who = trimmed(afterCoAuthoredBy(line) orelse {
             must(kept.appendSlice(a, std.mem.trimEnd(u8, raw, "\r")));
             must(kept.append(a, '\n'));
             continue;
-        }
-        const who = trimmed(line[key.len..]);
+        });
         const known = for (coauthors.items) |coauthor| {
-            if (std.ascii.eqlIgnoreCase(trimmed(coauthor[key.len..]), who)) break true;
+            if (std.ascii.eqlIgnoreCase(trimmed(coauthor[co_authored_by.len..]), who)) break true;
         } else false;
         if (who.len != 0 and !known) must(coauthors.append(a, line));
     }
@@ -1379,14 +1403,17 @@ pub fn unknownHost(address: []const u8) ?[]const u8 {
     return if (knownForge(host) == null) host else null;
 }
 
+/// The host of each forge, as git-native-issuez knows them (`Forge.ofHost`): a forge's name, in
+/// `forge:owner/repo`, is its tag.
+const forge_hosts = [_]struct { t.MirrorForge, []const u8 }{
+    .{ .github, "github.com" },
+    .{ .gitea, "gitea.com" },
+    .{ .forgejo, "codeberg.org" },
+};
+
 /// The forge `host` is, as git-native-issuez knows it (`Forge.ofHost`); null for another.
 fn knownForge(host: []const u8) ?t.MirrorForge {
-    const hosts = [_]struct { []const u8, t.MirrorForge }{
-        .{ "github.com", .github },
-        .{ "gitea.com", .gitea },
-        .{ "codeberg.org", .forgejo },
-    };
-    for (hosts) |known| if (std.ascii.eqlIgnoreCase(host, known[0])) return known[1];
+    for (forge_hosts) |known| if (std.ascii.eqlIgnoreCase(host, known[1])) return known[0];
     return null;
 }
 
@@ -1397,12 +1424,7 @@ pub fn mirrorHost(address: []const u8) []const u8 {
     const text = trimmed(address);
     const colon = std.mem.findScalar(u8, text, ':') orelse return "";
     const path = text[colon + 1 ..];
-    const forges = [_]struct { []const u8, []const u8 }{
-        .{ "github", "github.com" },
-        .{ "gitea", "gitea.com" },
-        .{ "forgejo", "codeberg.org" },
-    };
-    for (forges) |forge| if (std.mem.eql(u8, text[0..colon], forge[0])) {
+    for (forge_hosts) |forge| if (std.mem.eql(u8, text[0..colon], @tagName(forge[0]))) {
         if (std.mem.count(u8, path, "/") < 2) return forge[1];
         return path[0..std.mem.findScalar(u8, path, '/').?];
     };
@@ -1412,6 +1434,11 @@ pub fn mirrorHost(address: []const u8) []const u8 {
 pub fn contains(list: []const []const u8, item: []const u8) bool {
     for (list) |x| if (std.mem.eql(u8, x, item)) return true;
     return false;
+}
+
+/// `item` appended to `list` where it holds it not.
+pub fn appendOnce(a: Allocator, list: *std.ArrayList([]const u8), item: []const u8) void {
+    if (!contains(list.items, item)) must(list.append(a, item));
 }
 
 // ---- the rules of an issue (docs/adr/0286-issues-are-an-area-of-the-window.md) ----
@@ -1451,11 +1478,7 @@ fn newIssue(a: Allocator, language: Language, read: t.Issues, v: t.NewIssueField
 pub fn refNamed(known: []const t.KnownRef, name: []const u8) ?usize {
     for (known, 0..) |ref, i| if (std.mem.eql(u8, ref.name, name)) return i;
     for (known, 0..) |ref, i| {
-        const prefix = switch (ref.kind) {
-            .branch => BranchOf.heads,
-            .remoteBranch => BranchOf.remotes,
-            .tag => "refs/tags/",
-        };
+        const prefix = t.refPrefix(ref.kind);
         if (std.mem.startsWith(u8, name, prefix) and std.mem.eql(u8, name[prefix.len..], ref.name)) return i;
     }
     return null;
@@ -1513,16 +1536,27 @@ pub fn idOf(text: ?[]const u8) ?[]const u8 {
     return if (id.len == 0) null else id;
 }
 
+/// The milestone `id` of `read`.
+pub fn milestoneIn(read: t.Issues, id: []const u8) ?t.Milestone {
+    for (read.milestones) |m| if (std.mem.eql(u8, m.id, id)) return m;
+    return null;
+}
+
 /// The open milestone `id` of `read`.
 pub fn openMilestone(read: t.Issues, id: []const u8) ?t.Milestone {
-    for (read.milestones) |m| if (std.mem.eql(u8, m.id, id) and m.status == .open) return m;
-    return null;
+    const milestone = milestoneIn(read, id) orelse return null;
+    return if (milestone.status == .open) milestone else null;
 }
 
 /// The place of the issue `id` in `read`.
 pub fn issueIndex(read: t.Issues, id: []const u8) ?usize {
     for (read.issues, 0..) |issue, i| if (std.mem.eql(u8, issue.id, id)) return i;
     return null;
+}
+
+/// The issue `id` of `read`.
+pub fn issueIn(read: t.Issues, id: []const u8) ?t.Issue {
+    return read.issues[issueIndex(read, id) orelse return null];
 }
 
 /// Why the issue `id` of `read` can't be the parent of the issue `of`, a new one for null, which is
@@ -1988,15 +2022,6 @@ test "no form says a name is not changed before it is edited, and every one says
     }
     try std.testing.expect(said.contains(.RenameBranchDialog));
     try std.testing.expect(said.contains(.RenameRemoteDialog));
-}
-
-test "a path is its folder and its name" {
-    const nested: t.Path = .{ .path = "src/app/main.zig" };
-    try std.testing.expectEqualStrings("src/app/", nested.folder().?);
-    try std.testing.expectEqualStrings("main.zig", nested.name());
-    const top: t.Path = .{ .path = "README.md" };
-    try std.testing.expectEqual(null, top.folder());
-    try std.testing.expectEqualStrings("README.md", top.name());
 }
 
 test "a form is valid when no field has an error" {

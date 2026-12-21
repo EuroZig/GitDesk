@@ -61,6 +61,15 @@ pub const Path = struct {
     }
 };
 
+test "a path is its folder and its name" {
+    const nested: Path = .{ .path = "src/app/main.zig" };
+    try std.testing.expectEqualStrings("src/app/", nested.folder().?);
+    try std.testing.expectEqualStrings("main.zig", nested.name());
+    const top: Path = .{ .path = "README.md" };
+    try std.testing.expectEqual(null, top.folder());
+    try std.testing.expectEqualStrings("README.md", top.name());
+}
+
 /// The folder an item of the submenu Ignore Folder carries, one of those that hold the file of
 /// the menu (`Path.folders`), as GitHub Desktop's submenu lists them (docs/decisions.md).
 pub const IgnoreFolder = struct {

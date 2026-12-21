@@ -124,9 +124,14 @@ fn person(a: Allocator, text: []const u8, at: usize, before: ?u8) ?Found {
     if (text[end - 1] == '!' or text[end - 1] == ',') end -= 1;
     const word = text[at..end];
     if (word.len < 2) return null;
-    for (word[1..]) |c| if (!std.ascii.isAlphanumeric(c) and c != '-') return null;
+    for (word[1..]) |c| if (!isLoginCharacter(c)) return null;
     const url = must(std.fmt.allocPrint(a, "https://github.com/{s}", .{word[1..]}));
     return .{ .part = .{ .text = word, .link = .{ .web = url } }, .end = end };
+}
+
+/// Whether `c` may be in a login on a forge: a letter, a digit or `-`.
+pub fn isLoginCharacter(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '-';
 }
 
 /// An address of the web at `at`, after white space or at the start: `http://` or `https://` and

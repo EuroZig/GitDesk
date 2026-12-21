@@ -295,7 +295,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
             if (!kind.released()) break :finish;
             var arena: std.heap.ArenaAllocator = .init(app.gpa);
             defer arena.deinit();
-            const version = branch[flow.prefixes.of(kind).len..];
+            const version = flow.nameAfterPrefix(branch, kind);
             const name = must(std.mem.concat(arena.allocator(), u8, &.{ flow.prefixes.versionTag, version }));
             app.forms.edit(.GitFlowFinishDialog, .{ .tagName = name });
         },

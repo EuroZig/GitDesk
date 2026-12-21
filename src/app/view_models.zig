@@ -224,7 +224,7 @@ fn remoteNames(a: Allocator, app: *const Window) []const []const u8 {
 fn gitFlowFinishItem(a: Allocator, app: *const Window, branch: []const u8) ?[]const u8 {
     const flow = app.st().gitFlow orelse return null;
     const kind = flow.kindOf(branch) orelse return null;
-    return texts.finishGitFlowItem(a, app.shared.language, kind, branch[flow.prefixes.of(kind).len..]);
+    return texts.finishGitFlowItem(a, app.shared.language, kind, flow.nameAfterPrefix(branch, kind));
 }
 
 /// The items of the submenu Parent Branch of `branch`: None, then each other local branch it can

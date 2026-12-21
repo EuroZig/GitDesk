@@ -516,6 +516,15 @@ pub const RefKind = enum {
     tag,
 };
 
+/// What a full ref of `kind` has before its name: `refs/heads/`, `refs/remotes/`, `refs/tags/`.
+pub fn refPrefix(kind: RefKind) []const u8 {
+    return switch (kind) {
+        .branch => "refs/heads/",
+        .remoteBranch => "refs/remotes/",
+        .tag => "refs/tags/",
+    };
+}
+
 /// An issue's id on a forge a mirror of `.gitissuez` names: `gh#40`.
 pub const ForgeId = struct {
     /// The mirror's name in `.gitissuez`.

@@ -125,23 +125,16 @@ fn failedAgain(app: *Window, last: *core.Held(FetchedRemote), task: ?M.Task, err
 pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
     if (failedAgain(app, &app.sync_failed, task, err)) return;
     const text = texts.issuesNotSynced(app.gpa, app.shared.language, err.cause);
-    defer app.gpa.free(text);
-    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text, .issues = true });
-    app.shared.logged(.notice, text);
+    tell(app, .{ .op = op, .call = call, .task = task, .err = err, .text = text, .issues = true });
 }
 
 /// A commit of the call `call` of `op` went through, and the close of the issue `issue`, by its id,
 /// that its message closes failed with `err`: the commit counts as done, and the notice says which
 /// issue was not closed, by its short id, and why, until a later commit ends well.
 pub fn issueNotClosed(app: *Window, op: M.Operation, call: u64, task: ?M.Task, issue: []const u8, err: OpError) void {
-    const read: []const t.Issue = if (app.issues.get()) |issues| issues.issues else &.{};
-    const short_id = for (read) |each| {
-        if (eql(each.id, issue)) break each.shortId;
-    } else issue;
+    const short_id = if (app.issueOf(issue)) |read| read.shortId else issue;
     const text = texts.issueNotClosed(app.gpa, app.shared.language, short_id, err.cause);
-    defer app.gpa.free(text);
-    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
-    app.shared.logged(.notice, text);
+    tell(app, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
 }
 
 /// A sync of the issues of the working tree shown went through: one that fails after it says so
@@ -153,9 +146,14 @@ pub fn issuesSynced(app: *Window) void {
 
 fn setNotice(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
     const text = texts.notice(app.gpa, app.shared.language, op, err.cause);
-    defer app.gpa.free(text);
-    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
-    app.shared.logged(.notice, text);
+    tell(app, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
+}
+
+/// The notice says `failure`, whose text, of `app.gpa`, it takes and frees, and the log says it.
+fn tell(app: *Window, failure: Failure) void {
+    defer app.gpa.free(failure.text);
+    app.notice.set(app.gpa, failure);
+    app.shared.logged(.notice, failure.text);
 }
 
 fn isCheckout(op: M.Operation) bool {

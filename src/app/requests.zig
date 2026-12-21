@@ -1239,9 +1239,9 @@ fn clipboardText(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CopyToCli
 fn archiveExport(a: Allocator, app: *const Window, p: t.ExportParams) Rt.Prepared(.@"Op.ExportArchive") {
     const op = .@"Op.ExportArchive";
     const rev: []const u8, const what: []const u8 = if (p.tag) |tag|
-        .{ must(a.print("refs/tags/{s}", .{tag})), tag }
+        .{ must(std.mem.concat(a, u8, &.{ core.BranchOf.tags, tag })), tag }
     else if (p.branch) |branch|
-        .{ must(a.print("refs/heads/{s}", .{branch})), branch }
+        .{ must(std.mem.concat(a, u8, &.{ core.BranchOf.heads, branch })), branch }
     else if (p.sha) |sha|
         .{ dupe(a, sha), texts.shortSha(sha) }
     else

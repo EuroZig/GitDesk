@@ -179,7 +179,7 @@ fn narrow(app: *Window) void {
 pub fn filterAuthors(app: *Window, action: M.CallAction(.@"Op.FilterAuthors")) void {
     const area = &app.authors;
     switch (action) {
-        .@"authors.search" => |typed| area.search.setText(app.gpa, std.mem.trim(u8, typed.search, " \t\n")),
+        .@"authors.search" => |typed| area.search.setText(app.gpa, core.forms.trimmed(typed.search)),
     }
     narrow(app);
 }

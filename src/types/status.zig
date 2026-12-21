@@ -392,6 +392,11 @@ pub const GitFlow = struct {
         return found;
     }
 
+    /// The name of `branch`, of `kind`, after its kind's prefix: `login` of `feature/login`.
+    pub fn nameAfterPrefix(flow: GitFlow, branch: []const u8, kind: GitFlowKind) []const u8 {
+        return branch[flow.prefixes.of(kind).len..];
+    }
+
     /// The branch `branch` is merged into as it finishes: for a release and a hotfix the
     /// production branch, as `git flow release finish` merges it, its tag merged into the
     /// development branch after; for another the base its Start kept, else the development branch,

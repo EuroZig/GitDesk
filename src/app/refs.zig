@@ -58,7 +58,7 @@ pub fn takeRefs(app: *Window, read: t.Refs) void {
 pub fn filterRefs(app: *Window, action: M.CallAction(.@"Op.FilterRefs")) void {
     const area = &app.refs;
     switch (action) {
-        .@"refs.search" => |typed| area.search.setText(app.gpa, std.mem.trim(u8, typed.search, " \t\n")),
+        .@"refs.search" => |typed| area.search.setText(app.gpa, core.forms.trimmed(typed.search)),
     }
     narrow(app);
 }
@@ -142,7 +142,7 @@ pub fn refsModel(a: Allocator, app: *const Window, chrome: t.Chrome, running: []
 
 const heads = core.BranchOf.heads;
 const remotes = core.BranchOf.remotes;
-const tags = "refs/tags/";
+const tags = core.BranchOf.tags;
 
 /// The row of `ref`, which is under `space`.
 fn refRow(app: *const Window, ref: t.Ref, space: []const u8) t.RefRow {

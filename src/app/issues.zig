@@ -734,6 +734,18 @@ pub fn milestoneEdit(
     return .{ .request = uim.typed.clone(a, t.MilestoneEdit{ .milestone = milestone.id, .blockedBy = blockers }) };
 }
 
+/// The open milestones of `milestones`, in their order, as the options of an issue's milestone,
+/// the one `selected` names checked.
+fn openMilestones(a: Allocator, milestones: []const t.Milestone, selected: ?[]const u8) []const t.MilestoneOption {
+    var out: std.ArrayList(t.MilestoneOption) = .empty;
+    for (milestones) |m| if (m.status == .open) must(out.append(a, .{
+        .id = m.id,
+        .name = m.name,
+        .selected = core.optionalEql(selected, m.id),
+    }));
+    return out.items;
+}
+
 /// The items Waits For of the menu of `milestone`, of `milestones`, in their order: each it waits
 /// for, checked, and each open one it can wait for, as git-native-issuez's terminal UI offers them:
 /// not itself, and none that waits for it, itself or through those it waits for, which the library
@@ -824,29 +836,11 @@ pub fn live(app: *const Window) t.IssuesLive {
     const moves = selectedMoves(arena.allocator(), app);
     out.movesUp = moves.up != null;
     out.movesDown = moves.down != null;
-    // Above it: a loop someone else made ends.
-    var up = issue.parent;
-    var steps: usize = 0;
-    while (up) |id| : (steps += 1) {
-        if (steps > read.issues.len) break;
-        const above = issueOf(app, id) orelse break;
-        if (above.state == .closed) out.closedAbove = true;
-        up = above.parent;
-    }
-    // Under it: each issue whose parents lead to it.
-    for (read.issues) |other| {
-        if (other.state != .open or eql(other.id, issue.id)) continue;
-        var parent = other.parent;
-        var hops: usize = 0;
-        while (parent) |id| : (hops += 1) {
-            if (hops > read.issues.len) break;
-            if (eql(id, issue.id)) {
-                out.openSubIssues = true;
-                break;
-            }
-            parent = (issueOf(app, id) orelse break).parent;
-        }
-    }
+    const index = indexOf(arena.allocator(), read);
+    const kin = kinOf(arena.allocator(), read, &index);
+    const place = index.get(issue.id).?;
+    out.closedAbove = kin.closed_above[place];
+    out.openSubIssues = kin.open_under[place];
     return out;
 }
 
@@ -1007,13 +1001,7 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         };
         if (item.selected) must(labels_held.append(a, name));
     }
-    const milestone = forms.idOf(v.milestone);
-    var milestones: std.ArrayList(t.MilestoneOption) = .empty;
-    for (read.milestones) |m| if (m.status == .open) must(milestones.append(a, .{
-        .id = m.id,
-        .name = m.name,
-        .selected = core.optionalEql(milestone, m.id),
-    }));
+    const milestones = openMilestones(a, read.milestones, forms.idOf(v.milestone));
     const parent = forms.idOf(v.parent);
     const blocked_by = v.blockedBy orelse &.{};
     var parents: std.ArrayList(Candidate) = .empty;
@@ -1042,7 +1030,7 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         .title = app.words().new_issue,
         .primary = app.words().create_issue,
         .labels = labels,
-        .milestones = milestones.items,
+        .milestones = milestones,
         .refs = texts.aboutRefs(a, app.shared.language, about),
         .parent = parent_link,
         .blockedBy = blocked_links.items,
@@ -1192,7 +1180,7 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
         .@"issues.sort.then.reversed" => |direction| if (area.shownOrderPtr().then) |*then| {
             then.reversed = direction.reversed;
         },
-        .@"issues.search" => |typed| area.search.setText(app.gpa, std.mem.trim(u8, typed.search, " \t\n")),
+        .@"issues.search" => |typed| area.search.setText(app.gpa, forms.trimmed(typed.search)),
         .@"issues.state" => |choice| area.state = choice.state,
         .@"issues.layout" => |choice| area.layout = choice.issuesLayout,
         .@"issues.detail.toggle" => area.detail_hidden = !area.detail_hidden,
@@ -1765,16 +1753,12 @@ fn assigneesOf(a: Allocator, read: t.Issues, issue: t.Issue) []const []const u8 
 
 /// The issue `id` of the issues read, if they hold it.
 pub fn issueOf(app: *const Window, id: []const u8) ?t.Issue {
-    const read = app.issues.get() orelse return null;
-    for (read.issues) |issue| if (eql(issue.id, id)) return issue;
-    return null;
+    return forms.issueIn(app.issues.get() orelse return null, id);
 }
 
 /// The milestone `id` of the issues read, if they hold it.
 fn milestoneOf(app: *const Window, id: []const u8) ?t.Milestone {
-    const read = app.issues.get() orelse return null;
-    for (read.milestones) |milestone| if (eql(milestone.id, id)) return milestone;
-    return null;
+    return forms.milestoneIn(app.issues.get() orelse return null, id);
 }
 
 /// The milestone whose issues alone the list shows: the one the sidebar selected, where the issues
@@ -1945,9 +1929,7 @@ fn namingOf(a: Allocator, app: *const Window) []const issue_graph.Naming {
         var ids: std.ArrayList([]const u8) = .empty;
         for ([_][]const u8{ commit.summary, commit.description orelse "" }) |text| {
             for (links.parts(a, text, context)) |part| if (part.link) |link| switch (link) {
-                .issue => |issue| for (ids.items) |id| {
-                    if (eql(id, issue.id)) break;
-                } else must(ids.append(a, issue.id)),
+                .issue => |issue| forms.appendOnce(a, &ids, issue.id),
                 .web => {},
             };
         }
@@ -1982,7 +1964,7 @@ fn namingRequest(a: Allocator, app: *const Window) ?t.NamingCommitsRequest {
     var numbers: std.ArrayList(u64) = .empty;
     for (read.issues) |issue| if (filter.shows(issue)) {
         const searched = links.searchedBy(a, issue);
-        if (!forms.contains(prefixes.items, searched.prefix)) must(prefixes.append(a, searched.prefix));
+        forms.appendOnce(a, &prefixes, searched.prefix);
         for (searched.numbers) |number| {
             if (std.mem.findScalar(u64, numbers.items, number) == null) must(numbers.append(a, number));
         }
@@ -2446,12 +2428,7 @@ fn details(
     place: u32,
 ) t.IssueDetails {
     const issue = read.issues[place];
-    var milestones: std.ArrayList(t.MilestoneOption) = .empty;
-    for (read.milestones) |m| if (m.status == .open) must(milestones.append(a, .{
-        .id = m.id,
-        .name = m.name,
-        .selected = core.optionalEql(issue.milestone, m.id),
-    }));
+    const milestones = openMilestones(a, read.milestones, issue.milestone);
     var parents: std.ArrayList(Candidate) = .empty;
     var blockers: std.ArrayList(Candidate) = .empty;
     for (read.issues) |other| {
@@ -2479,9 +2456,10 @@ fn details(
         .text = comment.text,
         .document = references.named(a, must(markdown.read(a, comment.text)), known),
     };
-    const milestone: ?[]const u8 = if (issue.milestone) |id| for (read.milestones) |m| {
-        if (eql(m.id, id)) break m.name;
-    } else null else null;
+    const milestone: ?[]const u8 = if (issue.milestone) |id|
+        if (forms.milestoneIn(read, id)) |m| m.name else null
+    else
+        null;
     const workflow_states = workflowOptions(a, app.words(), read, index, running, place);
     const column = for (workflow_states) |option| {
         if (option.selected) break option.name;
@@ -2523,7 +2501,7 @@ fn details(
             plain(app.shared.language, .description_changed)
         else
             null,
-        .milestones = milestones.items,
+        .milestones = milestones,
         .refPicker = refPicker(
             a,
             app.shared.language,

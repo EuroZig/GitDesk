@@ -57,13 +57,8 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
 fn refsOf(comptime B: type, arena: Allocator, backend: *B) !struct { known: []const t.KnownRef, there: Names } {
     var known: std.StringArrayHashMapUnmanaged(t.RefKind) = .empty;
     var there: Names = .empty;
-    const kinds = [_]struct { []const u8, t.RefKind }{
-        .{ "refs/heads/", .branch },
-        .{ "refs/remotes/", .remoteBranch },
-        .{ "refs/tags/", .tag },
-    };
-    for (kinds) |pair| {
-        const prefix, const kind = pair;
+    for (std.enums.values(t.RefKind)) |kind| {
+        const prefix = t.refPrefix(kind);
         for (try backend.listRefs(arena, prefix)) |ref| {
             const short = ref.name[prefix.len..];
             // A remote's HEAD names its default branch, and is no branch.
@@ -93,7 +88,7 @@ fn aboutRefsOf(arena: Allocator, refs: []const []const u8, there: *const Names) 
 /// (`settings.read`): git's config, where it sets them, over `config`, the repository's
 /// `.gitissuez`, over the defaults. git's config overrides the file even with a value that is
 /// empty, which names the defaults; the file's names them too.
-fn sourceOf(comptime B: type, arena: Allocator, backend: *B, config: ?issuez.repo_config.RepoConfig) !t.WorkflowSource {
+fn sourceOf(comptime B: type, arena: Allocator, backend: *B, config: ?RepoConfig) !t.WorkflowSource {
     if (try backend.configGet(arena, issuez.settings.workflow_states_key) != null) return .gitConfig;
     const c = config orelse return .defaults;
     const set = issuez.repo_config.IssueSetting.workflow_states.current(c) orelse return .defaults;
@@ -183,10 +178,7 @@ pub fn editWorkflowStates(
     };
     // Written where the states change: no file is made only to unset what it doesn't set.
     if (set.invalid_workflow_state != null or !sameNames(before, request.states)) {
-        rc.editFile(B, arena, backend, &.{setting}) catch |e| switch (e) {
-            error.NoWorkTree => return .{ .reason = .noWorkTree },
-            else => |other| return other,
-        };
+        if (!try writeConfig(B, arena, backend, &.{setting})) return .{ .reason = .noWorkTree };
     }
     if (request.renames.len == 0) return null;
 
@@ -292,7 +284,7 @@ pub fn editMirrors(comptime B: type, arena: Allocator, backend: *B, request: t.M
     // Each row's name is its own: one of a mirror of the file is a mirror kept.
     for (rows, trusts) |row, *trust| {
         if (config.mirror(row.name) != null) continue;
-        const forge: ?Forge = if (row.forge) |f| forgeOf(f) else null;
+        const forge = forgeOf(row.forge);
         const proposal = rc.proposeMirror(arena, config, row.address, forge) catch |e| switch (e) {
             error.InvalidUrl => return .{ .reason = .invalidAddress, .name = row.address },
             error.OutOfMemory => return error.OutOfMemory,
@@ -326,12 +318,7 @@ pub fn editMirrors(comptime B: type, arena: Allocator, backend: *B, request: t.M
     }
 
     // Written where it changes: no file is made only to unset what it doesn't set.
-    if (edits.items.len != 0) {
-        rc.editFile(B, arena, backend, edits.items) catch |e| switch (e) {
-            error.NoWorkTree => return .{ .reason = .noWorkTree },
-            else => |other| return other,
-        };
-    }
+    if (edits.items.len != 0 and !try writeConfig(B, arena, backend, edits.items)) return .{ .reason = .noWorkTree };
     for (removed.items) |name| try rc.untrust(B, arena, backend, name);
     for (rows, trusts) |row, trust| if (trust) {
         _ = try rc.trust(B, arena, backend, config.mirror(row.name).?);
@@ -384,7 +371,7 @@ fn addressOf(arena: Allocator, row: t.MirrorRow) Allocator.Error!union(enum) {
     address: []const u8,
     refused: t.MirrorRefusal,
 } {
-    const forge: ?Forge = if (row.forge) |f| forgeOf(f) else null;
+    const forge = forgeOf(row.forge);
     const address = issuez.repo_config.parseAddress(arena, row.address, forge) catch |e| switch (e) {
         error.InvalidUrl => return .{ .refused = .{ .reason = .invalidAddress, .name = row.address } },
         error.OutOfMemory => return error.OutOfMemory,
@@ -408,11 +395,21 @@ fn sameNames(a: []const []const u8, b: []const []const u8) bool {
     return true;
 }
 
-/// The library's forge of `forge`.
-fn forgeOf(forge: t.MirrorForge) Forge {
-    return switch (forge) {
+/// The library's forge of `forge`; null for none.
+fn forgeOf(forge: ?t.MirrorForge) ?Forge {
+    return switch (forge orelse return null) {
         inline else => |f| @field(Forge, @tagName(f)),
     };
+}
+
+/// `edits` written to `.gitissuez` of the repository `backend` writes to; false where it has no
+/// work tree to hold the file.
+fn writeConfig(comptime B: type, arena: Allocator, backend: *B, edits: []const issuez.repo_config.Edit) !bool {
+    issuez.repo_config.editFile(B, arena, backend, edits) catch |e| switch (e) {
+        error.NoWorkTree => return false,
+        else => |other| return other,
+    };
+    return true;
 }
 
 /// Moves the issue of `id` as `to` says, in one write, all or none, as git-native-issuez's board
@@ -691,7 +688,7 @@ fn assigneesOf(arena: Allocator, issue: LibraryIssue) ![]const []const u8 {
 /// The logins on the default mirror's forge of `config` of the people `issues` name, each e-mail
 /// once whatever its case, as git-native-issuez's mirror finds a person's login there: their
 /// `[person]`'s, else the one the forge's noreply address names. None without a default mirror.
-fn loginsOf(arena: Allocator, config: issuez.repo_config.RepoConfig, issues: []const t.Issue) ![]const t.Login {
+fn loginsOf(arena: Allocator, config: RepoConfig, issues: []const t.Issue) ![]const t.Login {
     const default = config.defaultMirror() orelse return &.{};
     const forge = default.repository() catch null;
     var emails: std.ArrayList([]const u8) = .empty;

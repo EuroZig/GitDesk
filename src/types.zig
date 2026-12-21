@@ -482,6 +482,7 @@ pub const ForgeId = issues.ForgeId;
 pub const AboutRef = issues.AboutRef;
 pub const KnownRef = issues.KnownRef;
 pub const RefKind = issues.RefKind;
+pub const refPrefix = issues.refPrefix;
 pub const Login = issues.Login;
 pub const WorkflowSource = issues.WorkflowSource;
 pub const WorkflowStatesEdit = issues.WorkflowStatesEdit;

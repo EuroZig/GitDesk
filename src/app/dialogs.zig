@@ -370,7 +370,7 @@ pub fn formDialog(
             const kind = flow.kindOf(branch) orelse break :finish .{ .title = title, .primary = primary };
             const values = app.formValues(.GitFlowFinishDialog);
             break :finish .{
-                .title = texts.finishGitFlowBranch(a, in, kind, branch[flow.prefixes.of(kind).len..]),
+                .title = texts.finishGitFlowBranch(a, in, kind, flow.nameAfterPrefix(branch, kind)),
                 .primary = texts.finishGitFlow(a, in, kind),
                 .message = texts.gitFlowFinishes(
                     a,
@@ -627,7 +627,7 @@ pub fn branchPick(
                 .title = texts.mergeInto(a, in, s.branch),
                 .primary = how.text(in),
                 .branches = others.items,
-                .status = foreseenText(a, app.shared.language, foreseen, strategy, branch, s.branch) orelse
+                .status = foreseenText(a, in, foreseen, strategy, branch, s.branch) orelse
                     texts.mergeStatus(a, in, how, branch, s.branch, counts),
                 .preview = if (foreseen) |f| f.preview else null,
             };
@@ -644,7 +644,7 @@ pub fn branchPick(
                 .title = texts.rebaseTitle(a, in, s.branch),
                 .primary = plain(in, .start_rebase),
                 .branches = others.items,
-                .status = foreseenText(a, app.shared.language, foreseen, .rebase, base, s.branch) orelse
+                .status = foreseenText(a, in, foreseen, .rebase, base, s.branch) orelse
                     texts.rebaseStatus(a, in, s.branch, base, counts),
                 .preview = if (foreseen) |f| f.preview else null,
             };

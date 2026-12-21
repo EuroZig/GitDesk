@@ -208,9 +208,7 @@ fn wordEnd(text: []const u8, from: usize, comptime takes: fn (u8) bool) usize {
     return end;
 }
 
-fn isLoginCharacter(c: u8) bool {
-    return std.ascii.isAlphanumeric(c) or c == '-';
-}
+const isLoginCharacter = links.isLoginCharacter;
 
 /// Whether the word goes on at `end`: a letter, a digit, a `_`, a `@`, or a `.` or `/` before a
 /// letter or a digit, as in an address, a path or a name of a file.

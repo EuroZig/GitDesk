@@ -164,9 +164,11 @@ pub const BranchOf = struct {
     }
 
     /// What a local branch's full ref has before its name.
-    pub const heads = "refs/heads/";
+    pub const heads = t.refPrefix(.branch);
     /// What a remote's branch's full ref has before the remote's name.
-    pub const remotes = "refs/remotes/";
+    pub const remotes = t.refPrefix(.remoteBranch);
+    /// What a tag's full ref has before its name.
+    pub const tags = t.refPrefix(.tag);
 
     /// Its full ref: `refs/heads/<branch>`, or `refs/remotes/<remote>/<branch>`. A branch named
     /// by its full ref is read, and not a tag of its name.

@@ -1056,6 +1056,9 @@ Why: [ADR 0045](adr/index.md#0045).
   of the window 0). Each item validated renders the menu bar with the key window's event,
   which `MainMenu.render` skips where it rendered that `Shown` last, and the `RepositoryModel`
   of a main view is read once per `Shown` (`Shown.repository`), which the views drawing it share;
+  an area's item can be chosen where the event offers `area.select` and that model's sidebar
+  lists the area
+  ([ADR 0317](adr/0317-an-areas-menu-item-is-offered-where-the-sidebar-lists-the-area.md));
   Edit › Find › Search Issues sends nothing, and gives the focus to the issues'
   search field, enabled while the event offers `issues.search` (`Entry.focus`); Edit › Find ›
   Find…, where no text with a find bar has the focus, reaches the window's delegate,

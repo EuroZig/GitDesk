@@ -71,7 +71,7 @@ const Side = enum { old, new };
 
 /// `hunks` with the spans of each line whose side was coloured that far: the lines are copied
 /// into `r.arena`, their texts not. A side that can't be read, of a language not known, past
-/// past `syntax_limit`, not UTF-8 or that the tokeniser gives up on leaves its lines without spans: no
+/// `syntax_limit`, not UTF-8 or that the tokeniser gives up on leaves its lines without spans: no
 /// error but a cancel fails it.
 pub fn colour(
     r: *git.Run,
@@ -98,16 +98,7 @@ pub fn colour(
         last[@backingInt(at.side)] = @max(last[@backingInt(at.side)], at.line);
     };
     var sides: [2]Coloured = undefined;
-    for (&sides, last) |*side, count| side.* = .{
-        .wanted = try a.alloc(bool, count),
-        .texts = try a.alloc(?[]const u8, count),
-        .spans = try a.alloc([]const t.SyntaxSpan, count),
-    };
-    for (&sides) |*side| {
-        @memset(side.wanted, false);
-        @memset(side.texts, null);
-        @memset(side.spans, &.{});
-    }
+    for (&sides, last) |*side, count| side.* = try .init(a, count, false);
     for (hunks) |hunk| for (hunk.lines) |line| {
         const at = placeOf(line, context_side) orelse continue;
         sides[@backingInt(at.side)].wanted[at.line - 1] = true;
@@ -155,6 +146,19 @@ const Coloured = struct {
     wanted: []bool,
     texts: []?[]const u8,
     spans: [][]const t.SyntaxSpan,
+
+    /// `count` lines not reached yet, each wanted as `wanted` says, in `a`.
+    fn init(a: Allocator, count: usize, wanted: bool) !Coloured {
+        const side: Coloured = .{
+            .wanted = try a.alloc(bool, count),
+            .texts = try a.alloc(?[]const u8, count),
+            .spans = try a.alloc([]const t.SyntaxSpan, count),
+        };
+        @memset(side.wanted, wanted);
+        @memset(side.texts, null);
+        @memset(side.spans, &.{});
+        return side;
+    }
 };
 
 /// Where the colours of a line come from: the side, and the number of its line there.
@@ -181,14 +185,7 @@ pub fn colourText(
     count: usize,
 ) error{OutOfMemory}![]const []const t.SyntaxSpan {
     const a = r.arena;
-    var side: Coloured = .{
-        .wanted = try a.alloc(bool, count),
-        .texts = try a.alloc(?[]const u8, count),
-        .spans = try a.alloc([]const t.SyntaxSpan, count),
-    };
-    @memset(side.wanted, true);
-    @memset(side.texts, null);
-    @memset(side.spans, &.{});
+    var side: Coloured = try .init(a, count, true);
     tokenise(r.io, a, colouring, path, content, &side) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
         else => {},
@@ -313,14 +310,7 @@ fn colouredOf(arena: Allocator, budget: Io.Duration, content: []const u8, wanted
     var languages: syntax.Languages = .init(testing.allocator, testing.io, &grammars.entries, grammars.table);
     defer languages.deinit();
     const count = wanted[wanted.len - 1] + 1;
-    var side: Coloured = .{
-        .wanted = try arena.alloc(bool, count),
-        .texts = try arena.alloc(?[]const u8, count),
-        .spans = try arena.alloc([]const t.SyntaxSpan, count),
-    };
-    @memset(side.wanted, false);
-    @memset(side.texts, null);
-    @memset(side.spans, &.{});
+    var side: Coloured = try .init(arena, count, false);
     for (wanted) |i| side.wanted[i] = true;
     const colouring: Colouring = .{ .gpa = testing.allocator, .languages = &languages, .budget = budget };
     tokenise(testing.io, arena, colouring, "a.ts", content, &side) catch |e| switch (e) {

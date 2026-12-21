@@ -388,43 +388,37 @@ pub const Grammar = struct {
     /// back-references filled in.
     pub fn scannerOf(g: *Grammar, ref: Ref, end_rule: ?[]const u8, allow_a: bool, allow_g: bool) !*regex.Scanner {
         const view = g.rule(ref);
+        const l = try g.listOf(ref);
+        if (view.kind == .begin_end) {
+            const end = try g.endSource(ref);
+            if (end.has_back_references) {
+                const index = if (view.flags.apply_end_last) l.items.items.len - 1 else 0;
+                try l.setSource(g.gpa, index, end_rule orelse "");
+            }
+        }
+        return g.compiled(l, allow_a, allow_g);
+    }
+
+    /// The sources a line looks for under the rule `ref`, collected the first time they are asked
+    /// for: those of a match or an include_only, of the patterns of a begin_while, and of those of
+    /// a begin_end with its end first or last.
+    fn listOf(g: *Grammar, ref: Ref) !*regex.SourceList {
+        if (g.state(ref).list) |l| return l;
+        const view = g.rule(ref);
+        const l = try g.arena().create(regex.SourceList);
+        l.* = .{};
         switch (view.kind) {
-            .match, .include_only => {
-                if (g.state(ref).list == null) {
-                    const l = try g.arena().create(regex.SourceList);
-                    l.* = .{};
-                    try g.collect(ref, l);
-                    g.state(ref).list = l;
-                }
-                return g.compiled(g.state(ref).list.?, allow_a, allow_g);
-            },
+            .match, .include_only => try g.collect(ref, l),
             .begin_end => {
                 const end = try g.endSource(ref);
-                if (g.state(ref).list == null) {
-                    const l = try g.arena().create(regex.SourceList);
-                    l.* = .{};
-                    for (try g.patternsOf(ref)) |p| try g.collect(p, l);
-                    if (view.flags.apply_end_last) try l.push(g.arena(), end.*) else try l.unshift(g.arena(), end.*);
-                    g.state(ref).list = l;
-                }
-                const l = g.state(ref).list.?;
-                if (end.has_back_references) {
-                    const index = if (view.flags.apply_end_last) l.items.items.len - 1 else 0;
-                    try l.setSource(g.gpa, index, end_rule orelse "");
-                }
-                return g.compiled(l, allow_a, allow_g);
+                for (try g.patternsOf(ref)) |p| try g.collect(p, l);
+                if (view.flags.apply_end_last) try l.push(g.arena(), end.*) else try l.unshift(g.arena(), end.*);
             },
-            .begin_while => {
-                if (g.state(ref).list == null) {
-                    const l = try g.arena().create(regex.SourceList);
-                    l.* = .{};
-                    for (try g.patternsOf(ref)) |p| try g.collect(p, l);
-                    g.state(ref).list = l;
-                }
-                return g.compiled(g.state(ref).list.?, allow_a, allow_g);
-            },
+            .begin_while => for (try g.patternsOf(ref)) |p| try g.collect(p, l),
             .capture, .base, .external => unreachable,
         }
+        g.state(ref).list = l;
+        return l;
     }
 
     /// `BeginWhileRule.compileWhileAG`: the scanner of a begin_while's while.

@@ -6,7 +6,9 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const onig = @import("onig.zig");
-const Capture = @import("scopes.zig").Capture;
+const scopes = @import("scopes.zig");
+const Capture = scopes.Capture;
+const captureText = scopes.captureText;
 
 /// A rule of a grammar or of a grammar it includes: the part of the tokeniser's grammar it is of
 /// (`grammar.zig`), and its index in that part's block. What a scanner finds is one, or the end
@@ -139,11 +141,6 @@ pub fn compiles(arena: Allocator, raw: []const u8) !bool {
     }
     onig.onig_free(regex.?);
     return true;
-}
-
-fn captureText(line: []const u8, capture: Capture) []const u8 {
-    if (capture.start < 0 or capture.end <= capture.start) return "";
-    return line[@intCast(capture.start)..@intCast(capture.end)];
 }
 
 fn hasBackReferences(s: []const u8) bool {

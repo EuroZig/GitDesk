@@ -93,7 +93,7 @@ pub fn newBranchBase(a: Allocator, language: Language, branch: []const u8, commi
 // ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
 
 /// A kind of git-flow's branches, in title case: "Feature".
-pub fn gitFlowKind(language: Language, kind: t.GitFlowKind) []const u8 {
+fn gitFlowKind(language: Language, kind: t.GitFlowKind) []const u8 {
     return switch (kind) {
         .feature => plain(language, .git_flow_feature),
         .bugfix => plain(language, .git_flow_bugfix),

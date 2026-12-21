@@ -167,22 +167,18 @@ const RowSpans = struct {
     }
 };
 
-/// Where a row of the rows of `hunks` is: its hunk, the index among the lines of all of them of
-/// that hunk's first line, and the index of its line in the hunk, null for the hunk's header.
-pub const RowPlace = struct { hunk: usize, first: usize, line: ?usize };
+/// Where a row of the rows of `hunks` is: its hunk, and the index of its line in the hunk, null
+/// for the hunk's header.
+const RowPlace = struct { hunk: usize, line: ?usize };
 
 /// Where the row `row` of the rows of `hunks` is, the first row being 1, each hunk a row of its
 /// header and then one of each line; null for 0 and for a row beyond them.
 pub fn rowPlace(hunks: []const t.DiffHunk, row: u32) ?RowPlace {
     if (row == 0) return null;
     var at: usize = 1;
-    var first: usize = 0;
     for (hunks, 0..) |hunk, index| {
-        if (row <= at + hunk.lines.len) {
-            return .{ .hunk = index, .first = first, .line = if (row == at) null else row - at - 1 };
-        }
+        if (row <= at + hunk.lines.len) return .{ .hunk = index, .line = if (row == at) null else row - at - 1 };
         at += 1 + hunk.lines.len;
-        first += hunk.lines.len;
     }
     return null;
 }
@@ -273,7 +269,7 @@ pub fn hunkOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
 /// Desktop decides by the line it starts on (docs/decisions.md); or the run of changed lines it
 /// starts towards `to`, which is picked whole unless it is, as the mark of a row of Words stands
 /// for its run and a hunk's header for its hunk (docs/adr/0289-the-diff-compares-by-words.md).
-pub const Decider = enum { line, run };
+const Decider = enum { line, run };
 
 /// Toggles the changed lines of the rows `from` to `to` of `hunks` in `picks`, in either order:
 /// each of them is picked, or each left out, as `decider` says of the one nearest `from`. Returns

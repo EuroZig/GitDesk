@@ -43,7 +43,7 @@ pub fn remoteButton(
 
 /// What a push takes to the remote: the commits ahead of it, and the tags made in GitDesk that
 /// wait for it (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-pub const Ahead = struct {
+const Ahead = struct {
     commits: u32,
     tags: u32 = 0,
 };

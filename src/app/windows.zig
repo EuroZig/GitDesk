@@ -147,7 +147,7 @@ pub const App = struct {
     /// the one it can't find while GitDesk knows it. With them, how the Issues of each are laid
     /// out, of those laid out as the board, with the detail hidden or sorted otherwise than the
     /// newest first.
-    pub fn openWindows(app: *const App, a: Allocator) t.OpenWindows {
+    fn openWindows(app: *const App, a: Allocator) t.OpenWindows {
         const open = must(a.dupe(*Window, app.windows.values()));
         std.mem.sort(*Window, open, {}, struct {
             fn before(_: void, x: *Window, y: *Window) bool {

@@ -19,7 +19,7 @@ const expect = std.testing.expect;
 pub const range = 200;
 
 /// How many lines an expansion adds to a hunk in one direction.
-pub const expand_step = 20;
+const expand_step = 20;
 
 /// What the diff area shows of the diff `shown`, as `loaded` has it: its rows, or why there are
 /// none. The diff of an image is no diff of rows: its view is `image_diffs.view`.
@@ -634,7 +634,7 @@ fn changedPair(old: []const u8, new: []const u8) [2]?t.TextSpan {
 
 /// The longest line whose changed part is marked, in bytes, as GitHub Desktop's
 /// `MaxIntraLineDiffStringLength` is in characters.
-pub const intraline_limit = 1024;
+const intraline_limit = 1024;
 
 /// The parts of `old` and of `new` that differ: what is left of each between the start they have
 /// in common and the end they have in common, the end not reaching into the start, at the starts
@@ -666,7 +666,7 @@ fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
 /// The longest side of a run the layout Words compares, in bytes: a run whose removed or whose
 /// added lines, joined by their line breaks, are as long has the rows of the unified layout
 /// (docs/adr/0289-the-diff-compares-by-words.md).
-pub const word_limit = 8 * 1024;
+const word_limit = 8 * 1024;
 
 /// The most edits each half of a comparison of words looks for its middle with, as git's diff
 /// gives up on a comparison that costs too much: past them the words compared are all removed and
@@ -674,7 +674,7 @@ pub const word_limit = 8 * 1024;
 const edit_limit = 1024;
 
 /// What a line break that was removed is drawn as, among the removed words of a row of Words.
-pub const removed_line_break = "\u{23CE}";
+const removed_line_break = "\u{23CE}";
 
 /// How many rows of the layout Words `hunks` are, counted without comparing: a header and a line
 /// of context each one, and a run of changed lines as many as `RunCount.wordRowCount` says.

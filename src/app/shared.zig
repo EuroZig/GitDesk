@@ -887,7 +887,7 @@ pub const Draft = struct {
 };
 
 /// The draft of the working tree `work_tree`, of the repository `repository` of the list.
-pub const KeptDraft = struct {
+const KeptDraft = struct {
     work_tree: []const u8,
     repository: []const u8,
     draft: Draft,

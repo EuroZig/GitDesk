@@ -77,10 +77,10 @@ const area_files = @import("app/files.zig");
 const area_authors = @import("app/authors.zig");
 const area_refs = @import("app/refs.zig");
 const trail_of_places = @import("app/trail.zig");
-pub const HistoryModel = commit_history.HistoryModel;
+const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
-pub const Selection = selections.Selection;
+const Selection = selections.Selection;
 pub const namesTwice = selections.namesTwice;
 const line_picks = @import("app/picks.zig");
 const taken_status = @import("app/status.zig");
@@ -104,14 +104,14 @@ pub const Running = Rt.Running;
 
 /// The branch the dialog of a merge or of a rebase picked last, and what a merge of it into HEAD
 /// would do: null while `Op.PreviewMerge` reads it.
-pub const MergePreview = struct {
+const MergePreview = struct {
     branch: []const u8,
     merge: ?t.Mergeability = null,
 };
 
 /// A folder an add asked for that git refused as another user's: the path asked, whole, and the
 /// folder of the repository as git names it, which trusting it adds.
-pub const Untrusted = struct {
+const Untrusted = struct {
     asked: []const u8,
     folder: []const u8,
 };
@@ -128,7 +128,7 @@ const auto_fetch_every: uim.Every = .minutes(5);
 /// and at once as a working tree opens, so the first rows are worded by it
 /// (docs/adr/index.md#0157,
 /// docs/adr/index.md#0158).
-pub const minute: uim.Every = uim.Every.minutes(1).atOnce();
+const minute: uim.Every = uim.Every.minutes(1).atOnce();
 
 /// The oldest git GitDesk runs with: a restack writes the step `update-ref` of a rebase
 /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md). The start ends with `Git.TooOld` on an
@@ -599,7 +599,7 @@ pub const Window = struct {
     pub const takeHeadTree = area_files.takeHeadTree;
     pub const treeAgain = area_files.treeAgain;
     pub const treeFileAgain = area_files.fileAgain;
-    pub const selectedTreeFile = area_files.selectedTreeFile;
+    const selectedTreeFile = area_files.selectedTreeFile;
     pub const blameNames = area_files.blameNames;
     pub const filesModel = area_files.filesModel;
 
@@ -657,8 +657,8 @@ pub const Window = struct {
     pub const editIssueText = area_issues.editIssueText;
     pub const issueEdit = area_issues.issueEdit;
     pub const issueEdited = area_issues.issueEdited;
-    pub const issuesLive = area_issues.live;
-    pub const titleSaveWithheld = area_issues.titleSaveWithheld;
+    const issuesLive = area_issues.live;
+    const titleSaveWithheld = area_issues.titleSaveWithheld;
     pub const commentRequest = area_issues.commentRequest;
     pub const stateRequest = area_issues.stateRequest;
     pub const milestoneEdit = area_issues.milestoneEdit;
@@ -710,9 +710,9 @@ pub const Window = struct {
     pub const shownBranch = commit_history.shownBranch;
     pub const shownLocal = commit_history.shownLocal;
     pub const showsOther = commit_history.showsOther;
-    pub const listedBranch = commit_history.listedBranch;
+    const listedBranch = commit_history.listedBranch;
     pub const showHistory = commit_history.showHistory;
-    pub const selectedBranch = commit_history.selectedBranch;
+    const selectedBranch = commit_history.selectedBranch;
     pub const checkoutOf = commit_history.checkoutOf;
     pub const remoteBranchOf = commit_history.remoteBranchOf;
     pub const shownRef = commit_history.shownRef;
@@ -806,7 +806,7 @@ pub const Window = struct {
 
     // ---- the `fixup!` and `squash!` commits of the current branch (app/fixups.zig) ----
 
-    pub const hasFixups = fixups.hasFixups;
+    const hasFixups = fixups.hasFixups;
     pub const oldestFoldedInto = fixups.oldestFoldedInto;
     pub const autosquashFolds = fixups.folds;
 
@@ -913,7 +913,7 @@ pub const Window = struct {
     pub const shows = changes_filter.shows;
     pub const hides = changes_filter.hides;
     pub const shownChanges = changes_filter.shownChanges;
-    pub const filterState = changes_filter.filterState;
+    const filterState = changes_filter.filterState;
     pub const dropHiddenSelection = changes_filter.dropHiddenSelection;
 
     /// What a repository is called in the UI: its alias, or the last part of its path.
@@ -1791,13 +1791,7 @@ test "a status sets the commits loaded and their places, and keeps the pages aft
 }
 
 /// The answer of the projection `p` for `argument` in the window of `app`.
-fn projectIn(
-    app: *const Window,
-    _: Allocator,
-    comptime p: M.Projection,
-    argument: M.ArgumentOf(p),
-    _: []const Running,
-) M.AnswerOf(p) {
+fn projectIn(app: *const Window, comptime p: M.Projection, argument: M.ArgumentOf(p)) M.AnswerOf(p) {
     return app.project(p, argument);
 }
 
@@ -1824,20 +1818,19 @@ test "a commit is found among those loaded first, then those ahead, then those b
     try std.testing.expectEqualStrings("y", app.commitOf("y").?.summary);
     try std.testing.expectEqual(null, app.commitOf("z"));
     // The answers are those of the commit found: of "x" the history's, of "y" the side ahead's.
-    const a = std.testing.allocator;
-    try std.testing.expect(!projectIn(app, a, .commitPushed, "x", &.{}));
-    try std.testing.expect(!projectIn(app, a, .commitTagged, "x", &.{}));
-    try std.testing.expect(!projectIn(app, a, .commitPushed, "y", &.{}));
-    try std.testing.expect(!projectIn(app, a, .commitTagged, "y", &.{}));
-    try std.testing.expect(projectIn(app, a, .commitPushed, "w", &.{}) and projectIn(app, a, .commitTagged, "w", &.{}));
+    try std.testing.expect(!projectIn(app, .commitPushed, "x"));
+    try std.testing.expect(!projectIn(app, .commitTagged, "x"));
+    try std.testing.expect(!projectIn(app, .commitPushed, "y"));
+    try std.testing.expect(!projectIn(app, .commitTagged, "y"));
+    try std.testing.expect(projectIn(app, .commitPushed, "w") and projectIn(app, .commitTagged, "w"));
     // HEAD is the status's first commit; a reorder writes again the loaded ones before a merge.
-    try std.testing.expect(projectIn(app, a, .commitIsHead, "x", &.{}));
-    try std.testing.expect(!projectIn(app, a, .commitIsHead, "w", &.{}));
-    try std.testing.expect(projectIn(app, a, .commitRewritable, "w", &.{}));
-    try std.testing.expect(!projectIn(app, a, .commitRewritable, "y", &.{}));
+    try std.testing.expect(projectIn(app, .commitIsHead, "x"));
+    try std.testing.expect(!projectIn(app, .commitIsHead, "w"));
+    try std.testing.expect(projectIn(app, .commitRewritable, "w"));
+    try std.testing.expect(!projectIn(app, .commitRewritable, "y"));
     // A commit nothing has loaded is none of them.
     inline for (.{ .commitPushed, .commitTagged, .commitIsHead, .commitRewritable }) |p|
-        try std.testing.expect(!projectIn(app, a, p, "z", &.{}));
+        try std.testing.expect(!projectIn(app, p, "z"));
 }
 
 test "a worktree can be removed where the status lists it, linked, and it is not the one open" {
@@ -1846,16 +1839,15 @@ test "a worktree can be removed where the status lists it, linked, and it is not
     var status = testStatus(2, &.{testCommit("c1")}, 1);
     status.worktrees = &.{ .{ .path = "/r", .main = true }, .{ .path = "/r-fix" }, .{ .path = "/r-open" } };
     app.takeStatus(status);
-    const a = std.testing.allocator;
-    try std.testing.expect(!projectIn(app, a, .worktreeRemovable, "/r", &.{}));
-    try std.testing.expect(projectIn(app, a, .worktreeRemovable, "/r-fix", &.{}));
-    try std.testing.expect(!projectIn(app, a, .worktreeRemovable, "/elsewhere", &.{}));
+    try std.testing.expect(!projectIn(app, .worktreeRemovable, "/r"));
+    try std.testing.expect(projectIn(app, .worktreeRemovable, "/r-fix"));
+    try std.testing.expect(!projectIn(app, .worktreeRemovable, "/elsewhere"));
     // The worktree open is the working tree the status is of.
     app.setCurrent("/r", "/r-open");
     status.repository = "/r-open";
     app.takeStatus(status);
-    try std.testing.expect(!projectIn(app, a, .worktreeRemovable, "/r-open", &.{}));
-    try std.testing.expect(projectIn(app, a, .worktreeRemovable, "/r-fix", &.{}));
+    try std.testing.expect(!projectIn(app, .worktreeRemovable, "/r-open"));
+    try std.testing.expect(projectIn(app, .worktreeRemovable, "/r-fix"));
     // The repository keeps the worktree open, which every window shares.
     app.shared.open_worktrees.set(app.gpa, &.{.{ .repository = "/r", .worktree = "/r-open" }});
     try std.testing.expectEqualStrings("/r-open", app.openWorktreeOf("/r").?);

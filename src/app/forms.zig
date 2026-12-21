@@ -1261,7 +1261,7 @@ fn branchPick(a: Allocator, facts: Facts, picked: ?[]const u8, on: ?[]const u8) 
 /// The worktree that has `branch` checked out, by its path: one of `worktrees`, or the empty path
 /// for the one that is open, whose branch is `current`, where `worktrees` names none. Null where no
 /// worktree has.
-pub fn checkedOutIn(worktrees: []const t.WorktreeInfo, current: []const u8, branch: []const u8) ?[]const u8 {
+fn checkedOutIn(worktrees: []const t.WorktreeInfo, current: []const u8, branch: []const u8) ?[]const u8 {
     for (worktrees) |worktree| if (worktree.branch) |checked_out| {
         if (std.mem.eql(u8, checked_out, branch)) return worktree.path;
     };
@@ -1321,7 +1321,7 @@ fn emailError(language: Language, text: ?[]const u8) ?[]const u8 {
 /// A document is blank as a text is: it writes as nothing but white space. Its blocks are each a
 /// paragraph or an opaque block of white space, or it has none: a heading, an item of a list, a
 /// code block and a rule write their marks.
-pub fn blankDocument(document: ?t.Document) bool {
+fn blankDocument(document: ?t.Document) bool {
     for ((document orelse return true).blocks) |block| {
         if (block.kind != .paragraph and block.kind != .@"opaque") return false;
         for (block.runs) |run| if (trimmed(run.text).len != 0) return false;
@@ -1514,7 +1514,7 @@ pub fn titleError(language: Language, text: ?[]const u8) ?[]const u8 {
 
 /// The error of the name of a new label, which the library refuses with a comma or a line break in
 /// it. One of white space alone is none, and left out.
-pub fn labelError(language: Language, name: []const u8) ?[]const u8 {
+fn labelError(language: Language, name: []const u8) ?[]const u8 {
     return if (std.mem.findAny(u8, name, ",\r\n") != null) plain(language, .label_no_comma) else null;
 }
 

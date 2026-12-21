@@ -45,7 +45,7 @@ pub fn sentences(a: Allocator, language: t.Language, first: []const u8, second: 
 }
 
 /// How the texts name an operation that waits to be continued or aborted.
-pub const OperationWords = struct {
+const OperationWords = struct {
     /// In a sentence, after "continue", "abort" or "aborting": "the merge", "applying patches".
     object: []const u8,
     /// In a title or a button, after "Abort" or "Continue": "Merge", "Applying Patches".

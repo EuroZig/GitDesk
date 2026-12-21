@@ -66,7 +66,7 @@ const eql = core.eql;
 
 /// What a call of an operation with effects keeps between its steps: the
 /// `keeps` of each such operation.
-pub const Kept = gitdesk.Kept;
+const Kept = gitdesk.Kept;
 
 /// The next step of a call of `op`, once `last` ended (null for the first).
 /// A diff it asks for is numbered: one asked for later is newer.

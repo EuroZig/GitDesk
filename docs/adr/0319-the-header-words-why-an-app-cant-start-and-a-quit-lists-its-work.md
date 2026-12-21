@@ -86,14 +86,15 @@ changes no library and nothing on disk: a shell's drawing, undone in the shell.
   `app_<Enum>_text` is. A shell reads them with no core, as it reads `app_text`. The names are
   checked with the header's other names.
 - `app_create_failure.text` and `app_failed.cause` stay: the sentence for the log.
-- Spiked in
-  [uim/test/core_failures_spike_test.zig](https://github.com/EuroZig/uim/blob/main/test/core_failures_spike_test.zig)
-  (uim's commit `31e04bf`): a type beside a machine words every case of
-  `uim.abi.CreateFailureKind` and of `uim.runtime.Failed.Reason` in two languages; a type whose word
-  takes no language, or that lacks one, is found before a header is written; the two functions
-  are written from it at compile time. The C they make, with the header's enums, compiles as
-  C99 with `-Wall -Wextra -Werror`, returns the German and English sentences and `NULL` for a
-  kind out of range.
+- Tried in
+  [uim/test/typed_test.zig](https://github.com/EuroZig/uim/blob/main/test/typed_test.zig) and
+  [uim/test/check_test.zig](https://github.com/EuroZig/uim/blob/main/test/check_test.zig):
+  a type beside a machine words every case of `uim.abi.CreateFailureKind` and of
+  `uim.runtime.Failed.Reason` in two languages; a type whose word takes no language, or that
+  lacks one, is found before a header is written; the two functions are written from it at
+  compile time. The C they make, with the header's enums, compiles as C99 with
+  `-Wall -Wextra -Werror`, returns the German and English sentences and `NULL` for a kind out
+  of range.
 - uim's docs: `docs/ui-machine-format.md` section 1 and 1.3, `docs/architecture.md` section 6.5
   ("Words" and the create), and `docs/shells.md` sections 2 and 4, where a shell shows the
   word of the kind and of the reason, and writes `text` and `cause` to the platform's log.

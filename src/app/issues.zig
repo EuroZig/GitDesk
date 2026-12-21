@@ -606,8 +606,16 @@ fn ofTheWeb(address: []const u8) bool {
 /// that is not valid is withheld (`titleSavable`).
 pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue")) Rt.Prepared(.@"Op.EditIssue") {
     const op = .@"Op.EditIssue";
-    // A card names its issue, selected or not.
-    if (call.action == .@"issue.move") return moveRequest(a, app, call.action.@"issue.move");
+    switch (call.action) {
+        // A card names its issue, selected or not.
+        .@"issue.move" => |choice| return moveRequest(a, app, choice),
+        // Move Up and Move Down: the card of the issue selected, as the board moves it.
+        .@"issue.move.up" => return moveRequest(a, app, selectedMoves(a, app).up orelse
+            return invalid(op, "the card has no place to go up")),
+        .@"issue.move.down" => return moveRequest(a, app, selectedMoves(a, app).down orelse
+            return invalid(op, "the card has no place to go down")),
+        else => {},
+    }
     const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
     const read = app.issues.get().?;
     const saved: ?t.IssueText = switch (call.action) {
@@ -657,7 +665,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
                 return invalid(op, why);
             break :blocker .{ .blockedBy = .{ .add = id } };
         },
-        .@"issue.move" => unreachable,
+        .@"issue.move", .@"issue.move.up", .@"issue.move.down" => unreachable,
     };
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = change }) };
 }
@@ -782,7 +790,8 @@ pub fn titleSaveWithheld(app: *const Window, reason: t.TitleSaveWithheld) []cons
 /// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
 /// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
 /// finds them; what Save of its title reads, whether the title edited is wrong; what Edit Columns
-/// reads, where the workflow states come from; and what the control
+/// reads, where the workflow states come from; what Move Up and Move Down read, whether its card
+/// has a place to go up and down its column (`selectedMoves`); and what the control
 /// of the order reads, whether the layout shown is sorted by a second criterion; and what Show
 /// Commits and Show People read, whether the issues are laid out as the graph.
 pub fn live(app: *const Window) t.IssuesLive {
@@ -800,6 +809,11 @@ pub fn live(app: *const Window) t.IssuesLive {
     out.selected = issue.state;
     out.titleWrong = area.editing.contains(.title) and
         forms.titleError(app.shared.language, app.formValues(.IssueForm).title) != null;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const moves = selectedMoves(arena.allocator(), app);
+    out.movesUp = moves.up != null;
+    out.movesDown = moves.down != null;
     // Above it: a loop someone else made ends.
     var up = issue.parent;
     var steps: usize = 0;
@@ -1557,21 +1571,7 @@ fn boardColumns(
         for (cards, shown, 0..) |*card, place, i| {
             const issue = board.inColumn(column_place, place);
             const group: ?Range = if (by_hand) board.groupIn(column_place, shown, place).? else null;
-            // Up and down: the gaps above the card over it and under the card under it, each as a
-            // drop there sends it, before the card under the gap.
-            var up: ?t.IssueMoveChoice = null;
-            var down: ?t.IssueMoveChoice = null;
-            if (group) |g| {
-                const move: t.IssueMoveChoice = .{ .issue = issue.id, .column = column_place };
-                if (i > g.start) {
-                    up = move;
-                    up.?.before = read.issues[shown[i - 1]].id;
-                }
-                if (i + 1 < g.end) {
-                    down = move;
-                    if (i + 2 < shown.len) down.?.before = read.issues[shown[i + 2]].id;
-                }
-            }
+            const moves: CardMoves = if (group) |g| .of(read, shown, column_place, @intCast(i), g) else .{};
             card.* = .{
                 .id = issue.id,
                 .shortId = issue.shortId,
@@ -1586,8 +1586,8 @@ fn boardColumns(
                 .staysOpen = read.issues[place].state == .open and family.open_under[place],
                 .staysDone = read.issues[place].state == .closed and family.closed_above[place],
                 .lands = if (group) |g| .{ .first = g.start, .last = g.end } else null,
-                .up = up,
-                .down = down,
+                .up = moves.up,
+                .down = moves.down,
             };
         }
         const hidden: ?[]const u8 = switch (app.issues_area.state) {
@@ -1604,6 +1604,50 @@ fn boardColumns(
         };
     }
     return items;
+}
+
+/// The moves of a card up and down its column: to the gap above the card over it and to the gap
+/// under the card under it, each as a drop there sends it, before the card under the gap; none
+/// past an end of its group.
+const CardMoves = struct {
+    up: ?t.IssueMoveChoice = null,
+    down: ?t.IssueMoveChoice = null,
+
+    /// The moves of the card at `i` of `shown`, the cards of the column `column` of the board of
+    /// `read` the filter shows, whose group is `group`.
+    fn of(read: t.Issues, shown: []const u32, column: u32, i: u32, group: Range) CardMoves {
+        const move: t.IssueMoveChoice = .{ .issue = read.issues[shown[i]].id, .column = column };
+        var out: CardMoves = .{};
+        if (i > group.start) {
+            out.up = move;
+            out.up.?.before = read.issues[shown[i - 1]].id;
+        }
+        if (i + 1 < group.end) {
+            out.down = move;
+            if (i + 2 < shown.len) out.down.?.before = read.issues[shown[i + 2]].id;
+        }
+        return out;
+    }
+};
+
+/// The moves up and down of the card of the issue selected, as the board shows it, in `a`: none
+/// while the area lays the issues out otherwise, the filter hides it, or the board's order lets
+/// no card be reordered by hand. The board is the issues read, as `moveRequest` checks a move
+/// against it.
+fn selectedMoves(a: Allocator, app: *const Window) CardMoves {
+    if (app.issues_area.layout != .board) return .{};
+    const read = app.issues.get() orelse return .{};
+    const id = app.issues_area.selected.get() orelse return .{};
+    const index = indexOf(a, read);
+    const place = index.get(id) orelse return .{};
+    const board: Board = .of(a, app, read, &index, &.{});
+    if (!board.sorting.order.byHand()) return .{};
+    for (shownCards(a, board, .of(app)), 0..) |shown, c| {
+        const i = std.mem.findScalar(u32, shown, place) orelse continue;
+        const column: u32 = @intCast(c);
+        return .of(read, shown, column, @intCast(i), board.groupIn(column, shown, place).?);
+    }
+    return .{};
 }
 
 /// Each column's cards of `board` that `filter` shows, by their places, in the board's order: in

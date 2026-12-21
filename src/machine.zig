@@ -969,6 +969,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .arrivesToAdd, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesToClone, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesInFiles, .reads = &.{ .view, .window(.arrival) } },
+        // Move Up and Move Down of the card of the issue selected: where it has a place to go,
+        // which only an order of the board by Manual gives it (docs/decisions.md).
+        .is(.issueMovesUp, .window(.@"issues.movesUp")),
+        .is(.issueMovesDown, .window(.@"issues.movesDown")),
     }),
     .holds_of = @import("machine/conditions.zig").Of,
     // What runs in no window leaves an error to the machine's routes alone: it stays the app's

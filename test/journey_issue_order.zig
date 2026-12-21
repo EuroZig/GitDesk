@@ -293,6 +293,37 @@ test "the board sorted by priority then Manual reorders a card within its priori
     try expectCards(j, &.{ late_id, early_id, urgent_sub_id, parent_id, plain_sub_id });
 }
 
+/// The card `id` selected, and whether Move Up and Move Down are offered for it, in that order.
+fn expectMoves(j: *Journey, id: []const u8, up: bool, down: bool) !void {
+    j.send(.@"issue.select", .{ .issue = id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(up, try j.can(.@"issue.move.up"));
+    try expectEqual(down, try j.can(.@"issue.move.down"));
+}
+
+test "Move Up and Move Down stop at the ends of the card's group, and where the order reorders no card" {
+    const j = try byPriorityThenManual(example);
+    defer j.destroy();
+    // early, urgent sub, late: one priority; parent alone in its own.
+    try expectMoves(j, early_id, false, true);
+    try expectMoves(j, late_id, true, false);
+    try expectMoves(j, parent_id, false, false);
+
+    // Down within its group: after the last card of its priority, as the card's own move is.
+    try expectMoves(j, urgent_sub_id, true, true);
+    j.send(.@"issue.move.down", {});
+    try expectEqualStrings(late_id, (try movedTo(j)).after);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+
+    // Sorted by Date Created alone, no card is reordered.
+    j.send(.@"issues.sort.then", .{ .criterion = null });
+    j.send(.@"issues.sort", .{ .criterion = .created });
+    try expect(!try j.can(.@"issue.move.up"));
+    try expect(!try j.can(.@"issue.move.down"));
+    try expectEqual(0, j.unresolved());
+}
+
 test "a card dropped into another column lands where the board's order puts it" {
     var read = example;
     read.workflowStates = &.{ "backlog", "doing" };

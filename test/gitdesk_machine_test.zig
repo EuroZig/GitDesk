@@ -66,6 +66,8 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .issuesSortedThen, "None is checked above the directions of the second criterion" },
     .{ .issuesGraphed, "Show Commits, Show People and the zoom's items are dimmed beside the layout the area shows" },
     .{ .issuesOnCards, "the arrow keys of the board and the graph, with no control" },
+    .{ .issueMovesUp, "the card selected is in sight at its group's top, or the board says why none is reordered" },
+    .{ .issueMovesDown, "the card selected is in sight at its group's end, or the board says why none is reordered" },
     .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
     .{ .moving, "keys of the history while commits are moved, with no control" },
     .{ .notMoving, "a gesture on a commit's row, which has no control" },

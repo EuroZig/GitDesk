@@ -719,6 +719,10 @@ pub const views: []const uim.def.View = &.{
             // selected moved to a column by Move to or its workflow state's pop-up, in the list as
             // on the board (`IssueDetails.workflowStates`).
             .{ .name = .@"issue.move", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMoveChoice },
+            // Move Up and Move Down: the card of the issue selected a place up or down its column,
+            // as `IssueCard.up` and `IssueCard.down` move it, withheld where it has none to go to.
+            .{ .name = .@"issue.move.up", .do = .to(.@"Op.EditIssue"), .when = .issueMovesUp },
+            .{ .name = .@"issue.move.down", .do = .to(.@"Op.EditIssue"), .when = .issueMovesDown },
             // Comment, which writes the comment the form holds, and Close Issue, Reopen Issue on a
             // closed one.
             .{ .name = .@"issue.comment", .do = .to(.@"Op.CommentOnIssue"), .valid_form = true },

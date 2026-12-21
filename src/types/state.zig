@@ -382,8 +382,8 @@ pub const TrailPlace = enum {
 };
 
 /// What the area Issues says of the issue selected, which Close Issue and Reopen Issue read
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md), and Save of its title, and of the order of the layout shown,
-/// which its control reads.
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md), and Save of its title, Move Up and Move
+/// Down of its card, and of the order of the layout shown, which its control reads.
 pub const IssuesLive = struct {
     /// The order of the layout shown, the list's or the board's, has a second criterion.
     sortedThen: bool = false,
@@ -405,6 +405,10 @@ pub const IssuesLive = struct {
     /// Where the workflow states of the issues read come from, which Edit Columns reads; null
     /// while none were read.
     workflowSource: ?WorkflowSource = null,
+    /// The card of the issue selected, on the board, has a place to move to up its column, and
+    /// down it, which Move Up and Move Down read (`IssueCard.up`, `IssueCard.down`).
+    movesUp: bool = false,
+    movesDown: bool = false,
 };
 
 /// Why Edit Columns is not offered: the condition `canEditColumns`.

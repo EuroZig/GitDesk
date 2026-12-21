@@ -302,6 +302,57 @@ test "a card moved within its column shows at its place at once, and the write p
     try expectCards(j, &.{ &.{ blocker_id, sub_id }, &.{parent_id}, &.{review_id}, &.{} });
 }
 
+/// The card `id` selected, whose commits the detail reads.
+fn selectCard(j: *Journey, id: []const u8) !void {
+    j.send(.@"issue.select", .{ .issue = id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+}
+
+/// Whether Move Up and Move Down are offered, in that order.
+fn expectMoves(j: *Journey, up: bool, down: bool) !void {
+    try expectEqual(up, try j.can(.@"issue.move.up"));
+    try expectEqual(down, try j.can(.@"issue.move.down"));
+}
+
+test "Move Up and Move Down move the card selected a place, and are withheld at its column's ends" {
+    const j = try boardOf(example);
+    defer j.destroy();
+    // backlog: blocker, sub; in-progress: parent alone. With no card selected, neither.
+    try expectMoves(j, false, false);
+    try selectCard(j, blocker_id);
+    try expectMoves(j, false, true);
+    try selectCard(j, parent_id);
+    try expectMoves(j, false, false);
+
+    // The last card of the backlog up: before the card over it.
+    try selectCard(j, sub_id);
+    try expectMoves(j, true, false);
+    j.send(.@"issue.move.up", {});
+    const up = try move(j);
+    try expectEqualStrings("backlog", up.to.workflow);
+    try expectEqualStrings(blocker_id, up.place.before);
+    try expectCards(j, &.{ &.{ sub_id, blocker_id }, &.{parent_id}, &.{review_id}, &.{} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = try moved(j, sub_id, .open, 0, "a") });
+    try expectMoves(j, false, true);
+
+    // And down again: last of its column.
+    j.send(.@"issue.move.down", {});
+    try expectEqual(.last, (try move(j)).place);
+    try expectCards(j, &.{ &.{ blocker_id, sub_id }, &.{parent_id}, &.{review_id}, &.{} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+
+    // A card the filter hides has no place to go, nor the card selected on the list.
+    j.send(.@"issues.search", .{ .search = "Reviewed" });
+    try expectMoves(j, false, false);
+    j.send(.@"issues.search", .{ .search = "" });
+    try expectMoves(j, true, false);
+    j.send(.@"issues.layout", .{ .issuesLayout = .list });
+    try expectMoves(j, false, false);
+    try expectEqual(0, j.unresolved());
+}
+
 test "a card moved to another column goes back where it was once the write failed" {
     const j = try boardOf(example);
     defer j.destroy();

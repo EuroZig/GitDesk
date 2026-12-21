@@ -75,14 +75,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
 
         // The list: the search over the filter, over the header and the issues.
         let left = listPane
-        let stack = column(listFilter.bars + [listFilter.header, scroll, listFilter.status], spacing: 8)
-        stack.setCustomSpacing(4, after: listFilter.bars[listFilter.bars.count - 1])
-        stack.setCustomSpacing(0, after: listFilter.header)
-        stack.setCustomSpacing(0, after: scroll)
-        for part in stack.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        scroll.setContentHuggingPriority(.init(1), for: .vertical)
+        let stack = listFilter.stack(around: scroll)
         for part in [stack, empty] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             left.addSubview(part)
@@ -329,10 +322,7 @@ final class IssuesFilter: NSObject {
             let edit = ActionButton("", identifier: "issues.columns.open", stands: GD_ACTION_issues_columns_open) {
                 core.send(gd_send_issues_columns_open)
             }
-            edit.isBordered = false
-            edit.bezelStyle = .accessoryBarAction
-            edit.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
-            edit.imagePosition = .imageOnly
+            edit.showQuietSymbol("slider.horizontal.3")
             edit.help = text(GD_TEXT_edit_columns_item)
             edit.setAccessibilityLabel(text(GD_TEXT_edit_columns))
             editColumns = edit
@@ -341,10 +331,7 @@ final class IssuesFilter: NSObject {
             let toggle = ActionButton("", identifier: "issues.detail.toggle", stands: GD_ACTION_issues_detail_toggle) {
                 core.send(gd_send_issues_detail_toggle)
             }
-            toggle.isBordered = false
-            toggle.bezelStyle = .accessoryBarAction
-            toggle.image = NSImage(systemSymbolName: "sidebar.trailing", accessibilityDescription: nil)
-            toggle.imagePosition = .imageOnly
+            toggle.showQuietSymbol("sidebar.trailing")
             detailToggle = toggle
             // Over the graph, in Edit Columns…'s place, Show Commits and Show People: quiet buttons
             // of symbols that stay pressed, each titled as View's item.
@@ -407,16 +394,27 @@ final class IssuesFilter: NSObject {
         }
     }
 
+    /// The filter's bars, its header, `content` and its status, one under the other, each as wide
+    /// as the column, `content` taking the height that is left.
+    func stack(around content: NSView) -> NSStackView {
+        let stack = column(bars + [header, content, status], spacing: 8)
+        stack.setCustomSpacing(4, after: bars[bars.count - 1])
+        stack.setCustomSpacing(0, after: header)
+        stack.setCustomSpacing(0, after: content)
+        for part in stack.arrangedSubviews {
+            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        content.setContentHuggingPriority(.init(1), for: .vertical)
+        return stack
+    }
+
     /// A quiet button of the symbol `symbol` that stays pressed while what it shows is shown, its
     /// tooltip and its VoiceOver label `title`, which sends `action`.
     private static func toggle(_ symbol: String, _ title: gd_text_id, _ action: gd_action_id,
                                run: @escaping () -> Void) -> ActionButton {
         let button = ActionButton("", identifier: text(gd_action_name(action)), stands: action, run: run)
         button.setButtonType(.pushOnPushOff)
-        button.isBordered = false
-        button.bezelStyle = .accessoryBarAction
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        button.imagePosition = .imageOnly
+        button.showQuietSymbol(symbol)
         button.help = text(title)
         button.setAccessibilityLabel(text(title))
         return button
@@ -693,13 +691,8 @@ final class IssueSortButton: NSPopUpButton {
         self.core = core
         super.init(frame: .zero, pullsDown: true)
         let title = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-        title.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        showSymbol("arrow.up.arrow.down", on: title, size: 11, weight: .regular)
         menu?.addItem(title)
-        isBordered = false
-        (cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
-        imagePosition = .imageOnly
-        contentTintColor = .secondaryLabelColor
         autoenablesItems = false
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)

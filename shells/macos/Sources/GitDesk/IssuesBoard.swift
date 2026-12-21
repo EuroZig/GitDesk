@@ -186,9 +186,8 @@ enum CardMenu {
     /// The items of Move to for the issue of `issue`, the detail's workflow states, as the list
     /// offers them.
     static func targets(_ issue: gd_IssueDetails) -> [Target] {
-        list(issue.workflowStates, issue.workflowStates_len).map {
-            Target(name: text($0.name), checked: $0.selected != 0,
-                   move: $0.has_move != 0 ? CardMove($0.move) : nil)
+        list(issue.workflowStates, issue.workflowStates_len).map(Pick.init).map {
+            Target(name: $0.title, checked: $0.checked, move: $0.sentMove)
         }
     }
 
@@ -1013,15 +1012,8 @@ final class IssueBoardPane: NSObject, NSSplitViewDelegate {
 
     init(filter: IssuesFilter, board: IssueBoard) {
         content = board.view
-        stack = column(filter.bars + [filter.header, board.view, filter.status], spacing: 8)
+        stack = filter.stack(around: board.view)
         super.init()
-        stack.setCustomSpacing(4, after: filter.bars[filter.bars.count - 1])
-        stack.setCustomSpacing(0, after: filter.header)
-        stack.setCustomSpacing(0, after: board.view)
-        for part in stack.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        board.view.setContentHuggingPriority(.init(1), for: .vertical)
         stack.translatesAutoresizingMaskIntoConstraints = false
         main.addSubview(stack)
         NSLayoutConstraint.activate([

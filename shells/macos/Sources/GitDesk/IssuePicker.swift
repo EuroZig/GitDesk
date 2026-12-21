@@ -18,14 +18,7 @@ final class PopoverButton: NSPopUpButton {
         self.init(frame: .zero, pullsDown: false)
         setAccessibilityIdentifier(identifier)
         let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-        if let image {
-            item.image = NSImage(systemSymbolName: image, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-            isBordered = false
-            (cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
-            imagePosition = .imageOnly
-            contentTintColor = .secondaryLabelColor
-        }
+        if let image { showSymbol(image, on: item) }
         menu?.addItem(item)
     }
 
@@ -90,7 +83,7 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
             matches = list(picker.matches, picker.matches_len).map {
                 let state = text(gd_IssueState_text(language, $0.state))
                 return Match(id: text($0.id), key: text($0.shortId), title: text($0.title), code: text($0.shortId),
-                             mark: $0.state == GD_IssueState_open ? "circle" : "checkmark.circle", markLabel: state,
+                             mark: $0.state.symbol, markLabel: state,
                              picked: $0.picked != 0)
             }
             none = picker.none != 0

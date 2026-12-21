@@ -43,8 +43,7 @@ final class CompareButton: NSObject, NSMenuItemValidation {
         }
         super.init()
         button.bezelStyle = .toolbar
-        button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        button.image = symbolImage("chevron.down")
         button.imagePosition = .imageTrailing
         button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         button.widthAnchor.constraint(lessThanOrEqualToConstant: CompareButton.widest).isActive = true
@@ -209,8 +208,7 @@ final class CompareBar: NSObject {
         merge.setContentHuggingPriority(.init(1), for: .horizontal)
         strategy.bezelStyle = .glass
         strategy.controlSize = .large
-        strategy.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+        strategy.image = symbolImage("chevron.down", size: 11)
         strategy.imagePosition = .imageOnly
         strategy.setAccessibilityLabel(text(GD_TEXT_merge_options))
         // As tall as the merge button beside it, which has a title.

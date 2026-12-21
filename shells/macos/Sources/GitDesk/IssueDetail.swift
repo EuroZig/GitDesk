@@ -482,7 +482,7 @@ final class IssueDetailView {
         if !issue.workflowStates.isEmpty {
             workflow.append(picker("workflow", text(GD_TEXT_move_to), GD_ACTION_issue_move, none: false,
                                    picks: issue.workflowStates) { [core] picked in
-                    if let picked, case .move(let move)? = issue.workflowStates[picked].sends { move.send(core) }
+                    if let picked, let move = issue.workflowStates[picked].sentMove { move.send(core) }
                 })
         }
         if !workflow.isEmpty {
@@ -654,7 +654,7 @@ final class IssueDetailView {
         let named = link.shortId
         let id = "issue.\(field):\(named)"
         let state = text(gd_IssueState_text(language, link.state))
-        let mark = symbol(link.state == GD_IssueState_open ? "circle" : "checkmark.circle", size: 11)
+        let mark = symbol(link.state.symbol, size: 11)
         mark.setAccessibilityElement(true)
         mark.setAccessibilityLabel(state)
         mark.toolTip = state
@@ -760,6 +760,14 @@ final class IssueDetailView {
         case GD_ReferenceKind_commit: GD_ACTION_issue_commit_select
         default: nil
         }
+    }
+}
+
+extension gd_IssueState {
+    /// The symbol of an issue in this state, before its short id: a circle while it is open, one
+    /// with a checkmark once it is closed.
+    var symbol: String {
+        self == GD_IssueState_open ? "circle" : "checkmark.circle"
     }
 }
 
@@ -896,10 +904,7 @@ private struct Details: Equatable {
         state = issue.state
         stateAction = issue.stateButton.action
         stateTitle = text(issue.stateButton.title)
-        workflowStates = list(issue.workflowStates, issue.workflowStates_len).map {
-            Pick(id: text($0.name), sends: $0.has_move != 0 ? .move(CardMove($0.move)) : nil, title: text($0.name),
-                 checked: $0.selected != 0, enabled: $0.has_move != 0)
-        }
+        workflowStates = list(issue.workflowStates, issue.workflowStates_len).map(Pick.init)
         workflow = text(issue.column)
         author = text(issue.author)
         date = text(issue.date)

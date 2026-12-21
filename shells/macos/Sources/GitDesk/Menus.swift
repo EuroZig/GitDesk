@@ -1031,13 +1031,22 @@ enum MainMenu {
         }
         let submenu = NSMenu(title: text(GD_TEXT_sort_issues_by))
         IssueSortMenu.add(items, to: submenu, prefix: "menubar.") { sort in
-            let item = NSMenuItem(title: "", action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
-            item.target = sortItem.target
-            item.tag = sortTags.first { $0.action == sort.action }?.tag ?? 0
-            item.representedObject = IssueSortPick(sort)
-            return item
+            pickItem("", under: sortItem, tag: sortTags.first { $0.action == sort.action }?.tag ?? 0,
+                     carrying: IssueSortPick(sort))
         }
         sortItem.submenu = submenu
+    }
+
+    /// An item titled `title` that the models make, in the submenu of `parent` or beside it, which
+    /// sends the entry of `tag` with what it carries, `value`, through `parent`'s target; dimmed,
+    /// with no action, where it doesn't `send`.
+    private static func pickItem(_ title: String, under parent: NSMenuItem, tag: Int, carrying value: Any?,
+                                 sends: Bool = true) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: sends ? #selector(Windows.menuBarItem(_:)) : nil, keyEquivalent: "")
+        item.target = parent.target
+        item.tag = tag
+        item.representedObject = value
+        return item
     }
 
     /// Issue › Move to, its items the columns for the issue selected (`moveTargets`); with none, the item
@@ -1054,13 +1063,7 @@ enum MainMenu {
             return
         }
         moveTo.submenu = CardMenu.moveTo(targets, id: "menubar.issue.move.to") { move in
-            // An item with no action is dimmed.
-            let item = NSMenuItem(title: "", action: move == nil ? nil : #selector(Windows.menuBarItem(_:)),
-                                  keyEquivalent: "")
-            item.target = moveTo.target
-            item.tag = moveTag
-            item.representedObject = move.map(MovePick.init)
-            return item
+            pickItem("", under: moveTo, tag: moveTag, carrying: move.map(MovePick.init), sends: move != nil)
         }
     }
 
@@ -1083,10 +1086,7 @@ enum MainMenu {
         }
         let submenu = NSMenu(title: text(GD_TEXT_parent_branch))
         for pick in picks {
-            let item = NSMenuItem(title: pick.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
-            item.target = parentBranch.target
-            item.tag = parentTag
-            item.representedObject = pick
+            let item = pickItem(pick.title, under: parentBranch, tag: parentTag, carrying: pick)
             item.state = pick.checked ? .on : .off
             item.identifier = NSUserInterfaceItemIdentifier("menubar.branch.parent.set.\(pick.parent ?? "")")
             submenu.addItem(item)
@@ -1118,10 +1118,7 @@ enum MainMenu {
         }
         let submenu = NSMenu(title: text(GD_TEXT_ignore_folder))
         for pick in shown {
-            let item = NSMenuItem(title: pick.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
-            item.target = ignoreFolder.target
-            item.tag = ignoreFolderTag
-            item.representedObject = pick.folder
+            let item = pickItem(pick.title, under: ignoreFolder, tag: ignoreFolderTag, carrying: pick.folder)
             item.identifier = NSUserInterfaceItemIdentifier("menubar.changes.file.ignoreFolder.\(pick.folder)")
             submenu.addItem(item)
         }
@@ -1151,10 +1148,7 @@ enum MainMenu {
             for (index, entry) in remoteItems.enumerated() {
                 // Remove… after a separator, as in a remote's menu.
                 if index == remoteItems.count - 1 { actions.addItem(.separator()) }
-                let item = NSMenuItem(title: entry.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
-                item.target = remotesItem.target
-                item.tag = entry.tag
-                item.representedObject = remote
+                let item = pickItem(entry.title, under: remotesItem, tag: entry.tag, carrying: remote)
                 item.identifier = NSUserInterfaceItemIdentifier(
                     "menubar.\(text(gd_action_name(entry.action))).\(remote)")
                 actions.addItem(item)
@@ -1278,6 +1272,15 @@ enum MainMenu {
                 if SharedItems.counted.contains(shared.action) { counted.append((made, shared)) }
             }
             return actions.compactMap { action in found.first { $0.action == action }?.item }
+        }
+        // Adds to `menu` an item that holds a submenu the models fill, named `menubar.<id>`, whose
+        // items send through `windows`; with no submenu it is dimmed.
+        func addSubmenuItem(_ title: String, id: String, to menu: NSMenu) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.target = windows
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.\(id)")
+            menu.addItem(item)
+            return item
         }
         let shifted: NSEvent.ModifierFlags = [.command, .shift]
 
@@ -1548,13 +1551,9 @@ enum MainMenu {
             }))
             return (action, entries.count)
         }
-        let sortMenuItem = NSMenuItem(title: text(GD_TEXT_sort_issues_by), action: nil, keyEquivalent: "")
-        sortMenuItem.target = windows
-        sortMenuItem.identifier = NSUserInterfaceItemIdentifier("menubar.issues.sort")
-        sortItem = sortMenuItem
+        sortItem = addSubmenuItem(text(GD_TEXT_sort_issues_by), id: "issues.sort", to: view)
         followTracking()
         renderSort(nil)
-        view.addItem(sortMenuItem)
         view.addItem(item(text(GD_TEXT_edit_columns_item), GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
         // The detail beside the board or the graph, hidden and shown again, its title the issues'
         // model's; ⌥⌘0, Xcode's key of its inspectors, as a pane that can be hidden has a key.
@@ -1625,11 +1624,7 @@ enum MainMenu {
             }))
             return (title, action, entries.count)
         }
-        let remotesMenuItem = NSMenuItem(title: text(GD_TEXT_remotes), action: nil, keyEquivalent: "")
-        remotesMenuItem.target = windows
-        remotesMenuItem.identifier = NSUserInterfaceItemIdentifier("menubar.repository.remotes")
-        remotesItem = remotesMenuItem
-        repository.addItem(remotesMenuItem)
+        remotesItem = addSubmenuItem(text(GD_TEXT_remotes), id: "repository.remotes", to: repository)
         repository.addItem(item(text(GD_TEXT_add_submodule_ellipsis), GD_ACTION_submodule_add_open,
                                 gd_send_submodule_add_open))
         // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of
@@ -1666,11 +1661,7 @@ enum MainMenu {
             (item.representedObject as? ParentPick)?.send(core)
         }))
         parentTag = entries.count
-        let parentItem = NSMenuItem(title: text(GD_TEXT_parent_branch), action: nil, keyEquivalent: "")
-        parentItem.target = windows
-        parentItem.identifier = NSUserInterfaceItemIdentifier("menubar.branch.parent")
-        parentBranch = parentItem
-        branch.addItem(parentItem)
+        parentBranch = addSubmenuItem(text(GD_TEXT_parent_branch), id: "branch.parent", to: branch)
         branch.addItem(item(text(GD_TEXT_restack), GD_ACTION_branch_restack, gd_send_branch_restack))
         // A branch's menu's Push Branch… for the branch checked out, which the model names.
         let pushBranchItem = item(text(GD_TEXT_push_branch_ellipsis), GD_ACTION_branch_push_open,
@@ -1729,11 +1720,7 @@ enum MainMenu {
             (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreFolder) }
         }))
         ignoreFolderTag = entries.count
-        let ignoreFolderItem = NSMenuItem(title: text(GD_TEXT_ignore_folder), action: nil, keyEquivalent: "")
-        ignoreFolderItem.target = windows
-        ignoreFolderItem.identifier = NSUserInterfaceItemIdentifier("menubar.changes.file.ignoreFolder")
-        ignoreFolder = ignoreFolderItem
-        branch.addItem(ignoreFolderItem)
+        ignoreFolder = addSubmenuItem(text(GD_TEXT_ignore_folder), id: "changes.file.ignoreFolder", to: branch)
         // The items of the extensions of the files selected; each sends the extension it carries, and
         // the first has no action, which dims it, while the changes' model lists none.
         let ignoreExtensionEntry = Entry(action: GD_ACTION_changes_file_ignoreExtension, send: { _ in }, pick: {
@@ -1748,9 +1735,7 @@ enum MainMenu {
         ignoreExtensions = [firstExtension]
         // The others send the first one's entry, by its tag.
         makeIgnoreExtension = { [unowned branch, unowned firstExtension] index in
-            let made = NSMenuItem(title: "", action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
-            made.target = firstExtension.target
-            made.tag = firstExtension.tag
+            let made = pickItem("", under: firstExtension, tag: firstExtension.tag, carrying: nil)
             made.identifier = NSUserInterfaceItemIdentifier("menubar.\(ignoreExtensionId):\(index)")
             made.isHidden = true
             branch.insertItem(made, at: branch.index(of: ignoreExtensions[index - 1]) + 1)
@@ -1812,11 +1797,7 @@ enum MainMenu {
             (item.representedObject as? MovePick)?.move.send(core)
         }))
         moveTag = entries.count
-        let moveToItem = NSMenuItem(title: text(GD_TEXT_move_to), action: nil, keyEquivalent: "")
-        moveToItem.target = windows
-        moveToItem.identifier = NSUserInterfaceItemIdentifier("menubar.issue.move.to")
-        moveTo = moveToItem
-        issue.addItem(moveToItem)
+        moveTo = addSubmenuItem(text(GD_TEXT_move_to), id: "issue.move.to", to: issue)
         issue.addItem(.separator())
         issue.addItem(item(text(GD_TEXT_move_up), GD_ACTION_issue_move_up, gd_send_issue_move_up, key: "\u{F700}",
                            modifiers: [.command, .option]))

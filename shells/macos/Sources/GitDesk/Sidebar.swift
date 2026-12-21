@@ -55,10 +55,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// its folder, per submodule by its path, per milestone by its id, and one for each group, kept
     /// between events as an outline view needs.
     private var rows: [UInt32: Row] = [:]
-    private var nodes: [String: Node] = [:]
-    private var worktreeNodes: [String: WorktreeNode] = [:]
-    private var submoduleNodes: [String: SubmoduleNode] = [:]
-    private var milestoneNodes: [String: MilestoneNode] = [:]
+    private var nodes = Nodes<NodeKind.Branch>()
+    private var worktreeNodes = Nodes<NodeKind.Worktree>()
+    private var submoduleNodes = Nodes<NodeKind.Submodule>()
+    private var milestoneNodes = Nodes<NodeKind.Milestone>()
     /// The rows under each item, by the item, and the top's under nil, as `rowsUnder` made them
     /// for the rows drawn; emptied as rows are given.
     private var under: [ObjectIdentifier?: [Any]] = [:]
@@ -91,35 +91,47 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// The row of a branch or a folder: its id, the full ref the core names it by.
-    private final class Node {
-        let id: String
-        init(_ id: String) {
-            self.id = id
+    /// The row of a branch or a folder, of a worktree, of a submodule or of a milestone: the key the
+    /// core names it by, a branch's or a folder's full ref, a worktree's folder, a submodule's path
+    /// or a milestone's id. `Kind` only tells the rows of one group from another's.
+    private final class Node<Kind> {
+        let key: String
+        init(_ key: String) {
+            self.key = key
         }
     }
 
-    /// The row of a worktree: its folder, which the core names it by.
-    private final class WorktreeNode {
-        let path: String
-        init(_ path: String) {
-            self.path = path
-        }
+    /// The kinds of `Node`.
+    private enum NodeKind {
+        enum Branch {}
+        enum Worktree {}
+        enum Submodule {}
+        enum Milestone {}
     }
 
-    /// The row of a submodule: its path, which the core names it by.
-    private final class SubmoduleNode {
-        let path: String
-        init(_ path: String) {
-            self.path = path
-        }
-    }
+    private typealias BranchNode = Node<NodeKind.Branch>
+    private typealias WorktreeNode = Node<NodeKind.Worktree>
+    private typealias SubmoduleNode = Node<NodeKind.Submodule>
+    private typealias MilestoneNode = Node<NodeKind.Milestone>
 
-    /// The row of a milestone: its id, which the core names it by.
-    private final class MilestoneNode {
-        let id: String
-        init(_ id: String) {
-            self.id = id
+    /// The rows of one kind by their keys, each made once and kept while the model lists it.
+    private struct Nodes<Kind> {
+        private var made: [String: Node<Kind>] = [:]
+
+        subscript(key: String) -> Node<Kind>? { made[key] }
+
+        /// The row of `key`, made where there is none.
+        mutating func node(_ key: String) -> Node<Kind> {
+            if let node = made[key] { return node }
+            let node = Node<Kind>(key)
+            made[key] = node
+            return node
+        }
+
+        /// Keeps the rows of `keys` alone.
+        mutating func keep(_ keys: [String]) {
+            let keys = Set(keys)
+            made = made.filter { keys.contains($0.key) }
         }
     }
 
@@ -472,7 +484,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             var opened: Set<String> = []
             for row in tree.rows where row.holds && expanded.contains(row.id) {
                 if let parent = row.parent, !opened.contains(tree.rows[parent].id) { continue }
-                outline.expandItem(node(row.id))
+                outline.expandItem(nodes.node(row.id))
                 opened.insert(row.id)
             }
         }
@@ -498,66 +510,34 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// Keeps the items of the rows read alone, as rows leave the sidebar and another repository
     /// lists its own.
     private func prune() {
-        let ids = Set([pinned, branches, remoteBranches].flatMap { $0.rows.map(\.id) })
-        nodes = nodes.filter { ids.contains($0.key) }
-        let worktreePaths = Set(worktrees.map(\.path))
-        worktreeNodes = worktreeNodes.filter { worktreePaths.contains($0.key) }
-        let submodulePaths = Set(submodules.map(\.path))
-        submoduleNodes = submoduleNodes.filter { submodulePaths.contains($0.key) }
-        let milestoneIds = Set(milestones.map(\.id))
-        milestoneNodes = milestoneNodes.filter { milestoneIds.contains($0.key) }
+        nodes.keep([pinned, branches, remoteBranches].flatMap { $0.rows.map(\.id) })
+        worktreeNodes.keep(worktrees.map(\.path))
+        submoduleNodes.keep(submodules.map(\.path))
+        milestoneNodes.keep(milestones.map(\.id))
         let shownAreas = Set(areas.map(\.area.rawValue))
         rows = rows.filter { shownAreas.contains($0.key) }
-    }
-
-    private func node(_ id: String) -> Node {
-        if let node = nodes[id] { return node }
-        let node = Node(id)
-        nodes[id] = node
-        return node
     }
 
     /// The row of `item`, of any group of branches: their ids, full refs, never meet, as a branch
     /// pinned is not in Branches.
     private func entry(of item: Any?) -> BranchEntry? {
-        guard let node = item as? Node else { return nil }
-        return pinned.row(node.id) ?? branches.row(node.id) ?? remoteBranches.row(node.id)
-    }
-
-    private func worktreeNode(_ path: String) -> WorktreeNode {
-        if let node = worktreeNodes[path] { return node }
-        let node = WorktreeNode(path)
-        worktreeNodes[path] = node
-        return node
+        guard let node = item as? BranchNode else { return nil }
+        return pinned.row(node.key) ?? branches.row(node.key) ?? remoteBranches.row(node.key)
     }
 
     private func worktree(of item: Any?) -> WorktreeEntry? {
         guard let node = item as? WorktreeNode else { return nil }
-        return worktrees.first { $0.path == node.path }
-    }
-
-    private func submoduleNode(_ path: String) -> SubmoduleNode {
-        if let node = submoduleNodes[path] { return node }
-        let node = SubmoduleNode(path)
-        submoduleNodes[path] = node
-        return node
+        return worktrees.first { $0.path == node.key }
     }
 
     private func submodule(of item: Any?) -> SubmoduleEntry? {
         guard let node = item as? SubmoduleNode else { return nil }
-        return submodules.first { $0.path == node.path }
-    }
-
-    private func milestoneNode(_ id: String) -> MilestoneNode {
-        if let node = milestoneNodes[id] { return node }
-        let node = MilestoneNode(id)
-        milestoneNodes[id] = node
-        return node
+        return submodules.first { $0.path == node.key }
     }
 
     private func milestone(of item: Any?) -> MilestoneEntry? {
         guard let node = item as? MilestoneNode else { return nil }
-        return milestones.first { $0.id == node.id }
+        return milestones.first { $0.id == node.key }
     }
 
     /// The rows under `item`, made once per item for the rows drawn: the outline asks for each
@@ -585,24 +565,24 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 + (worktrees.isEmpty ? [] : [worktreeGroup]) + (submodules.isEmpty ? [] : [submoduleGroup])
         }
         if (item as? Group) === worktreeGroup {
-            return worktrees.map { worktreeNode($0.path) }
+            return worktrees.map { worktreeNodes.node($0.path) }
         }
         if (item as? Group) === submoduleGroup {
-            return submodules.map { submoduleNode($0.path) }
+            return submodules.map { submoduleNodes.node($0.path) }
         }
         if (item as? Group) === milestoneGroup {
-            return milestones.map { milestoneNode($0.id) }
+            return milestones.map { milestoneNodes.node($0.id) }
         }
         for (header, tree) in [(pinnedGroup, pinned), (group, branches), (remoteGroup, remoteBranches)] {
             let under: [Int]?
             if let asked = item as? Group {
                 under = asked === header ? tree.held[nil] ?? [] : nil
-            } else if let node = item as? Node, let index = tree.index[node.id] {
+            } else if let node = item as? BranchNode, let index = tree.index[node.key] {
                 under = tree.held[index] ?? []
             } else {
                 under = nil
             }
-            if let under { return under.map { node(tree.rows[$0].id) } }
+            if let under { return under.map { nodes.node(tree.rows[$0].id) } }
         }
         return []
     }
@@ -771,7 +751,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func outlineViewItemDidExpand(_ notification: Notification) {
         guard !applying else { return }
         let item = notification.userInfo?["NSObject"]
-        if let node = item as? Node { expanded.insert(node.id) }
+        if let node = item as? BranchNode { expanded.insert(node.key) }
         if let header = item as? Group { closed.remove(header.name) }
         keep()
     }
@@ -779,7 +759,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func outlineViewItemDidCollapse(_ notification: Notification) {
         guard !applying else { return }
         let item = notification.userInfo?["NSObject"]
-        if let node = item as? Node { expanded.remove(node.id) }
+        if let node = item as? BranchNode { expanded.remove(node.key) }
         if let header = item as? Group { closed.insert(header.name) }
         keep()
     }

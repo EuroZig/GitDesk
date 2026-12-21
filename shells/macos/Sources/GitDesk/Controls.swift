@@ -414,6 +414,20 @@ extension Pick {
                   checked: milestone.selected != 0)
     }
 
+    /// A workflow state of an issue's: a column of the board, the one it is in checked, picked by
+    /// its move, dimmed where it has none.
+    init(_ state: gd_WorkflowOption) {
+        let name = text(state.name)
+        self.init(id: name, sends: state.has_move != 0 ? .move(CardMove(state.move)) : nil, title: name,
+                  checked: state.selected != 0, enabled: state.has_move != 0)
+    }
+
+    /// The move a pick sends, where it sends one.
+    var sentMove: CardMove? {
+        guard case .move(let move)? = sends else { return nil }
+        return move
+    }
+
     /// The id a pick sends, where it sends one.
     var sentId: String? {
         guard case .id(let id)? = sends else { return nil }
@@ -424,6 +438,28 @@ extension Pick {
     var sentPlace: UInt32? {
         guard case .place(let place)? = sends else { return nil }
         return place
+    }
+}
+
+extension NSPopUpButton {
+    /// Draws the button as the symbol `name` of its title item `item` alone, borderless, without
+    /// its arrows, in the secondary label's color.
+    func showSymbol(_ name: String, on item: NSMenuItem, size: CGFloat = 10, weight: NSFont.Weight = .semibold) {
+        item.image = symbolImage(name, size: size, weight: weight)
+        isBordered = false
+        (cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
+        imagePosition = .imageOnly
+        contentTintColor = .secondaryLabelColor
+    }
+}
+
+extension NSButton {
+    /// Draws the button as the symbol `name` alone, quiet: borderless, as an accessory bar's.
+    func showQuietSymbol(_ name: String) {
+        isBordered = false
+        bezelStyle = .accessoryBarAction
+        image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        imagePosition = .imageOnly
     }
 }
 
@@ -444,14 +480,7 @@ final class PickButton: NSPopUpButton {
         action = #selector(chose)
         setAccessibilityIdentifier(identifier)
         let title = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-        if let image {
-            title.image = NSImage(systemSymbolName: image, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-            isBordered = false
-            (cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
-            imagePosition = .imageOnly
-            contentTintColor = .secondaryLabelColor
-        }
+        if let image { showSymbol(image, on: title) }
         menu?.addItem(title)
         // A pick that can't be made is dimmed, as the model says, not as its action validates.
         autoenablesItems = false
@@ -1147,13 +1176,19 @@ func placeList(_ scroll: NSScrollView, under header: [NSView], in pane: NSView) 
     return stack
 }
 
+/// The image of the SF Symbol `name` at `size` points and `weight`: by default the small chevron or
+/// mark of a button.
+func symbolImage(_ name: String, size: CGFloat = 10, weight: NSFont.Weight = .semibold) -> NSImage? {
+    NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+}
+
 /// An SF Symbol at `size` points, tinted with `color`.
 @MainActor
 func symbol(_ name: String, size: CGFloat = 12, weight: NSFont.Weight = .regular,
             color: NSColor = .secondaryLabelColor) -> NSImageView {
     let image = NSImageView()
-    image.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+    image.image = symbolImage(name, size: size, weight: weight)
     image.contentTintColor = color
     image.setContentHuggingPriority(.required, for: .horizontal)
     image.setContentCompressionResistancePriority(.required, for: .horizontal)

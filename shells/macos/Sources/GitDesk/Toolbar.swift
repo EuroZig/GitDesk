@@ -52,8 +52,6 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private static let newIssueItem = NSToolbarItem.Identifier("newIssue")
     private static let compareItem = NSToolbarItem.Identifier("compare")
     private static let issuesLayoutItem = NSToolbarItem.Identifier("issuesLayout")
-    private static let syncSymbol = NSImage(systemSymbolName: "arrow.triangle.2.circlepath",
-                                            accessibilityDescription: text(GD_TEXT_sync_issues))
 
     /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
     /// overflow menu first: the button of the center before the diff settings, which have the
@@ -67,39 +65,28 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         remote = RemoteControl(core: core)
         compare = CompareButton(core: core)
         issuesLayout = IssuesLayoutControl(core: core)
-        diffSettings = ActionButton("", identifier: "diff.settings", stands: GD_ACTION_diffSettings_open) {
+        diffSettings = Toolbar.symbolButton(text(GD_TEXT_diff_settings), symbol: "slider.horizontal.3",
+                                            help: text(GD_TEXT_diff_settings_help), identifier: "diff.settings",
+                                            stands: GD_ACTION_diffSettings_open) {
             core.send(gd_send_diffSettings_open)
         }
-        diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3",
-                                     accessibilityDescription: text(GD_TEXT_diff_settings))
-        diffSettings.setAccessibilityLabel(text(GD_TEXT_diff_settings))
-        diffSettings.imagePosition = .imageOnly
-        diffSettings.help = text(GD_TEXT_diff_settings_help)
-        newIssue = ActionButton("", identifier: "toolbar.newIssue", stands: GD_ACTION_issue_new_open) {
-            core.send(gd_send_issue_new_open)
+        newIssue = Toolbar.symbolButton(text(GD_TEXT_new_issue), symbol: "square.and.pencil",
+                                        help: text(GD_TEXT_new_issue), identifier: "toolbar.newIssue",
+                                        stands: GD_ACTION_issue_new_open) { core.send(gd_send_issue_new_open) }
+        syncIssues = Toolbar.symbolButton(text(GD_TEXT_sync_issues), symbol: "arrow.triangle.2.circlepath",
+                                          help: text(GD_TEXT_sync_issues_help), identifier: "toolbar.syncIssues",
+                                          stands: GD_ACTION_issues_sync) { core.send(gd_send_issues_sync) }
+        back = Toolbar.symbolButton(text(GD_TEXT_back), symbol: "chevron.left", help: text(GD_TEXT_back),
+                                    identifier: "toolbar.back", stands: GD_ACTION_window_back) {
+            core.send(gd_send_window_back)
         }
-        newIssue.image = NSImage(systemSymbolName: "square.and.pencil",
-                                 accessibilityDescription: text(GD_TEXT_new_issue))
-        newIssue.setAccessibilityLabel(text(GD_TEXT_new_issue))
-        newIssue.imagePosition = .imageOnly
-        newIssue.help = text(GD_TEXT_new_issue)
-        syncIssues = ActionButton("", identifier: "toolbar.syncIssues", stands: GD_ACTION_issues_sync) {
-            core.send(gd_send_issues_sync)
+        forward = Toolbar.symbolButton(text(GD_TEXT_forward), symbol: "chevron.right", help: text(GD_TEXT_forward),
+                                       identifier: "toolbar.forward", stands: GD_ACTION_window_forward) {
+            core.send(gd_send_window_forward)
         }
-        syncIssues.image = Toolbar.syncSymbol
-        syncIssues.setAccessibilityLabel(text(GD_TEXT_sync_issues))
-        syncIssues.imagePosition = .imageOnly
-        syncIssues.help = text(GD_TEXT_sync_issues_help)
-        back = Toolbar.navigation(text(GD_TEXT_back), symbol: "chevron.left", identifier: "toolbar.back",
-                                  stands: GD_ACTION_window_back) { core.send(gd_send_window_back) }
-        forward = Toolbar.navigation(text(GD_TEXT_forward), symbol: "chevron.right", identifier: "toolbar.forward",
-                                     stands: GD_ACTION_window_forward) { core.send(gd_send_window_forward) }
         super.init()
         navigationRow = row([back, forward], spacing: 0)
         navigationRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
-        diffSettings.bezelStyle = .toolbar
-        newIssue.bezelStyle = .toolbar
-        syncIssues.bezelStyle = .toolbar
         syncSpinner.style = .spinning
         syncSpinner.controlSize = .small
         syncSpinner.isHidden = true
@@ -121,16 +108,16 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         toolbar.centeredItemIdentifiers = [Toolbar.compareItem, Toolbar.issuesLayoutItem]
     }
 
-    /// Back or Forward: the system's chevron without a label, the core's word as its accessibility
-    /// label, and the help `render` gives.
-    private static func navigation(_ word: String, symbol: String, identifier: String, stands: gd_action_id,
-                                   run: @escaping () -> Void) -> ActionButton {
+    /// A button of the toolbar drawn as the symbol `symbol` without a label, the core's word `word`
+    /// as its accessibility label, with the help `help`, which `render` may change.
+    private static func symbolButton(_ word: String, symbol: String, help: String, identifier: String,
+                                     stands: gd_action_id, run: @escaping () -> Void) -> ActionButton {
         let button = ActionButton("", identifier: identifier, stands: stands, run: run)
         button.bezelStyle = .toolbar
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: word)
         button.imagePosition = .imageOnly
         button.setAccessibilityLabel(word)
-        button.help = word
+        button.help = help
         return button
     }
 
@@ -341,8 +328,7 @@ final class RepositoryButton {
             core.send(gd_send_repositoryList_toggle)
         }
         button.bezelStyle = .toolbar
-        button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        button.image = symbolImage("chevron.down")
         button.imagePosition = .imageTrailing
         button.lineBreakMode = .byTruncatingTail
         // Its name resists being cut under the priority the toolbar measures its items' least
@@ -397,8 +383,7 @@ final class RemoteControl {
             core.send(gd_send_remoteMenu_toggle)
         }
         menuButton.bezelStyle = .toolbar
-        menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        menuButton.image = symbolImage("chevron.down")
         menuButton.imagePosition = .imageOnly
         menuButton.help = text(GD_TEXT_remote_menu_help)
         menuButton.setAccessibilityLabel(text(GD_TEXT_remote_menu))

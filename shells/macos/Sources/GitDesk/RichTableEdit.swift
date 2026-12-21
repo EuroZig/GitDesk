@@ -731,9 +731,7 @@ extension RichTextView {
     /// The selection as its blocks, which a paste into an editor makes again, a table a table; and as
     /// rich and plain text, each table as its rows of cells separated by tabs.
     override func writeSelection(to board: NSPasteboard, types _: [NSPasteboard.PasteboardType]) -> Bool {
-        guard let selected = selectedAttributedText, TableGrid.write(TableLooks.copied(selected), to: board) else {
-            return false
-        }
+        guard writeCopied(to: board), let selected = selectedAttributedText else { return false }
         board.addTypes([.richBlocks], owner: nil)
         return RichBlocks.write(RichText.blocks(of: selected, trailing: nil), to: board)
     }

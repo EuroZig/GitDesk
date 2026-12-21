@@ -456,16 +456,6 @@ pub const KnownAliases = struct {
 
 pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
 
-/// What the remote's button does when it is clicked: the way `RemoteAction.Route` takes.
-pub const RemoteAction = enum {
-    /// Opens the repository settings, where the URL of a remote is entered.
-    addRemote,
-    publish,
-    push,
-    pull,
-    fetch,
-};
-
 pub const Repo = struct {
     remoteStatus: RemoteStatus,
     hasChanges: bool,

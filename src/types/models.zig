@@ -6,7 +6,6 @@ const diff = @import("diff.zig");
 const params = @import("params.zig");
 const settings = @import("settings.zig");
 const Language = settings.Language;
-const state = @import("state.zig");
 const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
 const IssuesLayout = issues.IssuesLayout;
@@ -37,13 +36,22 @@ const LeaveOrBring = params.LeaveOrBring;
 const SettingsPane = settings.SettingsPane;
 const ProgramChoice = settings.ProgramChoice;
 const SshKeyChoice = settings.SshKeyChoice;
-const RemoteAction = state.RemoteAction;
 
 /// A concurrent request failed, and no dialog says so. Which call failed, and
 /// with which error, the app core keeps (`Failure`, src/app/notices.zig).
 pub const Notice = struct {
     /// What failed and why, in the app's words: "Couldn't load the diff: …".
     text: []const u8,
+};
+
+/// What the remote's button does when it is clicked: the way `RemoteAction.Route` takes.
+pub const RemoteAction = enum {
+    /// Opens the repository settings, where the URL of a remote is entered.
+    addRemote,
+    publish,
+    push,
+    pull,
+    fetch,
 };
 
 /// The remote's button of the toolbar, as the model of a main view carries it

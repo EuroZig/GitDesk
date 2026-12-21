@@ -135,10 +135,13 @@ pub fn Of(comptime M: type) type {
             return forward == .branch;
         }
 
-        /// The menu of a file of the area Files is of one the tree read holds.
-        pub fn treeFileListed(open: bool, held: bool) bool {
-            return open and held;
+        /// A repository is open, and `fact` holds of it.
+        fn whileOpen(open: bool, fact: bool) bool {
+            return open and fact;
         }
+
+        /// The menu of a file of the area Files is of one the tree read holds.
+        pub const treeFileListed = whileOpen;
 
         pub fn areaIsHistory(payload: Payload) bool {
             return areaOf(payload) == .history;
@@ -163,21 +166,17 @@ pub fn Of(comptime M: type) type {
 
         /// The Issues show a repository open while View shows them in the sidebar; a window on
         /// them moves to the Changes when it hides them.
-        pub fn issuesShown(open: bool, showIssues: bool) bool {
-            return open and showIssues;
-        }
+        pub const issuesShown = whileOpen;
 
         /// The sidebar lists the milestones of a repository open while View shows them and the
         /// Issues.
         pub fn milestonesShown(open: bool, showIssues: bool, showMilestones: bool) bool {
-            return open and showIssues and showMilestones;
+            return whileOpen(open, showIssues and showMilestones);
         }
 
         /// The Reflog shows a repository open while View shows it in the sidebar; a window on it
         /// moves to the History when it hides it.
-        pub fn reflogShown(open: bool, showReflog: bool) bool {
-            return open and showReflog;
-        }
+        pub const reflogShown = whileOpen;
 
         pub fn areaIsRefs(payload: Payload, showRefs: bool) bool {
             return showRefs and areaOf(payload) == .refs;
@@ -185,14 +184,10 @@ pub fn Of(comptime M: type) type {
 
         /// The Refs show a repository open while View shows them in the sidebar; a window on them
         /// moves to the Changes when it hides them.
-        pub fn refsShown(open: bool, showRefs: bool) bool {
-            return open and showRefs;
-        }
+        pub const refsShown = whileOpen;
 
         /// The menu of a ref of the area Refs is of one the refs read hold.
-        pub fn refListed(open: bool, held: bool) bool {
-            return open and held;
-        }
+        pub const refListed = whileOpen;
 
         // A condition with reasons of a global action gives `noRepository` in the list of repositories
         // alone: every other view that accepts the global actions shows a repository, which is open
@@ -450,6 +445,30 @@ pub fn Of(comptime M: type) type {
             return operation != null;
         }
 
+        /// What of the history keeps a reorder, a squash and an edit of a message from writing the
+        /// commits selected again, in the order their conditions give it.
+        const HistoryRewrite = struct {
+            isMoving: bool,
+            operation: ?t.Operation,
+            showsOther: bool,
+            isComparing: bool,
+            ofFile: bool,
+            byAuthor: bool,
+            isSearching: bool,
+
+            /// The reason of `Why` of the first that holds; null where none does.
+            fn withheld(history: HistoryRewrite, comptime Why: type) ?Why {
+                if (history.isMoving) return .moving;
+                if (rewriteRefused(history.operation)) return .waiting;
+                if (history.showsOther) return .otherBranch;
+                if (history.isComparing) return .comparing;
+                if (history.ofFile) return .fileHistory;
+                if (history.byAuthor) return .byAuthor;
+                if (history.isSearching) return .searching;
+                return null;
+            }
+        };
+
         /// The current branch is one with a commit, and not the default branch: it is updated from
         /// the default branch, as GitHub Desktop's item needs `onBranch`, by a merge, which git
         /// refuses while a merge or a cherry-pick waits.
@@ -483,7 +502,7 @@ pub fn Of(comptime M: type) type {
         }
 
         pub fn hasChanges(value: bool, open: bool) bool {
-            return open and value;
+            return whileOpen(open, value);
         }
 
         pub fn operationInProgress(operation: ?t.Operation, open: bool) bool {
@@ -616,13 +635,16 @@ pub fn Of(comptime M: type) type {
             isMoving: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.ReorderWithheld) {
-            if (isMoving) return .{ .no = .moving };
-            if (rewriteRefused(operation)) return .{ .no = .waiting };
-            if (showsOther) return .{ .no = .otherBranch };
-            if (isComparing) return .{ .no = .comparing };
-            if (ofFile) return .{ .no = .fileHistory };
-            if (byAuthor) return .{ .no = .byAuthor };
-            if (isSearching) return .{ .no = .searching };
+            const history: HistoryRewrite = .{
+                .isMoving = isMoving,
+                .operation = operation,
+                .showsOther = showsOther,
+                .isComparing = isComparing,
+                .ofFile = ofFile,
+                .byAuthor = byAuthor,
+                .isSearching = isSearching,
+            };
+            if (history.withheld(t.ReorderWithheld)) |why| return .{ .no = why };
             if (commits == 0) return .{ .no = .noneSelected };
             if (!rewritable) return .{ .no = .notRewritable };
             return .yes;
@@ -641,23 +663,29 @@ pub fn Of(comptime M: type) type {
             isMoving: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.SquashWithheld) {
-            if (isMoving) return .{ .no = .moving };
-            if (rewriteRefused(operation)) return .{ .no = .waiting };
-            if (showsOther) return .{ .no = .otherBranch };
-            if (isComparing) return .{ .no = .comparing };
-            if (ofFile) return .{ .no = .fileHistory };
-            if (byAuthor) return .{ .no = .byAuthor };
-            if (isSearching) return .{ .no = .searching };
+            const history: HistoryRewrite = .{
+                .isMoving = isMoving,
+                .operation = operation,
+                .showsOther = showsOther,
+                .isComparing = isComparing,
+                .ofFile = ofFile,
+                .byAuthor = byAuthor,
+                .isSearching = isSearching,
+            };
+            if (history.withheld(t.SquashWithheld)) |why| return .{ .no = why };
             if (shas == null) return .{ .no = .notSeveral };
             if (!rewritable) return .{ .no = .mergeInTheWay };
             return .yes;
         }
 
-        /// The rebase writes again a commit the upstream holds, and Settings › Prompts says to
-        /// confirm a force push: it warns of the one it will require.
-        pub fn rebaseWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {
-            return rewritesUpstream and promptIsOn;
+        /// A rewrite writes again a commit a remote holds, and Settings › Prompts says to confirm a
+        /// force push: it warns of the one it will require.
+        fn warnsOfForcePush(rewritesPushed: bool, promptIsOn: bool) bool {
+            return rewritesPushed and promptIsOn;
         }
+
+        /// The rebase writes again a commit the upstream holds (`warnsOfForcePush`).
+        pub const rebaseWarnsOfForcePush = warnsOfForcePush;
 
         /// The comparison's button rebases onto the compared branch, and the rebase warns of the
         /// force push it will require, as `rebaseWarnsOfForcePush`.
@@ -666,7 +694,7 @@ pub fn Of(comptime M: type) type {
             rewritesUpstream: bool,
             promptIsOn: bool,
         ) bool {
-            return strategy == .rebase and rewritesUpstream and promptIsOn;
+            return strategy == .rebase and warnsOfForcePush(rewritesUpstream, promptIsOn);
         }
 
         /// A reorder or a squash writes again a commit the upstream holds, and Settings › Prompts
@@ -678,11 +706,8 @@ pub fn Of(comptime M: type) type {
             return of_dropped or dropTarget == true;
         }
 
-        /// The amend writes again HEAD, which a remote holds, and Settings › Prompts says to
-        /// confirm a force push: it warns of the one it will require.
-        pub fn amendWarnsOfForcePush(rewritesPushed: bool, promptIsOn: bool) bool {
-            return rewritesPushed and promptIsOn;
-        }
+        /// The amend writes again HEAD, which a remote holds (`warnsOfForcePush`).
+        pub const amendWarnsOfForcePush = warnsOfForcePush;
 
         /// The message of the one commit named can be edited: a reorder could write it again, as
         /// `commitReorderable` holds of the commit of a menu.
@@ -697,13 +722,16 @@ pub fn Of(comptime M: type) type {
             isMoving: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.EditMessageWithheld) {
-            if (isMoving) return .{ .no = .moving };
-            if (rewriteRefused(operation)) return .{ .no = .waiting };
-            if (showsOther) return .{ .no = .otherBranch };
-            if (isComparing) return .{ .no = .comparing };
-            if (ofFile) return .{ .no = .fileHistory };
-            if (byAuthor) return .{ .no = .byAuthor };
-            if (isSearching) return .{ .no = .searching };
+            const history: HistoryRewrite = .{
+                .isMoving = isMoving,
+                .operation = operation,
+                .showsOther = showsOther,
+                .isComparing = isComparing,
+                .ofFile = ofFile,
+                .byAuthor = byAuthor,
+                .isSearching = isSearching,
+            };
+            if (history.withheld(t.EditMessageWithheld)) |why| return .{ .no = why };
             if (sha == null) return .{ .no = .notOne };
             if (rewritable != true) return .{ .no = .afterMerge };
             return .yes;
@@ -749,11 +777,8 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
-        /// The autosquash writes again a commit the upstream holds, and Settings › Prompts says to
-        /// confirm a force push: it warns of the one it will require.
-        pub fn autosquashWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {
-            return rewritesUpstream and promptIsOn;
-        }
+        /// The autosquash writes again a commit the upstream holds (`warnsOfForcePush`).
+        pub const autosquashWarnsOfForcePush = warnsOfForcePush;
 
         /// A restack can start: a repository is open, nothing waits, as no rewrite starts beside it
         /// (`rewriteRefused`), and the app core holds nothing that keeps it from it
@@ -780,7 +805,7 @@ pub fn Of(comptime M: type) type {
         }
 
         pub fn gitFlowSetUp(setUp: bool, open: bool) bool {
-            return open and setUp;
+            return whileOpen(open, setUp);
         }
 
         /// A Start of git-flow makes a branch as New Branch… does: not while a rebase waits.
@@ -793,16 +818,13 @@ pub fn Of(comptime M: type) type {
             return open and operation == null and kind != null;
         }
 
-        /// The restack writes again a branch a remote has, and Settings › Prompts says to confirm a
-        /// force push: it warns of the one it will require.
-        pub fn restackWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {
-            return rewritesUpstream and promptIsOn;
-        }
+        /// The restack writes again a branch a remote has (`warnsOfForcePush`).
+        pub const restackWarnsOfForcePush = warnsOfForcePush;
 
-        /// The edit of a commit's message writes again a commit a remote holds, and Settings ›
-        /// Prompts says to confirm a force push: it warns of the one it will require.
+        /// The edit of a commit's message writes again a commit a remote holds
+        /// (`warnsOfForcePush`); without the one commit named, it writes none.
         pub fn editWarnsOfForcePush(rewritesPushed: ?bool, promptIsOn: bool) bool {
-            return rewritesPushed == true and promptIsOn;
+            return warnsOfForcePush(rewritesPushed == true, promptIsOn);
         }
 
         /// The commit whose message is edited is older than HEAD, and changes of the working tree
@@ -945,24 +967,16 @@ pub fn Of(comptime M: type) type {
         }
 
         /// The file of the menu of a changed file is a change the status holds.
-        pub fn changedFileListed(open: bool, changed: bool) bool {
-            return open and changed;
-        }
+        pub const changedFileListed = whileOpen;
 
         /// The file of the menu of a file of commits is one the history lists of those selected.
-        pub fn commitFileListed(open: bool, listed: bool) bool {
-            return open and listed;
-        }
+        pub const commitFileListed = whileOpen;
 
         /// The commit of the menu of a commit is one the history lists.
-        pub fn commitListed(open: bool, listed: bool) bool {
-            return open and listed;
-        }
+        pub const commitListed = whileOpen;
 
         /// The menu of an entry of the reflog is of a commit the reflog read holds.
-        pub fn entryListed(open: bool, held: bool) bool {
-            return open and held;
-        }
+        pub const entryListed = whileOpen;
 
         /// An entry of the reflog is named: the one selected, which the menu bar's item is given.
         pub fn entrySelected(sha: ?[]const u8) uim.Holds(t.EntryWithheld) {
@@ -1048,11 +1062,18 @@ pub fn Of(comptime M: type) type {
             open: bool,
         ) uim.Holds(t.StashWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            if (!changes) return .{ .no = .noChanges };
-            if (conflicted) return .{ .no = .conflicted };
-            if (operation != null) return .{ .no = .waiting };
-            if (tip != .branch) return .{ .no = .notOnBranch };
+            if (stashWithheld(changes, conflicted, operation, tip)) |why| return .{ .no = why };
             return .yes;
+        }
+
+        /// Why the working tree has no changes git can stash, of a repository open; null where it
+        /// has (`changesOnBranch`).
+        fn stashWithheld(changes: bool, conflicted: bool, operation: ?t.Operation, tip: t.Tip) ?t.StashWithheld {
+            if (!changes) return .noChanges;
+            if (conflicted) return .conflicted;
+            if (operation != null) return .waiting;
+            if (tip != .branch) return .notOnBranch;
+            return null;
         }
 
         /// Stash File names a changed file, the one its menu is of or the one the changes have
@@ -1135,10 +1156,9 @@ pub fn Of(comptime M: type) type {
             return tip != .branch;
         }
 
-        /// The working tree has changes a stash can take before a rewrite: on a branch with a commit,
-        /// with no file conflicted and nothing waiting, as `changesOnBranch` holds.
+        /// The working tree has changes a stash can take before a rewrite (`stashWithheld`).
         fn stashable(changes: bool, conflicted: bool, operation: ?t.Operation, tip: t.Tip) bool {
-            return changes and !conflicted and operation == null and tip == .branch;
+            return stashWithheld(changes, conflicted, operation, tip) == null;
         }
 
         /// The switch dialog's choice leaves the changes, and the branch has a stash, which the new one
@@ -1555,7 +1575,7 @@ pub fn Of(comptime M: type) type {
         }
 
         /// Whether `view` is the main view that shows the diff of a file of the kind `of`.
-        pub fn showsDiffOf(view: View, of: t.FileOf) bool {
+        fn showsDiffOf(view: View, of: t.FileOf) bool {
             return switch (of) {
                 .working => view == .ChangesView,
                 .commit => view == .HistoryView,

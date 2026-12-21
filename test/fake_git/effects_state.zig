@@ -10,8 +10,8 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
-const world_file = @import("world.zig");
-const World = world_file.World;
+const World = @import("repository.zig").World;
+const causes = @import("causes.zig");
 const Error = World.Error;
 const repo_file = @import("repository.zig");
 const Repo = repo_file.Repo;
@@ -53,12 +53,12 @@ pub fn perform(
             .repositoryGroups = world.repository_groups,
         },
         .@"State.Welcomed" => world.welcome_completed = true,
-        .@"Git.Version" => return world.gitVersion(),
+        .@"Git.Version" => return causes.version(world),
         .@"State.Open" => {
             const repo = world.find(request.repository) orelse
                 return world.fail("{s} is not a repository", .{request.repository});
             if (!has(world.known.items, repo.path)) try world.known.append(world.w(), repo.path);
-            world.forgetOpenWorktree(repo.path);
+            commands.forgetOpenWorktree(world, repo.path);
             if (request.worktree) |worktree| try world.open_worktrees.append(world.w(), .{
                 .repository = repo.path,
                 .worktree = try world.keep(worktree),
@@ -70,7 +70,7 @@ pub fn perform(
         .@"State.Relocate" => {
             const repo = world.find(request.to) orelse return world.fail("{s} is not a repository", .{request.to});
             if (!eql(request.repository, repo.path)) {
-                world.forgetOpenWorktree(request.repository);
+                commands.forgetOpenWorktree(world, request.repository);
                 for (world.known.items) |*path| if (eql(path.*, request.repository)) {
                     path.* = repo.path;
                 };
@@ -98,7 +98,7 @@ pub fn perform(
         },
         .@"State.Forget" => {
             remove(&world.known, request.repository);
-            world.forgetOpenWorktree(request.repository);
+            commands.forgetOpenWorktree(world, request.repository);
             try keepUrl(world, request.repository, null);
             try saveTagsToPush(world, .{ .repository = request.repository });
             try savePinnedBranches(world, .{ .repository = request.repository });
@@ -305,7 +305,7 @@ pub fn perform(
                 world.leftAt(request.path) == .half)
                 return world.fail("fatal: '{s}' already exists", .{request.path});
             world.forgetLeftover(request.path);
-            const branch = try world.branchFor(main, request.branch) orelse
+            const branch = try commands.branchFor(world, main, request.branch) orelse
                 return world.fail("fatal: invalid reference: {s}", .{request.branch});
             if (world.checkedOutAt(main, branch)) |at_|
                 return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });

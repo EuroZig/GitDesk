@@ -8,8 +8,7 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
-const world_file = @import("world.zig");
-const World = world_file.World;
+const World = @import("repository.zig").World;
 const Error = World.Error;
 const repo_file = @import("repository.zig");
 const Repo = repo_file.Repo;
@@ -192,13 +191,13 @@ pub fn perform(
             }
             if (eql(repo.branch, branch)) {
                 try world.atRest(repo);
-                try world.switchTo(a, repo, default);
+                try commands.switchTo(world, a, repo, default);
             }
             if (request.deleteRemote) if (upstreamIn(repo.git, branch)) |up| {
                 if (linkNamed(repo.git, up.remote)) |link| if (refIn(link.tracking.items, up.merge) != null) {
                     try world.reachRemote(link.url);
                     const remote = world.remoteAt(link.url);
-                    if (remote != null and remote.?.declines and world.chance(repo, effect, branch) % 3 == 0)
+                    if (remote != null and remote.?.declines and commands.chance(world, repo, effect, branch) % 3 == 0)
                         return world.failAs(
                             .@"Remote.Failed",
                             " ! [remote rejected] {s} (pre-receive hook declined)\n" ++
@@ -347,7 +346,7 @@ pub fn perform(
             const tip = refIn(repo.git.branches.items, request.branch) orelse return;
             if (!eql(repo.branch, request.base)) {
                 try world.atRest(repo);
-                try world.switchTo(a, repo, request.base);
+                try commands.switchTo(world, a, repo, request.base);
             }
             const merged = if (tipOf(repo)) |ours| try world.isAncestor(a, tip, ours) else false;
             if (!merged) {
@@ -380,7 +379,7 @@ pub fn perform(
                 const tagged = refIn(repo.git.tags.items, tag.name).?;
                 if (!eql(repo.branch, tag.into)) {
                     try world.atRest(repo);
-                    try world.switchTo(a, repo, tag.into);
+                    try commands.switchTo(world, a, repo, tag.into);
                 }
                 const done = if (tipOf(repo)) |ours| try world.isAncestor(a, tagged, ours) else false;
                 if (!done) {
@@ -487,7 +486,7 @@ fn switchBringing(world: *World, a: Allocator, repo: *Repo, request: t.SwitchReq
         if (repo.conflicts.items.len != 0) return refused;
         // The stash is refused where another git holds the lock of the index.
         try world.indexFree(a, repo);
-        try world.stashChanges(repo, .{ .marked = request.branch });
+        try commands.stashChanges(world, repo, .{ .marked = request.branch });
         // The newest of git's stack, which nothing moves until it is popped.
         const place = repo.git.stashes.items.len - 1;
         switchOnce(world, a, repo, request) catch |again| {
@@ -509,7 +508,7 @@ fn switchBringing(world: *World, a: Allocator, repo: *Repo, request: t.SwitchReq
 fn switchOnce(world: *World, a: Allocator, repo: *Repo, request: t.SwitchRequest) Error!void {
     try world.atRest(repo);
     if (request.track) |track| return switchTrack(world, a, repo, request.branch, track);
-    try world.switchTo(a, repo, request.branch);
+    try commands.switchTo(world, a, repo, request.branch);
 }
 
 /// The commit the switch of `request` checks out, as the executor names it by its full ref: the

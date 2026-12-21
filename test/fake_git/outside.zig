@@ -9,10 +9,10 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
-const world_file = @import("world.zig");
-const World = world_file.World;
-const S = world_file.S;
 const repo_file = @import("repository.zig");
+const World = repo_file.World;
+const S = repo_file.S;
+const effects = @import("effects.zig");
 const Repo = repo_file.Repo;
 const Remote = repo_file.Remote;
 const author = repo_file.author;
@@ -83,7 +83,7 @@ pub fn remoteChanges(world: *World, remote: *Remote, r: std.Random) !void {
     const branches = remote.branches.items;
     switch (r.uintLessThan(u8, 3)) {
         0 => if (branches.len != 0) {
-            try world.forcedElsewhere(remote, branches[r.uintLessThan(usize, branches.len)].name);
+            try forcedElsewhere(world, remote, branches[r.uintLessThan(usize, branches.len)].name);
         },
         1 => if (branches.len != 0) {
             const gone_branch = branches[r.uintLessThan(usize, branches.len)].name;
@@ -99,7 +99,7 @@ pub fn remoteChanges(world: *World, remote: *Remote, r: std.Random) !void {
 
 /// Someone pushed the branch `branch` of the remote at `url` by force, as `forcedElsewhere`.
 pub fn forcePushedElsewhere(world: *World, url: []const u8, branch: []const u8) !void {
-    try world.forcedElsewhere(world.remoteAt(url).?, branch);
+    try forcedElsewhere(world, world.remoteAt(url).?, branch);
 }
 
 /// A remote and one of its branches.
@@ -133,7 +133,7 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
             1 => &.{.{ .subject = "Change the README by mail", .does = .notApplied, .path = "README.md" }},
             else => &.{},
         };
-        return world.stopNotApplied(repo, .am, "Change app.js by mail", left);
+        return commands_file.stopNotApplied(world, repo, .am, "Change app.js by mail", left);
     }
     if (drawn == operations.len + 2) {
         // A rebase starts with no change added, and applies no patch to an index that holds one.
@@ -143,7 +143,7 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
             1 => &.{.{ .subject = "Change the README with a space", .does = .notApplied, .path = "README.md" }},
             else => &.{},
         };
-        return world.stopNotApplied(repo, .rebase, "Make app.js executable", left);
+        return commands_file.stopNotApplied(world, repo, .rebase, "Make app.js executable", left);
     }
     const operation = operations[drawn];
     const pending: u32 = switch (operation) {
@@ -191,7 +191,7 @@ fn oursOf(a: Allocator, text: []const u8) ![]const u8 {
 
 /// An edit of `conflicted` to `base` with its lines changed as `tag` says (`conflictingText`).
 fn editOf(world: *World, base: []const u8, tag: []const u8) !repo_file.Edit {
-    return .{ .path = conflicted, .blob = try world.text(try world.conflictingText(base, tag)) };
+    return .{ .path = conflicted, .blob = try world.text(try commands_file.conflictingText(world, base, tag)) };
 }
 
 /// A file of `patched` at `path`.
@@ -221,11 +221,11 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
         .merge, .rebase, .cherryPick => {
             const theirs = try diverge(world, repo, tip, was, if (operation != .cherryPick) name else null);
             switch (operation) {
-                .merge => try world.run(a, .@"Git.Merge", .{ .branch = name, .strategy = .merge }, in),
+                .merge => try effects.run(world, a, .@"Git.Merge", .{ .branch = name, .strategy = .merge }, in),
                 .rebase => {
                     if (pending != 0)
                         _ = try world.commitEdits(repo, "Add a file here", &.{try addOf(world, added)}, who);
-                    try world.rebaseOntoCommit(a, repo, .@"Git.Rebase", theirs.sha, name);
+                    try commands_file.rebaseOntoCommit(world, a, repo, .@"Git.Rebase", theirs.sha, name);
                 },
                 else => {
                     var shas: std.ArrayList([]const u8) = .empty;
@@ -237,7 +237,8 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
                         .author = who,
                     })).sha);
                     if (eql(repo.branch, detached)) return;
-                    _ = try world.run(a, .@"Git.CherryPick", .{ .shas = shas.items, .branch = repo.branch }, in);
+                    const pick: M.RequestOf(.@"Git.CherryPick") = .{ .shas = shas.items, .branch = repo.branch };
+                    _ = try effects.run(world, a, .@"Git.CherryPick", pick, in);
                 },
             }
         },
@@ -245,7 +246,7 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
             const first = try world.commitEdits(repo, "Change app.js", &.{try editOf(world, was, "first")}, who);
             const first_text = (try world.headText(a, repo, conflicted)).?;
             _ = try world.commitEdits(repo, "Change app.js again", &.{try editOf(world, first_text, "again")}, who);
-            _ = try world.run(a, .@"Git.Revert", .{ .sha = first.sha }, in);
+            _ = try effects.run(world, a, .@"Git.Revert", .{ .sha = first.sha }, in);
         },
         .am => {
             _ = try world.commitEdits(repo, "Change app.js here", &.{try editOf(world, was, "ours")}, who);
@@ -253,24 +254,24 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
             // the same lines again, as the commit has them.
             const next: []const Patch = &.{.{ .subject = mailbox_patch, .does = .conflicts }};
             const left: []const Patch = if (pending != 0) next else &.{};
-            try world.stopNotApplied(repo, .am, "Change absent.txt by mail", left);
+            try commands_file.stopNotApplied(world, repo, .am, "Change absent.txt by mail", left);
             repo.pending += 1;
             try repo.patches.insert(world.w(), 0, .{
                 .subject = "Change app.js by mail",
                 .does = .conflicts,
                 .path = conflicted,
                 .before = was,
-                .after = try world.conflictingText(was, "mail"),
+                .after = try commands_file.conflictingText(world, was, "mail"),
             });
-            try world.run(a, .@"Git.Skip", {}, in);
+            try effects.run(world, a, .@"Git.Skip", {}, in);
         },
         .conflictsLeft => {
             // A stash of a change of the file, and the index holding another one.
             const named: repo_file.Named = if (eql(repo.branch, detached)) .plain else .{ .marked = repo.branch };
-            try world.writeText(repo, conflicted, try world.conflictingText(was, "stashed"));
+            try world.writeText(repo, conflicted, try commands_file.conflictingText(world, was, "stashed"));
             try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }}, named);
             unchange(repo, conflicted);
-            try world.writeText(repo, conflicted, try world.conflictingText(was, "staged"));
+            try world.writeText(repo, conflicted, try commands_file.conflictingText(world, was, "staged"));
             try repo.staged.append(world.w(), conflicted);
             try commands_file.popStash(world, a, repo, repo.git.stashes.items.len - 1, false);
         },
@@ -298,8 +299,8 @@ fn diverge(world: *World, repo: *Repo, tip: []const u8, was: []const u8, name: ?
 /// window would, and returns what the file watcher reports.
 pub fn disturb(world: *World, a: Allocator, random: std.Random) !S.Disturbed {
     world.changes += 1;
-    const repo = world.shownRepo() orelse return world.gitUpdated();
-    try world.changeOutside(a, repo, random);
+    const repo = world.shownRepo() orelse return gitUpdated(world);
+    try changeOutside(world, a, repo, random);
     return watched(world, a, repo);
 }
 
@@ -365,11 +366,11 @@ pub fn disturbAs(world: *World, a: Allocator, change: Change) !S.Disturbed {
         .upstream_moved => {
             const repo = shown orelse return .unchanged;
             const link = world.remoteOf(repo.git, repo.branch) orelse return .unchanged;
-            const remote = world.upstreamRemote(repo) orelse return .unchanged;
+            const remote = upstreamRemote(world, repo) orelse return .unchanged;
             // The file the commit changes is the one a generator of seed 0 draws, each time.
             var prng: std.Random.DefaultPrng = .init(0);
-            try world.pushedElsewhere(remote, "Commit from elsewhere", prng.random());
-            try world.fetchNow(repo, link);
+            try pushedElsewhere(world, remote, "Commit from elsewhere", prng.random());
+            try commands_file.fetchNow(world, repo, link);
             world.changes += 1;
             return watched(world, a, repo);
         },
@@ -440,7 +441,7 @@ fn openInWindow(world: *World, path: []const u8) bool {
 fn watched(world: *World, a: Allocator, repo: *Repo) !S.Disturbed {
     repo.changed_outside = true;
     try world.settle(repo);
-    world.sharersChanged(repo, true);
+    commands_file.sharersChanged(world, repo, true);
     // The status names the tags that wait for a push which the repository lacks, as a read asked of
     // them does (ADR 0253).
     var read = try world.status(a, repo);
@@ -491,26 +492,9 @@ pub fn gitUpdated(world: *World) S.Disturbed {
     return .changed;
 }
 
-/// While an effect that changes things is in flight, between its stages, something outside
-/// changes the repository now and then, as `disturb` does: one time in sixteen, by the seed,
-/// the stage `stage` and how far the session went. The file watcher reports it.
-pub fn midway(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, stage: u8) !void {
-    if (!world.in_flight) return;
-    var hasher: std.hash.Wyhash = .init(world.seed);
-    hasher.update(@tagName(effect));
-    hasher.update(&.{stage});
-    hasher.update(std.mem.asBytes(&world.version));
-    hasher.update(std.mem.asBytes(&world.next_sha));
-    const drawn = hasher.final();
-    if (drawn % 16 != 0) return;
-    var prng: std.Random.DefaultPrng = .init(drawn);
-    try world.changeOutside(a, repo, prng.random());
-    repo.changed_outside = true;
-    world.sharersChanged(repo, true);
-}
-
-/// A change of `repo` from outside the app, drawn from `random`.
-pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Random) !void {
+/// A change of `repo` from outside the app, drawn from `random`: between two steps, and midway
+/// through an effect in flight (`midway` of commands.zig).
+pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Random) World.Error!void {
     const w_ = world.w();
     // Whatever moves HEAD, the working tree keeps what it holds.
     try world.materialize(repo);
@@ -552,9 +536,9 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         // Someone pushes to the remote's branch of the current one, and a fetch in a terminal
         // sees it.
         3 => if (world.remoteOf(repo.git, repo.branch)) |link| {
-            if (world.upstreamRemote(repo)) |remote|
-                try world.pushedElsewhere(remote, "Commit from elsewhere", random);
-            if (random.boolean()) try world.fetchNow(repo, link);
+            if (upstreamRemote(world, repo)) |remote|
+                try pushedElsewhere(world, remote, "Commit from elsewhere", random);
+            if (random.boolean()) try commands_file.fetchNow(world, repo, link);
         },
         // The last commit is written again, though the remote has it.
         4 => if (resting) if (world.headCommit(repo)) |head| {
@@ -577,7 +561,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         6 => if (resting and repo.git.branches.items.len != 0) {
             const branches = repo.git.branches.items;
             const branch = branches[random.uintLessThan(usize, branches.len)].name;
-            world.switchTo(a, repo, branch) catch |e| switch (e) {
+            commands_file.switchTo(world, a, repo, branch) catch |e| switch (e) {
                 error.Failed, error.Rejected => {},
                 else => |other| return other,
             };
@@ -595,7 +579,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
                 1 => .{ .message = "Draft from a terminal" },
                 else => .plain,
             };
-            try world.stashChanges(repo, named);
+            try commands_file.stashChanges(world, repo, named);
         },
         // A commit is made, or the newest ones get the tags of a release.
         8 => if (resting) {
@@ -610,10 +594,10 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         // A merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop
         // leaves one, or a rebase stops to edit; or what waits is given up.
         10 => if (repo.operation != null) {
-            try world.abandon(repo);
+            try commands_file.abandon(world, repo);
         } else if (repo.conflicts.items.len != 0) {
             giveUp(repo);
-        } else try world.stopSomewhere(repo, random),
+        } else try stopSomewhere(world, repo, random),
         // A worktree is added, or the newest removed, unless a window of the app has it open or a
         // switch or a relocation is opening it.
         11 => {
@@ -636,14 +620,14 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             trackingOf(repo.git, repo.branch) == null)
         {
             const link = world.remoteOf(repo.git, repo.branch).?;
-            world.push(a, repo, link, repo.branch, .plain, &.{}, null) catch |e| switch (e) {
+            commands_file.push(world, a, repo, link, repo.branch, .plain, &.{}, null) catch |e| switch (e) {
                 error.Failed, error.Rejected => {},
                 else => |other| return other,
             };
         },
         // The remote of the branch changes by itself, which a fetch sees.
         13 => if (world.remoteOf(repo.git, repo.branch)) |link| if (world.remoteAt(link.url)) |remote| {
-            try world.remoteChanges(remote, random);
+            try remoteChanges(world, remote, random);
         },
         // A branch of its own, which the remote doesn't have yet.
         14 => if (repo.conflicts.items.len == 0) if (tipOf(repo)) |tip| {
@@ -726,7 +710,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             _ = repo.git.stashes.orderedRemove(random.uintLessThan(usize, repo.git.stashes.items.len - 1));
         },
         // A cause that lasts begins, or the one there is ends.
-        else => world.toggleCause(repo, random.uintLessThan(u8, causes)),
+        else => causes_file.toggleCause(world, repo, random.uintLessThan(u8, causes)),
     }
 }
 
@@ -753,7 +737,7 @@ pub fn post(
             return .{ .task = .ReadChanges };
         },
         .@"Clock.Minute" => {
-            try world.tick(random);
+            try tick(world, random);
             world.minute_run = run;
             return .{ .notification = .{ .minute = .{ .milliseconds = world.now } } };
         },

@@ -11,6 +11,9 @@ const app_lines = gitdesk_app.lines;
 const M = gitdesk_app.M;
 const fake = @import("gitdesk_world.zig");
 const repo_file = @import("fake_git/repository.zig");
+const world_file = @import("fake_git/world.zig");
+const outside = @import("fake_git/outside.zig");
+const commands = @import("fake_git/commands.zig");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -61,7 +64,7 @@ const Fake = struct {
     }
 
     fn call(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !sandbox.Plain(effect) {
-        return sandbox.plain(effect, try f.world.perform(f.arena(), effect, f.path, request));
+        return sandbox.plain(effect, try world_file.perform(&f.world, f.arena(), effect, f.path, request));
     }
 
     fn fails(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !void {
@@ -394,7 +397,7 @@ test "a merge, a pick and a revert run while a rebase or a `git am` waits, and a
                     "--interactive", "HEAD~1",
                 });
                 try expectEqual(0, out.code);
-                try b.f.world.stopToEdit(b.f.repo, 0);
+                try commands.stopToEdit(&b.f.world, b.f.repo, 0);
             },
             .am => try amNotApplied(&b),
         }
@@ -439,7 +442,7 @@ fn amNotApplied(b: *Both) !void {
         \\
     );
     try b.s.gitFails("work", &.{ "am", "--quiet", try b.s.path("mail.mbox") });
-    try b.f.world.stopNotApplied(b.f.repo, .am, "Change absent.txt", &.{});
+    try commands.stopNotApplied(&b.f.world, b.f.repo, .am, "Change absent.txt", &.{});
 }
 
 test "a revert or a pick that brings nothing forgets the conflicts resolved, beside a `git am` too" {
@@ -1438,7 +1441,7 @@ test "a sync of the issues pushes them the same, leaving none to push, and needs
     _ = try s.call(.@"Git.SyncIssues", repo, .{ .branch = "main" });
     _ = try f.call(.@"Git.SyncIssues", .{ .branch = "main" });
     // A sync changes nothing a status reads, no tag, no branch of a remote and no time of a fetch,
-    // as the world holds of it (`keepsStatus` of test/fake_git/commands.zig).
+    // as the world holds of it (`keepsStatus` of test/fake_git/executor.zig).
     var after = try s.status(repo);
     after.version = before.version;
     try std.testing.expectEqualDeep(before, after);
@@ -2287,7 +2290,7 @@ test "an abort of a `git am` fails beside another git's lock of the index, but w
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.world.stopNotApplied(f.repo, .am, "Change absent.txt", &.{});
+    try commands.stopNotApplied(&f.world, f.repo, .am, "Change absent.txt", &.{});
     const locked: M.Error = .@"Repository.Locked";
 
     // Where HEAD is where the am stopped, both refuse the abort.
@@ -2338,7 +2341,7 @@ test "a repository's folder in the trash is gone, and its linked worktrees hold 
     _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(tree));
     try std.testing.expectError(
         error.Failed,
-        f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
+        world_file.perform(&f.world, f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
     );
     try expectEqual(missing, f.world.failed_with);
 }
@@ -2364,7 +2367,7 @@ test "a new repository and a clone are made in the folder of a repository in the
     _ = try s.expectFailure(.@"Git.TopLevel", repo, .{ .path = repo });
     try std.testing.expectError(
         error.Failed,
-        f.world.performFor(f.arena(), .@"Git.TopLevel", .{ .repository = f.path }, .{ .path = f.path }),
+        world_file.performFor(&f.world, f.arena(), .@"Git.TopLevel", .{ .repository = f.path }, .{ .path = f.path }),
     );
     try expectEqual(.@"Git.Failed", f.world.failed_with);
     // A new repository is made there, on a branch without a commit, and a clone of an empty remote.
@@ -2373,14 +2376,15 @@ test "a new repository and a clone are made in the folder of a repository in the
         const subject: t.Subject = .{ .repository = faked };
         if (i == 0) {
             _ = try s.call(.@"Git.Init", real, .{ .path = real });
-            _ = try f.world.performFor(f.arena(), .@"Git.Init", subject, .{ .path = faked });
+            _ = try world_file.performFor(&f.world, f.arena(), .@"Git.Init", subject, .{ .path = faked });
         } else {
             try s.call(.@"Git.Clone", real, .{ .source = url, .path = real });
             const fake_clone: t.CloneRequest = .{ .source = "/fake/remote.git", .path = faked };
-            _ = try f.world.performFor(f.arena(), .@"Git.Clone", subject, fake_clone);
+            _ = try world_file.performFor(&f.world, f.arena(), .@"Git.Clone", subject, fake_clone);
         }
         const read = try s.status(real);
-        const fake_read = try f.world.performFor(f.arena(), .@"Git.Status", subject, sandbox.readIn(faked));
+        const read_in = sandbox.readIn(faked);
+        const fake_read = try world_file.performFor(&f.world, f.arena(), .@"Git.Status", subject, read_in);
         for ([_]t.Status{ read, fake_read }) |made| {
             try std.testing.expectEqualStrings("main", made.branch);
             try expectEqual(0, made.totalCommits);
@@ -2412,7 +2416,7 @@ test "a linked worktree's folder in the trash is gone, and the main one lists it
     _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(tree));
     try std.testing.expectError(
         error.Failed,
-        f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
+        world_file.perform(&f.world, f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
     );
     try expectEqual(missing, f.world.failed_with);
     // git lists it, as one to prune, until `git worktree prune`.
@@ -2447,7 +2451,7 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
     try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
     // Read in the linked worktree, the status lists both, the main one first, with their branches.
     const real = try s.status(tree);
-    const faked = try f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree));
+    const faked = try world_file.perform(&f.world, f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree));
     for ([_]t.Status{ real, faked }) |listed| {
         try expectEqual(2, listed.worktrees.len);
         try expect(listed.worktrees[0].main and !listed.worktrees[1].main);
@@ -2465,7 +2469,7 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
     _ = try s.expectFailure(.@"Git.WorktreeRemove", tree, .{ .worktree = repo });
     try std.testing.expectError(
         error.Failed,
-        f.world.perform(f.arena(), .@"Git.WorktreeRemove", fake_tree, .{ .worktree = f.path }),
+        world_file.perform(&f.world, f.arena(), .@"Git.WorktreeRemove", fake_tree, .{ .worktree = f.path }),
     );
     try s.call(.@"Git.WorktreeRemove", repo, .{ .worktree = tree });
     try f.call(.@"Git.WorktreeRemove", .{ .worktree = fake_tree });
@@ -2496,9 +2500,10 @@ test "a linked worktree is moved from the one it is in, and neither the main one
     try f.fails(.@"Git.WorktreeMove", .{ .worktree = fake_tree, .path = f.path });
     // Moved from itself, its status is read at its new folder, which the list names.
     try s.call(.@"Git.WorktreeMove", tree, .{ .worktree = tree, .path = moved });
-    _ = try f.world.perform(f.arena(), .@"Git.WorktreeMove", fake_tree, .{ .worktree = fake_tree, .path = fake_moved });
+    const move: M.RequestOf(.@"Git.WorktreeMove") = .{ .worktree = fake_tree, .path = fake_moved };
+    _ = try world_file.perform(&f.world, f.arena(), .@"Git.WorktreeMove", fake_tree, move);
     const real = try s.status(moved);
-    const faked = try f.world.perform(f.arena(), .@"Git.Status", fake_moved, sandbox.readIn(fake_moved));
+    const faked = try world_file.perform(&f.world, f.arena(), .@"Git.Status", fake_moved, sandbox.readIn(fake_moved));
     for ([_]t.Status{ real, faked }) |listed| {
         try expectEqual(2, listed.worktrees.len);
         try std.testing.expectEqualStrings("topic", listed.branch);
@@ -2509,7 +2514,7 @@ test "a linked worktree is moved from the one it is in, and neither the main one
     _ = try s.expectError(.@"Git.Status", missing, null, sandbox.readIn(tree));
     try std.testing.expectError(
         error.Failed,
-        f.world.perform(f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
+        world_file.perform(&f.world, f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree)),
     );
     try expectEqual(missing, f.world.failed_with);
 }
@@ -2530,7 +2535,7 @@ test "worktrees share commits, branches and the stash, and a branch another has 
     try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
     const inTree = struct {
         fn call(fk: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !M.ResultOf(effect) {
-            return fk.world.perform(fk.arena(), effect, "/fake/trees/topic", request);
+            return world_file.perform(&fk.world, fk.arena(), effect, "/fake/trees/topic", request);
         }
     }.call;
 
@@ -2726,7 +2731,7 @@ test "a branch pushed by force elsewhere refuses a push, by force too, until a f
     _ = try s.git("elsewhere", &.{ "add", "README.md" });
     _ = try s.git("elsewhere", &.{ "commit", "--quiet", "--amend", "-m", "Rewritten elsewhere" });
     _ = try s.git("elsewhere", &.{ "push", "--quiet", "--force", "origin", "main" });
-    try f.world.forcePushedElsewhere("/fake/origin.git", "main");
+    try outside.forcePushedElsewhere(&f.world, "/fake/origin.git", "main");
 
     try s.write("work/b.txt", "b\n");
     _ = try s.commit(repo, message("Add b"), &.{"b.txt"});
@@ -2841,31 +2846,31 @@ test "the model's time is the one it held or one the world gave since" {
     var prng: std.Random.DefaultPrng = .init(1);
     // The time the core was started at is the model's first.
     const started = f.app.shared.now;
-    try expect(f.world.holdTime(started, false));
-    try f.world.tick(prng.random());
+    try expect(outside.holdTime(&f.world, started, false));
+    try outside.tick(&f.world, prng.random());
     const first = f.world.now;
     // Given and not delivered, and none after it: the model holds the time it started at still.
-    try expect(f.world.holdTime(started, false));
-    try f.world.tick(prng.random());
+    try expect(outside.holdTime(&f.world, started, false));
+    try outside.tick(&f.world, prng.random());
     const second = f.world.now;
     try expect(first != second);
     // The second reaches the core, and the first can't any more, nor the time it started at.
-    try expect(f.world.holdTime(second, false));
-    try expect(!f.world.holdTime(first, false));
-    try expect(started == second or !f.world.holdTime(started, false));
+    try expect(outside.holdTime(&f.world, second, false));
+    try expect(!outside.holdTime(&f.world, first, false));
+    try expect(started == second or !outside.holdTime(&f.world, started, false));
     // A time the world never gave is not the model's.
-    try expect(!f.world.holdTime(second + 1, false));
+    try expect(!outside.holdTime(&f.world, second + 1, false));
     // Once the world gave a later time, the one held is accepted still, and so is the later one.
-    try f.world.tick(prng.random());
+    try outside.tick(&f.world, prng.random());
     const third = f.world.now;
     try expect(third != second);
-    try expect(f.world.holdTime(second, false));
+    try expect(outside.holdTime(&f.world, second, false));
     // Where the newest reached the core, the one held is not the model's, but the newest is, and
     // is held from then on.
-    try expect(!f.world.holdTime(second, true));
-    try expect(f.world.holdTime(third, true));
-    try expect(f.world.holdTime(third, false));
-    try expect(!f.world.holdTime(second, false));
+    try expect(!outside.holdTime(&f.world, second, true));
+    try expect(outside.holdTime(&f.world, third, true));
+    try expect(outside.holdTime(&f.world, third, false));
+    try expect(!outside.holdTime(&f.world, second, false));
 }
 
 /// What a series of patches does after its first, which conflicted, was resolved to its side and
@@ -2974,7 +2979,7 @@ test "a series continued past a conflict resolved keeps it resolved where the ne
                 .applies => .{ .subject = "Add e", .does = .adds, .path = "e.txt" },
             },
         };
-        try f.world.stopNotApplied(f.repo, if (series == .am) .am else .rebase, "Skipped", &left);
+        try commands.stopNotApplied(&f.world, f.repo, if (series == .am) .am else .rebase, "Skipped", &left);
         try f.call(.@"Git.Skip", {});
         const conflict = f.repo.conflicts.items[0].path;
         f.repo.conflicts.items[0].head = .modified;
@@ -3070,10 +3075,10 @@ test "a restack checks the branch out again by the name the fake keeps, not the 
 test "the fake kills, when it is told to stop, what the executors kill" {
     // Of the fake against the executors' table, with no command run.
     const executors = @import("gitdesk_core").exec;
-    const commands = @import("fake_git/commands.zig");
+    const executor = @import("fake_git/executor.zig");
     inline for (comptime std.enums.values(M.Effect)) |effect| {
         const killed = comptime executors.stoppingOf(effect) == .killed;
-        std.testing.expectEqual(killed, commands.killedWhenStopped(effect)) catch |e| {
+        std.testing.expectEqual(killed, executor.killedWhenStopped(effect)) catch |e| {
             std.debug.print("{t}\n", .{effect});
             return e;
         };

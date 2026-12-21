@@ -103,6 +103,7 @@ pub const EnglishAlone = struct {
         @embedFile("fake_git/effects_issues.zig"),
         @embedFile("fake_git/effects_remote.zig"),
         @embedFile("fake_git/effects_state.zig"),
+        @embedFile("fake_git/executor.zig"),
         @embedFile("fake_git/issues.zig"),
         @embedFile("fake_git/outside.zig"),
         @embedFile("fake_git/repository.zig"),

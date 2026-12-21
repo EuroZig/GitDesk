@@ -46,6 +46,7 @@ const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
 const commands_file = @import("fake_git/commands.zig");
 const outside_file = @import("fake_git/outside.zig");
+const executor = @import("fake_git/executor.zig");
 const syncs_file = @import("fake_git/syncs.zig");
 const invariants = @import("gitdesk_invariants.zig");
 pub const S = world_file.S;
@@ -377,18 +378,18 @@ pub const Core = struct {
         core.gpa.destroy(core);
     }
 
-    /// The fake runs the effect, and hears how it ended (`World.heard`).
+    /// The fake runs the effect, and hears how it ended (`heard` of fake_git/world.zig).
     pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
         const request = @field(job.request.effect.?, @tagName(effect));
         const call = job.request.call.id;
-        const result = core.git.execute(a, effect, job) catch |e| {
+        const result = executor.execute(&core.git, a, effect, job) catch |e| {
             if (e == error.OpFailed) {
-                try core.git.heard(effect, call, job.request.subject, request, null);
+                try world_file.heard(&core.git, effect, call, job.request.subject, request, null);
                 try core.heardSync(effect, job.request, .{ .failed = job.failure.?.name });
             }
             return e;
         };
-        try core.git.heard(effect, call, job.request.subject, request, result);
+        try world_file.heard(&core.git, effect, call, job.request.subject, request, result);
         if (comptime M.ResultOf(effect) == gitdesk_app.t.RemoteEnd)
             try core.heardSync(effect, job.request, if (result.prompt != null) .asked else .through);
         return result;
@@ -414,11 +415,11 @@ pub const Core = struct {
 
     /// The question of each kind, which a round of an exploration may aim a command that talks
     /// to a remote at (`commands.Aim`).
-    pub const Aim = commands_file.Aim;
-    pub const aims = commands_file.aims;
+    pub const Aim = executor.Aim;
+    pub const aims = executor.aims;
 
     pub fn calls(core: *Core, held: []const Rt.InTurn) !void {
-        return core.git.handCalls(held);
+        return world_file.handCalls(&core.git, held);
     }
 
     /// The world begins from `seed`, and where the core speaks every language, the app core speaks
@@ -430,7 +431,7 @@ pub const Core = struct {
             core.speaks = .of(language, alone);
             core.app.shared.language = language;
         }
-        return core.git.begin(seed);
+        return world_file.begin(&core.git, seed);
     }
 
     pub fn left(
@@ -442,9 +443,9 @@ pub const Core = struct {
         random: std.Random,
     ) !void {
         const request = @field(job.request.effect.?, @tagName(effect));
-        try core.git.heard(effect, job.request.call.id, job.request.subject, request, null);
+        try world_file.heard(&core.git, effect, job.request.call.id, job.request.subject, request, null);
         try core.heardSync(effect, job.request, .{ .failed = failure.name });
-        return core.git.leaveWork(a, effect, job, failure, random);
+        return executor.leaveWork(&core.git, a, effect, job, failure, random);
     }
 
     pub fn candidates(
@@ -454,11 +455,11 @@ pub const Core = struct {
         field: []const u8,
         window: ?*const Rt.OpenWindow,
     ) !?uim.sim.Candidates {
-        return core.git.candidates(a, place, field, if (window) |w| w.id else null);
+        return world_file.candidates(&core.git, a, place, field, if (window) |w| w.id else null);
     }
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !S.Disturbed {
-        return core.git.disturb(a, random);
+        return outside_file.disturb(&core.git, a, random);
     }
 
     /// The changes from outside a script names (`outside.Change`).
@@ -476,12 +477,12 @@ pub const Core = struct {
         run: u64,
         random: std.Random,
     ) !?S.Posted {
-        return core.git.post(a, source, request, run, random);
+        return outside_file.post(&core.git, a, source, request, run, random);
     }
 
     /// GitDesk's properties of a step, from the picture the check before saw to this one: a
     /// history of a branch not checked out, a comparison and a diff show what they showed before,
-    /// or what git gave since (`World.checkStep`).
+    /// or what git gave since (`checkStep` of fake_git/world.zig).
     pub fn checkStep(
         core: *Core,
         sim: *const S.Simulator,
@@ -489,7 +490,7 @@ pub const Core = struct {
         after: *const Rt.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        return core.git.checkStep(sim.quiet(), before, after, problems);
+        return world_file.checkStep(&core.git, sim.quiet(), before, after, problems);
     }
 
     /// Each window that shows a view is held to the world, with the model of its own.
@@ -514,7 +515,7 @@ pub const Core = struct {
         // Once every message was handled, the newest time the world gave reached the core where
         // the run it was posted for is on still: the runtime refuses a post only for a run that is
         // off, and turns no run on again under its id.
-        const delivered: World.Delivered = if (!sim.settled())
+        const delivered: outside_file.Delivered = if (!sim.settled())
             .waiting
         else if (core.git.minute_run) |run|
             if (core.runtime.runOf(run) != null) .newest else .handled
@@ -531,7 +532,8 @@ pub const Core = struct {
             // GitDesk's quit asks nothing, so one the app decides is never withdrawn: a call
             // that ends meanwhile follows no target, as one the quit stops follows none.
             const ending = window.closing or shown.quit != .none;
-            try core.git.check(
+            try world_file.check(
+                &core.git,
                 sim.quiet(),
                 delivered,
                 ending,
@@ -566,7 +568,7 @@ pub const Core = struct {
         // A tag that waits for a push in the model waits in the saved state too, which keeps one
         // deleted outside until its next write, while no effect is in flight (ADR 0253).
         if (sim.quiet()) for (core.app.shared.tags_to_push.get() orelse &.{}) |held| for (held.tags) |tag| {
-            if (!core.git.waitsToPush(held.repository, tag)) try problems.add(
+            if (!commands_file.waitsToPush(&core.git, held.repository, tag)) try problems.add(
                 "the tag {s} of {s} waits for a push, which the saved state lacks",
                 .{ tag, held.repository },
             );
@@ -574,7 +576,7 @@ pub const Core = struct {
         // A branch pinned in the model is pinned in the saved state too, which keeps one deleted
         // outside until its next write, while no effect is in flight (ADR 0293).
         if (sim.quiet()) for (core.app.shared.pinned_branches.get() orelse &.{}) |held| for (held.branches) |branch| {
-            if (!core.git.isPinned(held.repository, branch)) try problems.add(
+            if (!commands_file.isPinned(&core.git, held.repository, branch)) try problems.add(
                 "the branch {s} of {s} is pinned, which the saved state lacks",
                 .{ branch, held.repository },
             );

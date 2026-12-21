@@ -8,8 +8,7 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
-const world_file = @import("world.zig");
-const World = world_file.World;
+const World = @import("repository.zig").World;
 const Failed = World.Failed;
 const Error = World.Error;
 const repo_file = @import("repository.zig");
@@ -40,7 +39,7 @@ const hookRefuses = repo_file.hookRefuses;
 const hook_refused = repo_file.hook_refused;
 const text_file = @import("text.zig");
 const commands = @import("commands.zig");
-const takeFile = commands.takeFile;
+const takeFile = repo_file.takeFile;
 const sequenceOnly = commands.sequenceOnly;
 const leaveRevert = commands.leaveRevert;
 const endOperation = commands.endOperation;
@@ -61,7 +60,7 @@ pub fn perform(
     switch (effect) {
         // ---- the diff, the history and the files of a commit ----
         .@"Git.Diff" => {
-            const read = try world.diffOf(a, try world.subjectRepo(subject), request);
+            const read = try commands.diffOf(world, a, try world.subjectRepo(subject), request);
             try world.diffs_given.put(world.w(), diffKey(read), {});
             return read;
         },
@@ -591,7 +590,7 @@ pub fn perform(
             if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
             const made = repo.changes.items.len != 0;
             const older = stashOfBranch(repo, repo.branch);
-            try world.stashChanges(repo, .{ .marked = repo.branch });
+            try commands.stashChanges(world, repo, .{ .marked = repo.branch });
             if (!made) return .{ .made = null };
             const sha = repo.git.stashes.items[repo.git.stashes.items.len - 1].sha;
             if (older) |i| _ = repo.git.stashes.orderedRemove(i);

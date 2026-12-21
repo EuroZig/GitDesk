@@ -9,8 +9,8 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
-const world_file = @import("world.zig");
-const World = world_file.World;
+const World = @import("repository.zig").World;
+const commands = @import("commands.zig");
 const Error = World.Error;
 const repo_file = @import("repository.zig");
 const Repo = repo_file.Repo;
@@ -34,7 +34,7 @@ pub fn perform(
             const repo = try world.subjectRepo(subject);
             const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
             try issues_file.holdConfig(world.w(), store, try world.workingText(a, repo, issues_file.config_file));
-            const read = issues_file.read(a, store, world.issuesRemote(repo), repo.git) catch |e| switch (e) {
+            const read = issues_file.read(a, store, commands.issuesRemote(world, repo), repo.git) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return world.fail("the issues of {s} can't be read: {s}", .{
                     repo.path,
@@ -75,7 +75,7 @@ pub fn perform(
         // says so, as for a commit, once the library asks for it, after what it checks first.
         .@"Git.CreateIssue" => {
             const repo = try world.subjectRepo(subject);
-            const store = try world.issuesAt(a, repo);
+            const store = try commands.issuesAt(world, a, repo);
             // What the library refuses is said in its words, which the executor fails with as its
             // own, so that another git's lock of the index doesn't make it `Repository.Locked`.
             const made = issues_file.create(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
@@ -90,7 +90,7 @@ pub fn perform(
         },
         .@"Git.EditIssue" => {
             const repo = try world.subjectRepo(subject);
-            const store = try world.issuesAt(a, repo);
+            const store = try commands.issuesAt(world, a, repo);
             const head = if (request.change == .closedByHead) tipOf(repo) else null;
             issues_file.edit(world.w(), store, request, issueWriter(world, repo), head) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
@@ -108,7 +108,7 @@ pub fn perform(
         // written.
         .@"Git.EditMilestone" => {
             const repo = try world.subjectRepo(subject);
-            const store = try world.issuesAt(a, repo);
+            const store = try commands.issuesAt(world, a, repo);
             issues_file.editMilestone(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.IdentityUnknown => {
@@ -122,7 +122,7 @@ pub fn perform(
         // and the issues of a state renamed moved; or refused, with nothing written.
         .@"Git.EditWorkflowStates" => {
             const repo = try world.subjectRepo(subject);
-            const store = try world.issuesAt(a, repo);
+            const store = try commands.issuesAt(world, a, repo);
             const was = issues_file.configOf(store);
             const wrote = issues_file.editWorkflowStates(world.w(), store, request, issueWriter(world, repo));
             // The file is written first, and stays where the issues' write fails after it.
@@ -141,7 +141,7 @@ pub fn perform(
         },
         // The mirrors written to the working tree's `.gitissuez`, a change of it git lists, and this
         // clone's trust in them; or refused, with nothing written.
-        .@"Git.EditMirrors" => try world.editMirrors(a, try world.subjectRepo(subject), request, true),
+        .@"Git.EditMirrors" => try commands.editMirrors(world, a, try world.subjectRepo(subject), request, true),
         // The issues synced with the remote a fetch of the request's branch uses, as the library
         // syncs them: the remote's merged, and the repository's pushed there.
         .@"Git.SyncIssues" => {
@@ -154,7 +154,7 @@ pub fn perform(
                 "fatal: '{s}' does not appear to be a git repository",
                 .{link.url},
             );
-            const local = try world.issuesOf(repo);
+            const local = try commands.issuesOf(world, repo);
             const theirs = remote.issues orelse try issues_file.empty(world.w(), world.seed);
             remote.issues = theirs;
             issues_file.sync(world.w(), local, theirs, link.name) catch |e| switch (e) {

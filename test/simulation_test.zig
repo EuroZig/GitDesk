@@ -17,6 +17,9 @@ const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const options = @import("simulation_options");
 const world = @import("gitdesk_world.zig");
+const world_file = @import("fake_git/world.zig");
+const outside = @import("fake_git/outside.zig");
+const executor = @import("fake_git/executor.zig");
 const S = world.S;
 const fixed = @import("simulation_seeds.zig");
 const scripts = @import("scripts.zig");
@@ -276,17 +279,17 @@ test "a change from outside spares the worktree a switch is opening" {
     const a = arena.allocator();
     try switchToNewest(j);
     // The simulator hands the world the calls the runtime holds.
-    try git.handCalls(j.rt.calls(a));
+    try world_file.handCalls(&git, j.rt.calls(a));
     try std.testing.expect(git.opening("/r/wt-2"));
     const removes = seedDrawing(removes_newest_worktree);
     // The same change in a world that holds no call removes it.
     var other: world.World = try .init(std.testing.allocator, j.core, null);
     defer other.deinit();
     var unheld: std.Random.DefaultPrng = .init(removes);
-    try other.changeOutside(a, other.find("/r/gitdesk-ux-test").?, unheld.random());
+    try outside.changeOutside(&other, a, other.find("/r/gitdesk-ux-test").?, unheld.random());
     try std.testing.expect(other.find("/r/wt-2") == null);
     var prng: std.Random.DefaultPrng = .init(removes);
-    try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(&git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
@@ -303,12 +306,12 @@ test "a change from outside spares the worktree a window shows, made in another 
     // The window has the newest worktree of the ordinary state open, and no call is in flight.
     try switchToNewest(j);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
-    try git.handCalls(j.rt.calls(a));
+    try world_file.handCalls(&git, j.rt.calls(a));
     try std.testing.expect(!git.opening("/r/wt-2"));
     // A terminal in the main working tree, which another window shows, removes the newest
     // worktree while there are two: not the one this window shows.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
-    try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(&git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
 }
 
@@ -323,11 +326,11 @@ test "a change from outside spares the worktree a relocation is opening" {
     defer arena.deinit();
     const a = arena.allocator();
     try locateAtNewest(j);
-    try git.handCalls(j.rt.calls(a));
+    try world_file.handCalls(&git, j.rt.calls(a));
     try std.testing.expect(git.opening("/r/wt-2"));
     // A terminal in the main working tree removes the newest worktree while there are two.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
-    try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(&git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
     try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
@@ -353,7 +356,7 @@ test "a change from outside names the tags gone that wait for a repository locat
     j.app.shared.setTagsWaiting("/r/wt-2", tags.items);
     // A terminal in it deletes a tag, and the status the watcher reads names it gone.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(&.{ .{ .below = 18, .is = 17 }, .{ .below = 7, .is = 5 } }));
-    const read = (try git.disturb(a, prng.random())).notified.status;
+    const read = (try outside.disturb(&git, a, prng.random())).notified.status;
     try std.testing.expectEqual(tags.items.len - 1, repo.git.tags.items.len);
     try std.testing.expectEqual(1, read.goneTags.len);
     try std.testing.expect(repo_file.refIn(repo.git.tags.items, read.goneTags[0]) == null);
@@ -370,7 +373,7 @@ test "a fetch told to stop is killed at a stage the seed draws: before it fetche
     const a = arena.allocator();
     const repo = git.find("/r/gitdesk-ux-test").?;
     var prng: std.Random.DefaultPrng = .init(1);
-    try git.pushedElsewhere(git.upstreamRemote(repo).?, "Pushed elsewhere", prng.random());
+    try outside.pushedElsewhere(&git, outside.upstreamRemote(&git, repo).?, "Pushed elsewhere", prng.random());
     const before = repo_file.trackingOf(repo.git, "main").?;
     var request: S.Rt.Request = .{
         .call = undefined,
@@ -386,7 +389,7 @@ test "a fetch told to stop is killed at a stage the seed draws: before it fetche
     for (0..64) |n| {
         git.version = n;
         var job: S.Job = .{ .request = &request, .told_to_stop = true };
-        try std.testing.expectError(error.OpFailed, git.execute(a, .@"Git.Fetch", &job));
+        try std.testing.expectError(error.OpFailed, executor.execute(&git, a, .@"Git.Fetch", &job));
         try std.testing.expectEqual(.Cancelled, job.failure.?.name);
         if (std.mem.eql(u8, repo_file.trackingOf(repo.git, "main").?, before)) killed_before += 1 else break;
     } else return error.NeverFetched;
@@ -447,19 +450,19 @@ test "a read of a call another replaced is shown nowhere, and the read before it
         .{ .sha = "b", .summary = "New", .pushed = true, .tags = &.{} },
         old[0],
     };
-    try w.heard(.@"Git.Log", 1, subject, asked, .{ .commits = old, .total = 1 });
-    try w.heard(.@"Git.Log", 2, subject, asked, .{ .commits = new, .total = 2 });
-    try std.testing.expectEqual(2, w.mayShow(key).?[0].len);
+    try world_file.heard(&w, .@"Git.Log", 1, subject, asked, .{ .commits = old, .total = 1 });
+    try world_file.heard(&w, .@"Git.Log", 2, subject, asked, .{ .commits = new, .total = 2 });
+    try std.testing.expectEqual(2, world_file.mayShow(&w, key).?[0].len);
     // The call of the newest read was replaced: the one before it is the newest the core got.
-    try w.replaced(2);
-    try std.testing.expectEqual(1, w.mayShow(key).?[0].len);
+    try world_file.replaced(&w, 2);
+    try std.testing.expectEqual(1, world_file.mayShow(&w, key).?[0].len);
     // A read of a replaced call that failed holds the view to nothing either; one the core got
     // does.
-    try w.heard(.@"Git.Log", 3, subject, asked, null);
-    try w.replaced(3);
-    try std.testing.expectEqual(1, w.mayShow(key).?[0].len);
-    try w.heard(.@"Git.Log", 4, subject, asked, null);
-    try std.testing.expectEqual(null, w.mayShow(key));
+    try world_file.heard(&w, .@"Git.Log", 3, subject, asked, null);
+    try world_file.replaced(&w, 3);
+    try std.testing.expectEqual(1, world_file.mayShow(&w, key).?[0].len);
+    try world_file.heard(&w, .@"Git.Log", 4, subject, asked, null);
+    try std.testing.expectEqual(null, world_file.mayShow(&w, key));
 }
 
 // A worktree renamed is the same working tree in another folder, which the windows that show it
@@ -475,11 +478,13 @@ test "the reads of a worktree moved are of it in its new folder" {
     _ = try w.addWorktree(main, "/fake/wt-1", "topic");
     const asked: gitdesk_app.t.HistoryPage = .{ .from = "refs/remotes/origin/main", .offset = 0, .limit = 50 };
     const commits: []const gitdesk_app.t.CommitInfo = &.{.{ .sha = "a", .summary = "A", .pushed = true, .tags = &.{} }};
-    try w.heard(.@"Git.Log", 1, .{ .repository = "/fake/wt-1" }, asked, .{ .commits = commits, .total = 1 });
+    const read: gitdesk_app.M.ResultOf(.@"Git.Log") = .{ .commits = commits, .total = 1 };
+    try world_file.heard(&w, .@"Git.Log", 1, .{ .repository = "/fake/wt-1" }, asked, read);
     try w.moveWorktree(main, "/fake/wt-1", "/fake/topic");
     const moved = world.World.readKey("/fake/topic", .{ .log = asked.from });
-    try std.testing.expectEqual(1, w.mayShow(moved).?.len);
-    try std.testing.expectEqual(0, w.mayShow(world.World.readKey("/fake/wt-1", .{ .log = asked.from })).?.len);
+    try std.testing.expectEqual(1, world_file.mayShow(&w, moved).?.len);
+    const moved_key = world.World.readKey("/fake/wt-1", .{ .log = asked.from });
+    try std.testing.expectEqual(0, world_file.mayShow(&w, moved_key).?.len);
 }
 
 // A file's history shown over a branch not checked out lists what the search found; Show All

@@ -14,11 +14,11 @@ Why: [ADR 0012](adr/index.md#0012),
 
 The simulator is the library's (uim's `src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
-its repositories (`repository.zig`), the text of their files and the diff of two texts
-(`text.zig`), the issues a repository keeps, which git-native-issuez's repository in memory,
-`GitSim`, holds and the module `gitdesk_issues` (`src/issues.zig`) reads with the function the
-executor reads a real one with, with the ids and the
-time of the seed, one repository in two keeping some, and writes them as the executors do,
+its `World` with its repositories and what every command checks (`repository.zig`), the text of
+their files and the diff of two texts (`text.zig`), the issues a repository keeps, which
+git-native-issuez's repository in memory, `GitSim`, holds and the module `gitdesk_issues`
+(`src/issues.zig`) reads with the function the executor reads a real one with, with the ids and
+the time of the seed, one repository in two keeping some, and writes them as the executors do,
 by the world's identity at its time, writes the mirrors of the `.gitissuez` of its working tree
 with the function the executor of `Git.EditMirrors` writes them with, this clone's trust in them
 in `GitSim`'s git config, and syncs them with what a remote of the world keeps of
@@ -27,9 +27,14 @@ clones of one world of `GitSim`'s, the remote's at `sim:hub`, for Sync Issues an
 a pull or a push (`issues.zig`), its commands
 (`commands.zig`), each effect performed by the function of its area, cut as `src/exec/` is
 (`effects.zig`, and `effects_state.zig`, `effects_changes.zig`, `effects_branches.zig`,
-`effects_integrate.zig`, `effects_remote.zig` and `effects_issues.zig` beside it), what changes
-outside (`outside.zig`), the causes that last (`causes.zig`), the syncs of the issues and the
-notice they leave (`syncs.zig`) and the world that holds them (`world.zig`). Its app core is that
+`effects_integrate.zig`, `effects_remote.zig` and `effects_issues.zig` beside it), the executor
+that runs an effect as the simulator hands it, with the questions git asks and the causes that
+last (`executor.zig`), what changes outside (`outside.zig`), the causes and git's version
+(`causes.zig`), the syncs of the issues and the notice they leave (`syncs.zig`), and the state a
+seed starts in, what the world heard and the checks that need it (`world.zig`). These files
+depend on each other one way: `repository.zig` names none but `text.zig` and `syncs.zig`, and
+none names `world.zig`. A function of the world but those of `repository.zig`
+takes the `World` as its first argument, and is called through its own file. Its app core is that
 of a shell
 that can do every case of `ShellCan` (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
@@ -468,7 +473,7 @@ from the calls the simulator hands it.
   clone, the commit of `feature-x` and `main` checked out again. The app core of each session is
   given a command line tool its app ships, so Install Command Line Tool… is offered.
   The worlds of a maker share the commits of the ordinary history, of each length and with or
-  without a `.gitignore` (`Histories` of `test/fake_git/world.zig`): a commit never changes, so
+  without a `.gitignore` (`Histories` of `test/fake_git/repository.zig`): a commit never changes, so
   the first world that makes a history keeps it, and those after take it in place of making it.
 - **A pull that rebases.** One world in three, drawn apart as the programs are, has a repository
   whose config asks a pull to rebase: its status says so (`pullRebases`), and its pull rebases

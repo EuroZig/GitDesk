@@ -7,8 +7,7 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
-const world_file = @import("world.zig");
-const World = world_file.World;
+const World = @import("repository.zig").World;
 const Error = World.Error;
 const repo_file = @import("repository.zig");
 const Repo = repo_file.Repo;
@@ -69,8 +68,8 @@ pub fn perform(
                 .ofBranch => {
                     const link = world.remoteOf(repo.git, request.branch) orelse
                         return world.refuse("the repository has no remote", .{});
-                    try world.reachFetching(repo, link);
-                    try world.fetchNow(repo, link);
+                    try commands.reachFetching(world, repo, link);
+                    try commands.fetchNow(world, repo, link);
                 },
                 // git takes a name it doesn't know for the path of a repository, which is no
                 // remote of the current branch: its fetch keeps `FETCH_HEAD`, as `fetchOne` says.
@@ -80,9 +79,9 @@ pub fn perform(
                         "fatal: '{s}' does not appear to be a git repository",
                         .{name},
                     );
-                    try world.fetchOne(repo, link);
+                    try commands.fetchOne(world, repo, link);
                 },
-                .all => for (try linksByName(a, repo.git)) |link| try world.fetchOne(repo, link),
+                .all => for (try linksByName(a, repo.git)) |link| try commands.fetchOne(world, repo, link),
             }
         },
         // As the executor pulls, in two commands: the fetch, and then the merge of the upstream of
@@ -93,8 +92,8 @@ pub fn perform(
                 return world.refuse("the repository has no remote", .{});
             const upstream = if (eql(repo.branch, detached)) null else upstreamIn(repo.git, repo.branch);
             const on_link = if (upstream) |up| eql(up.remote, link.name) else false;
-            try world.reachFetching(repo, link);
-            try world.fetchNow(repo, link);
+            try commands.reachFetching(world, repo, link);
+            try commands.fetchNow(world, repo, link);
             if (!on_link) {
                 if (eql(repo.branch, detached)) return world.refuse("HEAD is on no branch", .{});
                 return world.refuse("{s} has no upstream on {s} to pull from", .{ repo.branch, link.name });
@@ -105,7 +104,7 @@ pub fn perform(
             const url = link.url;
             // Between the fetch and the merge, which another git's lock fails where it brings
             // something (`mergeIn`).
-            try world.midway(a, repo, effect, 1);
+            try commands.midway(world, a, repo, effect, 1);
             if (mainOf(repo).pull_rebases) try world.atRest(repo) else try world.atRestFor(repo);
             const theirs = fetched orelse return world.fail(
                 "Your configuration specifies to merge with the ref 'refs/heads/{s}'\n" ++
@@ -116,7 +115,7 @@ pub fn perform(
             // refuses over a change of a file it tracks.
             if (mainOf(repo).pull_rebases) {
                 try world.noTrackedChanges(repo, "rebase");
-                try world.rebaseOntoCommit(a, repo, effect, theirs, upstream.?.merge);
+                try commands.rebaseOntoCommit(world, a, repo, effect, theirs, upstream.?.merge);
             } else {
                 // A merge git would refuse over changes is not run: the pull ends with them, as
                 // the executor's does.
@@ -139,7 +138,7 @@ pub fn perform(
             else
                 world.remoteOf(repo.git, request.branch) orelse return world.refuse("{s} has no remote", .{repo.path});
             const aimed = if (request.to) |to| to.branch else null;
-            try world.push(a, repo, link, request.branch, request.kind, request.tags, aimed);
+            try commands.push(world, a, repo, link, request.branch, request.kind, request.tags, aimed);
         },
         else => @compileError(@tagName(effect) ++ " is no effect of the remotes"),
     }

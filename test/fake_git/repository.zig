@@ -1,18 +1,814 @@
 //! The repositories of the fake git (docs/adr/index.md#0159):
 //! what git keeps of one, its graph of commits, branches, tags and remotes, its working tree and
-//! index, and the status a reader of it gets.
+//! index, and the status a reader of it gets; the `World` that holds them, with the saved state and
+//! git's global config, and the checks every command makes before it changes anything. The world
+//! names the functions of this file as its own; those of the files above it take it as their first
+//! argument.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
+const App = gitdesk_app.App;
+const Window = gitdesk_app.Window;
+const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
 const optionalEql = gitdesk_app.optionalEql;
-const world_file = @import("world.zig");
-const World = world_file.World;
-const Failed = World.Failed;
-const Error = World.Error;
+const repo_file = @This();
+const Failed = error{ Failed, Rejected };
+const Error = Failed || Allocator.Error;
 const text_file = @import("text.zig");
+const syncs_file = @import("syncs.zig");
+pub const S = uim.sim.Simulation(M);
+
+/// The time a world starts at, in milliseconds since 1970-01-01 00:00 UTC: when Ada wrote her
+/// commits. A core the world is made for is started at it.
+pub const started = author.time * std.time.ms_per_s;
+
+/// The editors and the terminals of the platform.
+pub const installed_editors = [_]t.Program{
+    .{ .id = "org.example.Write", .name = "Write" },
+    .{ .id = "org.example.Code", .name = "Code" },
+};
+pub const installed_terminals = [_]t.Program{.{ .id = "org.example.Shell", .name = "Shell" }};
+/// The diff and merge tools installed, each both.
+pub const installed_tools = [_]t.Program{
+    .{ .id = "filemerge", .name = "FileMerge" },
+    .{ .id = "vscode", .name = "Visual Studio Code" },
+};
+/// The keys that can sign: one of gpg, one of `~/.ssh` and one the agent alone holds.
+pub const installed_keys = [_]t.SigningKey{
+    .{
+        .key = .{ .id = "3F1C9B2E7A4D5F60818293A4B5C6D7E84AEE18F8" },
+        .name = "Ada Lovelace <ada@example.com>",
+        .detail = "B5C6D7E84AEE18F8",
+    },
+    .{
+        .key = .{ .format = .ssh, .id = "/Users/ada/.ssh/id_ed25519.pub" },
+        .name = "ada@example.com",
+        .detail = "~/.ssh/id_ed25519.pub",
+    },
+    .{ .key = .{ .format = .ssh, .id = "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAda" }, .name = "ada@laptop" },
+};
+
+/// The tag of the release of the ordinary state, a few commits back.
+const release = "v1.0";
+
+/// The commits of the ordinary history (`World.ordinary`), of each of its lengths and of a
+/// repository with or without a `.gitignore`, made once and shared by the worlds of a maker: a
+/// commit never changes once it is made, and every world comes to that history in the same
+/// state. The first world that makes one keeps a copy here, and the worlds after it take it as
+/// it is. The worlds of several threads share it: a history is kept once, by the first world
+/// that made it, and never changes after.
+pub const Histories = struct {
+    slots: [2][2]std.atomic.Value(?*History) = @splat(@splat(.init(null))),
+
+    pub fn deinit(h: *Histories) void {
+        for (&h.slots) |*row| for (row) |*each| if (each.load(.acquire)) |history| history.free();
+        h.* = undefined;
+    }
+
+    /// Where the history of `count` commits is kept, of a repository that ignores files or not.
+    fn slot(h: *Histories, ignoring: bool, count: usize) *std.atomic.Value(?*History) {
+        std.debug.assert(count == short_history or count == long_history);
+        return &h.slots[@intFromBool(ignoring)][@intFromBool(count == long_history)];
+    }
+
+    /// Keeps a copy of `made`, the commits of the history of `count` that a world made from
+    /// `from` to `to`, where none is kept yet.
+    fn keep(h: *Histories, ignoring: bool, count: usize, from: Counters, to: Counters, made: []const *Commit) !void {
+        const kept = h.slot(ignoring, count);
+        if (kept.load(.acquire) != null) return;
+        // Not the world's allocator, which another thread's world may use at once.
+        var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+        errdefer arena.deinit();
+        const a = arena.allocator();
+        const commits = try a.alloc(*Commit, made.len);
+        for (commits, made) |*c, each| c.* = try copyCommit(a, each);
+        const history = try a.create(History);
+        history.* = .{ .arena = arena, .from = from, .to = to, .commits = commits };
+        // Another thread's world may have kept one first: they are the same.
+        if (kept.cmpxchgStrong(null, history, .acq_rel, .acquire) != null) history.free();
+    }
+};
+
+/// The lengths of the ordinary history: one session in 36 has the long one (`begin` of world.zig).
+pub const short_history = 70;
+pub const long_history = 3000;
+
+/// A history kept in `Histories`, in an arena of its own, which holds the history too.
+const History = struct {
+    arena: std.heap.ArenaAllocator,
+    /// The world where the history began and where it ended.
+    from: Counters,
+    to: Counters,
+    commits: []const *Commit,
+
+    fn free(history: *History) void {
+        var arena = history.arena;
+        arena.deinit();
+    }
+};
+
+/// What makes a commit of a world: the commits made before it, the sha and the content it is
+/// given next, and the time.
+const Counters = struct {
+    made: usize,
+    next_sha: u32,
+    next_blob: Blob,
+    now: i64,
+
+    fn of(world: *const World) Counters {
+        return .{
+            .made = world.made.items.len,
+            .next_sha = world.next_sha,
+            .next_blob = world.next_blob,
+            .now = world.now,
+        };
+    }
+};
+
+/// A copy of `c` in `a`, with nothing of the world's.
+fn copyCommit(a: Allocator, c: *const Commit) !*Commit {
+    const copy = try a.create(Commit);
+    copy.* = c.*;
+    copy.sha = try a.dupe(u8, c.sha);
+    copy.parent_ids = try a.dupe(u32, c.parent_ids);
+    copy.ancestry = try c.ancestry.clone(a);
+    copy.summary = try a.dupe(u8, c.summary);
+    copy.description = try a.dupe(u8, c.description);
+    copy.author.name = try a.dupe(u8, c.author.name);
+    copy.author.email = try a.dupe(u8, c.author.email);
+    const parents = try a.alloc([]const u8, c.parents.len);
+    for (parents, c.parents) |*p, sha| p.* = try a.dupe(u8, sha);
+    copy.parents = parents;
+    const tree = try a.dupe(Entry, c.tree);
+    for (tree) |*e| e.path = try a.dupe(u8, e.path);
+    copy.tree = tree;
+    const files_ = try a.dupe(t.ChangedFile, c.files);
+    for (files_) |*f| f.path = try a.dupe(u8, f.path);
+    copy.files = files_;
+    return copy;
+}
+
+/// Why the remote fails each command that reaches it, while it does (causes.zig).
+pub const RemoteTrouble = enum {
+    /// Its host is not found.
+    unreachable_host,
+    /// It refuses who asks.
+    refuses,
+};
+
+/// What is wrong with git, while it is (causes.zig).
+pub const GitTrouble = enum {
+    /// There is no git where the app runs it: every git command fails.
+    missing,
+    /// The git there is older than the oldest GitDesk runs with: it says so of its version, and
+    /// every other git command fails.
+    too_old,
+};
+
+/// A command that asked, and waits for the answer: what the executors keep by the id of its call
+/// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+pub const Asking = struct {
+    call: u64,
+    /// The command, which runs once its question is answered.
+    request: M.Request,
+    /// What it asks now.
+    prompt: t.GitPrompt,
+    /// How many answers it was handed.
+    answers: u8 = 0,
+};
+
+/// The fake git, with the app core it is checked against.
+pub const World = struct {
+    /// Holds the repositories; freed with the world.
+    arena: std.heap.ArenaAllocator,
+    /// The app core, of every window.
+    core: *App,
+    /// The model of the window `check` checks now, or of the window the user acted in last: what a
+    /// user picks from and what changes outside (`model`).
+    app: *Window,
+    /// The session's seed: what the fake does at random, it works out from it.
+    seed: u64 = 0,
+    /// The repositories on disk.
+    repos: std.ArrayList(*Repo) = .empty,
+    /// Every commit made, by its sha, and in the order they were made.
+    commits: std.StringHashMapUnmanaged(*Commit) = .empty,
+    made: std.ArrayList(*Commit) = .empty,
+    /// The repositories elsewhere, by their URLs.
+    remotes: std.ArrayList(*Remote) = .empty,
+    /// The text of each content someone wrote, and the content of each such text: a content the
+    /// fake made up has the text `madeText` makes of its number.
+    texts: std.AutoHashMapUnmanaged(Blob, []const u8) = .empty,
+    blobs: std.StringHashMapUnmanaged(Blob) = .empty,
+    /// The number of the next content a file is given.
+    next_blob: Blob = 1,
+    /// The folders a clone, a new repository or a worktree that failed left.
+    leftovers: std.ArrayList(LeftFolder) = .empty,
+    /// The causes that make the effects they touch fail each time, until `disturb` ends them
+    /// (docs/adr/index.md#0159); those of one
+    /// repository it holds itself.
+    remote_trouble: ?RemoteTrouble = null,
+    git_trouble: ?GitTrouble = null,
+    /// The disk is full: what writes fails, and leaves what it did.
+    disk_full: bool = false,
+    /// git asks the person in this session, where a command's call can ask; by the seed, one session
+    /// in three (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    asks: bool = false,
+    /// The commands that asked and wait for the answer, by the id of their call
+    /// (`executor.question`).
+    waiting: std.ArrayList(Asking) = .empty,
+    /// The saved state: the repositories GitDesk knows, those open in windows at the last quit,
+    /// the names it shows some under and how it shows a diff.
+    known: std.ArrayList([]const u8) = .empty,
+    windows: std.ArrayList([]const u8) = .empty,
+    /// How the Issues of those windows were laid out, of those not laid out as the list.
+    issues_layouts: std.ArrayList(t.WindowIssuesLayout) = .empty,
+    aliases: std.ArrayList(t.RepositoryAlias) = .empty,
+    /// The URL of the default remote of each repository whose status the core read one of.
+    remote_urls: std.ArrayList(t.RepositoryUrl) = .empty,
+    diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+    /// How the history lists its commits, as the saved state keeps it.
+    history_options: t.HistoryOptions = .{},
+    /// The repositories that have another of their worktrees open, as the saved state keeps them.
+    open_worktrees: std.ArrayList(t.RepositoryWorktree) = .empty,
+    /// The app's settings, as the saved state keeps them.
+    settings: t.StateSettings = .{},
+    /// The tags made in GitDesk that wait for a push, of each repository that has any, as the
+    /// saved state keeps them (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+    tags_to_push: std.ArrayList(t.RepositoryTags) = .empty,
+    /// The branches pinned to the top of the sidebar, of each repository that has any, as the saved
+    /// state keeps them (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
+    pinned_branches: std.ArrayList(t.RepositoryBranches) = .empty,
+    /// The groups of the repositories, as the saved state keeps them
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    repository_groups: []const t.RepositoryGroup = &.{},
+    /// The editors and the terminals the platform has installed, as the shell lists them.
+    programs: t.Programs = .{ .editors = &installed_editors, .terminals = &installed_terminals },
+    /// The diff and merge tools installed, as the executor of the tools finds them.
+    compare_tools: t.CompareTools = .{ .diffTools = &installed_tools, .mergeTools = &installed_tools },
+    welcome_completed: bool = true,
+    /// The name and email of git's global config, if it has them.
+    identity: ?t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
+    /// The branch a new repository starts on, `init.defaultBranch` of git's global config, if it
+    /// names one: `main`, as the global config of the tests against git does.
+    default_branch: ?[]const u8 = t.new_repository_branch,
+    /// How git's global config signs commits and tags.
+    signing: t.Signing = .{},
+    /// The keys that can sign, as the executor finds them in gpg, in `~/.ssh` and in the agent.
+    signing_keys: t.SigningKeys = .{ .keys = &installed_keys },
+    next_sha: u32 = 0x4e99f16,
+    /// The number of the last tag or worktree made outside the app.
+    made_outside: u32 = 0,
+    /// The number of the last status snapshot.
+    version: u64 = 0,
+    /// Why the effect that runs failed, and the error it fails with.
+    cause: []const u8 = "",
+    failed_with: M.Error = .@"Git.Failed",
+    /// The effect that runs was refused by the executor before git was asked (`refuse`).
+    refused: bool = false,
+    /// The world's time, in milliseconds since 1970-01-01 00:00 UTC: when a fetch or a commit
+    /// made now is made. It starts at the time Ada wrote her commits, and moves as a wall clock
+    /// does each time a run of `Clock.Minute` asks for it, which posts it (`post`)
+    /// (docs/adr/index.md#0158).
+    now: i64,
+    /// The model's time as the check last saw it, and the times the world gave a run of
+    /// `Clock.Minute` since, oldest first, in `arena`. Once the core got every message, the
+    /// model's time is the newest given where its run is on still, and the one it held or one of
+    /// those given otherwise (`holdTime`): a time given may never reach the core, as where a
+    /// message queued before the post turned the run off, and the runtime refuses a post for a run
+    /// that is off. It starts as the time the core was started with.
+    held_time: i64,
+    given_times: std.ArrayList(i64) = .empty,
+    /// The id of the run of `Clock.Minute` the newest time given was posted for, null before the
+    /// first (`post`).
+    minute_run: ?u64 = null,
+    /// An effect the simulator asked for runs: something outside may change between its stages, as
+    /// this changes it (`midway`); null while none runs.
+    in_flight: ?ChangeOutside = null,
+    /// The working trees the calls the simulator handed last open (`opening`), in `opening_arena`:
+    /// none where no runtime runs, as in a test that holds the fake to git.
+    opening_trees: std.ArrayList([]const u8) = .empty,
+    opening_arena: std.heap.ArenaAllocator,
+    /// How many hooks that may change a repository the simulator handed the world: `execute`,
+    /// `leaveWork` and `disturb`.
+    changes: u64 = 0,
+    /// The statuses `check` took of the repositories since `changes` was last `seen_at`, in
+    /// `seen_arena`: the check runs after every event, and most events change no repository.
+    seen: std.ArrayList(Seen) = .empty,
+    seen_at: u64 = 0,
+    seen_arena: std.heap.ArenaAllocator,
+    /// The diffs the checks took of the repositories since `changes` was last `seen_at`, in
+    /// `seen_arena`, each by the number of what it was asked for with (`checkDiff`).
+    seen_diffs: std.ArrayList(SeenDiff) = .empty,
+    /// The diffs the fake gave, by the number of what each holds (`diffKey`).
+    diffs_given: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    /// The histories of the ordinary state the worlds of a maker share, if they share them.
+    histories: ?*Histories = null,
+    /// The reads of the first page of a branch's history and of a comparison, by what each asked
+    /// of which working tree (`readKey`): each read heard, oldest first, with the call it was of
+    /// and its answer, null where it failed; and every answer given, oldest first (`heard`).
+    reads: std.AutoHashMapUnmanaged(u64, std.ArrayList(Read)) = .empty,
+    answers: std.AutoHashMapUnmanaged(u64, std.ArrayList(Answer)) = .empty,
+    /// Of each number of `reads`, the working tree and what was asked of it, which a worktree
+    /// moved takes along (`readsMoved`).
+    asked_of: std.AutoHashMapUnmanaged(u64, AskedOf) = .empty,
+    /// The calls a newer call of their operation and their working tree replaced while their effect
+    /// was in flight (docs/adr/0287-latest-wins-of-one-subject.md), as the
+    /// runtime's calls handed to the world name them: it hands the outcome of that effect to nobody
+    /// (`replaced`, `handCalls`).
+    superseded: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    /// How each step of a sync of the issues ended, and the notice that the issues were not synced
+    /// each window says, as the world holds it from them (`syncs.zig`).
+    syncs: syncs_file.Syncs = .{},
+    /// The reads of a diff the world heard of, answered or failed, counted (`heard`).
+    diff_reads: u64 = 0,
+    /// Each diff git gave, with what it was asked for: the working tree, whose diff and whether
+    /// white space was hidden (`diffGivenKey`).
+    diffs_answered: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    /// For whose diff in which working tree, hiding white space or not (`diffAskedKey`), the
+    /// count of `diff_reads` at the newest read git answered.
+    diff_answered_at: std.AutoHashMapUnmanaged(u64, u64) = .empty,
+    /// Whether the model hides white space as the check last saw it, and the count of
+    /// `diff_reads` when it saw that last change: a read heard after it was asked with the
+    /// setting as it is now, or before it, as one asked before the change and answered after.
+    hides_whitespace: bool = false,
+    whitespace_since: u64 = 0,
+
+    /// How many reads of `answers` git answered, and that count at the last property of a step held
+    /// with nothing in flight: an answer counted past it may reach the core after the picture that
+    /// step saw, so a view may show it since (`checkStep`).
+    heard_count: u64 = 0,
+    delivered_at: u64 = 0,
+    /// The diffs git gave since that step, in `arena`, with the file each was asked for.
+    diffs_since: std.ArrayList(GivenDiff) = .empty,
+    /// What the main view of each window showed at the picture the last property of a step saw, by
+    /// the window's id (`checkStep`).
+    showing: std.AutoHashMapUnmanaged(u64, Showing) = .empty,
+
+    /// What a read of `reads` answered, as a number: the commits of a page with how many there
+    /// are and the count of the history, or the two sides of a comparison. Beside it, what a view
+    /// model shows of it (`listedKey`): of a page its first commits, of a comparison each side's
+    /// count and first commits; and `at`, its count among the answers (`heard_count`).
+    pub const Answer = struct {
+        key: u64,
+        len: usize = 0,
+        total: u32 = 0,
+        at: u64 = 0,
+        head: u64 = 0,
+        ahead: Side = .{},
+        behind: Side = .{},
+    };
+
+    /// A read the world heard of: the call it was of, and its answer, null where it failed.
+    pub const Read = struct { call: u64, answer: ?Answer };
+
+    /// A side of a comparison as a view model shows it: how many commits, and the first of them.
+    pub const Side = struct { len: usize = 0, head: u64 = 0 };
+
+    /// A diff git gave, of the file `path`.
+    pub const GivenDiff = struct { path: []const u8, diff: t.LoadedDiff };
+
+    /// What a window's main view showed, as a property of a step tells two pictures apart: the
+    /// view, the working tree, and the read its history lists, of a branch not checked out or a
+    /// comparison (`readKey`), null for none.
+    pub const Showing = struct { main: M.View, tree: u64, list: ?Listed };
+    pub const Listed = union(enum) { other: u64, compare: u64 };
+
+    /// What a read a view keeps asks: the first page of a branch's history by its full ref, or the
+    /// comparison with a branch.
+    pub const Asked = union(enum) { log: []const u8, compare: []const u8 };
+
+    /// What a read asked of which working tree, by its folder.
+    pub const AskedOf = struct { tree: []const u8, asked: Asked };
+
+    /// A diff `check` took of a repository, of the request numbered `key`; null where the fake
+    /// failed it.
+    pub const SeenDiff = struct {
+        repo: *const Repo,
+        key: u64,
+        diff: ?t.LoadedDiff,
+    };
+
+    /// A status `check` took of a repository, with the commits the branches of its remotes reach,
+    /// as the last fetch saw them.
+    pub const Seen = struct {
+        repo: *const Repo,
+        status: t.Status,
+        pushed: Reached,
+    };
+
+    pub const Failed = repo_file.Failed;
+    pub const Error = repo_file.Error;
+
+    /// How something outside changes `repo` while an effect is in flight: `changeOutside` of
+    /// outside.zig, which the executor hands the world as it runs one.
+    pub const ChangeOutside = *const fn (
+        world: *World,
+        a: Allocator,
+        repo: *Repo,
+        random: std.Random,
+    ) repo_file.Error!void;
+
+    // ---- the repositories ----
+    pub const linkFor = repo_file.linkFor;
+    pub const addWorktree = repo_file.addWorktree;
+    pub const dropWorktree = repo_file.dropWorktree;
+    pub const moveWorktree = repo_file.moveWorktree;
+    pub const checkedOutAt = repo_file.checkedOutAt;
+    pub const rebasedAt = repo_file.rebasedAt;
+    pub const add = repo_file.add;
+    pub const makeRemote = repo_file.makeRemote;
+    pub const remoteAt = repo_file.remoteAt;
+    pub const remoteOrNew = repo_file.remoteOrNew;
+    pub const find = repo_file.find;
+    pub const holding = repo_file.holding;
+    pub const revisionIn = repo_file.revisionIn;
+    pub const addNew = repo_file.addNew;
+    pub const addEmpty = repo_file.addEmpty;
+    pub const cloneOf = repo_file.cloneOf;
+    pub const status = repo_file.status;
+    pub const snapshot = repo_file.snapshot;
+    pub const defaultOf = repo_file.defaultOf;
+    pub const worktreesOf = repo_file.worktreesOf;
+    pub const commitOf = repo_file.commitOf;
+    pub const headCommit = repo_file.headCommit;
+    pub const headTree = repo_file.headTree;
+    pub const setTip = repo_file.setTip;
+    pub const makeCommit = repo_file.makeCommit;
+    pub const madeBy = repo_file.madeBy;
+    pub const signsCommits = repo_file.signsCommits;
+    pub const signsTags = repo_file.signsTags;
+    pub const at = repo_file.at;
+    pub const commitOn = repo_file.commitOn;
+    pub const commitEdits = repo_file.commitEdits;
+    pub const committedOf = repo_file.committedOf;
+    pub const committedTree = repo_file.committedTree;
+    pub const record = repo_file.record;
+    pub const reach = repo_file.reach;
+    pub const holds = repo_file.holds;
+    pub const walk = repo_file.walk;
+    pub const walkIn = repo_file.walkIn;
+    pub const searched = repo_file.searched;
+    pub const related = repo_file.related;
+    pub const naming = repo_file.naming;
+    pub const firstParents = repo_file.firstParents;
+    pub const isAncestor = repo_file.isAncestor;
+    pub const mergeBase = repo_file.mergeBase;
+    pub const trackingTips = repo_file.trackingTips;
+    pub const remoteOf = repo_file.remoteOf;
+    pub const setUpstream = repo_file.setUpstream;
+    pub const moveTo = repo_file.moveTo;
+    pub const checkout = repo_file.checkout;
+    pub const dropHidden = repo_file.dropHidden;
+    pub const keepWorkingTree = repo_file.keepWorkingTree;
+    pub const mergeIn = repo_file.mergeIn;
+    pub const dropStash = repo_file.dropStash;
+    pub const putAway = repo_file.putAway;
+    pub const inHead = repo_file.inHead;
+    pub const headIgnored = repo_file.headIgnored;
+    pub const written = repo_file.written;
+    pub const blobText = repo_file.blobText;
+    pub const treeText = repo_file.treeText;
+    pub const headText = repo_file.headText;
+    pub const madeChange = repo_file.madeChange;
+    pub const workingText = repo_file.workingText;
+    pub const indexText = repo_file.indexText;
+    pub const setWorking = repo_file.setWorking;
+    pub const materialize = repo_file.materialize;
+    pub const writeText = repo_file.writeText;
+    pub const writeFile = repo_file.writeFile;
+    pub const writeSpaces = repo_file.writeSpaces;
+    pub const ignore = repo_file.ignore;
+    pub const settle = repo_file.settle;
+    pub const inIndex = repo_file.inIndex;
+    pub const mergeTrees = repo_file.mergeTrees;
+    pub const markedOf = repo_file.markedOf;
+    pub const conflictsOf = repo_file.conflictsOf;
+    pub const keepStages = repo_file.keepStages;
+
+    // ---- what every command checks ----
+    pub const stopWith = repo_file.stopWith;
+    pub const stop = repo_file.stop;
+    pub const noTrackedChanges = repo_file.noTrackedChanges;
+    pub const noRebase = repo_file.noRebase;
+    pub const atRest = repo_file.atRest;
+    pub const atRestFor = repo_file.atRestFor;
+    pub const identified = repo_file.identified;
+    pub const untouched = repo_file.untouched;
+    pub const noneConflicted = repo_file.noneConflicted;
+    pub const rewritable = repo_file.rewritable;
+    pub const leftAt = repo_file.leftAt;
+    pub const forgetLeftover = repo_file.forgetLeftover;
+    pub const subjectRepo = repo_file.subjectRepo;
+    pub const seconds = repo_file.seconds;
+    pub const indexFree = repo_file.indexFree;
+    pub const reachRemote = repo_file.reachRemote;
+
+    /// The ordinary state: two repositories, both known, the first with a
+    /// history long enough to page. `begin` of world.zig replaces it with the state of a seed. The
+    /// world takes the ordinary history from `histories`, and keeps it there, where it is given one.
+    pub fn init(gpa: Allocator, app: *App, histories: ?*Histories) !World {
+        var world: World = .{
+            .arena = .init(gpa),
+            .opening_arena = .init(gpa),
+            .seen_arena = .init(gpa),
+            .core = app,
+            .app = app.none,
+            .now = started,
+            .held_time = app.shared.now,
+            .histories = histories,
+        };
+        errdefer world.deinit();
+        _ = try world.ordinary(false, short_history);
+        return world;
+    }
+
+    /// Builds the ordinary state, and returns its first repository: on `main`, which its remote
+    /// has, with `feature-x` a commit ahead of it, published too, and `count` commits after the
+    /// first.
+    pub fn ordinary(world: *World, ignoring: bool, count: usize) !*Repo {
+        const a = world.w();
+        var start: std.ArrayList(Entry) = .empty;
+        for (committed_at_start) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
+        const plain = try a.dupe(Entry, start.items);
+        std.mem.sort(Entry, plain, {}, entryByPath);
+        for (tracked_odd) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
+        if (ignoring) try start.append(a, .{ .path = ".gitignore", .blob = try world.text("*.log\n") });
+        std.mem.sort(Entry, start.items, {}, entryByPath);
+        const first = try world.add("/r/gitdesk-ux-test", start.items);
+        if (ignoring) first.ignored = "*.log\n";
+        const kept = if (world.histories) |h| h.slot(ignoring, count).load(.acquire) else null;
+        if (kept) |history| try world.takeHistory(first, history) else {
+            const from: Counters = .of(world);
+            for (0..count) |n| {
+                const summary = try a.print("Commit {d}", .{n + 1});
+                // Each changed one of the files the first commit added; the newest leave `app.js`,
+                // which the working tree changes, so a commit among them is checked out with the
+                // change.
+                const path = if (n + 10 < count)
+                    committed_at_start[n % committed_at_start.len]
+                else
+                    committed_at_start[1 + n % 2];
+                const made = try world.commitOn(first, summary, &.{path}, if (n % 3 == 1) other_author else author);
+                // A release a few commits back.
+                if (n + 4 == count) try setRef(a, &first.git.tags, release, made.sha);
+            }
+            if (world.histories) |h| try h.keep(ignoring, count, from, .of(world), world.made.items[from.made..]);
+        }
+        const tip = tipOf(first).?;
+        try setRef(a, &first.git.branches, "feature-x", tip);
+        first.branch = "feature-x";
+        const feature = try world.commitOn(first, "Commit 1 of feature-x", &.{"README.md"}, other_author);
+        first.branch = "main";
+        // HEAD's reflog holds where it was: the clone, the commit of feature-x and main checked
+        // out again.
+        try first.reflog.appendSlice(a, &.{
+            .{ .sha = tip, .subject = "clone: from " ++ demo_url },
+            .{ .sha = feature.sha, .subject = "commit: Commit 1 of feature-x" },
+            .{ .sha = tip, .subject = "checkout: moving from feature-x to main" },
+        });
+        try first.changes.append(a, .{ .path = "app.js", .kind = .modified });
+        try first.changes.append(a, .{ .path = "notes.txt", .kind = .new });
+        const origin = try world.makeRemote(demo_url);
+        origin.declines = true;
+        for ([_][]const u8{ "main", "feature-x" }) |branch| try world.published(first, "origin", demo_url, branch);
+        try origin.tags.appendSlice(a, first.git.tags.items);
+        // It was last fetched when Grace wrote her commits.
+        first.fetched = other_author.time;
+        const other = try world.add("/work/other", plain);
+        try world.published(other, "origin", "https://example.com/ada/other.git", "main");
+        try world.known.appendSlice(a, &.{ first.path, other.path });
+        // A repository on the disk that GitDesk doesn't know, with no remote, which a user adds.
+        _ = try world.add(unknown_folder, plain);
+        try world.windows.append(a, first.path);
+        // Two linked worktrees, each at the newest commit without a branch.
+        for ([_][]const u8{ "/r/wt-1", "/r/wt-2" }) |path| _ = try world.addWorktree(first, path, detached);
+        return first;
+    }
+
+    /// `repo` has the remote `name` at `url`, whose branch `branch` is that of `repo`, and is its
+    /// upstream, as after a clone or a push that published it.
+    pub fn published(world: *World, repo: *Repo, name: []const u8, url: []const u8, branch: []const u8) !void {
+        const a = world.w();
+        const link = try world.linkFor(repo, name, url);
+        const remote = try world.remoteOrNew(link.url);
+        const sha = refIn(repo.git.branches.items, branch).?;
+        try setRef(a, &remote.branches, branch, sha);
+        try setRef(a, &link.tracking, branch, sha);
+        if (link.head == null) link.head = remote.head;
+        try world.setUpstream(repo, branch, name, branch);
+    }
+
+    /// The commits of `history` follow on the first commit of `repo`, as the loop of `ordinary`
+    /// that made them left the world: the world is as it was where that loop began.
+    fn takeHistory(world: *World, repo: *Repo, history: *const History) !void {
+        const a = world.w();
+        std.debug.assert(std.meta.eql(Counters.of(world), history.from));
+        try world.made.appendSlice(a, history.commits);
+        for (history.commits) |c| try world.commits.put(a, c.sha, c);
+        world.next_sha = history.to.next_sha;
+        world.next_blob = history.to.next_blob;
+        const count = history.commits.len;
+        try setRef(a, &repo.git.tags, release, history.commits[count - 4].sha);
+        try world.setTip(repo, history.commits[count - 1].sha);
+        std.debug.assert(std.meta.eql(Counters.of(world), history.to));
+    }
+
+    /// The language the app core speaks, which the checks read its words in.
+    pub fn language(world: *const World) t.Language {
+        return world.core.shared.language;
+    }
+
+    pub fn deinit(world: *World) void {
+        world.seen_arena.deinit();
+        world.opening_arena.deinit();
+        world.arena.deinit();
+        world.* = undefined;
+    }
+
+    pub fn w(world: *World) Allocator {
+        return world.arena.allocator();
+    }
+
+    pub fn newSha(world: *World) ![]const u8 {
+        defer world.next_sha += 1;
+        return world.w().print("{x:0>7}", .{world.next_sha});
+    }
+
+    /// A content no file had.
+    pub fn blob(world: *World) Blob {
+        defer world.next_blob += 1;
+        return world.next_blob;
+    }
+
+    /// The content of a file that holds `text`: the one of a text written before, or a new one.
+    pub fn text(world: *World, held: []const u8) !Blob {
+        if (world.blobs.get(held)) |known| return known;
+        const made = world.blob();
+        const kept = try world.keep(held);
+        try world.texts.put(world.w(), made, kept);
+        try world.blobs.put(world.w(), kept, made);
+        return made;
+    }
+
+    /// `text`, for as long as the world lives.
+    pub fn keep(world: *World, kept: []const u8) ![]const u8 {
+        return world.w().dupe(u8, kept);
+    }
+
+    /// Fails the effect that runs as git does: with `Git.Failed`, or `Repository.Locked` where
+    /// another git holds the lock of the index of `repo`, as the executor finds a lock after any
+    /// command of git that failed (`lockedAfter`).
+    pub fn fail(world: *World, comptime fmt: []const u8, args: anytype) repo_file.Failed {
+        return world.failAs(.@"Git.Failed", fmt, args);
+    }
+
+    /// Fails the effect that runs with `err`, as an executor finds it.
+    pub fn failAs(world: *World, err: M.Error, comptime fmt: []const u8, args: anytype) repo_file.Failed {
+        world.cause = world.w().print(fmt, args) catch "out of memory";
+        world.failed_with = err;
+        world.refused = false;
+        return error.Failed;
+    }
+
+    /// Fails the effect that runs as the executor refuses it before git is asked, in words of
+    /// GitDesk's own: `Git.Failed`, whatever is there.
+    pub fn refuse(world: *World, comptime fmt: []const u8, args: anytype) repo_file.Failed {
+        const failed = world.fail(fmt, args);
+        world.refused = true;
+        return failed;
+    }
+
+    /// The error an effect in the working tree at `path` that failed as `Git.Failed` ends with:
+    /// `Repository.Locked` where a command of git failed and another git holds the lock of its
+    /// index, as the executor looks for it
+    /// (docs/adr/index.md#0165).
+    pub fn lockedAfter(world: *World, path: ?[]const u8) M.Error {
+        if (world.failed_with != .@"Git.Failed" or world.refused) return world.failed_with;
+        const repo = world.find(path orelse return world.failed_with) orelse return world.failed_with;
+        return if (repo.locked and repo.away == null) .@"Repository.Locked" else world.failed_with;
+    }
+
+    /// The working tree the app shows, the current repository's or a worktree open in it: what a
+    /// user picks from, and what the file watcher watches.
+    pub fn shownRepo(world: *World) ?*Repo {
+        return world.find(world.model().workTree() orelse return null);
+    }
+
+    /// The model of the window the user acted in last, which has a working tree open where one
+    /// has; of no window while none is open.
+    pub fn model(world: *World) *Window {
+        var last: ?*Window = null;
+        for (world.core.windows.values()) |open| {
+            if (open.workTree() == null) continue;
+            if (last == null or open.acted > last.?.acted) last = open;
+        }
+        world.app = last orelse world.core.none;
+        return world.app;
+    }
+
+    /// Whether a call in flight opens the working tree at `path`, as the calls the simulator handed
+    /// last say: a switch, or a relocation, whose status was read and whose saved state doesn't name
+    /// it yet. A change from outside spares it as it spares the one the app has open.
+    pub fn opening(world: *const World, path: []const u8) bool {
+        for (world.opening_trees.items) |tree| if (eql(tree, path)) return true;
+        return false;
+    }
+
+    // ---- what a test that holds the fake to real git asks ----
+
+    /// A repository at `path` with a first commit and no remote.
+    pub fn addRepository(world: *World, path: []const u8) !*Repo {
+        return world.add(path, &.{});
+    }
+
+    /// The commit `back` commits before HEAD of `repo`, along the first parents.
+    pub fn back(world: *World, repo: *Repo, steps: usize) []const u8 {
+        var c = world.headCommit(repo).?;
+        for (0..steps) |_| c = world.commitOf(c.parents[0]).?;
+        return c.sha;
+    }
+
+    /// `repo` has the remote `name` at `url`, where the world holds an empty repository, and
+    /// publishes `branch` there, as `git remote add` and `git push --set-upstream` do.
+    pub fn publishTo(world: *World, repo: *Repo, name: []const u8, url: []const u8, branch: []const u8) !void {
+        try world.published(repo, name, url, branch);
+        // A push keeps no HEAD of the remote.
+        linkNamed(repo.git, name).?.head = null;
+    }
+
+    /// A branch `name` of `repo` at HEAD.
+    pub fn makeBranch(world: *World, repo: *Repo, name: []const u8) !void {
+        try setRef(world.w(), &repo.git.branches, try world.keep(name), tipOf(repo).?);
+    }
+
+    /// The newest `count` commits of the history of HEAD of `repo` as a status reads them, in `a`:
+    /// each with its tags, and pushed where a branch of a remote reaches it, as the last fetch saw
+    /// them (`StatusRead.commits`).
+    pub fn headCommits(
+        world: *const World,
+        a: Allocator,
+        repo: *const Repo,
+        count: u32,
+        order: t.CommitOrder,
+    ) ![]const t.CommitInfo {
+        const tips: []const []const u8 = if (tipOf(repo)) |sha| try a.dupe([]const u8, &.{sha}) else &.{};
+        const log = try world.walkIn(a, tips, 0, count, order);
+        const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
+        const commits = try a.alloc(t.CommitInfo, log.len);
+        for (commits, log) |*info, c| info.* = try infoOf(a, repo.git, c, pushed.has(c));
+        return commits;
+    }
+
+    /// The worktree at `from` moved to `to`: the reads of it, and the answers git gave them, are
+    /// of it at `to`, as the windows that show it go on there. What was read of a working tree
+    /// at `to` before, which is gone, is forgotten.
+    pub fn readsMoved(world: *World, from: []const u8, to: []const u8) !void {
+        const a = world.w();
+        var moved: std.ArrayList(u64) = .empty;
+        var it = world.asked_of.iterator();
+        while (it.next()) |entry| if (eql(entry.value_ptr.tree, from)) try moved.append(a, entry.key_ptr.*);
+        for (moved.items) |key| {
+            const of = world.asked_of.fetchRemove(key).?.value;
+            const new_key = readKey(to, of.asked);
+            try world.asked_of.put(a, new_key, .{ .tree = try world.keep(to), .asked = of.asked });
+            try world.reads.put(a, new_key, world.reads.fetchRemove(key).?.value);
+            try world.answers.put(a, new_key, world.answers.fetchRemove(key).?.value);
+        }
+    }
+
+    /// The branch whose ref was `from` is `to` now, in the repository whose main worktree is
+    /// `main`: the reads of its history in each of its working trees, and the answers git gave
+    /// them, are of `to`, as the history that shows it shows it by its new name (ADR 0215). What
+    /// was read of a branch named `to` before, which is gone, is forgotten.
+    pub fn readsRenamed(world: *World, main: *const Repo, from: []const u8, to: []const u8) !void {
+        const a = world.w();
+        var renamed: std.ArrayList(u64) = .empty;
+        var it = world.asked_of.iterator();
+        while (it.next()) |entry| {
+            const of = entry.value_ptr;
+            if (of.asked != .log or !eql(of.asked.log, from)) continue;
+            if (eql(of.tree, main.path) or has(main.worktrees.items, of.tree)) try renamed.append(a, entry.key_ptr.*);
+        }
+        for (renamed.items) |key| {
+            const of = world.asked_of.fetchRemove(key).?.value;
+            const new_key = readKey(of.tree, .{ .log = try world.keep(to) });
+            try world.asked_of.put(a, new_key, .{ .tree = of.tree, .asked = .{ .log = try world.keep(to) } });
+            try world.reads.put(a, new_key, world.reads.fetchRemove(key).?.value);
+            try world.answers.put(a, new_key, world.answers.fetchRemove(key).?.value);
+        }
+    }
+
+    /// The number of what a read asked of the working tree `tree`.
+    pub fn readKey(tree: []const u8, asked: Asked) u64 {
+        var h: std.hash.Wyhash = .init(0);
+        uim.typed.hash(&h, .{ tree, asked });
+        return h.final();
+    }
+};
 
 /// Which content a file has, by a number: two files of one number hold the same content. The text
 /// of a content someone wrote is the world's (`World.texts`); that of one the fake made up is made
@@ -2759,5 +3555,230 @@ pub fn forget(list: *std.ArrayList(Text), path: []const u8) void {
     for (list.items, 0..) |held, i| if (eql(held.path, path)) {
         _ = list.orderedRemove(i);
         return;
+    };
+}
+
+// ---- what every command checks, and the conflicts one stops at ----
+
+/// A command stopped at the conflicts of `merged`, a merge onto HEAD, whose files are `head`:
+/// `repo` is in the middle of `operation`, or, for `conflictsLeft`, the command is over and git
+/// keeps nothing of it but the conflicts. Each file the merge changed is in the working tree and
+/// the index as it merged it; each conflicted file holds what the merge wrote, git's markers or
+/// the side that kept the file, and git keeps its stages. The status names a conflicted file as
+/// modified, whichever side deleted it. A rebase that applies patches and waits stops as one still.
+pub fn stopWith(world: *World, repo: *Repo, operation: t.Operation, head: []const Entry, merged: TreeMerge) !void {
+    const a = world.w();
+    try world.materialize(repo);
+    // A merge, a pick or a revert that stops while a rebase or a `git am` waits leaves it waiting,
+    // as the status names it first; so does a revert beside a merge or a cherry-pick that names
+    // the commit it stopped at, whose `MERGE_HEAD` or `CHERRY_PICK_HEAD` the status reads before
+    // `REVERT_HEAD`.
+    const before_revert = operation == .revert and ((repo.operation == .merge and !repo.squashing) or
+        (repo.operation == .cherryPick and repo.stopped_at != null));
+    const waits = repo.operation != null and repo.operation != operation and
+        (repo.operation == .rebase or repo.operation == .am or before_revert);
+    if (!waits) {
+        repo.applies_patches = repo.applies_patches and operation == .rebase and repo.operation == .rebase;
+        repo.operation = if (operation == .conflictsLeft) null else operation;
+    }
+    repo.editing = false;
+    repo.conflicts.clearRetainingCapacity();
+    repo.resolved.clearRetainingCapacity();
+    repo.stages.clearRetainingCapacity();
+    repo.applied.clearRetainingCapacity();
+    for (try diffTrees(a, head, merged.tree)) |file| {
+        if (conflictIn(merged.conflicts, file.path)) continue;
+        const held = if (blobIn(merged.tree, file.path)) |b| try world.blobText(a, file.path, b) else null;
+        try takeFile(world, repo, file.path, held, true);
+        try repo.applied.append(a, try world.keep(file.path));
+    }
+    for (merged.conflicts) |stages| {
+        const path = try world.keep(stages.path);
+        try repo.conflicts.append(a, stages.conflict());
+        repo.conflicts.items[repo.conflicts.items.len - 1].path = path;
+        try world.keepStages(repo, stages);
+        unchange(repo, path);
+        try repo.changes.append(a, .{ .path = path, .kind = .modified });
+        try world.setWorking(repo, path, stages.merged);
+        try repo.applied.append(a, path);
+    }
+}
+
+fn conflictIn(list: []const Stages, path: []const u8) bool {
+    for (list) |s| if (eql(s.path, path)) return true;
+    return false;
+}
+
+/// The working tree and the index of `repo` hold `held` of the file at `path`, or no such file
+/// for null, as a change where the last commit holds otherwise; the index the last commit's,
+/// where `staged` says not.
+pub fn takeFile(world: *World, repo: *Repo, path: []const u8, held: ?[]const u8, staged: bool) !void {
+    const a = world.w();
+    const kept = try world.keep(path);
+    const head = try world.headText(a, repo, path);
+    unchange(repo, kept);
+    // Without `.gitignore`, nothing is left out.
+    if (held == null and eql(path, ".gitignore")) try world.ignore(repo, "");
+    const kind: t.ChangeKind = if (held == null)
+        .deleted
+    else if (head == null)
+        .new
+    else if (!eql(head.?, held.?))
+        .modified
+    else
+        return;
+    if (kind == .deleted and head == null) return;
+    try repo.changes.append(a, .{ .path = kept, .kind = kind });
+    if (held) |now| try world.setWorking(repo, kept, now);
+    if (staged) try repo.staged.append(a, kept);
+}
+
+/// The command that runs stopped at the conflicts of `merged`, as `stopWith` leaves them, and
+/// fails with git's words.
+pub fn stop(world: *World, repo: *Repo, operation: t.Operation, head: []const Entry, merged: TreeMerge) Error {
+    world.stopWith(repo, operation, head, merged) catch |e| return e;
+    return world.fail("CONFLICT (content): Merge conflict in {s}", .{merged.conflicts[0].path});
+}
+
+/// Fails while `repo` has changes of files git tracks, in the index or beyond it, as a rebase
+/// does.
+pub fn noTrackedChanges(world: *World, repo: *const Repo, command: []const u8) Failed!void {
+    for (repo.changes.items) |change| if (change.kind != .new or world.inIndex(repo, change.path)) {
+        return world.fail("error: cannot {s}: You have unstaged changes.\nerror: Please commit or stash them.", .{
+            command,
+        });
+    };
+}
+
+/// Fails while a rebase of `repo` waits or a file is conflicted: git starts no other rebase
+/// then. A cherry-pick or a revert that waits with nothing conflicted is no hindrance.
+pub fn noRebase(world: *World, repo: *const Repo) Failed!void {
+    if (repo.operation == .rebase) return world.fail("fatal: It seems that there is already a {s} directory", .{
+        if (repo.applies_patches) "rebase-apply" else "rebase-merge",
+    });
+    if (repo.operation == .am)
+        return world.fail("fatal: It looks like 'git am' is in progress. Cannot rebase.", .{});
+    try world.noneConflicted(repo);
+}
+
+/// Fails unless `repo` is at rest: git starts no merge, cherry-pick or revert while one of
+/// them, or a rebase, waits or a file is conflicted.
+pub fn atRest(world: *World, repo: *const Repo) Failed!void {
+    if (repo.operation) |operation| return world.fail("a {t} is in progress", .{operation});
+    try world.noneConflicted(repo);
+}
+
+/// Fails unless `repo` is at rest for a merge, a cherry-pick or a revert, which git starts while a
+/// rebase or a `git am` waits, as it keeps no `MERGE_HEAD`, `CHERRY_PICK_HEAD` or `REVERT_HEAD`
+/// then, but no file may be conflicted (`test/fake_git_test.zig`, "a merge, a pick and a revert
+/// run while a rebase or a `git am` waits").
+pub fn atRestFor(world: *World, repo: *const Repo) Failed!void {
+    if (repo.operation) |operation| switch (operation) {
+        .rebase, .am => {},
+        else => return world.fail("a {t} is in progress", .{operation}),
+    };
+    try world.noneConflicted(repo);
+}
+
+/// Fails where git knows no one to write a commit of `repo` as: neither the repository's own
+/// config nor git's global one names someone, by a name and an email, as git asks with
+/// `user.useConfigOnly`.
+pub fn identified(world: *World, repo: *Repo) Failed!void {
+    const who = mainOf(repo).local_identity orelse world.identity;
+    if (who == null or who.?.name.len == 0 or who.?.email.len == 0)
+        return world.fail("Author identity unknown\n\n*** Please tell me who you are.", .{});
+}
+
+/// Fails where a command that changes the files `paths` of `repo` would overwrite a change of
+/// one: git refuses, and changes nothing. `command` is the word git says it with.
+pub fn untouched(world: *World, repo: *const Repo, paths: []const []const u8, command: []const u8) Failed!void {
+    for (paths) |path| if (changeOf(repo, path)) |change| {
+        const untracked = change.kind == .new and !world.inIndex(repo, path);
+        const which = if (untracked)
+            "The following untracked working tree files"
+        else
+            "Your local changes to the following files";
+        return world.fail("error: {s} would be overwritten by {s}:\n\t{s}\nAborting", .{ which, command, path });
+    };
+}
+
+/// Fails while `repo` has conflicted files: git leaves no index that holds them.
+pub fn noneConflicted(world: *World, repo: *const Repo) Failed!void {
+    if (repo.conflicts.items.len != 0) return world.fail("{s} needs merge", .{repo.conflicts.items[0].path});
+}
+
+/// The place in `chain`, the commits HEAD continues newest first, of the oldest of the commits
+/// `named`, which a reorder or a squash writes again from: each must be a commit of it, and no
+/// commit from it on a merge.
+pub fn rewritable(world: *World, chain: []const *const Commit, named: []const []const u8) Failed!usize {
+    var oldest: usize = 0;
+    // git says a commit that is not there is none; the executor refuses one off the branch.
+    for (named) |one_named| oldest = @max(oldest, placeIn(chain, one_named) orelse {
+        if (world.commitOf(one_named) == null) return world.fail("fatal: Not a valid commit name {s}", .{one_named});
+        return world.refuse("{s} is not a commit of the current branch that can be written again", .{one_named});
+    });
+    for (chain[0 .. oldest + 1]) |c| if (c.merge())
+        return world.refuse("the commit {s} is a merge, and is not written again", .{c.sha});
+    return oldest;
+}
+
+/// What a command left in the folder at `path`, if it left one.
+pub fn leftAt(world: *const World, path: []const u8) ?Leftover {
+    for (world.leftovers.items) |known| if (eql(known.path, path)) return known.what;
+    return null;
+}
+
+pub fn forgetLeftover(world: *World, path: []const u8) void {
+    for (world.leftovers.items, 0..) |known, i| if (eql(known.path, path)) {
+        _ = world.leftovers.orderedRemove(i);
+        return;
+    };
+}
+
+/// The repository of the call's subject, which must be on disk.
+pub fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
+    const path = (subject orelse return world.refuse("no repository is open", .{})).repository orelse
+        return world.refuse("no repository is open", .{});
+    return world.find(path) orelse world.fail("{s} is no longer there", .{path});
+}
+
+/// The world's time, in seconds since 1970-01-01 00:00 UTC, as git keeps a time.
+pub fn seconds(world: *const World) i64 {
+    return @divFloor(world.now, std.time.ms_per_s);
+}
+
+/// How a command that writes the index of `repo` fails while another git holds its lock
+/// (causes.zig).
+pub fn locked(a: Allocator, repo: *const Repo) !S.Rt.OpError {
+    return .{
+        .name = .@"Repository.Locked",
+        .cause = try a.print("fatal: Unable to create '{s}/.git/index.lock': File exists.", .{repo.path}),
+    };
+}
+
+/// A command of an effect that writes the index of `repo` at one of its stages fails there while
+/// another git holds its lock: the merge of a pull, after its fetch, and the switch before a branch
+/// is deleted.
+pub fn indexFree(world: *World, a: Allocator, repo: *const Repo) !void {
+    if (!repo.locked) return;
+    const failure = try locked(a, repo);
+    return world.failAs(failure.name, "{s}", .{failure.cause});
+}
+
+/// The command that talks to the remote at `url` fails while the remote can't be reached or
+/// refuses who asks: a fetch, a pull's fetch, a push, a clone and a deletion on the remote.
+pub fn reachRemote(world: *World, url: []const u8) !void {
+    const trouble = world.remote_trouble orelse return;
+    return switch (trouble) {
+        .unreachable_host => world.failAs(
+            .@"Remote.Failed",
+            "fatal: unable to access '{s}/': Could not resolve host",
+            .{url},
+        ),
+        .refuses => world.failAs(
+            .@"Remote.Failed",
+            "remote: Permission denied.\nfatal: unable to access '{s}/': The requested URL returned error: 403",
+            .{url},
+        ),
     };
 }

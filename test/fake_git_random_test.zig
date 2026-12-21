@@ -59,6 +59,7 @@ const fake = @import("gitdesk_world.zig");
 const commands = @import("fake_git/commands.zig");
 const fake_issues = @import("fake_git/issues.zig");
 const repo_file = @import("fake_git/repository.zig");
+const world_file = @import("fake_git/world.zig");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -1050,7 +1051,7 @@ const Pair = struct {
     /// The issues of the fake's repository, as the app core read them to name one: none where the
     /// read fails.
     fn fakeIssues(pair: *Pair, a: Allocator) !t.Issues {
-        return pair.world.perform(a, .@"Git.Issues", pair.fake_path, {}) catch |e| switch (e) {
+        return world_file.perform(&pair.world, a, .@"Git.Issues", pair.fake_path, {}) catch |e| switch (e) {
             error.Failed => .{},
             else => |other| return other,
         };
@@ -1069,7 +1070,7 @@ const Pair = struct {
     /// failed with.
     fn issuesSaid(pair: *Pair, a: Allocator) ![2][]const u8 {
         var fake_out: std.Io.Writer.Allocating = .init(a);
-        if (pair.world.perform(a, .@"Git.Issues", pair.fake_path, {})) |read|
+        if (world_file.perform(&pair.world, a, .@"Git.Issues", pair.fake_path, {})) |read|
             try describeIssues(&fake_out.writer, a, read)
         else |e| switch (e) {
             error.Failed => try fake_out.writer.print("the issues failed with {t}\n", .{pair.world.failed_with}),
@@ -1099,7 +1100,7 @@ const Pair = struct {
 
     /// The status of the repository at `path` on the fake's side, as `Git.Status` reads it.
     fn readFakeAt(pair: *Pair, a: Allocator, path: []const u8) !Read {
-        const st = pair.world.perform(a, .@"Git.Status", path, sandbox.readIn(path)) catch |e| switch (e) {
+        const st = world_file.perform(&pair.world, a, .@"Git.Status", path, sandbox.readIn(path)) catch |e| switch (e) {
             error.Failed => return .{ .failed = pair.world.failed_with },
             else => |other| return other,
         };
@@ -1371,7 +1372,8 @@ const Pair = struct {
     ) ![2]Ended {
         const fake_subject = subjectOf(effect, fake_request, pair.fake_path);
         const real_subject = subjectOf(effect, real_request, pair.real_path);
-        const fake_ended: Ended = if (pair.world.performFor(a, effect, fake_subject, fake_request)) |result|
+        const fake_result = world_file.performFor(&pair.world, a, effect, fake_subject, fake_request);
+        const fake_ended: Ended = if (fake_result) |result|
             .{ .result = try describeResult(a, effect, result, fake_root) }
         else |e| switch (e) {
             error.Failed => .{ .failed = .{
@@ -1462,7 +1464,7 @@ const Pair = struct {
         const path = v.change(step, step.a) orelse return null;
         const request = sandbox.plainDiff(.{ .working = .{ .path = path } });
         // A diff that fails is none to pick lines of; any other error is the test's.
-        return pair.world.perform(a, .@"Git.Diff", pair.fake_path, request) catch |e| switch (e) {
+        return world_file.perform(&pair.world, a, .@"Git.Diff", pair.fake_path, request) catch |e| switch (e) {
             error.Failed => null,
             else => e,
         };

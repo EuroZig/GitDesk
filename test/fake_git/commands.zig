@@ -1,23 +1,22 @@
-//! The commands of the fake git: how an effect the app core's steps ask for is run, the way its
-//! executor runs it, which the function of its area performs (`effects.zig`), the questions git
-//! asks, the refusals it makes, the conflicts a command stops at, git's sequencer, `git am` and the
-//! pop of a stash, which the areas share, and what an effect the simulator fails or cancels left
-//! (docs/adr/index.md#0159).
+//! The commands of the fake git that the areas of its effects share (`effects.zig`): the refusals
+//! it makes, git's sequencer, `git am` and the pop of a stash, the fetches and the pushes, the
+//! issues a repository keeps, its diffs, and what changes outside while an effect is in flight
+//! (docs/adr/index.md#0159). The conflicts a command stops at and the checks every command makes
+//! are the world's (`repository.zig`).
 
 const std = @import("std");
-const Allocator = std.mem.Allocator;
 const uim = @import("uim");
+const Allocator = std.mem.Allocator;
 const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
 const optionalEql = gitdesk_app.optionalEql;
-const world_file = @import("world.zig");
-const World = world_file.World;
-const S = world_file.S;
+const repo_file = @import("repository.zig");
+const World = repo_file.World;
 const Failed = World.Failed;
 const Error = World.Error;
-const repo_file = @import("repository.zig");
+const takeFile = repo_file.takeFile;
 const Repo = repo_file.Repo;
 const Commit = repo_file.Commit;
 const Entry = repo_file.Entry;
@@ -44,11 +43,7 @@ const tipOf = repo_file.tipOf;
 const refIn = repo_file.refIn;
 const refName = repo_file.refName;
 const setRef = repo_file.setRef;
-const dropRef = repo_file.dropRef;
-const linkNamed = repo_file.linkNamed;
 const upstreamIn = repo_file.upstreamIn;
-const placeIn = repo_file.placeIn;
-const blobIn = repo_file.blobIn;
 const edited = repo_file.edited;
 const sameTree = repo_file.sameTree;
 const diffTrees = repo_file.diffTrees;
@@ -61,7 +56,6 @@ const mailbox_patch = repo_file.mailbox_patch;
 const rebased_commit = repo_file.rebased_commit;
 const indexIsHead = repo_file.indexIsHead;
 const Pick = repo_file.Pick;
-const TreeMerge = repo_file.TreeMerge;
 const stagesOf = repo_file.stagesOf;
 const hookRefuses = repo_file.hookRefuses;
 const hook_refused = repo_file.hook_refused;
@@ -75,86 +69,6 @@ pub fn chance(world: *const World, repo: *const Repo, effect: M.Effect, named: [
     hasher.update(named);
     hasher.update(tipOf(repo) orelse "");
     return hasher.final();
-}
-
-/// A command stopped at the conflicts of `merged`, a merge onto HEAD, whose files are `head`:
-/// `repo` is in the middle of `operation`, or, for `conflictsLeft`, the command is over and git
-/// keeps nothing of it but the conflicts. Each file the merge changed is in the working tree and
-/// the index as it merged it; each conflicted file holds what the merge wrote, git's markers or
-/// the side that kept the file, and git keeps its stages. The status names a conflicted file as
-/// modified, whichever side deleted it. A rebase that applies patches and waits stops as one still.
-pub fn stopWith(world: *World, repo: *Repo, operation: t.Operation, head: []const Entry, merged: TreeMerge) !void {
-    const a = world.w();
-    try world.materialize(repo);
-    // A merge, a pick or a revert that stops while a rebase or a `git am` waits leaves it waiting,
-    // as the status names it first; so does a revert beside a merge or a cherry-pick that names
-    // the commit it stopped at, whose `MERGE_HEAD` or `CHERRY_PICK_HEAD` the status reads before
-    // `REVERT_HEAD`.
-    const before_revert = operation == .revert and ((repo.operation == .merge and !repo.squashing) or
-        (repo.operation == .cherryPick and repo.stopped_at != null));
-    const waits = repo.operation != null and repo.operation != operation and
-        (repo.operation == .rebase or repo.operation == .am or before_revert);
-    if (!waits) {
-        repo.applies_patches = repo.applies_patches and operation == .rebase and repo.operation == .rebase;
-        repo.operation = if (operation == .conflictsLeft) null else operation;
-    }
-    repo.editing = false;
-    repo.conflicts.clearRetainingCapacity();
-    repo.resolved.clearRetainingCapacity();
-    repo.stages.clearRetainingCapacity();
-    repo.applied.clearRetainingCapacity();
-    for (try diffTrees(a, head, merged.tree)) |file| {
-        if (conflictIn(merged.conflicts, file.path)) continue;
-        const text = if (blobIn(merged.tree, file.path)) |blob| try world.blobText(a, file.path, blob) else null;
-        try takeFile(world, repo, file.path, text, true);
-        try repo.applied.append(a, try world.keep(file.path));
-    }
-    for (merged.conflicts) |stages| {
-        const path = try world.keep(stages.path);
-        try repo.conflicts.append(a, stages.conflict());
-        repo.conflicts.items[repo.conflicts.items.len - 1].path = path;
-        try world.keepStages(repo, stages);
-        unchange(repo, path);
-        try repo.changes.append(a, .{ .path = path, .kind = .modified });
-        try world.setWorking(repo, path, stages.merged);
-        try repo.applied.append(a, path);
-    }
-}
-
-fn conflictIn(list: []const repo_file.Stages, path: []const u8) bool {
-    for (list) |s| if (eql(s.path, path)) return true;
-    return false;
-}
-
-/// The working tree and the index of `repo` hold `text` of the file at `path`, or no such file
-/// for null, as a change where the last commit holds otherwise; the index the last commit's,
-/// where `staged` says not.
-pub fn takeFile(world: *World, repo: *Repo, path: []const u8, text: ?[]const u8, staged: bool) !void {
-    const a = world.w();
-    const kept = try world.keep(path);
-    const head = try world.headText(a, repo, path);
-    unchange(repo, kept);
-    // Without `.gitignore`, nothing is left out.
-    if (text == null and eql(path, ".gitignore")) try world.ignore(repo, "");
-    const kind: t.ChangeKind = if (text == null)
-        .deleted
-    else if (head == null)
-        .new
-    else if (!eql(head.?, text.?))
-        .modified
-    else
-        return;
-    if (kind == .deleted and head == null) return;
-    try repo.changes.append(a, .{ .path = kept, .kind = kind });
-    if (text) |held| try world.setWorking(repo, kept, held);
-    if (staged) try repo.staged.append(a, kept);
-}
-
-/// The command that runs stopped at the conflicts of `merged`, as `stopWith` leaves them, and
-/// fails with git's words.
-pub fn stop(world: *World, repo: *Repo, operation: t.Operation, head: []const Entry, merged: TreeMerge) Error {
-    world.stopWith(repo, operation, head, merged) catch |e| return e;
-    return world.fail("CONFLICT (content): Merge conflict in {s}", .{merged.conflicts[0].path});
 }
 
 /// What git's markers call a commit picked: its sha, abbreviated, and its summary.
@@ -458,7 +372,7 @@ pub fn runTodo(
 ) Error!void {
     var done: u8 = 0;
     while (repo.todo.items.len != 0) : (done += 1) {
-        if (done != 0 and operation == .cherryPick) try world.midway(a, repo, effect, done);
+        if (done != 0 and operation == .cherryPick) try midway(world, a, repo, effect, done);
         const pick = repo.todo.orderedRemove(0);
         applyPick(world, a, repo, operation, pick) catch |e| {
             if (repo.operation == null and repo.conflicts.items.len == 0) {
@@ -838,7 +752,7 @@ pub fn rebaseOnto(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, br
     try world.noTrackedChanges(repo, "rebase");
     const onto = refIn(repo.git.branches.items, branch) orelse
         return world.fail("there is no branch named {s}", .{branch});
-    return world.rebaseOntoCommit(a, repo, effect, onto, branch);
+    return rebaseOntoCommit(world, a, repo, effect, onto, branch);
 }
 
 /// The current branch of `repo` is rebased onto the commit `onto`, which `named` names, as git's
@@ -897,154 +811,6 @@ fn linearTo(world: *const World, base: []const u8, tip: []const u8) bool {
     return true;
 }
 
-/// Fails while `repo` has changes of files git tracks, in the index or beyond it, as a rebase
-/// does.
-pub fn noTrackedChanges(world: *World, repo: *const Repo, command: []const u8) Failed!void {
-    for (repo.changes.items) |change| if (change.kind != .new or world.inIndex(repo, change.path)) {
-        return world.fail("error: cannot {s}: You have unstaged changes.\nerror: Please commit or stash them.", .{
-            command,
-        });
-    };
-}
-
-/// Fails while a rebase of `repo` waits or a file is conflicted: git starts no other rebase
-/// then. A cherry-pick or a revert that waits with nothing conflicted is no hindrance.
-pub fn noRebase(world: *World, repo: *const Repo) Failed!void {
-    if (repo.operation == .rebase) return world.fail("fatal: It seems that there is already a {s} directory", .{
-        if (repo.applies_patches) "rebase-apply" else "rebase-merge",
-    });
-    if (repo.operation == .am)
-        return world.fail("fatal: It looks like 'git am' is in progress. Cannot rebase.", .{});
-    try world.noneConflicted(repo);
-}
-
-/// Fails unless `repo` is at rest: git starts no merge, cherry-pick or revert while one of
-/// them, or a rebase, waits or a file is conflicted.
-pub fn atRest(world: *World, repo: *const Repo) Failed!void {
-    if (repo.operation) |operation| return world.fail("a {t} is in progress", .{operation});
-    try world.noneConflicted(repo);
-}
-
-/// Fails unless `repo` is at rest for a merge, a cherry-pick or a revert, which git starts while a
-/// rebase or a `git am` waits, as it keeps no `MERGE_HEAD`, `CHERRY_PICK_HEAD` or `REVERT_HEAD`
-/// then, but no file may be conflicted (`test/fake_git_test.zig`, "a merge, a pick and a revert
-/// run while a rebase or a `git am` waits").
-pub fn atRestFor(world: *World, repo: *const Repo) Failed!void {
-    if (repo.operation) |operation| switch (operation) {
-        .rebase, .am => {},
-        else => return world.fail("a {t} is in progress", .{operation}),
-    };
-    try world.noneConflicted(repo);
-}
-
-/// Fails where git knows no one to write a commit of `repo` as: neither the repository's own
-/// config nor git's global one names someone, by a name and an email, as git asks with
-/// `user.useConfigOnly`.
-pub fn identified(world: *World, repo: *Repo) Failed!void {
-    const who = mainOf(repo).local_identity orelse world.identity;
-    if (who == null or who.?.name.len == 0 or who.?.email.len == 0)
-        return world.fail("Author identity unknown\n\n*** Please tell me who you are.", .{});
-}
-
-/// Fails where a command that changes the files `paths` of `repo` would overwrite a change of
-/// one: git refuses, and changes nothing. `command` is the word git says it with.
-pub fn untouched(world: *World, repo: *const Repo, paths: []const []const u8, command: []const u8) Failed!void {
-    for (paths) |path| if (changeOf(repo, path)) |change| {
-        const untracked = change.kind == .new and !world.inIndex(repo, path);
-        const which = if (untracked)
-            "The following untracked working tree files"
-        else
-            "Your local changes to the following files";
-        return world.fail("error: {s} would be overwritten by {s}:\n\t{s}\nAborting", .{ which, command, path });
-    };
-}
-
-/// Fails while `repo` has conflicted files: git leaves no index that holds them.
-pub fn noneConflicted(world: *World, repo: *const Repo) Failed!void {
-    if (repo.conflicts.items.len != 0) return world.fail("{s} needs merge", .{repo.conflicts.items[0].path});
-}
-
-/// The place in `chain`, the commits HEAD continues newest first, of the oldest of the commits
-/// `named`, which a reorder or a squash writes again from: each must be a commit of it, and no
-/// commit from it on a merge.
-pub fn rewritable(world: *World, chain: []const *const Commit, named: []const []const u8) Failed!usize {
-    var oldest: usize = 0;
-    // git says a commit that is not there is none; the executor refuses one off the branch.
-    for (named) |one_named| oldest = @max(oldest, placeIn(chain, one_named) orelse {
-        if (world.commitOf(one_named) == null) return world.fail("fatal: Not a valid commit name {s}", .{one_named});
-        return world.refuse("{s} is not a commit of the current branch that can be written again", .{one_named});
-    });
-    for (chain[0 .. oldest + 1]) |c| if (c.merge())
-        return world.refuse("the commit {s} is a merge, and is not written again", .{c.sha});
-    return oldest;
-}
-
-// ---- the executor ----
-
-/// Runs the effect `job` waits for, the way its executor does.
-/// Whether `effect` reads the repository, or changes nothing a status holds: the saved state,
-/// git's config and the platform.
-pub fn keepsStatus(effect: M.Effect) bool {
-    return switch (effect) {
-        .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel", .@"Git.Locate" => true,
-        // The link to the command line tool is outside every repository.
-        .@"CommandLineTool.Install" => true,
-        // It writes the objects of the merge it works out, which no status reads.
-        .@"Git.MergeTree" => true,
-        .@"Git.Reflog", .@"Git.Refs" => true,
-        // The objects of a commit, which no status reads.
-        .@"Git.Files", .@"Git.FileContent", .@"Git.Blame", .@"Git.StashEntryFiles" => true,
-        // The sizes of the files a commit takes, read before it changes anything.
-        .@"Git.LargeFiles" => true,
-        .@"Git.Authors", .@"Git.AuthorWeeks" => true,
-        .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
-        .@"Git.Trust" => true,
-        // The keys are outside every repository.
-        .@"Git.SigningKeys" => true,
-        // The issues are kept apart from the working tree, the index and the refs a status reads. A
-        // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
-        // does: no tag, no branch of a remote and no time of a fetch changes.
-        .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.EditMilestone", .@"Git.SyncIssues" => true,
-        .@"Git.IssueCommits" => true,
-        .@"Git.NamingCommits" => true,
-        .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
-        .@"State.Relocate" => true,
-        .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
-        .@"State.HistoryOptions" => true,
-        .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => true,
-        .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => true,
-        // A diff tool reads the versions it compares.
-        .@"Git.CompareTools", .@"Git.DiffTool" => true,
-        // The file a commit is written to is one the save panel picked outside the world's
-        // repositories.
-        .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => true,
-        // So is the file the log is written to.
-        .@"Log.Write" => true,
-        // So are the changes, which a temporary index of its own takes; the file a patch is read
-        // from is one the open panel picked there, which the world doesn't hold.
-        .@"External.PickFile", .@"Git.ChangesPatch" => true,
-        // So is the folder the open panel picked as the one a repository was moved to.
-        .@"External.PickFolder" => true,
-        else => false,
-    };
-}
-
-/// An effect that changes what a status holds is about to change the repository of the
-/// call's subject: the status read since is no longer its.
-pub fn changing(world: *World, effect: M.Effect, call: u64, subject: ?M.Subject) void {
-    if (keepsStatus(effect)) return;
-    // A clone and a new repository make one where none is: in a folder that holds one, git refuses
-    // them, and the repository stays as it was, its status read since with it. So does the answer
-    // to a clone's question, which the clone goes on with, and to a question of a command that
-    // changes nothing a status holds, a sync of the issues.
-    if (effect == .@"Git.Clone" or effect == .@"Git.Init") return;
-    if (effect == .@"Git.Answer") if (world.commandAnswered(call)) |command| {
-        if (command == .@"Git.Clone" or keepsStatus(command)) return;
-    };
-    const path = (subject orelse return).repository orelse return;
-    if (world.find(path)) |repo| world.sharersChanged(repo, false);
-}
-
 /// What the worktrees of the repository of `repo` share may have changed: the status read
 /// of each since is no longer its. Where `outside` says a change from outside made it, `repo`
 /// reports its status; a command's call reads it after the command. The others are told by their
@@ -1059,112 +825,23 @@ pub fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
     };
 }
 
-pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
-    const request = @field(job.request.effect.?, @tagName(effect));
-    world.changes += 1;
-    // Told to stop, a read or a command that talks to a remote is killed, as the executors kill it;
-    // a command that writes runs to its end
-    // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md). A transfer may
-    // be killed halfway, and leaves what one the simulator cancels leaves (`leaveWork`).
-    const call = job.request.call.id;
-    if (job.told_to_stop and killedWhenStopped(effect)) {
-        const cause = @tagName(effect) ++ " was told to stop";
-        if (comptime transfers(effect)) try leaveKilled(world, a, effect, job, cause);
-        // The answer's git is killed with the command that waited for it.
-        if (effect == .@"Git.Answer") world.dropWaiting(call);
-        return job.fail(.Cancelled, cause);
-    }
-    // Giving up refuses the question and waits for git's end: it runs no git of its own.
-    if (comptime effect == .@"Git.GiveUp") return world.dropWaiting(call);
-    world.changing(effect, call, job.request.subject);
-    if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
-        if (effect == .@"Git.Status") world.unread(request.worktree);
-        if (effect == .@"Git.Answer") world.dropWaiting(call);
-        return job.fail(lasted.name, lasted.cause);
-    }
-    // git asks, and waits for the answer (ADR 0252).
-    if (comptime M.ResultOf(effect) == t.RemoteEnd) {
-        const asked = world.question(effect, request, call, job.aimedAt(Aim)) catch |e| return switch (e) {
-            error.Failed => job.fail(world.failed_with, world.cause),
-            error.Rejected => unreachable,
-            else => |other| other,
-        };
-        if (asked) |prompt| {
-            job.endAs(aimOf(prompt));
-            return .{ .prompt = prompt };
-        }
-    }
-    world.in_flight = true;
-    defer world.in_flight = false;
-    // Something outside may change the repository once the command started. A clone and a new
-    // repository run in no repository: one their folder holds stays as it was (`changing`), and so
-    // does the answer a clone goes on with. Nor does an effect that keeps the status, the answer
-    // that goes on with one among them, which reads no status after it to see such a change.
-    const makes = effect == .@"Git.Clone" or effect == .@"Git.Init";
-    const goes_on: ?M.Effect = if (effect == .@"Git.Answer") world.commandAnswered(call) else null;
-    const in_repository = goes_on != .@"Git.Clone";
-    const keeps = keepsStatus(effect) or if (goes_on) |command| keepsStatus(command) else false;
-    const of_subject = if (job.request.subject) |s| s.repository else null;
-    if (!keeps and !makes) if (in_repository) if (of_subject) |path| {
-        if (world.find(path)) |repo| try world.midway(a, repo, effect, 0);
-    };
-    const ran = if (comptime effect == .@"Git.Answer")
-        world.answered(a, request, call, job.request.subject)
-    else
-        world.run(a, effect, request, job.request.subject);
-    world.in_flight = false;
-    try world.settleSubject(job.request.subject);
-    return ran catch |e| return switch (e) {
-        error.Failed => job.fail(
-            world.lockedAfter(if (job.request.subject) |s| s.repository else null),
-            world.cause,
-        ),
-        error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
-        else => |other| other,
-    };
-}
-
-/// Whether the executor of `effect` kills its git when it is told to stop, by a cancel, a close or
-/// a quit: a read, and a command that talks to a remote. The others run to their end. The
-/// executors say the same (`stoppingOf` of src/exec/executors.zig), which fake_git_test.zig holds.
-pub fn killedWhenStopped(effect: M.Effect) bool {
-    return switch (effect) {
-        .@"State.Read",
-        .@"Git.Version",
-        .@"Git.Identity",
-        .@"Git.Status",
-        .@"Git.TopLevel",
-        .@"Git.Locate",
-        .@"Git.Diff",
-        .@"Git.Log",
-        .@"Git.Compare",
-        .@"Git.MergeTree",
-        .@"Git.Reflog",
-        .@"Git.Refs",
-        .@"Git.Files",
-        .@"Git.FileContent",
-        .@"Git.Blame",
-        .@"Git.Authors",
-        .@"Git.AuthorWeeks",
-        .@"Git.RepositorySettings",
-        .@"Git.SigningKeys",
-        .@"Git.Issues",
-        .@"Git.IssueCommits",
-        .@"Git.NamingCommits",
-        .@"Git.Clone",
-        .@"Git.Fetch",
-        .@"Git.Push",
-        .@"Git.Pull",
-        .@"Git.SubmoduleUpdate",
-        .@"Git.SubmoduleAdd",
-        .@"Git.SyncIssues",
-        .@"Git.Answer",
-        .@"Git.CompareTools",
-        .@"Git.DiffTool",
-        .@"Git.MergeTool",
-        => true,
-        else => false,
-    };
+/// While an effect that changes things is in flight, between its stages, something outside
+/// changes the repository now and then, as `disturb` of outside.zig does: one time in sixteen, by
+/// the seed, the stage `stage` and how far the session went, as the effect in flight has it changed
+/// (`World.in_flight`). The file watcher reports it.
+pub fn midway(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, stage: u8) !void {
+    const changeOutside = world.in_flight orelse return;
+    var hasher: std.hash.Wyhash = .init(world.seed);
+    hasher.update(@tagName(effect));
+    hasher.update(&.{stage});
+    hasher.update(std.mem.asBytes(&world.version));
+    hasher.update(std.mem.asBytes(&world.next_sha));
+    const drawn = hasher.final();
+    if (drawn % 16 != 0) return;
+    var prng: std.Random.DefaultPrng = .init(drawn);
+    try changeOutside(world, a, repo, prng.random());
+    repo.changed_outside = true;
+    sharersChanged(world, repo, true);
 }
 
 /// The folder at `path` went to the trash: it is gone from the disk, as a repository's folder moved
@@ -1183,433 +860,6 @@ pub fn trash(world: *World, path: []const u8) void {
     };
 }
 
-// ---- git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md) ----
-
-/// A command that asked, and waits for the answer: what the executors keep by the id of its call.
-pub const Waiting = struct {
-    call: u64,
-    /// The command, which runs once its question is answered.
-    request: M.Request,
-    /// What it asks now.
-    prompt: t.GitPrompt,
-    /// How many answers it was handed.
-    answers: u8 = 0,
-};
-
-/// The key ssh asks the passphrase of, and the host it asks whether to trust, in the world's
-/// questions.
-const asked_key = "/Users/ada/.ssh/id_ed25519";
-const asked_host = "example.com";
-
-/// The ends of a command that talks to a remote that a round of an exploration may aim it at:
-/// git's question of each kind (`S.World.of`). A command aimed at one asks it where its request
-/// says its call can, in a session that asks or not.
-pub const Aim = enum { credentials, passphrase, host, other };
-
-/// The ends `effect` may be aimed at: a question of each kind for a command that talks to a
-/// remote, none for the others and for the answer, which asks again as ssh does.
-pub fn aims(comptime effect: M.Effect) []const Aim {
-    if (comptime M.ResultOf(effect) != t.RemoteEnd or effect == .@"Git.Answer") return &.{};
-    return comptime std.enums.values(Aim);
-}
-
-/// The end of a question `prompt` is.
-fn aimOf(prompt: t.GitPrompt) Aim {
-    return switch (prompt) {
-        .credentials => .credentials,
-        .passphrase => .passphrase,
-        .host => .host,
-        .other => .other,
-    };
-}
-
-/// What git asks of the command `effect` with `request`, of the call `call`, and then waits: null
-/// where it asks nothing. It asks only where the request says its call can (`mayAsk`), as the
-/// executors give a command the helper, and there the question `aim` names, or, in a session that
-/// asks (`World.asks`), one drawn by the seed and the call: none, or one of each kind. Handed an
-/// answer (`Git.Answer`), the command asks again where ssh does: a passphrase that is wrong, three
-/// times in all, and the passphrase of the key after a host trusted; a refused password and a
-/// third wrong passphrase fail it as `Remote.Failed`, with git's words.
-pub fn question(
-    world: *World,
-    comptime effect: M.Effect,
-    request: M.RequestOf(effect),
-    call: u64,
-    aim: ?Aim,
-) Error!?t.GitPrompt {
-    if (comptime effect == .@"Git.Answer") {
-        const waiting = world.waitingOf(call) orelse return null;
-        waiting.answers += 1;
-        const drawn = drawFor(world, call, waiting.answers);
-        switch (waiting.prompt) {
-            .credentials => if (drawn % 4 == 0) {
-                world.dropWaiting(call);
-                const refused = "fatal: Authentication failed for 'https://{s}/'";
-                return world.failAs(.@"Remote.Failed", refused, .{asked_host});
-            },
-            .passphrase => if (drawn % 3 == 0) {
-                if (waiting.answers >= 3) {
-                    world.dropWaiting(call);
-                    return world.failAs(.@"Remote.Failed", "git@{s}: Permission denied (publickey).", .{asked_host});
-                }
-                return waiting.prompt;
-            },
-            // ssh asks for the passphrase of the key once the host is trusted, now and then.
-            .host => if (drawn % 2 == 0) {
-                waiting.prompt = .{ .passphrase = .{ .key = asked_key } };
-                waiting.answers = 0;
-                return waiting.prompt;
-            },
-            .other => {},
-        }
-        return null;
-    }
-    const may_ask = switch (effect) {
-        .@"Git.BranchDelete" => request.deleteRemote and request.mayAsk,
-        else => request.mayAsk,
-    };
-    if (!may_ask) return null;
-    const drawn = drawFor(world, call, 0) ^ std.hash.Wyhash.hash(world.seed, @tagName(effect));
-    const kind: Aim = aim orelse if (!world.asks) return null else switch (drawn % 5) {
-        0 => return null,
-        1 => .credentials,
-        2 => .passphrase,
-        3 => .host,
-        else => .other,
-    };
-    const prompt: t.GitPrompt = switch (kind) {
-        .credentials => .{ .credentials = .{
-            .host = asked_host,
-            .username = if (drawn / 5 % 2 == 0) "ada" else null,
-        } },
-        .passphrase => .{ .passphrase = .{ .key = asked_key } },
-        .host => .{ .host = .{ .host = asked_host, .keyType = "ED25519", .fingerprint = "SHA256:abcDEF+12/x" } },
-        .other => .{ .other = .{ .text = "Verification code: " } },
-    };
-    // A command of the call that still waited was given up as this one began.
-    world.dropWaiting(call);
-    const w = world.w();
-    try world.waiting.append(w, .{
-        .call = call,
-        .request = uim.typed.clone(w, @unionInit(M.Request, @tagName(effect), request)),
-        .prompt = prompt,
-    });
-    return prompt;
-}
-
-/// The command of the call `call` that waited for `request`, an answer, runs: it ends as it does
-/// where nothing asks. With none waiting, the answer fails as the executors fail it.
-pub fn answered(world: *World, a: Allocator, request: t.Answer, call: u64, subject: ?M.Subject) Error!t.RemoteEnd {
-    const waiting = world.waitingOf(call) orelse return world.run(a, .@"Git.Answer", request, subject);
-    const command = waiting.request;
-    world.dropWaiting(call);
-    switch (command) {
-        inline else => |asked, effect| {
-            if (comptime M.ResultOf(effect) != t.RemoteEnd or effect == .@"Git.Answer") unreachable;
-            return world.run(a, effect, asked, subject);
-        },
-    }
-}
-
-/// The command the call `call` keeps waiting, if one does.
-pub fn waitingOf(world: *World, call: u64) ?*Waiting {
-    for (world.waiting.items) |*waiting| if (waiting.call == call) return waiting;
-    return null;
-}
-
-/// The command an answer of the call `call` goes on with: the one it keeps waiting, if one does.
-pub fn commandAnswered(world: *World, call: u64) ?M.Effect {
-    return std.meta.activeTag((world.waitingOf(call) orelse return null).request);
-}
-
-/// The command the call `call` keeps waiting ends, if one does.
-pub fn dropWaiting(world: *World, call: u64) void {
-    for (world.waiting.items, 0..) |waiting, i| if (waiting.call == call) {
-        _ = world.waiting.swapRemove(i);
-        return;
-    };
-}
-
-/// A number for the question of the call `call` after `answers` answers, by the session's seed.
-fn drawFor(world: *const World, call: u64, answers: u8) u64 {
-    var hasher: std.hash.Wyhash = .init(world.seed);
-    hasher.update(std.mem.asBytes(&call));
-    hasher.update(std.mem.asBytes(&answers));
-    return hasher.final();
-}
-
-/// A command that talks to a remote: a clone, a fetch, a pull, a push or a sync of the issues.
-fn transfers(effect: M.Effect) bool {
-    return switch (effect) {
-        .@"Git.Clone", .@"Git.Fetch", .@"Git.Pull", .@"Git.Push", .@"Git.SyncIssues" => true,
-        else => false,
-    };
-}
-
-/// A transfer of `job` told to stop was killed at a stage drawn by the seed, the effect and how far
-/// the session went: it leaves what one the simulator cancels leaves (`leaveWork`), nothing, all
-/// of it or what it did halfway. Where a cause that lasts fails it before it reaches the remote,
-/// as a git that is not there, a folder that is gone, a remote that can't be reached or a full
-/// disk, it leaves nothing.
-fn leaveKilled(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job, cause: []const u8) !void {
-    if (world.git_trouble != null or world.remote_trouble != null or world.disk_full) return;
-    if (job.request.subject) |s| if (s.repository) |path| if (world.find(path)) |repo| {
-        if (repo.away != null) return;
-    };
-    var hasher: std.hash.Wyhash = .init(world.seed);
-    hasher.update(@tagName(effect));
-    hasher.update(std.mem.asBytes(&world.version));
-    hasher.update(std.mem.asBytes(&world.next_sha));
-    var prng: std.Random.DefaultPrng = .init(hasher.final());
-    try world.leaveWork(a, effect, job, .of(.Cancelled, cause), prng.random());
-}
-
-/// What the effect `job` waits for left, which the simulator fails with `failure` or whose call
-/// it cancels (docs/adr/index.md#0159). An
-/// effect that changes things has stages, and what it left is drawn among them: nothing, all
-/// of it, or what a command that stops halfway leaves. One that only reads leaves nothing.
-pub fn leaveWork(
-    world: *World,
-    a: Allocator,
-    comptime effect: M.Effect,
-    job: *S.Job,
-    failure: S.Rt.OpError,
-    random: std.Random,
-) !void {
-    const request = @field(job.request.effect.?, @tagName(effect));
-    const subject = job.request.subject;
-    world.changes += 1;
-    world.changing(effect, job.request.call.id, subject);
-    const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
-    switch (effect) {
-        // A read cancelled is one the user stopped, not one that failed.
-        .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
-        .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel", .@"Git.Locate" => {},
-        .@"Git.Reflog", .@"Git.Refs", .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => {},
-        .@"Git.StashEntryFiles" => {},
-        .@"Git.Authors", .@"Git.AuthorWeeks" => {},
-        // The link is made, or not at all.
-        .@"CommandLineTool.Install" => {},
-        .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
-        .@"Git.SigningKeys" => {},
-        .@"Git.Issues", .@"Git.IssueCommits" => {},
-        .@"Git.NamingCommits" => {},
-        // The library writes an issue or a milestone in one transaction of its refs: none, or all of
-        // it.
-        .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.EditMilestone" => if (random.boolean()) {
-            _ = world.run(a, effect, request, subject) catch |e| switch (e) {
-                error.Failed, error.Rejected => {},
-                else => |other| return other,
-            };
-        },
-        // The file is written, then the issues of a state renamed in one transaction of their refs:
-        // nothing, the file alone, or all of it.
-        .@"Git.EditWorkflowStates" => if (random.uintLessThan(u8, 3) != 0) {
-            const left: t.WorkflowStatesEdit = if (random.boolean()) .{ .states = request.states } else request;
-            _ = world.run(a, effect, left, subject) catch |e| switch (e) {
-                error.Failed, error.Rejected => {},
-                else => |other| return other,
-            };
-        },
-        // The file is written, then this clone's trust in git's config: nothing, the file alone, or
-        // all of it.
-        .@"Git.EditMirrors" => if (repo) |r| if (random.uintLessThan(u8, 3) != 0) {
-            world.editMirrors(a, r, request, random.boolean()) catch |e| switch (e) {
-                error.Failed, error.Rejected => {},
-                else => |other| return other,
-            };
-        },
-        // A sync that did nothing, merged the remote's issues and pushed none, or did all of it.
-        .@"Git.SyncIssues" => if (repo) |r| switch (random.uintLessThan(u8, 3)) {
-            0 => {},
-            1 => if (world.remoteOf(r.git, request.branch)) |link| if (world.remoteAt(link.url)) |remote| {
-                if (remote.issues) |theirs| {
-                    issues_file.merge(world.w(), try world.issuesOf(r), theirs, link.name) catch |e| switch (e) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
-                }
-            },
-            else => try world.allOf(a, effect, request, subject),
-        },
-        .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => {},
-        // git, ended while the merge tool is open, puts the file back as the conflict left it, and
-        // adds nothing.
-        .@"Git.CompareTools", .@"Git.DiffTool", .@"Git.MergeTool" => {},
-        // A file written halfway is outside the world.
-        .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch", .@"Log.Write" => {},
-        .@"External.PickFile", .@"External.PickFolder", .@"Git.ChangesPatch" => {},
-        // git applies a patch to the working tree whole or not at all, and `git am` that stops is
-        // given up.
-        .@"Git.ApplyPatch" => {},
-        // The saved state takes the place of the old one only once it is written whole, as
-        // the store renames it into place: a write that failed leaves the old one.
-        .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename", .@"State.Relocate" => {},
-        .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => {},
-        .@"State.HistoryOptions" => {},
-        .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => {},
-        // The repository's own name set, and not its email: git sets one at a time.
-        .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
-            const main = mainOf(r);
-            // The email is read before the identity is set, which a literal assigned to it sets first.
-            const email = if (main.local_identity) |was| was.email else "";
-            main.local_identity = .{ .name = try world.keep(who.name), .email = email };
-        },
-        // Whether commits are signed set, and not the rest: git sets one key at a time.
-        .@"Git.SetLocalSigning" => if (repo) |r| if (request.signing) |signing| if (random.boolean()) {
-            const main = mainOf(r);
-            var was = main.local_signing orelse t.Signing{};
-            was.commits = signing.commits;
-            main.local_signing = was;
-        },
-        // A commit a hook refused: the index stays as it was. git applies a patch whole or not
-        // at all.
-        .@"Git.Commit", .@"Git.Apply", .@"Git.ResolveFile" => {},
-        // Files restored that reached some of them, those the last commit has.
-        .@"Git.RestoreFiles" => if (repo) |r| for (request.paths) |path| {
-            if (world.inHead(r, path) and conflictAt(r.conflicts.items, path) == null and random.boolean())
-                unchange(r, path);
-        },
-        // A clone or a new repository whose folder is there, empty or half filled. A cancelled
-        // clone's folder goes, as the executor deletes it.
-        .@"Git.Clone", .@"Git.Init" => if (failure.name != .Cancelled) switch (random.uintLessThan(u8, 3)) {
-            0 => {},
-            1 => try world.leave(request.path, .empty),
-            else => if (effect == .@"Git.Clone") try world.leave(request.path, .half),
-        },
-        // A worktree whose folder is there, which git doesn't list.
-        .@"Git.WorktreeAdd" => if (random.boolean()) try world.leave(request.path, .half),
-        // A fetch that got the commits of the remotes before the one it stopped at, and of that one
-        // or not, and a pull that fetched and merged nothing.
-        .@"Git.Fetch" => if (repo) |r| switch (request.remotes) {
-            .ofBranch => if (world.remoteOf(r.git, request.branch)) |link| {
-                if (random.boolean()) try world.fetchNow(r, link);
-            },
-            .named => |name| if (repo_file.linkNamed(r.git, name)) |link| {
-                if (random.boolean()) try world.fetchedOne(r, link);
-            },
-            .all => {
-                const links = try linksByName(a, r.git);
-                const reached = random.uintAtMost(usize, links.len);
-                for (links[0..reached]) |link| try world.fetchedOne(r, link);
-            },
-        },
-        .@"Git.Pull" => if (repo) |r| if (world.remoteOf(r.git, request.branch)) |link| {
-            if (random.boolean()) try world.fetchNow(r, link);
-        },
-        // A push that sent the tags and not the branch.
-        .@"Git.Push" => if (repo) |r| if (if (request.to) |to|
-            linkNamed(r.git, to.remote)
-        else
-            world.remoteOf(r.git, request.branch)) |link| if (random.boolean())
-        {
-            if (world.remoteAt(link.url)) |remote| if (refIn(r.git.branches.items, request.branch)) |tip| {
-                _ = try world.sendTags(a, r, remote, tip);
-            };
-        },
-        // A discard that reached some of its files: the index is that of the last commit.
-        .@"Git.ResetHard", .@"Git.Clean" => if (repo) |r| {
-            var i: usize = 0;
-            while (i < r.changes.items.len) {
-                const change = r.changes.items[i];
-                const untracked = change.kind == .new and !world.inIndex(r, change.path);
-                const named = if (effect == .@"Git.Clean")
-                    untracked and (request.paths == null or has(request.paths.?, change.path))
-                else
-                    !untracked;
-                if (named and random.boolean()) unchange(r, change.path) else i += 1;
-            }
-            if (effect == .@"Git.ResetHard") resetIndex(r);
-        },
-        // A stash pop that brought back some of its files and kept the stash.
-        .@"Git.StashPop" => if (repo) |r| if (stashOfCommit(r, request.sha)) |place| {
-            const stash = &r.git.stashes.items[place];
-            const brought_back = random.uintLessThan(usize, stash.files.items.len + 1);
-            for (stash.files.items[0..brought_back]) |file| {
-                if (!changed(r, file.path)) try bringBack(world, r, stash, file);
-            }
-        },
-        // A stash made, with the changes still in the working tree, and the branch's older one
-        // not dropped yet.
-        .@"Git.StashPush" => if (repo) |r| {
-            const made = random.boolean() and r.changes.items.len != 0 and tipOf(r) != null;
-            if (made and !eql(r.branch, repo_file.detached))
-                try world.putAway(r, r.changes.items, .{ .marked = r.branch });
-        },
-        // The same, of the files named.
-        .@"Git.StashFiles" => if (repo) |r| {
-            const some = try changesOf(world, r, request.paths);
-            const made = random.boolean() and some.len != 0 and tipOf(r) != null;
-            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, some, .{ .marked = r.branch });
-        },
-        // git applies a patch whole or not at all.
-        .@"Git.StashRestoreFile" => {},
-        // A cherry-pick that picked the first commit and waits with the rest.
-        .@"Git.CherryPick" => if (repo) |r| if (random.boolean() and request.shas.len > 1) {
-            const first: M.RequestOf(effect) = .{ .shas = request.shas[0..1], .branch = request.branch };
-            const ended = world.run(a, effect, first, subject) catch |e| switch (e) {
-                error.Failed, error.Rejected => return world.settleSubject(subject),
-                else => |other| return other,
-            };
-            if (ended.inTheWay.len != 0) return world.settleSubject(subject);
-            if (r.operation == null) r.operation = .cherryPick;
-        },
-        // A rebase that applied its commits and waits, for a continue to end it.
-        .@"Git.Rebase", .@"Git.Reorder", .@"Git.Squash", .@"Git.Merge" => if (repo) |r| if (random.boolean()) {
-            const rebases = switch (effect) {
-                .@"Git.Merge" => request.strategy == .rebase,
-                else => true,
-            };
-            const was = tipOf(r);
-            const branch = r.branch;
-            world.run(a, effect, request, subject) catch |e| switch (e) {
-                error.Failed, error.Rejected => return world.settleSubject(subject),
-                else => |other| return other,
-            };
-            // The branch names the commit it named until the rebase is done, and HEAD the last
-            // commit picked.
-            const now = tipOf(r);
-            if (rebases and r.operation == null and r.conflicts.items.len == 0 and !optionalEql(was, now)) {
-                if (!eql(branch, detached)) if (was) |sha| try setRef(world.w(), &r.git.branches, branch, sha);
-                try detachAt(world, r, now);
-                r.orig_head = was;
-                r.operation = .rebase;
-            }
-        },
-        // The remote's branch deleted, and the local one kept.
-        .@"Git.BranchDelete" => if (repo) |r| switch (random.uintLessThan(u8, 3)) {
-            0 => {},
-            1 => if (request.deleteRemote) if (upstreamIn(r.git, request.branch)) |up| {
-                if (linkNamed(r.git, up.remote)) |link| if (world.remoteAt(link.url)) |remote| {
-                    dropRef(&remote.branches, up.merge);
-                    dropRef(&link.tracking, up.merge);
-                };
-            },
-            else => try world.allOf(a, effect, request, subject),
-        },
-        // The command that waited for the answer ends with it, having changed nothing: git asks
-        // before it fetches or sends anything (ADR 0252).
-        .@"Git.Answer", .@"Git.GiveUp" => world.dropWaiting(job.request.call.id),
-        // Done whole, or not at all: the saved state is written whole or not at all.
-        else => if (random.boolean()) try world.allOf(a, effect, request, subject),
-    }
-    try world.settleSubject(subject);
-}
-
-/// `effect` did all it does, though it is reported as failed.
-pub fn allOf(
-    world: *World,
-    a: Allocator,
-    comptime effect: M.Effect,
-    request: M.RequestOf(effect),
-    subject: ?M.Subject,
-) !void {
-    _ = world.run(a, effect, request, subject) catch |e| switch (e) {
-        error.Failed, error.Rejected => {},
-        else => |other| return other,
-    };
-}
-
 /// A status read of the working tree at `path` failed: after a command that changed it, its
 /// status is unread (`AfterCommand`).
 pub fn unread(world: *World, path: []const u8) void {
@@ -1625,19 +875,6 @@ pub fn leave(world: *World, path: []const u8, what: Leftover) !void {
         return;
     };
     try world.leftovers.append(world.w(), .{ .path = try world.keep(path), .what = what });
-}
-
-/// What a command left in the folder at `path`, if it left one.
-pub fn leftAt(world: *const World, path: []const u8) ?Leftover {
-    for (world.leftovers.items) |known| if (eql(known.path, path)) return known.what;
-    return null;
-}
-
-pub fn forgetLeftover(world: *World, path: []const u8) void {
-    for (world.leftovers.items, 0..) |known, i| if (eql(known.path, path)) {
-        _ = world.leftovers.orderedRemove(i);
-        return;
-    };
 }
 
 /// What `.gitignore` of the repository of the call's subject holds follows the file (`settle`).
@@ -1672,7 +909,7 @@ pub fn issuesOf(world: *World, repo: *Repo) !*issues_file.Store {
 /// What `repo` keeps of its issues, as `issuesOf` gives it, holding the `.gitissuez` of its working
 /// tree, which the library reads there as it reads a real one's.
 pub fn issuesAt(world: *World, a: Allocator, repo: *Repo) !*issues_file.Store {
-    const store = try world.issuesOf(repo);
+    const store = try issuesOf(world, repo);
     try issues_file.holdConfig(world.w(), store, try world.workingText(a, repo, issues_file.config_file));
     return store;
 }
@@ -1681,7 +918,7 @@ pub fn issuesAt(world: *World, a: Allocator, repo: *Repo) !*issues_file.Store {
 /// it git lists, and, where `trusts`, this clone's trust in those added, changed and removed, as the
 /// executor of `Git.EditMirrors` writes them; or refused, with nothing written.
 pub fn editMirrors(world: *World, a: Allocator, repo: *Repo, request: t.MirrorsEdit, trusts: bool) !void {
-    const store = try world.issuesAt(a, repo);
+    const store = try issuesAt(world, a, repo);
     const was = issues_file.configOf(store);
     const refused = issues_file.editMirrors(world.w(), store, request, trusts) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -1698,13 +935,6 @@ pub fn editMirrors(world: *World, a: Allocator, repo: *Repo, request: t.MirrorsE
 pub fn issuesRemote(world: *const World, repo: *const Repo) ?[]const u8 {
     const branch: ?[]const u8 = if (eql(repo.branch, repo_file.detached)) null else repo.branch;
     return (world.remoteOf(repo.git, branch) orelse return null).name;
-}
-
-/// The repository of the call's subject, which must be on disk.
-pub fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
-    const path = (subject orelse return world.refuse("no repository is open", .{})).repository orelse
-        return world.refuse("no repository is open", .{});
-    return world.find(path) orelse world.fail("{s} is no longer there", .{path});
 }
 
 /// The branch `name` of `repo`, as the world keeps its name; one only a remote has is made
@@ -1729,7 +959,7 @@ pub fn branchFor(world: *World, repo: *Repo, name: []const u8) !?[]const u8 {
 fn signatureOf(world: *World, sha: []const u8) ?t.Signature {
     const key = (world.commitOf(sha) orelse return null).signed orelse return null;
     if (key.format == .ssh) return .{ .sha = sha, .format = .ssh, .check = .unchecked };
-    for (world_file.installed_keys) |found| if (eql(found.key.id, key.id)) return .{
+    for (repo_file.installed_keys) |found| if (eql(found.key.id, key.id)) return .{
         .sha = sha,
         .format = .openpgp,
         .check = .good,
@@ -1743,7 +973,7 @@ fn signatureOf(world: *World, sha: []const u8) ?t.Signature {
 /// ssh-keygen refuse to sign with it.
 pub fn signable(world: *World, signed: ?t.SigningKeyId) Failed!void {
     const key = signed orelse return;
-    for (world_file.installed_keys) |found| if (eql(found.key.id, key.id)) return;
+    for (repo_file.installed_keys) |found| if (eql(found.key.id, key.id)) return;
     return world.fail("error: gpg failed to sign the data", .{});
 }
 
@@ -1762,7 +992,7 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
     const of = request.of();
     const path = of.path() orelse switch (of) {
         .commits => |picked| return .{
-            .files = try world.filesBetween(a, picked.shas),
+            .files = try filesBetween(world, a, picked.shas),
             .signature = if (picked.shas.len == 1) signatureOf(world, picked.shas[0]) else null,
         },
         else => unreachable,
@@ -1860,7 +1090,7 @@ pub fn diffKey(value: anytype) u64 {
 
 /// `git switch` to the branch `name` of `repo`, or to one only a remote has, which is made.
 pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Error!void {
-    const branch = try world.branchFor(repo, name) orelse
+    const branch = try branchFor(world, repo, name) orelse
         return world.fail("fatal: invalid reference: {s}", .{name});
     if (world.checkedOutAt(mainOf(repo), branch)) |at_| if (!eql(at_, repo.path))
         return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });
@@ -1893,7 +1123,7 @@ pub fn linksByName(a: Allocator, git: *repo_file.GitDir) ![]*Link {
 /// `repo` fetches from the remote `link` now: what git knows of its branches is what it has,
 /// its tags come along, and `FETCH_HEAD` is written.
 pub fn fetchNow(world: *World, repo: *Repo, link: *Link) !void {
-    try world.fetchFrom(repo, link);
+    try fetchFrom(world, repo, link);
     repo.fetched = world.seconds();
 }
 
@@ -1902,17 +1132,17 @@ pub fn fetchNow(world: *World, repo: *Repo, link: *Link) !void {
 /// other passes `--no-write-fetch-head`, which keeps the file as it was, where it fails too.
 pub fn fetchOne(world: *World, repo: *Repo, link: *Link) !void {
     if (ownsFetchHead(world, repo, link)) {
-        try world.reachFetching(repo, link);
-        return world.fetchNow(repo, link);
+        try reachFetching(world, repo, link);
+        return fetchNow(world, repo, link);
     }
     try world.reachRemote(link.url);
-    try world.fetchFrom(repo, link);
+    try fetchFrom(world, repo, link);
 }
 
 /// What `fetchOne` leaves where it went through, as of the failure of a later step.
 pub fn fetchedOne(world: *World, repo: *Repo, link: *Link) !void {
-    if (ownsFetchHead(world, repo, link)) return world.fetchNow(repo, link);
-    try world.fetchFrom(repo, link);
+    if (ownsFetchHead(world, repo, link)) return fetchNow(world, repo, link);
+    try fetchFrom(world, repo, link);
 }
 
 /// Whether `link` is the remote of the branch HEAD is on, or of none where HEAD is detached: the
@@ -2008,7 +1238,7 @@ pub fn push(
     if (aimed != null) {
         if (!has_upstream) try world.setUpstream(repo, kept, link.name, to);
     } else if (upstream == null) try world.setUpstream(repo, kept, link.name, kept);
-    const followed = try world.sendTags(a, repo, remote, tip);
+    const followed = try sendTags(world, a, repo, remote, tip);
     const named = try sendNamed(world, repo, remote, tags);
     // A tag the remote has on another commit is no commit the branch lacks: the push fails as one
     // of the remote, with git's words, and the branch has gone.
@@ -2030,11 +1260,6 @@ fn sendNamed(world: *World, repo: *Repo, remote: *Remote, names: []const []const
         } else try remote.tags.append(world.w(), tag);
     };
     return refused;
-}
-
-/// The world's time, in seconds since 1970-01-01 00:00 UTC, as git keeps a time.
-pub fn seconds(world: *const World) i64 {
-    return @divFloor(world.now, std.time.ms_per_s);
 }
 
 /// The index of `repo` is set back to a commit, as `git reset` does: no file is conflicted,

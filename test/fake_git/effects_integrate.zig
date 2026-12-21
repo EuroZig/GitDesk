@@ -8,8 +8,7 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
-const world_file = @import("world.zig");
-const World = world_file.World;
+const World = @import("repository.zig").World;
 const Failed = World.Failed;
 const Error = World.Error;
 const repo_file = @import("repository.zig");
@@ -35,7 +34,7 @@ const stagesOf = repo_file.stagesOf;
 const hookRefuses = repo_file.hookRefuses;
 const hook_refused = repo_file.hook_refused;
 const commands = @import("commands.zig");
-const takeFile = commands.takeFile;
+const takeFile = repo_file.takeFile;
 const leaveRevert = commands.leaveRevert;
 const sequenceOnly = commands.sequenceOnly;
 const endOperation = commands.endOperation;
@@ -63,7 +62,7 @@ pub fn perform(
         // middle of its merge, rebase or cherry-pick.
         .@"Git.Merge" => {
             const repo = try world.subjectRepo(subject);
-            if (request.strategy == .rebase) return world.rebaseOnto(a, repo, effect, request.branch);
+            if (request.strategy == .rebase) return commands.rebaseOnto(world, a, repo, effect, request.branch);
             // `git merge` refuses beside `MERGE_HEAD` and `CHERRY_PICK_HEAD` alone: it runs while a
             // revert waits too (`cmd_merge` of git's builtin/merge.c).
             if (repo.operation == .revert) try world.noneConflicted(repo) else try world.atRestFor(repo);
@@ -88,7 +87,7 @@ pub fn perform(
         },
         .@"Git.Rebase" => {
             const repo = try world.subjectRepo(subject);
-            try world.rebaseOnto(a, repo, effect, request.branch);
+            try commands.rebaseOnto(world, a, repo, effect, request.branch);
         },
         // As the executor does: the commits are picked oldest first, each once, onto the branch
         // the request names, which is checked out first.
@@ -110,7 +109,7 @@ pub fn perform(
             // `git switch` refuses while anything waits.
             if (!eql(request.branch, repo.branch)) {
                 try world.atRest(repo);
-                try world.switchTo(a, repo, request.branch);
+                try commands.switchTo(world, a, repo, request.branch);
             }
             const each = try a.alloc(Pick, picks.items.len);
             for (each, picks.items) |*pick, picked| pick.* = .{ .commit = picked };
@@ -443,7 +442,7 @@ pub fn perform(
             // Else the reset of the index removes that too (`clean_index` of git's builtin/am.c),
             // but the sequencer of a pick or a revert with commits left, which waits then.
             if (repo.operation == .am) repo.after_am = sequenceOnly(repo.after_am);
-            return world.abandon(repo);
+            return commands.abandon(world, repo);
         },
         // The branch goes to the commit, and what differs between it and the last commit is in
         // the working tree, as changes not added. The index is reset, so what waits ends as on

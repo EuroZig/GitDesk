@@ -985,6 +985,7 @@ fn compareList(a: Allocator, app: *const Window) t.CompareListModel {
         .compared = if (h.comparing) h.compare_branch.get() else null,
         .filter = app.compare_filter.get() orelse "",
         .noneFound = text.len != 0 and shown.len == 0,
+        .returnPicks = if (text.len != 0 and shown.len != 0) shown[0].name else null,
     };
 }
 
@@ -1243,6 +1244,7 @@ fn repositoryList(a: Allocator, app: *const Window) t.RepositoryListModel {
         .current = app.current.get(),
         .filter = app.repository_filter.get() orelse "",
         .noneFound = text.len != 0 and sections.items.len == 0,
+        .returnPicks = if (text.len != 0 and sections.items.len != 0) sections.items[0].repositories[0].path else null,
     };
 }
 

@@ -472,17 +472,21 @@ test "the list of the branches to compare with filters them, and a pick from it 
     try expectEqual(3, list.branches.len);
     try expectEqualStrings("feature-x", list.branches[0].name);
     try expectEqual(null, list.compared);
-    // The filter keeps the branches whose name it matches, the closest first; one that matches
-    // none says so.
+    // Return in the filter picks no branch while it has no text.
+    try expectEqual(null, list.returnPicks);
+    // The filter keeps the branches whose name it matches, the closest first, which Return
+    // picks; one that matches none says so, and Return picks none.
     j.send(.@"compareList.filter", .{ .filter = "topic" });
     list = try j.modelOf(.CompareListFoldout);
     try expectEqualStrings("topic", list.filter);
     try expectEqual(2, list.branches.len);
     try expectEqualStrings("topic", list.branches[0].name);
+    try expectEqualStrings("topic", list.returnPicks.?);
     j.send(.@"compareList.filter", .{ .filter = "zzz" });
     list = try j.modelOf(.CompareListFoldout);
     try expectEqual(0, list.branches.len);
     try expect(list.noneFound);
+    try expectEqual(null, list.returnPicks);
     j.send(.@"compareList.filter", .{ .filter = "topic" });
     // A row sends the history's action, which closes the list and compares.
     j.send(.@"compare.branch.select", .{ .branch = "topic" });

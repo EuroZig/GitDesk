@@ -431,11 +431,18 @@ test "the filter of the list of repositories keeps those whose name or folder it
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
     try expectListed(j, &.{ journey.demo, "/r/engine", "/r/old-demo", "/r/random" });
+    // With no text in the filter, Return opens none.
+    try expectEqual(null, (try j.modelOf(.RepositoryListFoldout)).returnPicks);
     // A name that starts with the text first, then one that holds it where a word starts.
     j.send(.@"repositoryList.filter", .{ .filter = "DEMO" });
     try expectListed(j, &.{ journey.demo, "/r/old-demo" });
     try expectEqualStrings("DEMO", (try j.modelOf(.RepositoryListFoldout)).filter);
     try expect(!(try j.modelOf(.RepositoryListFoldout)).noneFound);
+    // Return opens the first the list shows.
+    try expectEqualStrings(journey.demo, (try j.modelOf(.RepositoryListFoldout)).returnPicks.?);
+    // Nor with white space alone, which keeps them all.
+    j.send(.@"repositoryList.filter", .{ .filter = "  " });
+    try expectEqual(null, (try j.modelOf(.RepositoryListFoldout)).returnPicks);
     // The alias that starts with it before the names that hold it within a word.
     j.send(.@"repositoryList.filter", .{ .filter = "mo" });
     try expectListed(j, &.{ "/r/engine", journey.demo, "/r/old-demo" });
@@ -450,6 +457,7 @@ test "the filter of the list of repositories keeps those whose name or folder it
     j.send(.@"repositoryList.filter", .{ .filter = "xyz" });
     try expectListed(j, &.{});
     try expect((try j.modelOf(.RepositoryListFoldout)).noneFound);
+    try expectEqual(null, (try j.modelOf(.RepositoryListFoldout)).returnPicks);
     // No text shows them all again, in the order they are kept.
     j.send(.@"repositoryList.filter", .{ .filter = "" });
     try expectListed(j, &.{ journey.demo, "/r/engine", "/r/old-demo", "/r/random" });

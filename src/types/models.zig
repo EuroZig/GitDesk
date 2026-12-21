@@ -144,6 +144,9 @@ pub const ConnectionModel = struct {
     /// The files of the keys ssh offers, in its order, after the agent's where it asks one:
     /// "~/.ssh/id_ed25519". Empty under a `core.sshCommand` GitDesk didn't write.
     files: []const []const u8 = &.{},
+    /// The files as the settings show them, one a line: "~/.ssh/id_ed25519\n~/.ssh/work"; null
+    /// where it lists none, when the row of the files is hidden.
+    filesText: ?[]const u8 = null,
 };
 
 /// A changed file, as the list of the changes shows it. Its path is the folder and the name
@@ -320,6 +323,9 @@ pub const MilestoneItem = struct {
     /// names of the open ones, in words, which the row's help shows: "Waits for Pipeline"; null
     /// where it waits for none.
     waitsFor: ?[]const u8,
+    /// The row's help: its name, and on the line after it what it waits for, where it waits for
+    /// one: "1.0\nWaits for Pipeline".
+    help: []const u8 = "",
     /// The items Waits For of its menu, in the order of `Issues.milestones`: each milestone it waits
     /// for, checked, which `milestone.stopWaiting` makes it stop waiting for, and each open one it
     /// could wait for, which `milestone.waitFor` makes it wait for: not itself, and none that waits
@@ -577,6 +583,10 @@ pub const Completion = struct {
     /// What completes it, the closest first, 25 at most, as GitHub Desktop lists them; never
     /// empty.
     items: []const CompletionItem,
+    /// What VoiceOver says as a list of a placeholder's values opens, which it can't reach: its
+    /// values joined by the language's "and", "feat, fix and docs"; empty for a list of another
+    /// kind.
+    spoken: []const u8 = "",
 };
 
 pub const CompletionItem = struct {
@@ -664,6 +674,9 @@ pub const CompareListModel = struct {
     /// The filter has a text that matches no branch: the list says so in the machine's words,
     /// "Sorry, I can't find that branch" (`texts.no_branch_found`).
     noneFound: bool = false,
+    /// The branch Return in the filter compares with, as `compare.branch.select` does: the first
+    /// the list shows, where the filter has a text but white space; null where Return picks none.
+    returnPicks: ?[]const u8 = null,
 };
 
 /// What git foresees of a merge or a rebase of a branch picked, before it starts, as GitHub
@@ -1723,6 +1736,10 @@ pub const RepositoryListModel = struct {
     /// The filter has a text that matches no repository: the list says so in the machine's
     /// words, "Sorry, I can't find that repository" (`texts.no_repository_found`).
     noneFound: bool = false,
+    /// The path of the repository Return in the filter opens, as `repository.select` does: the
+    /// first the list shows, where the filter has a text but white space; null where Return picks
+    /// none.
+    returnPicks: ?[]const u8 = null,
 };
 
 /// A section of the list of repositories: the name of its group, or "Other", over its rows; null

@@ -289,9 +289,11 @@ test "a milestone that waits for another is listed after it, and says what it wa
     try expectEqual(2, rows.len);
     try expectEqualStrings("Pipeline", rows[0].name);
     try expectEqual(null, rows[0].waitsFor);
-    // Of those it waits for, the open one alone.
+    try expectEqualStrings("Pipeline", rows[0].help);
+    // Of those it waits for, the open one alone, which the row's help says under its name.
     try expectEqualStrings("1.0", rows[1].name);
     try expectEqualStrings("Waits for Pipeline", rows[1].waitsFor.?);
+    try expectEqualStrings("1.0\nWaits for Pipeline", rows[1].help);
 
     // A refresh reads Pipeline completed: 1.0 waits no more, and its row says so.
     j.send(.@"app.activated", {});

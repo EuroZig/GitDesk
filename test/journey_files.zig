@@ -92,6 +92,8 @@ test "a file selected shows its lines, then the commit that last changed each, w
     const view = model.file.lines;
     try expectEqualStrings("src", view.folder.?);
     try expectEqualStrings("app.js", view.name);
+    // The header shows the folder as a file row does, with its slash.
+    try expectEqualStrings("src/", view.folderShown.?);
     try expectEqual(3, view.lines);
     // A tab is as wide as the settings' Diff tab size, 4 unless another is picked.
     try expectEqual(4, view.tabSize);

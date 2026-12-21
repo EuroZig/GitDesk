@@ -44,6 +44,8 @@ test "the repository settings show the key ssh resolves, and pick one into the r
     try expectEqual(2, shown.connection.?.files.len);
     try expectEqualStrings("~/.ssh/id_ed25519", shown.connection.?.files[0]);
     try expectEqualStrings("/keys/old", shown.connection.?.files[1]);
+    // The settings show them one a line.
+    try expectEqualStrings("~/.ssh/id_ed25519\n/keys/old", shown.connection.?.filesText.?);
     try expectEqualStrings(
         "SSH Agent and Config*, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work",
         try j.itemNames(shown.sshKeys.?),
@@ -109,6 +111,8 @@ test "a key the config names that none found is is marked, and a key of no id wr
     });
     const shown = try model(j);
     try expectEqualStrings("No key", shown.connection.?.key);
+    // With no file, the row of the files is hidden.
+    try expectEqual(null, shown.connection.?.filesText);
     try expectEqualStrings(
         "SSH Agent and Config, ada@home/~/.ssh/id_ed25519, ada@work/~/.ssh/work, /Volumes/key/ada/Not found*",
         try j.itemNames(shown.sshKeys.?),

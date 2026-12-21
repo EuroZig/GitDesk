@@ -515,6 +515,11 @@ copy_repository_name: []const u8,
 copy_repository_path: []const u8,
 open_with_ellipsis: []const u8,
 open: []const u8,
+// The chooser of Open With… is titled Choose Application. A field of a form that takes a path has
+// a button Choose… beside it, which opens a panel whose button is Choose.
+choose_application: []const u8,
+choose_ellipsis: []const u8,
+choose: []const u8,
 // View › … (`repositoryList.open`, `diffSettings.open`). Its items of the areas are worded as the
 // sidebar's rows are (`gd_Area_text`).
 show_repository_list: []const u8,
@@ -1031,6 +1036,9 @@ pub const en: Machine = .{
     .copy_repository_path = "Copy Repository Path",
     .open_with_ellipsis = "Open With\u{2026}",
     .open = "Open",
+    .choose_application = "Choose Application",
+    .choose_ellipsis = "Choose\u{2026}",
+    .choose = "Choose",
     .show_repository_list = "Show Repository List",
     .diff_settings_ellipsis = "Diff Settings\u{2026}",
     .show_commit_graph = "Show Commit Graph",

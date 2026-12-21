@@ -378,6 +378,7 @@ fn fileArea(app: *const Window, reading: bool, blaming: bool) t.FileArea {
         .path = path,
         .folder = if (slash) |at| path[0..at] else null,
         .name = if (slash) |at| path[at + 1 ..] else path,
+        .folderShown = if (slash) |at| path[0 .. at + 1] else null,
         .lines = @intCast(read.lines.len),
         .tabSize = app.shared.tabSize(),
         .rowsKey = h.final(),

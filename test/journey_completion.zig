@@ -95,6 +95,8 @@ test "a `#` where a word starts lists the issues, which what is typed after it n
     try expectEqualStrings("The diff compares by words", all.items[0].detail);
     // What VoiceOver says of the row: the insert, then the detail.
     try expectEqualStrings("#40, The diff compares by words", all.items[0].spoken);
+    // As it opens, a list of issues says nothing of its own: VoiceOver reads the row selected.
+    try expectEqualStrings("", all.spoken);
     try expectEqualStrings("gl#7", all.items[1].insert);
     try expectEqualStrings("#c100000", all.items[2].insert);
     // The title's words, the closest first: one that starts a word before one within it.
@@ -554,6 +556,8 @@ test "a placeholder selected lists its values, which what is typed narrows, and 
     try expectEqual(.summary, list.completionField);
     try expectEqualStrings("", list.word);
     try expectValues(list, &.{ "feat", "fix", "docs" });
+    // VoiceOver is told the values as the list opens, in the language's words.
+    try expectEqualStrings("feat, fix and docs", list.spoken);
 
     // What is typed in its place narrows them; a text none of them matches shows none, and stays.
     typeOver(j, "f(<#scope#>): <#what#>", "f");
@@ -562,6 +566,7 @@ test "a placeholder selected lists its values, which what is typed narrows, and 
     try expectValues(list, &.{ "feat", "fix" });
     typeOver(j, "fi(<#scope#>): <#what#>", "fi");
     try expectValues((try listed(j)).?, &.{"fix"});
+    try expectEqualStrings("fix", (try listed(j)).?.spoken);
     typeOver(j, "fiz(<#scope#>): <#what#>", "fiz");
     try expectEqual(null, try listed(j));
     typeOver(j, "fi(<#scope#>): <#what#>", "fi");

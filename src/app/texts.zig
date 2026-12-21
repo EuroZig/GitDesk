@@ -47,6 +47,7 @@ pub const filesAt = files.filesAt;
 
 pub const commitName = words.commitName;
 pub const shortSha = words.shortSha;
+pub const listed = words.listed;
 
 pub const commitButton = changes.commitButton;
 pub const branchLabel = changes.branchLabel;

@@ -163,7 +163,8 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
 }
 
 /// The list of `items` in `field`, each of which replaces `word`, with what VoiceOver says of each
-/// in `language`: what it inserts, then its detail where it has one.
+/// in `language`: what it inserts, then its detail where it has one; and of a list of values, what
+/// it says as the list opens, the values one after another.
 fn listOf(
     a: Allocator,
     language: t.Language,
@@ -172,14 +173,22 @@ fn listOf(
     items: []const t.CompletionItem,
 ) t.Completion {
     const spoken = must(a.alloc(t.CompletionItem, items.len));
-    for (spoken, items) |*row, item| {
+    const inserts = must(a.alloc([]const u8, items.len));
+    for (spoken, inserts, items) |*row, *insert, item| {
         row.* = item;
+        insert.* = item.insert;
         row.spoken = if (item.detail.len == 0)
             item.insert
         else
             words.say(a, language, .completion_spoken, .{ .insert = item.insert, .detail = item.detail });
     }
-    return .{ .completionField = field, .word = word, .items = spoken };
+    const of_values = items.len != 0 and items[0].kind == .value;
+    return .{
+        .completionField = field,
+        .word = word,
+        .items = spoken,
+        .spoken = if (of_values) texts.listed(a, language, inserts) else "",
+    };
 }
 
 /// Where a value picked goes in a field of the commit form: in place of `text[start..end]`, the

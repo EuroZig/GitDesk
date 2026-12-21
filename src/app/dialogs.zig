@@ -813,7 +813,12 @@ fn connectionOf(a: Allocator, app: *const Window, read: t.RepositorySettings, c:
         plain(app.shared.language, .connects_with_files)
     else
         plain(app.shared.language, .connects_with_none);
-    return .{ .host = c.host, .key = key, .files = files };
+    return .{
+        .host = c.host,
+        .key = key,
+        .files = files,
+        .filesText = if (files.len == 0) null else must(std.mem.join(a, "\n", files)),
+    };
 }
 
 /// The choices of the key to connect over SSH with: the `core.sshCommand` GitDesk didn't write

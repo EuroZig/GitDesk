@@ -2041,13 +2041,15 @@ pub fn milestoneItems(a: Allocator, app: *const Window, shown: bool) []const t.M
     var items: std.ArrayList(t.MilestoneItem) = .empty;
     for (read.milestones) |milestone| {
         if (milestone.status != .open) continue;
+        const waits = waitsFor(a, app, read.milestones, milestone);
         must(items.append(a, .{
             .id = milestone.id,
             .name = milestone.name,
             .done = milestone.done,
             .total = milestone.total,
             .progress = texts.progress(a, milestone.done, milestone.total),
-            .waitsFor = waitsFor(a, app, read.milestones, milestone),
+            .waitsFor = waits,
+            .help = if (waits) |line| must(std.mem.concat(a, u8, &.{ milestone.name, "\n", line })) else milestone.name,
             .waitOptions = waitOptions(a, read.milestones, milestone),
             .selected = core.optionalEql(selected, milestone.id),
         }));

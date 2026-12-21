@@ -357,10 +357,10 @@ pub fn namingArgs(a: Allocator, request: t.NamingCommitsRequest) Allocator.Error
 }
 
 /// Appends `text` to the extended regular expression `pattern`, matched as it is: a character that
-/// is neither a letter nor a digit is escaped.
+/// is ASCII punctuation is escaped, and the bytes of a letter beyond ASCII are left whole.
 fn appendLiteral(a: Allocator, pattern: *std.ArrayList(u8), text: []const u8) Allocator.Error!void {
     for (text) |c| {
-        if (!std.ascii.isAlphanumeric(c)) try pattern.append(a, '\\');
+        if (std.ascii.isPunctuation(c)) try pattern.append(a, '\\');
         try pattern.append(a, c);
     }
 }
@@ -714,6 +714,10 @@ test "the commits that name issues are found by one pattern of their prefixes an
     for ([_][]const u8{ "--end-of-options", "abc", "--" }, tail[2..]) |arg, got| try expectEqualStrings(arg, got);
     const numbers = try namingArgs(a, .{ .from = "abc", .numbers = &.{3} });
     try expectEqualStrings("--grep=#0*(3)([^0-9]|$)", numbers[numbers.len - 4]);
+    const letters = try namingArgs(a, .{ .from = "abc", .prefixes = &.{"Größe-1"} });
+    try expectEqualStrings("--grep=(Größe\\-1)", letters[letters.len - 4]);
+    const one = try relatedArgs(a, .{ .issue = "çà.0123", .from = "abc", .prefix = "çà.0" });
+    try expectEqualStrings("--grep=çà\\.0", one[3]);
 }
 
 test "a file's history has its path in each commit, and a merge the path of the commit before it" {

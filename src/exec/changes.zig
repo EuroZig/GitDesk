@@ -114,9 +114,12 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             // One commit as the list of its files has it (docs/adr/index.md#0146). Several commits
             // as the history lists them, newest first: from before the oldest to the newest.
             const at = if (shas.len == 1)
-                try patch(a, &args, &([_][]const u8{literal} ++ show_one), lines, &.{shas[0]})
-            else
-                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ try beforeOldest(r, shas), shas[0] });
+                try patch(a, &args, &([_][]const u8{literal} ++ show_one), lines, &.{ "--end-of-options", shas[0] })
+            else several: {
+                const before = try beforeOldest(r, shas);
+                const what = [_][]const u8{ "--end-of-options", before, shas[0] };
+                break :several try patch(a, &args, &.{ literal, "diff" }, lines, &what);
+            };
             try args.appendSlice(a, &.{ "--", commits.path });
             break :at at;
         },

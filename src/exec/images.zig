@@ -120,7 +120,7 @@ fn bmp(bytes: []const u8) ?t.Pixels {
 /// 256: the largest of them.
 fn ico(bytes: []const u8) ?t.Pixels {
     if (int(u16, bytes, 0, .little) != 0 or int(u16, bytes, 2, .little) != 1) return null;
-    const count = int(u16, bytes, 4, .little).?;
+    const count = int(u16, bytes, 4, .little) orelse return null;
     var largest: ?t.Pixels = null;
     for (0..count) |i| {
         const at = 6 + i * 16;
@@ -257,6 +257,8 @@ test "the width and the height of an image are read from its header" {
     // Two images of 16 and of 256 pixels a side.
     const icon = "\x00\x00\x01\x00\x02\x00" ++ "\x10\x10" ++ zeros(14) ++ "\x00\x00" ++ zeros(14);
     try expectEqual(t.Pixels{ .width = 256, .height = 256 }, pixelsOf(.ico, icon));
+    // A file cut off before its count.
+    try expectEqual(null, pixelsOf(.ico, "\x00\x00\x01\x00\x02"));
 
     // A segment APP0, then the start of a frame of 80 rows of 120.
     const jpeg_header = "\xff\xd8" ++ "\xff\xe0\x00\x04\x00\x00" ++ "\xff\xc0\x00\x11\x08\x00\x50\x00\x78\x03";

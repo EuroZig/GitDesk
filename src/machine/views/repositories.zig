@@ -5,6 +5,7 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 const dialogs = @import("dialogs.zig");
 const activated = dialogs.activated;
+const cancel = dialogs.cancel;
 const dont_show_again = dialogs.dont_show_again;
 
 pub const views: []const uim.def.View = &.{
@@ -21,7 +22,7 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .notMade, .otherwise = .back },
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateRepository"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             // Where the folder holds a repository GitDesk knows, Open Repository opens it as Add
             // opens a repository GitDesk knows: its window comes to the front, else this window
             // opens it (docs/decisions.md).
@@ -40,7 +41,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddLocalRepository"), .valid_form = true },
             .{ .name = .@"repository.trust", .do = .to(.@"Op.TrustRepository"), .when = .addsUntrusted },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             // The dialog that creates one takes this one's place, given the path typed so far:
             // its last part is the name, the folder around it the path (docs/decisions.md,
             // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
@@ -61,7 +62,7 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .notMade, .otherwise = .back },
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CloneRepository"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -75,7 +76,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveRepositorySettings"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -91,7 +92,7 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.RemoveRepositoryChoice,
             },
             dont_show_again,
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -106,7 +107,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"RemoveMissing.Route") },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },

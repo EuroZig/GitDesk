@@ -4,13 +4,14 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 
-/// What an item of the menu bar is given, which the item's menu holds as its param: the file
-/// selected, the one commit selected (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-const file = t.MaybePath;
-const commit = t.MaybeSha;
-/// What the menu bar's items that act on every changed file selected are given: the one selected,
-/// or the several (docs/decisions.md).
-const files = t.ChangedFiles;
+/// What an item of one file or of one commit is given: in the menu bar the file selected and the
+/// one commit selected, in a menu its file and its commit, and none where it is one of several
+/// selected (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub const file = t.MaybePath;
+pub const commit = t.MaybeSha;
+/// What the items that act on every changed file selected are given: the one selected, or the
+/// several, of which a menu's file is one (docs/decisions.md).
+pub const files = t.ChangedFiles;
 
 /// The main views of `showsRepository` (src/machine/conditions.zig) are shown while a repository
 /// is open. A call that ends while the app decides to quit follows no target, and a removal among
@@ -52,15 +53,165 @@ const diff_text_actions = [_]uim.def.Action{
     },
 };
 
-/// What acts on the diff of the Changes, the History and the Reflog: it grows to the whole file and
-/// collapses again, its text, its settings, and the images it compares.
-const diff_actions = [_]uim.def.Action{
+/// The diff grown to the whole file, and collapsed again, by the menu bar and the menu over its text.
+pub const expand_actions = [_]uim.def.Action{
     .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
     .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
-} ++ diff_text_actions ++ [_]uim.def.Action{
+};
+
+/// What acts on the diff of the Changes, the History and the Reflog: it grows to the whole file and
+/// collapses again, its text, its settings, and the images it compares.
+const diff_actions = expand_actions ++ diff_text_actions ++ [_]uim.def.Action{
     .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
     compare_images,
 };
+
+/// The items of one file, of the menu bar and of a file's menu: it shown in Finder, opened in the
+/// editor and by its default app, and the commits that changed it, as Tower's menu of a file shows
+/// them (docs/decisions.md).
+pub const file_actions = [_]uim.def.Action{
+    .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+    .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+    .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+    .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
+};
+
+/// The file's two versions compared in the diff tool, of a file with a diff: a change and a file of
+/// a commit.
+pub const open_in_diff_tool: uim.def.Action = .{
+    .name = .@"file.openInDiffTool",
+    .do = .to(.@"Op.OpenInDiffTool"),
+    .when = .fileForDiffTool,
+    .given = file,
+};
+
+/// The path and the relative path copied: of every changed file selected, and of the one file of a
+/// commit or of the tree.
+pub const copy_paths = [_]uim.def.Action{
+    .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasFiles, .given = files },
+    .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasFiles, .given = files },
+};
+const copy_path = [_]uim.def.Action{
+    .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
+    .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
+};
+
+/// The items of one changed file, of the menu bar and of its menu: a folder that holds it ignored,
+/// of the submenu Ignore Folder, as GitHub Desktop's menu has it, and the file, or every file of its
+/// extension, tracked with Git LFS, or untracked where `.gitattributes` tracks it so, as Tower's
+/// menu of a file of the working copy has them (docs/decisions.md).
+pub const changed_file_actions = [_]uim.def.Action{
+    .{
+        .name = .@"changes.file.ignoreFolder",
+        .do = .to(.@"Op.IgnorePath"),
+        .when = .pathInFolder,
+        .given = file,
+        .payload = t.IgnoreFolder,
+    },
+    .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs"), .when = .hasPath, .given = file },
+    .{
+        .name = .@"changes.file.lfsExtension",
+        .do = .to(.@"Op.TrackWithLfs"),
+        .when = .pathHasExtension,
+        .given = file,
+    },
+};
+
+/// The changed file stashed alone, the others left, as Tower's "Stash <file>": given as the file
+/// the stash takes, it asks first where the branch has a stash, as Stash All Changes does
+/// (docs/decisions.md).
+pub const stash_file: uim.def.Action = .{
+    .name = .@"changes.file.stash",
+    .do = .to(.@"StashAll.Route"),
+    .when = .fileStashable,
+    .given = t.StashPath,
+};
+
+/// The items of one commit, of the menu bar and of a commit's menu, given the one commit selected
+/// and the menu's commit, with the conditions of the menu
+/// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md, ADR 0267). Reorder and Save Patch are
+/// each one's own: the menu bar's act on the commits selected, the menu's on its commit and those
+/// selected with it.
+pub fn commitActions(comptime reorder: uim.def.Action, comptime save_patch: uim.def.Action) [19]uim.def.Action {
+    return .{
+        .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead, .given = commit },
+        .{
+            .name = .@"commit.reset",
+            .do = .to(.ConfirmResetToCommitDialog),
+            .when = .commitNotPushed,
+            .given = commit,
+        },
+        .{
+            .name = .@"commit.checkout",
+            .do = .to(.@"Prompt.CheckoutCommit"),
+            .when = .commitIsNotHead,
+            .given = commit,
+        },
+        reorder,
+        // Squash is given the commits selected and the oldest of them, or the menu's, which they
+        // are squashed into, as a drop of them on it squashes them (docs/decisions.md).
+        .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.SquashDrop },
+        .{
+            .name = .@"commit.editMessage",
+            .do = .to(.EditCommitMessageDialog),
+            .when = .canEditMessage,
+            .given = commit,
+        },
+        // The changes included as a `fixup!` or a `squash!` of the commit, and the autosquash that
+        // folds such commits of the current branch in (docs/decisions.md).
+        .{
+            .name = .@"commit.createFixup",
+            .do = .to(.@"Op.CommitFixup"),
+            .when = .canCommitFixup,
+            .given = commit,
+            .params = .of(.{ .fixup = .fixup }),
+        },
+        .{
+            .name = .@"commit.createSquash",
+            .do = .to(.@"Op.CommitFixup"),
+            .when = .canCommitFixup,
+            .given = commit,
+            .params = .of(.{ .fixup = .squash }),
+        },
+        .{ .name = .@"history.autosquash", .do = .to(.@"Autosquash.Route"), .when = .canAutosquash },
+        .{
+            .name = .@"commit.revert",
+            .do = .to(.@"Op.RevertCommit"),
+            .when = .oneCommitOfCurrentSelected,
+            .given = commit,
+        },
+        // The dialog picks the commit alone.
+        .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .canCherryPick, .given = commit },
+        // It is given the commit as the start of the branch.
+        .{
+            .name = .@"commit.createBranch",
+            .do = .to(.CreateBranchDialog),
+            .when = .oneCommitSelected,
+            .given = t.SelectedStart,
+        },
+        .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog), .when = .oneCommitSelected, .given = commit },
+        .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag, .given = commit },
+        // The files of the repository as they were at the commit, with nothing checked out, as
+        // Tower's Historic File Trees shows them (docs/decisions.md).
+        .{ .name = .@"commit.viewFiles", .do = .to(.@"Op.ShowFiles"), .when = .oneCommitSelected, .given = commit },
+        // The files of the commit to a ZIP, and its patch, as Tower's menu of a commit offers them
+        // (docs/decisions.md).
+        .{
+            .name = .@"commit.exportZip",
+            .do = .to(.@"Op.ExportArchive"),
+            .when = .oneCommitSelected,
+            .given = commit,
+        },
+        save_patch,
+        .{
+            .name = .@"commit.copySha",
+            .do = .to(.@"Op.CopyToClipboard"),
+            .when = .oneCommitSelected,
+            .given = commit,
+        },
+        .{ .name = .@"commit.copyTag", .do = .to(.@"Op.CopyToClipboard"), .when = .commitHasTag, .given = commit },
+    };
+}
 
 pub const views: []const uim.def.View = &.{
     // The Changes of the sidebar: the files changed, the commit form, and the diff of the file
@@ -122,13 +273,7 @@ pub const views: []const uim.def.View = &.{
                 .given = files,
             },
             .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .when = .hasFiles, .given = files },
-            // Given as the file the stash takes.
-            .{
-                .name = .@"changes.file.stash",
-                .do = .to(.@"StashAll.Route"),
-                .when = .fileStashable,
-                .given = t.StashPath,
-            },
+            stash_file,
             .{
                 .name = .@"changes.file.ignoreExtension",
                 .do = .to(.@"Op.IgnorePath"),
@@ -148,39 +293,8 @@ pub const views: []const uim.def.View = &.{
                 .when = .severalFiles,
                 .given = files,
             },
-            .{
-                .name = .@"changes.file.ignoreFolder",
-                .do = .to(.@"Op.IgnorePath"),
-                .when = .pathInFolder,
-                .given = file,
-                .payload = t.IgnoreFolder,
-            },
-            .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs"), .when = .hasPath, .given = file },
-            .{
-                .name = .@"changes.file.lfsExtension",
-                .do = .to(.@"Op.TrackWithLfs"),
-                .when = .pathHasExtension,
-                .given = file,
-            },
-            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{
-                .name = .@"file.openInDiffTool",
-                .do = .to(.@"Op.OpenInDiffTool"),
-                .when = .fileForDiffTool,
-                .given = file,
-            },
-            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasFiles, .given = files },
-            .{
-                .name = .@"file.copyRelativePath",
-                .do = .to(.@"Op.CopyToClipboard"),
-                .when = .hasFiles,
-                .given = files,
-            },
-            // The commits of HEAD's history that changed the file, as Tower's menu of a file of the
-            // working copy shows them (docs/decisions.md).
-            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
+        } ++ changed_file_actions ++ file_actions ++ copy_paths ++ [_]uim.def.Action{
+            open_in_diff_tool,
             .{ .name = .@"changesFilter.open", .do = .to(.ChangesFilterPopover), .when = .hasChanges },
             // The text of the filter of the changed files, its param: an action sent for a view
             // stack that is gone is stale, as an edit of a form is
@@ -301,26 +415,11 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"commitFile.contextMenu", .do = .to(.CommittedFileContextMenu), .payload = t.Path },
             // The items of the menu of a file of a commit, in the menu bar: they are given the
             // file selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md,
-            // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{
-                .name = .@"file.openInDiffTool",
-                .do = .to(.@"Op.OpenInDiffTool"),
-                .when = .fileForDiffTool,
-                .given = file,
-            },
-            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
-            .{
-                .name = .@"file.copyRelativePath",
-                .do = .to(.@"Op.CopyToClipboard"),
-                .when = .hasPath,
-                .given = file,
-            },
-            // The commits of the history listed that changed the file, its renames followed; Show
-            // All Commits lists every commit again (docs/decisions.md).
-            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
+            // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md). Its history is of the
+            // history listed, its renames followed; Show All Commits lists every commit again
+            // (docs/decisions.md).
+        } ++ file_actions ++ copy_path ++ [_]uim.def.Action{
+            open_in_diff_tool,
             .{ .name = .@"fileHistory.end", .do = .to(.@"Op.ShowFileHistory"), .when = .showsFileHistory },
             // The commits of one person, by their e-mail address, with the search and a file's
             // history; Show Everyone's Commits ends it (docs/decisions.md).
@@ -330,97 +429,12 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.ShowAuthorHistory"),
                 .when = .showsAuthorHistory,
             },
-            // The items of the menu of a commit, in the menu bar: they are given the one commit
-            // selected, with the conditions of the menu; Reorder acts on the commits selected
-            // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md, ADR 0267).
-            .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead, .given = commit },
-            .{
-                .name = .@"commit.reset",
-                .do = .to(.ConfirmResetToCommitDialog),
-                .when = .commitNotPushed,
-                .given = commit,
-            },
-            .{
-                .name = .@"commit.checkout",
-                .do = .to(.@"Prompt.CheckoutCommit"),
-                .when = .commitIsNotHead,
-                .given = commit,
-            },
+            // The items of the menu of a commit, in the menu bar, given the one commit selected;
+            // Reorder acts on the commits selected, Save Patch on the commit selected.
+        } ++ commitActions(
             .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .selectedCommitsReorderable },
-            // Squash is given the commits selected and the oldest of them, which they are squashed
-            // into.
-            .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.SquashDrop },
-            .{
-                .name = .@"commit.editMessage",
-                .do = .to(.EditCommitMessageDialog),
-                .when = .canEditMessage,
-                .given = commit,
-            },
-            .{
-                .name = .@"commit.createFixup",
-                .do = .to(.@"Op.CommitFixup"),
-                .when = .canCommitFixup,
-                .given = commit,
-                .params = .of(.{ .fixup = .fixup }),
-            },
-            .{
-                .name = .@"commit.createSquash",
-                .do = .to(.@"Op.CommitFixup"),
-                .when = .canCommitFixup,
-                .given = commit,
-                .params = .of(.{ .fixup = .squash }),
-            },
-            .{ .name = .@"history.autosquash", .do = .to(.@"Autosquash.Route"), .when = .canAutosquash },
-            .{
-                .name = .@"commit.revert",
-                .do = .to(.@"Op.RevertCommit"),
-                .when = .oneCommitOfCurrentSelected,
-                .given = commit,
-            },
-            .{
-                .name = .@"commit.cherryPick",
-                .do = .to(.CherryPickDialog),
-                .when = .canCherryPick,
-                .given = commit,
-            },
-            .{
-                .name = .@"commit.createBranch",
-                .do = .to(.CreateBranchDialog),
-                .when = .oneCommitSelected,
-                .given = t.SelectedStart,
-            },
-            .{
-                .name = .@"commit.createTag",
-                .do = .to(.CreateTagDialog),
-                .when = .oneCommitSelected,
-                .given = commit,
-            },
-            .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag, .given = commit },
-            .{
-                .name = .@"commit.viewFiles",
-                .do = .to(.@"Op.ShowFiles"),
-                .when = .oneCommitSelected,
-                .given = commit,
-            },
-            .{
-                .name = .@"commit.exportZip",
-                .do = .to(.@"Op.ExportArchive"),
-                .when = .oneCommitSelected,
-                .given = commit,
-            },
             .{ .name = .@"commit.savePatch", .do = .to(.@"Op.SavePatch"), .when = .commitNotMerge, .given = commit },
-            .{
-                .name = .@"commit.copySha",
-                .do = .to(.@"Op.CopyToClipboard"),
-                .when = .oneCommitSelected,
-                .given = commit,
-            },
-            .{
-                .name = .@"commit.copyTag",
-                .do = .to(.@"Op.CopyToClipboard"),
-                .when = .commitHasTag,
-                .given = commit,
-            },
+        ) ++ [_]uim.def.Action{
             // The menu of the gutter of a commit's diff, which names the commit (ADR 0166), over
             // the diff of one commit only (ADR 0190).
             .{
@@ -501,9 +515,9 @@ pub const views: []const uim.def.View = &.{
             // The item of the menu of a file of the stash, in the menu bar: it is given the file of
             // the stash selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
             .{ .name = .@"stashFile.restore", .do = .to(.@"Op.RestoreStashFile"), .when = .hasPath, .given = file },
-        } ++ diff_text_actions ++ [_]uim.def.Action{
             // Its text is selected and copied as in the other views, by `diff_text_actions`; it
             // grows by nothing.
+        } ++ diff_text_actions ++ [_]uim.def.Action{
             compare_images,
             // Of the stash selected, onto the branch checked out or a detached HEAD.
             .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
@@ -564,7 +578,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .fileTree, .type = t.FileTreeRow },
             .{ .name = .fileLines, .type = t.FileLineRow },
         },
-        .actions = &.{
+        .actions = &([_]uim.def.Action{
             .{ .name = .@"files.file.select", .do = .to(.@"Op.ShowFile"), .payload = t.Path },
             .{ .name = .@"files.file.contextMenu", .do = .to(.TreeFileContextMenu), .payload = t.Path },
             // The commit of a line's gutter: the history shows it selected.
@@ -576,18 +590,7 @@ pub const views: []const uim.def.View = &.{
             // The items of the menu of a file of the tree, in the menu bar: they are given the file
             // selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md,
             // docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
-            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
-            .{
-                .name = .@"file.copyRelativePath",
-                .do = .to(.@"Op.CopyToClipboard"),
-                .when = .hasPath,
-                .given = file,
-            },
-            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
-        },
+        } ++ file_actions ++ copy_path),
     },
     // The Authors of the sidebar: the people who wrote the commits of every branch or worked on an
     // issue, each an e-mail address, the most commits first and narrowed by a search, and the page

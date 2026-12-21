@@ -28,6 +28,7 @@ const views = struct {
     const windows = @import("machine/views/windows.zig").views;
     const confirmations = @import("machine/views/confirmations.zig").views;
 };
+const activated = @import("machine/views/dialogs.zig").activated;
 const operations = struct {
     const app = @import("machine/operations/app.zig").operations;
     const repositories = @import("machine/operations/repositories.zig").operations;
@@ -1051,9 +1052,7 @@ pub const machine: uim.Machine = .{
         // waits for the calls of the window
         // (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
         .{ .name = .@"window.close", .do = .close },
-        // The app became active again: the working tree of the window may have changed behind its
-        // back.
-        .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus"), .when = .repositoryOpen },
+        activated,
         // GitDesk › Install Command Line Tool…: the link to the tool the shell ships, whose alert
         // shows in the window in front
         // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).

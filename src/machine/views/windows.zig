@@ -3,6 +3,7 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
+const cancel = @import("dialogs.zig").cancel;
 
 pub const views: []const uim.def.View = &.{
     // The view of the window of the settings: a pane each for Integrations, Git, Prompts, Templates
@@ -79,7 +80,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"customTool.add", .do = .to(.@"Op.ApplySetting") },
             .{ .name = .@"customTool.remove", .do = .to(.@"Op.ApplySetting"), .when = .customToolSelected },
             .{ .name = .@"customTool.select", .do = .to(.@"Op.SelectCustomTool"), .payload = t.CustomToolChoice },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
         },
     },
     // † The view of the window About: the app's name and version, and the release notes and
@@ -121,7 +122,7 @@ pub const views: []const uim.def.View = &.{
         .kind = .dialog,
         .view_model = t.ShippedTextModel,
         .actions = &.{
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
         },
     },
     .{
@@ -129,7 +130,7 @@ pub const views: []const uim.def.View = &.{
         .kind = .dialog,
         .view_model = t.ShippedTextModel,
         .actions = &.{
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
         },
     },
 };

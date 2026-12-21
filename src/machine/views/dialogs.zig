@@ -5,14 +5,18 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 
-/// The app became active again: a dialog over the repository open reads its status, as the views
-/// that take the global actions do, since what it shows, the conflicts among it, may have changed
-/// behind the window's back. Each dialog over a repository but git's questions takes it.
+/// The app became active again: the status of the repository open is read, since its working tree
+/// may have changed behind the window's back. It is one of the global actions, and each dialog over
+/// a repository but git's questions takes it too, since what it shows, the conflicts among it, may
+/// have changed.
 pub const activated: uim.def.Action = .{
     .name = .@"app.activated",
     .do = .to(.@"Op.RefreshStatus"),
     .when = .repositoryOpen,
 };
+
+/// A dialog's Cancel: it closes, with nothing done.
+pub const cancel: uim.def.Action = .{ .name = .@"dialog.cancel", .do = .back };
 
 /// The box "Do not show this message again" of a confirmation a setting can turn off: it ticks the
 /// box and clears it.
@@ -41,7 +45,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -56,7 +60,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.NewIssueModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateIssue"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             // What the description holds before its caret, with each keystroke, which the model's
             // `completion` completes; and the list closed (docs/decisions.md).
             .{ .name = .@"issue.new.complete", .do = .to(.@"Op.Complete"), .payload = t.CompletionAt },
@@ -79,7 +83,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.EditColumnsModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.EditWorkflowStates"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             // + under the list: a state, last, which its row names at once.
             .{ .name = .@"issues.columns.add", .do = .to(.@"Op.EditColumns") },
             // − under the list: the row selected.
@@ -100,7 +104,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.EditMirrorsModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.EditMirrors"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             // + under the list: a mirror, last, its name proposed from the host of its address.
             .{ .name = .@"issues.mirrors.add", .do = .to(.@"Op.EditMirrorRows") },
             // − under the list: the row selected.
@@ -119,7 +123,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddWorktree"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -133,7 +137,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameWorktree"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -147,7 +151,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"CreateBranch.Route"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -164,7 +168,7 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"SwitchBranch.Route"),
                 .payload = t.SwitchBranchChoice,
             },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -177,7 +181,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameBranch"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -192,7 +196,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.PushBranch"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -204,7 +208,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddRemote"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -217,7 +221,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetUpGitFlow"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -230,7 +234,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.StartGitFlowBranch"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -244,7 +248,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.FinishGitFlowBranch"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -257,7 +261,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddSubmodule"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -270,7 +274,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameRemote"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -283,7 +287,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.EditRemoteUrl"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -295,7 +299,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.DeleteBranchModel,
         .actions = &.{
             .{ .name = .@"branch.delete.submit", .do = .to(.@"Op.DeleteBranch"), .payload = t.DeleteBranchChoice },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -309,7 +313,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"branchesReview.toggle", .do = .to(.@"Op.ToggleReviewPick"), .payload = t.Branch },
             .{ .name = .@"branchesReview.delete", .do = .to(.@"Op.DeleteBranches"), .when = .reviewHasPicks },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -323,7 +327,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.BranchPickModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.Merge"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             preview,
             activated,
         },
@@ -338,7 +342,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.BranchPickModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Rebase.Route"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             preview,
             activated,
         },
@@ -355,7 +359,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.BeginRewrite") },
             dont_show_again,
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -371,7 +375,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"StashBeforeRebase.Route") },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -384,7 +388,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateTag"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -397,7 +401,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.BranchPickModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CherryPick"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
             // A branch made for the commit, which it is picked onto (`CreateBranch.Route`).
             .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .params = .of(.{ .picksCommit = true }) },
@@ -414,7 +418,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Squash.Route"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -428,7 +432,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"EditMessage.Route"), .valid_form = true },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -441,7 +445,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.ConfirmAmend") },
             dont_show_again,
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -452,7 +456,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.Fetch") },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -482,7 +486,7 @@ pub const views: []const uim.def.View = &.{
             // A patch a `git am` or a rebase that applies patches stopped at that is not
             // applied is left out (ADR 0177, ADR 0181).
             .{ .name = .@"operation.skip", .do = .to(.@"Op.SkipPatch"), .when = .patchNotApplied },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },
@@ -493,7 +497,7 @@ pub const views: []const uim.def.View = &.{
         .view_model = t.ConfirmModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.AbortOperation") },
-            .{ .name = .@"dialog.cancel", .do = .back },
+            cancel,
             activated,
         },
     },

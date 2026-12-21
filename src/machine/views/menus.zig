@@ -2,19 +2,17 @@
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
+const main = @import("main.zig");
+const commit = main.commit;
+const files = main.files;
 
 /// The menus and the popovers of `showsRepository` (src/machine/conditions.zig) are shown while a
 /// repository is open, and close where it is gone, as the main view under them gives way to the
 /// blank slate (`of_repository`, src/machine/views/main.zig).
 const over_repository: uim.def.Requires = .{ .holds = .repositoryOpen, .otherwise = .back };
 
-/// What an item of one commit of a commit's menu is given: its commit, none in a menu of several.
-const one = t.MaybeSha;
-
-/// What the items of a changed file's menu are given: the files they act on, its own or the files
-/// selected; and of an item of one file, its file, none in a menu of several.
-const files = t.ChangedFiles;
-const one_file = t.MaybePath;
+/// The foldout, the menu or the popover closed with nothing picked.
+const dismiss: uim.def.Action = .{ .name = .dismiss, .do = .back };
 
 pub const views: []const uim.def.View = &.{
     // Repository picker under RepositoryButton: a row switches to its repository, and has no menu
@@ -43,7 +41,7 @@ pub const views: []const uim.def.View = &.{
             // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
             .{ .name = .@"repositoryList.editGroups", .do = .replace(.@"Op.EditGroups") },
             .{ .name = .@"repositoryList.toggle", .do = .back },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // The list of the branches to compare with, under the history's button of the comparison. Its
@@ -62,7 +60,7 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.CompareFilter,
             },
             .{ .name = .@"compareList.toggle", .do = .back },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged), both global.
@@ -73,7 +71,7 @@ pub const views: []const uim.def.View = &.{
         .requires = over_repository,
         .view_model = t.RemoteMenuModel,
         .actions = &.{
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a BranchRow (params: branch).
@@ -93,7 +91,7 @@ pub const views: []const uim.def.View = &.{
             // The files of the branch's tip, as Tower's menu of a branch exports them
             // (docs/decisions.md).
             .{ .name = .@"branch.exportZip", .do = .to(.@"Op.ExportArchive") },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a row of a remote's branch (params: remote, branch). Its items are global:
@@ -106,7 +104,7 @@ pub const views: []const uim.def.View = &.{
         .requires = over_repository,
         .params = t.RemoteBranch,
         .actions = &.{
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a remote's row (params: remote): fetch it, rename it, edit its URL, remove it, as
@@ -126,7 +124,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"remote.rename.open", .do = .to(.RenameRemoteDialog), .payload = t.Remote },
             .{ .name = .@"remote.editUrl.open", .do = .to(.EditRemoteUrlDialog), .payload = t.Remote },
             .{ .name = .@"remote.remove.open", .do = .to(.ConfirmRemoveRemoteDialog), .payload = t.Remote },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // † Right-click on a WorktreeRow (params: worktree).
@@ -146,7 +144,7 @@ pub const views: []const uim.def.View = &.{
             // (docs/adr/index.md#0117).
             .{ .name = .@"worktree.remove", .do = .to(.@"Prompt.RemoveWorktree"), .when = .worktreeRemovable },
             .{ .name = .@"worktree.showInFinder", .do = .to(.@"Op.OpenExternal") },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a row of the sidebar's submodules (params: submodule, submoduleFolder): Update
@@ -164,16 +162,17 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"submodule.remove", .do = .to(.ConfirmRemoveSubmoduleDialog) },
             // The menu closes, and the window of the submodule opens or comes to the front.
             .{ .name = .@"submodule.open", .do = .replace(.@"Submodule.Route"), .when = .submoduleInitialized },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a ChangedFileRow (params: path). It is of a change the status holds: a
     // click on a row that is gone opens none, and it closes as its file is no change any more.
     //
     // Its items that act on the files are given its file, or the files selected where it is one
-    // of several selected, `files`; its items of one file are given its file, `one_file`, none
-    // where it is one of several, as GitHub Desktop's menu (`getDefaultContextMenu`) acts on the
-    // files selected, with the conditions the menu bar's items dim by (docs/decisions.md).
+    // of several selected, `files`; its items of one file are given its file, `file`
+    // (src/machine/views/main.zig), none where it is one of several, as GitHub Desktop's menu
+    // (`getDefaultContextMenu`) acts on the files selected, with the conditions the menu bar's
+    // items dim by (docs/decisions.md).
     .{
         .name = .ChangedFileContextMenu,
         .kind = .menu,
@@ -181,7 +180,7 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .changedFileListed, .otherwise = .back },
         .params = t.Path,
         .view_model = t.ChangedFileMenuModel,
-        .actions = &.{
+        .actions = &([_]uim.def.Action{
             .{ .name = .@"changes.file.discard", .do = .to(.@"Prompt.DiscardChanges"), .given = files },
             .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .given = files },
             // An extension of the files, an item each, as GitHub Desktop's menu has them.
@@ -190,15 +189,6 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.IgnorePath"),
                 .given = files,
                 .payload = t.IgnoreExtension,
-            },
-            // A folder that holds the file, of the submenu Ignore Folder, as GitHub Desktop's
-            // menu of a changed file has it (docs/decisions.md).
-            .{
-                .name = .@"changes.file.ignoreFolder",
-                .do = .to(.@"Op.IgnorePath"),
-                .when = .pathInFolder,
-                .given = one_file,
-                .payload = t.IgnoreFolder,
             },
             // The files included in the next commit, or left out, while several are selected.
             .{
@@ -215,42 +205,9 @@ pub const views: []const uim.def.View = &.{
                 .given = files,
                 .then = .back,
             },
-            .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasFiles, .given = files },
-            .{
-                .name = .@"file.copyRelativePath",
-                .do = .to(.@"Op.CopyToClipboard"),
-                .when = .hasFiles,
-                .given = files,
-            },
-            .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = one_file },
-            .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = one_file },
-            .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = one_file },
-            .{
-                .name = .@"file.openInDiffTool",
-                .do = .to(.@"Op.OpenInDiffTool"),
-                .when = .fileForDiffTool,
-                .given = one_file,
-            },
-            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = one_file },
-            // The file, or every file of its extension, tracked with Git LFS, or untracked where
-            // `.gitattributes` tracks it so, as Tower's menu of a file of the working copy has
-            // them (docs/decisions.md).
-            .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs"), .when = .hasPath, .given = one_file },
-            .{
-                .name = .@"changes.file.lfsExtension",
-                .do = .to(.@"Op.TrackWithLfs"),
-                .when = .pathHasExtension,
-                .given = one_file,
-            },
-            // The file stashed alone, the others left, as Tower's "Stash <file>": given as the
-            // file the stash takes, it asks first where the branch has a stash, as Stash All
-            // Changes does (docs/decisions.md).
-            .{
-                .name = .@"changes.file.stash",
-                .do = .to(.@"StashAll.Route"),
-                .when = .fileStashable,
-                .given = t.StashPath,
-            },
+        } ++ main.changed_file_actions ++ main.copy_paths ++ main.file_actions ++ [_]uim.def.Action{
+            main.open_in_diff_tool,
+            main.stash_file,
             // The files whose boxes are checked, as Tower's stash of the files selected
             // (docs/decisions.md).
             .{
@@ -259,8 +216,8 @@ pub const views: []const uim.def.View = &.{
                 .when = .checkedStashable,
                 .params = .of(.{ .stashChecked = true }),
             },
-            .{ .name = .dismiss, .do = .back },
-        },
+            dismiss,
+        }),
     },
     // Right-click on a file of the stash (params: path): its change brought back into the working
     // tree, the stash kept, as Tower applies a file of a stash (docs/decisions.md).
@@ -272,7 +229,7 @@ pub const views: []const uim.def.View = &.{
         .params = t.Path,
         .actions = &.{
             .{ .name = .@"stashFile.restore", .do = .to(.@"Op.RestoreStashFile") },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a CommittedFileRow (params: path). It is of a file the history lists of the
@@ -284,7 +241,7 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .commitFileListed, .otherwise = .back },
         .params = t.Path,
         .actions = &.{
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a file of the tree of the area Files (params: path): the global actions of a
@@ -297,7 +254,7 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .treeFileListed, .otherwise = .back },
         .params = t.Path,
         .actions = &.{
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click in the gutter of a diff (params: path, the rows from, to, and the sha over the
@@ -327,7 +284,7 @@ pub const views: []const uim.def.View = &.{
                 .when = .linesOfWorkingTree,
                 .params = .of(.{ .wholeHunk = true }),
             },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on diff text (params: the side clicked in the split layout): Copy and Select
@@ -339,16 +296,12 @@ pub const views: []const uim.def.View = &.{
         .global = true,
         .requires = over_repository,
         .params = t.DiffTextSide,
-        .actions = &.{
-            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
-            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
-            .{ .name = .dismiss, .do = .back },
-        },
+        .actions = &(main.expand_actions ++ [_]uim.def.Action{dismiss}),
     },
     // Right-click on a CommitRow (params: sha). It is of a commit the history lists: a click on a
     // row that is gone opens none, and it closes as its commit leaves the list.
     //
-    // Its items of one commit are given its commit, `one`, and none where it is one of several
+    // Its items of one commit are given its commit, `commit`, and none where it is one of several
     // the history has selected: the menu of several holds the items that act on the selection, as
     // GitHub Desktop's (`getContextMenuMultipleCommits`), with the conditions the menu bar's
     // items dim by while several are selected (docs/decisions.md).
@@ -359,107 +312,33 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .commitListed, .otherwise = .back },
         .params = t.Commit,
         .view_model = t.CommitMenuModel,
-        .actions = &.{
-            .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead, .given = one },
-            .{
-                .name = .@"commit.reset",
-                .do = .to(.ConfirmResetToCommitDialog),
-                .when = .commitNotPushed,
-                .given = one,
-            },
-            .{
-                .name = .@"commit.checkout",
-                .do = .to(.@"Prompt.CheckoutCommit"),
-                .when = .commitIsNotHead,
-                .given = one,
-            },
-            // A merge from the commit up to HEAD is not written again (ADR 0108). It starts a move
-            // of commits by the keyboard in the history (ADR 0184).
+        // The conditions of its items read the menu's commit
+        // (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md). Reorder starts a move of
+        // commits by the keyboard in the history (ADR 0184), a merge from the commit up to HEAD not
+        // written again (ADR 0108); Save Patch writes the patch of the commit, or of the commits
+        // selected with it but merges, as Tower's menu of a commit offers it (docs/decisions.md).
+        .actions = &(main.commitActions(
             .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .commitReorderable },
-            // The commits selected squashed into the menu's, one of them, as a drop of them on it
-            // squashes them (docs/decisions.md).
-            .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.SquashDrop },
-            .{
-                .name = .@"commit.editMessage",
-                .do = .to(.EditCommitMessageDialog),
-                .when = .canEditMessage,
-                .given = one,
-            },
-            // The changes included as a `fixup!` or a `squash!` of the commit, and the autosquash
-            // that folds such commits of the current branch in (docs/decisions.md).
-            .{
-                .name = .@"commit.createFixup",
-                .do = .to(.@"Op.CommitFixup"),
-                .when = .canCommitFixup,
-                .given = one,
-                .params = .of(.{ .fixup = .fixup }),
-            },
-            .{
-                .name = .@"commit.createSquash",
-                .do = .to(.@"Op.CommitFixup"),
-                .when = .canCommitFixup,
-                .given = one,
-                .params = .of(.{ .fixup = .squash }),
-            },
-            .{ .name = .@"history.autosquash", .do = .to(.@"Autosquash.Route"), .when = .canAutosquash },
-            // The conditions of the menu bar's items, which are given the commit selected, read
-            // the menu's commit (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
-            .{
-                .name = .@"commit.revert",
-                .do = .to(.@"Op.RevertCommit"),
-                .when = .oneCommitOfCurrentSelected,
-                .given = one,
-            },
-            // It is given its commit as the start of the branch.
-            .{
-                .name = .@"commit.createBranch",
-                .do = .to(.CreateBranchDialog),
-                .when = .oneCommitSelected,
-                .given = t.SelectedStart,
-            },
-            .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog), .when = .oneCommitSelected, .given = one },
-            .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag, .given = one },
-            // One tag of a commit with several
-            // (docs/adr/index.md#0123).
+            .{ .name = .@"commit.savePatch", .do = .to(.@"Op.SavePatch"), .when = .commitNotMerge },
+        ) ++ [_]uim.def.Action{
+            // One tag of a commit with several (docs/adr/index.md#0123): deleted, or its files
+            // exported to a ZIP.
             .{
                 .name = .@"tag.deleteOne",
                 .do = .to(.ConfirmDeleteTagDialog),
                 .when = .commitHasTag,
                 .payload = t.Tag,
-                .given = one,
-            },
-            // The dialog picks the menu's commit alone.
-            .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog), .when = .canCherryPick, .given = one },
-            // The files of the commit, or of one of its tags, to a ZIP; the patch of the commit, or
-            // of the commits selected with it but merges, as Tower's menu of a commit offers them
-            // (docs/decisions.md).
-            // The files of the repository as they were at the commit, with nothing checked out, as
-            // Tower's Historic File Trees shows them (docs/decisions.md).
-            .{ .name = .@"commit.viewFiles", .do = .to(.@"Op.ShowFiles"), .when = .oneCommitSelected, .given = one },
-            .{
-                .name = .@"commit.exportZip",
-                .do = .to(.@"Op.ExportArchive"),
-                .when = .oneCommitSelected,
-                .given = one,
+                .given = commit,
             },
             .{
                 .name = .@"tag.exportZip",
                 .do = .to(.@"Op.ExportArchive"),
                 .when = .commitHasTag,
                 .payload = t.Tag,
-                .given = one,
+                .given = commit,
             },
-            .{ .name = .@"commit.savePatch", .do = .to(.@"Op.SavePatch"), .when = .commitNotMerge },
-            // Copy SHA and Copy Tag, the menu bar's items, of the one commit.
-            .{
-                .name = .@"commit.copySha",
-                .do = .to(.@"Op.CopyToClipboard"),
-                .when = .oneCommitSelected,
-                .given = one,
-            },
-            .{ .name = .@"commit.copyTag", .do = .to(.@"Op.CopyToClipboard"), .when = .commitHasTag, .given = one },
-            .{ .name = .dismiss, .do = .back },
-        },
+            dismiss,
+        }),
     },
     // Right-click on an entry of the reflog (params: its commit): a branch made at it, or the
     // current branch reset to it, as Tower's menu of an entry offers them (docs/decisions.md). It
@@ -473,7 +352,7 @@ pub const views: []const uim.def.View = &.{
             // It is given its commit as the start of the branch.
             .{ .name = .@"reflog.createBranch", .do = .to(.CreateBranchDialog), .given = t.StartPoint },
             .{ .name = .@"reflog.reset", .do = .to(.ConfirmResetToEntryDialog), .when = .canResetToEntry },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Right-click on a ref of the area Refs (params: its full name): its name copied, or the SHA of
@@ -486,7 +365,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"ref.copyName", .do = .to(.@"Op.CopyToClipboard") },
             .{ .name = .@"ref.copySha", .do = .to(.@"Op.CopyToClipboard"), .when = .refPointsAtObject },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // The options of the filter of the changed files: included, excluded, new, modified and
@@ -501,7 +380,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"changesFilter.toggle", .do = .to(.@"Op.FilterChanges"), .payload = t.FilterOptionToggle },
             .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterOptionOn },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Diff settings: hide whitespace, unified/split.
@@ -514,7 +393,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"diffSettings.hideWhitespace.toggle", .do = .to(.@"Op.SaveDiffSettings") },
             .{ .name = .@"diffSettings.layout.set", .do = .to(.@"Op.SaveDiffSettings"), .payload = t.DiffLayout },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // The options of the next commit: bypass hooks, signed-off-by trailer, allow empty commit,
@@ -531,7 +410,7 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.SetCommitOption"),
                 .payload = t.CommitOptionToggle,
             },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // The button Templates under the commit's description: git's template while the status read
@@ -550,7 +429,7 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.CommitTemplatePick,
             },
             .{ .name = .@"commitTemplates.edit", .do = .replace(.@"Op.EditTemplates") },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
     // Merge commit / Squash and merge / Rebase (History compare footer).
@@ -565,7 +444,7 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.SetMergeStrategy"),
                 .payload = t.MergeStrategyChoice,
             },
-            .{ .name = .dismiss, .do = .back },
+            dismiss,
         },
     },
 };

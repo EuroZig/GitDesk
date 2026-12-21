@@ -80,8 +80,9 @@ Why: [ADR 0045](adr/index.md#0045).
     `StashScreen.swift`, the stashes and the details of the one selected over its files and
     diff, as the history shows a commit, `ReflogScreen.swift`, the entries of the reflog and the
     commit of the one selected, so shown too, `CommitPanes.swift`, the panes these three share: the
-    list under its header, the details over the files and the diff, and the selection of the
-    list set from an event, `CommittedFiles.swift`, the files of a commit or of a stash, and
+    list under its header, the details over the files and the diff, a row's cell, and the
+    selection of the list set from an event and sent where the person changed it,
+    `CommittedFiles.swift`, the files of a commit or of a stash, and
     `IssuesScreen.swift` with `IssueDetail.swift`, `IssuesBoard.swift` and `IssuesGraph.swift`,
     the area Issues as a list, a board or a graph, `IssueCanvas.swift`, what the board and the
     graph share: the view their cards stand in and a card's clicks and background, and
@@ -102,7 +103,7 @@ Why: [ADR 0045](adr/index.md#0045).
     every ref under a search field, grouped by namespace
   - the diff: `Diff.swift` (its pane and its warnings), `DiffSides.swift` (a side, its scroll
     view and find bar, and `RowTextView`, the text laid out a line to a row that the diff and a
-    file's lines share),
+    file's lines share, as wide as its widest line laid out),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read, and `UTF8Walk`, the walk of a line's bytes that turns their offsets into
     UTF-16 ones, which a file's lines use too), `DiffSyntax.swift` (the colours of a language's scopes) and

@@ -11,8 +11,6 @@ final class FileLinesView {
     let scroll = DiffScrollView()
     let text: FileTextView
     let gutter: FileGutter
-    /// How wide the widest line laid out is.
-    private var widest: CGFloat = 0
     /// The observer of the clip view's scrolling, which places the gutter, removed with the view.
     private nonisolated(unsafe) var scrolled: (any NSObjectProtocol)?
     /// How many columns a tab of the lines is wide, as the file says: the lines shown are laid out
@@ -24,7 +22,7 @@ final class FileLinesView {
             guard storage.length > 0 else { return }
             storage.addAttribute(.paragraphStyle, value: DiffLines.paragraph(tabSize: tabSize),
                                  range: NSRange(location: 0, length: storage.length))
-            widest = 0
+            text.widest = 0
             fit()
         }
     }
@@ -40,7 +38,11 @@ final class FileLinesView {
             MainActor.assumeIsolated { self?.gutter.place() }
         }
         scroll.tiled = { [weak self] in self?.fit() }
-        text.widened = { [weak self] in self?.laidOut() }
+        // The text laid out further widens to the widest line laid out.
+        text.widened = { [weak self] in
+            guard let self, text.widen() else { return }
+            fit()
+        }
     }
 
     deinit {
@@ -66,7 +68,7 @@ final class FileLinesView {
         text.textStorage?.setAttributedString(joined)
         text.typingAttributes = DiffLines.attributes(tabSize: tabSize)
         text.setSelectedRange(NSRange(location: 0, length: 0))
-        widest = 0
+        text.widest = 0
         fit()
         gutter.place()
     }
@@ -80,21 +82,9 @@ final class FileLinesView {
     /// Makes the text as tall as its lines and as wide as the widest laid out, at least as large as
     /// its scroll view shows. The text view sizes nothing itself, which would lay out all of it.
     private func fit() {
-        let inset = 2 * text.textContainerInset.width
         let shown = scroll.contentSize
-        let size = NSSize(width: max(shown.width, (widest + inset).rounded(.up)),
-                          height: max(shown.height, CGFloat(gutter.lines.count) * DiffLines.rowHeight))
-        if text.frame.size != size { text.setFrameSize(size) }
+        text.fit(height: max(shown.height, CGFloat(gutter.lines.count) * DiffLines.rowHeight), least: shown.width)
         gutter.place()
-    }
-
-    /// The text was laid out further: it widens to the widest line laid out.
-    private func laidOut() {
-        guard let layoutManager = text.layoutManager, let container = text.textContainer else { return }
-        let width = layoutManager.usedRect(for: container).width
-        guard width > widest else { return }
-        widest = width
-        fit()
     }
 }
 

@@ -148,4 +148,57 @@ final class CommitPanes {
         guard select(row.map { IndexSet(integer: $0) } ?? IndexSet()), let row else { return }
         table.scrollRowToVisible(row)
     }
+
+    /// Selects the row of `rows` the model says is selected, or none.
+    func select(selectedOf rows: UnsafeBufferPointer<some SelectedRow>) {
+        select(row: rows.firstIndex { $0.selected != 0 })
+    }
+
+    /// What the screen puts in the window: the list beside the detail, at least `leastDetail` wide.
+    func content(leastDetail: CGFloat) -> ScreenContent {
+        .panes(list: listPane, detail: detailPane, leastList: 240, leastDetail: leastDetail)
+    }
+
+    /// The cell of the row `row` of `rows`, a cell the table holds to reuse where it has one.
+    func cell<Cell: RowCell>(_: Cell.Type, of rows: UnsafeBufferPointer<Cell.Row>, at row: Int) -> Cell {
+        let cell = table.makeView(withIdentifier: Cell.id, owner: nil) as? Cell ?? Cell()
+        if row < rows.count { cell.show(rows[row]) }
+        return cell
+    }
+
+    /// The selection of the rows changed: where the person changed it and `shown` offers `action`,
+    /// `send` sends it, true where it is on a row; else nothing is sent, and `sync` selects again
+    /// what the model selects.
+    func selectionChanged(_ action: gd_action_id, in shown: Shown?, sync: () -> Void, send: () -> Bool) {
+        guard !applying else { return }
+        if shown?.can(action) == true, send() { return }
+        sync()
+    }
+
+    /// The selection of the rows `rows`, one at a time, changed: the row selected is handed to
+    /// `send` where the person selected it and `shown` offers `action`; a click on no row sends
+    /// nothing, and what the model selects stays selected.
+    func selectionChanged<Row: SelectedRow>(of rows: UnsafeBufferPointer<Row>, _ action: gd_action_id,
+                                            in shown: Shown?, send: (Row) -> Void) {
+        selectionChanged(action, in: shown, sync: { select(selectedOf: rows) }, send: {
+            let row = table.selectedRow
+            guard row >= 0, row < rows.count else { return false }
+            send(rows[row])
+            return true
+        })
+    }
+}
+
+/// A row of a list of `CommitPanes`, which the model says is selected or not.
+protocol SelectedRow {
+    var selected: UInt8 { get }
+}
+
+/// The cell of a row of a list of `CommitPanes`, which shows a `Row`.
+@MainActor
+protocol RowCell: NSTableCellView {
+    associatedtype Row
+    static var id: NSUserInterfaceItemIdentifier { get }
+    init()
+    func show(_ row: Row)
 }

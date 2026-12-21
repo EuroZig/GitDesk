@@ -68,9 +68,9 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     private let defaultColumn = NSTableColumn(identifier: .init(MirrorCell.Part.default.rawValue))
     private var entries: [MirrorEntry] = []
     private var forges: [ForgeEntry] = []
-    /// What a change sent waits for of an event: the row to select once `ready` holds of the rows,
-    /// and whether its address is then edited.
-    private var pending: (row: Int, edits: Bool, ready: ([MirrorEntry]) -> Bool)?
+    /// What a change sent waits for of an event: the row to select, and whether its address is then
+    /// edited.
+    private var pending: PendingRow<MirrorEntry>?
     /// The text of the field being edited as its editing began, which Escape gives back.
     private var before: String?
     private var shown: Shown?
@@ -180,7 +180,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
             }
         }
         // The list has the focus after a change of its rows, the address of a row added edited.
-        if let wait = pending, wait.row < entries.count, wait.ready(entries) {
+        if let wait = pending, wait.isReady(entries) {
             pending = nil
             window.makeFirstResponder(table)
             table.selectRowIndexes([wait.row], byExtendingSelection: false)
@@ -192,8 +192,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     /// − is enabled while the event offers it and a row is selected.
     private func enableRemove() {
         guard let shown else { return }
-        remove.enable(shown)
-        remove.isEnabled = remove.isEnabled && table.selectedRow >= 0
+        remove.enable(shown, and: table.selectedRow >= 0)
     }
 
     // ---- what the person does ----
@@ -201,8 +200,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     /// + adds a row last, which is selected and its address edited once the event has it.
     private func addRow() {
         window.makeFirstResponder(table)
-        let count = entries.count
-        pending = (count, true, { $0.count == count + 1 })
+        pending = .added(to: entries.count)
         core.send(gd_send_issues_mirrors_add)
     }
 
@@ -210,8 +208,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     private func removeRow(_ place: Int) {
         guard entries.indices.contains(place) else { return }
         window.makeFirstResponder(table)
-        let count = entries.count
-        pending = (place < count - 1 ? place : place - 1, false, { $0.count == count - 1 })
+        pending = .removed(place, of: entries.count)
         core.send(gd_MirrorChoice(mirror: UInt32(place)), gd_send_issues_mirrors_remove)
     }
 
@@ -424,13 +421,7 @@ private final class MirrorCell: NSTableCellView {
             centered.distribution = .equalCentering
             line = centered
         case .name, .address, .alias:
-            field.isBordered = false
-            field.drawsBackground = false
-            field.focusRingType = .none
-            field.lineBreakMode = part == .address ? .byTruncatingMiddle : .byTruncatingTail
-            field.cell?.isScrollable = true
-            field.cell?.wraps = false
-            field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            field.editsInPlace(cut: part == .address ? .byTruncatingMiddle : .byTruncatingTail)
             textField = field
             // The text centred in the line, as the radio button is.
             let centered = row([field], spacing: 0)

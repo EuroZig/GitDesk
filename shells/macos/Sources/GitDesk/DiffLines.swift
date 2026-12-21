@@ -387,7 +387,7 @@ final class DiffLines: NSView {
         starts.append(at)
         // As wide as the longest line in characters of the font to begin with; as wide as the widest
         // line once it is laid out.
-        side.widest = CGFloat(longest) * DiffLines.column
+        side.text.widest = CGFloat(longest) * DiffLines.column
         let attributes = DiffLines.attributes(tabSize: tabSize)
         let styled = NSMutableAttributedString(string: texts.joined(separator: "\n"), attributes: attributes)
         for (index, shownLine) in shownLines.enumerated() {
@@ -441,7 +441,7 @@ final class DiffLines: NSView {
             storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
             side.text.typingAttributes = DiffLines.attributes(tabSize: tabSize)
             side.text.applying = false
-            side.widest = 0
+            side.text.widest = 0
             fit(side)
         }
     }
@@ -455,20 +455,12 @@ final class DiffLines: NSView {
     /// as wide as its scroll view shows. The text view sizes nothing itself, which would lay out
     /// all of its text.
     private func fit(_ side: DiffSideView) {
-        let inset = 2 * side.text.textContainerInset.width
-        let size = NSSize(width: max(side.scroll.contentSize.width, (side.widest + inset).rounded(.up)),
-                          height: side.height)
-        if side.text.frame.size != size { side.text.setFrameSize(size) }
+        side.text.fit(height: side.height, least: side.scroll.contentSize.width)
     }
 
     /// The text of `text` was laid out further: it widens to the widest line laid out.
     func laidOut(_ text: DiffTextView) {
-        guard let shownSide = [old, new].first(where: { $0.text === text }), let layoutManager = text.layoutManager,
-              let container = text.textContainer
-        else { return }
-        let width = layoutManager.usedRect(for: container).width
-        guard width > shownSide.widest else { return }
-        shownSide.widest = width
+        guard let shownSide = [old, new].first(where: { $0.text === text }), text.widen() else { return }
         fit(shownSide)
     }
 

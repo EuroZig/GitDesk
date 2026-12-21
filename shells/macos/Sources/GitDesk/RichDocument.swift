@@ -247,16 +247,6 @@ enum RichText {
         return chip
     }
 
-    /// The tables whose characters are within `range` of `text`.
-    @MainActor
-    static func tables(in text: NSAttributedString, _ range: NSRange) -> [TableAttachment] {
-        var out: [TableAttachment] = []
-        text.enumerateAttribute(.attachment, in: range) { value, _, _ in
-            if let table = value as? TableAttachment { out.append(table) }
-        }
-        return out
-    }
-
     /// The blocks `text` holds, with `trailing`, the block of the typing, for its last paragraph
     /// where that has no character: an item of a list just begun. A table is its cells, read from
     /// its grid; text in its line, as an edit may leave it there, a paragraph after it.
@@ -269,7 +259,7 @@ enum RichText {
             let style = text.attribute(.richBlock, at: whole.location, effectiveRange: nil) as? BlockStyle
                 ?? .paragraph()
             let line = string.substring(with: content)
-            let tables = tables(in: text, content)
+            let tables = TableHost.tables(of: text, range: content).map(\.attachment)
             if !tables.isEmpty {
                 for table in tables { out += table.grid.blocks() }
                 var rest = tables[0].style.next.shape
@@ -339,7 +329,7 @@ enum RichText {
                 }
             }
             var made = style ?? .paragraph()
-            if let table = tables(in: storage, content).first {
+            if let table = TableHost.tables(of: storage, range: content).first?.attachment {
                 made = table.style
             } else if made.kind == GD_BlockKind_tableCell {
                 made = made.next

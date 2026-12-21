@@ -209,11 +209,8 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
 
     /// Whether `commands` takes `selector`, of the text or of a cell, with whether Command is held.
     private func command(_ selector: Selector) -> Bool {
-        let event = NSApp.currentEvent
-        let command = event?.modifierFlags.contains(.command) == true
-        // The text system binds ⌘Return to no command, and sends it as `noop:`.
-        let commandReturn = command && event?.type == .keyDown && event?.charactersIgnoringModifiers == "\r"
-        return commands(commandReturn ? #selector(NSResponder.insertNewline(_:)) : selector, command)
+        let (taken, command) = NSTextView.command(selector)
+        return commands(taken, command)
     }
 
     func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -1026,6 +1023,13 @@ extension NSTextView {
             selected.append(storage.attributedSubstring(from: range))
         }
         return selected
+    }
+
+    /// Writes the text selected to `board` as rich and plain text, as it is copied
+    /// (`TableLooks.copied`): false where it has none.
+    func writeCopied(to board: NSPasteboard) -> Bool {
+        guard let selected = selectedAttributedText else { return false }
+        return TableGrid.write(TableLooks.copied(selected), to: board)
     }
 }
 

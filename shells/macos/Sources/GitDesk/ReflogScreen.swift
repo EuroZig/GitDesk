@@ -64,7 +64,7 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
     }
 
     var content: ScreenContent {
-        .panes(list: panes.listPane, detail: panes.detailPane,leastList: 240, leastDetail: 420)
+        panes.content(leastDetail: 420)
     }
 
     func render(_ shown: Shown) {
@@ -74,7 +74,7 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
         count.stringValue = text(model.count)
         rows = model.has_rows != 0 ? list(model.rows, model.rows_len) : list(nil, 0)
         panes.reload(rows: model.has_rows != 0 ? model.rowsKey : nil)
-        syncSelection()
+        panes.select(selectedOf: rows)
         let commit = optional(model.has_commit, model.commit)
         details.render(commit, of: shown)
         let said = optional(model.has_moved, model.moved)
@@ -90,29 +90,17 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
         placeholderView.isHidden = commit != nil
     }
 
-    /// Selects the row of the entry the model says is selected.
-    private func syncSelection() {
-        panes.select(row: rows.firstIndex { $0.selected != 0 })
-    }
-
     func numberOfRows(in _: NSTableView) -> Int {
         rows.count
     }
 
-    func tableView(_ table: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        let cell = table.makeView(withIdentifier: ReflogCell.id, owner: nil) as? ReflogCell ?? ReflogCell()
-        if row < rows.count { cell.show(rows[row]) }
-        return cell
+    func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
+        panes.cell(ReflogCell.self, of: rows, at: row)
     }
 
     func tableViewSelectionDidChange(_: Notification) {
-        guard !panes.applying else { return }
-        let row = panes.table.selectedRow
-        if let shown, shown.can(GD_ACTION_reflog_entry_select), row >= 0, row < rows.count {
-            core.send(gd_ReflogChoice(entry: rows[row].entry), gd_send_reflog_entry_select)
-        } else {
-            // A click on no entry sends nothing: what the model selects stays selected.
-            syncSelection()
+        panes.selectionChanged(of: rows, GD_ACTION_reflog_entry_select, in: shown) { [core] entry in
+            core.send(gd_ReflogChoice(entry: entry.entry), gd_send_reflog_entry_select)
         }
     }
 
@@ -122,9 +110,11 @@ final class ReflogScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDe
     }
 }
 
+extension gd_ReflogRow: SelectedRow {}
+
 /// A row of the reflog: the initials of the author of its commit, what moved HEAD there and the
 /// commit's tags, over the commit's short sha, its summary and when HEAD moved.
-final class ReflogCell: NSTableCellView {
+final class ReflogCell: NSTableCellView, RowCell {
     static let id = NSUserInterfaceItemIdentifier("reflogEntry")
     private let avatar = Avatar(size: 24)
     private let subject = NSTextField(labelWithString: "")

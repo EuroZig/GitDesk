@@ -431,13 +431,7 @@ class MessageText: NSTextView, NSTextViewDelegate {
 
     /// The text selected, each chip as its words, each address linked.
     override func writeSelection(to board: NSPasteboard, types _: [NSPasteboard.PasteboardType]) -> Bool {
-        guard let storage = textStorage else { return false }
-        let selected = NSMutableAttributedString()
-        for (place, range) in selectedRanges.map(\.rangeValue).enumerated() {
-            if place > 0 { selected.append(NSAttributedString(string: "\n")) }
-            selected.append(storage.attributedSubstring(from: range))
-        }
-        return TableGrid.write(TableLooks.copied(selected), to: board)
+        writeCopied(to: board)
     }
 
     /// The text's own, and each link and chip.

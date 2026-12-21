@@ -222,7 +222,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     var content: ScreenContent {
-        .panes(list: panes.listPane, detail: panes.detailPane,leastList: 240, leastDetail: 520)
+        panes.content(leastDetail: 520)
     }
 
     func render(_ shown: Shown) {
@@ -370,14 +370,13 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         return cell
     }
 
+    /// A click on no commit sends nothing: what the model selects stays selected.
     func tableViewSelectionDidChange(_: Notification) {
-        guard !panes.applying else { return }
-        let shas = table.selectedRowIndexes.compactMap { commit($0).map { text($0.sha) } }
-        if let shown, shown.can(GD_ACTION_commit_select), !shas.isEmpty {
+        panes.selectionChanged(GD_ACTION_commit_select, in: shown, sync: syncSelection) {
+            let shas = table.selectedRowIndexes.compactMap { commit($0).map { text($0.sha) } }
+            guard !shas.isEmpty else { return false }
             core.select(commits: shas)
-        } else {
-            // A click on no commit sends nothing: what the model selects stays selected.
-            syncSelection()
+            return true
         }
     }
 

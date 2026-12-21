@@ -92,6 +92,13 @@ final class ActionButton: NSButton {
         explain(shown)
     }
 
+    /// Enables the button if `shown` offers the action it stands for and `also` holds, and explains
+    /// it.
+    func enable(_ shown: Shown, and also: Bool) {
+        enable(shown)
+        isEnabled = isEnabled && also
+    }
+
     /// Shows why `shown` withholds the action the button stands for as its help.
     func explain(_ shown: Shown) {
         explain(stands, in: shown)
@@ -352,11 +359,8 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     }
 
     func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
-        let event = NSApp.currentEvent
-        let command = event?.modifierFlags.contains(.command) == true
-        // The text system binds ⌘Return to no command, and sends it as `noop:`.
-        let commandReturn = command && event?.type == .keyDown && event?.charactersIgnoringModifiers == "\r"
-        return commands(commandReturn ? #selector(NSResponder.insertNewline(_:)) : selector, command)
+        let (taken, command) = NSTextView.command(selector)
+        return commands(taken, command)
     }
 
     /// Shows the value the core holds, if the event includes every edit sent.
@@ -369,6 +373,18 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     /// pills drawn move with what is typed meanwhile.
     func showPills(_ pills: [Pill], of value: String) {
         if text.string == value { text.show(pills) }
+    }
+}
+
+extension NSTextView {
+    /// The command `selector` of the key being pressed, as a delegate takes it, with whether Command
+    /// is held: `insertNewline:` for ⌘Return, which the text system binds to no command and sends as
+    /// `noop:`.
+    static func command(_ selector: Selector) -> (selector: Selector, command: Bool) {
+        let event = NSApp.currentEvent
+        let command = event?.modifierFlags.contains(.command) == true
+        let commandReturn = command && event?.type == .keyDown && event?.charactersIgnoringModifiers == "\r"
+        return (commandReturn ? #selector(NSResponder.insertNewline(_:)) : selector, command)
     }
 }
 
@@ -728,6 +744,45 @@ final class EditedTable: NSTableView {
         }
         moved(event.specialKey == .upArrow)
         return true
+    }
+}
+
+/// What a change of the rows of an `EditedTable` waits for of an event: the row to select once
+/// `ready` holds of the rows, and whether a field of it is then edited.
+struct PendingRow<Row> {
+    let row: Int
+    let edits: Bool
+    let ready: ([Row]) -> Bool
+
+    /// The row + adds under the `count` rows, edited once the event has it.
+    static func added(to count: Int) -> PendingRow {
+        PendingRow(row: count, edits: true) { $0.count == count + 1 }
+    }
+
+    /// The row selected once the row `place` of the `count` rows is removed: the next, else the
+    /// one before.
+    static func removed(_ place: Int, of count: Int) -> PendingRow {
+        PendingRow(row: place < count - 1 ? place : place - 1, edits: false) { $0.count == count - 1 }
+    }
+
+    /// Whether `rows` are those it waits for.
+    func isReady(_ rows: [Row]) -> Bool {
+        row < rows.count && ready(rows)
+    }
+}
+
+extension NSTextField {
+    /// Makes it a field of a row of an `EditedTable`, edited where it stands: without a border or a
+    /// background of its own, on one line that scrolls while it is edited and is cut by `cut`
+    /// while it isn't, and the first to give way in its row.
+    func editsInPlace(cut: NSLineBreakMode = .byTruncatingTail) {
+        isBordered = false
+        drawsBackground = false
+        focusRingType = .none
+        lineBreakMode = cut
+        cell?.isScrollable = true
+        cell?.wraps = false
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 }
 

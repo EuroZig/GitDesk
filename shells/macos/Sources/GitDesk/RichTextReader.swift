@@ -127,8 +127,7 @@ final class RichTextReader: NSTextView, NSTextViewDelegate {
     }
 
     func textView(_: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
-        if let place = (link as? NSNumber)?.uint32Value { clicked(place) }
-        if let chip = link as? ReferenceChip, chip.offered { referred(chip.run) }
+        tables.follow(link)
         return true
     }
 
@@ -185,8 +184,7 @@ final class RichTextReader: NSTextView, NSTextViewDelegate {
 
     /// The text selected, each table it holds as its rows of cells separated by tabs.
     override func writeSelection(to board: NSPasteboard, types _: [NSPasteboard.PasteboardType]) -> Bool {
-        guard let selected = selectedAttributedText else { return false }
-        return TableGrid.write(TableLooks.copied(selected), to: board)
+        writeCopied(to: board)
     }
 
     // ---- accessibility ----

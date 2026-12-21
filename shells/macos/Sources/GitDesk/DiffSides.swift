@@ -11,9 +11,8 @@ final class DiffSideView {
     let scroll = DiffScrollView()
     let text: DiffTextView
     let gutter: DiffGutter
-    /// How tall its lines are, and how wide the widest line laid out.
+    /// How tall its lines are.
     var height: CGFloat = 0
-    var widest: CGFloat = 0
 
     init(_ side: DiffSide) {
         self.side = side
@@ -164,6 +163,26 @@ class RowTextView: NSTextView {
 
     /// More of the text was laid out.
     func laidOut() {}
+
+    /// How wide the widest line laid out is.
+    var widest: CGFloat = 0
+
+    /// Makes the text `height` tall and as wide as the widest line laid out, at least `least`, as
+    /// wide as its scroll view shows.
+    func fit(height: CGFloat, least: CGFloat) {
+        let size = NSSize(width: max(least, (widest + 2 * textContainerInset.width).rounded(.up)), height: height)
+        if frame.size != size { setFrameSize(size) }
+    }
+
+    /// The text was laid out further: the widest line laid out is its widest so far; true where it
+    /// widened.
+    func widen() -> Bool {
+        guard let layoutManager, let textContainer else { return false }
+        let width = layoutManager.usedRect(for: textContainer).width
+        guard width > widest else { return false }
+        widest = width
+        return true
+    }
 
     /// The I-beam over the text that shows, not under the gutter that stands over the clip view's
     /// leading edge.

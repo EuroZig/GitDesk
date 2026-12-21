@@ -364,13 +364,7 @@ enum FormFields {
                 let given = names(shown)
                 if given != drawn || popup.numberOfItems != given.count {
                     drawn = given
-                    popup.removeAllItems()
-                    // Items made one by one: a popup given titles keeps one item of a title.
-                    for each in given {
-                        let item = NSMenuItem(title: each, action: nil, keyEquivalent: "")
-                        item.identifier = .init("field:\(name):\(each)")
-                        popup.menu?.addItem(item)
-                    }
+                    popup.fill(given.map { ($0, nil, "field:\(name):\($0)") })
                 }
                 guard current else { return }
                 let fields = self.fields(shown.window)?.pointee
@@ -421,17 +415,8 @@ enum FormFields {
                 let given = picks(shown)
                 if given != drawn || popup.numberOfItems == 0 {
                     drawn = given
-                    popup.removeAllItems()
-                    // Items made one by one: a popup given titles keeps one item of a title.
-                    let none = NSMenuItem(title: GitDesk.text(GD_TEXT_none), action: nil, keyEquivalent: "")
-                    none.identifier = .init("field:\(name).none")
-                    popup.menu?.addItem(none)
-                    for pick in given {
-                        let item = NSMenuItem(title: pick.title, action: nil, keyEquivalent: "")
-                        let id = pick.id
-                        item.identifier = .init("field:\(name):\(id)")
-                        popup.menu?.addItem(item)
-                    }
+                    popup.fill([(GitDesk.text(GD_TEXT_none), nil, "field:\(name).none")]
+                        + given.map { ($0.title, nil, "field:\(name):\($0.id)") })
                 }
                 guard current else { return }
                 popup.selectItem(at: (given.firstIndex(where: \.checked) ?? -1) + 1)
@@ -507,12 +492,7 @@ enum FormFields {
                 if described != drawn {
                     drawn = described
                     choices = programs
-                    popup.removeAllItems()
-                    for item in items {
-                        let menuItem = NSMenuItem(title: item.name, action: nil, keyEquivalent: "")
-                        menuItem.subtitle = item.mark
-                        popup.menu?.addItem(menuItem)
-                    }
+                    popup.fill(items.map { ($0.name, $0.mark, nil) })
                 }
                 if let editable { popup.isEnabled = editable(shown) }
                 guard current else { return }
@@ -576,12 +556,7 @@ enum FormFields {
                 if described != drawn {
                     drawn = described
                     choices = listed.map { ($0.choice.tag, $0.choice.key.map { GitDesk.text($0) }) }
-                    popup.removeAllItems()
-                    for item in listed {
-                        let menuItem = NSMenuItem(title: GitDesk.text(item.name), action: nil, keyEquivalent: "")
-                        menuItem.subtitle = optional(item.has_mark, item.mark)
-                        popup.menu?.addItem(menuItem)
-                    }
+                    popup.fill(listed.map { (GitDesk.text($0.name), optional($0.has_mark, $0.mark), nil) })
                 }
                 if let shownConnection = connection(shown) {
                     host.value.stringValue = GitDesk.text(shownConnection.host)
@@ -593,6 +568,19 @@ enum FormFields {
                 guard current else { return }
                 popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
             }))
+        }
+    }
+
+    /// The items the model of the form on top lists at `items`, `count` of them, while `has` says it
+    /// lists them; none while it doesn't.
+    private static func listed<Item>(_ has: KeyPath<gd_FormDialogModel, UInt8>,
+                                     _ items: KeyPath<gd_FormDialogModel, UnsafePointer<Item>?>,
+                                     _ count: KeyPath<gd_FormDialogModel, Int>) -> (Shown) -> [Item] {
+        { shown in
+            guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee, model[keyPath: has] != 0 else {
+                return []
+            }
+            return Array(list(model[keyPath: items], model[keyPath: count]))
         }
     }
 
@@ -677,21 +665,13 @@ enum FormFields {
                 guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
                 return optional(model.has_identityEditable, model.identityEditable).map { $0 != 0 } ?? true
             }
-            let keys: (Shown) -> [gd_ProgramItem] = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee, model.has_signingKeys != 0
-                else { return [] }
-                return Array(list(model.signingKeys, model.signingKeys_len))
-            }
+            let keys = listed(\.has_signingKeys, \.signingKeys, \.signingKeys_len)
             // The key it connects with, while origin is reached over SSH (docs/decisions.md).
             let connection: (Shown) -> gd_ConnectionModel? = { shown in
                 guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return nil }
                 return optional(model.has_connection, model.connection)
             }
-            let sshKeys: (Shown) -> [gd_SshKeyItem] = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee, model.has_sshKeys != 0
-                else { return [] }
-                return Array(list(model.sshKeys, model.sshKeys_len))
-            }
+            let sshKeys = listed(\.has_sshKeys, \.sshKeys, \.sshKeys_len)
             return [
                 f.text("remoteUrl", GD_RepositorySettingsDialog_remoteUrl, has: \.has_remoteUrl,
                        value: \.remoteUrl, edit: gd_edit_RepositorySettingsDialog_remoteUrl),
@@ -1053,26 +1033,11 @@ enum FormFields {
                    edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
         ]
         let model: (Shown) -> gd_FormDialogModel? = { gd_model_as_FormDialogModel($0.top)?.pointee }
-        let editors: (Shown) -> [gd_ProgramItem] = { shown in
-            guard let model = model(shown), model.has_editors != 0 else { return [] }
-            return Array(list(model.editors, model.editors_len))
-        }
-        let terminals: (Shown) -> [gd_ProgramItem] = { shown in
-            guard let model = model(shown), model.has_terminals != 0 else { return [] }
-            return Array(list(model.terminals, model.terminals_len))
-        }
-        let diffTools: (Shown) -> [gd_ProgramItem] = { shown in
-            guard let model = model(shown), model.has_diffTools != 0 else { return [] }
-            return Array(list(model.diffTools, model.diffTools_len))
-        }
-        let mergeTools: (Shown) -> [gd_ProgramItem] = { shown in
-            guard let model = model(shown), model.has_mergeTools != 0 else { return [] }
-            return Array(list(model.mergeTools, model.mergeTools_len))
-        }
-        let signingKeys: (Shown) -> [gd_ProgramItem] = { shown in
-            guard let model = model(shown), model.has_signingKeys != 0 else { return [] }
-            return Array(list(model.signingKeys, model.signingKeys_len))
-        }
+        let editors = listed(\.has_editors, \.editors, \.editors_len)
+        let terminals = listed(\.has_terminals, \.terminals, \.terminals_len)
+        let diffTools = listed(\.has_diffTools, \.diffTools, \.diffTools_len)
+        let mergeTools = listed(\.has_mergeTools, \.mergeTools, \.mergeTools_len)
+        let signingKeys = listed(\.has_signingKeys, \.signingKeys, \.signingKeys_len)
         // The label of the boxes, as a field's label is drawn.
         let before = GitDesk.label(text(GD_TEXT_show_confirmation_before))
         before.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
@@ -1334,5 +1299,19 @@ final class CheckBox: NSButton {
         let asked = state == .on
         state = asked ? .off : .on
         toggled(asked)
+    }
+}
+
+extension NSPopUpButton {
+    /// Makes its items `items` again, each its title, its subtitle under it and its identifier where
+    /// it has them: made one by one, as a popup given titles keeps one item of a title.
+    func fill(_ items: [(title: String, subtitle: String?, identifier: String?)]) {
+        removeAllItems()
+        for each in items {
+            let item = NSMenuItem(title: each.title, action: nil, keyEquivalent: "")
+            item.subtitle = each.subtitle
+            if let identifier = each.identifier { item.identifier = .init(identifier) }
+            menu?.addItem(item)
+        }
     }
 }

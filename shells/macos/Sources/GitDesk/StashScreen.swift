@@ -40,7 +40,7 @@ final class StashScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDel
     }
 
     var content: ScreenContent {
-        .panes(list: panes.listPane, detail: panes.detailPane,leastList: 240, leastDetail: 420)
+        panes.content(leastDetail: 420)
     }
 
     func render(_ shown: Shown) {
@@ -49,7 +49,7 @@ final class StashScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDel
         panes.notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         rows = list(model.rows, model.rows_len)
         panes.reload(rows: model.rowsKey)
-        syncSelection()
+        panes.select(selectedOf: rows)
         let selected = optional(model.has_selected, model.selected)
         details.render(selected, of: shown)
         panes.detailsLine.isHidden = selected == nil
@@ -59,32 +59,22 @@ final class StashScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDel
         panes.showFiles(selected != nil)
     }
 
-    /// Selects the row of the stash the model says is selected.
-    private func syncSelection() {
-        panes.select(row: rows.firstIndex { $0.selected != 0 })
-    }
-
     func numberOfRows(in _: NSTableView) -> Int {
         rows.count
     }
 
-    func tableView(_ table: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        let cell = table.makeView(withIdentifier: StashCell.id, owner: nil) as? StashCell ?? StashCell()
-        if row < rows.count { cell.show(rows[row]) }
-        return cell
+    func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
+        panes.cell(StashCell.self, of: rows, at: row)
     }
 
     func tableViewSelectionDidChange(_: Notification) {
-        guard !panes.applying else { return }
-        let row = panes.table.selectedRow
-        if let shown, shown.can(GD_ACTION_stash_entry_select), row >= 0, row < rows.count {
-            core.send(text(rows[row].sha), gd_send_stash_entry_select)
-        } else {
-            // A click on no stash sends nothing: what the model selects stays selected.
-            syncSelection()
+        panes.selectionChanged(of: rows, GD_ACTION_stash_entry_select, in: shown) { [core] stash in
+            core.send(text(stash.sha), gd_send_stash_entry_select)
         }
     }
 }
+
+extension gd_StashRow: SelectedRow {}
 
 /// GitDesk's icon of a branch, at the size of a line of secondary text.
 @MainActor
@@ -183,7 +173,7 @@ final class StashDetailsView {
 
 /// A row of the stashes: the stash's message, with "This branch" on the current branch's, over the
 /// branch it was made on and when.
-final class StashCell: NSTableCellView {
+final class StashCell: NSTableCellView, RowCell {
     static let id = NSUserInterfaceItemIdentifier("stashEntry")
     private let message = NSTextField(labelWithString: "")
     private let branch = NSTextField(labelWithString: "")

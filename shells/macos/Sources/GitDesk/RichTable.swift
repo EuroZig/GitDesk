@@ -127,11 +127,7 @@ enum TableLooks {
     @MainActor
     static func copied(_ text: NSAttributedString) -> NSAttributedString {
         let out = NSMutableAttributedString(attributedString: text)
-        var tables: [(NSRange, TableAttachment)] = []
-        out.enumerateAttribute(.attachment, in: NSRange(location: 0, length: out.length)) { value, range, _ in
-            if let table = value as? TableAttachment { tables.append((range, table)) }
-        }
-        for (range, attachment) in tables.reversed() {
+        for (attachment, at) in TableHost.tables(of: out).reversed() {
             let rows = NSMutableAttributedString()
             for (place, row) in attachment.grid.cells.enumerated() {
                 if place > 0 { rows.append(NSAttributedString(string: "\n")) }
@@ -140,7 +136,7 @@ enum TableLooks {
                     rows.append(cell.textStorage ?? NSAttributedString())
                 }
             }
-            out.replaceCharacters(in: range, with: rows)
+            out.replaceCharacters(in: NSRange(location: at, length: 1), with: rows)
         }
         var chips: [(NSRange, ReferenceChip)] = []
         out.enumerateAttribute(.attachment, in: NSRange(location: 0, length: out.length)) { value, range, _ in
@@ -252,8 +248,7 @@ final class TableCellView: NSTextView {
     }
 
     override func writeSelection(to board: NSPasteboard, types _: [NSPasteboard.PasteboardType]) -> Bool {
-        guard let storage = textStorage else { return false }
-        return TableGrid.write(TableLooks.copied(storage.attributedSubstring(from: selectedRange())), to: board)
+        writeCopied(to: board)
     }
 }
 
@@ -499,8 +494,7 @@ final class TableGrid: NSView, NSTextViewDelegate {
     // ---- the cells' delegate ----
 
     func textView(_: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
-        if let place = (link as? NSNumber)?.uint32Value { attachment?.host?.clicked(place) }
-        if let chip = link as? ReferenceChip, chip.offered { attachment?.host?.referred(chip.run) }
+        attachment?.host?.follow(link)
         return true
     }
 
@@ -660,18 +654,26 @@ final class TableHost: NSObject, NSLayoutManagerDelegate {
         MainActor.assumeIsolated { if atEnd { place() } }
     }
 
-    /// The tables of `text`, each with its character's place.
-    static func tables(of text: NSAttributedString) -> [(attachment: TableAttachment, at: Int)] {
+    /// The tables of `text` whose characters are within `range`, all of it where none, each with its
+    /// character's place.
+    static func tables(of text: NSAttributedString, range: NSRange? = nil) -> [(attachment: TableAttachment, at: Int)] {
         var out: [(TableAttachment, Int)] = []
-        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            if let table = value as? TableAttachment { out.append((table, range.location)) }
+        text.enumerateAttribute(.attachment, in: range ?? NSRange(location: 0, length: text.length)) { value, at, _ in
+            if let table = value as? TableAttachment { out.append((table, at.location)) }
         }
         return out
     }
 
+    /// Follows `link`, clicked in the text or in a cell: a link's place to `clicked`, a chip
+    /// offered to `referred`.
+    func follow(_ link: Any) {
+        if let place = (link as? NSNumber)?.uint32Value { clicked(place) }
+        if let chip = link as? ReferenceChip, chip.offered { referred(chip.run) }
+    }
+
     /// The tables of the text, each with its character's place.
     func tables() -> [(attachment: TableAttachment, at: Int)] {
-        text?.textStorage.map(TableHost.tables(of:)) ?? []
+        text?.textStorage.map { TableHost.tables(of: $0) } ?? []
     }
 
     /// The rect the glyph of the table at `location` was given, in the text view.

@@ -57,9 +57,9 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private var shown: Shown?
     /// The selection of the table is being set from an event, not by the person.
     private var applying = false
-    /// What a change sent waits for of an event: the row to select once `ready` holds of the rows,
-    /// and whether its name is then edited.
-    private var pending: (row: Int, edits: Bool, ready: ([Row]) -> Bool)?
+    /// What a change sent waits for of an event: the row to select, and whether its name is then
+    /// edited.
+    private var pending: PendingRow<Row>?
     /// The name of the row being edited before its first change, which Escape gives back.
     private var before: String?
 
@@ -149,7 +149,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             }
             applying = false
         }
-        if let wait = pending, wait.row < rows.count, wait.ready(rows) {
+        if let wait = pending, wait.isReady(rows) {
             pending = nil
             table.window?.makeFirstResponder(table)
             if case .shells = selection { table.selectRowIndexes([wait.row], byExtendingSelection: false) }
@@ -161,8 +161,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     /// − is enabled while the event offers it, a row can be removed and one is selected.
     private func enableRemove() {
         guard let shown else { return }
-        remove.enable(shown)
-        remove.isEnabled = remove.isEnabled && removes() && table.selectedRow >= 0
+        remove.enable(shown, and: removes() && table.selectedRow >= 0)
     }
 
     /// The row selected is edited; false where none is.
@@ -180,8 +179,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     /// edited once the event has it.
     private func addRow() {
         table.window?.makeFirstResponder(table)
-        let count = rows.count
-        pending = (count, true, { $0.count == count + 1 })
+        pending = .added(to: rows.count)
         added()
     }
 
@@ -190,8 +188,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private func removeRow(_ place: Int) {
         guard rows.indices.contains(place), removes() else { return }
         table.window?.makeFirstResponder(table)
-        let count = rows.count
-        pending = (place < count - 1 ? place : place - 1, false, { $0.count == count - 1 })
+        pending = .removed(place, of: rows.count)
         removed(place)
     }
 
@@ -216,7 +213,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.window?.makeFirstResponder(table)
         let lands = before > place ? before - 1 : before
         let name = rows[place].name
-        pending = (lands, false, { $0.indices.contains(lands) && $0[lands].name == name })
+        pending = PendingRow(row: lands, edits: false) { $0.indices.contains(lands) && $0[lands].name == name }
         moves(place, before < rows.count ? before : nil)
     }
 
@@ -355,14 +352,8 @@ private final class NameCell: NSTableCellView {
 
     init() {
         super.init(frame: .zero)
-        name.isBordered = false
-        name.drawsBackground = false
+        name.editsInPlace()
         name.isEditable = true
-        name.focusRingType = .none
-        name.lineBreakMode = .byTruncatingTail
-        name.cell?.isScrollable = true
-        name.cell?.wraps = false
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField = name
         let line = row([name, mark], spacing: 4)
         line.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 6)

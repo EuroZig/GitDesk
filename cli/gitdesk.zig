@@ -1,7 +1,7 @@
 //! `gitdesk`, GitDesk's command line tool
 //! (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). It reads its arguments,
-//! writes what they ask as a URL only GitDesk reads, `x-gitdesk://open?path=…&show=…&ref=…` or
-//! `x-gitdesk://clone?url=…`, and has `/usr/bin/open` hand it to the app it belongs to, which it
+//! writes what they ask as a URL only GitDesk reads, of the format `gitdesk_url` declares for it
+//! and the app core, and has `/usr/bin/open` hand it to the app it belongs to, which it
 //! finds from its own path with the link to it resolved: `GitDesk.app/Contents/Helpers/gitdesk`.
 //! It runs no git: what a folder holds is said in GitDesk's window. It exits with what `open`
 //! exits with, and prints only what goes wrong before: a command it doesn't know, a path that
@@ -11,6 +11,8 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const options = @import("gitdesk_cli_options");
+const request = @import("gitdesk_url");
+const Show = request.Show;
 
 const usage =
     \\usage: gitdesk [-C <path>] [<command>] [<arguments>]
@@ -29,7 +31,7 @@ const usage =
 ;
 
 /// What the arguments ask.
-pub const Asked = union(enum) {
+const Asked = union(enum) {
     help,
     version,
     /// The repository of `path`, as it was typed, and what of it is shown; of a blame, the file
@@ -38,13 +40,11 @@ pub const Asked = union(enum) {
     clone: []const u8,
 };
 
-pub const Show = enum { repository, history, commit, blame };
-
 /// Why the arguments can't be read: what is printed before the usage.
-pub const Refused = struct { why: []const u8 };
+const Refused = struct { why: []const u8 };
 
 /// What `args`, without the program's name, ask; the words of a refusal in `refused`.
-pub fn parse(args: []const []const u8, refused: *Refused) ?Asked {
+fn parse(args: []const []const u8, refused: *Refused) ?Asked {
     var rest = args;
     var at: ?[]const u8 = null;
     while (rest.len != 0 and std.mem.eql(u8, rest[0], "-C")) {
@@ -92,30 +92,34 @@ fn refuse(refused: *Refused, why: []const u8) ?Asked {
 
 /// The URL of `asked`, with `path` absolute, its values percent-encoded; of a blame, `path` is the
 /// file's.
-pub fn urlOf(a: Allocator, asked: Asked, path: []const u8) Allocator.Error![]const u8 {
+fn urlOf(a: Allocator, asked: Asked, path: []const u8) Allocator.Error![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     switch (asked) {
         .help, .version => unreachable,
         .clone => |url| {
-            try out.appendSlice(a, "x-gitdesk://clone?url=");
+            try start(a, &out, .clone, .url);
             try encode(a, &out, url);
         },
         .open => |open| {
-            try out.appendSlice(a, "x-gitdesk://open?path=");
+            try start(a, &out, .open, .path);
             try encode(a, &out, path);
             if (open.show != .repository) {
-                try out.appendSlice(a, "&show=");
-                try out.appendSlice(a, @tagName(open.show));
+                try out.print(a, "&{t}={t}", .{ request.Key.show, open.show });
             }
             // A blame's file is its path.
             if (open.show == .blame) return out.items;
             if (open.ref) |ref| {
-                try out.appendSlice(a, "&ref=");
+                try out.print(a, "&{t}=", .{request.Key.ref});
                 try encode(a, &out, ref);
             }
         },
     }
     return out.items;
+}
+
+/// The URL's scheme, `command` and its first key, `key`, up to the key's value.
+fn start(a: Allocator, out: *std.ArrayList(u8), command: request.Command, key: request.Key) Allocator.Error!void {
+    try out.print(a, "{s}{t}?{t}=", .{ request.scheme, command, key });
 }
 
 /// `text` percent-encoded: each byte but a letter, a digit, `-`, `.`, `_`, `~` and `/`.
@@ -128,7 +132,7 @@ fn encode(a: Allocator, out: *std.ArrayList(u8), text: []const u8) Allocator.Err
 
 /// The app the tool at `tool`, with its link resolved, belongs to: the bundle three folders above
 /// it, `GitDesk.app/Contents/Helpers/gitdesk`; null where it is in none.
-pub fn appOf(tool: []const u8) ?[]const u8 {
+fn appOf(tool: []const u8) ?[]const u8 {
     const helpers = std.fs.path.dirname(tool) orelse return null;
     const contents = std.fs.path.dirname(helpers) orelse return null;
     const app = std.fs.path.dirname(contents) orelse return null;

@@ -85,7 +85,8 @@ Beside these documents:
   types, for the executor of the issues and the fake git
   ([architecture-executors.md](architecture-executors.md))
 - [cli/gitdesk.zig](../cli/gitdesk.zig): The command line tool, which reads its arguments and
-  hands the app a request with `open -a`; it imports nothing of the core
+  hands the app a request with `open -a`; it imports nothing of the core but the URL of the
+  request, [cli/url.zig](../cli/url.zig), the module `gitdesk_url` the app core reads it with
   ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md))
 - [adr/](adr/): The reasons behind the design, as architecture decision records
 

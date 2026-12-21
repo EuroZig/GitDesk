@@ -1,6 +1,6 @@
 //! GitDesk's layers, checked from the source, by the rules of `gitdesk_layers`
 //! (tools/layers.zig). The build copies the `.zig` files of `src/`, of
-//! `askpass/`, of `debug/`, of the library's `src/`, as `uim/`, of the file watcher's, as
+//! `askpass/`, of `debug/`, of `cli/`, of the library's `src/`, as `uim/`, of the file watcher's, as
 //! `nightwatch/`, of git-native-issuez's module, as `issuez/`, and of
 //! markdownz's parser and its document, as `markdownz/` and `markdownz-document/`, beside this
 //! file, so `@embedFile` reads them and the check reads their folders by the path `sources`
@@ -42,6 +42,9 @@ const files = [_]check.File{
         @embedFile("modules/gitdesk_grammars.zig"),
     ),
     .ofModule("gitdesk_layers", "modules/gitdesk_layers.zig", .checks, @embedFile("modules/gitdesk_layers.zig")),
+    // The command line tool and the URL it writes, as `cli/`.
+    .ofModule("gitdesk_url", "cli/url.zig", .url, @embedFile("cli/url.zig")),
+    .of("cli/gitdesk.zig", .tool, @embedFile("cli/gitdesk.zig")),
 };
 
 /// The folders whose files are all of one layer, as `sources` holds them.

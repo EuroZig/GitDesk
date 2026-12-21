@@ -284,15 +284,19 @@ pub fn build(b: *std.Build) void {
 
     // The command line tool, `gitdesk`, which hands what it is asked to the app it belongs to,
     // installed as `zig-out/bin/gitdesk`; the shell ships it as a helper
-    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). Its reading of its
-    // arguments is tested in `test-fast`.
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). It writes the URL of
+    // `gitdesk_url`, which the app core reads. Its reading of its arguments is tested in
+    // `test-fast`.
     const cli_options = b.addOptions();
     cli_options.addOption([]const u8, "version", version);
     const cli_module = b.createModule(.{
         .root_source_file = b.path("cli/gitdesk.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "gitdesk_cli_options", .module = cli_options.createModule() }},
+        .imports = &.{
+            .{ .name = "gitdesk_cli_options", .module = cli_options.createModule() },
+            .{ .name = "gitdesk_url", .module = modules.url },
+        },
     });
     const cli = b.addExecutable(.{ .name = "gitdesk", .root_module = cli_module });
     const install_cli = b.addInstallArtifact(cli, .{});
@@ -494,7 +498,8 @@ pub fn build(b: *std.Build) void {
         addSmokeRunner(b, runner_dir, smoke_user);
     }
 
-    // GitDesk's layers, read from its source, the askpass helper's and the library's, whose `.zig`
+    // GitDesk's layers, read from its source, the askpass helper's, the command line tool's and the
+    // library's, whose `.zig`
     // files are copied beside the test and read as source, and checked by type on the module of the machine. The
     // test reads the copy's folders too, by the path `sources` gives it.
     const layers_dir = b.addWriteFiles();
@@ -502,6 +507,7 @@ pub fn build(b: *std.Build) void {
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(b.path("askpass"), "askpass", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(b.path("debug"), "debug", .{ .include_extensions = &.{".zig"} });
+    _ = layers_dir.addCopyDirectory(b.path("cli"), "cli", .{ .include_extensions = &.{".zig"} });
     // The root files of the other modules GitDesk's layers import, so that what they re-export is
     // followed: the build's options, the build it is made from, the grammars it ships, the rules
     // of the layers, and the file watcher.
@@ -663,6 +669,7 @@ const Modules = struct {
     layers: *std.Build.Module,
     markdownz_dep: *std.Build.Dependency,
     markdown: *std.Build.Module,
+    url: *std.Build.Module,
     app: *std.Build.Module,
     build_name: *std.Build.Module,
 };
@@ -919,6 +926,15 @@ fn addModules(
         },
     });
 
+    // The URL of a request the command line tool sends and the app core reads, which both import
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    const url = b.createModule(.{
+        .root_source_file = b.path("cli/url.zig"),
+        .target = target,
+        .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
+    });
+
     // GitDesk's app core: the pure part of the core the runtime runs the machine against. Only its
     // test reaches `gitdesk_layers`, from the check of its files by type
     // (docs/adr/index.md#0197).
@@ -931,6 +947,7 @@ fn addModules(
             .{ .name = "uim", .module = uim },
             .{ .name = "gitdesk_machine", .module = machine },
             .{ .name = "gitdesk_markdown", .module = markdown },
+            .{ .name = "gitdesk_url", .module = url },
             .{ .name = "gitdesk_layers", .module = layers },
         },
     });
@@ -945,6 +962,7 @@ fn addModules(
         .layers = layers,
         .markdownz_dep = markdownz_dep,
         .markdown = markdown,
+        .url = url,
         .app = app,
         .build_name = build_name,
     };

@@ -36,6 +36,12 @@ pub const Layer = enum {
     /// The askpass helper, a program of its own that git and ssh start: it reads its process,
     /// and imports nothing of GitDesk.
     askpass,
+    /// The URL of a request the command line tool sends and the app core reads, `cli/url.zig`:
+    /// pure, and it imports nothing.
+    url,
+    /// The command line tool, `cli/gitdesk.zig`, a program of its own: it reads its process, and
+    /// imports nothing of GitDesk but the URL it writes.
+    tool,
     /// The debug window, `debug/`, a program of its own on dvui that follows a log file: it
     /// replays the log on the app core, and nothing imports it.
     debug,
@@ -81,8 +87,10 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     .app = .{
         .imports = &.{.app},
         .test_imports = &.{.checks},
-        // Markdown read into a document (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
-        .modules = &.{ "uim", "gitdesk_machine", "gitdesk_markdown" },
+        // Markdown read into a document (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md),
+        // and the URL the command line tool sends
+        // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .modules = &.{ "uim", "gitdesk_machine", "gitdesk_markdown", "gitdesk_url" },
         .io = .none,
         .refused = &outside_the_app,
     },
@@ -145,6 +153,16 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     // Its variables and its argument are how git hands it the question
     // (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     .askpass = .{ .imports = &.{}, .io = .any, .reads_process = true },
+    .url = .{ .imports = &.{}, .io = .none },
+    // Its arguments are what it is asked, and its own path finds the app it belongs to
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md); its build's options
+    // hold the version.
+    .tool = .{
+        .imports = &.{},
+        .modules = &.{ "gitdesk_cli_options", "gitdesk_url" },
+        .io = .any,
+        .reads_process = true,
+    },
     // Its argument names the log file, which it reads as it grows
     // (docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md).
     .debug = .{

@@ -1,5 +1,6 @@
-//! A request from outside GitDesk: the URL the command line tool sends, or a folder the Dock or
-//! `open` hands the app, read into what it asks (`read`); and what the window of the repository it
+//! A request from outside GitDesk: the URL the command line tool sends, of the format
+//! `gitdesk_url` declares for both, or a folder the Dock or `open` hands the app, read into what
+//! it asks (`read`); and what the window of the repository it
 //! found is to show (`Found`), which `Op.OpenFromOutside` leaves for that window once `Git.Locate`
 //! said what the folder holds (`located`)
 //! (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). The steps of the calls
@@ -8,6 +9,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
+const request = @import("gitdesk_url");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const texts = @import("texts.zig");
@@ -15,42 +17,41 @@ const t = core.t;
 const eql = core.eql;
 const must = uim.must;
 
-/// The scheme of the URLs the command line tool sends, which only the app reads: the app claims
-/// it nowhere, and the tool names the app it sends it to.
-pub const scheme = "x-gitdesk://";
-
 /// What the request of `url` asks, its values decoded into `a`; null for a URL that is none of the
 /// tool's: another scheme or command, a key it doesn't send, a value missing, or a path that is
 /// not absolute.
 pub fn read(a: Allocator, url: []const u8) ?t.Outside {
-    const rest = std.mem.cutPrefix(u8, url, scheme) orelse return null;
-    const command, const query = std.mem.cut(u8, rest, "?") orelse return null;
-    var path: ?[]const u8 = null;
-    var show: ?[]const u8 = null;
-    var ref: ?[]const u8 = null;
-    var source: ?[]const u8 = null;
+    const rest = std.mem.cutPrefix(u8, url, request.scheme) orelse return null;
+    const named_command, const query = std.mem.cut(u8, rest, "?") orelse return null;
+    const command = std.meta.stringToEnum(request.Command, named_command) orelse return null;
+    var values: std.enums.EnumFieldStruct(request.Key, ?[]const u8, @as(?[]const u8, null)) = .{};
     var pairs = std.mem.splitScalar(u8, query, '&');
     while (pairs.next()) |pair| {
-        const key, const encoded = std.mem.cut(u8, pair, "=") orelse return null;
-        const value = std.Uri.percentDecodeInPlace(must(a.dupe(u8, encoded)));
-        const slot = if (eql(key, "path")) &path else if (eql(key, "show")) &show else if (eql(key, "ref"))
-            &ref
-        else if (eql(key, "url")) &source else return null;
+        const named_key, const encoded = std.mem.cut(u8, pair, "=") orelse return null;
+        const key = std.meta.stringToEnum(request.Key, named_key) orelse return null;
+        const slot = switch (key) {
+            inline else => |k| &@field(values, @tagName(k)),
+        };
         // A key is sent once.
         if (slot.* != null) return null;
-        slot.* = value;
+        slot.* = std.Uri.percentDecodeInPlace(must(a.dupe(u8, encoded)));
     }
-    if (eql(command, "clone")) {
-        if (path != null or show != null or ref != null) return null;
-        const cloned = source orelse return null;
+    const ref = values.ref;
+    if (command == .clone) {
+        if (values.path != null or values.show != null or ref != null) return null;
+        const cloned = values.url orelse return null;
         return if (cloned.len == 0) null else .{ .shows = .clone, .at = cloned };
     }
-    if (!eql(command, "open") or source != null) return null;
-    const at = path orelse return null;
+    if (values.url != null) return null;
+    const at = values.path orelse return null;
     if (!std.fs.path.isAbsolute(at)) return null;
-    const shows: t.Shows = if (show) |named| switch (std.meta.stringToEnum(t.Shows, named) orelse return null) {
-        .history, .commit, .blame => |shown| shown,
-        .repository, .clone => return null,
+    const shown = if (values.show) |named| std.meta.stringToEnum(request.Show, named) orelse return null else null;
+    const shows: t.Shows = if (shown) |named| switch (named) {
+        .history => .history,
+        .commit => .commit,
+        .blame => .blame,
+        // The repository alone is sent as no `show`.
+        .repository => return null,
     } else .repository;
     // A commit is named; a branch may be, of a history alone.
     if (ref) |named| if (named.len == 0 or shows == .repository or shows == .blame) return null;

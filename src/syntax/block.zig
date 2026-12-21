@@ -41,7 +41,7 @@ const text_names: u32 = 1 + @typeInfo(Case).@"enum".field_names.len;
 
 pub const Kind = enum(u8) { include_only, match, begin_end, begin_while, capture, base, external };
 
-pub const Flags = packed struct(u8) {
+const Flags = packed struct(u8) {
     has_missing: bool = false,
     apply_end_last: bool = false,
     _: u6 = 0,

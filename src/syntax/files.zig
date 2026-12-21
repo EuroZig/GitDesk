@@ -57,7 +57,7 @@ pub const Table = struct {
 /// The program a `#!` line names, as linguist reads it (`lib/linguist/shebang.rb`): the last part
 /// of its path, or what `env` runs after its options and its variables, without a version
 /// `.N` at its end.
-pub fn interpreter(first_line: []const u8) ?[]const u8 {
+fn interpreter(first_line: []const u8) ?[]const u8 {
     if (!std.mem.startsWith(u8, first_line, "#!")) return null;
     var words = std.mem.tokenizeAny(u8, first_line[2..], " \t");
     const path = words.next() orelse return null;

@@ -21,7 +21,7 @@ pub fn blockOf(gpa: Allocator, json: []const u8) ![]u8 {
 }
 
 /// A grammar's JSON as the rules of a block, allocated by `arena`.
-pub fn grammarOf(arena: Allocator, json: []const u8) !block.Grammar {
+fn grammarOf(arena: Allocator, json: []const u8) !block.Grammar {
     // A key given twice is its last, as JavaScript reads it: the grammar of YAML has comments so.
     const raw = std.json.parseFromSliceLeaky(Value, arena, json, .{ .duplicate_field_behavior = .use_last }) catch
         return error.BadGrammar;

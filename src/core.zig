@@ -94,7 +94,7 @@ pub const Project = struct {
     }
 };
 
-pub const SettingsError = error{
+const SettingsError = error{
     /// The folder of the app's state is not an absolute path.
     StateDirNotAbsolute,
     /// The git program is not named by an absolute path.
@@ -104,7 +104,7 @@ pub const SettingsError = error{
 };
 
 /// What the settings must hold for a core to be created from them.
-pub fn check(settings: M.Settings) SettingsError!void {
+fn check(settings: M.Settings) SettingsError!void {
     if (!std.fs.path.isAbsolute(settings.stateDir)) return error.StateDirNotAbsolute;
     if (!std.fs.path.isAbsolute(settings.git)) return error.GitNotAbsolute;
     if (settings.askpass) |helper| if (!std.fs.path.isAbsolute(helper)) return error.AskpassNotAbsolute;

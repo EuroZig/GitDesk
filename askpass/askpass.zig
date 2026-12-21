@@ -29,7 +29,7 @@ pub const max_question = 64 * 1024;
 pub const max_answer = 64 * 1024;
 
 /// What the helper sends: the number, a line end, the question and a NUL, which no argument holds.
-pub fn writeAsking(w: *Io.Writer, number: []const u8, question: []const u8) Io.Writer.Error!void {
+fn writeAsking(w: *Io.Writer, number: []const u8, question: []const u8) Io.Writer.Error!void {
     try w.writeAll(number);
     try w.writeByte('\n');
     try w.writeAll(question);

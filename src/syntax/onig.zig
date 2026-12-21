@@ -3,7 +3,7 @@
 
 pub const Regex = opaque {};
 pub const RegSet = opaque {};
-pub const Encoding = opaque {};
+const Encoding = opaque {};
 pub const Syntax = opaque {};
 
 /// `OnigRegion`: where a match and each of its groups begin and end, -1 for a group that took
@@ -82,7 +82,7 @@ pub fn defaultSyntax() *Syntax {
 
 /// How many times a search may go back before it gives up as one that finds nothing: a regex
 /// that would take longer than a line's colours are worth.
-pub const retry_limit_in_search = 10_000_000;
+const retry_limit_in_search = 10_000_000;
 
 /// Readies Oniguruma for UTF-8 and sets the limit of a search's retries. It holds for the
 /// process, and a second call changes nothing.

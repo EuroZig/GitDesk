@@ -283,9 +283,9 @@ const valueless_german_starter_text =
     \\
 ;
 
-/// The starter's former texts a saved state may hold, each with the language whose starter of now
-/// it is read as: the one with angle brackets was saved in English, the only language GitDesk had
-/// then.
+/// The starter's former texts a saved state may hold, each with the language whose starter it is
+/// read as: the one with angle brackets and the valueless one as English, the valueless German one
+/// as German.
 const former_starters = [_]struct { []const u8, t.Language }{
     .{ angled_starter_text, .english },
     .{ valueless_starter_text, .english },

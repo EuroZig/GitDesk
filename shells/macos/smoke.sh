@@ -3884,7 +3884,7 @@ quit
 SCRIPT
 session
 test "$(git branch --list 'release/*')" = "  release/2027-01"
-! grep -q '"release/' "$tmp/state/state.json"
+if grep -q '"release/' "$tmp/state/state.json"; then echo "smoke: $part: a release/ branch is pinned" >&2; false; fi
 }
 
 # ---- a branch stacked on the branch it is made from ----
@@ -4549,7 +4549,8 @@ git issue close "$sidebar" > /dev/null
 writing="$(git issue create -l gap --milestone-id "2 Writing" "Write an issue from the app" | created)"
 reading_id="$(milestone_id "1 Reading")"
 writing_id="$(milestone_id "2 Writing")"
-test -n "$reading_id" && test -n "$writing_id"
+test -n "$reading_id"
+test -n "$writing_id"
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -4933,7 +4934,9 @@ done
 reading_id="$(milestone_id "1 Reading")"
 writing_id="$(milestone_id "2 Writing")"
 shipping_id="$(milestone_id "3 Shipping")"
-test -n "$reading_id" && test -n "$writing_id" && test -n "$shipping_id"
+test -n "$reading_id"
+test -n "$writing_id"
+test -n "$shipping_id"
 open_repo
 # What a milestone waits for, as the last write of git-native-issuez says it.
 blockers="git log -1 --format='%(trailers:key=X-Blocked-By,valueonly)' refs/milestones"
@@ -5085,7 +5088,11 @@ ada2="$(git issue create -l gap "Write the issues" | created)"
 grace1="$(by "Grace Hopper" grace@example.com "Fix the compiler")"
 grace2="$(by "Grace Hopper" grace@example.com "Add a debugger")"
 other="$(by "Ada Lovelace" ada@example.org "Note the engine")"
-test -n "$ada1" && test -n "$ada2" && test -n "$grace1" && test -n "$grace2" && test -n "$other"
+test -n "$ada1"
+test -n "$ada2"
+test -n "$grace1"
+test -n "$grace2"
+test -n "$other"
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -5230,7 +5237,9 @@ old="$(git issue create "Read the old issues" | created)"
 git issue close "$old" > /dev/null
 # How many cards a column of a workflow state has, as `git issue ls` lists its open issues.
 in_state() { git issue ls --workflow "$1" -f oneline | wc -l | tr -d ' '; }
-test "$(in_state backlog)" = 1 && test "$(in_state in-progress)" = 1 && test "$(in_state review)" = 0
+test "$(in_state backlog)" = 1
+test "$(in_state in-progress)" = 1
+test "$(in_state review)" = 0
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -5702,7 +5711,12 @@ plan="$(git issue create "Plan the release" | created)"
 tag="$(git issue create -p medium --milestone-id "1 Release" "Tag the release" | created)"
 sign="$(git issue create -p critical --milestone-id "1 Release" "Sign the build" | created)"
 release_id="$(git issue milestone show "1 Release" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p')"
-test -n "$fix" && test -n "$docs" && test -n "$draw" && test -n "$plan" && test -n "$tag" && test -n "$sign"
+test -n "$fix"
+test -n "$docs"
+test -n "$draw"
+test -n "$plan"
+test -n "$tag"
+test -n "$sign"
 test -n "$release_id"
 open_repo
 # The list's pull-down button and View › Sort Issues By: the newest first to begin with, no second
@@ -5814,7 +5828,11 @@ sort="$(git issue create -p low --rank c "Sort the cards" | created)"
 ring="$(git issue create -p high --rank d "Draw the ring" | created)"
 say="$(git issue create --rank e "Say why" | created)"
 read="$(git issue create -p medium --rank b --workflow ready "Read the order" | created)"
-test -n "$plan" && test -n "$sort" && test -n "$ring" && test -n "$say" && test -n "$read"
+test -n "$plan"
+test -n "$sort"
+test -n "$ring"
+test -n "$say"
+test -n "$read"
 order="git issue ls --sort rank -f oneline"
 open_repo
 cat > "$tmp/script" <<SCRIPT
@@ -5984,7 +6002,8 @@ numbers_repo
 # An issue in ready and one in review, of git-native-issuez's workflow states; no .gitissuez.
 ready="$(git issue create --workflow ready "Draw the cards" | created)"
 review="$(git issue create --workflow review "Review the board" | created)"
-test -n "$review" && test ! -e .gitissuez
+test -n "$review"
+test ! -e .gitissuez
 # The workflow states .gitissuez names, as git-native-issuez reads them.
 states="git -C $tmp/repo config -f .gitissuez issue.workflowStates"
 open_repo
@@ -9882,7 +9901,7 @@ holds test "\$(git -C $tmp/repo log -1 --format=%s)" = "Add one"
 quit
 SCRIPT
 session
-! grep -q new.txt "$tmp/changes.patch"
+if grep -q new.txt "$tmp/changes.patch"; then echo "smoke: $part: the patch holds new.txt" >&2; false; fi
 grep -q '^+more$' "$tmp/changes.patch"
 test "$(git log -1 --format=%s)" = "Add one"
 test "$(git status --porcelain)" = "?? new.txt"

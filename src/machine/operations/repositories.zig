@@ -1,5 +1,6 @@
 //! The operations on the list of repositories and on the worktrees: create, add, clone, set up,
-//! remove, give an alias and switch a repository; switch to, add and remove a worktree.
+//! trust, relocate, remove, give an alias and switch a repository; switch to, add, rename and
+//! remove a worktree; update, add and remove a submodule.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");

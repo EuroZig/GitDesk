@@ -238,23 +238,23 @@ pub const StateSettings = struct {
     pane: SettingsPane = .integrations,
     /// GitDesk's commit templates, in the order the pane Templates lists them, the same in every
     /// repository (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md). Null where saved
-    /// state has no list of them, a first start's or an older GitDesk's: the app core gives the
-    /// starter of the session's language then, and the list is saved once the templates are edited.
+    /// state has no list of them, as at a first start: the app core gives the starter of the
+    /// session's language then, and the list is saved once the templates are edited.
     /// A list saved, empty too, is kept as it is, so templates deleted stay deleted.
     commitTemplates: ?[]const CommitTemplate = null,
     /// The sidebar lists the Issues, the group Milestones, the Reflog and the Refs, each while View
-    /// shows it (`SidebarSection`); saved state without a key, an older GitDesk's, shows it, but
-    /// the Refs, which are hidden at first (docs/decisions.md).
+    /// shows it (`SidebarSection`); saved state without the key shows it, but the Refs, which are
+    /// hidden at first (docs/decisions.md).
     showIssues: bool = true,
     showMilestones: bool = true,
     showReflog: bool = true,
     showRefs: bool = false,
     /// The diff and merge tools the person added, in the order the sheet Custom Tools lists them;
-    /// saved state without the key, an older GitDesk's, has none
+    /// saved state without the key has none
     /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
     customTools: []const CustomTool = &.{},
     /// How many columns a tab of a diff and of a file's lines is wide, and whether a time is said
-    /// by its date and time; saved state without the key, an older GitDesk's, has these defaults,
+    /// by its date and time; saved state without the key has these defaults,
     /// GitHub Desktop's (docs/decisions.md).
     tabSize: TabSize = .default,
     absoluteDates: bool = false,

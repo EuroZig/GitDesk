@@ -1,5 +1,6 @@
-//! The operations on the branches: create, check out, rename and delete one; merge, rebase and
-//! cherry-pick onto the one checked out.
+//! The operations on the branches: create, check out, rename and delete one; pin one, set its
+//! parent and restack it onto it; set up git-flow and start and finish its branches; mark the
+//! branches to review; merge, rebase and cherry-pick onto the one checked out.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");

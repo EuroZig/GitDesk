@@ -1,7 +1,9 @@
 //! The operations on the history: reset to, check out and revert a commit, reorder and squash
-//! commits, edit a commit's message, create and delete a tag, the history or the branch shown, and
-//! its search; the reflog, and a reset to an entry of it; every ref, and their search. An entry is
-//! selected by `Op.LoadDiff`, as a commit is.
+//! commits, edit a commit's message, fix up a commit and autosquash, create and delete a tag,
+//! export commits as an archive or patches, the history or the branch shown, a file's and an
+//! author's history, `Op.Arrive` at a commit, and the history's search; the reflog, and a reset
+//! to an entry of it; every ref, and their search. An entry is selected by `Op.LoadDiff`, as a
+//! commit is.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");

@@ -1,5 +1,6 @@
 //! The operations on what the views show: the diff, the status, the comparison and the filter,
-//! the issues, what writes them and what syncs them, and the options of the diff, the next commit and the merge.
+//! the issues, what writes them and what syncs them, the completion of a field, and the options
+//! of the diff, the history, the next commit (its templates too) and the merge.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -363,9 +364,10 @@ pub const operations: []const uim.def.Operation = &.{
     // placeholder of the commit form selected, whose values the list offers; put a value picked in
     // its place; or close the list.
     .{ .name = .@"Op.Complete", .then = .stay, .mode = .concurrent, .params = t.CompletionParams },
-    // Persist hide-whitespace and unified/split; white space hidden or shown reads the status and
-    // the diff shown again, and a layout reads nothing. It changes no repository: it writes the
-    // app's saved state, in that turn, and waits for no writer of the repository.
+    // Persist hide-whitespace and the layout (unified, split or words); white space hidden or
+    // shown reads the status and the diff shown again, and a layout reads nothing. It changes no
+    // repository: it writes the app's saved state, in that turn, and waits for no writer of the
+    // repository.
     .{
         .name = .@"Op.SaveDiffSettings",
         .effects = &.{ .@"State.ShowDiffs", .@"Git.Status", .@"Git.Diff" },

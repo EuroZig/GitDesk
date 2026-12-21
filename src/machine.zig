@@ -1844,6 +1844,7 @@ pub const machine: uim.Machine = .{
             .result = t.ToolInstalled,
             .ends_call = true,
         },
+        // ---- a diff and a page of the history ----
         .{ .name = .@"Git.Diff", .request = t.DiffRequest, .result = t.LoadedDiff },
         .{ .name = .@"Git.Log", .request = t.HistoryPage, .result = t.HistoryResult },
         // ---- changes of the working tree of the subject; `Git.Init` names its folder ----
@@ -1919,6 +1920,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.StashEntryFiles", .request = t.Commit, .result = t.StashContents },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },
         .{ .name = .@"Git.TagDelete", .request = t.Tags },
+        // ---- the branches' parents and git-flow ----
         // The parent a branch is stacked on, in git's config, or none
         // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
         .{ .name = .@"Git.SetParent", .request = t.BranchParentPick },
@@ -1955,7 +1957,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"External.PickFile", .request = t.PickFile, .result = t.Path },
         .{ .name = .@"Git.ChangesPatch", .request = t.ChangesPatchRequest, .ends_call = true },
         .{ .name = .@"Git.ApplyPatch", .request = t.Path },
-        // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again ----
+        // ---- a clone, and the remote's URL ----
         .{ .name = .@"Git.Clone", .request = t.CloneRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
         // ---- what the repository settings read and write (ADR 0121) ----
@@ -1992,6 +1994,8 @@ pub const machine: uim.Machine = .{
         // Merges the issues of the remote a fetch of the request's branch uses, and pushes them, as
         // `git issue sync` does; it asks as a fetch does.
         .{ .name = .@"Git.SyncIssues", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },
+        // ---- the remotes and the repository's own config, worktrees, submodules, a comparison, and
+        // commits written again ----
         .{ .name = .@"Git.RemoveRemote", .request = t.Remote },
         .{ .name = .@"Git.RenameRemote", .request = t.RenameRemoteRequest },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },

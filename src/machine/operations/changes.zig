@@ -1,5 +1,6 @@
-//! The operations on the changes of the working tree: discard, ignore, commit, amend, undo the
-//! last commit, and stash, restore and drop the stash.
+//! The operations on the changes of the working tree: discard, ignore, track with Git LFS,
+//! commit, amend, edit the co-authors, undo the last commit, stash, restore and drop the stash,
+//! and create and apply a patch.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");

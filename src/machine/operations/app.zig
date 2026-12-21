@@ -1,5 +1,6 @@
 //! The operations of the app and its windows: the start, the repository of a window as it opens,
-//! the save a quit runs first, the onboarding, the settings, and what opens or copies outside
+//! the save a quit runs first, the onboarding, the settings, the export of the app's log, the
+//! install of the command line tool, a request from outside, and what opens or copies outside
 //! GitDesk.
 
 const uim = @import("uim");

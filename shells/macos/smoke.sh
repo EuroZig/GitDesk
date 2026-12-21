@@ -87,6 +87,7 @@
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
 #                        Branch and Repository menus, the last with its keys
+#   history-pages      the history's second page, a branch's after it, and another branch's
 #   history-search     the history's search field: reached by Edit › Find › Find…, a message's
 #                        text found past the first page, a prefix of a sha, a text nothing holds,
 #                        and Escape that lists the history again
@@ -566,7 +567,8 @@ set -e
 parts="first-session german lines commit-options commit-template commit-templates co-authors placeholders
 placeholder-values split hunk-controls
 diff-settings file-marks several-files
-under-popovers text-selection find diff-colors words images diff-warnings history history-search history-author
+under-popovers text-selection find diff-colors words images diff-warnings history history-pages history-search
+history-author
 history-graph
 file-history
 commit-links history-references
@@ -2735,6 +2737,37 @@ click history.descriptionToggle
 state history.descriptionToggle on
 click history.descriptionToggle
 state history.descriptionToggle off
+quit
+SCRIPT
+session
+}
+
+# ---- the pages of one history after another ----
+part_history_pages() {
+begin history-pages
+history_repo
+open_repo
+# The history scrolled to its second page, then a branch's, then another branch's: each list
+# loads its next page at its end.
+git branch -q other HEAD~2
+git branch -q third HEAD~1
+total="$(git rev-list --count HEAD)"
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+rows history.commits 50
+scroll history.commits 49
+rows history.commits $total
+click sidebar.refs/heads/other
+expect history.title other
+rows history.commits 50
+scroll history.commits 49
+rows history.commits $((total - 2))
+click sidebar.refs/heads/third
+expect history.title third
+rows history.commits 50
+scroll history.commits 49
+rows history.commits $((total - 1))
 quit
 SCRIPT
 session

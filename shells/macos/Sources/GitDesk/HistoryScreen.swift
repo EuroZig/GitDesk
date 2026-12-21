@@ -41,8 +41,19 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let comparison: CompareBar
     /// The search of the history, whose text each keystroke sends.
     private let search: SearchField
-    /// The text of the search the last event drawn has.
-    private var searchShown = ""
+    /// What a list of the history holds the commits of.
+    private struct Listing: Equatable {
+        /// The branch, or the detached HEAD.
+        var title: String
+        var search: String
+        /// The file whose history it is.
+        var file: String?
+        /// The person whose commits it holds.
+        var author: String?
+    }
+
+    /// What the list of the last event drawn holds the commits of.
+    private var listingShown: Listing?
     /// What file the list is the history of, with the button that lists every commit again, which
     /// shows while the list holds the commits that changed a file.
     private let fileLabel = headerLabel("history.fileHistory")
@@ -96,7 +107,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The row of each commit loaded, by its sha, made where a move first asks for one, and again
     /// once the rows differ.
     private var shaRows: [String: Int]?
-    /// The number of loaded commits `history.loadMore` was sent at: once for each page.
+    /// The number of loaded commits `history.loadMore` was sent at, until its page comes: once for
+    /// each page.
     private var askedMore: Int?
     /// A row drawn shows a commit whose selection the table doesn't have yet.
     private var syncPending = false
@@ -247,16 +259,20 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
         search.show(text(model.search), in: shown)
-        // Another search lists other commits, whose next page is asked for once again.
-        if text(model.search) != searchShown { askedMore = nil }
-        searchShown = text(model.search)
-        // The file whose history the list holds, and the button that ends it.
+        // The file whose history the list holds, and the person whose commits it holds.
         let fileHistory = optional(model.has_fileHistory, model.fileHistory).map { text($0) }
+        let author = optional(model.has_authorFilter, model.authorFilter).map { text($0) }
+        // A page that came is asked for no longer; another list, of another branch, file, person or
+        // search, holds other commits, whose next page is asked for once again.
+        let listing = Listing(title: title.stringValue, search: text(model.search), file: fileHistory,
+                              author: author)
+        if listing != listingShown || askedMore.map({ loaded > $0 }) == true { askedMore = nil }
+        listingShown = listing
+        // The file's bar, and the button that ends its history.
         fileBar.isHidden = fileHistory == nil
         fileLabel.stringValue = fileHistory ?? ""
         fileEnd.enable(shown)
-        // The person whose commits the list holds, and the button that lists everyone's.
-        let author = optional(model.has_authorFilter, model.authorFilter).map { text($0) }
+        // The person's bar, and the button that lists everyone's.
         authorBar.isHidden = author == nil
         authorLabel.stringValue = author ?? ""
         authorLabel.toolTip = author

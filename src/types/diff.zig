@@ -148,6 +148,146 @@ pub const DiffHunk = struct {
     /// A line of the file right below the hunk is not shown: it is not at the last line, nor
     /// right above the hunk after it.
     growsDown: bool = false,
+
+    /// The lines of context git shows around a change.
+    pub const context = 3;
+
+    /// The number of the first line of the new file `hunk` holds, or would hold.
+    pub fn firstLine(hunk: DiffHunk) u32 {
+        return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
+    }
+
+    /// The number of the first line of the new file after `hunk`. A hunk without a line of the
+    /// new file is named by the line before it, as git does.
+    pub fn lineAfter(hunk: DiffHunk) u32 {
+        return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart + hunk.newLines;
+    }
+
+    /// Says of each of the `hunks` of a patch whether it grows up and down: whether a line of the
+    /// file is between it and the hunk before it, or the first line, and between it and the hunk
+    /// after it, or the end of the file, which the last one reaches where `last_ends_file`.
+    pub fn grow(hunks: []DiffHunk, last_ends_file: bool) void {
+        for (hunks, 0..) |*hunk, i| {
+            hunk.growsUp = hunk.firstLine() > if (i == 0) 1 else hunks[i - 1].lineAfter();
+            hunk.growsDown = if (i + 1 < hunks.len) hunk.lineAfter() < hunks[i + 1].firstLine() else !last_ends_file;
+        }
+    }
+
+    /// The hunks that show, of the `lines` of a whole file: every changed line, the `context`
+    /// lines around it, and the lines of the new file in `shown`. Each says whether a line it
+    /// doesn't show is right above it and right below it.
+    pub fn expanded(
+        a: std.mem.Allocator,
+        lines: []const DiffLine,
+        shown: []const LineSpan,
+    ) error{OutOfMemory}![]DiffHunk {
+        const visible = try a.alloc(bool, lines.len);
+        @memset(visible, false);
+        // Forwards for the context after a change, backwards for the one before it.
+        for ([_]bool{ true, false }) |forwards| {
+            var since: usize = context + 1;
+            for (0..lines.len) |step| {
+                const i = if (forwards) step else lines.len - 1 - step;
+                since = if (lines[i].kind != .context) 0 else since +| 1;
+                if (since <= context) visible[i] = true;
+            }
+        }
+        for (lines, visible) |line, *is| {
+            const number = line.newLine orelse continue;
+            for (shown) |span| {
+                if (number >= span.from and number <= span.to) is.* = true;
+            }
+        }
+
+        var hunks: std.ArrayList(DiffHunk) = .empty;
+        // The numbers of the last line of the old and of the new file before `i`.
+        var old: u32 = 0;
+        var new: u32 = 0;
+        var i: usize = 0;
+        while (i < lines.len) {
+            if (!visible[i]) {
+                if (lines[i].oldLine) |n| old = n;
+                if (lines[i].newLine) |n| new = n;
+                i += 1;
+                continue;
+            }
+            const start = i;
+            var counts: [2]u32 = .{ 0, 0 };
+            const before: [2]u32 = .{ old, new };
+            while (i < lines.len and visible[i]) : (i += 1) {
+                if (lines[i].oldLine) |n| {
+                    old = n;
+                    counts[0] += 1;
+                }
+                if (lines[i].newLine) |n| {
+                    new = n;
+                    counts[1] += 1;
+                }
+            }
+            // A side without lines is named by the line before it, as git does.
+            const old_start = if (counts[0] == 0) before[0] else before[0] + 1;
+            const new_start = if (counts[1] == 0) before[1] else before[1] + 1;
+            try hunks.append(a, .{
+                .header = try std.fmt.allocPrint(a, "@@ -{d},{d} +{d},{d} @@", .{
+                    old_start, counts[0], new_start, counts[1],
+                }),
+                .oldStart = old_start,
+                .oldLines = counts[0],
+                .newStart = new_start,
+                .newLines = counts[1],
+                .lines = lines[start..i],
+                // A line that is not shown is one of context, of both files.
+                .growsUp = start != 0,
+                .growsDown = i != lines.len,
+            });
+        }
+        return hunks.items;
+    }
+
+    /// Whether a line of `hunks`, or the header of one, holds a bidirectional control of Unicode,
+    /// U+202A to U+202E or U+2066 to U+2069, as GitHub Desktop's `HiddenBidiCharsRegex` finds one
+    /// in a diff (docs/decisions.md).
+    pub fn hiddenBidi(hunks: []const DiffHunk) bool {
+        for (hunks) |hunk| {
+            if (holdsBidi(hunk.header)) return true;
+            for (hunk.lines) |line| if (holdsBidi(line.text)) return true;
+        }
+        return false;
+    }
+
+    /// Whether `text`, UTF-8, holds a bidirectional control: E2 80 AA to E2 80 AE, or E2 81 A6
+    /// to E2 81 A9.
+    fn holdsBidi(text: []const u8) bool {
+        var at: usize = 0;
+        while (std.mem.findScalarPos(u8, text, at, 0xe2)) |i| : (at = i + 1) {
+            if (i + 2 >= text.len) return false;
+            const second = text[i + 1];
+            const third = text[i + 2];
+            if (second == 0x80 and third >= 0xaa and third <= 0xae) return true;
+            if (second == 0x81 and third >= 0xa6 and third <= 0xa9) return true;
+        }
+        return false;
+    }
+
+    /// A copy of `text`, a line or a header of a patch, as UTF-8: every byte that is not part of
+    /// it becomes U+FFFD, and `replaced` is set if one did.
+    pub fn utf8(a: std.mem.Allocator, text: []const u8, replaced: *bool) error{OutOfMemory}![]const u8 {
+        if (std.unicode.utf8ValidateSlice(text)) return a.dupe(u8, text);
+        replaced.* = true;
+        var out: std.ArrayList(u8) = .empty;
+        var i: usize = 0;
+        while (i < text.len) {
+            const len = std.unicode.utf8ByteSequenceLength(text[i]) catch 0;
+            if (len != 0 and i + len <= text.len and std.unicode.utf8ValidateSlice(text[i..][0..len])) {
+                try out.appendSlice(a, text[i..][0..len]);
+                i += len;
+            } else {
+                try out.appendSlice(a, "\u{FFFD}");
+                i += 1;
+            }
+        }
+        return out.items;
+    }
 };
 
 /// What a diff holds: the lines of a text file, the versions of an image, or none, because the

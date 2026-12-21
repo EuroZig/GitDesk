@@ -10,6 +10,7 @@ const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
+const optionalEql = gitdesk_app.optionalEql;
 const world_file = @import("world.zig");
 const World = world_file.World;
 const S = world_file.S;
@@ -162,7 +163,7 @@ fn conflictIn(list: []const repo_file.Stages, path: []const u8) bool {
 /// The working tree and the index of `repo` hold `text` of the file at `path`, or no such file
 /// for null, as a change where the last commit holds otherwise; the index the last commit's,
 /// where `staged` says not.
-pub fn takeFile(world: *World, repo: *Repo, path: []const u8, text: ?[]const u8, staged: bool) !void {
+fn takeFile(world: *World, repo: *Repo, path: []const u8, text: ?[]const u8, staged: bool) !void {
     const a = world.w();
     const kept = try world.keep(path);
     const head = try world.headText(a, repo, path);
@@ -242,7 +243,7 @@ fn leaveRevert(repo: *Repo) void {
 
 /// The operation that waits in `repo` is over: git keeps nothing of it. A merge, a cherry-pick or
 /// a revert that stopped beside a `git am` that is over waits then.
-pub fn endOperation(repo: *Repo) void {
+fn endOperation(repo: *Repo) void {
     const after = if (repo.operation == .am) repo.after_am else null;
     repo.after_am = null;
     defer if (after) |waits| {
@@ -824,8 +825,8 @@ pub fn popStash(world: *World, a: Allocator, repo: *Repo, place: usize, drops: b
         const theirs: ?[]const u8 = if (file.kind == .deleted) null else textIn(stash.texts.items, file.path);
         const ours = try world.indexText(a, repo, file.path);
         const was = try world.treeText(a, base, file.path);
-        if (sameText(ours, theirs) or sameText(was, theirs)) continue;
-        if (sameText(ours, was)) {
+        if (optionalEql(ours, theirs) or optionalEql(was, theirs)) continue;
+        if (optionalEql(ours, was)) {
             out.* = .{ .text = theirs };
             continue;
         }
@@ -883,7 +884,7 @@ pub fn popStash(world: *World, a: Allocator, repo: *Repo, place: usize, drops: b
                 try takeFile(world, repo, path, text, stops or has(stash.added.items, path));
                 // A clean pop sets the index back to what it held.
                 const now = try world.headText(a, repo, path);
-                if (!stops and !has(stash.added.items, path) and !sameText(index, now) and changed(repo, path)) {
+                if (!stops and !has(stash.added.items, path) and !optionalEql(index, now) and changed(repo, path)) {
                     if (index) |held| try setText(world.w(), &repo.partly, path, try world.keep(held));
                 }
             },
@@ -914,11 +915,6 @@ pub fn popStash(world: *World, a: Allocator, repo: *Repo, place: usize, drops: b
 fn bringBack(world: *World, repo: *Repo, stash: *const repo_file.Stash, file: t.ChangedFile) !void {
     try repo.changes.append(world.w(), file);
     if (textIn(stash.texts.items, file.path)) |text| try world.setWorking(repo, file.path, text);
-}
-
-fn sameText(x: ?[]const u8, y: ?[]const u8) bool {
-    if (x == null or y == null) return x == null and y == null;
-    return eql(x.?, y.?);
 }
 
 /// The current branch of `repo` is rebased onto `branch`, as `rebaseOntoCommit` does. Changes git
@@ -1382,7 +1378,7 @@ pub fn aims(comptime effect: M.Effect) []const Aim {
 }
 
 /// The end of a question `prompt` is.
-pub fn aimOf(prompt: t.GitPrompt) Aim {
+fn aimOf(prompt: t.GitPrompt) Aim {
     return switch (prompt) {
         .credentials => .credentials,
         .passphrase => .passphrase,
@@ -1737,7 +1733,7 @@ pub fn leaveWork(
             // The branch names the commit it named until the rebase is done, and HEAD the last
             // commit picked.
             const now = tipOf(r);
-            if (rebases and r.operation == null and r.conflicts.items.len == 0 and !sameText(was, now)) {
+            if (rebases and r.operation == null and r.conflicts.items.len == 0 and !optionalEql(was, now)) {
                 if (!eql(branch, detached)) if (was) |sha| try setRef(world.w(), &r.git.branches, branch, sha);
                 try detachAt(world, r, now);
                 r.orig_head = was;
@@ -2005,7 +2001,7 @@ fn headOf(repo: *const Repo) Head {
 fn headMoved(world: *World, repo: *Repo, before: ?Head, by: []const u8) !void {
     const now = tipOf(repo) orelse return;
     if (before) |was| {
-        if (eql(was.branch, repo.branch) and sameText(was.tip, now)) return;
+        if (eql(was.branch, repo.branch) and optionalEql(was.tip, now)) return;
         if (repo.reflog.items.len > was.entries) return;
     }
     const name = by[(std.mem.findScalar(u8, by, '.') orelse 0) + 1 ..];
@@ -4356,7 +4352,7 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
     if (special == .binary and differs) return .{ .path = path, .content = .binary };
     const whole = old == null or new == null;
     const options: text_file.Options = .{
-        .context = if (request.extent == .plain or whole) text_file.context else std.math.maxInt(u32),
+        .context = if (request.extent == .plain or whole) t.DiffHunk.context else std.math.maxInt(u32),
         .ignore_whitespace = request.hideWhitespace,
     };
     const read = try text_file.diff(a, old orelse "", new orelse "", options);
@@ -4372,11 +4368,11 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
         .expanded => |expanded| {
             var all: std.ArrayList(t.DiffLine) = .empty;
             for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
-            loaded.hunks = try text_file.expanded(a, all.items, expanded.shown);
+            loaded.hunks = try t.DiffHunk.expanded(a, all.items, expanded.shown);
         },
     };
     // The fake keeps no line endings git converts: it warns of none.
-    loaded.hiddenBidi = text_file.hiddenBidi(loaded.hunks);
+    loaded.hiddenBidi = t.DiffHunk.hiddenBidi(loaded.hunks);
     return loaded;
 }
 
@@ -4389,7 +4385,7 @@ pub fn diffKey(value: anytype) u64 {
 }
 
 /// Picks are ordered by how many commits lead to each: one a commit descends from first.
-pub const Depths = struct {
+const Depths = struct {
     picks: []const *const Commit,
     depths: []const usize,
 

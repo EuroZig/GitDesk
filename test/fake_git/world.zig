@@ -63,18 +63,18 @@ const syncs_file = @import("syncs.zig");
 
 /// The editors and the terminals of the platform, and an editor the settings may name that is no
 /// longer installed.
-pub const installed_editors = [_]t.Program{
+const installed_editors = [_]t.Program{
     .{ .id = "org.example.Write", .name = "Write" },
     .{ .id = "org.example.Code", .name = "Code" },
 };
-pub const installed_terminals = [_]t.Program{.{ .id = "org.example.Shell", .name = "Shell" }};
-pub const gone_editor: t.Program = .{ .id = "org.example.Gone", .name = "Gone" };
+const installed_terminals = [_]t.Program{.{ .id = "org.example.Shell", .name = "Shell" }};
+const gone_editor: t.Program = .{ .id = "org.example.Gone", .name = "Gone" };
 /// The diff and merge tools installed, each both, and one the settings may name that is no longer.
-pub const installed_tools = [_]t.Program{
+const installed_tools = [_]t.Program{
     .{ .id = "filemerge", .name = "FileMerge" },
     .{ .id = "vscode", .name = "Visual Studio Code" },
 };
-pub const gone_tool: t.Program = .{ .id = "kaleidoscope", .name = "Kaleidoscope" };
+const gone_tool: t.Program = .{ .id = "kaleidoscope", .name = "Kaleidoscope" };
 /// The keys that can sign: one of gpg, one of `~/.ssh` and one the agent alone holds.
 pub const installed_keys = [_]t.SigningKey{
     .{
@@ -394,7 +394,7 @@ pub const World = struct {
     pub const Side = struct { len: usize = 0, head: u64 = 0 };
 
     /// A diff git gave, of the file `path`.
-    pub const GivenDiff = struct { path: []const u8, diff: t.LoadedDiff };
+    const GivenDiff = struct { path: []const u8, diff: t.LoadedDiff };
 
     /// What a window's main view showed, as a property of a step tells two pictures apart: the
     /// view, the working tree, and the read its history lists, of a branch not checked out or a
@@ -407,11 +407,11 @@ pub const World = struct {
     pub const Asked = union(enum) { log: []const u8, compare: []const u8 };
 
     /// What a read asked of which working tree, by its folder.
-    pub const AskedOf = struct { tree: []const u8, asked: Asked };
+    const AskedOf = struct { tree: []const u8, asked: Asked };
 
     /// A diff `check` took of a repository, of the request numbered `key`; null where the fake
     /// failed it.
-    pub const SeenDiff = struct {
+    const SeenDiff = struct {
         repo: *const Repo,
         key: u64,
         diff: ?t.LoadedDiff,

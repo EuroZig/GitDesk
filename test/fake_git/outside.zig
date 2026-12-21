@@ -103,7 +103,7 @@ pub fn forcePushedElsewhere(world: *World, url: []const u8, branch: []const u8) 
 }
 
 /// A remote and one of its branches.
-pub const UpstreamRemote = struct { remote: *Remote, branch: []const u8 };
+const UpstreamRemote = struct { remote: *Remote, branch: []const u8 };
 
 /// The remote of the upstream of the current branch of `repo`, and its branch there.
 pub fn upstreamRemote(world: *World, repo: *Repo) ?UpstreamRemote {

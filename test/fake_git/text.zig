@@ -8,9 +8,6 @@ const Allocator = std.mem.Allocator;
 const gitdesk_app = @import("gitdesk_app");
 const t = gitdesk_app.t;
 
-/// The lines of context git shows around a change.
-pub const context = 3;
-
 /// A line of a text: its bytes, without the line end, and whether a line end ends it, which the
 /// last line of a text may lack.
 pub const Line = struct {
@@ -64,7 +61,7 @@ pub fn join(a: Allocator, lines: []const Line) Allocator.Error![]const u8 {
 
 /// How a diff is read: the lines of context around a change, and whether white space is a change.
 pub const Options = struct {
-    context: u32 = context,
+    context: u32 = t.DiffHunk.context,
     ignore_whitespace: bool = false,
 };
 
@@ -533,126 +530,13 @@ pub fn markers(text: []const u8) u32 {
 
 /// Says of each of `hunks` whether it grows up and down: whether a line of the new text, of
 /// `count` lines, is between it and the hunk before it, or the first line, and between it and the
-/// hunk after it, or the end of the text, as the executor finds it (`grow` of src/exec/patch.zig).
+/// hunk after it, or the end of the text, as the executor finds it (`DiffHunk.grow`).
 pub fn grow(hunks: []t.DiffHunk, count: usize) void {
-    for (hunks, 0..) |*hunk, i| {
-        hunk.growsUp = firstLine(hunk.*) > if (i == 0) 1 else lineAfter(hunks[i - 1]);
-        hunk.growsDown = if (i + 1 < hunks.len)
-            lineAfter(hunk.*) < firstLine(hunks[i + 1])
-        else
-            lineAfter(hunk.*) <= count;
-    }
+    if (hunks.len == 0) return;
+    t.DiffHunk.grow(hunks, hunks[hunks.len - 1].lineAfter() > count);
 }
 
-fn lineAfter(hunk: t.DiffHunk) u32 {
-    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart + hunk.newLines;
-}
-
-/// Whether the header or a line of one of `hunks` holds a code point of the bidirectional
-/// controls, U+202A to U+202E and U+2066 to U+2069, as the executor finds one (`hiddenBidi` of
-/// src/exec/patch.zig). Their text is UTF-8.
-pub fn hiddenBidi(hunks: []const t.DiffHunk) bool {
-    for (hunks) |hunk| {
-        if (bidiIn(hunk.header)) return true;
-        for (hunk.lines) |line| if (bidiIn(line.text)) return true;
-    }
-    return false;
-}
-
-fn bidiIn(text: []const u8) bool {
-    var points = std.unicode.Utf8View.initUnchecked(text).iterator();
-    while (points.nextCodepoint()) |point| switch (point) {
-        0x202a...0x202e, 0x2066...0x2069 => return true,
-        else => {},
-    };
-    return false;
-}
-
-fn firstLine(hunk: t.DiffHunk) u32 {
-    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
-}
-
-/// The hunks that show of the `lines` of a whole text: every changed line, the context around it,
-/// and the lines of the new text in `shown`, as the executor cuts an expanded diff out of the
-/// patch of the whole file (`expanded` of src/exec/patch.zig).
-pub fn expanded(a: Allocator, lines: []const t.DiffLine, shown: []const t.LineSpan) Allocator.Error![]t.DiffHunk {
-    const visible = try a.alloc(bool, lines.len);
-    @memset(visible, false);
-    for ([_]bool{ true, false }) |forwards| {
-        var since: usize = context + 1;
-        for (0..lines.len) |step| {
-            const i = if (forwards) step else lines.len - 1 - step;
-            since = if (lines[i].kind != .context) 0 else since +| 1;
-            if (since <= context) visible[i] = true;
-        }
-    }
-    for (lines, visible) |line, *is| {
-        const number = line.newLine orelse continue;
-        for (shown) |span| if (number >= span.from and number <= span.to) {
-            is.* = true;
-        };
-    }
-    var hunks: std.ArrayList(t.DiffHunk) = .empty;
-    var old: u32 = 0;
-    var new: u32 = 0;
-    var i: usize = 0;
-    while (i < lines.len) {
-        if (!visible[i]) {
-            if (lines[i].oldLine) |l| old = l;
-            if (lines[i].newLine) |l| new = l;
-            i += 1;
-            continue;
-        }
-        const start = i;
-        var counts: [2]u32 = .{ 0, 0 };
-        const before: [2]u32 = .{ old, new };
-        while (i < lines.len and visible[i]) : (i += 1) {
-            if (lines[i].oldLine) |l| {
-                old = l;
-                counts[0] += 1;
-            }
-            if (lines[i].newLine) |l| {
-                new = l;
-                counts[1] += 1;
-            }
-        }
-        const old_start = if (counts[0] == 0) before[0] else before[0] + 1;
-        const new_start = if (counts[1] == 0) before[1] else before[1] + 1;
-        try hunks.append(a, .{
-            .header = try std.fmt.allocPrint(a, "@@ -{d},{d} +{d},{d} @@", .{
-                old_start, counts[0], new_start, counts[1],
-            }),
-            .oldStart = old_start,
-            .oldLines = counts[0],
-            .newStart = new_start,
-            .newLines = counts[1],
-            .lines = lines[start..i],
-            .growsUp = start != 0,
-            .growsDown = i != lines.len,
-        });
-    }
-    return hunks.items;
-}
-
-/// A copy of `text` as UTF-8: every byte that is not part of it becomes U+FFFD, and `replaced` is
-/// set if one did, as the executor reads a patch.
-fn utf8(a: Allocator, text: []const u8, replaced: *bool) Allocator.Error![]const u8 {
-    if (std.unicode.utf8ValidateSlice(text)) return text;
-    replaced.* = true;
-    var out: std.ArrayList(u8) = .empty;
-    var i: usize = 0;
-    while (i < text.len) {
-        const len = std.unicode.utf8ByteSequenceLength(text[i]) catch 0;
-        if (len != 0 and i + len <= text.len and std.unicode.utf8ValidateSlice(text[i..][0..len])) {
-            try out.appendSlice(a, text[i..][0..len]);
-            i += len;
-        } else {
-            try out.appendSlice(a, "\u{FFFD}");
-            i += 1;
-        }
-    }
-    return out.items;
-}
+const utf8 = t.DiffHunk.utf8;
 
 /// `text` with the patch `hunks` applied, as `git apply` applies it, or taken back out of it for
 /// `reverse`, as `git apply --reverse` does; null where a hunk doesn't apply. Each hunk applies

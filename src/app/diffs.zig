@@ -262,14 +262,8 @@ fn expansionOf(hunks: []const t.DiffHunk, index: usize) t.HunkExpansion {
     const hunk = hunks[index];
     if (!hunk.growsUp) return .none;
     if (index == 0) return .up;
-    const hidden = firstLine(hunk) -| (firstLine(hunks[index - 1]) + hunks[index - 1].newLines);
+    const hidden = hunk.firstLine() -| (hunks[index - 1].firstLine() + hunks[index - 1].newLines);
     return if (hidden <= expand_step) .short else .both;
-}
-
-/// The first line of the new file a hunk shows, or the line after the one it starts after where
-/// it shows none, as `spans` counts them.
-fn firstLine(hunk: t.DiffHunk) u32 {
-    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
 }
 
 /// The rows of one hunk, as `rows` and `pairs` make them.
@@ -1160,17 +1154,17 @@ pub fn spans(a: Allocator, hunks: []const t.DiffHunk, grown: ?t.ExpandDiff) ?[]c
     var out: std.ArrayList(t.LineSpan) = .empty;
     for (hunks, 0..) |hunk, index| {
         // A hunk without a line of the new file starts, and ends, after the line `newStart`.
-        var from = firstLine(hunk);
+        var from = hunk.firstLine();
         var to = from + hunk.newLines; // the line after the last
         // It grows to the hunk beside it at most, and joins it there, as in GitHub Desktop.
         if (grown) |g| if (g.hunk == index) switch (g.direction) {
             .up => {
                 from = @max(1, from -| expand_step);
-                if (index > 0) from = @max(from, firstLine(hunks[index - 1]) + hunks[index - 1].newLines);
+                if (index > 0) from = @max(from, hunks[index - 1].firstLine() + hunks[index - 1].newLines);
             },
             .down => {
                 to +|= expand_step;
-                if (index + 1 < hunks.len) to = @min(to, firstLine(hunks[index + 1]));
+                if (index + 1 < hunks.len) to = @min(to, hunks[index + 1].firstLine());
             },
         };
         if (to > from) must(out.append(a, .{ .from = @max(1, from), .to = to - 1 }));

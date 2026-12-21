@@ -38,8 +38,8 @@ pub const GitTrouble = enum {
 
 /// The git the fake is: where it is, and its version, new enough or too old.
 pub const git_program = "/usr/bin/git";
-pub const git_version: t.Version = .{ .major = 2, .minor = 54, .patch = 0 };
-pub const old_git_version: t.Version = .{ .major = 2, .minor = 34, .patch = 1 };
+const git_version: t.Version = .{ .major = 2, .minor = 54, .patch = 0 };
+const old_git_version: t.Version = .{ .major = 2, .minor = 34, .patch = 1 };
 
 /// What `Git.Version` answers while git is there.
 pub fn version(world: *const World) t.GitVersion {

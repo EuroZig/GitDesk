@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const gitdesk_app = @import("gitdesk_app");
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
+const optionalEql = gitdesk_app.optionalEql;
 const world_file = @import("world.zig");
 const World = world_file.World;
 const Failed = World.Failed;
@@ -91,7 +92,7 @@ pub const Stacked = struct {
 };
 
 /// A branch git-flow's Start made, and the branch it finishes into.
-pub const FlowBase = struct {
+const FlowBase = struct {
     branch: []const u8,
     base: []const u8,
 };
@@ -424,7 +425,7 @@ pub const Away = enum {
 
 /// Why `repo` has conflicted files, as the status executor says it: the operation git keeps,
 /// else the conflicts a command left that is over.
-pub fn operationOf(repo: *const Repo) ?t.Operation {
+fn operationOf(repo: *const Repo) ?t.Operation {
     return repo.operation orelse if (repo.conflicts.items.len != 0) .conflictsLeft else null;
 }
 
@@ -661,7 +662,7 @@ pub const large_file = "footage.mov";
 /// the one line of its target; a submodule, whose diff has the line of the commit it was at and
 /// the one it is at; one whose diff is too long, which has no lines; and one not in UTF-8, whose
 /// diff says so where it has lines.
-pub const Special = enum { binary, empty, mode, link, submodule, tooLong, notUtf8 };
+const Special = enum { binary, empty, mode, link, submodule, tooLong, notUtf8 };
 
 pub fn specialOf(path: []const u8) ?Special {
     const named = [_]struct { []const u8, Special }{
@@ -1259,7 +1260,7 @@ pub fn resolvedOf(a: Allocator, repo: *const Repo) ![]const []const u8 {
 
 /// The branches of `repo`, as the status names them: a branch HEAD names without a commit
 /// first, then those git keeps.
-pub fn branchNames(a: Allocator, repo: *const Repo) ![]const []const u8 {
+fn branchNames(a: Allocator, repo: *const Repo) ![]const []const u8 {
     var names: std.ArrayList([]const u8) = .empty;
     if (!eql(repo.branch, detached) and refIn(repo.git.branches.items, repo.branch) == null)
         try names.append(a, repo.branch);
@@ -1268,7 +1269,7 @@ pub fn branchNames(a: Allocator, repo: *const Repo) ![]const []const u8 {
 }
 
 /// The branches whose upstream the last fetch saw on its remote.
-pub fn publishedOf(a: Allocator, git: *const GitDir) ![]const []const u8 {
+fn publishedOf(a: Allocator, git: *const GitDir) ![]const []const u8 {
     var names: std.ArrayList([]const u8) = .empty;
     for (git.branches.items) |ref| if (trackingOf(git, ref.name) != null) try names.append(a, ref.name);
     return names.items;
@@ -1305,7 +1306,7 @@ pub fn worktreesOf(world: *World, a: Allocator, repo: *Repo) ![]const t.Worktree
     return out.items;
 }
 
-pub fn infoOfWorktree(repo: *const Repo) t.WorktreeInfo {
+fn infoOfWorktree(repo: *const Repo) t.WorktreeInfo {
     return .{
         .path = repo.path,
         .branch = if (eql(repo.branch, detached)) null else repo.branch,
@@ -1741,7 +1742,7 @@ fn shaPrefix(text: []const u8) bool {
 }
 
 /// `c` joins `queue`, newest first, after those of its time.
-pub fn byTime(a: Allocator, queue: *std.ArrayList(*Commit), c: *Commit) !void {
+fn byTime(a: Allocator, queue: *std.ArrayList(*Commit), c: *Commit) !void {
     const at_ = for (queue.items, 0..) |q, i| {
         if (q.time < c.time) break i;
     } else queue.items.len;
@@ -1767,7 +1768,7 @@ pub fn isAncestor(world: *const World, a: Allocator, x: []const u8, y: []const u
 }
 
 /// How many commits `mine` holds that `theirs` doesn't.
-pub fn countNotIn(mine: Reached, theirs: Reached) u32 {
+fn countNotIn(mine: Reached, theirs: Reached) u32 {
     var count: u32 = 0;
     var it = mine.bits.iterator(.{});
     while (it.next()) |id| {
@@ -1841,8 +1842,8 @@ pub fn moveTo(world: *World, a: Allocator, repo: *Repo, target: []const u8, comm
 fn addedAs(world: *World, a: Allocator, repo: *const Repo, tree: []const Entry, path: []const u8) !bool {
     if (changeOf(repo, path) == null or !has(repo.staged.items, path)) return false;
     const then = try world.treeText(a, tree, path);
-    return sameText(try world.indexText(a, repo, path), then) and
-        sameText(try world.workingText(a, repo, path), then);
+    return optionalEql(try world.indexText(a, repo, path), then) and
+        optionalEql(try world.workingText(a, repo, path), then);
 }
 
 /// Checks out `target` in `repo`, as `git switch` does: on the branch `branch`, or without one
@@ -1885,12 +1886,6 @@ pub fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, br
         repo.branch = detached;
         repo.detached_at = to.sha;
     }
-}
-
-/// Whether two texts of a file are the same, or both no file.
-fn sameText(x: ?[]const u8, y: ?[]const u8) bool {
-    if (x == null or y == null) return x == null and y == null;
-    return eql(x.?, y.?);
 }
 
 /// The files of `tree` take the place of the files of `repo` that `.gitignore` leaves out.
@@ -1984,12 +1979,7 @@ pub fn mergeIn(
     const log = if (squash) try squashLog(world, merging, ours) else try world.keep(description);
     if (merged.conflicts.len != 0) {
         const stopped = world.stop(repo, .merge, head.tree, merged);
-        repo.orig_head = ours;
-        repo.squashing = squash;
-        repo.merge_head = if (squash) null else theirs.sha;
-        repo.merge_msg = message;
-        repo.merge_log = log;
-        waitsAfterAm(repo);
+        waitAsMerge(repo, .{ .ours = ours, .squash = squash, .theirs = theirs.sha, .message = message, .log = log });
         return stopped;
     }
     // A squash that brings no change is not committed: the executor resets the index, which holds
@@ -2001,12 +1991,7 @@ pub fn mergeIn(
     // as one that stopped at a conflict resolved.
     if (hookRefuses(repo, message, log)) {
         try world.stopWith(repo, .merge, head.tree, merged);
-        repo.orig_head = ours;
-        repo.squashing = squash;
-        repo.merge_head = if (squash) null else theirs.sha;
-        repo.merge_msg = message;
-        repo.merge_log = log;
-        waitsAfterAm(repo);
+        waitAsMerge(repo, .{ .ours = ours, .squash = squash, .theirs = theirs.sha, .message = message, .log = log });
         if (squash) return world.fail(hook_refused, .{});
         return world.fail("{s}\nNot committing merge; use 'git commit' to complete the merge.", .{hook_refused});
     }
@@ -2037,8 +2022,25 @@ fn forgetResolved(repo: *Repo) void {
     repo.stages.clearRetainingCapacity();
 }
 
-/// The merge `repo` stopped at waits once the `git am` that waits beside it is over, if one does.
-fn waitsAfterAm(repo: *Repo) void {
+/// What a merge that stopped keeps while it waits.
+const Waiting = struct {
+    /// The tip it merged into.
+    ours: []const u8,
+    squash: bool,
+    /// The commit it merges.
+    theirs: []const u8,
+    message: []const u8,
+    log: []const u8,
+};
+
+/// The merge `repo` stopped at waits, as `waiting` says, and once the `git am` that waits beside it
+/// is over, if one does.
+fn waitAsMerge(repo: *Repo, waiting: Waiting) void {
+    repo.orig_head = waiting.ours;
+    repo.squashing = waiting.squash;
+    repo.merge_head = if (waiting.squash) null else waiting.theirs;
+    repo.merge_msg = waiting.message;
+    repo.merge_log = waiting.log;
     if (repo.operation != .am) return;
     repo.after_am = .{
         .operation = .merge,
@@ -2261,7 +2263,7 @@ pub fn materialize(world: *World, repo: *Repo) !void {
 
 /// The working tree and the index of `repo` hold no text of a file that is neither a change nor
 /// one `.gitignore` leaves out.
-pub fn forgetStale(repo: *Repo) void {
+fn forgetStale(repo: *Repo) void {
     var i: usize = 0;
     while (i < repo.worktree.items.len) {
         const path = repo.worktree.items[i].path;
@@ -2652,7 +2654,7 @@ pub fn madeText(a: Allocator, path: []const u8, blob: Blob) Allocator.Error![]co
 /// apart, so that they are hunks of their own; a line added past the end for each edit the text is
 /// too short for. A binary is another binary, an empty file stays empty and so does one whose mode
 /// alone changed, a link names another target, and a submodule is at another commit.
-pub fn editedText(a: Allocator, path: []const u8, base: []const u8) Allocator.Error![]const u8 {
+fn editedText(a: Allocator, path: []const u8, base: []const u8) Allocator.Error![]const u8 {
     if (specialOf(path)) |special| switch (special) {
         .binary => return a.print("{s}edited\n", .{base}),
         .empty, .mode => return base,
@@ -2677,7 +2679,7 @@ pub fn editedText(a: Allocator, path: []const u8, base: []const u8) Allocator.Er
 
 /// The text of a new file at `path` that no one wrote what it holds: two to four lines, by its
 /// path, of what a binary, an empty file, a link or a submodule holds where it is one.
-pub fn newText(a: Allocator, path: []const u8) Allocator.Error![]const u8 {
+fn newText(a: Allocator, path: []const u8) Allocator.Error![]const u8 {
     const special = specialOf(path);
     if (special) |kind| switch (kind) {
         .binary => return "\x89PNG new\n",
@@ -2700,7 +2702,7 @@ pub fn newText(a: Allocator, path: []const u8) Allocator.Error![]const u8 {
 /// The text of the file at `path` changed once more from `now`, where no one wrote what: a line
 /// added at its end. Null for a file that can't change so: an empty file, one whose mode alone
 /// changed, a link and a submodule.
-pub fn editedAgain(a: Allocator, path: []const u8, now: []const u8) Allocator.Error!?[]const u8 {
+fn editedAgain(a: Allocator, path: []const u8, now: []const u8) Allocator.Error!?[]const u8 {
     if (specialOf(path)) |special| switch (special) {
         .binary => return try a.print("{s}more\n", .{now}),
         .empty, .mode, .link, .submodule => return null,
@@ -2714,7 +2716,7 @@ pub fn editedAgain(a: Allocator, path: []const u8, now: []const u8) Allocator.Er
 /// `now` with the white space of its second line alone changed, or of its first where it has one
 /// line: the line indented by two spaces more. Null for an empty text, and for a file whose text
 /// is no lines of text: a binary, a link and a submodule.
-pub fn respaced(a: Allocator, path: []const u8, now: []const u8) Allocator.Error!?[]const u8 {
+fn respaced(a: Allocator, path: []const u8, now: []const u8) Allocator.Error!?[]const u8 {
     if (specialOf(path)) |special| switch (special) {
         .binary, .link, .submodule => return null,
         .empty, .mode, .tooLong, .notUtf8 => {},

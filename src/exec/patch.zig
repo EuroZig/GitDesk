@@ -8,8 +8,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const t = @import("gitdesk_machine").types;
 
-/// The lines of context git shows around a change.
-pub const context = 3;
+const context = t.DiffHunk.context;
 
 /// What a patch holds.
 pub const Patch = struct {
@@ -156,36 +155,7 @@ fn starts(line: []const u8, prefix: []const u8) bool {
     return std.mem.startsWith(u8, line, prefix);
 }
 
-/// A copy of `text` as UTF-8: every byte that is not part of it becomes U+FFFD, and `replaced`
-/// is set if one did.
-fn utf8(a: Allocator, text: []const u8, replaced: *bool) Allocator.Error![]const u8 {
-    if (std.unicode.utf8ValidateSlice(text)) return a.dupe(u8, text);
-    replaced.* = true;
-    var out: std.ArrayList(u8) = .empty;
-    var i: usize = 0;
-    while (i < text.len) {
-        const len = std.unicode.utf8ByteSequenceLength(text[i]) catch 0;
-        if (len != 0 and i + len <= text.len and std.unicode.utf8ValidateSlice(text[i..][0..len])) {
-            try out.appendSlice(a, text[i..][0..len]);
-            i += len;
-        } else {
-            try out.appendSlice(a, "\u{FFFD}");
-            i += 1;
-        }
-    }
-    return out.items;
-}
-
-/// The number of the first line of the new file after `hunk`. A hunk without a line of the new
-/// file is named by the line before it, as git does.
-fn lineAfter(hunk: t.DiffHunk) u32 {
-    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart + hunk.newLines;
-}
-
-/// The number of the first line of the new file `hunk` holds, or would hold.
-fn firstLine(hunk: t.DiffHunk) u32 {
-    return if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart;
-}
+const utf8 = t.DiffHunk.utf8;
 
 /// Whether the last of the `hunks` of a patch with `context` lines of context ends where the file
 /// does: it has fewer lines of context after its last change, or its last line says the file ends
@@ -203,85 +173,14 @@ pub fn lastEndsFile(hunks: []const t.DiffHunk) ?bool {
 /// same patch with more context, reaches further.
 pub fn linesAfter(hunks: []const t.DiffHunk, more: []const t.DiffHunk) bool {
     if (hunks.len == 0 or more.len == 0) return false;
-    return lineAfter(more[more.len - 1]) > lineAfter(hunks[hunks.len - 1]);
+    return more[more.len - 1].lineAfter() > hunks[hunks.len - 1].lineAfter();
 }
 
-/// Says of each of the `hunks` of a patch whether it grows up and down: whether a line of the
-/// file is between it and the hunk before it, or the first line, and between it and the hunk
-/// after it, or the end of the file, which the last one reaches where `last_ends_file`.
-pub fn grow(hunks: []t.DiffHunk, last_ends_file: bool) void {
-    for (hunks, 0..) |*hunk, i| {
-        hunk.growsUp = firstLine(hunk.*) > if (i == 0) 1 else lineAfter(hunks[i - 1]);
-        hunk.growsDown = if (i + 1 < hunks.len) lineAfter(hunk.*) < firstLine(hunks[i + 1]) else !last_ends_file;
-    }
-}
-
-/// The hunks that show, of the `lines` of a whole file: every changed
-/// line, the `context` lines around it, and the lines of the new file in
-/// `shown`. Each says whether a line it doesn't show is right above it and right below it.
-pub fn expanded(a: Allocator, lines: []const t.DiffLine, shown: []const t.LineSpan) Allocator.Error![]const t.DiffHunk {
-    const visible = try a.alloc(bool, lines.len);
-    @memset(visible, false);
-    // Forwards for the context after a change, backwards for the one before it.
-    for ([_]bool{ true, false }) |forwards| {
-        var since: usize = context + 1;
-        for (0..lines.len) |step| {
-            const i = if (forwards) step else lines.len - 1 - step;
-            since = if (lines[i].kind != .context) 0 else since +| 1;
-            if (since <= context) visible[i] = true;
-        }
-    }
-    for (lines, visible) |line, *is| {
-        const number = line.newLine orelse continue;
-        for (shown) |span| {
-            if (number >= span.from and number <= span.to) is.* = true;
-        }
-    }
-
-    var hunks: std.ArrayList(t.DiffHunk) = .empty;
-    // The numbers of the last line of the old and of the new file before `i`.
-    var old: u32 = 0;
-    var new: u32 = 0;
-    var i: usize = 0;
-    while (i < lines.len) {
-        if (!visible[i]) {
-            if (lines[i].oldLine) |n| old = n;
-            if (lines[i].newLine) |n| new = n;
-            i += 1;
-            continue;
-        }
-        const start = i;
-        var counts: [2]u32 = .{ 0, 0 };
-        const before: [2]u32 = .{ old, new };
-        while (i < lines.len and visible[i]) : (i += 1) {
-            if (lines[i].oldLine) |n| {
-                old = n;
-                counts[0] += 1;
-            }
-            if (lines[i].newLine) |n| {
-                new = n;
-                counts[1] += 1;
-            }
-        }
-        // A side without lines is named by the line before it, as git does.
-        const old_start = if (counts[0] == 0) before[0] else before[0] + 1;
-        const new_start = if (counts[1] == 0) before[1] else before[1] + 1;
-        try hunks.append(a, .{
-            .header = try std.fmt.allocPrint(a, "@@ -{d},{d} +{d},{d} @@", .{
-                old_start, counts[0], new_start, counts[1],
-            }),
-            .oldStart = old_start,
-            .oldLines = counts[0],
-            .newStart = new_start,
-            .newLines = counts[1],
-            .lines = lines[start..i],
-            // A line that is not shown is one of context, of both files.
-            .growsUp = start != 0,
-            .growsDown = i != lines.len,
-        });
-    }
-    return hunks.items;
-}
+/// Whether the hunks grow, the hunks of an expanded diff and whether one holds a bidirectional
+/// control are `DiffHunk`'s, which the fake git reads them with too.
+pub const grow = t.DiffHunk.grow;
+pub const expanded = t.DiffHunk.expanded;
+pub const hiddenBidi = t.DiffHunk.hiddenBidi;
 
 const LfsSizes = t.LfsSizes;
 
@@ -327,31 +226,6 @@ const Pointer = struct {
         return if (pointer.bytes) |bytes| @as(?u64, bytes) else null;
     }
 };
-
-/// Whether a line of `hunks`, or the header of one, holds a bidirectional control of Unicode,
-/// U+202A to U+202E or U+2066 to U+2069, as GitHub Desktop's `HiddenBidiCharsRegex` finds one in
-/// a diff (docs/decisions.md).
-pub fn hiddenBidi(hunks: []const t.DiffHunk) bool {
-    for (hunks) |hunk| {
-        if (holdsBidi(hunk.header)) return true;
-        for (hunk.lines) |line| if (holdsBidi(line.text)) return true;
-    }
-    return false;
-}
-
-/// Whether `text`, UTF-8, holds a bidirectional control: E2 80 AA to E2 80 AE, or E2 81 A6 to
-/// E2 81 A9.
-fn holdsBidi(text: []const u8) bool {
-    var at: usize = 0;
-    while (std.mem.findScalarPos(u8, text, at, 0xe2)) |i| : (at = i + 1) {
-        if (i + 2 >= text.len) return false;
-        const second = text[i + 1];
-        const third = text[i + 2];
-        if (second == 0x80 and third >= 0xaa and third <= 0xae) return true;
-        if (second == 0x81 and third >= 0xa6 and third <= 0xa9) return true;
-    }
-    return false;
-}
 
 /// The line endings git says it converts, in `said`, what it wrote on stderr while it read a file
 /// of the working tree: "warning: in the working copy of 'a.txt', LF will be replaced by CRLF the
@@ -661,7 +535,15 @@ test "a line or a header that holds a bidirectional control is found, and no oth
         try expect(hiddenBidi(headed.hunks));
     }
     // Cut short at the end of a line.
-    try expect(!holdsBidi("a\xe2\x80"));
+    const short: t.DiffHunk = .{
+        .header = "a\xe2\x80",
+        .oldStart = 1,
+        .oldLines = 0,
+        .newStart = 1,
+        .newLines = 0,
+        .lines = &.{},
+    };
+    try expect(!hiddenBidi(&.{short}));
 }
 
 test "git's warning of line endings it converts names the ending the file has and the one it gets" {

@@ -49,7 +49,7 @@ picks by the value of one enum, and each value would be a condition, a name and 
 - Elm, Redux's reducers and SwiftUI decide on a value by `case` and `switch`, in the code of the
   app; the decision is not a declaration a tool can read.
 
-**What is recommended.** A route may name one variable it reads, `on`: an enum, or an optional
+**What is decided.** A route may name one variable it reads, `on`: an enum, or an optional
 of one. A case of it may name a value of that enum, `is`, and holds where the variable has that
 value; it may also name a condition, `when`, which must hold too. A case of any route may still
 name a condition alone, as now. The trail's routes, after:
@@ -136,7 +136,7 @@ library keeps the feature once machines use it, as it keeps any.
   each, and the area's route its nine and its `otherwise`. No point is a condition's, so the
   coverage counts the same; GitDesk's journeys and its maker's `never` need no change.
 
-What the recommendation relies on of Zig, that cases are made at compile time from a list of
+What the decision relies on of Zig, that cases are made at compile time from a list of
 enum literals, each checked against the variable's enum, decided at run time by comparing with
 the variable's value, and their ways worked out at compile time over every value and null, is
 tried in uim's

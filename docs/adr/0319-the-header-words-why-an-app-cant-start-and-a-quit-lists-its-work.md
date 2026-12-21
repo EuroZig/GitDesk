@@ -25,7 +25,7 @@ line written for the log, in English, which is no sentence for a person.
 platform, so neither has the question: it is one of the library GitDesk is built on, which is
 written for other apps too, an eBook reader on iPhone and iPad among them.
 
-**What is recommended.**
+**What is decided.**
 
 - *Why the app can't start, and why it stopped, are the app's words, and the shell picks none.*
   The app writes, beside its other words, one sentence for each reason the library gives why
@@ -116,7 +116,7 @@ changes no library and nothing on disk: a shell's drawing, undone in the shell.
   `cause`.
 - `texts` gains the quit's heading; `Values.swift` gives the overlay the rows of `running` in
   place of `busy`'s joined lines and the first call's progress, and the overlay draws them as
-  [docs/ux/macos-conventions.md](../../ux/macos-conventions.md) draws the calls beside the
+  [docs/ux/macos-conventions.md](../ux/macos-conventions.md) draws the calls beside the
   person.
 
 ## Consequences

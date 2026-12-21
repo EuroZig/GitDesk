@@ -116,6 +116,12 @@ pub const Untrusted = struct {
     folder: []const u8,
 };
 
+/// The phase a call's sync of the issues reported last, by the id of that call.
+const IssuesSynced = struct {
+    call: u64,
+    phase: t.IssuesSyncPhase,
+};
+
 /// How often the current repository is fetched in the background: the interval of `Fetch.Due`.
 const auto_fetch_every: uim.Every = .minutes(5);
 /// How often `Clock.Minute` posts `minute` with the time, for the times worded by how long ago,
@@ -349,6 +355,9 @@ pub const Window = struct {
     /// The remote whose last sync of the issues ended with `Remote.Failed`: one behind a fetch
     /// GitDesk starts by itself that fails the same way says nothing new, as that fetch does.
     sync_failed: Held(FetchedRemote) = .{},
+    /// The phase the latest progress of a sync of the issues reported, and the call it is of, whose
+    /// `doing` words it while that call waits for `Git.SyncIssues`.
+    issues_synced: ?IssuesSynced = null,
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -1517,7 +1526,18 @@ pub const Window = struct {
     pub fn doing(app: *const Window, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
         // A call that asks the person waits for no effect (ADR 0252).
         if (call.asking != null) return gitdesk.words.plain(app.shared.language, .waiting_for_answer);
+        if (call.effect == .@"Git.SyncIssues") if (app.issues_synced) |synced| if (synced.call == call.id)
+            return texts.syncingIssues(app.shared.language, synced.phase);
         return texts.doing(a, app.shared.language, op, call.effect, app.st().operation);
+    }
+
+    /// A call of `op` reported the progress of its effect: the phase of a sync of the issues is
+    /// kept for its `doing`.
+    pub fn onProgress(app: *Window, comptime op: M.Operation, call: Rt.Call(op), data: M.StepProgress(op)) void {
+        const Reported = M.StepProgress(op);
+        if (comptime @typeInfo(Reported) != .@"union" or !@hasField(Reported, "Git.SyncIssues")) return;
+        if (std.meta.activeTag(data) != .@"Git.SyncIssues") return;
+        app.issues_synced = .{ .call = call.id, .phase = data.@"Git.SyncIssues".phase };
     }
 
     /// Why `action` is withheld for `reason` of `condition`, in the app's words: the `why` of its

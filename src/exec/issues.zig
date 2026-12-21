@@ -87,7 +87,7 @@ pub fn editMirrors(work: *Work, request: t.MirrorsEdit) !void {
 /// `request.branch` uses, as `git issue sync` does: it merges what the remote has, and pushes
 /// (`t.FetchRequest`). git runs with the environment a fetch has, the askpass helper among it where
 /// the call may ask, in a session of its own, and is killed with what it started, ssh among it, once
-/// the call is told to stop. Its progress is where the library is.
+/// the call is told to stop. Its progress is the phase the library is in, which the core words.
 pub fn sync(work: *Work, request: t.FetchRequest) !void {
     var git = try open(work, .sync);
     defer git.close();
@@ -100,19 +100,16 @@ pub fn sync(work: *Work, request: t.FetchRequest) !void {
         failed(work, e, git.lastStderr(), .sync);
 }
 
-/// Where a sync is, as its progress says it.
+/// Where a sync is, as its progress says it: the library's phase is the machine's of the same name.
 const Told = struct {
     work: *Work,
 
     fn phase(context: *anyopaque, at: issuez.sync.Phase) void {
         const told: *Told = @ptrCast(@alignCast(context));
-        told.work.tellPhase(switch (at) {
-            .fetching => "Fetching issues",
-            .merging => "Merging issues",
-            .sending => "Sending issues",
-            .mirroring => "Mirroring issues",
-            .pushing => "Pushing issues",
-        });
+        const phase_of: t.IssuesSyncPhase = switch (at) {
+            inline else => |p| @field(t.IssuesSyncPhase, @tagName(p)),
+        };
+        told.work.job.progress(.{ .@"Git.SyncIssues" = .{ .phase = phase_of } });
     }
 };
 

@@ -1203,9 +1203,9 @@ Why: [ADR 0042](adr/index.md#0042).
   tree, the askpass helper among it where the request says the call may ask, on a task of its
   own as a fetch's command that may ask does, in a session of its own (`no_terminal`), and kills
   git, with what it started, once the job is cancelled, whose flag it is handed. Its progress is
-  the library's phase ("Fetching issues", "Merging issues", "Pushing issues"), with no
-  percentage. A fetch or a push of it that fails is `Remote.Failed` with what git said, as a
-  fetch's is; one that runs past the library's limit, `Remote.Failed` with the library's words.
+  the library's phase, the case of `t.IssuesSyncPhase` of its name, which the core words. A
+  fetch or a push of it that fails is `Remote.Failed` with what git said, as a fetch's is; one
+  that runs past the library's limit, `Remote.Failed` with the library's words.
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the

@@ -247,6 +247,7 @@ pub const Lasting = calls.Lasting;
 pub const lastingFailure = calls.lastingFailure;
 pub const askedOf = calls.askedOf;
 pub const doing = calls.doing;
+pub const syncingIssues = calls.syncingIssues;
 
 pub const noBranch = outside.noBranch;
 pub const noCommit = outside.noCommit;

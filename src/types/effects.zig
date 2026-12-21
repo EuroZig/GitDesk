@@ -59,6 +59,17 @@ pub const Progress = struct {
     percent: ?f64 = null,
 };
 
+/// Where a sync of the issues is: the progress of `Git.SyncIssues`, which the core words in the
+/// `doing` of its call.
+pub const IssuesSyncProgress = struct {
+    phase: IssuesSyncPhase,
+};
+
+/// A phase of a sync of the issues, as git-native-issuez reports it: it fetches the issues of the
+/// remote, merges them, sends what an outsider can't push through the forge, mirrors the forges,
+/// and pushes.
+pub const IssuesSyncPhase = enum { fetching, merging, sending, mirroring, pushing };
+
 /// The folder of a working tree: the request of a run of `Folder.Watch`, which watches it
 /// (docs/adr/index.md#0157).
 pub const Folder = struct {

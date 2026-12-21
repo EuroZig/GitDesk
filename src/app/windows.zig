@@ -618,6 +618,10 @@ pub const App = struct {
         return app.of(call.window).doing(a, op, call);
     }
 
+    pub fn onProgress(app: *App, comptime op: M.Operation, call: Rt.Call(op), data: M.StepProgress(op)) void {
+        app.of(call.window).onProgress(op, call, data);
+    }
+
     /// A change from outside: a status, which the window of its working tree takes, or the time.
     pub fn onExternal(
         app: *App,

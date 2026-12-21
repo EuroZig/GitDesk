@@ -1164,10 +1164,10 @@ it merges the issues of the remote a fetch of the current branch uses and pushes
 `git issue sync` does, then reads the issues again, whether it failed or not. It is offered with
 a remote, while no call of the remote runs (`canSyncIssues`: "The repository has no remote to
 sync the issues with", "Wait for the operation with the remote to finish"), and keeps the
-remote's actions busy as a fetch does. Its progress says where it is ("Fetching issues",
-"Merging issues", "Pushing issues"), it is cancelled as a fetch is, git asks through the dialogs
-a push asks with, and a failure shows in `ErrorDialog` in a fetch's words: "Syncing the issues
-with the remote origin failed. Git said: …".
+remote's actions busy as a fetch does. What it is doing says the phase its progress reports
+("Fetching the issues…", "Merging the issues…", "Pushing the issues…"), it is cancelled as a
+fetch is, git asks through the dialogs a push asks with, and a failure shows in `ErrorDialog` in
+a fetch's words: "Syncing the issues with the remote origin failed. Git said: …".
 
 Fetch, Pull, Push, Force Push and Publish Branch sync the issues too, after the command went
 through, with the remote it used, and the busy entry says "Syncing the issues…" meanwhile; so

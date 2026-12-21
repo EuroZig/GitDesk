@@ -2054,10 +2054,10 @@ test "Sync Issues syncs with the remote a fetch uses, reads the issues again, an
     // It talks to the remote, whose actions wait for it, and holds the window's slot as a fetch does.
     try expectEqual(.busy, j.state().repo.remoteStatus);
     try expect(!try j.can(.@"issues.sync"));
-    // Where the library is, as the progress says it.
+    // Where the library is, as the progress says it, worded by the core.
     const id = try j.idOf(.@"Op.SyncIssues");
-    j.progress(id, .{ .@"Git.SyncIssues" = .{ .phase = "Pushing issues" } });
-    try expectEqualStrings("Pushing issues", (try j.shown()).running[0].progress.?.@"Git.SyncIssues".phase.?);
+    j.progress(id, .{ .@"Git.SyncIssues" = .{ .phase = .pushing } });
+    try expectEqualStrings("Pushing the issues\u{2026}", (try j.shown()).running[0].doing);
     try j.answer(.@"Op.SyncIssues", .{ .@"Git.SyncIssues" = .{} });
     try expectEqualStrings("Reading the issues\u{2026}", (try j.shown()).running[0].doing);
     var synced = example;
@@ -2073,6 +2073,38 @@ test "Sync Issues syncs with the remote a fetch uses, reads the issues again, an
         "2 issues could not be merged by themselves: resolve them with git issue",
         model.unmerged.?,
     );
+}
+
+test "A sync of the issues says each phase its progress reports in the language of the app" {
+    var given: journey.App.Given = .every(journey.started);
+    given.language = .german;
+    const j = try Journey.start(.{ .issues = example, .given = given });
+    defer j.destroy();
+    try j.showIssues();
+    j.send(.@"issues.sync", {});
+    _ = try j.step(.@"Op.SyncIssues", .@"Git.SyncIssues");
+    try expectEqualStrings("Issues werden synchronisiert\u{a0}…", (try j.shown()).running[0].doing);
+    const id = try j.idOf(.@"Op.SyncIssues");
+    const said: []const struct { t.IssuesSyncPhase, []const u8 } = &.{
+        .{ .fetching, "Issues werden abgerufen\u{a0}…" },
+        .{ .merging, "Issues werden zusammengeführt\u{a0}…" },
+        .{ .sending, "Issues werden über die Forge gesendet\u{a0}…" },
+        .{ .mirroring, "Issues werden gespiegelt\u{a0}…" },
+        .{ .pushing, "Issues werden gepusht\u{a0}…" },
+    };
+    for (said) |phase| {
+        j.progress(id, .{ .@"Git.SyncIssues" = .{ .phase = phase[0] } });
+        try expectEqualStrings(phase[1], (try j.shown()).running[0].doing);
+    }
+    // The issues read after the sync are no phase of it.
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.SyncIssues" = .{} });
+    try expectEqualStrings("Issues werden gelesen\u{a0}…", (try j.shown()).running[0].doing);
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    // The next sync starts with no phase.
+    j.send(.@"issues.sync", {});
+    _ = try j.step(.@"Op.SyncIssues", .@"Git.SyncIssues");
+    try expectEqualStrings("Issues werden synchronisiert\u{a0}…", (try j.shown()).running[0].doing);
 }
 
 test "Sync Issues is withheld without a remote, asks as a fetch does, and fails in a fetch's words" {

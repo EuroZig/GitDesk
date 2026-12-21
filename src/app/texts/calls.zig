@@ -467,6 +467,18 @@ pub fn doing(
     return plain(language, doingId(op, waits_for, waiting));
 }
 
+/// What a sync of the issues is doing in `phase`, the latest its progress reported: the `doing` of
+/// a call that waits for `Git.SyncIssues` once it reported one.
+pub fn syncingIssues(language: Language, phase: t.IssuesSyncPhase) []const u8 {
+    return plain(language, switch (phase) {
+        .fetching => .doing_fetching_issues,
+        .merging => .doing_merging_issues,
+        .sending => .doing_sending_issues,
+        .mirroring => .doing_mirroring_issues,
+        .pushing => .doing_pushing_issues,
+    });
+}
+
 /// What a call of `op` is doing while it waits for `waits_for`, as `doing` says, where it names no
 /// operation that waits.
 fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.PlainId {

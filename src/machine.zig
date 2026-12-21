@@ -1951,8 +1951,13 @@ pub const machine: uim.Machine = .{
         // them, and this clone's trust in those added, changed and removed.
         .{ .name = .@"Git.EditMirrors", .request = t.MirrorsEdit },
         // Merges the issues of the remote a fetch of the request's branch uses, and pushes them, as
-        // `git issue sync` does; it asks as a fetch does.
-        .{ .name = .@"Git.SyncIssues", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },
+        // `git issue sync` does; it asks as a fetch does, and reports its phase.
+        .{
+            .name = .@"Git.SyncIssues",
+            .request = t.FetchRequest,
+            .result = t.RemoteEnd,
+            .progress = t.IssuesSyncProgress,
+        },
         // ---- the remotes and the repository's own config, worktrees, submodules, a comparison, and
         // commits written again ----
         .{ .name = .@"Git.RemoveRemote", .request = t.Remote },

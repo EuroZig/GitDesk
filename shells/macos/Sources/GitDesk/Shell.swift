@@ -475,18 +475,34 @@ final class Cascade {
 
 /// Covers a view while the core waits for a blocking call: glass in the middle that says what
 /// it is doing and, once its effect reports progress, the phase and the percent, with Cancel
-/// where the call can be cancelled, disabled while it is being cancelled.
+/// where the call can be cancelled, disabled while it is being cancelled. While a quit waits, the
+/// glass holds the app's heading over a row for each call it waits for, drawn as its row of the
+/// pill of the calls beside the user, with nothing to cancel.
 final class BusyView: NSView {
+    private let core: Core
     private let spinner = NSProgressIndicator()
     private let text = label()
     private let bar = NSProgressIndicator()
     private let phase = label()
     private let cancel: ActionButton
+    /// What the blocking call shows: what it does, its progress and Cancel.
+    private let blocking: NSStackView
+    /// What a waiting quit shows: the heading over the rows of the calls.
+    /// On one line, which the card widens to.
+    private let heading = NSTextField(labelWithString: "")
+    private let calls = column([], spacing: 6)
+    private let quit: NSStackView
+    /// The row of each call a quit waits for, by its id.
+    private var rows: [UInt64: CallRow] = [:]
     /// The blocking call Cancel cancels.
     private var call: UInt64?
 
     init(core: Core) {
+        self.core = core
         cancel = ActionButton(localized("Cancel"), identifier: "busy.cancel") {}
+        blocking = column([row([spinner, text]), bar, phase, cancel])
+        blocking.alignment = .centerX
+        quit = column([heading, calls], spacing: 10)
         super.init(frame: .zero)
         cancel.run = { [unowned self] in if let call { core.cancel(call) } }
         wantsLayer = true
@@ -498,7 +514,7 @@ final class BusyView: NSView {
         bar.minValue = 0
         bar.maxValue = 100
         bar.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        let stack = column([row([spinner, text]), bar, phase, cancel])
+        let stack = column([blocking, quit])
         stack.alignment = .centerX
         let card = GlassPanel(stack, shape: .concentric(20),
                               padding: NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24))
@@ -513,6 +529,8 @@ final class BusyView: NSView {
         text.setAccessibilityIdentifier("busy.doing")
         bar.setAccessibilityIdentifier("busy.percent")
         phase.setAccessibilityIdentifier("busy.phase")
+        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        heading.setAccessibilityIdentifier("busy.heading")
     }
 
     @available(*, unavailable)
@@ -520,14 +538,52 @@ final class BusyView: NSView {
         fatalError("not used")
     }
 
-    /// Shows the overlay over `parent` with what the blocking call of `shown` is doing and the
-    /// progress its effect reported, and takes it away while nothing blocks.
+    /// Shows the overlay over `parent` with the calls a quit waits for, else with what the
+    /// blocking call of `shown` is doing and the progress its effect reported, and takes it away
+    /// while nothing blocks.
     func show(_ shown: Shown, over parent: NSView) {
-        guard let doing = shown.busy else {
+        if let waited = shown.waitedFor {
+            showQuit(waited)
+        } else if let doing = shown.busy {
+            showBlocking(doing, shown)
+        } else {
             spinner.stopAnimation(nil)
+            rows = [:]
             removeFromSuperview()
             return
         }
+        if superview !== parent {
+            removeFromSuperview()
+            pin(to: parent)
+        }
+    }
+
+    /// The heading of the app's over a row per call, each made once and drawn from each event.
+    private func showQuit(_ waited: [gd_running]) {
+        blocking.isHidden = true
+        quit.isHidden = false
+        spinner.stopAnimation(nil)
+        call = nil
+        heading.stringValue = GitDesk.text(GD_TEXT_quit_waits_for)
+        let ids = waited.map(\.id)
+        rows = rows.filter { ids.contains($0.key) }
+        for (place, running) in waited.enumerated() {
+            let row = rows[running.id] ?? CallRow(core: core, id: running.id, cancels: false)
+            rows[running.id] = row
+            row.identify("busy.call.\(place)")
+            row.show(running)
+        }
+        let views = ids.compactMap { rows[$0]?.view }
+        if calls.arrangedSubviews != views {
+            calls.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for view in views { calls.addArrangedSubview(view) }
+        }
+    }
+
+    private func showBlocking(_ doing: String, _ shown: Shown) {
+        blocking.isHidden = false
+        quit.isHidden = true
+        rows = [:]
         let progress = shown.busyProgress
         text.stringValue = doing
         bar.isHidden = progress?.percent == nil
@@ -535,14 +591,10 @@ final class BusyView: NSView {
         phase.isHidden = progress?.phase == nil
         phase.stringValue = progress?.phase ?? ""
         // Cancel shows disabled while the call is being cancelled: the click was taken.
-        let blocking = shown.cancellableBlocking
-        call = blocking?.id
-        cancel.isHidden = blocking == nil
-        cancel.isEnabled = blocking?.cancelling == 0
-        if superview !== parent {
-            removeFromSuperview()
-            pin(to: parent)
-        }
+        let cancellable = shown.cancellableBlocking
+        call = cancellable?.id
+        cancel.isHidden = cancellable == nil
+        cancel.isEnabled = cancellable?.cancelling == 0
         spinner.startAnimation(nil)
     }
 
@@ -628,7 +680,8 @@ final class ActivityView {
         let ids = calls.map(\.id)
         made = made.filter { ids.contains($0.key) }
         for call in calls {
-            let row = made[call.id] ?? CallRow(core: core, id: call.id)
+            let row = made[call.id] ?? CallRow(core: core, id: call.id, cancels: true)
+            row.identify("activity.doing")
             made[call.id] = row
             row.show(call)
         }
@@ -639,38 +692,43 @@ final class ActivityView {
         }
         show(!calls.isEmpty)
     }
+}
 
-    /// The row of a call: what it is doing, its progress where its effect reported a percent, and
-    /// Cancel while it can be cancelled, disabled while it is being cancelled.
-    @MainActor
-    private final class CallRow {
-        let view: NSStackView
-        private let doing = NSTextField(labelWithString: "")
-        private let bar = NSProgressIndicator()
-        private let cancel: ActionButton
+/// The row of a call in flight, of the pill of the calls beside the user and of the overlay of a
+/// quit that waits: what it is doing, its progress where its effect reported a percent, and, where
+/// the row `cancels`, Cancel while it can be cancelled, disabled while it is being cancelled.
+@MainActor
+final class CallRow {
+    let view: NSStackView
+    private let doing = NSTextField(labelWithString: "")
+    private let bar = NSProgressIndicator()
+    private let cancel: ActionButton?
 
-        init(core: Core, id: UInt64) {
-            let spinner = NSProgressIndicator()
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.startAnimation(nil)
-            doing.setAccessibilityIdentifier("activity.doing")
-            bar.style = .bar
-            bar.isIndeterminate = false
-            bar.widthAnchor.constraint(equalToConstant: 120).isActive = true
-            cancel = ActionButton(localized("Cancel"), identifier: "activity.cancel") { core.cancel(id) }
-            cancel.bezelStyle = .glass
-            view = GitDesk.row([spinner, doing, bar, cancel])
-        }
+    init(core: Core, id: UInt64, cancels: Bool) {
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.startAnimation(nil)
+        bar.style = .bar
+        bar.isIndeterminate = false
+        bar.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        cancel = cancels ? ActionButton(localized("Cancel"), identifier: "activity.cancel") { core.cancel(id) } : nil
+        cancel?.bezelStyle = .glass
+        view = GitDesk.row([spinner, doing, bar] + (cancel.map { [$0] } ?? []))
+    }
 
-        func show(_ call: gd_running) {
-            let said = text(call.doing)
-            if doing.stringValue != said { doing.stringValue = said }
-            let percent = progress(of: call)?.percent
-            bar.isHidden = percent == nil
-            if let percent, bar.doubleValue != percent { bar.doubleValue = percent }
-            cancel.isHidden = call.cancellable == 0
-            cancel.isEnabled = call.cancelling == 0
-        }
+    /// The identifier of what the row says the call is doing.
+    func identify(_ identifier: String) {
+        doing.setAccessibilityIdentifier(identifier)
+    }
+
+    func show(_ call: gd_running) {
+        let said = text(call.doing)
+        if doing.stringValue != said { doing.stringValue = said }
+        let percent = progress(of: call)?.percent
+        bar.isHidden = percent == nil
+        if let percent, bar.doubleValue != percent { bar.doubleValue = percent }
+        cancel?.isHidden = call.cancellable == 0
+        cancel?.isEnabled = call.cancelling == 0
     }
 }

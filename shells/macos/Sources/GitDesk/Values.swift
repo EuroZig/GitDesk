@@ -111,21 +111,22 @@ final class Shown {
     var quitting: Bool { all.quit == GD_QUIT_WAITING }
 
     /// What the window waits for, in the app's words, or nil while nothing blocks: the `doing`
-    /// of its blocking request among the event's `running`; while quitting, that of every call,
-    /// one a line.
+    /// of its blocking request among the event's `running`.
     var busy: String? {
-        if quitting {
-            return list(all.running, all.running_len).map { text($0.doing) }.filter { !$0.isEmpty }
-                .joined(separator: "\n")
-        }
-        return gd_blocking(event.c, c.id).map { text($0.pointee.doing) }
+        gd_blocking(event.c, c.id).map { text($0.pointee.doing) }
     }
-    /// The latest progress of the blocking request, or of the first call while quitting, or nil if
-    /// it reported none: the phase and the percent of any effect that reports a `gd_Progress`,
-    /// read with the header's `gd_progress_as_Progress`.
+    /// The latest progress of the blocking request, or nil if it reported none: the phase and the
+    /// percent of any effect that reports a `gd_Progress`, read with the header's
+    /// `gd_progress_as_Progress`.
     var busyProgress: (phase: String?, percent: Double?)? {
-        if quitting { return list(all.running, all.running_len).first.flatMap { progress(of: $0) } }
-        return gd_blocking(event.c, c.id).flatMap { progress(of: $0.pointee) }
+        gd_blocking(event.c, c.id).flatMap { progress(of: $0.pointee) }
+    }
+    /// The calls a quit waits for, a row each on the overlay, or nil while no quit waits: every
+    /// entry of the event's `running` that has a `doing`, in its order; a call with none runs
+    /// unseen (docs/adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md).
+    var waitedFor: [gd_running]? {
+        guard quitting else { return nil }
+        return list(all.running, all.running_len).filter { !text($0.doing).isEmpty }
     }
 
     /// The calls in flight that the window doesn't wait for: what runs beside the user, a task

@@ -1088,10 +1088,13 @@ Why: [ADR 0045](adr/index.md#0045).
   (`applicationShouldTerminate`) sends it so too, and answers later. The core
   takes the quit whatever runs, the start among it: it saves the windows open first, then waits
   for the calls that run. The shell ends nothing by itself while the core lives. While the core
-  waits for the calls, the event's `quit` is `waiting`, and each window draws it as the overlay
-  of a blocking call with what each call is doing, its `doing`, a line per call, and no Cancel:
-  the core words each call, and the shell lists them as it lists the calls beside, leaving out a
-  call whose `doing` is empty, which runs unseen. At `finished` it
+  waits for the calls, the event's `quit` is `waiting`, and each window's overlay holds the
+  heading `quit_waits_for` of the texts over a row for each entry of `running` that has a
+  `doing`, in their order, drawn as its row of the pill of the calls beside (`CallRow`): its
+  `doing` and its own progress, and no Cancel. A call whose `doing` is empty runs unseen and has
+  no row
+  ([ADR 0319](adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md),
+  [conventions](ux/macos-conventions.md#progress)). At `finished` it
   closes each window, its sheet first, destroys the core, outside the callback, and answers the
   platform yes; where the event's `withdrawn` grew since it asked, it answers no. The buttons
   that quit, of the welcome, the blank slate and a start that failed, send `app.quit`. The Quit

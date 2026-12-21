@@ -3225,11 +3225,21 @@ opens or edits its row with it, as the Finder renames one ([decisions](../decisi
 - **People can halt a process where that is feasible,** with a Cancel button where halting it has
   no bad effect, and are told where halting has one, with a chance to go on.
 - The page doesn't say what Cancel shows while a process stops.
+- **A determinate indicator where the time is known,** an indeterminate one, a spinner, where it
+  isn't, switched to determinate once it is known; and a label that says what the process does,
+  beside its indicator.
+- The page doesn't say how several processes that run at once are shown together.
 
 GitDesk: a call that can be cancelled has Cancel, on the overlay of a call that blocks and on its
 row of the pill of the calls beside the user; the overlay of a quit has none. Once Cancel is
 clicked, the call is being cancelled until it ends, and Cancel shows disabled meanwhile, so it
 says that the click was taken.
+
+GitDesk: the pill of the calls beside the user has a row per call, one under the other: a small
+spinner, what the call does in GitDesk's words, and a bar of 120 points once its effect reports a
+percent. While a quit waits for the calls, the overlay of each window holds GitDesk's heading, on
+one line in the bold system font, over the same rows, leading-aligned, one for each call that has words, with
+no Cancel; a call with no words has no row, as it has none in the pill.
 
 ## Keyboard shortcuts
 

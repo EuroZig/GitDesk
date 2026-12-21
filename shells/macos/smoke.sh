@@ -482,7 +482,10 @@
 #                        GIT_SSH_COMMAND a login shell of the part's sets, which the app asked
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
 #                        no windows over those saved
-#   drive                a driven session (below) given a person's commands by gitdesk-drive, by
+#   quit-waits           Quit while two windows each commit, held by a hook: the overlay of the
+#                        quit, light and dark, with GitDesk's heading over a row for each commit
+#                        and nothing to cancel, and the app ending once both are made
+#   drive               a driven session (below) given a person's commands by gitdesk-drive, by
 #                        points of its pictures, which `place` finds by the names of their rows
 #                        and titles: with TextEdit in front, a row of the
 #                        sidebar clicked; the menu Branch opened, then View, by their titles, and
@@ -575,7 +578,7 @@ issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
-trust missing git-asks login-shell quit-at-start drive choose-panel"
+trust missing git-asks login-shell quit-at-start quit-waits drive choose-panel"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
@@ -11911,6 +11914,59 @@ PATH="$tmp/bin:$PATH" GITDESK_RECORD="$out/quit-at-start.log" session
 test "$(grep -c '"action":"app.quit"' "$out/quit-at-start.log")" = 1
 test "$(grep -c -e '"State.Windows"' -e '"Op.OpenWindow"' "$out/quit-at-start.log")" = 0
 cmp "$tmp/state/state.json" "$tmp/saved.json"
+}
+
+# ---- a quit that waits for the work that runs ----
+part_quit_waits() {
+begin quit-waits
+numbers_repo
+open_repo
+git clone -q "$tmp/repo" "$tmp/other"
+echo other > "$tmp/other/other.txt"
+# A hook that holds each commit until $tmp/go is there, at most 30 seconds: a commit in each of two
+# windows, and ⌘Q waits for both, as a quit stops a fetch but runs a write to its end
+# (docs/adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md). The hook
+# is git's global config, which nothing but the commits runs.
+mkdir "$tmp/hooks"
+printf '#!/bin/sh\nfor i in $(seq 300); do [ -e %s ] && exit 0; sleep 0.1; done\n' "$tmp/go" \
+    > "$tmp/hooks/pre-commit"
+chmod +x "$tmp/hooks/pre-commit"
+git config --global core.hooksPath "$tmp/hooks"
+cat > "$tmp/script" <<SCRIPT
+wait changes.filesLabel
+type commit.summary Add new
+wait commit.submit
+click commit.submit
+wait busy.doing
+menubar menubar.window.new
+wait blank.addLocal
+menubar menubar.repository.addLocal.open
+type field:path $tmp/other
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+gone blank.addLocal
+expect toolbar.repository other
+type commit.summary Add other
+wait commit.submit
+click commit.submit
+wait busy.doing
+quit
+wait busy.heading
+expect busy.heading GitDesk quits once this work is done:
+expect busy.call.0 Committing
+expect busy.call.1 Committing
+gone busy.call.2
+gone busy.cancel
+$(light_and_dark $out/37z-quit-waits-light $out/37z-quit-waits-dark)
+run touch $tmp/go
+wait the.app.did.not.end.at.the.quit
+SCRIPT
+GITDESK_RECORD="$out/quit-waits.log" session
+# The app ended after the go, once both commits were made, not before the overlay was looked at.
+test -e "$tmp/go"
+test "$(git log -1 --format=%s)" = "Add new"
+test "$(git -C "$tmp/other" log -1 --format=%s)" = "Add other"
 }
 
 part_drive() {

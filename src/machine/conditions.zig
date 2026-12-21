@@ -37,14 +37,6 @@ pub fn Of(comptime M: type) type {
             });
         }
 
-        pub fn areaIsFiles(payload: Payload) bool {
-            return areaOf(payload) == .files;
-        }
-
-        pub fn areaIsAuthors(payload: Payload) bool {
-            return areaOf(payload) == .authors;
-        }
-
         /// Back and Forward go while a repository is open and the trail has a place to go to
         /// (src/app/trail.zig).
         pub fn canGoBack(open: bool, back: ?t.TrailPlace) bool {
@@ -55,38 +47,6 @@ pub fn Of(comptime M: type) type {
             return open and forward != null;
         }
 
-        /// The place of the trail behind, or ahead, is of the kind `place`: the conditions of
-        /// `Back.Route` and `Forward.Route`, one of each per place (`trail_places` in
-        /// src/machine.zig), which read the same type and differ by the place they read alone.
-        fn trailIs(comptime place: t.TrailPlace) fn (?t.TrailPlace) bool {
-            return struct {
-                fn holds(at: ?t.TrailPlace) bool {
-                    return at == place;
-                }
-            }.holds;
-        }
-
-        pub const backIsHistory = trailIs(.history);
-        pub const backIsCommit = trailIs(.commit);
-        pub const backIsFileHistory = trailIs(.fileHistory);
-        pub const backIsIssues = trailIs(.issues);
-        pub const backIsStash = trailIs(.stash);
-        pub const backIsReflog = trailIs(.reflog);
-        pub const backIsFiles = trailIs(.files);
-        pub const backIsAuthors = trailIs(.authors);
-        pub const backIsRefs = trailIs(.refs);
-        pub const backIsBranch = trailIs(.branch);
-        pub const forwardIsHistory = backIsHistory;
-        pub const forwardIsCommit = backIsCommit;
-        pub const forwardIsFileHistory = backIsFileHistory;
-        pub const forwardIsIssues = backIsIssues;
-        pub const forwardIsStash = backIsStash;
-        pub const forwardIsReflog = backIsReflog;
-        pub const forwardIsFiles = backIsFiles;
-        pub const forwardIsAuthors = backIsAuthors;
-        pub const forwardIsRefs = backIsRefs;
-        pub const forwardIsBranch = backIsBranch;
-
         /// A repository is open, and `fact` holds of it.
         fn whileOpen(open: bool, fact: bool) bool {
             return open and fact;
@@ -94,27 +54,6 @@ pub fn Of(comptime M: type) type {
 
         /// The menu of a file of the area Files is of one the tree read holds.
         pub const treeFileListed = whileOpen;
-
-        pub fn areaIsHistory(payload: Payload) bool {
-            return areaOf(payload) == .history;
-        }
-
-        pub fn areaIsHistoryWhileBranchShown(payload: Payload, showsBranch: bool) bool {
-            return showsBranch and areaOf(payload) == .history;
-        }
-
-        /// Stashed Changes, while the repository holds a stash: without one, the changes show.
-        pub fn areaIsStash(payload: Payload, holdsStash: bool) bool {
-            return holdsStash and areaOf(payload) == .stash;
-        }
-
-        pub fn areaIsIssues(payload: Payload, showIssues: bool) bool {
-            return showIssues and areaOf(payload) == .issues;
-        }
-
-        pub fn areaIsReflog(payload: Payload, showReflog: bool) bool {
-            return showReflog and areaOf(payload) == .reflog;
-        }
 
         /// The Issues show a repository open while View shows them in the sidebar; a window on
         /// them moves to the Changes when it hides them.
@@ -129,10 +68,6 @@ pub fn Of(comptime M: type) type {
         /// The Reflog shows a repository open while View shows it in the sidebar; a window on it
         /// moves to the History when it hides it.
         pub const reflogShown = whileOpen;
-
-        pub fn areaIsRefs(payload: Payload, showRefs: bool) bool {
-            return showRefs and areaOf(payload) == .refs;
-        }
 
         /// The Refs show a repository open while View shows them in the sidebar; a window on them
         /// moves to the Changes when it hides them.

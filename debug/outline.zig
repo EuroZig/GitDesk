@@ -248,6 +248,14 @@ pub fn Outline(comptime M: type) type {
             return switch (g) {
                 .none => "",
                 .holds => |c| std.fmt.allocPrint(a, " when {t}", .{c}) catch "",
+                .is => |x| if (x.when) |c|
+                    std.fmt.allocPrint(a, " when {s} is {s} and {t}", .{
+                        O.variableName(x.variable),
+                        x.value,
+                        c,
+                    }) catch ""
+                else
+                    std.fmt.allocPrint(a, " when {s} is {s}", .{ O.variableName(x.variable), x.value }) catch "",
                 .fails => |c| std.fmt.allocPrint(a, " unless {t}", .{c}) catch "",
                 .@"error" => |e| std.fmt.allocPrint(a, " on {t}", .{e}) catch "",
                 .any_error => " on any error",

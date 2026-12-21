@@ -262,21 +262,21 @@ pub const machine: uim.Machine = .{
     // The conditions of the global actions that act on the repository open read whether one is
     // open: over the blank slate, the list of repositories offers none of them
     // (docs/adr/index.md#0191).
-    .conditions = &([_]uim.def.Condition{
+    .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.window(.@"repo.remoteStatus")} },
         // The area `area.select` names is the main view shown, and which area it names
         // (docs/adr/index.md#0213).
         // History is the area shown only while no branch is
         // (docs/adr/index.md#0222).
         .{ .name = .areaShown, .reads = &.{ .payload, .view, .window(.@"history.showsBranch") } },
-        .{ .name = .areaIsHistory, .reads = &.{.payload} },
-        .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
-        .{ .name = .areaIsStash, .reads = &.{ .payload, .window(.@"repo.hasStash") } },
-        // The Issues, the Reflog and the Refs are areas while View shows them in the sidebar, and
-        // the group Milestones is listed while it shows both it and the Issues (docs/decisions.md).
-        .{ .name = .areaIsIssues, .reads = &.{ .payload, .state(.@"settings.showIssues") } },
-        .{ .name = .areaIsReflog, .reads = &.{ .payload, .state(.@"settings.showReflog") } },
-        .{ .name = .areaIsRefs, .reads = &.{ .payload, .state(.@"settings.showRefs") } },
+        // What `Area.Route` reads beside the area: whether the history shows a branch, and
+        // whether View shows the Issues, the Reflog and the Refs in the sidebar.
+        .is(.showsBranch, .window(.@"history.showsBranch")),
+        .is(.showIssues, .state(.@"settings.showIssues")),
+        .is(.showReflog, .state(.@"settings.showReflog")),
+        .is(.showRefs, .state(.@"settings.showRefs")),
+        // The group Milestones is listed while View shows both it and the Issues
+        // (docs/decisions.md).
         .{ .name = .issuesShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showIssues") } },
         .{ .name = .milestonesShown, .reads = &.{
             .window(.repositoryOpen),
@@ -285,14 +285,11 @@ pub const machine: uim.Machine = .{
         } },
         .{ .name = .reflogShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showReflog") } },
         .{ .name = .refsShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showRefs") } },
-        .{ .name = .areaIsFiles, .reads = &.{.payload} },
-        .{ .name = .areaIsAuthors, .reads = &.{.payload} },
         // Back and Forward go along the trail of the places the window showed, where it has a place
         // behind, or ahead, that still holds; the kind of that place says where `Back.Route` and
         // `Forward.Route` go (src/app/trail.zig).
         .{ .name = .canGoBack, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.back") } },
         .{ .name = .canGoForward, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.forward") } },
-    } ++ trailConditions(.back) ++ trailConditions(.forward) ++ [_]uim.def.Condition{
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -974,7 +971,7 @@ pub const machine: uim.Machine = .{
         // which only an order of the board by Manual gives it (docs/decisions.md).
         .is(.issueMovesUp, .window(.@"issues.movesUp")),
         .is(.issueMovesDown, .window(.@"issues.movesDown")),
-    }),
+    },
     .holds_of = @import("machine/conditions.zig").Of,
     // What runs in no window leaves an error to the machine's routes alone: it stays the app's
     // error, which no window shows. The start routes every error itself, and the save a quit runs
@@ -1385,16 +1382,18 @@ pub const machine: uim.Machine = .{
         // History while a branch is shown goes back to the history of the branch checked out
         // (docs/adr/index.md#0222). Issues reads the issues, and shows every milestone's
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
-        .{ .name = .@"Area.Route", .cases = &.{
+        // The Issues, the Reflog and the Refs are areas while View shows them in the sidebar
+        // (docs/decisions.md).
+        .{ .name = .@"Area.Route", .on = .param(.area), .cases = &.{
             .{ .when = .areaShown, .do = .stay },
-            .{ .when = .areaIsHistoryWhileBranchShown, .do = .to(.@"Op.ShowHistory") },
-            .{ .when = .areaIsHistory, .do = .to(.HistoryView) },
-            .{ .when = .areaIsStash, .do = .to(.@"Op.ShowStash") },
-            .{ .when = .areaIsIssues, .do = .to(.@"Op.ShowIssues") },
-            .{ .when = .areaIsReflog, .do = .to(.@"Op.ShowReflog") },
-            .{ .when = .areaIsFiles, .do = .to(.@"Op.ShowFiles") },
-            .{ .when = .areaIsAuthors, .do = .to(.@"Op.ShowAuthors") },
-            .{ .when = .areaIsRefs, .do = .to(.@"Op.ShowRefs") },
+            .{ .is = .history, .when = .showsBranch, .do = .to(.@"Op.ShowHistory") },
+            .{ .is = .history, .do = .to(.HistoryView) },
+            .{ .is = .stash, .when = .hasStash, .do = .to(.@"Op.ShowStash") },
+            .{ .is = .issues, .when = .showIssues, .do = .to(.@"Op.ShowIssues") },
+            .{ .is = .reflog, .when = .showReflog, .do = .to(.@"Op.ShowReflog") },
+            .{ .is = .files, .do = .to(.@"Op.ShowFiles") },
+            .{ .is = .authors, .do = .to(.@"Op.ShowAuthors") },
+            .{ .is = .refs, .when = .showRefs, .do = .to(.@"Op.ShowRefs") },
         }, .otherwise = .to(.ChangesView) },
         // The place Back and Forward go to, by its kind (`trail_places`).
         trailRoute(.back),
@@ -2066,56 +2065,48 @@ const window_errors: []const uim.def.ErrorRoute = &.{
     .{ .name = .any, .do = .to(.ErrorDialog) },
 };
 
-/// The places of the trail Back and Forward go to, each with the conditions that hold where the
-/// place behind and the place ahead are of its kind, and the operation that shows its area, which
-/// moves the window along its trail and adds no place to it (src/app/trail.zig). A place of none
-/// of them is the changes'. History is HEAD's, whatever branch the history shows, and so are a
-/// commit selected in it and a file's history; the operation of the area Issues, Files or Authors
-/// selects what the place had selected, where it is still there.
-const trail_places = [_]struct { back: uim.def.Name, forward: uim.def.Name, show: uim.def.Name }{
-    .{ .back = .backIsHistory, .forward = .forwardIsHistory, .show = .@"Op.ShowHistory" },
-    .{ .back = .backIsCommit, .forward = .forwardIsCommit, .show = .@"Op.ShowCommit" },
-    .{ .back = .backIsFileHistory, .forward = .forwardIsFileHistory, .show = .@"Op.ShowFileHistory" },
-    .{ .back = .backIsIssues, .forward = .forwardIsIssues, .show = .@"Op.ShowIssues" },
-    .{ .back = .backIsStash, .forward = .forwardIsStash, .show = .@"Op.ShowStash" },
-    .{ .back = .backIsReflog, .forward = .forwardIsReflog, .show = .@"Op.ShowReflog" },
-    .{ .back = .backIsFiles, .forward = .forwardIsFiles, .show = .@"Op.ShowFiles" },
-    .{ .back = .backIsAuthors, .forward = .forwardIsAuthors, .show = .@"Op.ShowAuthors" },
-    .{ .back = .backIsRefs, .forward = .forwardIsRefs, .show = .@"Op.ShowRefs" },
-    .{ .back = .backIsBranch, .forward = .forwardIsBranch, .show = .@"Op.ShowBranch" },
+/// The places of the trail Back and Forward go to, each a value of `t.TrailPlace` with the
+/// operation that shows its area, which moves the window along its trail and adds no place to it
+/// (src/app/trail.zig). A place of none of them is the changes'. History is HEAD's, whatever
+/// branch the history shows, and so are a commit selected in it and a file's history; the
+/// operation of the area Issues, Files or Authors selects what the place had selected, where it
+/// is still there.
+const trail_places = [_]struct { place: uim.def.Name, show: uim.def.Name }{
+    .{ .place = .history, .show = .@"Op.ShowHistory" },
+    .{ .place = .commit, .show = .@"Op.ShowCommit" },
+    .{ .place = .fileHistory, .show = .@"Op.ShowFileHistory" },
+    .{ .place = .issues, .show = .@"Op.ShowIssues" },
+    .{ .place = .stash, .show = .@"Op.ShowStash" },
+    .{ .place = .reflog, .show = .@"Op.ShowReflog" },
+    .{ .place = .files, .show = .@"Op.ShowFiles" },
+    .{ .place = .authors, .show = .@"Op.ShowAuthors" },
+    .{ .place = .refs, .show = .@"Op.ShowRefs" },
+    .{ .place = .branch, .show = .@"Op.ShowBranch" },
 };
 
 /// The way along the trail Back or Forward goes.
 const TrailWay = enum { back, forward };
 
-/// The conditions of `trail_places` going `way`, each reading the place that way.
-fn trailConditions(comptime way: TrailWay) [trail_places.len]uim.def.Condition {
-    comptime {
-        var out: [trail_places.len]uim.def.Condition = undefined;
-        for (trail_places, &out) |place, *condition| condition.* = switch (way) {
-            .back => .{ .name = place.back, .reads = &.{.window(.@"trail.back")} },
-            .forward => .{ .name = place.forward, .reads = &.{.window(.@"trail.forward")} },
-        };
-        return out;
-    }
-}
-
-/// `Back.Route` or `Forward.Route`: the operation of the place of `trail_places` going `way`.
+/// `Back.Route` or `Forward.Route`: by the place of the trail going `way`, the operation
+/// `trail_places` names for it.
 fn trailRoute(comptime way: TrailWay) uim.def.Route {
     comptime {
         var cases: [trail_places.len]uim.def.Case = undefined;
-        for (trail_places, &cases) |place, *case| case.* = switch (way) {
-            .back => .{ .when = place.back, .do = .to(place.show) },
-            .forward => .{ .when = place.forward, .do = .to(place.show) },
-        };
+        for (trail_places, &cases) |place, *case| case.* = .{ .is = place.place, .do = .to(place.show) };
         const done = cases;
-        return .{
-            .name = switch (way) {
-                .back => .@"Back.Route",
-                .forward => .@"Forward.Route",
+        return switch (way) {
+            .back => .{
+                .name = .@"Back.Route",
+                .on = .window(.@"trail.back"),
+                .cases = &done,
+                .otherwise = .to(.@"Op.ShowChanges"),
             },
-            .cases = &done,
-            .otherwise = .to(.@"Op.ShowChanges"),
+            .forward => .{
+                .name = .@"Forward.Route",
+                .on = .window(.@"trail.forward"),
+                .cases = &done,
+                .otherwise = .to(.@"Op.ShowChanges"),
+            },
         };
     }
 }

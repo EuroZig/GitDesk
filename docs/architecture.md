@@ -39,7 +39,10 @@ Beside these documents:
 - [src/machine.zig](../src/machine.zig): GitDesk's machine, with each condition and the values
   of the live state, the view or the params it reads, the relations among them, conditions that
   always hold of a window's state, which the simulation holds
-  ([ADR 0284](adr/0284-a-machine-says-how-values-of-its-state-go-together.md)), which puts
+  ([ADR 0284](adr/0284-a-machine-says-how-values-of-its-state-go-together.md)), and routes
+  that pick by the value of one variable, as Back and Forward by the place of the trail and
+  `Area.Route` by the area, with no condition per value
+  ([ADR 0320](adr/0320-a-route-decides-by-the-value-of-one-variable.md)), which puts
   together the views and the
   operations of each area, a file each in [src/machine/views/](../src/machine/views/) and
   [src/machine/operations/](../src/machine/operations/);

@@ -708,7 +708,7 @@ The library's rule, applied to GitDesk:
     one shown `selected`, Changes with the count of the changed files as its `badge`, Stashed
     Changes with the count of the stashes and Issues with the count of the open issues read.
     `area.select` goes to the area its payload `AreaChoice` names,
-    global and offered while a repository is open, whichever area it names: `Area.Route` stays
+    global and offered while a repository is open, whichever area it names: `Area.Route`, by the area, stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
     without one shows the changes, under a sheet too, which stays. Stashed Changes is shown by
     `Op.ShowStash`, which selects the current branch's stash, else the newest, and reads its

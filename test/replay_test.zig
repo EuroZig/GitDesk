@@ -118,14 +118,12 @@ fn record(s: *Sandbox) !Recorded {
     const gd = h.gd_create(&settings, null) orelse return error.NoCore;
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
-    var seen = try recorder.onboard(&shell, gd);
-    const welcome = seen.revision;
-    const first = seen.window;
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
-    try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
-    seen = try recorder.addRepository(&shell, gd, seen, try s.arena().dupeSentinel(u8, repo, 0));
+    const started = try recorder.start(&shell, gd, s, repo);
+    var seen = started.changes;
     // Stale: the event that answers it refuses it.
-    try expect(try answering(&shell, h.gd_send_dialog_submit(gd, first, welcome)) == h.GD_EVENT_REJECTED);
+    const welcome = started.welcome;
+    try expect(try answering(&shell, h.gd_send_dialog_submit(gd, welcome.window, welcome.revision)) ==
+        h.GD_EVENT_REJECTED);
     const file: h.gd_Path = .{ .path = "a.txt" };
     seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
@@ -343,9 +341,7 @@ test "a change from outside a session recorded replays without its watcher" {
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
 
-    var seen = try recorder.onboard(&shell, gd);
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
-    seen = try recorder.addRepository(&shell, gd, seen, try s.arena().dupeSentinel(u8, repo, 0));
+    var seen = (try recorder.start(&shell, gd, s, repo)).changes;
 
     // A file written in an editor: the run of `Folder.Watch` starts `ReadChanges`, the only task
     // a runner starts here, with no remote to fetch. The file is written again until it does, the

@@ -237,7 +237,7 @@ pub const EnglishAlone = struct {
     /// of the world's literals that holds it, and before the cause of a failure the text names
     /// after the name of its error, as the log does, which holds what the call ended with as it
     /// came, the words of git or of uim's runtime; null for none.
-    pub fn foreign(alone: *const EnglishAlone, text: []const u8) ?[]const u8 {
+    fn foreign(alone: *const EnglishAlone, text: []const u8) ?[]const u8 {
         // The parts a view joins with a middle dot, such as a reflog entry's subject, git's, and
         // when it was moved, are each read alone, as a name the world made may be one of them.
         if (std.mem.find(u8, text, " \u{00b7} ") != null) {

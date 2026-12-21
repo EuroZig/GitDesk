@@ -252,15 +252,12 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     const gd = h.gd_create(&settings, null) orelse return error.NoCore;
     defer h.gd_destroy(gd);
 
-    // The first start: the onboarding, whose form the shell fills.
-    var seen = try recorder.onboard(&shell, gd);
-    seen = try shell.after(h.gd_send_dialog_submit(gd, seen.window, seen.revision));
-    try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
+    // The first start: the onboarding, whose form the shell fills, and a repository added.
+    var seen = (try recorder.start(&shell, gd, s, repo)).changes;
     try expect(try s.exists("state/state.json")); // where the settings say
     try expect(std.mem.find(u8, try s.read(sandbox.global_config), "Ada Lovelace") != null);
 
     // The changes of the repository added, as git has them.
-    seen = try recorder.addRepository(&shell, gd, seen, try s.arena().dupeSentinel(u8, repo, 0));
     try expectEqual(null, seen.failed);
     try expectEqual(2, seen.files.len);
     try expectEqualStrings("a.txt", seen.files[0].path);

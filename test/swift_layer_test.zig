@@ -45,20 +45,17 @@
 
 const std = @import("std");
 const tokens = @import("swift_tokens.zig");
+const shell_report = @import("shell_report.zig");
 const Token = tokens.Token;
 const Allocator = std.mem.Allocator;
 
-pub const Rule = enum { wording, unlocalized, built_text, io };
+const Rule = enum { wording, unlocalized, built_text, io };
 
-pub const File = struct {
-    /// The name of the file in the shell's folder: `Sheets.swift`.
-    path: []const u8,
-    source: []const u8,
-};
+const File = shell_report.File;
 
 /// What is reported, which an exception names: the literal as written, quotes and all, for
 /// wording; the source of the interpolation for built text; the name for IO.
-pub const Violation = struct {
+const Violation = struct {
     path: []const u8,
     line: u32,
     rule: Rule,
@@ -69,14 +66,14 @@ pub const Violation = struct {
     }
 };
 
-pub const Exception = struct {
+const Exception = struct {
     path: []const u8,
     rule: Rule,
     what: []const u8,
     why: []const u8,
 };
 
-pub const Rules = struct {
+const Rules = struct {
     platform_words: []const []const u8,
     io_files: []const []const u8,
     apart: []const []const u8,
@@ -174,11 +171,6 @@ const io_files = [_][]const u8{
     "Drive.swift",
 };
 
-/// The files that draw nothing a person reads: the UI script, whose texts are its commands and the
-/// lines of its log, for whoever runs the smoke test, and the driven session, whose texts answer
-/// a command that can't be read.
-const apart = [_][]const u8{ "UIScript.swift", "Drive.swift" };
-
 /// What stays reported, and why.
 const exceptions = [_]Exception{
     .{
@@ -234,10 +226,10 @@ const exceptions = [_]Exception{
     },
 };
 
-pub const rules: Rules = .{
+const rules: Rules = .{
     .platform_words = &platform_words,
     .io_files = &io_files,
-    .apart = &apart,
+    .apart = &shell_report.apart,
     .exceptions = &exceptions,
 };
 
@@ -310,7 +302,7 @@ const io_names = [_][]const u8{
 const Context = struct { log: bool = false, name: bool = false };
 
 /// What `files` break of `with`, but the exceptions it lists.
-pub fn check(a: Allocator, files: []const File, with: Rules) ![]const Violation {
+fn check(a: Allocator, files: []const File, with: Rules) ![]const Violation {
     var out: std.ArrayList(Violation) = .empty;
     for (files) |file| {
         const all = try tokens.tokenize(a, file.source, 1);
@@ -321,7 +313,7 @@ pub fn check(a: Allocator, files: []const File, with: Rules) ![]const Violation 
 }
 
 /// The exceptions of `with` that `files` don't need.
-pub fn unneeded(a: Allocator, files: []const File, with: Rules) ![]const Exception {
+fn unneeded(a: Allocator, files: []const File, with: Rules) ![]const Exception {
     var none = with;
     none.exceptions = &.{};
     const all = try check(a, files, none);
@@ -646,24 +638,7 @@ const sources = @import("swift_paths").sources;
 
 /// The `.swift` files of the shell, from the copy the build made.
 fn shellFiles(a: Allocator) ![]const File {
-    const io = std.testing.io;
-    var dir = try std.Io.Dir.cwd().openDir(io, sources, .{ .iterate = true });
-    defer dir.close(io);
-    var out: std.ArrayList(File) = .empty;
-    var it = dir.iterate();
-    while (try it.next(io)) |entry| {
-        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".swift")) continue;
-        try out.append(a, .{
-            .path = try a.dupe(u8, entry.name),
-            .source = try dir.readFileAlloc(io, entry.name, a, .unlimited),
-        });
-    }
-    std.mem.sort(File, out.items, {}, struct {
-        fn less(_: void, x: File, y: File) bool {
-            return std.mem.lessThan(u8, x.path, y.path);
-        }
-    }.less);
-    return out.items;
+    return shell_report.swiftFiles(a, std.testing.io, sources);
 }
 
 fn expectNone(found: []const Violation) !void {
@@ -687,7 +662,7 @@ test "every exception of the check is needed, and every file it names is there" 
     const left = try unneeded(a, files, rules);
     for (left) |e| std.debug.print("{s}: {s}: {s} is not reported\n", .{ e.path, @tagName(e.rule), e.what });
     try std.testing.expectEqual(0, left.len);
-    for ([_][]const []const u8{ &io_files, &apart }) |named| for (named) |path| {
+    for ([_][]const []const u8{ &io_files, &shell_report.apart }) |named| for (named) |path| {
         for (files) |f| {
             if (eql(f.path, path)) break;
         } else return error.TestExpectedFile;

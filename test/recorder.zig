@@ -123,11 +123,6 @@ pub fn Records(comptime Record: type) type {
             return null;
         }
 
-        /// Any record: a `matches` of `next`.
-        pub fn any(_: void, _: Record) bool {
-            return true;
-        }
-
         /// The next record not read yet that answers the message `number` or a later one, by its
         /// field `answers`, as `next` reads it.
         pub fn after(l: *Self, number: u64) !?Record {
@@ -181,35 +176,38 @@ pub fn settingsOf(s: *Sandbox, can: []const h.gd_ShellCan) !h.gd_settings {
     };
 }
 
-/// The first start of `gd` through the C ABI, with `shell`, a `Recorder` of the test's events, as
-/// the shell it reports to: the onboarding's form, filled with a name and an email as a person
-/// fills it, valid once both are, which the caller submits.
-pub fn onboard(shell: anytype, gd: *h.gd_core) !@TypeOf(shell.*).Shown {
-    var seen = try shell.after(h.gd_start(gd, @TypeOf(shell.seen).onEvent, null, null, null, shell));
-    try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
-    try expect(!seen.form_valid);
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.window, seen.revision, "Ada Lovelace"));
-    try expect(!seen.form_valid); // no email yet
-    seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.window, seen.revision, "ada@example.com"));
-    try expect(seen.form_valid);
-    try expectEqual(2, seen.form_edits);
-    return seen;
+/// What a shell of the C ABI was shown on its first start, as `T.after` of its `Recorder(T)` keeps
+/// it: the onboarding's form, filled, and the changes of the repository it added.
+pub fn Started(comptime Shown: type) type {
+    return struct { welcome: Shown, changes: Shown };
 }
 
-/// The repository at `path` added from `seen`, the view of a window that shows no repository,
-/// with the dialog that adds one and the path a folder picker would give: the view of its changes.
-pub fn addRepository(
-    shell: anytype,
-    gd: *h.gd_core,
-    seen: @TypeOf(shell.*).Shown,
-    path: [:0]const u8,
-) !@TypeOf(seen) {
-    var added = try shell.after(h.gd_send_repository_addLocal_open(gd, seen.window, seen.revision));
+/// The first start of `gd` through the C ABI, with `shell`, a `Recorder` of the test's events, as
+/// the shell it reports to, to the changes of the repository at `repo`, a folder of `s`: the
+/// onboarding's form, filled with a name and an email as a person fills it, valid once both are,
+/// and submitted; then, from the blank slate, the dialog that adds a repository, with the path a
+/// folder picker would give.
+pub fn start(shell: anytype, gd: *h.gd_core, s: *Sandbox, repo: []const u8) !Started(@TypeOf(shell.*).Shown) {
+    var welcome = try shell.after(h.gd_start(gd, @TypeOf(shell.seen).onEvent, null, null, null, shell));
+    try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), welcome.view);
+    try expect(!welcome.form_valid);
+    welcome = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, welcome.window, welcome.revision, "Ada Lovelace"));
+    try expect(!welcome.form_valid); // no email yet
+    welcome = try shell.after(
+        h.gd_edit_WelcomeConfigureGit_email(gd, welcome.window, welcome.revision, "ada@example.com"),
+    );
+    try expect(welcome.form_valid);
+    try expectEqual(2, welcome.form_edits);
+
+    const blank = try shell.after(h.gd_send_dialog_submit(gd, welcome.window, welcome.revision));
+    try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), blank.view);
+    var added = try shell.after(h.gd_send_repository_addLocal_open(gd, blank.window, blank.revision));
     try expectEqual(@as(u32, h.GD_VIEW_AddLocalRepositoryDialog), added.view);
+    const path = try s.arena().dupeSentinel(u8, repo, 0);
     added = try shell.after(h.gd_edit_AddLocalRepositoryDialog_path(gd, added.window, added.revision, path));
     added = try shell.after(h.gd_send_dialog_submit(gd, added.window, added.revision));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), added.view);
-    return added;
+    return .{ .welcome = welcome, .changes = added };
 }
 
 test "a wait past the records kept fails, once it has read them" {
@@ -218,6 +216,11 @@ test "a wait past the records kept fails, once it has read them" {
     defer records.deinit(gpa);
     for (0..Records(usize).capacity + 2) |i| records.add(gpa, i);
     try std.testing.expectEqual(2, records.dropped);
-    for (0..Records(usize).capacity) |i| try std.testing.expectEqual(i, (try records.next({}, Records(usize).any)).?);
-    try std.testing.expectError(error.TestRecordsPastCapacityDropped, records.next({}, Records(usize).any));
+    for (0..Records(usize).capacity) |i| try std.testing.expectEqual(i, (try records.next({}, any)).?);
+    try std.testing.expectError(error.TestRecordsPastCapacityDropped, records.next({}, any));
+}
+
+/// Any record: a `matches` of `next`.
+fn any(_: void, _: usize) bool {
+    return true;
 }

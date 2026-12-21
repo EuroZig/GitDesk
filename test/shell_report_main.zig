@@ -1,16 +1,13 @@
 //! `zig build shell-report`: prints which of the machine's views the macOS shell does not draw
 //! and which of its actions no control or key of it sends (test/shell_report.zig), from the
-//! machine and the `.swift` files of the folder it is given, but `UIScript.swift`, which drives
-//! the app in its tests and draws nothing. It exits 0 whatever it finds.
+//! machine and the `.swift` files of the folder it is given, but those that draw nothing
+//! (`report.apart`). It exits 0 whatever it finds.
 //!
 //!     shell-report <folder of the shell's .swift files>
 
 const std = @import("std");
 const report = @import("shell_report.zig");
 const M = @import("gitdesk_machine").M;
-
-/// The file of the shell that is no part of what it draws.
-const apart = "UIScript.swift";
 
 const views: []const report.View = views: {
     @setEvalBranchQuota(1_000_000);
@@ -45,14 +42,9 @@ pub fn main(init: std.process.Init) !u8 {
         std.debug.print("usage: shell-report <folder of the shell's .swift files>\n", .{});
         return 2;
     }
-    var dir = try std.Io.Dir.cwd().openDir(io, args[1], .{ .iterate = true });
-    defer dir.close(io);
     var shell: report.Shell = .{};
-    var it = dir.iterate();
-    while (try it.next(io)) |entry| {
-        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".swift")) continue;
-        if (std.mem.eql(u8, entry.name, apart)) continue;
-        try shell.scan(a, try dir.readFileAlloc(io, entry.name, a, .unlimited));
+    for (try report.swiftFiles(a, io, args[1])) |file| {
+        if (!report.isApart(file.path)) try shell.scan(a, file.source);
     }
     var buffer: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(io, &buffer);

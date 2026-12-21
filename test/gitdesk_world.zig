@@ -122,10 +122,6 @@ pub const Core = struct {
     /// history kept loaded and the rows of the diff its selection holds (`windowsAndRows`).
     rows: u64 = 0,
 
-    pub fn create(gpa: Allocator) !*Core {
-        return createSharing(gpa, null, null);
-    }
-
     /// What the app core of the simulation is created with: a shell that can do every case, so
     /// every action is explored (ADR 0175), and that ships the command line tool, as an app in
     /// its bundle does, so Install Command Line Tool… is offered.

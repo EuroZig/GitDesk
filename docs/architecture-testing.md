@@ -87,9 +87,10 @@ The levels are the library's. GitDesk's tests at each level:
       makes the core's settings from the environment, reads the language and the platform's words
       from the bundle and writes the session's log,
       `LoginShell.swift`, which asks the login shell for the environment git runs with,
-      `Effects.swift`, which runs the shell's effects, and `UIScript.swift`, which reads its
-      script, saves snapshots and runs commands. `UIScript.swift` draws nothing a person reads,
-      and is checked for IO alone
+      `Effects.swift`, which runs the shell's effects, `UIScript.swift`, which reads its
+      script, saves snapshots and runs commands, and `Drive.swift`, which reads the commands of a
+      driven session and writes its answers. `UIScript.swift` and `Drive.swift` draw nothing a
+      person reads, and are checked for IO alone
 
     The literals in an interpolation are checked as the others; a regular expression literal is
     one token, and holds none. What the check still reports is listed in it, by file and literal
@@ -116,7 +117,9 @@ The levels are the library's. GitDesk's tests at each level:
     how many of its actions it sends, and names each it doesn't. A view is drawn where the shell
     names `GD_VIEW_<view>` or reads the kind of its model, `gd_model_as_<Model>`, as a sheet
     drawn by its kind does; an action is sent where it names `GD_ACTION_<action>` or
-    `gd_send_<action>`. `UIScript.swift`, which drives the app in the smoke test, is not read.
+    `gd_send_<action>`. `UIScript.swift` and `Drive.swift`, which drive the app in the smoke test
+    and in a driven session, are not read: the report and the layer's check name them once
+    (`apart` of `test/shell_report.zig`).
     It fails no build and no test, whatever it finds.
     Not seen: a name the shell writes but never reaches, as in code no path runs
   - Uses: `test/shell_report.zig`, its counting, with tests of its own in `test-fast`, on the
@@ -548,8 +551,7 @@ The tests through a host and through the C functions (`test/host_git_test.zig`,
 test thread waits for what it looks for there until 60 seconds have passed since the wait began,
 however often it is woken. The records of what was shown keep the first 1024; a wait that reads
 past them fails with `error.TestRecordsPastCapacityDropped`. The tests through the C functions
-start the core there, with its onboarding and the repository they add (`onboard`,
-`addRepository`).
+start the core there, with its onboarding and the repository they add (`start`).
 
 ## The full runs: the daily simulation, the full suite and the smoke test
 

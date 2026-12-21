@@ -248,7 +248,7 @@ pub const Over = struct {
 };
 
 /// An effect a call asked for.
-pub const Asked = struct {
+const Asked = struct {
     id: u64,
     op: M.Operation,
     effect: M.Effect,
@@ -1277,7 +1277,7 @@ pub const Journey = struct {
     }
 
     /// What a tour does in each view it opens.
-    pub const Act = *const fn (*Journey, M.View) anyerror!void;
+    const Act = *const fn (*Journey, M.View) anyerror!void;
 
     /// Opens each view of `toured` over the repository as `over` holds it, and does `act` there: the
     /// views of a repository that accept the global actions, the menus and the popovers among them.

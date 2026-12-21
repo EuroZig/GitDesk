@@ -7,7 +7,9 @@
 //! - An action is sent where the shell names `GD_ACTION_<action>` or `gd_send_<action>`, the
 //!   action's name as C writes it.
 //!
-//! Each view and action it does not draw or send is printed by its name.
+//! Each view and action it does not draw or send is printed by its name. The shell's files, and
+//! those of them that draw nothing, `apart`, are read here for the report and for the test of the
+//! shell's layer (test/swift_layer_test.zig).
 
 const std = @import("std");
 const tokens = @import("swift_tokens.zig");
@@ -49,6 +51,45 @@ pub const Shell = struct {
         return shell.actions.contains(try cName(a, action));
     }
 };
+
+/// A `.swift` file of the shell.
+pub const File = struct {
+    /// The name of the file in the shell's folder: `Sheets.swift`.
+    path: []const u8,
+    source: []const u8,
+};
+
+/// The files of the shell that draw nothing a person reads and send no action: the UI script,
+/// whose texts are its commands and the lines of its log, for whoever runs the smoke test, and
+/// the driven session, whose texts answer a command that can't be read.
+pub const apart = [_][]const u8{ "UIScript.swift", "Drive.swift" };
+
+/// Whether `path`, a file of the shell, is one of `apart`.
+pub fn isApart(path: []const u8) bool {
+    for (apart) |name| if (std.mem.eql(u8, name, path)) return true;
+    return false;
+}
+
+/// The `.swift` files of the folder at `path`, the shell's, in the order of their names.
+pub fn swiftFiles(a: Allocator, io: std.Io, path: []const u8) ![]const File {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
+    var out: std.ArrayList(File) = .empty;
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".swift")) continue;
+        try out.append(a, .{
+            .path = try a.dupe(u8, entry.name),
+            .source = try dir.readFileAlloc(io, entry.name, a, .unlimited),
+        });
+    }
+    std.mem.sort(File, out.items, {}, struct {
+        fn less(_: void, x: File, y: File) bool {
+            return std.mem.lessThan(u8, x.path, y.path);
+        }
+    }.less);
+    return out.items;
+}
 
 /// `name` as C writes it: `_` for each character that can't be part of an identifier.
 pub fn cName(a: Allocator, name: []const u8) Allocator.Error![]const u8 {

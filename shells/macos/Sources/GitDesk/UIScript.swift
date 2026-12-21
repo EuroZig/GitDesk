@@ -2422,7 +2422,10 @@ final class UIScript {
             return CGPoint(x: title.frame.midX, y: title.frame.midY)
         }
         guard let view = revealed(id), let window = view.window else { return nil }
-        let shown = view.visibleRect.isEmpty ? view.bounds : view.visibleRect
+        // The visible rect of a view that doesn't clip, as one of a sheet's stack, reaches past its
+        // bounds to the window's.
+        let visible = view.visibleRect.intersection(view.bounds)
+        let shown = visible.isEmpty ? view.bounds : visible
         let middle = view.convert(NSPoint(x: shown.midX, y: shown.midY), to: nil)
         let screen = window.convertPoint(toScreen: middle)
         let height = NSScreen.screens.first?.frame.height ?? DrivePicture.frame.height

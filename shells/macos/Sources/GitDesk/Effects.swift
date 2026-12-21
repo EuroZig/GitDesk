@@ -253,8 +253,9 @@ enum Browser {
 /// Opens `panel` as a sheet of `parent`, else of the key window, else as a window of its own where
 /// that window has a sheet or there is none, and calls `ended` with what is picked in it, or nil
 /// where it is cancelled; in a driven session, a `DrivenPanel` in its place, which opens in `start`.
-/// It gives what closes it as its Cancel does.
-@MainActor
+/// It gives what closes it as its Cancel does, which a caller that never closes it drops: the panel
+/// stays open until it ends either way.
+@MainActor @discardableResult
 func beginPanel(_ panel: NSSavePanel, over parent: NSWindow? = nil, start: URL? = nil,
                 _ ended: @escaping (URL?) -> Void) -> () -> Void {
     let keyWindow = NSApp.keyWindow.flatMap { $0.attachedSheet == nil && !$0.isSheet ? $0 : nil }

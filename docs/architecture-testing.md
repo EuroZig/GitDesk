@@ -405,7 +405,10 @@ The levels are the library's. GitDesk's tests at each level:
   Patch… of Branch by typing its name in the open menu and Return, types the path of a patch in
   the repository after the folder the sheet starts with, and presses Return, after which git has
   the patch's commit. It finds a row and a title by `place`, and an item of a menu from where the
-  menu opens
+  menu opens. The smoke part `choose-panel` opens Add Local Repository… by ⌘O and the Choose… of
+  its field, types a folder after the one its sheet starts with and presses Return, after which
+  the dialog's field holds the folder, and Return again adds it. The sheet keeps itself until it
+  ends, as a field's Choose… keeps nothing of it
 
 ## Watcher, replay, the order of calls and the fake git against git
 

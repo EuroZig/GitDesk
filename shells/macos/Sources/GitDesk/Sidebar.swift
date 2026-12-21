@@ -425,9 +425,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         applying = false
         outline.isEnabled = main.can(GD_ACTION_area_select) || main.can(GD_ACTION_branch_show)
             || main.can(GD_ACTION_milestone_select)
-        // The buttons of the groups Worktrees and Remote Branches, whose headers are drawn again
-        // only when their rows change.
-        for group in [worktreeGroup, remoteGroup] {
+        // The buttons of the groups Worktrees, Remote Branches and Submodules, whose headers are
+        // drawn again only when their rows change.
+        for group in [worktreeGroup, remoteGroup, submoduleGroup] {
             let header = outline.row(forItem: group)
             if header >= 0, let cell = outline.view(atColumn: 0, row: header, makeIfNecessary: false) as? GroupCell {
                 cell.enable(main)

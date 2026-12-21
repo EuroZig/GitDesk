@@ -490,8 +490,11 @@
 #                        from it, a name typed and Return pressed, read back from git; the branch
 #                        double-clicked, which checks it out; a diff scrolled sideways and a
 #                        file's lines in Files scrolled down by the wheel, and back
+#   choose-panel         a driven session's Add Local Repository…: its field's Choose… opens the
+#                        app's sheet in place of the system's panel, a folder typed in it is
+#                        picked by Return, and the dialog adds the folder picked
 #
-#   smoke.sh --list                     the names of the parts, in the order of a whole run
+#   smoke.sh --list                    the names of the parts, in the order of a whole run
 #   smoke.sh <http-remote>                every part, in that order, on this display
 #   smoke.sh <http-remote> <part> ...     the parts named, in the order named, on this display
 #   smoke.sh --in <folder> <http-remote> [<part> ...]
@@ -572,7 +575,7 @@ issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
-trust missing git-asks login-shell quit-at-start drive"
+trust missing git-asks login-shell quit-at-start drive choose-panel"
 samples="pantry trailmap ledger kitchen-notes kettle atlas harbor quarry meadow beacon"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
@@ -11927,9 +11930,10 @@ part_drive() {
 begin drive
 published_repo
 # A commit of feature with a line wider than the diff, which the drive drags and scrolls sideways,
-# and a file of more lines than the area Files shows, whose lines the drive scrolls down.
+# and a file of more lines than the area Files shows, whose lines the drive scrolls down, each
+# wide enough to reach past the middle of its lines.
 printf 'word%03d ' $(seq 1 120) > long.txt
-seq 1 300 > many.txt
+seq 1 300 | sed 's/.*/& & & & & & & & & & & & & & & & & & & & & & & &/' > many.txt
 git add long.txt many.txt
 git commit -qm "Add a long line"
 long="$(git rev-parse HEAD)"
@@ -12038,7 +12042,8 @@ cmp -s "$tmp/before.png" "$tmp/back.png" || {
 }
 # The wheel scrolls the lines of a file in the area Files down and back up: HEAD, trunk-2, has the
 # picked commit's many.txt. The pictures are compared in their lines' text, 90 points wide around
-# the middle of the part in sight, as the gutter's numbers drawn again may differ in a pixel's shade.
+# the middle of the lines in sight, as the gutter's numbers drawn again may differ in a pixel's
+# shade.
 give click $(point sidebar.files)
 give click $(point treeFile:many.txt)
 set -- $(point files.lines)
@@ -12090,6 +12095,52 @@ test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 35
 test "$(grep -c . "$tmp/pictures/commands.log")" -eq 50
 git rev-parse --verify -q refs/heads/trunk-2 > /dev/null
 test -z "$(git rev-parse --verify -q refs/heads/main || true)"
+}
+
+# ---- choose-panel (docs/architecture-macos-shell.md) ----
+part_choose_panel() {
+begin choose-panel
+numbers_repo
+git init -q -b main "$tmp/other"
+open_repo
+# A driven session, as in the part drive: Add Local Repository… by its key, and the Choose… of its
+# field, which opens the app's sheet over the dialog, its field starting with the folder the
+# session started in, the repository's. The folder typed after that is picked by Return, which
+# the dialog's field takes; a second Return adds it, which the state the session leaves names.
+mkdir "$tmp/drive" "$tmp/pictures"
+echo "$tmp/drive" > "$tmp/pictures/session"
+(
+    status=0
+    GITDESK_UI_DRIVE="$tmp/drive" GITDESK_RECORD="$out/choose-panel.log" "$app" || status=$?
+    echo "$status" > "$tmp/pictures/ended"
+) &
+driven=$!
+trap 'pkill -P "$driven" 2> /dev/null || true' EXIT
+give() { "$drive_client" "$tmp/pictures" "$@"; }
+give shot > /dev/null
+give key cmd+o > /dev/null
+give click $(give place field:path.choose) > /dev/null
+give place drivenPanel.path > /dev/null
+cp "$(give type ../other)" "$out/31a-choose-panel.png"
+give key return > /dev/null
+tries=0
+until grep -qF "$tmp/other" "$out/choose-panel.log"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || { echo "smoke: choose-panel: the folder picked reached no field" >&2; return 1; }
+    sleep 0.1
+done
+cp "$(give shot)" "$out/31b-choose-panel-picked.png"
+give key return > /dev/null
+give end > /dev/null
+wait "$driven"
+test "$(cat "$tmp/pictures/ended")" = 0
+trap - EXIT
+grep -rqF "$tmp/other" "$tmp/state"
+# The dialog's field took the path from the sheet, not the keys typed.
+if grep -qF '"../other"' "$out/choose-panel.log"; then
+    echo "smoke: choose-panel: the dialog's field took the keys typed into the sheet" >&2
+    return 1
+fi
 }
 
 # Another GitDesk of this user, such as the app of another worktree, takes the activation and the

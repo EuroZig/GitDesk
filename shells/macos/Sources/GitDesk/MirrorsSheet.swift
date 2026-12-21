@@ -366,8 +366,10 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
             let made = MirrorCell(MirrorCell.Part(rawValue: id.rawValue) ?? .name)
             made.identifier = id
             made.field.delegate = self
-            made.picked = { [unowned self, unowned made] in pickDefault(table.row(for: made)) }
-            made.forgePicked = { [unowned self, unowned made] in pickForge(table.row(for: made), $0) }
+            made.picked = { [unowned self, unowned made, unowned table] in pickDefault(table.row(for: made)) }
+            made.forgePicked = { [unowned self, unowned made, unowned table] in
+                pickForge(table.row(for: made), $0)
+            }
             return made
         }()
         cell.show(entries[row], place: row, forges: forges, keepsText: false)

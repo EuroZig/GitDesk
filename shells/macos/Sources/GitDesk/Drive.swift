@@ -472,6 +472,9 @@ final class DrivenPanel: NSObject {
     private let field: NSTextField
     private let start: URL
     private var ended: ((URL?) -> Void)?
+    /// The panel itself from `begin` to `finish`: its buttons hold it unowned, and an opener may
+    /// keep nothing of it.
+    private var kept: DrivenPanel?
 
     /// The sheet that stands for `panel`, which calls `ended` once, with the path picked, or nil
     /// where it is cancelled.
@@ -504,6 +507,7 @@ final class DrivenPanel: NSObject {
     /// Shows the sheet over `parent`, else in a window of its own, the field taking the keys with
     /// its insertion point at its end.
     func begin(over parent: NSWindow?) {
+        kept = self
         if let parent {
             parent.beginSheet(window)
         } else {
@@ -529,6 +533,7 @@ final class DrivenPanel: NSObject {
     private func finish(_ url: URL?) {
         guard let ended else { return }
         self.ended = nil
+        defer { kept = nil }
         if let parent = window.sheetParent { parent.endSheet(window) } else { window.orderOut(nil) }
         ended(url)
     }

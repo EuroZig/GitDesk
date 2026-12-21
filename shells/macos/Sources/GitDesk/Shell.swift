@@ -174,6 +174,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         closePopover()
         sheetWaits = false
         openedMenu?.cancelTracking()
+        shown = nil
         window.delegate = nil
         window.close()
     }
@@ -350,6 +351,14 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         // from a block of the main queue, which would hold up the core's events meanwhile.
         let view = shown.view
         RunLoop.performOnMain {
+            // A menu the core left, or that of a window closed, before the run loop came to it.
+            guard self.shown?.view == view else {
+                if self.menuView == view {
+                    self.menuView = nil
+                    self.menuItems = nil
+                }
+                return
+            }
             self.openedMenu = menu.menu
             if let anchor {
                 menu.menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 6), in: anchor)

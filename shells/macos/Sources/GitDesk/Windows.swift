@@ -77,23 +77,25 @@ final class Windows: NSObject, NSMenuItemValidation {
             open[id] = nil
             front[id] = nil
         }
-        var forward: [(front: UInt64, window: WindowShell)] = []
+        var forward: [(front: UInt64, id: UInt64)] = []
         for listedWindow in listed {
             guard let drawn = Shown(event, window: listedWindow.id) else { continue }
             let window = open[listedWindow.id] ?? make(listedWindow)
             open[listedWindow.id] = window
             window.render(drawn)
-            if listedWindow.front > front[listedWindow.id] ?? 0 { forward.append((listedWindow.front, window)) }
+            if listedWindow.front > front[listedWindow.id] ?? 0 {
+                forward.append((listedWindow.front, listedWindow.id))
+            }
             front[listedWindow.id] = listedWindow.front
         }
         AppError.render(gd_app_error_model(event.c.pointee.shown)?.pointee, app: app)
         sendOutside()
         // Once a menu that tracks the pointer has closed: ordered while it tracks, a window goes
-        // back behind the one of the menu.
-        let ordered = forward.sorted(by: { $0.front < $1.front }).map(\.window.window)
+        // back behind the one of the menu. A window an event closed meanwhile stays closed.
+        let ordered = forward.sorted(by: { $0.front < $1.front }).map(\.id)
         if ordered.isEmpty { return }
         RunLoop.performOnMain(inModes: [.default]) {
-            for window in ordered { window.makeKeyAndOrderFront(nil) }
+            for id in ordered { self.open[id]?.window.makeKeyAndOrderFront(nil) }
         }
     }
 
@@ -252,16 +254,18 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
     func render(_ shown: Shown) {
         self.shown = shown
         core.rendered(revision: shown.revision)
+        // The panel's content is made and drawn from the main view's entry, under a dialog too.
+        let drawn = shown.drawing(shown.main)
         let bottom = shown.mainView
         if main?.view != bottom {
-            let made = Dialogs.make(shown, core: core)
+            let made = Dialogs.make(drawn, core: core)
             main = (bottom, made)
             if let settings = made as? SettingsPanel {
                 // It draws in this window, and sizes it to its pane.
                 settings.attach(to: window)
-                made.render(shown)
+                made.render(drawn)
             } else {
-                made.render(shown)
+                made.render(drawn)
                 made.window.layoutIfNeeded()
                 // As large as the content of the sheet's window, without its title bar.
                 let size = made.window.contentRect(forFrameRect: made.window.frame).size
@@ -270,7 +274,7 @@ final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
             }
             window.center()
         } else if shown.view == bottom {
-            main?.sheet.render(shown)
+            main?.sheet.render(drawn)
         }
         if shown.view == bottom {
             sheet.close()

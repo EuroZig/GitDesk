@@ -17,16 +17,23 @@ const Language = t.Language;
 /// When `author` wrote a commit, in their time zone: "2026-11-17 14:03", with the zone after it
 /// if `zone`: "2026-11-17 14:03 +0100".
 pub fn date(a: Allocator, author: t.Author, zone: bool) []const u8 {
-    const shown = clock(a, author.time +| @as(i64, author.offset) * std.time.s_per_min);
+    const shown = clock(a, author.time, minutes(author.offset));
     if (!zone) return shown;
     const east = author.offset >= 0;
-    const minutes: u16 = @abs(author.offset);
-    return must(a.print("{s} {s}{d:0>2}{d:0>2}", .{ shown, if (east) "+" else "-", minutes / 60, minutes % 60 }));
+    const offset: u16 = @abs(author.offset);
+    return must(a.print("{s} {s}{d:0>2}{d:0>2}", .{ shown, if (east) "+" else "-", offset / 60, offset % 60 }));
 }
 
-/// The date and the time of day a clock shows `there` seconds after 1970-01-01 00:00 by it:
-/// "2026-11-17 14:03".
-fn clock(a: Allocator, there: i64) []const u8 {
+/// The seconds of an offset of `offset` minutes, as git keeps a time zone.
+fn minutes(offset: i16) i64 {
+    return @as(i64, offset) * std.time.s_per_min;
+}
+
+/// The date and the time of day a clock `offset` seconds ahead of UTC shows at the time `at`, in
+/// seconds since 1970-01-01 00:00 UTC: "2026-11-17 14:03". Any offset is worded; the far ends of
+/// `at` and `offset` saturate.
+pub fn clock(a: Allocator, at: i64, offset: i64) []const u8 {
+    const there = at +| offset;
     const day_seconds = std.time.s_per_day;
     const seconds: u32 = @intCast(@mod(there, day_seconds));
     const year, const month, const day = civil(@divFloor(there, day_seconds));
@@ -114,8 +121,15 @@ fn ago(a: Allocator, c: Clock, comptime ages: Ages, at: i64) ?[]const u8 {
 /// seven days on, or where dates are absolute, the date in their time zone: "3 hours ago",
 /// "2026-11-17 14:03".
 pub fn when(a: Allocator, c: Clock, author: t.Author) []const u8 {
+    return whenAt(a, c, author.time, minutes(author.offset));
+}
+
+/// When something happened at the time `at`, in seconds since 1970-01-01 00:00 UTC, by the clock
+/// `c`, as `when` words it: from seven days on, or where dates are absolute, the date in the time
+/// zone `offset` seconds ahead of UTC.
+pub fn whenAt(a: Allocator, c: Clock, at: i64, offset: i64) []const u8 {
     const ages: Ages = .{ .just_now = .just_now, .minutes = .minutes_ago, .hours = .hours_ago, .days = .days_ago };
-    return ago(a, c, ages, author.time) orelse date(a, author, false);
+    return ago(a, c, ages, at) orelse clock(a, at, offset);
 }
 
 /// Who wrote a commit and when, as a row of the history says it by the clock `c`:
@@ -145,7 +159,7 @@ pub fn lastFetched(a: Allocator, c: Clock, fetched: ?i64) []const u8 {
         .hours = .fetched_hours_ago,
         .days = .fetched_days_ago,
     };
-    return ago(a, c, ages, at) orelse say(a, c.language, .fetched_at, .{ .at = clock(a, at +| c.utc_offset) });
+    return ago(a, c, ages, at) orelse say(a, c.language, .fetched_at, .{ .at = clock(a, at, c.utc_offset) });
 }
 
 /// When the tip of a branch was committed, as a row of the review of the branches says it by the
@@ -158,7 +172,7 @@ pub fn tipCommitted(a: Allocator, c: Clock, committed: i64) []const u8 {
         .hours = .committed_hours_ago,
         .days = .committed_days_ago,
     };
-    const at = clock(a, committed +| c.utc_offset);
+    const at = clock(a, committed, c.utc_offset);
     return ago(a, c, ages, committed) orelse say(a, c.language, .committed_at, .{ .at = at });
 }
 
@@ -289,6 +303,29 @@ test "where dates are absolute, every time is worded by its date and time" {
     const just_now: Clock = .{ .language = .english, .now = at * std.time.ms_per_s, .absolute = true };
     try expectEqualStrings("2026-11-17 14:03", when(a, just_now, ada));
     try expectEqualStrings("Never fetched", lastFetched(a, c, null));
+}
+
+test "a time is worded from its seconds and its offset, whatever the offset" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    // 2026-11-17 13:03 UTC.
+    const at: i64 = 1794920580;
+    try expectEqualStrings("2026-11-17 14:03", clock(a, at, 3600));
+    try expectEqualStrings("2026-11-17 07:33", clock(a, at, -330 * 60));
+    // An offset of seconds, as the shell may pass one, is kept whole.
+    try expectEqualStrings("2026-11-17 13:03", clock(a, at, 59));
+    const old: Clock = .{ .language = .english, .now = (at + std.time.s_per_week) * std.time.ms_per_s };
+    try expectEqualStrings("2026-11-17 14:03", whenAt(a, old, at, 3600));
+    try expectEqualStrings("3 hours ago", whenAt(a, .{ .language = .english, .now = (at + 3 * 3600) * 1000 }, at, 0));
+    // The far ends of an offset are worded: some 68 years ahead of UTC, and behind it.
+    try expectEqualStrings("2094-12-05 16:17", clock(a, at, std.math.maxInt(i32)));
+    try expectEqualStrings("1958-10-30 09:48", clock(a, at, std.math.minInt(i32)));
+    _ = whenAt(a, old, at, std.math.maxInt(i32));
+    _ = whenAt(a, old, at, std.math.minInt(i32));
+    _ = clock(a, std.math.maxInt(i64), std.math.maxInt(i64));
+    _ = clock(a, std.math.minInt(i64), std.math.minInt(i64));
 }
 
 test "the year of a time is the year of its time zone" {

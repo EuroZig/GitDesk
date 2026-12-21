@@ -220,6 +220,7 @@ pub const Clock = times.Clock;
 pub const date = times.date;
 pub const byline = times.byline;
 pub const when = times.when;
+pub const whenAt = times.whenAt;
 pub const lastFetched = times.lastFetched;
 pub const tipCommitted = times.tipCommitted;
 pub const yearOf = times.yearOf;

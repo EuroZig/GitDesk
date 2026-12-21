@@ -1032,12 +1032,7 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
             .sha = entry.sha,
             .message = entry.message orelse app.words().stashed_changes,
             .branch = entry.branch orelse app.words().detached_head,
-            .date = texts.when(a, app.shared.clock(), .{
-                .name = "",
-                .email = "",
-                .time = entry.date,
-                .offset = @intCast(@divTrunc(app.shared.utc_offset, 60)),
-            }),
+            .date = texts.whenAt(a, app.shared.clock(), entry.date, app.shared.utc_offset),
             .ofBranch = entry.ofBranch,
             .selected = if (selected) |picked| std.mem.eql(u8, picked.sha, entry.sha) else false,
         };
@@ -1108,8 +1103,7 @@ fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.Ref
 /// When HEAD moved to `entry`, as of the model's time: "3 hours ago", from seven days on, or where
 /// dates are absolute, the date in the time zone of whoever moved it.
 fn movedAt(a: Allocator, app: *const Window, entry: t.ReflogEntry) []const u8 {
-    const moved: t.Author = .{ .name = "", .email = "", .time = entry.time, .offset = entry.offset };
-    return texts.when(a, app.shared.clock(), moved);
+    return texts.whenAt(a, app.shared.clock(), entry.time, @as(i64, entry.offset) * std.time.s_per_min);
 }
 
 /// The items that track the changed file at `path` with Git LFS, and every file of its extension,

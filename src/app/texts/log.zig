@@ -16,7 +16,7 @@ const words = @import("gitdesk_machine").words;
 const say = words.say;
 const count = words.count;
 const Language = t.Language;
-const date = @import("times.zig").date;
+const clock = @import("times.zig").clock;
 
 /// The longest a value of a request is named with, in bytes; a longer one is cut, and ends with an
 /// ellipsis.
@@ -96,8 +96,7 @@ pub fn isGit(effect: M.Effect) bool {
 /// The time of an entry, `at` milliseconds since 1970-01-01 00:00 UTC, as a clock shows it
 /// `utc_offset` seconds ahead of UTC: "2026-11-17 14:03".
 pub fn time(a: Allocator, at: i64, utc_offset: i32) []const u8 {
-    const minutes: i16 = @intCast(@divTrunc(utc_offset, std.time.s_per_min));
-    return date(a, .{ .name = "", .email = "", .time = @divFloor(at, std.time.ms_per_s), .offset = minutes }, false);
+    return clock(a, @divFloor(at, std.time.ms_per_s), utc_offset);
 }
 
 /// A line of the log exported: its time, its kind and its text, a tab between each:
@@ -193,6 +192,17 @@ fn withoutCredentials(a: Allocator, text: []const u8) []const u8 {
     }
     must(out.appendSlice(a, rest));
     return out.items;
+}
+
+test "an entry's time is worded whatever offset the shell gives" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // 2026-11-17 13:03 UTC, in milliseconds.
+    const at: i64 = 1794920580 * std.time.ms_per_s;
+    try std.testing.expectEqualStrings("2026-11-17 14:03", time(a, at, 3600));
+    try std.testing.expectEqualStrings("2094-12-05 16:17", time(a, at, std.math.maxInt(i32)));
+    try std.testing.expectEqualStrings("1958-10-30 09:48", time(a, at, std.math.minInt(i32)));
 }
 
 test "a URL is named without its user and its password" {

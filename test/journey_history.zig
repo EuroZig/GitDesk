@@ -12,7 +12,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
 
-const no_changes: []const t.Change = &.{};
+const no_changes = journey.no_changes;
 
 /// The commits with the shas `shas`, as a comparison reads them.
 fn listOf(j: *Journey, shas: []const []const u8) []const t.CommitInfo {
@@ -4205,23 +4205,12 @@ test "a commit made while the reflog was read reads it again, and one before it 
 
 /// Whether the sidebar of the main view on top lists the area `area`.
 fn sidebarLists(j: *Journey, area: t.Area) !bool {
-    const top = (try j.top()).view_model;
-    const chrome = switch (top) {
-        inline .ChangesView, .HistoryView, .ReflogView => |model| model.chrome,
-        else => return error.TestExpectedView,
-    };
-    for (chrome.sidebar.areas) |item| if (item.area == area) return true;
-    return false;
+    return journey.listsArea((try j.chrome()).sidebar, area);
 }
 
 /// Whether the sidebar of the main view shown checks View › Show Reflog in Sidebar.
 fn reflogChecked(j: *Journey) !bool {
-    const chrome = switch ((try j.top()).view_model) {
-        inline .ChangesView, .HistoryView, .ReflogView => |model| model.chrome,
-        else => return error.TestExpectedView,
-    };
-    for (chrome.sidebar.sections) |item| if (item.section == .reflog) return item.shown;
-    return error.TestExpectedSection;
+    return journey.showsSection((try j.chrome()).sidebar, .reflog);
 }
 
 /// View › Show Reflog in Sidebar is chosen, which shows the Reflog at once where it was hidden and

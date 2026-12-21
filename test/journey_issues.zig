@@ -15,6 +15,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
 const plain = @import("gitdesk_machine").words.plain;
+const shows = journey.showsSection;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
 const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794843000, .offset = -300 };
@@ -101,33 +102,6 @@ const example: t.Issues = .{
     },
 };
 
-/// The model of the area Issues shown.
-fn issues(j: *Journey) !t.IssuesModel {
-    return j.modelOf(.IssuesView);
-}
-
-/// The ids of the rows of the list shown.
-fn rowIds(j: *Journey) ![]const []const u8 {
-    const rows = (try issues(j)).rows.?;
-    const ids = try j.arena.allocator().alloc([]const u8, rows.len);
-    for (ids, rows) |*id, row| id.* = row.id;
-    return ids;
-}
-
-fn expectRows(j: *Journey, ids: []const []const u8) !void {
-    try expectEqualDeep(ids, try rowIds(j));
-}
-
-/// A session whose window opened `demo`, which keeps `read`, with the area Issues shown, which read
-/// HEAD's files.
-fn shownWith(read: t.Issues) !*Journey {
-    const j = try Journey.start(.{ .issues = read });
-    errdefer j.destroy();
-    try j.showIssues();
-    j.asked.clearRetainingCapacity();
-    return j;
-}
-
 /// A session whose window read the status of `demo` as it opened, and waits for its issues.
 fn opening() !*Journey {
     const j = try Journey.begin();
@@ -139,8 +113,7 @@ fn opening() !*Journey {
 
 /// The row Issues of `sidebar`.
 fn issuesRow(sidebar: t.Sidebar) t.AreaItem {
-    for (sidebar.areas) |item| if (item.area == .issues) return item;
-    unreachable;
+    return journey.areaRow(sidebar, .issues).?;
 }
 
 test "a window reads the issues after its status, and the row Issues counts them from the start" {
@@ -173,7 +146,7 @@ test "a window reads the issues after its status, and the row Issues counts them
     try j.expectView(.IssuesView);
     try j.readHeadFiles(&.{});
     try expectEqual(0, j.unresolved());
-    try expectRows(j, &.{ parent_id, sub_id });
+    try j.expectIssueRows(&.{ parent_id, sub_id });
 }
 
 test "Issues shows the issues read at once, and reads none again" {
@@ -184,7 +157,7 @@ test "Issues shows the issues read at once, and reads none again" {
     try j.expectView(.IssuesView);
     // HEAD's files alone are read, the list shown without them.
     try j.expectSteps(&.{.@"Git.Files"});
-    try expect((try issues(j)).rows != null);
+    try expect((try j.issues()).rows != null);
     try j.readHeadFiles(&.{});
     try expectEqual(0, j.unresolved());
     // Shown again with HEAD as it was, the area reads nothing.
@@ -193,13 +166,13 @@ test "Issues shows the issues read at once, and reads none again" {
     try expectEqual(0, j.unresolved());
     try j.expectSteps(&.{});
 
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqualStrings("Issues", model.title);
     try expectEqual(.open, model.state);
     try expectEqualStrings("3 open issues", model.rowsLabel);
     try expectEqual(null, model.empty);
     // The parent, with its open sub-issue under it, and the blocker; the closed ones are hidden.
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
     const rows = model.rows.?;
     try expect(rows[0].folder and rows[0].depth == 0 and rows[0].parent == null);
     try expectEqualStrings("1/2", rows[0].progress.?);
@@ -235,31 +208,31 @@ test "Issues shows the issues read at once, and reads none again" {
 }
 
 test "a milestone shows its issues alone, and Issues every one" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"milestone.select", .{ .milestone = next_id });
-    try expectEqualStrings("1.0", (try issues(j)).title);
-    try expectRows(j, &.{ parent_id, sub_id });
-    const sidebar = (try issues(j)).chrome.sidebar;
+    try expectEqualStrings("1.0", (try j.issues()).title);
+    try j.expectIssueRows(&.{ parent_id, sub_id });
+    const sidebar = (try j.issues()).chrome.sidebar;
     try expect(sidebar.milestones[0].selected and !issuesRow(sidebar).selected);
     // From another area too.
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"milestone.select", .{ .milestone = next_id });
     try j.expectView(.IssuesView);
-    try expectRows(j, &.{ parent_id, sub_id });
+    try j.expectIssueRows(&.{ parent_id, sub_id });
 
     // A milestone the issues read have none of shows nothing, and says nothing.
     j.send(.@"milestone.select", .{ .milestone = "m-gone" });
     try j.expectView(.IssuesView);
     try expectEqual(0, j.unresolved());
-    try expectEqualStrings("1.0", (try issues(j)).title);
+    try expectEqualStrings("1.0", (try j.issues()).title);
 
     // Issues shows every milestone's.
     j.send(.@"area.select", .{ .area = .issues });
     try expectEqual(0, j.unresolved());
-    try expectEqualStrings("Issues", (try issues(j)).title);
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
-    const all = (try issues(j)).chrome.sidebar;
+    try expectEqualStrings("Issues", (try j.issues()).title);
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
+    const all = (try j.issues()).chrome.sidebar;
     try expect(!all.milestones[0].selected and issuesRow(all).selected);
 }
 
@@ -310,35 +283,24 @@ test "a milestone that waits for another is listed after it, and says what it wa
     try expectEqual(null, after[0].waitsFor);
 }
 
-/// Whether the sidebar of the changes checks the item of View that shows `section`.
-fn checked(sidebar: t.Sidebar, section: t.SidebarSection) bool {
-    for (sidebar.sections) |item| if (item.section == section) return item.shown;
-    unreachable;
-}
-
-fn listsIssues(sidebar: t.Sidebar) bool {
-    for (sidebar.areas) |item| if (item.area == .issues) return true;
-    return false;
-}
-
 test "View hides the Issues with their milestones: a window on them shows the Changes, and nothing leads there" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     try expectEqualStrings("Show Issues in Sidebar", t.SidebarSection.issues.text(.english));
     try expectEqualStrings("Show Milestones in Sidebar", t.SidebarSection.milestones.text(.english));
     j.send(.@"milestone.select", .{ .milestone = next_id });
     try j.expectView(.IssuesView);
-    var sidebar = (try issues(j)).chrome.sidebar;
-    try expect(checked(sidebar, .issues) and checked(sidebar, .milestones) and checked(sidebar, .reflog));
+    var sidebar = (try j.issues()).chrome.sidebar;
+    try expect(try shows(sidebar, .issues) and try shows(sidebar, .milestones) and try shows(sidebar, .reflog));
 
     // Hidden, at once: the row goes with its count and the milestones, and the window shows the
     // Changes. The settings are saved with it.
     j.send(.@"sidebar.issues.toggle", {});
     try j.expectView(.ChangesView);
     sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
-    try expect(!listsIssues(sidebar));
+    try expect(!journey.listsArea(sidebar, .issues));
     try expectEqual(0, sidebar.milestones.len);
-    try expect(!checked(sidebar, .issues) and checked(sidebar, .milestones));
+    try expect(!try shows(sidebar, .issues) and try shows(sidebar, .milestones));
     const saved = (try j.params(.@"Op.SaveSettings")).settings.?;
     try expect(!saved.showIssues and saved.showMilestones and saved.showReflog);
     try j.finishEmpty(.@"Op.SaveSettings");
@@ -358,7 +320,7 @@ test "View hides the Issues with their milestones: a window on them shows the Ch
     sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
     try expectEqualStrings("3", issuesRow(sidebar).badge.?);
     try expectEqual(1, sidebar.milestones.len);
-    try expect(checked(sidebar, .issues));
+    try expect(try shows(sidebar, .issues));
     j.send(.@"area.select", .{ .area = .issues });
     try j.expectView(.IssuesView);
 
@@ -368,67 +330,67 @@ test "View hides the Issues with their milestones: a window on them shows the Ch
     j.send(.@"sidebar.milestones.toggle", {});
     try j.finishEmpty(.@"Op.SaveSettings");
     try j.expectView(.IssuesView);
-    sidebar = (try issues(j)).chrome.sidebar;
+    sidebar = (try j.issues()).chrome.sidebar;
     try expectEqual(0, sidebar.milestones.len);
     try expect(issuesRow(sidebar).selected);
-    try expect(checked(sidebar, .issues) and !checked(sidebar, .milestones));
+    try expect(try shows(sidebar, .issues) and !try shows(sidebar, .milestones));
     try expect(!try j.can(.@"milestone.select"));
 }
 
 test "a save of the sidebar's parts that fails shows them as they were saved, and says so" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"sidebar.issues.toggle", {});
     try j.expectView(.ChangesView);
     try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
     const sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
-    try expect(listsIssues(sidebar) and checked(sidebar, .issues));
+    try expect(journey.listsArea(sidebar, .issues) and try shows(sidebar, .issues));
     try expect(j.state().settings.showIssues);
 }
 
 test "Closed, a label and the search filter the list, and a sub-issue whose parent is hidden stands at the top" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     // Each of Open and Closed has its words and its help.
     try expectEqualStrings("Show the open issues", t.IssueState.open.help(.english));
     try expectEqualStrings("Show the closed issues", t.IssueState.closed.help(.english));
     j.send(.@"issues.state", .{ .state = .closed });
-    try expectEqual(.closed, (try issues(j)).state);
-    try expectRows(j, &.{ done_sub_id, closed_id });
-    try expectEqualStrings("2 closed issues", (try issues(j)).rowsLabel);
-    const closed_rows = (try issues(j)).rows.?;
+    try expectEqual(.closed, (try j.issues()).state);
+    try j.expectIssueRows(&.{ done_sub_id, closed_id });
+    try expectEqualStrings("2 closed issues", (try j.issues()).rowsLabel);
+    const closed_rows = (try j.issues()).rows.?;
     try expect(closed_rows[0].depth == 0 and closed_rows[0].parent == null);
 
     j.send(.@"issues.state", .{ .state = .open });
     j.send(.@"issues.label", .{ .label = 0 });
-    try expect((try issues(j)).labels[0].selected);
-    try expectRows(j, &.{sub_id});
-    try expectEqual(0, (try issues(j)).rows.?[0].depth);
-    try expectEqualStrings("1 open issue", (try issues(j)).rowsLabel);
+    try expect((try j.issues()).labels[0].selected);
+    try j.expectIssueRows(&.{sub_id});
+    try expectEqual(0, (try j.issues()).rows.?[0].depth);
+    try expectEqualStrings("1 open issue", (try j.issues()).rowsLabel);
 
     // The search holds in the title, whatever the case, or starts the id, with a `#` or not.
     j.send(.@"issues.label", .{ .label = null });
     j.send(.@"issues.search", .{ .search = "  LIBRARY " });
-    try expectEqualStrings("LIBRARY", (try issues(j)).search);
-    try expectRows(j, &.{blocker_id});
+    try expectEqualStrings("LIBRARY", (try j.issues()).search);
+    try j.expectIssueRows(&.{blocker_id});
     j.send(.@"issues.search", .{ .search = "#a2" });
-    try expectRows(j, &.{sub_id});
+    try j.expectIssueRows(&.{sub_id});
     j.send(.@"issues.search", .{ .search = "a1" });
-    try expectRows(j, &.{parent_id});
+    try j.expectIssueRows(&.{parent_id});
 
     // Nothing matches: the list says so.
     j.send(.@"issues.label", .{ .label = 0 });
-    try expectRows(j, &.{});
-    try expectEqualStrings("No issue matches the filter", (try issues(j)).empty.?);
+    try j.expectIssueRows(&.{});
+    try expectEqualStrings("No issue matches the filter", (try j.issues()).empty.?);
     j.send(.@"issues.search", .{ .search = "" });
     j.send(.@"issues.label", .{ .label = null });
-    try expectEqualStrings("", (try issues(j)).search);
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try expectEqualStrings("", (try j.issues()).search);
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
 
     // A label the issues read have none of filters nothing, and says nothing.
     j.send(.@"issues.label", .{ .label = 9 });
     try expectEqual(0, j.unresolved());
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
 
     // With no closed issue, which a refresh read, the list says that none is closed.
     const open_only: t.Issues = .{ .issues = example.issues[0..2], .milestones = example.milestones };
@@ -436,12 +398,12 @@ test "Closed, a label and the search filter the list, and a sub-issue whose pare
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = open_only });
     j.send(.@"issues.state", .{ .state = .closed });
-    try expectEqualStrings("No closed issues", (try issues(j)).empty.?);
+    try expectEqualStrings("No closed issues", (try j.issues()).empty.?);
 }
 
 /// The e-mail addresses of the menu Author's items, and the one checked.
 fn expectAuthors(j: *Journey, emails: []const []const u8, picked: ?usize) !void {
-    const authors = (try issues(j)).authors;
+    const authors = (try j.issues()).authors;
     const got = try j.arena.allocator().alloc([]const u8, authors.len);
     for (got, authors) |*email, author| email.* = author.email;
     try expectEqualDeep(emails, got);
@@ -449,60 +411,60 @@ fn expectAuthors(j: *Journey, emails: []const []const u8, picked: ?usize) !void 
 }
 
 test "an author shows the issues they wrote alone, with the state, a label and the search, and none shows all" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     // The people who wrote the issues, each e-mail address once, by their names.
     try expectAuthors(j, &.{ ada.email, grace.email }, null);
-    try expectEqualStrings("Ada Lovelace", (try issues(j)).authors[0].name);
-    try expectEqualStrings("Grace Hopper", (try issues(j)).authors[1].name);
+    try expectEqualStrings("Ada Lovelace", (try j.issues()).authors[0].name);
+    try expectEqualStrings("Grace Hopper", (try j.issues()).authors[1].name);
 
     // Grace's open issue, whose parent, Ada's, the list doesn't show, stands at the top.
     j.send(.@"issues.author", .{ .issueAuthor = 1 });
     try expectAuthors(j, &.{ ada.email, grace.email }, 1);
-    try expectRows(j, &.{sub_id});
-    try expectEqual(0, (try issues(j)).rows.?[0].depth);
-    try expectEqualStrings("1 open issue", (try issues(j)).rowsLabel);
+    try j.expectIssueRows(&.{sub_id});
+    try expectEqual(0, (try j.issues()).rows.?[0].depth);
+    try expectEqualStrings("1 open issue", (try j.issues()).rowsLabel);
     j.send(.@"issues.state", .{ .state = .closed });
-    try expectRows(j, &.{closed_id});
+    try j.expectIssueRows(&.{closed_id});
 
     // With a label: `bug` is on Grace's, `ui` on Ada's alone.
     j.send(.@"issues.state", .{ .state = .open });
     j.send(.@"issues.label", .{ .label = 0 });
-    try expectRows(j, &.{sub_id});
+    try j.expectIssueRows(&.{sub_id});
     j.send(.@"issues.label", .{ .label = 1 });
-    try expectRows(j, &.{});
-    try expectEqualStrings("No issue matches the filter", (try issues(j)).empty.?);
+    try j.expectIssueRows(&.{});
+    try expectEqualStrings("No issue matches the filter", (try j.issues()).empty.?);
     j.send(.@"issues.label", .{ .label = null });
 
     // With the search: the library's issue is Ada's.
     j.send(.@"issues.search", .{ .search = "rows" });
-    try expectRows(j, &.{sub_id});
+    try j.expectIssueRows(&.{sub_id});
     j.send(.@"issues.search", .{ .search = "library" });
-    try expectRows(j, &.{});
+    try j.expectIssueRows(&.{});
     j.send(.@"issues.search", .{ .search = "" });
 
     // Ada's: the parent, and the blocker.
     j.send(.@"issues.author", .{ .issueAuthor = 0 });
     try expectAuthors(j, &.{ ada.email, grace.email }, 0);
-    try expectRows(j, &.{ parent_id, blocker_id });
-    try expectEqualStrings("2 open issues", (try issues(j)).rowsLabel);
+    try j.expectIssueRows(&.{ parent_id, blocker_id });
+    try expectEqualStrings("2 open issues", (try j.issues()).rowsLabel);
 
     // None shows everyone's.
     j.send(.@"issues.author", .{ .issueAuthor = null });
     try expectAuthors(j, &.{ ada.email, grace.email }, null);
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
 
     // An author no issue has filters nothing, and says nothing.
     j.send(.@"issues.author", .{ .issueAuthor = 9 });
     try expectEqual(0, j.unresolved());
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
 }
 
 test "a read that moves an author's place keeps them, named by their newest issue, and one with none filters nothing" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issues.author", .{ .issueAuthor = 1 });
-    try expectRows(j, &.{sub_id});
+    try j.expectIssueRows(&.{sub_id});
 
     // A refresh reads a new issue of Alan's, and one of Grace's, who calls herself otherwise now.
     const alan: t.Author = .{ .name = "alan Turing", .email = "alan@example.com", .time = 1794850000 };
@@ -520,24 +482,24 @@ test "a read that moves an author's place keeps them, named by their newest issu
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = read });
     // By their names whatever the case of their letters.
     try expectAuthors(j, &.{ ada.email, alan.email, grace.email }, 2);
-    try expectEqualStrings("Grace B. Hopper", (try issues(j)).authors[2].name);
-    try expectRows(j, &.{ new_ids[0], sub_id });
+    try expectEqualStrings("Grace B. Hopper", (try j.issues()).authors[2].name);
+    try j.expectIssueRows(&.{ new_ids[0], sub_id });
 
     // Grace's issues gone, the list shows everyone's.
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{ .issues = more[1..2] } });
     try expectAuthors(j, &.{alan.email}, null);
-    try expectRows(j, &.{new_ids[1]});
+    try j.expectIssueRows(&.{new_ids[1]});
 }
 
 test "the detail shows the issue selected, and an issue it names selects it" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     // Two hours after Grace commented, three after Ada wrote the issue.
     try j.post(.{ .minute = .{ .milliseconds = (grace.time + 2 * std.time.s_per_hour) * std.time.ms_per_s } });
     j.send(.@"issue.select", .{ .issue = parent_id });
-    const model = try issues(j);
+    const model = try j.issues();
     try expect(model.rows.?[0].selected and !model.rows.?[1].selected);
     try expectEqual(null, model.placeholder);
     const parent = model.issue.?;
@@ -568,41 +530,41 @@ test "the detail shows the issue selected, and an issue it names selects it" {
 
     // From seven days on, the date in the author's time zone, as a commit's row says it.
     try j.post(.{ .minute = .{ .milliseconds = (grace.time + std.time.s_per_week) * std.time.ms_per_s } });
-    const later = (try issues(j)).issue.?;
+    const later = (try j.issues()).issue.?;
     try expectEqualStrings("2026-11-16 15:30", later.date);
     try expectEqualStrings("2026-11-16 10:30", later.comments[0].date);
 
     // The sub-issue names its parent and its blocker, each a link.
     j.send(.@"issue.select", .{ .issue = sub_id });
-    const sub = (try issues(j)).issue.?;
+    const sub = (try j.issues()).issue.?;
     try expectEqualStrings(parent_id, sub.parent.?.id);
     try expectEqualStrings("a100000", sub.parent.?.shortId);
     try expectEqual(1, sub.blockedBy.len);
     try expectEqualStrings(blocker_id, sub.blockedBy[0].id);
     try expectEqualStrings("backlog", sub.workflow.?);
     j.send(.@"issue.select", .{ .issue = sub.blockedBy[0].id });
-    const blocker = (try issues(j)).issue.?;
+    const blocker = (try j.issues()).issue.?;
     try expectEqual(1, blocker.blocks.len);
     try expectEqualStrings(sub_id, blocker.blocks[0].id);
 
     // An issue the filter hides is shown too, as a link selects it; a closed one has no workflow,
     // and is in the column of done work.
     j.send(.@"issue.select", .{ .issue = closed_id });
-    const closed = (try issues(j)).issue.?;
+    const closed = (try j.issues()).issue.?;
     try expectEqual(.closed, closed.state);
     try expectEqual(null, closed.workflow);
     try expectEqualStrings(M.texts.en.done_work, closed.column);
-    for ((try issues(j)).rows.?) |row| try expect(!row.selected);
+    for ((try j.issues()).rows.?) |row| try expect(!row.selected);
 
     // An issue the issues read hold none of selects nothing, and says nothing.
     j.send(.@"issue.select", .{ .issue = "gone" });
-    try expectEqualStrings(closed_id, (try issues(j)).issue.?.id);
+    try expectEqualStrings(closed_id, (try j.issues()).issue.?.id);
 }
 
 test "a repository with no issues shows the row without a count, an empty list and how to start" {
-    const j = try shownWith(.{ .workflowStates = &.{ "backlog", "in-progress" } });
+    const j = try Journey.showingIssues(.{ .workflowStates = &.{ "backlog", "in-progress" } });
     defer j.destroy();
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqual(0, model.rows.?.len);
     try expectEqual(null, model.empty);
     try expectEqualStrings("0 open issues", model.rowsLabel);
@@ -624,26 +586,26 @@ test "a read as the window opens that fails says nothing, and the area says why 
     // is not loading.
     j.send(.@"area.select", .{ .area = .issues });
     try j.expectRunning(&.{ .@"Op.ShowIssues", .@"Op.ReadHeadFiles" });
-    try expectEqual(null, (try issues(j)).rows);
-    try expectEqualStrings("Loading\u{2026}", (try issues(j)).rowsLabel);
-    try expectEqual(null, (try issues(j)).placeholder);
-    try expect(!(try issues(j)).offersNewIssue);
+    try expectEqual(null, (try j.issues()).rows);
+    try expectEqualStrings("Loading\u{2026}", (try j.issues()).rowsLabel);
+    try expectEqual(null, (try j.issues()).placeholder);
+    try expect(!(try j.issues()).offersNewIssue);
     // The order's control lists its criteria before any issue is read.
-    try expectEqual(std.enums.values(t.IssueCriterion).len, (try issues(j)).sortBy.len);
-    try expectEqual(std.enums.values(t.IssueCriterion).len - 1, (try issues(j)).thenBy.len);
+    try expectEqual(std.enums.values(t.IssueCriterion).len, (try j.issues()).sortBy.len);
+    try expectEqual(std.enums.values(t.IssueCriterion).len - 1, (try j.issues()).thenBy.len);
     try j.fail(.@"Op.ShowIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     try j.readHeadFiles(&.{});
-    try expectEqualStrings("Couldn't read the issues: git issue said no", (try issues(j)).notice.?.text);
-    try expectEqual(null, (try issues(j)).rows);
-    try expectEqualStrings("", (try issues(j)).rowsLabel);
+    try expectEqualStrings("Couldn't read the issues: git issue said no", (try j.issues()).notice.?.text);
+    try expectEqual(null, (try j.issues()).rows);
+    try expectEqualStrings("", (try j.issues()).rowsLabel);
 
     // A refresh reads them still, last, and the list shows them.
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = example });
     try expectEqual(0, j.unresolved());
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
-    try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
+    try expectEqualStrings("3", issuesRow((try j.issues()).chrome.sidebar).badge.?);
 }
 
 test "the area shown with no issues read reads them, and HEAD's files beside them, which may come first" {
@@ -658,10 +620,10 @@ test "the area shown with no issues read reads them, and HEAD's files beside the
     try expectEqualStrings("HEAD", (try j.step(.@"Op.ReadHeadFiles", .@"Git.Files")).rev);
     try j.readHeadFiles(&.{.{ .path = "app.js" }});
     try expectEqualStrings("app.js", j.app.files.head.get().?.entries[0].path);
-    try expectEqual(null, (try issues(j)).rows);
+    try expectEqual(null, (try j.issues()).rows);
     try j.expectRunning(&.{.@"Op.ShowIssues"});
     try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
-    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
     try expectEqual(0, j.unresolved());
 }
 
@@ -735,7 +697,7 @@ test "every refresh reads the issues again, last, and a read that fails keeps wh
 }
 
 test "another repository forgets the issues read, the filter and the issue selected, and reads its own" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = parent_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
@@ -760,11 +722,11 @@ test "another repository forgets the issues read, the filter and the issue selec
     try expectEqualStrings("/r/other", (try j.request(.@"Op.ReadHeadFiles")).subject.?.repository.?);
     try j.readHeadFiles(&.{});
     try expectEqual(0, j.unresolved());
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqualStrings("Issues", model.title);
     try expectEqual(.open, model.state);
     try expectEqual(null, model.issue);
-    try expectRows(j, &.{blocker_id});
+    try j.expectIssueRows(&.{blocker_id});
 }
 
 // ---- writing the issues ----
@@ -796,7 +758,7 @@ fn pickedIds(j: *Journey, picker: t.IssuePicker) ![]const []const u8 {
 }
 
 test "New Issue opens a sheet whose title is needed, and the issue it writes is read again and selected" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issue.new.open", {});
     try j.expectStack(&.{ .IssuesView, .NewIssueDialog });
@@ -904,10 +866,10 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     try j.answer(.@"Op.CreateIssue", .{ .@"Git.Issues" = try withNew(j, example, made) });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.IssuesView});
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqualStrings(new_id, model.issue.?.id);
     try expectEqualStrings("4", issuesRow(model.chrome.sidebar).badge.?);
-    try expectRows(j, &.{ parent_id, new_id, sub_id, blocker_id });
+    try j.expectIssueRows(&.{ parent_id, new_id, sub_id, blocker_id });
 
     // Cancel closes the sheet, which writes nothing.
     j.send(.@"issue.new.open", {});
@@ -917,7 +879,7 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
 }
 
 test "a parent and a blocker are found by typing some of a title or of an id, the closest first" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issue.new.open", {});
     // Nothing typed: every issue the field can take, in the list's order, Parent's after None.
@@ -962,12 +924,12 @@ test "a parent and a blocker are found by typing some of a title or of an id, th
     // empties its search fields.
     j.send(.@"issue.select", .{ .issue = sub_id });
     j.edit(.{ .IssueForm = .{ .parentSearch = "lib", .blockedBySearch = "done" } });
-    var detail = (try issues(j)).issue.?;
+    var detail = (try j.issues()).issue.?;
     try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try linkIds(j, detail.parentPicker.matches));
     try expectEqualDeep(@as([]const []const u8, &.{done_sub_id}), try linkIds(j, detail.blockerPicker.matches));
     // It can't be its own parent, nor that of what is under it.
     j.edit(.{ .IssueForm = .{ .parentSearch = "rows" } });
-    detail = (try issues(j)).issue.?;
+    detail = (try j.issues()).issue.?;
     try expectEqual(0, detail.parentPicker.matches.len);
     try expectEqualStrings("No issue matches", detail.parentPicker.empty.?);
     j.send(.@"issue.select", .{ .issue = parent_id });
@@ -977,10 +939,10 @@ test "a parent and a blocker are found by typing some of a title or of an id, th
 }
 
 test "a write that fails reads the issues again, and says why; with no identity, as git says it" {
-    const j = try shownWith(.{ .workflowStates = &.{"backlog"} });
+    const j = try Journey.showingIssues(.{ .workflowStates = &.{"backlog"} });
     defer j.destroy();
     // The detail's button of "No issues yet" opens the sheet as the toolbar's does.
-    try expectEqualStrings("No issues yet", (try issues(j)).placeholder.?);
+    try expectEqualStrings("No issues yet", (try j.issues()).placeholder.?);
     j.send(.@"issue.new.open", {});
     j.edit(.{ .NewIssueDialog = .{ .title = "The first issue" } });
     j.send(.@"dialog.submit", {});
@@ -993,7 +955,7 @@ test "a write that fails reads the issues again, and says why; with no identity,
     const shown = try j.modelOf(.ErrorDialog);
     try expectEqualStrings("Couldn't Create the Issue", shown.title);
     try expectEqualStrings(unknown, shown.message);
-    try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
+    try expectEqualStrings("3", issuesRow((try j.issues()).chrome.sidebar).badge.?);
     // The sheet keeps what was typed.
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{ .IssuesView, .NewIssueDialog });
@@ -1012,11 +974,11 @@ test "a write that fails reads the issues again, and says why; with no identity,
     try j.fail(.@"Op.CreateIssue", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.IssuesView});
-    try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
+    try expectEqualStrings("3", issuesRow((try j.issues()).chrome.sidebar).badge.?);
 }
 
 test "a read while the sheet is open keeps its labels by their names" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issue.new.open", {});
     j.edit(.{ .NewIssueDialog = .{ .title = "Labels move", .labels = &.{ 0, 1 } } });
@@ -1047,7 +1009,7 @@ test "a read while the sheet is open keeps its labels by their names" {
 
 /// A session with the area Issues shown and `id` selected, which no commit names.
 fn selected(id: []const u8) !*Journey {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     errdefer j.destroy();
     j.send(.@"issue.select", .{ .issue = id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
@@ -1068,10 +1030,10 @@ fn changeOf(j: *Journey, comptime op: M.Operation) !t.IssueChange {
 test "the title and the description are edited in place, and the title is needed" {
     const j = try selected(parent_id);
     defer j.destroy();
-    try expect(!(try issues(j)).issue.?.editingTitle);
+    try expect(!(try j.issues()).issue.?.editingTitle);
     // Begun, the field holds the title as it is.
     j.send(.@"issue.text.edit", .{ .issueText = .title });
-    try expect((try issues(j)).issue.?.editingTitle);
+    try expect((try j.issues()).issue.?.editingTitle);
     try expectEqualStrings("The list shows every issue", (try j.form(.IssueForm)).fields.title.?);
     try expect(try j.can(.@"issue.title.save"));
     j.edit(.{ .IssueForm = .{ .title = " " } });
@@ -1080,7 +1042,7 @@ test "the title and the description are edited in place, and the title is needed
     // title stays in its field, and nothing is written.
     try expectEqualStrings("Required", (try j.withheld(.@"issue.title.save")).?.why);
     try expectEqual(0, j.unresolved());
-    try expect((try issues(j)).issue.?.editingTitle);
+    try expect((try j.issues()).issue.?.editingTitle);
     j.edit(.{ .IssueForm = .{ .title = "One\nline" } });
     try expectEqualStrings((try j.form(.IssueForm)).errors.title.?, (try j.withheld(.@"issue.title.save")).?.why);
     j.edit(.{ .IssueForm = .{ .title = "  Every issue is a row " } });
@@ -1100,7 +1062,7 @@ test "the title and the description are edited in place, and the title is needed
     } });
     try expectEqual(0, j.unresolved());
     // Written, the edit ends, and the detail shows what was read.
-    const detail = (try issues(j)).issue.?;
+    const detail = (try j.issues()).issue.?;
     try expect(!detail.editingTitle);
     try expectEqualStrings("Every issue is a row", detail.title);
     try expectEqual(null, (try j.form(.IssueForm)).fields.title);
@@ -1114,12 +1076,12 @@ test "the title and the description are edited in place, and the title is needed
     try expectEqualStrings("Each row is an issue.", read[0].runs[0].text);
     j.edit(.{ .IssueForm = .{ .description = j.plain("Rows.") } });
     j.send(.@"issue.text.cancel", .{ .issueText = .description });
-    try expect(!(try issues(j)).issue.?.editingDescription);
+    try expect(!(try j.issues()).issue.?.editingDescription);
     try expectEqual(null, (try j.form(.IssueForm)).fields.description);
     j.send(.@"issue.text.edit", .{ .issueText = .description });
     j.send(.@"issue.select", .{ .issue = sub_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
-    try expect(!(try issues(j)).issue.?.editingDescription);
+    try expect(!(try j.issues()).issue.?.editingDescription);
     try expectEqual(null, (try j.form(.IssueForm)).fields.description);
     // A save of a text not edited does nothing, and says nothing.
     j.send(.@"issue.description.save", {});
@@ -1141,7 +1103,7 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     const j = try selected(sub_id);
     defer j.destroy();
     // What the menus offer: the open milestones; no parent under it or done; no blocker it blocks.
-    const detail = (try issues(j)).issue.?;
+    const detail = (try j.issues()).issue.?;
     try expectEqual(1, detail.milestones.len);
     try expect(detail.milestones[0].selected);
     try expectEqualDeep(
@@ -1225,14 +1187,14 @@ const about_refs: t.Issues = .{
 };
 
 test "the branches and tags an issue is about are picked of the repository's, and given and taken away" {
-    const j = try shownWith(about_refs);
+    const j = try Journey.showingIssues(about_refs);
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = sub_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
 
     // The local branches, the remotes', the tags, then a name it is about the repository has none
     // of; those it is about by the names it gives, and no name with a comma.
-    var detail = (try issues(j)).issue.?;
+    var detail = (try j.issues()).issue.?;
     var names = try refNames(j, detail.refPicker);
     try expectEqualDeep(@as([]const []const u8, &.{
         "feature-x",      "main",     "origin/feature-x", "origin/main", "v0.9",
@@ -1245,10 +1207,10 @@ test "the branches and tags an issue is about are picked of the repository's, an
     try expectEqual(null, detail.refPicker.empty);
     // Some characters of a name narrow them, the closest first; none that matches says so.
     j.edit(.{ .IssueForm = .{ .refsSearch = " origin " } });
-    names = try refNames(j, (try issues(j)).issue.?.refPicker);
+    names = try refNames(j, (try j.issues()).issue.?.refPicker);
     try expectEqualDeep(@as([]const []const u8, &.{ "origin/feature-x", "origin/main" }), names[0]);
     j.edit(.{ .IssueForm = .{ .refsSearch = "zzz" } });
-    detail = (try issues(j)).issue.?;
+    detail = (try j.issues()).issue.?;
     try expectEqual(0, detail.refPicker.matches.len);
     try expectEqualStrings("No branch or tag matches", detail.refPicker.empty.?);
 
@@ -1275,7 +1237,7 @@ test "the branches and tags an issue is about are picked of the repository's, an
     j.send(.@"issue.select", .{ .issue = blocker_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     try expectEqual(null, (try j.form(.IssueForm)).fields.refsSearch);
-    names = try refNames(j, (try issues(j)).issue.?.refPicker);
+    names = try refNames(j, (try j.issues()).issue.?.refPicker);
     try expectEqualDeep(@as([]const []const u8, &.{
         "feature-x", "main", "origin/feature-x", "origin/main", "v0.9", "v1.0",
     }), names[0]);
@@ -1288,7 +1250,7 @@ test "the branches and tags an issue is about are picked of the repository's, an
 }
 
 test "a new issue is about the branches and tags its sheet picks of the repository's" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issue.new.open", {});
     var sheet = try j.modelOf(.NewIssueDialog);
@@ -1334,7 +1296,7 @@ fn wrote(j: *Journey, read: t.Issues) !void {
 }
 
 test "an item picked of the labels, the branches and tags or the blockers of an issue is given or taken away alone" {
-    const j = try shownWith(about_refs);
+    const j = try Journey.showingIssues(about_refs);
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = sub_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
@@ -1380,7 +1342,7 @@ test "an item picked of the labels, the branches and tags or the blockers of an 
 }
 
 test "an item picked of the labels, the branches and tags or the blockers of the sheet New Issue toggles alone" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issue.new.open", {});
     j.edit(.{ .NewIssueDialog = .{ .title = "Rows" } });
@@ -1441,7 +1403,7 @@ test "an item picked of the labels, the branches and tags or the blockers of the
 }
 
 test "a tag on a commit that is not loaded is picked, as the issues are read with every tag" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     // The commits loaded are HEAD's alone, tagged `v1.0`; `v0.9` is on an older one.
     j.send(.@"app.activated", {});
@@ -1452,7 +1414,7 @@ test "a tag on a commit that is not loaded is picked, as the issues are read wit
     j.send(.@"issue.select", .{ .issue = blocker_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.edit(.{ .IssueForm = .{ .refsSearch = "v0.9" } });
-    const matches = (try issues(j)).issue.?.refPicker.matches;
+    const matches = (try j.issues()).issue.?.refPicker.matches;
     try expectEqual(1, matches.len);
     try expectEqualStrings("v0.9", matches[0].name);
     try expectEqual(t.RefKind.tag, matches[0].kind.?);
@@ -1469,14 +1431,14 @@ test "a tag on a commit that is not loaded is picked, as the issues are read wit
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = untagged });
-    try expectEqual(0, (try issues(j)).issue.?.refPicker.matches.len);
+    try expectEqual(0, (try j.issues()).issue.?.refPicker.matches.len);
     j.send(.@"issue.ref.toggle", .{ .ref = "v0.9" });
     try expectEqual(0, j.unresolved());
 }
 
 /// The workflow state the detail of the issue selected offers by `name`.
 fn workflowOption(j: *Journey, name: []const u8) !t.WorkflowOption {
-    for ((try issues(j)).issue.?.workflowStates) |option| if (std.mem.eql(u8, option.name, name)) return option;
+    for ((try j.issues()).issue.?.workflowStates) |option| if (std.mem.eql(u8, option.name, name)) return option;
     return error.TestUnexpectedResult;
 }
 
@@ -1494,13 +1456,13 @@ fn inState(j: *Journey, read: t.Issues, id: []const u8, workflow: u32) !t.Issues
 test "the issue selected in the list moves to another workflow state by Move to and by its detail's pop-up" {
     var read = example;
     read.configuredStates = 2;
-    const j = try shownWith(read);
+    const j = try Journey.showingIssues(read);
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = blocker_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
-    try expectEqual(.list, (try issues(j)).layout);
+    try expectEqual(.list, (try j.issues()).layout);
     // The board's columns, its own checked: each other one moves it there, last.
-    const states = (try issues(j)).issue.?.workflowStates;
+    const states = (try j.issues()).issue.?.workflowStates;
     try expectEqual(3, states.len);
     for (states, [_][]const u8{ "backlog", "in-progress", M.texts.en.done_work }) |option, name|
         try expectEqualStrings(name, option.name);
@@ -1517,12 +1479,12 @@ test "the issue selected in the list moves to another workflow state by Move to 
     // While it is written, the detail shows it where it goes, its pop-up's choice too.
     try expect((try workflowOption(j, "in-progress")).selected);
     try expect((try workflowOption(j, "backlog")).move != null);
-    try expectEqualStrings("backlog", (try issues(j)).issue.?.workflow.?);
-    try expectEqualStrings("in-progress", (try issues(j)).issue.?.column);
+    try expectEqualStrings("backlog", (try j.issues()).issue.?.workflow.?);
+    try expectEqualStrings("in-progress", (try j.issues()).issue.?.column);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     read = try inState(j, read, blocker_id, 1);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = read });
-    try expectEqualStrings("in-progress", (try issues(j)).issue.?.workflow.?);
+    try expectEqualStrings("in-progress", (try j.issues()).issue.?.workflow.?);
     try expectEqual(0, j.unresolved());
 
     // The pop-up of the state of another issue in the backlog, in its detail.
@@ -1533,7 +1495,7 @@ test "the issue selected in the list moves to another workflow state by Move to 
     try expectEqualStrings("in-progress", (try change(j)).move.to.workflow);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = try inState(j, read, sub_id, 1) });
-    try expectEqualStrings("in-progress", (try issues(j)).issue.?.workflow.?);
+    try expectEqualStrings("in-progress", (try j.issues()).issue.?.workflow.?);
     try expectEqual(0, j.unresolved());
 
     // A parent with an open sub-issue is not done: Done offers it nothing.
@@ -1545,7 +1507,7 @@ test "the issue selected in the list moves to another workflow state by Move to 
 test "a description another edited since it was read is not written over, and the field keeps mine" {
     var edited_once = example.issues[0..].*;
     edited_once[0].descriptionEdits = 1;
-    const j = try shownWith(.{
+    const j = try Journey.showingIssues(.{
         .issues = &edited_once,
         .milestones = example.milestones,
         .labels = example.labels,
@@ -1578,7 +1540,7 @@ test "a description another edited since it was read is not written over, and th
     try expectEqualStrings(plain(.english, .description_changed), said.message);
     j.send(.@"dialog.cancel", {});
     // The detail shows their text, says why, and the field keeps mine.
-    const detail = (try issues(j)).issue.?;
+    const detail = (try j.issues()).issue.?;
     try expect(detail.editingDescription);
     try expectEqualStrings("Theirs.", detail.description);
     try expectEqualStrings(plain(.english, .description_changed), detail.descriptionChanged.?);
@@ -1589,7 +1551,7 @@ test "a description another edited since it was read is not written over, and th
     try expectEqualStrings("Mine.", (try change(j)).description.text);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
-    const done = (try issues(j)).issue.?;
+    const done = (try j.issues()).issue.?;
     try expect(!done.editingDescription);
     try expectEqual(null, done.descriptionChanged);
 
@@ -1614,12 +1576,12 @@ fn describedAs(issues_of: *[example.issues.len]t.Issue, text: []const u8, edits:
 test "a description is edited as a document: a block edited is written anew, the others as they were" {
     const as_read = "First _one_.\n\n* a\n* b\n\nLast _one_.\n";
     var issues_of: [example.issues.len]t.Issue = undefined;
-    const j = try shownWith(describedAs(&issues_of, as_read, 0));
+    const j = try Journey.showingIssues(describedAs(&issues_of, as_read, 0));
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = parent_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     // The model has the Markdown and its document.
-    const detail = (try issues(j)).issue.?;
+    const detail = (try j.issues()).issue.?;
     try expectEqualStrings(as_read, detail.description);
     try expectEqual(4, detail.document.blocks.len);
     try expectEqual(.listItem, detail.document.blocks[1].kind);
@@ -1670,7 +1632,7 @@ test "a link of the description or of a comment as read opens its page, and one 
         .{ .author = ada, .text = "[One](https://example.com/one) and [two](https://example.com/two)" },
     };
     read.issues = &issues_of;
-    const j = try shownWith(read);
+    const j = try Journey.showingIssues(read);
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = parent_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
@@ -1702,7 +1664,7 @@ test "a link of the description or of a comment as read opens its page, and one 
 
 test "a description begun and not edited takes the text another wrote since" {
     var once: [example.issues.len]t.Issue = undefined;
-    const j = try shownWith(describedAs(&once, "Mine.", 1));
+    const j = try Journey.showingIssues(describedAs(&once, "Mine.", 1));
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = parent_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
@@ -1717,7 +1679,7 @@ test "a description begun and not edited takes the text another wrote since" {
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
     j.send(.@"dialog.cancel", {});
     // Nothing was typed: the field takes theirs, which a save writes as it is.
-    try expectEqualStrings(plain(.english, .description_changed), (try issues(j)).issue.?.descriptionChanged.?);
+    try expectEqualStrings(plain(.english, .description_changed), (try j.issues()).issue.?.descriptionChanged.?);
     const now = (try j.form(.IssueForm)).fields.description.?.blocks;
     try expectEqualStrings("Theirs.", now[0].runs[0].text);
     j.send(.@"issue.description.save", {});
@@ -1772,7 +1734,7 @@ test "Comment writes the comment typed, which is needed, and the field is empty 
         .workflowStates = example.workflowStates,
     } });
     try expectEqual(0, j.unresolved());
-    try expectEqual(1, (try issues(j)).issue.?.comments.len);
+    try expectEqual(1, (try j.issues()).issue.?.comments.len);
     // Written, the field is empty again, and says nothing.
     const form = try j.form(.IssueForm);
     try expectEqual(null, form.fields.comment);
@@ -1797,7 +1759,7 @@ test "Close Issue closes an open issue with no open sub-issue, and Reopen Issue 
     try expect(try j.can(.@"issue.close"));
     try expectEqualStrings("The issue is open", (try j.withheld(.@"issue.reopen")).?.why);
     // The detail's one button of its state closes it.
-    const open_button = (try issues(j)).issue.?.stateButton;
+    const open_button = (try j.issues()).issue.?.stateButton;
     try expectEqual(.close, open_button.action);
     try expectEqualStrings("Close Issue", open_button.title);
     j.send(.@"issue.close", {});
@@ -1816,12 +1778,12 @@ test "Close Issue closes an open issue with no open sub-issue, and Reopen Issue 
     try j.answer(.@"Op.CloseIssue", .{ .@"Git.Issues" = after });
     try expectEqual(0, j.unresolved());
     // The list and the count follow: the issue is closed, and the area shows the open ones.
-    try expectEqual(.closed, (try issues(j)).issue.?.state);
-    try expectEqualStrings("2", issuesRow((try issues(j)).chrome.sidebar).badge.?);
-    try expectRows(j, &.{ parent_id, sub_id });
+    try expectEqual(.closed, (try j.issues()).issue.?.state);
+    try expectEqualStrings("2", issuesRow((try j.issues()).chrome.sidebar).badge.?);
+    try j.expectIssueRows(&.{ parent_id, sub_id });
     try expectEqualStrings("The issue is closed", (try j.withheld(.@"issue.close")).?.why);
     // Closed, the button opens it again.
-    const closed_button = (try issues(j)).issue.?.stateButton;
+    const closed_button = (try j.issues()).issue.?.stateButton;
     try expectEqual(.reopen, closed_button.action);
     try expectEqualStrings("Reopen Issue", closed_button.title);
     j.send(.@"issue.reopen", {});
@@ -2020,29 +1982,29 @@ test "a close that fails leaves the commit done, and a notice says which issue w
 test "the line under the list says how many issues are not pushed, while there are any and a remote" {
     var unpushed = example;
     unpushed.notPushed = 3;
-    const j = try shownWith(unpushed);
+    const j = try Journey.showingIssues(unpushed);
     defer j.destroy();
-    try expectEqualStrings("3 issues not pushed", (try issues(j)).notPushed.?);
+    try expectEqualStrings("3 issues not pushed", (try j.issues()).notPushed.?);
     // Without a remote, nothing is pushed anywhere, and the line says nothing.
     j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{} }) });
-    try expectEqual(null, (try issues(j)).notPushed);
+    try expectEqual(null, (try j.issues()).notPushed);
     // With a remote again, and one issue left after a refresh read them.
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     unpushed.notPushed = 1;
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = unpushed });
-    try expectEqualStrings("1 issue not pushed", (try issues(j)).notPushed.?);
+    try expectEqualStrings("1 issue not pushed", (try j.issues()).notPushed.?);
     // All pushed: no line.
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = example });
-    try expectEqual(null, (try issues(j)).notPushed);
+    try expectEqual(null, (try j.issues()).notPushed);
 }
 
 test "Sync Issues syncs with the remote a fetch uses, reads the issues again, and says what it left" {
     var unpushed = example;
     unpushed.notPushed = 2;
-    const j = try shownWith(unpushed);
+    const j = try Journey.showingIssues(unpushed);
     defer j.destroy();
     try expect(try j.can(.@"issues.sync"));
     j.send(.@"issues.sync", {});
@@ -2067,7 +2029,7 @@ test "Sync Issues syncs with the remote a fetch uses, reads the issues again, an
     try expectEqual(0, j.unresolved());
     try expectEqual(null, (try j.shown()).@"error");
     // All pushed, and two the library couldn't merge by itself, which `git issue` resolves.
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqual(null, model.notPushed);
     try expectEqualStrings(
         "2 issues could not be merged by themselves: resolve them with git issue",
@@ -2108,7 +2070,7 @@ test "A sync of the issues says each phase its progress reports in the language 
 }
 
 test "Sync Issues is withheld without a remote, asks as a fetch does, and fails in a fetch's words" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .published = &.{} }) });
     try expectEqualStrings(
@@ -2189,7 +2151,7 @@ test "Sync Issues is withheld without a remote, asks as a fetch does, and fails 
 test "a fetch, a pull and a push of the branch sync the issues with their remote, and read them again" {
     var unpushed = example;
     unpushed.notPushed = 2;
-    const j = try shownWith(unpushed);
+    const j = try Journey.showingIssues(unpushed);
     defer j.destroy();
     j.send(.@"remote.fetch", {});
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
@@ -2203,7 +2165,7 @@ test "a fetch, a pull and a push of the branch sync the issues with their remote
     try j.answer(.@"Op.Fetch", .{ .@"Git.Issues" = example });
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(0, j.unresolved());
-    try expectEqual(null, (try issues(j)).notPushed);
+    try expectEqual(null, (try j.issues()).notPushed);
 
     // A pull syncs them after it, and says so while it does.
     j.notify(.{ .status = j.status(.{ .behind = 1 }) });
@@ -2238,7 +2200,7 @@ test "a fetch, a pull and a push of the branch sync the issues with their remote
 test "the background's fetch syncs the issues asking nothing, and a sync that fails says so once" {
     var unpushed = example;
     unpushed.notPushed = 2;
-    const j = try shownWith(unpushed);
+    const j = try Journey.showingIssues(unpushed);
     defer j.destroy();
     try j.startTask(.AutoFetch);
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
@@ -2247,7 +2209,7 @@ test "the background's fetch syncs the issues asking nothing, and a sync that fa
     try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.Fetch", .{ .@"Git.Issues" = example });
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
-    try expectEqual(null, (try issues(j)).notPushed);
+    try expectEqual(null, (try j.issues()).notPushed);
 
     // Its sync fails as a background fetch fails: the notice says so, and no dialog.
     try j.startTask(.AutoFetch);
@@ -2257,19 +2219,19 @@ test "the background's fetch syncs the issues asking nothing, and a sync that fa
     try expectEqual(null, (try j.shown()).@"error");
     const said = "The issues were not synced: Syncing the issues with the remote origin failed. " ++
         "Git said: remote: Permission denied.";
-    try expectEqualStrings(said, (try issues(j)).notice.?.text);
+    try expectEqualStrings(said, (try j.issues()).notice.?.text);
     // The next that fails the same way says nothing new, as the background's fetch does; the
     // notice it said stays.
     try j.startTask(.AutoFetch);
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "remote: Permission denied." });
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try expectEqualStrings(said, (try issues(j)).notice.?.text);
+    try expectEqualStrings(said, (try j.issues()).notice.?.text);
 
     // One that syncs ends it.
     try j.startTask(.AutoFetch);
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try expectEqual(null, (try issues(j)).notice);
+    try expectEqual(null, (try j.issues()).notice);
 
     // A question of its sync's git is given up: the fetch is done, and the notice says what git
     // asked.
@@ -2284,12 +2246,12 @@ test "the background's fetch syncs the issues asking nothing, and a sync that fa
     try expectEqualStrings(
         "The issues were not synced: Syncing the issues with the remote origin failed. Git said: it asked " ++
             "for a username and a password for example.com, and nothing answered.",
-        (try issues(j)).notice.?.text,
+        (try j.issues()).notice.?.text,
     );
 }
 
 test "a pull syncs the issues after it, and a sync that fails leaves the pull done with a notice" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .behind = 1 }) });
     j.send(.@"remote.pull", {});
@@ -2302,13 +2264,13 @@ test "a pull syncs the issues after it, and a sync that fails leaves the pull do
     try j.expectSteps(&.{ .@"Git.Pull", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
-    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, "The issues were not synced: "));
+    try expect(std.mem.startsWith(u8, (try j.issues()).notice.?.text, "The issues were not synced: "));
 }
 
 test "a fetch whose sync of the issues fails is done, and a notice says the issues were not synced" {
     var unpushed = example;
     unpushed.notPushed = 2;
-    const j = try shownWith(unpushed);
+    const j = try Journey.showingIssues(unpushed);
     defer j.destroy();
     j.send(.@"remote.fetch", {});
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
@@ -2320,7 +2282,7 @@ test "a fetch whose sync of the issues fails is done, and a notice says the issu
     try expectEqual(0, j.unresolved());
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(.behind, j.state().repo.remoteStatus);
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqualStrings(
         "The issues were not synced: Syncing the issues with the remote origin failed. " ++
             "Git said: remote: Permission denied.",
@@ -2339,28 +2301,28 @@ test "a fetch whose sync of the issues fails is done, and a notice says the issu
     try j.fail(.@"Op.Fetch", .{ .name = .@"Remote.Failed", .cause = "fatal: wrong code" });
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
     try expectEqual(null, (try j.shown()).@"error");
-    try expect(std.mem.endsWith(u8, (try issues(j)).notice.?.text, "Git said: fatal: wrong code"));
+    try expect(std.mem.endsWith(u8, (try j.issues()).notice.?.text, "Git said: fatal: wrong code"));
     j.send(.@"remote.fetch", {});
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try expectEqual(null, (try issues(j)).notice);
+    try expectEqual(null, (try j.issues()).notice);
 }
 
 test "the repository picked again opens its window anew, with no notice of a sync that failed" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"remote.fetch", {});
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try j.fail(.@"Op.Fetch", .{ .name = .@"Issue.Changed", .cause = "the issues changed meanwhile" });
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, "The issues were not synced: "));
+    try expect(std.mem.startsWith(u8, (try j.issues()).notice.?.text, "The issues were not synced: "));
     // The window reopens on the repository it shows: its model is new, and says nothing of before.
     try j.switchTo(journey.demo, j.status(.{}));
     j.send(.@"area.select", .{ .area = .issues });
-    try expectEqual(null, (try issues(j)).notice);
+    try expectEqual(null, (try j.issues()).notice);
 }
 
 test "a sync that goes through ends the notice that the issues were not synced, whatever call made it" {
-    const j = try shownWith(example);
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     const denied: Rt.OpError = .{ .name = .@"Remote.Failed", .cause = "remote: Permission denied." };
     const not_synced = "The issues were not synced: ";
@@ -2368,28 +2330,28 @@ test "a sync that goes through ends the notice that the issues were not synced, 
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try j.fail(.@"Op.Fetch", denied);
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, not_synced));
+    try expect(std.mem.startsWith(u8, (try j.issues()).notice.?.text, not_synced));
     // A push whose sync goes through ends it, though the fetch made it.
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
     try j.answer(.@"Op.Push", .{ .@"Git.Push" = .{} });
     try j.finishWith(.@"Op.Push", j.status(.{}));
-    try expectEqual(null, (try issues(j)).notice);
+    try expectEqual(null, (try j.issues()).notice);
 
     // The background's sync fails, and then its fetch: the notice says the fetch failed.
     try j.startTask(.AutoFetch);
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try j.fail(.@"Op.Fetch", denied);
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try expect(std.mem.startsWith(u8, (try issues(j)).notice.?.text, not_synced));
+    try expect(std.mem.startsWith(u8, (try j.issues()).notice.?.text, not_synced));
     try j.startTask(.AutoFetch);
     try j.failWith(.@"Op.Fetch", denied, j.status(.{}));
-    try expect(!std.mem.startsWith(u8, (try issues(j)).notice.?.text, not_synced));
+    try expect(!std.mem.startsWith(u8, (try j.issues()).notice.?.text, not_synced));
     // A fetch that goes through ends that notice, though its sync fails as the last did, which says
     // nothing new.
     try j.startTask(.AutoFetch);
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = .{} });
     try j.fail(.@"Op.Fetch", denied);
     try j.finishWith(.@"Op.Fetch", j.status(.{}));
-    try expectEqual(null, (try issues(j)).notice);
+    try expectEqual(null, (try j.issues()).notice);
 }

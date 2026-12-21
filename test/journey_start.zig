@@ -100,12 +100,9 @@ test "starting reads git's version, the saved state, the identity, and the statu
 test "a window whose repository is gone says it can't find it, and the repository stays in the list" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
-    saved.repositories = &.{ "/r/gone", demo };
-    saved.windows = &.{"/r/gone"};
     // git's config names no identity.
     try j.gitFound(journey.new_git);
-    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.savedMissing() });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
     // The executor finds the folder gone (ADR 0165): the window says it can't find it, as GitHub
@@ -136,11 +133,7 @@ test "a window whose repository is gone says it can't find it, and the repositor
 test "Remove forgets the repository a window can't find, which then shows none" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
-    saved.repositories = &.{ "/r/gone", demo };
-    saved.windows = &.{"/r/gone"};
-    try j.loadSaved(saved);
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.startMissing(j.savedMissing());
     j.send(.@"missing.remove", {});
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
@@ -154,16 +147,12 @@ test "Remove forgets the repository a window can't find, which then shows none" 
 /// state keeps beside `demo` with `saved_urls` and the alias "Gone app": the window shows
 /// `MissingRepositoryView`.
 fn startGone(j: *Journey, saved_urls: []const t.RepositoryUrl) !void {
-    var saved = j.saved(.{});
-    saved.repositories = &.{ "/r/gone", demo };
-    saved.windows = &.{"/r/gone"};
+    var saved = j.savedMissing();
     saved.aliases = &.{.{ .repository = "/r/gone", .alias = "Gone app" }};
     saved.remoteUrls = saved_urls;
     saved.pinnedBranches = &.{.{ .repository = "/r/gone", .branches = &.{"main"} }};
     saved.repositoryGroups = &.{.{ .name = "Work", .repositories = &.{"/r/gone"} }};
-    try j.loadSaved(saved);
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
-    try j.expectView(.MissingRepositoryView);
+    try j.startMissing(saved);
 }
 
 test "a status that opens saves the URL of its default remote, without a password, where it changed" {
@@ -221,13 +210,10 @@ test "Locate… keeps a repository whose folder is gone at the folder picked, wi
 test "Locate… asks which of the tags that wait and the branches pinned of the repository are gone" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
-    saved.repositories = &.{ "/r/gone", demo };
-    saved.windows = &.{"/r/gone"};
+    var saved = j.savedMissing();
     saved.tagsToPush = &.{.{ .repository = "/r/gone", .tags = &.{ "v1", "v2" } }};
     saved.pinnedBranches = &.{.{ .repository = "/r/gone", .branches = &.{ "main", "old" } }};
-    try j.loadSaved(saved);
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.startMissing(saved);
     j.send(.@"missing.locate", {});
     try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = "/m/gone" } });
     try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = "/m/gone" } });
@@ -1020,12 +1006,9 @@ const of_the_app = [_]journey.M.Action{
 test "a start whose saved window doesn't open shows the blank slate" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
+    var saved = j.savedMissing();
     saved.repositories = &.{ "/r/gone", "/r/lost" };
-    saved.windows = &.{"/r/gone"};
-    try j.loadSaved(saved);
-    try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.startMissing(saved);
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.MissingRepositoryView});
     // Both stay in the saved state, and in the list the window offers: one whose folder is back

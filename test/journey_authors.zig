@@ -71,14 +71,6 @@ fn shown() !*Journey {
     return j;
 }
 
-/// The rows the list `authors` has, from the first.
-fn rows(j: *Journey, a: std.mem.Allocator) ![]const t.AuthorRow {
-    const items = j.slice(a, .authors, 0, 100, null).?;
-    const out = try a.alloc(t.AuthorRow, items.len);
-    for (out, items) |*row, item| row.* = item.authors;
-    return out;
-}
-
 test "the area Authors lists the authors of the commits, then the people of the issues alone" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -100,10 +92,8 @@ test "the area Authors lists the authors of the commits, then the people of the 
     try expectEqual(5, model.rows.?);
     try expectEqual(null, model.page);
     try expectEqualStrings("No author selected", model.placeholder);
-    try expect(for (model.chrome.sidebar.areas) |item| {
-        if (item.area == .authors) break item.selected;
-    } else false);
-    const listed = try rows(j, a);
+    try expect(journey.selectsArea(model.chrome.sidebar, .authors));
+    const listed = try j.listRows(a, .authors);
     // Those of the commits in their order; Grace's capitals in an issue are her address still;
     // then by address those the issues alone name, Margaret by her address, which gives no name.
     const names = [_][]const u8{ "Ada Lovelace", "Grace Hopper", "linus", "Edsger Dijkstra", "margaret@example.com" };
@@ -132,17 +122,17 @@ test "the search narrows the authors to those whose name or address holds it, an
     try expectEqualStrings("LINUS", model.search);
     try expectEqualStrings("1 of 5 authors", model.count);
     try expectEqual(1, model.rows.?);
-    try expectEqualStrings("Linus@example.com", (try rows(j, a))[0].email);
+    try expectEqualStrings("Linus@example.com", (try j.listRows(a, .authors))[0].email);
     // Ada, hidden, is still selected: her page shows, and her row is none of those listed.
     try expectEqual(null, model.selectedRow);
     try expectEqualStrings("Ada Lovelace", model.page.?.name);
     // An id is the place among every author, whatever the search shows.
-    try expectEqual(2, (try rows(j, a))[0].id);
+    try expectEqual(2, (try j.listRows(a, .authors))[0].id);
 
     j.send(.@"authors.search", .{ .search = "hopper" });
-    try expectEqualStrings("Grace Hopper", (try rows(j, a))[0].name);
+    try expectEqualStrings("Grace Hopper", (try j.listRows(a, .authors))[0].name);
     j.send(.@"authors.search", .{ .search = "margaret@" });
-    try expectEqualStrings("margaret@example.com", (try rows(j, a))[0].name);
+    try expectEqualStrings("margaret@example.com", (try j.listRows(a, .authors))[0].name);
     j.send(.@"authors.search", .{ .search = "zz" });
     model = try j.modelOf(.AuthorsView);
     try expectEqualStrings("0 of 5 authors", model.count);
@@ -413,7 +403,7 @@ test "a commit by a new author lists them, the author selected staying, and a re
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.AuthorWeeks" = .{ .weeks = &.{.{ .monday = 19674, .commits = 2 }} } });
     const model = try j.modelOf(.AuthorsView);
     try expectEqualStrings("6 authors", model.count);
-    try expectEqualStrings("Alan Turing", (try rows(j, a))[2].name);
+    try expectEqualStrings("Alan Turing", (try j.listRows(a, .authors))[2].name);
     try expectEqualStrings("Grace Hopper", model.page.?.name);
     try expectEqual(1, model.selectedRow.?);
 }

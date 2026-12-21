@@ -262,13 +262,7 @@ test "a folder from the Dock over the start's error offers to add the repository
 test "a folder from the Dock over a repository gone opens its repository" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{});
-    saved.repositories = &.{ "/r/gone", demo };
-    saved.windows = &.{"/r/gone"};
-    try j.loadSaved(saved);
-    _ = try j.step(.@"Op.OpenWindow", .@"Git.Status");
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
-    try j.expectView(.MissingRepositoryView);
+    try j.startMissing(j.savedMissing());
     j.sendIn(j.window, .@"app.openFolder", .{ .path = demo });
     try expectEqualStrings(demo, (try j.step(.@"Op.OpenFromOutside", .@"Git.Locate")).path);
     try j.answer(.@"Op.OpenFromOutside", .{ .@"Git.Locate" = .{ .top = demo } });

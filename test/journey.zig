@@ -87,6 +87,11 @@ pub const State = struct {
 pub const demo = "/r/demo";
 /// The URL of `demo`'s origin.
 pub const demo_url = "https://example.com/ada/demo.git";
+/// The repository whose folder is gone that the saved state of `Journey.savedMissing` keeps.
+pub const gone = "/r/gone";
+
+/// A status's changes where the working tree is clean.
+pub const no_changes: []const t.Change = &.{};
 
 /// The conflict of a status where both sides modified `app.js`.
 pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
@@ -588,6 +593,25 @@ pub const Journey = struct {
         try j.loadAs(.{}, read);
     }
 
+    /// What `State.Read` reads at a start whose one window is of `gone`, a repository whose folder
+    /// is gone, which the saved state keeps before `demo`.
+    pub fn savedMissing(j: *Journey) t.SavedState {
+        var read = j.saved(.{});
+        read.repositories = &.{ gone, demo };
+        read.windows = &.{gone};
+        return read;
+    }
+
+    /// The start of `read`, whose one window is of a repository whose folder is gone
+    /// (`savedMissing`): the window reads its status, which fails as the executor finds the folder
+    /// gone (ADR 0165), and shows `MissingRepositoryView`.
+    pub fn startMissing(j: *Journey, read: t.SavedState) !void {
+        try j.loadSaved(read);
+        try std.testing.expectEqualStrings(read.windows[0], (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
+        try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+        try j.expectView(.MissingRepositoryView);
+    }
+
     /// git found as `options` say, `read` as the saved state, and git's identity Ada's, with the
     /// branch and the signing of git's global config `options` say.
     fn loadAs(j: *Journey, options: Options, read: t.SavedState) !void {
@@ -987,6 +1011,52 @@ pub const Journey = struct {
         try j.readHeadFiles(&.{});
     }
 
+    /// A session whose window opened `demo`, which keeps `read`, with the area Issues shown, which
+    /// read HEAD's files.
+    pub fn showingIssues(read: t.Issues) !*Journey {
+        const j = try start(.{ .issues = read });
+        errdefer j.destroy();
+        try j.showIssues();
+        j.asked.clearRetainingCapacity();
+        return j;
+    }
+
+    /// The model of the area Issues shown.
+    pub fn issues(j: *const Journey) !t.IssuesModel {
+        return j.modelOf(.IssuesView);
+    }
+
+    /// The ids of the rows of the list of issues shown.
+    pub fn issueRows(j: *Journey) ![]const []const u8 {
+        const rows = (try j.issues()).rows orelse return error.TestExpectedList;
+        const ids = try j.arena.allocator().alloc([]const u8, rows.len);
+        for (ids, rows) |*id, row| id.* = row.id;
+        return ids;
+    }
+
+    /// The rows of the list of issues shown are those of `ids`, in order.
+    pub fn expectIssueRows(j: *Journey, ids: []const []const u8) !void {
+        try std.testing.expectEqualDeep(ids, try j.issueRows());
+    }
+
+    /// An arrow key in the area Issues, `way`, which selects the issue `id`, whose commits the
+    /// detail reads.
+    pub fn stepIssueTo(j: *Journey, way: t.StepWay, id: []const u8) !void {
+        j.send(.@"issue.step", .{ .way = way });
+        try std.testing.expectEqualStrings(id, (try j.issues()).issue.?.id);
+        try std.testing.expectEqualStrings(id, (try j.step(.@"Op.ReadIssueCommits", .@"Git.IssueCommits")).issue);
+        try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    }
+
+    /// An arrow key in the area Issues, `way`, where no issue is that way of the one selected, `id`:
+    /// it stays selected, nothing is read, and nothing is said.
+    pub fn stepIssueNowhere(j: *Journey, way: t.StepWay, id: []const u8) !void {
+        j.send(.@"issue.step", .{ .way = way });
+        try std.testing.expectEqualStrings(id, (try j.issues()).issue.?.id);
+        try std.testing.expectEqual(0, j.unresolved());
+        try std.testing.expectEqual(null, (try j.issues()).notice);
+    }
+
     /// The area Issues shown reads HEAD's files beside the issues, which an issue's text completes
     /// and refers to: the call of the task `ReadHeadFiles` reads `entries` as the files of HEAD as
     /// the status names it.
@@ -1178,6 +1248,30 @@ pub const Journey = struct {
             std.debug.print("expected {t} to be open, the top view is {t}\n", .{ view, (try j.top()).view });
             return error.TestExpectedView;
         };
+    }
+
+    /// The toolbar's frame of the main view on top: that of an area.
+    pub fn chrome(j: *const Journey) !t.Chrome {
+        return switch ((try j.top()).view_model) {
+            inline .ChangesView,
+            .HistoryView,
+            .IssuesView,
+            .StashView,
+            .ReflogView,
+            .FilesView,
+            .AuthorsView,
+            .RefsView,
+            => |model| model.chrome,
+            else => error.TestExpectedMainView,
+        };
+    }
+
+    /// The rows the list `list` has, from the first, read whole as a shell reads them.
+    pub fn listRows(j: *Journey, a: Allocator, comptime list: M.List) ![]const M.ItemOf(list) {
+        const items = j.slice(a, list, 0, std.math.maxInt(u32), null) orelse return error.TestExpectedList;
+        const out = try a.alloc(M.ItemOf(list), items.len);
+        for (out, items) |*row, item| row.* = @field(item, @tagName(list));
+        return out;
     }
 
     /// The diff the changes view on top shows with its rows.
@@ -1434,6 +1528,35 @@ pub const Journey = struct {
         try j.expectView(.ChangesView);
     }
 };
+
+/// The row of `area` in `sidebar`, if it lists one.
+pub fn areaRow(sidebar: t.Sidebar, area: t.Area) ?t.AreaItem {
+    for (sidebar.areas) |item| if (item.area == area) return item;
+    return null;
+}
+
+/// Whether `sidebar` has a row of `area`.
+pub fn listsArea(sidebar: t.Sidebar, area: t.Area) bool {
+    return areaRow(sidebar, area) != null;
+}
+
+/// Whether `sidebar` has a row of `area`, selected.
+pub fn selectsArea(sidebar: t.Sidebar, area: t.Area) bool {
+    const row = areaRow(sidebar, area) orelse return false;
+    return row.selected;
+}
+
+/// Whether `sidebar` checks the item of View that shows `section`.
+pub fn showsSection(sidebar: t.Sidebar, section: t.SidebarSection) !bool {
+    for (sidebar.sections) |item| if (item.section == section) return item.shown;
+    return error.TestExpectedSection;
+}
+
+/// That the strings `got` are `want`, in order.
+pub fn expectStrings(want: []const []const u8, got: []const []const u8) !void {
+    try std.testing.expectEqual(want.len, got.len);
+    for (want, got) |w, g| try std.testing.expectEqualStrings(w, g);
+}
 
 /// The views a tour opens, each from the changes, in the order it opens them.
 const toured = [_]M.View{

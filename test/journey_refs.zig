@@ -12,7 +12,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-const no_changes: []const t.Change = &.{};
+const no_changes = journey.no_changes;
 
 /// Every ref of `demo` as `Git.Refs` reads them: HEAD on `main`, then by full name as git sorts
 /// them, an annotated tag, a note, the stash and an issue's ref among them.
@@ -67,14 +67,6 @@ fn shown() !*Journey {
     return j;
 }
 
-/// The rows the list `refs` has, from the first.
-fn rows(j: *Journey, a: std.mem.Allocator) ![]const t.RefRow {
-    const items = j.slice(a, .refs, 0, 100, null).?;
-    const out = try a.alloc(t.RefRow, items.len);
-    for (out, items) |*row, item| row.* = item.refs;
-    return out;
-}
-
 /// What each row is: a heading by its namespace, a ref by its full name.
 fn labels(a: std.mem.Allocator, of: []const t.RefRow) ![]const []const u8 {
     const out = try a.alloc([]const u8, of.len);
@@ -82,29 +74,11 @@ fn labels(a: std.mem.Allocator, of: []const t.RefRow) ![]const []const u8 {
     return out;
 }
 
-fn expectLabels(want: []const []const u8, got: []const []const u8) !void {
-    try expectEqual(want.len, got.len);
-    for (want, got) |w, g| try expectEqualStrings(w, g);
-}
-
-/// The chrome of the main view on top.
-fn chromeOf(j: *Journey) !t.Chrome {
-    return switch ((try j.top()).view_model) {
-        inline .ChangesView, .RefsView => |model| model.chrome,
-        else => error.TestExpectedView,
-    };
-}
-
 /// Whether the sidebar of the main view on top lists the area Refs, and View checks its item.
 fn listed(j: *Journey) !bool {
-    const sidebar = (try chromeOf(j)).sidebar;
-    const row = for (sidebar.areas) |item| {
-        if (item.area == .refs) break true;
-    } else false;
-    const checked = for (sidebar.sections) |item| {
-        if (item.section == .refs) break item.shown;
-    } else return error.TestExpectedSection;
-    try expectEqual(row, checked);
+    const sidebar = (try j.chrome()).sidebar;
+    const row = journey.listsArea(sidebar, .refs);
+    try expectEqual(row, try journey.showsSection(sidebar, .refs));
     return row;
 }
 
@@ -133,7 +107,7 @@ test "the area Refs is hidden at first, and View shows it after Authors, its ref
     try expectEqual(0, j.unresolved());
 
     try showRefs(j, true);
-    const areas = (try chromeOf(j)).sidebar.areas;
+    const areas = (try j.chrome()).sidebar.areas;
     try expectEqual(t.Area.refs, areas[areas.len - 1].area);
     try expectEqual(t.Area.authors, areas[areas.len - 2].area);
     j.send(.@"area.select", .{ .area = .refs });
@@ -144,9 +118,7 @@ test "the area Refs is hidden at first, and View shows it after Authors, its ref
     try expectEqual(0, j.unresolved());
     const model = try j.modelOf(.RefsView);
     try expectEqualStrings("9 refs", model.count);
-    try expect(for (model.chrome.sidebar.areas) |item| {
-        if (item.area == .refs) break item.selected;
-    } else false);
+    try expect(journey.selectsArea(model.chrome.sidebar, .refs));
 }
 
 test "every ref is listed under its namespace, a note, a stash and an issue's ref with what they point at" {
@@ -155,11 +127,11 @@ test "every ref is listed under its namespace, a note, a stash and an issue's re
     const a = arena.allocator();
     const j = try shown();
     defer j.destroy();
-    const listed_rows = try rows(j, a);
+    const listed_rows = try j.listRows(a, .refs);
     try expectEqual(listed_rows.len, (try j.modelOf(.RefsView)).rows.?);
     // HEAD first with no heading, then the branches, those of the remotes and the tags, then the
     // other namespaces as git sorts them, and the refs right under `refs/` last.
-    try expectLabels(&.{
+    try journey.expectStrings(&.{
         "HEAD",
         "refs/heads/",
         "refs/heads/feature-x",
@@ -231,14 +203,14 @@ test "the search narrows the refs to those whose name or subject holds it, each 
     // HEAD names main in its target alone, which the search doesn't read; the stash's subject
     // names it.
     try expectEqualStrings("3 of 9 refs", model.count);
-    try expectLabels(&.{
+    try journey.expectStrings(&.{
         "refs/heads/",
         "refs/heads/main",
         "refs/remotes/",
         "refs/remotes/origin/main",
         "refs/",
         "refs/stash",
-    }, try labels(a, try rows(j, a)));
+    }, try labels(a, try j.listRows(a, .refs)));
     try expectEqual(null, model.noMatch);
 
     j.send(.@"refs.search", .{ .search = "parser" });
@@ -361,7 +333,7 @@ fn readWith(a: std.mem.Allocator, of: t.Refs, made: t.Ref) !t.Refs {
 
 /// Whether the list of the area Refs has the row of the ref named `name`.
 fn listsRef(j: *Journey, a: std.mem.Allocator, name: []const u8) !bool {
-    for (try rows(j, a)) |row| if (row.group == null and std.mem.eql(u8, row.ref, name)) return true;
+    for (try j.listRows(a, .refs)) |row| if (row.group == null and std.mem.eql(u8, row.ref, name)) return true;
     return false;
 }
 

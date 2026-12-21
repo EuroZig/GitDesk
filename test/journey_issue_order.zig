@@ -87,17 +87,6 @@ const example: t.Issues = .{
     .workflowStates = &.{"backlog"},
 };
 
-fn issues(j: *Journey) !t.IssuesModel {
-    return j.modelOf(.IssuesView);
-}
-
-fn expectRows(j: *Journey, ids: []const []const u8) !void {
-    const rows = (try issues(j)).rows.?;
-    const listed = try j.arena.allocator().alloc([]const u8, rows.len);
-    for (listed, rows) |*id, row| id.* = row.id;
-    try expectEqualDeep(ids, @as([]const []const u8, listed));
-}
-
 /// The criteria of `items`, and the one selected.
 fn expectItems(
     items: []const t.IssueCriterionItem,
@@ -111,21 +100,12 @@ fn expectItems(
     }
 }
 
-/// A session whose window opened `demo`, which keeps the example, with the area Issues shown.
-fn shown() !*Journey {
-    const j = try Journey.start(.{ .issues = example });
-    errdefer j.destroy();
-    try j.showIssues();
-    j.asked.clearRetainingCapacity();
-    return j;
-}
-
 test "the list is sorted by the criterion chosen in its direction, and the issues equal by it by a second" {
-    const j = try shown();
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     // The newest made first, each parent's sub-issues among themselves too.
-    try expectRows(j, &.{ late_id, early_id, parent_id, urgent_sub_id, plain_sub_id });
-    var model = try issues(j);
+    try j.expectIssueRows(&.{ late_id, early_id, parent_id, urgent_sub_id, plain_sub_id });
+    var model = try j.issues();
     try expectEqual(t.IssueOrder{}, model.order);
     try expectItems(model.sortBy, &.{ .created, .updated, .priority, .state, .rank }, .created);
     try expectItems(model.thenBy, &.{ .updated, .priority, .state, .rank }, null);
@@ -137,65 +117,65 @@ test "the list is sorted by the criterion chosen in its direction, and the issue
 
     // By priority, the highest first and those with none last; two equal by it by their ids.
     j.send(.@"issues.sort", .{ .criterion = .priority });
-    try expectRows(j, &.{ early_id, late_id, parent_id, urgent_sub_id, plain_sub_id });
-    model = try issues(j);
+    try j.expectIssueRows(&.{ early_id, late_id, parent_id, urgent_sub_id, plain_sub_id });
+    model = try j.issues();
     try expectItems(model.sortBy, &.{ .created, .updated, .priority, .state, .rank }, .priority);
     try expectItems(model.thenBy, &.{ .created, .updated, .state, .rank }, null);
     // Reversed, the lowest first, and those with none before them.
     j.send(.@"issues.sort.reversed", .{ .reversed = true });
-    try expect((try issues(j)).order.first.reversed);
-    try expectRows(j, &.{ parent_id, plain_sub_id, urgent_sub_id, early_id, late_id });
+    try expect((try j.issues()).order.first.reversed);
+    try j.expectIssueRows(&.{ parent_id, plain_sub_id, urgent_sub_id, early_id, late_id });
     j.send(.@"issues.sort.reversed", .{ .reversed = false });
 
     // Those of one priority by a second criterion, in its direction.
     j.send(.@"issues.sort.then", .{ .criterion = .created });
-    try expectRows(j, &.{ late_id, early_id, parent_id, urgent_sub_id, plain_sub_id });
-    model = try issues(j);
+    try j.expectIssueRows(&.{ late_id, early_id, parent_id, urgent_sub_id, plain_sub_id });
+    model = try j.issues();
     try expectItems(model.thenBy, &.{ .created, .updated, .state, .rank }, .created);
     try expect(try j.can(.@"issues.sort.then.reversed"));
     j.send(.@"issues.sort.then.reversed", .{ .reversed = true });
-    try expectRows(j, &.{ early_id, late_id, parent_id, urgent_sub_id, plain_sub_id });
+    try j.expectIssueRows(&.{ early_id, late_id, parent_id, urgent_sub_id, plain_sub_id });
     try expectEqual(t.IssueOrder{
         .first = .{ .criterion = .priority },
         .then = .{ .criterion = .created, .reversed = true },
-    }, (try issues(j)).order);
+    }, (try j.issues()).order);
 
     // The first's criterion is no second: it sorts by nothing, and says nothing.
     j.send(.@"issues.sort.then", .{ .criterion = .priority });
     try expectEqual(0, j.unresolved());
-    try expectEqual(t.IssueCriterion.created, (try issues(j)).order.then.?.criterion);
+    try expectEqual(t.IssueCriterion.created, (try j.issues()).order.then.?.criterion);
 
     // The first changed to the second's criterion: the second goes, as it would be the first's.
     j.send(.@"issues.sort", .{ .criterion = .created });
-    model = try issues(j);
+    model = try j.issues();
     try expectEqual(t.IssueOrder{}, model.order);
     try expectItems(model.thenBy, &.{ .updated, .priority, .state, .rank }, null);
     try expect(!try j.can(.@"issues.sort.then.reversed"));
-    try expectRows(j, &.{ late_id, early_id, parent_id, urgent_sub_id, plain_sub_id });
+    try j.expectIssueRows(&.{ late_id, early_id, parent_id, urgent_sub_id, plain_sub_id });
 
     // A second, then none again.
     j.send(.@"issues.sort.then", .{ .criterion = .priority });
     j.send(.@"issues.sort.then", .{ .criterion = null });
-    try expectEqual(null, (try issues(j)).order.then);
+    try expectEqual(null, (try j.issues()).order.then);
 }
 
 test "a milestone's list is in the one order, and the board has its own" {
-    const j = try shown();
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     j.send(.@"issues.sort", .{ .criterion = .priority });
     j.send(.@"milestone.select", .{ .milestone = milestone_id });
-    try expectEqualStrings("2.0", (try issues(j)).title);
-    try expectRows(j, &.{ parent_id, urgent_sub_id, plain_sub_id });
+    try expectEqualStrings("2.0", (try j.issues()).title);
+    try j.expectIssueRows(&.{ parent_id, urgent_sub_id, plain_sub_id });
     j.send(.@"issues.sort.reversed", .{ .reversed = true });
-    try expectRows(j, &.{ parent_id, plain_sub_id, urgent_sub_id });
+    try j.expectIssueRows(&.{ parent_id, plain_sub_id, urgent_sub_id });
     // Every milestone's keeps it.
     j.send(.@"area.select", .{ .area = .issues });
-    try expectRows(j, &.{ parent_id, plain_sub_id, urgent_sub_id, early_id, late_id });
+    try j.expectIssueRows(&.{ parent_id, plain_sub_id, urgent_sub_id, early_id, late_id });
 
     // The board is in the person's order until they choose another, which the list keeps not.
     j.send(.@"issues.sort.then", .{ .criterion = .created });
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
-    var board = try issues(j);
+    var board = try j.issues();
     try expectEqual(t.IssueOrder.manual, board.order);
     try expectItems(board.sortBy, &.{ .created, .updated, .priority, .state, .rank }, .rank);
     try expectItems(board.thenBy, &.{ .created, .updated, .priority, .state }, null);
@@ -206,7 +186,7 @@ test "a milestone's list is in the one order, and the board has its own" {
     j.send(.@"issues.sort.then", .{ .criterion = .created });
     try expect(try j.can(.@"issues.sort.then.reversed"));
     j.send(.@"issues.sort.then.reversed", .{ .reversed = true });
-    board = try issues(j);
+    board = try j.issues();
     try expectEqual(t.IssueOrder{
         .first = .{ .criterion = .priority },
         .then = .{ .criterion = .created, .reversed = true },
@@ -217,12 +197,12 @@ test "a milestone's list is in the one order, and the board has its own" {
     try expectEqual(t.IssueOrder{
         .first = .{ .criterion = .priority, .reversed = true },
         .then = .{ .criterion = .created },
-    }, (try issues(j)).order);
+    }, (try j.issues()).order);
 }
 
 /// The ids of the cards of the backlog, the first column of the board shown.
 fn expectCards(j: *Journey, ids: []const []const u8) !void {
-    const cards = (try issues(j)).columns[0].cards;
+    const cards = (try j.issues()).columns[0].cards;
     const shown_ids = try j.arena.allocator().alloc([]const u8, cards.len);
     for (shown_ids, cards) |*id, card| id.* = card.id;
     try expectEqualDeep(ids, @as([]const []const u8, shown_ids));
@@ -230,7 +210,7 @@ fn expectCards(j: *Journey, ids: []const []const u8) !void {
 
 /// The card of the issue `id` in the backlog.
 fn cardOf(j: *Journey, id: []const u8) !t.IssueCard {
-    for ((try issues(j)).columns[0].cards) |card| if (std.mem.eql(u8, card.id, id)) return card;
+    for ((try j.issues()).columns[0].cards) |card| if (std.mem.eql(u8, card.id, id)) return card;
     return error.NoSuchCard;
 }
 
@@ -258,7 +238,7 @@ test "the board sorted by priority then Manual reorders a card within its priori
     const j = try byPriorityThenManual(example);
     defer j.destroy();
     try expectCards(j, &.{ early_id, urgent_sub_id, late_id, parent_id, plain_sub_id });
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqualStrings("Cards are reordered among those of the same priority", model.reorderRefused.?);
     // Each card lands in the gaps around those of its priority, and moves up and down within them.
     const early = try cardOf(j, early_id);
@@ -359,7 +339,7 @@ test "the board sorted by Date Created alone, or by Manual bottom first, refuses
     j.send(.@"issues.sort.then", .{ .criterion = null });
     j.send(.@"issues.sort", .{ .criterion = .created });
     try expectCards(j, &.{ late_id, urgent_sub_id, plain_sub_id, early_id, parent_id });
-    var model = try issues(j);
+    var model = try j.issues();
     try expectEqualStrings("Sort by Manual, first or then, to reorder cards", model.reorderRefused.?);
     for (model.columns[0].cards) |card| {
         try expectEqual(null, card.lands);
@@ -373,7 +353,7 @@ test "the board sorted by Date Created alone, or by Manual bottom first, refuses
     // By Manual, bottom first: reordered not either.
     j.send(.@"issues.sort", .{ .criterion = .rank });
     j.send(.@"issues.sort.reversed", .{ .reversed = true });
-    model = try issues(j);
+    model = try j.issues();
     try expectEqualStrings("Sort Manual Top First to reorder cards", model.reorderRefused.?);
     try expectCards(j, &.{ late_id, urgent_sub_id, plain_sub_id, early_id, parent_id });
     j.send(.@"issue.move", .{ .issue = parent_id, .column = 0, .before = late_id });
@@ -381,7 +361,7 @@ test "the board sorted by Date Created alone, or by Manual bottom first, refuses
 
     // Top first: every card lands anywhere in its column, and nothing is refused.
     j.send(.@"issues.sort.reversed", .{ .reversed = false });
-    model = try issues(j);
+    model = try j.issues();
     try expectEqual(null, model.reorderRefused);
     try expectEqual(t.IssueGaps{ .first = 0, .last = 5 }, (try cardOf(j, late_id)).lands.?);
     j.send(.@"issue.move", .{ .issue = late_id, .column = 0, .before = parent_id });
@@ -389,7 +369,7 @@ test "the board sorted by Date Created alone, or by Manual bottom first, refuses
 }
 
 test "the order is kept as the layout is: the repository opened again takes it, and a quit saves it" {
-    const j = try shown();
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     const order: t.IssueOrder = .{
         .first = .{ .criterion = .state },
@@ -407,10 +387,10 @@ test "the order is kept as the layout is: the repository opened again takes it, 
     // as the layout is kept.
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
     try j.showIssues();
-    try expectEqual(t.IssueOrder{}, (try issues(j)).order);
+    try expectEqual(t.IssueOrder{}, (try j.issues()).order);
     try j.switchTo(journey.demo, j.status(.{}));
     try j.showIssues();
-    try expectEqual(order, (try issues(j)).order);
+    try expectEqual(order, (try j.issues()).order);
 
     // The list in its order, laid out as the list, is saved with the window.
     j.send(.@"app.quit", {});
@@ -424,9 +404,9 @@ test "the order is kept as the layout is: the repository opened again takes it, 
     const k = try Journey.start(.{ .issues = example, .issues_layouts = quit.issuesLayouts });
     defer k.destroy();
     try k.showIssues();
-    try expectEqual(order, (try issues(k)).order);
+    try expectEqual(order, (try k.issues()).order);
     k.send(.@"issues.layout", .{ .issuesLayout = .board });
-    try expectEqual(board_order, (try issues(k)).order);
+    try expectEqual(board_order, (try k.issues()).order);
 
     // The board by Manual and the list the newest first again, the window says nothing of its
     // issues at the quit.
@@ -440,7 +420,7 @@ test "the order is kept as the layout is: the repository opened again takes it, 
 }
 
 test "a window closed with its list in an order opens again in it" {
-    const j = try shown();
+    const j = try Journey.showingIssues(example);
     defer j.destroy();
     const first = j.window.?;
     j.send(.@"issues.sort", .{ .criterion = .rank });
@@ -457,5 +437,5 @@ test "a window closed with its list in an order opens again in it" {
     try j.finishWith(.@"Op.OpenWindow", j.status(.{}));
     try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = example });
     try j.showIssues();
-    try expectEqual(t.IssueOrder{ .first = .{ .criterion = .rank } }, (try issues(j)).order);
+    try expectEqual(t.IssueOrder{ .first = .{ .criterion = .rank } }, (try j.issues()).order);
 }

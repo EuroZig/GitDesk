@@ -182,47 +182,31 @@ fn branchShown(j: *Journey) ?[]const u8 {
     return if (history.showsBranch) history.branch else null;
 }
 
-/// The toolbar's frame of the view shown.
-fn chrome(j: *Journey) !t.Chrome {
-    return switch ((try j.top()).view_model) {
-        inline .ChangesView,
-        .HistoryView,
-        .IssuesView,
-        .StashView,
-        .ReflogView,
-        .FilesView,
-        .AuthorsView,
-        .RefsView,
-        => |model| model.chrome,
-        else => error.TestExpectedMainView,
-    };
-}
-
 test "from the Changes to the History, the Issues and a branch's history, back to the Changes and forward again" {
     const j = try begin();
     defer j.destroy();
     try show(j, .history);
     try j.expectStack(&.{.HistoryView});
-    try expectEqualStrings("Back to Changes", (try chrome(j)).back);
+    try expectEqualStrings("Back to Changes", (try j.chrome()).back);
     try show(j, .issues);
     try j.expectStack(&.{.IssuesView});
     try showBranch(j, "feature-x");
     try expectEqualStrings("feature-x", branchShown(j).?);
-    try expectEqualStrings("Back to Issues", (try chrome(j)).back);
-    try expectEqualStrings("Forward", (try chrome(j)).forward);
+    try expectEqualStrings("Back to Issues", (try j.chrome()).back);
+    try expectEqualStrings("Forward", (try j.chrome()).forward);
     try expect(!try j.can(.@"window.forward"));
 
     // Back along each place, to the Changes, where Back is withheld.
     try go(j, .@"window.back", .IssuesView);
-    try expectEqualStrings("Back to History", (try chrome(j)).back);
-    try expectEqualStrings("Forward to feature-x", (try chrome(j)).forward);
+    try expectEqualStrings("Back to History", (try j.chrome()).back);
+    try expectEqualStrings("Forward to feature-x", (try j.chrome()).forward);
     try go(j, .@"window.back", .HistoryView);
     // History is HEAD's: the branch shown before is so no more.
     try expectEqual(null, branchShown(j));
     try go(j, .@"window.back", .ChangesView);
     try expect(!try j.can(.@"window.back"));
-    try expectEqualStrings("Back", (try chrome(j)).back);
-    try expectEqualStrings("Forward to History", (try chrome(j)).forward);
+    try expectEqualStrings("Back", (try j.chrome()).back);
+    try expectEqualStrings("Forward to History", (try j.chrome()).forward);
 
     // Forward again, to the branch's history, where Forward is withheld: the moves added no place.
     try go(j, .@"window.forward", .HistoryView);
@@ -243,13 +227,13 @@ test "a move to a new place cuts the places ahead, and one to the place shown ad
     try expect(try j.can(.@"window.forward"));
     // The History again: the window stands where it stood, with the Issues ahead.
     try show(j, .history);
-    try expectEqualStrings("Forward to Issues", (try chrome(j)).forward);
+    try expectEqualStrings("Forward to Issues", (try j.chrome()).forward);
     // The Files: the Issues ahead are cut.
     try show(j, .files);
     try j.expectStack(&.{.FilesView});
     try expect(!try j.can(.@"window.forward"));
     try go(j, .@"window.back", .HistoryView);
-    try expectEqualStrings("Forward to Files", (try chrome(j)).forward);
+    try expectEqualStrings("Forward to Files", (try j.chrome()).forward);
     try go(j, .@"window.back", .ChangesView);
     try expect(!try j.can(.@"window.back"));
 }
@@ -260,18 +244,18 @@ test "Back and Forward pass over a branch deleted and an area hidden" {
     try showBranch(j, "feature-x");
     try show(j, .issues);
     try show(j, .history);
-    try expectEqualStrings("Back to Issues", (try chrome(j)).back);
+    try expectEqualStrings("Back to Issues", (try j.chrome()).back);
 
     // View hides the Issues: Back passes over them, to the branch.
     j.send(.@"sidebar.issues.toggle", {});
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqualStrings("Back to feature-x", (try chrome(j)).back);
+    try expectEqualStrings("Back to feature-x", (try j.chrome()).back);
 
     // The branch is deleted outside GitDesk: Back passes over it too, to the Changes.
     j.notify(.{ .status = j.status(.{ .stashes = over.stashes, .branches = &.{"main"} }) });
-    try expectEqualStrings("Back to Changes", (try chrome(j)).back);
+    try expectEqualStrings("Back to Changes", (try j.chrome()).back);
     try go(j, .@"window.back", .ChangesView);
-    try expectEqualStrings("Forward to History", (try chrome(j)).forward);
+    try expectEqualStrings("Forward to History", (try j.chrome()).forward);
     try go(j, .@"window.forward", .HistoryView);
     try expect(!try j.can(.@"window.forward"));
 }
@@ -281,7 +265,7 @@ test "Back is withheld at the trail's start, and once another repository is open
     defer j.destroy();
     try expect(!try j.can(.@"window.back"));
     try expect(!try j.can(.@"window.forward"));
-    try expectEqualStrings("Back", (try chrome(j)).back);
+    try expectEqualStrings("Back", (try j.chrome()).back);
     // The Changes again add no place.
     try show(j, .changes);
     try expect(!try j.can(.@"window.back"));
@@ -325,24 +309,24 @@ test "Back and Forward reach the area Refs, and pass over it once View hides it"
     j.notify(.{ .status = j.status(over) });
     try show(j, .refs);
     try j.expectStack(&.{.RefsView});
-    try expectEqualStrings("Back to Changes", (try chrome(j)).back);
+    try expectEqualStrings("Back to Changes", (try j.chrome()).back);
     try show(j, .history);
-    try expectEqualStrings("Back to Refs", (try chrome(j)).back);
+    try expectEqualStrings("Back to Refs", (try j.chrome()).back);
 
     // Back to the Refs, their refs read again, and on to the Changes; then Forward again.
     try go(j, .@"window.back", .RefsView);
-    try expectEqualStrings("Forward to History", (try chrome(j)).forward);
+    try expectEqualStrings("Forward to History", (try j.chrome()).forward);
     try go(j, .@"window.back", .ChangesView);
-    try expectEqualStrings("Forward to Refs", (try chrome(j)).forward);
+    try expectEqualStrings("Forward to Refs", (try j.chrome()).forward);
     try go(j, .@"window.forward", .RefsView);
     try go(j, .@"window.forward", .HistoryView);
 
     // View hides the Refs: Back and Forward pass over them.
     j.send(.@"sidebar.refs.toggle", {});
     try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqualStrings("Back to Changes", (try chrome(j)).back);
+    try expectEqualStrings("Back to Changes", (try j.chrome()).back);
     try go(j, .@"window.back", .ChangesView);
-    try expectEqualStrings("Forward to History", (try chrome(j)).forward);
+    try expectEqualStrings("Forward to History", (try j.chrome()).forward);
 }
 
 test "back from an issue selected to an author's page, a file of the area Files and a commit selected, and forward" {
@@ -375,7 +359,7 @@ test "back from an issue selected to an author's page, a file of the area Files 
     j.send(.@"issue.select", .{ .issue = second_id });
     try settle(j);
     try expectEqual(null, j.app.issues_area.milestone.get());
-    try expectEqualStrings("Back to Issues", (try chrome(j)).back);
+    try expectEqualStrings("Back to Issues", (try j.chrome()).back);
 
     // Back along each place, each selected again, to the Changes.
     try goEach(j, .@"window.back", &.{
@@ -457,7 +441,7 @@ test "Back to a commit HEAD's history holds no more shows the History alone" {
     const moved: []const t.CommitInfo = &.{.{ .sha = "d4", .summary = "Start again", .pushed = true, .tags = &.{} }};
     j.notify(.{ .status = j.status(.{ .stashes = over.stashes, .commits = moved, .totalCommits = 1 }) });
     try expectEqual(.history, j.state().window.trail.back);
-    try expectEqualStrings("Back to History", (try chrome(j)).back);
+    try expectEqualStrings("Back to History", (try j.chrome()).back);
     j.asked.clearRetainingCapacity();
     try go(j, .@"window.back", .HistoryView);
     // The History is shown, and no commit is read.

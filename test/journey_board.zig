@@ -95,15 +95,10 @@ const example: t.Issues = .{
     .logins = &.{.{ .email = "ada@example.com", .login = "ada-l" }},
 };
 
-/// The model of the area Issues shown.
-fn issues(j: *Journey) !t.IssuesModel {
-    return j.modelOf(.IssuesView);
-}
-
 /// The ids of the cards of each column of the board shown.
 fn cardIds(j: *Journey) ![]const []const []const u8 {
     const a = j.arena.allocator();
-    const columns = (try issues(j)).columns;
+    const columns = (try j.issues()).columns;
     const out = try a.alloc([]const []const u8, columns.len);
     for (out, columns) |*ids, column| {
         const each = try a.alloc([]const u8, column.cards.len);
@@ -120,9 +115,7 @@ fn expectCards(j: *Journey, ids: []const []const []const u8) !void {
 /// A session whose window opened `demo`, which keeps `read`, with the area Issues shown as a
 /// board.
 fn boardOf(read: t.Issues) !*Journey {
-    const j = try Journey.start(.{ .issues = read });
-    errdefer j.destroy();
-    try j.showIssues();
+    const j = try Journey.showingIssues(read);
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
     return j;
 }
@@ -149,7 +142,7 @@ fn moved(j: *Journey, id: []const u8, state: t.IssueState, workflow: ?u32, rank:
 test "the board has a column per workflow state, then done work, each with its cards in the person's order" {
     const j = try boardOf(example);
     defer j.destroy();
-    const model = try issues(j);
+    const model = try j.issues();
     try expectEqual(.board, model.layout);
     try expectEqual(4, model.columns.len);
     for (model.columns, [_][]const u8{ "backlog", "in-progress", "review", gitdesk_texts.done_work }) |c, name|
@@ -183,7 +176,7 @@ test "the board has a column per workflow state, then done work, each with its c
     // The closed ones: done work, the oldest made first and then by id, and the states say so.
     j.send(.@"issues.state", .{ .state = .closed });
     try expectCards(j, &.{ &.{}, &.{}, &.{}, &.{ done_sub_id, closed_id, under_closed_id } });
-    const closed = try issues(j);
+    const closed = try j.issues();
     try expectEqualStrings(gitdesk_texts.open_work_hidden, closed.columns[0].empty.?);
     try expectEqual(null, closed.columns[3].empty);
     // No state's column takes the one under a done issue.
@@ -195,7 +188,7 @@ test "the board has a column per workflow state, then done work, each with its c
     j.send(.@"issues.state", .{ .state = .open });
     j.send(.@"issues.label", .{ .label = 0 });
     try expectCards(j, &.{ &.{blocker_id}, &.{}, &.{}, &.{} });
-    try expectEqualStrings(gitdesk_texts.no_cards, (try issues(j)).columns[1].empty.?);
+    try expectEqualStrings(gitdesk_texts.no_cards, (try j.issues()).columns[1].empty.?);
     j.send(.@"issues.label", .{ .label = null });
     j.send(.@"issues.search", .{ .search = "drag" });
     try expectCards(j, &.{ &.{sub_id}, &.{}, &.{}, &.{} });
@@ -204,8 +197,8 @@ test "the board has a column per workflow state, then done work, each with its c
     // A card selected is the issue selected, which the detail shows.
     j.send(.@"issue.select", .{ .issue = sub_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
-    try expect((try issues(j)).columns[0].cards[1].selected);
-    try expectEqualStrings(sub_id, (try issues(j)).issue.?.id);
+    try expect((try j.issues()).columns[0].cards[1].selected);
+    try expectEqualStrings(sub_id, (try j.issues()).issue.?.id);
 }
 
 test "the layout is the window's: it stays as another area is shown, and the list has no columns" {
@@ -213,11 +206,11 @@ test "the layout is the window's: it stays as another area is shown, and the lis
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"area.select", .{ .area = .issues });
-    try expectEqual(.board, (try issues(j)).layout);
-    try expectEqual(4, (try issues(j)).columns.len);
+    try expectEqual(.board, (try j.issues()).layout);
+    try expectEqual(4, (try j.issues()).columns.len);
     try expect(try j.can(.@"issues.detail.toggle"));
     j.send(.@"issues.layout", .{ .issuesLayout = .list });
-    const list = try issues(j);
+    const list = try j.issues();
     try expectEqual(.list, list.layout);
     try expectEqual(0, list.columns.len);
     // The list shows its detail whatever the board's toggle says: it offers no toggle.
@@ -233,7 +226,7 @@ fn commitsOf(j: *Journey) ![]const u8 {
 test "the detail beside the board hides and shows again, by its toggle and by a card opened" {
     const j = try boardOf(example);
     defer j.destroy();
-    var model = try issues(j);
+    var model = try j.issues();
     try expect(!model.detailHidden);
     try expectEqualStrings(gitdesk_texts.hide_issue_details, model.detailToggle);
     j.send(.@"issue.select", .{ .issue = sub_id });
@@ -241,16 +234,16 @@ test "the detail beside the board hides and shows again, by its toggle and by a 
 
     // Hidden, a card selected is the issue selected, whose commits nothing reads.
     j.send(.@"issues.detail.toggle", {});
-    model = try issues(j);
+    model = try j.issues();
     try expect(model.detailHidden);
     try expectEqualStrings(gitdesk_texts.show_issue_details, model.detailToggle);
     j.send(.@"issue.select", .{ .issue = blocker_id });
     try expect(!j.holds(.@"Op.ReadIssueCommits"));
-    try expect((try issues(j)).columns[0].cards[0].selected);
+    try expect((try j.issues()).columns[0].cards[0].selected);
 
     // Shown again by the toggle, the detail reads the commits of the card selected.
     j.send(.@"issues.detail.toggle", {});
-    model = try issues(j);
+    model = try j.issues();
     try expect(!model.detailHidden);
     try expectEqualStrings(gitdesk_texts.hide_issue_details, model.detailToggle);
     try expectEqualStrings(blocker_id, try commitsOf(j));
@@ -263,7 +256,7 @@ test "the detail beside the board hides and shows again, by its toggle and by a 
     // A card opened while it is hidden is selected, and the detail shows it with its commits.
     j.send(.@"issues.detail.toggle", {});
     j.send(.@"issue.open", .{ .issue = parent_id });
-    model = try issues(j);
+    model = try j.issues();
     try expect(!model.detailHidden);
     try expectEqualStrings(parent_id, model.issue.?.id);
     try expectEqualStrings(parent_id, try commitsOf(j));
@@ -278,7 +271,7 @@ test "the detail beside the board hides and shows again, by its toggle and by a 
     try expectEqualStrings(sub_id, try commitsOf(j));
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
-    try expect((try issues(j)).detailHidden);
+    try expect((try j.issues()).detailHidden);
     try expectEqual(0, j.unresolved());
 }
 
@@ -418,25 +411,8 @@ test "a move where the card can't land, or would land where it is, writes nothin
     j.send(.@"issue.move", .{ .issue = blocker_id, .column = 0, .before = sub_id });
     j.send(.@"issue.move", .{ .issue = review_id, .column = 2 });
     try expectEqual(0, j.unresolved());
-    try expectEqual(null, (try issues(j)).notice);
+    try expectEqual(null, (try j.issues()).notice);
     try expectCards(j, &.{ &.{ blocker_id, sub_id }, &.{parent_id}, &.{review_id}, &.{} });
-}
-
-/// An arrow key on the board, `way`, which selects the card `id`, whose commits the detail reads.
-fn stepTo(j: *Journey, way: t.StepWay, id: []const u8) !void {
-    j.send(.@"issue.step", .{ .way = way });
-    try expectEqualStrings(id, (try issues(j)).issue.?.id);
-    try expectEqualStrings(id, try commitsOf(j));
-    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
-}
-
-/// An arrow key on the board, `way`, where no card is that way of the one selected, `id`: it
-/// stays selected, and nothing is read.
-fn stepNowhere(j: *Journey, way: t.StepWay, id: []const u8) !void {
-    j.send(.@"issue.step", .{ .way = way });
-    try expectEqualStrings(id, (try issues(j)).issue.?.id);
-    try expectEqual(0, j.unresolved());
-    try expectEqual(null, (try issues(j)).notice);
 }
 
 test "the arrow keys step up and down a column, and left and right to the card at its place" {
@@ -444,32 +420,32 @@ test "the arrow keys step up and down a column, and left and right to the card a
     defer j.destroy();
     // backlog: blocker, sub; in-progress: parent; review: review; done work: none.
     // With no card selected, the first card of the first column with cards.
-    try stepTo(j, .down, blocker_id);
-    try stepTo(j, .down, sub_id);
-    try stepNowhere(j, .down, sub_id);
-    try stepTo(j, .up, blocker_id);
-    try stepNowhere(j, .up, blocker_id);
-    try stepNowhere(j, .left, blocker_id);
+    try j.stepIssueTo(.down, blocker_id);
+    try j.stepIssueTo(.down, sub_id);
+    try j.stepIssueNowhere(.down, sub_id);
+    try j.stepIssueTo(.up, blocker_id);
+    try j.stepIssueNowhere(.up, blocker_id);
+    try j.stepIssueNowhere(.left, blocker_id);
     // The second card of its column, to a column with one: that column's last.
-    try stepTo(j, .down, sub_id);
-    try stepTo(j, .right, parent_id);
-    try stepTo(j, .right, review_id);
+    try j.stepIssueTo(.down, sub_id);
+    try j.stepIssueTo(.right, parent_id);
+    try j.stepIssueTo(.right, review_id);
     // Done work shows no card while the filter shows the open issues.
-    try stepNowhere(j, .right, review_id);
-    try stepTo(j, .left, parent_id);
-    try stepTo(j, .left, blocker_id);
+    try j.stepIssueNowhere(.right, review_id);
+    try j.stepIssueTo(.left, parent_id);
+    try j.stepIssueTo(.left, blocker_id);
 
     // A column the filter leaves empty is passed over.
     j.send(.@"issues.search", .{ .search = "re" });
     try expectCards(j, &.{ &.{ blocker_id, sub_id }, &.{}, &.{review_id}, &.{} });
-    try stepTo(j, .down, sub_id);
-    try stepTo(j, .right, review_id);
-    try stepTo(j, .left, blocker_id);
+    try j.stepIssueTo(.down, sub_id);
+    try j.stepIssueTo(.right, review_id);
+    try j.stepIssueTo(.left, blocker_id);
     // A card the filter hides is no place to step from: the first card is.
     j.send(.@"issues.search", .{ .search = "Reviewed" });
     try expectCards(j, &.{ &.{}, &.{}, &.{review_id}, &.{} });
-    try stepTo(j, .up, review_id);
-    try stepNowhere(j, .left, review_id);
+    try j.stepIssueTo(.up, review_id);
+    try j.stepIssueNowhere(.left, review_id);
     j.send(.@"issues.search", .{ .search = "" });
 
     // The list's rows are the shell's to step across: the key is not offered there.

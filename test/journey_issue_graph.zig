@@ -451,22 +451,10 @@ fn indexOf(graph: t.IssueGraphModel, id: []const u8) u32 {
 }
 
 /// An arrow key on the graph, `way`, which selects the card of `id`, whose commits the detail
-/// reads.
+/// reads (`Journey.stepIssueTo`).
 fn stepTo(j: *Journey, way: t.StepWay, id: []const u8) !void {
-    j.send(.@"issue.step", .{ .way = way });
-    const model = try j.modelOf(.IssuesView);
-    try expectEqualStrings(id, model.issue.?.id);
-    try expect((try cardOf(model.graph.?, id))[0].selected);
-    try expectEqualStrings(id, (try j.step(.@"Op.ReadIssueCommits", .@"Git.IssueCommits")).issue);
-    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
-}
-
-/// An arrow key on the graph, `way`, where no issue's card is that way of the one selected, `id`:
-/// it stays selected, and nothing is read.
-fn stepNowhere(j: *Journey, way: t.StepWay, id: []const u8) !void {
-    j.send(.@"issue.step", .{ .way = way });
-    try expectEqualStrings(id, (try j.modelOf(.IssuesView)).issue.?.id);
-    try expectEqual(0, j.unresolved());
+    try j.stepIssueTo(way, id);
+    try expect((try cardOf(try graphOf(j), id))[0].selected);
 }
 
 test "the arrow keys step to the nearest issue's card that way, past the commits and the people" {
@@ -485,16 +473,16 @@ test "the arrow keys step to the nearest issue's card that way, past the commits
 
     // With no card selected, the first issue, top to bottom and left to right.
     try stepTo(j, .right, parent_id);
-    try stepNowhere(j, .up, parent_id);
-    try stepNowhere(j, .left, parent_id);
+    try j.stepIssueNowhere(.up, parent_id);
+    try j.stepIssueNowhere(.left, parent_id);
     try stepTo(j, .right, sub_id);
     try stepTo(j, .left, parent_id);
     // Down: the nearest row, then the nearest column.
     try stepTo(j, .down, sub_id);
     try stepTo(j, .down, blocker_id);
     try stepTo(j, .down, alone_id);
-    try stepNowhere(j, .down, alone_id);
-    try stepNowhere(j, .left, alone_id);
+    try j.stepIssueNowhere(.down, alone_id);
+    try j.stepIssueNowhere(.left, alone_id);
     // Right: the nearest column, then the nearest row.
     try stepTo(j, .right, sub_id);
     try stepTo(j, .down, blocker_id);

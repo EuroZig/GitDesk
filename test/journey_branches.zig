@@ -10,7 +10,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-const no_changes: []const t.Change = &.{};
+const no_changes = journey.no_changes;
 
 /// What `Git.StashPush` answers where it made a stash.
 const made_stash: t.Stashed = .{ .made = "5a5a5a5a" };
@@ -1653,14 +1653,14 @@ test "the conflicts a stash pop in a terminal left are resolved, not aborted, an
 test "changes go to the stash and come back" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expect(!listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
+    try expect(!journey.listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
     j.send(.@"changes.stashAll", {});
     _ = try j.request(.@"Op.StashAll");
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = made_stash });
     const stashed = journey.app_js_modified;
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stashes = journey.main_stash }));
     try j.expectStack(&.{.ChangesView});
-    try expect(listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
+    try expect(journey.listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
 
     try j.showStash(stashed);
     try j.expectView(.StashView);
@@ -1680,7 +1680,7 @@ test "changes go to the stash and come back" {
     try j.finishWith(.@"Op.RestoreStash", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     try expect(!j.state().repo.hasStash);
-    try expect(!listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
+    try expect(!journey.listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
 }
 
 test "a changed file is stashed alone, and a file of the stash restored with the stash kept" {
@@ -1692,7 +1692,7 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
     try expect(try j.can(.@"changes.file.stash"));
     j.send(.@"changes.file.stash", {});
-    try expectPaths(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+    try journey.expectStrings(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
     // A second report of the stash comes late, and changes nothing.
     try j.answerTwice(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
     const stashed = journey.app_js_modified;
@@ -1705,7 +1705,7 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     j.send(.@"changes.file.stash", {});
     try j.expectView(.ConfirmOverwriteStashDialog);
     j.send(.@"dialog.submit", {});
-    try expectPaths(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+    try journey.expectStrings(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stashes = journey.main_stash }));
     try j.expectStack(&.{.ChangesView});
@@ -1751,7 +1751,7 @@ test "the files whose boxes are checked are stashed, the others left" {
     j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
     try expect(try j.can(.@"changes.stashChecked"));
     j.send(.@"changes.stashChecked", {});
-    try expectPaths(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+    try journey.expectStrings(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
     const notes: []const t.Change = &.{.{ .path = "notes.txt", .kind = .modified }};
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = notes, .stashes = journey.main_stash }));
@@ -1772,7 +1772,7 @@ test "the files whose boxes are checked are stashed, the others left" {
     j.send(.@"changes.stashChecked", {});
     try j.expectView(.ConfirmOverwriteStashDialog);
     j.send(.@"dialog.submit", {});
-    try expectPaths(&.{"notes.txt"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+    try journey.expectStrings(&.{"notes.txt"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
 }
 
 test "under the stash and the menu of a file of it, the menu bar stashes the files checked and says why not" {
@@ -1834,18 +1834,6 @@ test "under the stash and the menu of a file of it, the menu bar stashes the fil
     }) });
     try j.expectView(.StashFileContextMenu);
     try expectEqual(.rebasing, (try j.withheld(.@"branch.new.open")).?.reason.canCreateBranch);
-}
-
-/// That `paths` are `expected`, in order.
-fn expectPaths(expected: []const []const u8, paths: []const []const u8) !void {
-    try expectEqual(expected.len, paths.len);
-    for (expected, paths) |want, path| try expectEqualStrings(want, path);
-}
-
-/// Whether `sidebar` has a row of `area`.
-fn listsArea(sidebar: t.Sidebar, area: t.Area) bool {
-    for (sidebar.areas) |item| if (item.area == area) return true;
-    return false;
 }
 
 /// The areas `sidebar` lists, in order, and the one selected.

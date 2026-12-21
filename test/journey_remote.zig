@@ -6,6 +6,7 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
+const no_changes = journey.no_changes;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -1081,8 +1082,6 @@ const with_topic: []const t.RemoteBranchInfo = &.{
     .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
     .{ .remote = "origin", .branch = "topic" },
 };
-
-const no_changes: []const t.Change = &.{};
 
 /// The switch the newest checkout asks for is to `branch`, made from origin's `track` where it is
 /// not null.

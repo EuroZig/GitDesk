@@ -249,6 +249,14 @@ pub const views: []const uim.def.View = &.{
                 .when = .hasChanges,
                 .payload = t.Path,
             },
+            // The changed files selected, one or several, each toggled as its box toggles it, as
+            // Space does in GitHub Desktop's list (docs/decisions.md).
+            .{
+                .name = .@"changes.files.toggleInclude",
+                .do = .to(.@"Op.UpdatePartialSelection"),
+                .when = .hasFiles,
+                .given = files,
+            },
             // Includes or leaves out the files that show (ADR 0153).
             .{
                 .name = .@"changes.includeAll.toggle",

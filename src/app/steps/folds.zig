@@ -733,6 +733,30 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
             );
             return;
         },
+        // The files selected, each as its box toggles it; those a status since says are no change
+        // are left as they are.
+        .@"changes.files.toggleInclude" => {
+            const one: [1][]const u8 = .{call.params.path orelse ""};
+            const named = call.params.paths orelse &one;
+            var whole: std.ArrayList(bool) = .empty;
+            defer whole.deinit(gpa);
+            for (excluded) |other| if (!forms.contains(named, other)) must(left_out.append(gpa, other));
+            for (named) |path| {
+                const was_excluded = forms.contains(excluded, path);
+                const changed = app.isChanged(path);
+                const was_whole = changed and !was_excluded and app.partialOf(path) == null;
+                must(whole.append(gpa, was_whole));
+                if (was_whole or (!changed and was_excluded)) must(left_out.append(gpa, path));
+                if (changed) app.setPartial(path, null);
+            }
+            app.setExcluded(left_out.items);
+            // Each file named that is a change is included whole after it, or not at all.
+            for (named, whole.items) |path, was| if (app.isChanged(path)) Always.at(
+                .file_toggled_whole_or_not_at_all,
+                app.inclusionOf(path) == if (was) t.Inclusion.none else .all,
+            );
+            return;
+        },
         .@"diff.line.toggleInclude" => |range| return toggleLines(app, range.path, .{ .rows = range }),
         .@"diff.hunk.toggleInclude" => |hunk| return toggleLines(app, hunk.path, .{ .hunk = hunk.hunk }),
     }

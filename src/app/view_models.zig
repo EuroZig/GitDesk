@@ -407,6 +407,7 @@ fn localRow(
         .behindParent = if (tip) |known| known.behindParent != 0 else false,
         .worktree = if (worktree) |folder| texts.inWorktree(a, app.shared.language, folder.name()) else null,
         .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
+        .takesCommits = true,
     };
 }
 
@@ -545,6 +546,7 @@ pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const 
     const start = @min(from, shown.len);
     const picked = app.selection.commits.get() orelse &.{};
     const rewritable = app.rewritableCount();
+    const drops = app.dropsSelected();
     const has_remote = app.st().remote;
     const waiting = app.tagsWaiting();
     const out = must(a.dupe(t.CommitInfo, shown[start..@max(start, @min(to, shown.len))]));
@@ -559,6 +561,7 @@ pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const 
         // Nor is a commit of a branch not checked out (ADR 0215), nor one a search found, whose
         // list is not the history a drop moves commits in.
         commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() and !app.searching() else false;
+        commit.takesDrop = drops and commit.rewritable;
         commit.byline = if (commit.author) |author| texts.byline(a, app.shared.clock(), author) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
         commit.graph = if (graph) app.listedList().rowAt(place) else null;
@@ -859,6 +862,7 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
             .items = listed(a, app, 0, t.page_size),
             .rowsKey = commitsKey(app),
         },
+        .takesDropAtTop = app.dropsSelected(),
         .graphLanes = if (!loading and app.drawsGraph()) app.listedList().lanes else 0,
         .showsGraph = app.shared.history_options.graph,
         .order = app.shared.history_options.order,

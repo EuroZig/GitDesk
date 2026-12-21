@@ -827,7 +827,8 @@ pub const Window = struct {
     pub const selectedCommit = selections.selectedCommit;
     pub const describedCommit = selections.describedCommit;
     const selectedCount = selections.selectedCount;
-    const selectedRewritable = selections.selectedRewritable;
+    pub const selectedRewritable = selections.selectedRewritable;
+    pub const dropsSelected = selections.dropsSelected;
     pub const squashedSelected = selections.squashedSelected;
     const menuCommit = selections.menuCommit;
     pub const menuOfSeveral = selections.menuOfSeveral;
@@ -1171,6 +1172,7 @@ pub const Window = struct {
                 .@"changes.file.ignoreExtension",
                 .@"changes.files.include",
                 .@"changes.files.exclude",
+                .@"changes.files.toggleInclude",
                 .@"file.copyPath",
                 .@"file.copyRelativePath",
                 => .{ .path = app.selectedChangedFile(), .paths = app.changedFilesSelected() },

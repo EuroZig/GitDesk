@@ -2480,6 +2480,34 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
     try expectEqualStrings("c3", (try j.step(.@"Op.ReorderCommits", .@"Git.Reorder")).before.?);
 }
 
+test "the commits selected take a drop on or under a row, and over the first, where each can be written again" {
+    const j = try Journey.start(no_force_push_prompt);
+    defer j.destroy();
+    const merged: []const t.CommitInfo = &.{
+        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
+        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
+        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged, .changes = no_changes }) });
+    j.send(.@"area.select", .{ .area = .history });
+    // Those after the merge, selected, drop on or under the rows that can be written again.
+    j.send(.@"commit.select", .{ .shas = &.{ "d4", "c3" } });
+    var model = try j.topModel(.HistoryView);
+    var items = model.commits.?.items;
+    try expect(model.takesDropAtTop);
+    try expect(items[0].takesDrop and items[1].takesDrop);
+    try expect(!items[2].takesDrop and !items[3].takesDrop);
+    // With the merge among them, they drop nowhere in the list: a branch of the sidebar still
+    // takes them.
+    j.send(.@"commit.select", .{ .shas = &.{ "c3", "m2" } });
+    model = try j.topModel(.HistoryView);
+    items = model.commits.?.items;
+    try expect(!model.takesDropAtTop);
+    for (items) |commit| try expect(!commit.takesDrop);
+    for (model.chrome.sidebar.branches) |row| try expect(row.takesCommits);
+}
+
 test "a commit dropped on a commit without a sha can't be squashed" {
     const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
@@ -3875,6 +3903,8 @@ test "selecting a remote's branch shows its history, read by refs/remotes, and p
     try expectEqualStrings("origin/topic", model.title);
     try expectEqualStrings("Check Out origin/topic", model.chrome.checkoutSelected);
     try expect((try remoteRow(model, "origin", "topic")).selected);
+    // A remote's rows take no commits dragged from the history.
+    for (model.chrome.sidebar.remoteBranches) |row| try expect(!row.takesCommits);
     for (model.chrome.sidebar.branches) |row| try expect(!row.selected);
     for (model.chrome.sidebar.areas) |area| try expect(!area.selected);
     try expect(j.state().history.showsOther and j.state().history.showsBranch);

@@ -32,6 +32,10 @@ pub const CommitInfo = struct {
     /// merge. A shell starts no reorder or squash of a commit without it, and squashes none into
     /// one. A result leaves it false.
     rewritable: bool = false,
+    /// The commits selected, dragged, may be dropped on its row, which squashes them into it, or
+    /// right under it, which moves them there: it and each of them can be written again. A result
+    /// leaves it false.
+    takesDrop: bool = false,
     /// Who wrote it and how long ago, in words, from seven days on the date in the author's time
     /// zone: "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03"
     /// (docs/adr/index.md#0152). Null in a result, and where the

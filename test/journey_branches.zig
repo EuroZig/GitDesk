@@ -2384,6 +2384,8 @@ test "the sidebar lists the local branches as a tree, folders before what they h
         try expectEqual(null, row.remote);
         try expectEqual(null, row.trackedBy);
         try expect(!row.selected);
+        // A local branch's row takes commits dragged from the history, a folder's none.
+        try expectEqual(w.kind == .branch, row.takesCommits);
     }
     // A folder carries no branch and no mark; a branch its whole name.
     try expectEqual(null, rows[1].branch);

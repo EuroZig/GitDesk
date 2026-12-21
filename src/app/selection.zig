@@ -384,6 +384,13 @@ pub fn selectedRewritable(app: *const Window) bool {
     return shas.len != 0;
 }
 
+/// The commits the history has selected, dragged, may be dropped into its list or on a commit of
+/// it, which writes them again: each can be written again, and the list is the current branch's,
+/// not a branch's not checked out nor what a search found, as `CommitInfo.rewritable` has it.
+pub fn dropsSelected(app: *const Window) bool {
+    return app.selectedRewritable() and !app.showsOther() and !app.searching();
+}
+
 /// What Squash N Commits… is given: the commits the history has selected, two or more of the
 /// current branch's, and the one they are squashed into, `onto` where it is one of them, else the
 /// oldest of them; neither where they are not so, as of the menu of a commit not selected.

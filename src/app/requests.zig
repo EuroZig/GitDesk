@@ -1629,6 +1629,10 @@ fn toggled(
         .@"changes.files.include", .@"changes.files.exclude" => {
             if (call.params.paths == null) return invalid(op, "no files are named");
         },
+        // The files selected, one or several.
+        .@"changes.files.toggleInclude" => {
+            if (call.params.paths == null and call.params.path == null) return invalid(op, "no files are named");
+        },
         .@"diff.line.toggleInclude" => |range| {
             const diff = shownLines(app, range.path) orelse return invalid(op, "the lines of the file are not shown");
             // A drag upwards names its rows from the lowest.

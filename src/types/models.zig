@@ -376,6 +376,9 @@ pub const BranchRow = struct {
     trackedBy: ?[]const u8 = null,
     /// The history shows this branch.
     selected: bool = false,
+    /// Commits dragged from the history may be dropped on the row, which picks them onto its
+    /// branch: a local branch's row; a remote's, its branches' and a folder's take none.
+    takesCommits: bool = false,
 };
 
 /// What frames a main view of a repository, which the model of each of the three carries as its
@@ -697,6 +700,10 @@ pub const HistoryModel = struct {
     /// selected, or while a comparison is shown the commits of its tab, or those a search found.
     /// Null while the first page of the branch selected loads, or of a search.
     commits: ?CommitList = null,
+    /// The commits selected, dragged, may be dropped over the first row, at the newest end, which
+    /// moves them there: each can be written again, as a commit's `takesDrop` says of a drop on or
+    /// under its row.
+    takesDropAtTop: bool = false,
     /// How many lanes the graph of the commits listed has, the most a row of it reaches: the
     /// width of the column a shell draws it in. 0 while no graph is drawn: the graph is off, or
     /// the list is no whole history, a search's, a file's or a comparison's.

@@ -3917,6 +3917,28 @@ test "the menu of a file among several selected acts on them all, and withholds 
     try expect(!try j.can(.@"changes.file.discard"));
 }
 
+test "Space toggles each changed file selected as its box does, one or several" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = three_changed }) });
+    const all: []const []const u8 = &.{ "app.js", "notes.txt", "docs/old.md" };
+    // With none selected it is withheld; the one file selected is left out, and then included again.
+    try expect(!try j.can(.@"changes.files.toggleInclude"));
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    j.send(.@"changes.files.toggleInclude", {});
+    try expect(j.app.isExcluded("app.js"));
+    j.send(.@"changes.files.toggleInclude", {});
+    try expect(!j.app.isExcluded("app.js"));
+
+    // Of several, each is toggled by itself: the one left out is included, the others left out.
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    j.send(.@"changes.files.select", .{ .paths = all });
+    j.send(.@"changes.files.toggleInclude", {});
+    try expect(j.app.isExcluded("app.js") and !j.app.isExcluded("notes.txt") and j.app.isExcluded("docs/old.md"));
+    j.send(.@"changes.files.toggleInclude", {});
+    try expect(!j.app.isExcluded("app.js") and j.app.isExcluded("notes.txt") and !j.app.isExcluded("docs/old.md"));
+}
+
 test "amending a commit that names no co-authors keeps the field Co-Authors as it was" {
     const j = try amendingHead(amended);
     defer j.destroy();

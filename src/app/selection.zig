@@ -394,7 +394,7 @@ pub fn dropsSelected(app: *const Window) bool {
 /// What Squash N Commits… is given: the commits the history has selected, two or more of the
 /// current branch's, and the one they are squashed into, `onto` where it is one of them, else the
 /// oldest of them; neither where they are not so, as of the menu of a commit not selected.
-pub fn squashedSelected(app: *const Window, onto: ?[]const u8) t.SquashDrop {
+pub fn squashedSelected(app: *const Window, onto: ?[]const u8) t.CommitsDrop {
     const shas = app.selection.commits.get() orelse return .{};
     if (shas.len < 2) return .{};
     var into = shas[0];

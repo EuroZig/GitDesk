@@ -1333,7 +1333,7 @@ fn squash(a: Allocator, app: *const Window, shas: []const []const u8, onto: []co
 
 /// The reorder of `op` a question asked about: the commits the drag of `dropped` dropped where it
 /// dropped them, else those moved by the keyboard, to the place the app core holds.
-fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: t.StashedDrop) Rt.Prepared(op) {
+fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: t.CommitsDrop) Rt.Prepared(op) {
     const target = dropped.dropTarget orelse return .{ .request = .{
         .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
         .before = uim.typed.clone(a, app.placeBefore()),

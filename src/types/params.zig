@@ -635,18 +635,13 @@ pub const RebaseParams = struct {
     stashFor: ?StashFor = null,
 };
 
-/// The params of `Op.ReorderCommits`, `Op.StashAndReorder` and `Op.StashAndSquash`: the commits a
-/// drag dropped and where; neither for commits moved by the keyboard.
-pub const StashedDrop = struct {
-    shas: ?[]const []const u8 = null,
-    dropTarget: ?DropTarget = null,
-};
-
-/// The params of `SquashDialog` and `Op.SquashCommits`: the commits a drag dropped and the commit
-/// it dropped them on, which every way to them gives; what `commit.squash` is given: the commits
-/// selected and the one they are squashed into, null where fewer than two are selected or the
-/// commit of the menu is not one of them.
-pub const SquashDrop = struct {
+/// The commits a drag dropped and where. The params of `Op.ReorderCommits` and
+/// `Op.StashAndReorder`, null for commits moved by the keyboard; of `SquashDialog`,
+/// `Op.SquashCommits` and `Op.StashAndSquash`, the commit they were dropped on, which every way to
+/// them gives; and what `commit.squash` is given: the commits selected and the one they are
+/// squashed into, null where fewer than two are selected or the commit of the menu is not one of
+/// them.
+pub const CommitsDrop = struct {
     shas: ?[]const []const u8 = null,
     dropTarget: ?DropTarget = null,
 };
@@ -681,6 +676,7 @@ pub const Submodule = struct {
 /// (docs/adr/index.md#0171).
 pub const CommitOption = enum { bypassHooks, signedOffBy, allowEmpty };
 
+/// The option `commitOptions.toggle` turns, and `Op.SetCommitOption` with it.
 pub const CommitOptionToggle = struct {
     option: CommitOption,
 };
@@ -709,6 +705,7 @@ pub const MergeStrategy = enum {
     }
 };
 
+/// The strategy `merge.strategy.select` picks, and `Op.SetMergeStrategy` keeps.
 pub const MergeStrategyChoice = struct {
     strategy: MergeStrategy,
 };
@@ -877,14 +874,6 @@ pub const StashFiles = struct {
 pub const NewRepositoryAt = struct {
     name: ?[]const u8 = null,
     path: ?[]const u8 = null,
-};
-
-pub const SetCommitOptionParams = struct {
-    option: CommitOption,
-};
-
-pub const SetMergeStrategyParams = struct {
-    strategy: MergeStrategy,
 };
 
 /// The order of the commits of the history picked, which `history.order.set` carries.

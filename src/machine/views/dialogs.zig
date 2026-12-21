@@ -415,7 +415,7 @@ pub const views: []const uim.def.View = &.{
         .name = .SquashDialog,
         .kind = .dialog,
         .form = .SquashDialog,
-        .params = t.SquashDrop,
+        .params = t.CommitsDrop,
         .view_model = t.FormDialogModel,
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Squash.Route"), .valid_form = true },

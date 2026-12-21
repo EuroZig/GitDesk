@@ -55,85 +55,37 @@ pub fn Of(comptime M: type) type {
             return open and forward != null;
         }
 
-        pub fn backIsHistory(back: ?t.TrailPlace) bool {
-            return back == .history;
+        /// The place of the trail behind, or ahead, is of the kind `place`: the conditions of
+        /// `Back.Route` and `Forward.Route`, one of each per place (`trail_places` in
+        /// src/machine.zig), which read the same type and differ by the place they read alone.
+        fn trailIs(comptime place: t.TrailPlace) fn (?t.TrailPlace) bool {
+            return struct {
+                fn holds(at: ?t.TrailPlace) bool {
+                    return at == place;
+                }
+            }.holds;
         }
 
-        pub fn backIsCommit(back: ?t.TrailPlace) bool {
-            return back == .commit;
-        }
-
-        pub fn backIsFileHistory(back: ?t.TrailPlace) bool {
-            return back == .fileHistory;
-        }
-
-        pub fn backIsIssues(back: ?t.TrailPlace) bool {
-            return back == .issues;
-        }
-
-        pub fn backIsStash(back: ?t.TrailPlace) bool {
-            return back == .stash;
-        }
-
-        pub fn backIsReflog(back: ?t.TrailPlace) bool {
-            return back == .reflog;
-        }
-
-        pub fn backIsFiles(back: ?t.TrailPlace) bool {
-            return back == .files;
-        }
-
-        pub fn backIsAuthors(back: ?t.TrailPlace) bool {
-            return back == .authors;
-        }
-
-        pub fn backIsRefs(back: ?t.TrailPlace) bool {
-            return back == .refs;
-        }
-
-        pub fn backIsBranch(back: ?t.TrailPlace) bool {
-            return back == .branch;
-        }
-
-        pub fn forwardIsHistory(forward: ?t.TrailPlace) bool {
-            return forward == .history;
-        }
-
-        pub fn forwardIsCommit(forward: ?t.TrailPlace) bool {
-            return forward == .commit;
-        }
-
-        pub fn forwardIsFileHistory(forward: ?t.TrailPlace) bool {
-            return forward == .fileHistory;
-        }
-
-        pub fn forwardIsIssues(forward: ?t.TrailPlace) bool {
-            return forward == .issues;
-        }
-
-        pub fn forwardIsStash(forward: ?t.TrailPlace) bool {
-            return forward == .stash;
-        }
-
-        pub fn forwardIsReflog(forward: ?t.TrailPlace) bool {
-            return forward == .reflog;
-        }
-
-        pub fn forwardIsFiles(forward: ?t.TrailPlace) bool {
-            return forward == .files;
-        }
-
-        pub fn forwardIsAuthors(forward: ?t.TrailPlace) bool {
-            return forward == .authors;
-        }
-
-        pub fn forwardIsRefs(forward: ?t.TrailPlace) bool {
-            return forward == .refs;
-        }
-
-        pub fn forwardIsBranch(forward: ?t.TrailPlace) bool {
-            return forward == .branch;
-        }
+        pub const backIsHistory = trailIs(.history);
+        pub const backIsCommit = trailIs(.commit);
+        pub const backIsFileHistory = trailIs(.fileHistory);
+        pub const backIsIssues = trailIs(.issues);
+        pub const backIsStash = trailIs(.stash);
+        pub const backIsReflog = trailIs(.reflog);
+        pub const backIsFiles = trailIs(.files);
+        pub const backIsAuthors = trailIs(.authors);
+        pub const backIsRefs = trailIs(.refs);
+        pub const backIsBranch = trailIs(.branch);
+        pub const forwardIsHistory = backIsHistory;
+        pub const forwardIsCommit = backIsCommit;
+        pub const forwardIsFileHistory = backIsFileHistory;
+        pub const forwardIsIssues = backIsIssues;
+        pub const forwardIsStash = backIsStash;
+        pub const forwardIsReflog = backIsReflog;
+        pub const forwardIsFiles = backIsFiles;
+        pub const forwardIsAuthors = backIsAuthors;
+        pub const forwardIsRefs = backIsRefs;
+        pub const forwardIsBranch = backIsBranch;
 
         /// A repository is open, and `fact` holds of it.
         fn whileOpen(open: bool, fact: bool) bool {

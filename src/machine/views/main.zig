@@ -150,7 +150,7 @@ pub fn commitActions(comptime reorder: uim.def.Action, comptime save_patch: uim.
         reorder,
         // Squash is given the commits selected and the oldest of them, or the menu's, which they
         // are squashed into, as a drop of them on it squashes them (docs/decisions.md).
-        .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.SquashDrop },
+        .{ .name = .@"commit.squash", .do = .to(.SquashDialog), .when = .canSquashSelected, .given = t.CommitsDrop },
         .{
             .name = .@"commit.editMessage",
             .do = .to(.EditCommitMessageDialog),

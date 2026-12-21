@@ -261,7 +261,7 @@ pub const machine: uim.Machine = .{
     // The conditions of the global actions that act on the repository open read whether one is
     // open: over the blank slate, the list of repositories offers none of them
     // (docs/adr/index.md#0191).
-    .conditions = &.{
+    .conditions = &([_]uim.def.Condition{
         .{ .name = .hasNoRemote, .reads = &.{.window(.@"repo.remoteStatus")} },
         // The area `area.select` names is the main view shown, and which area it names
         // (docs/adr/index.md#0213).
@@ -291,26 +291,7 @@ pub const machine: uim.Machine = .{
         // `Forward.Route` go (src/app/trail.zig).
         .{ .name = .canGoBack, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.back") } },
         .{ .name = .canGoForward, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.forward") } },
-        .{ .name = .backIsHistory, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsCommit, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsFileHistory, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsIssues, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsStash, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsReflog, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsFiles, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsAuthors, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsRefs, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .backIsBranch, .reads = &.{.window(.@"trail.back")} },
-        .{ .name = .forwardIsHistory, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsCommit, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsFileHistory, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsIssues, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsStash, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsReflog, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsFiles, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsAuthors, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsRefs, .reads = &.{.window(.@"trail.forward")} },
-        .{ .name = .forwardIsBranch, .reads = &.{.window(.@"trail.forward")} },
+    } ++ trailConditions(.back) ++ trailConditions(.forward) ++ [_]uim.def.Condition{
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -988,7 +969,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .arrivesToAdd, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesToClone, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesInFiles, .reads = &.{ .view, .window(.arrival) } },
-    },
+    }),
     .holds_of = @import("machine/conditions.zig").Of,
     // What runs in no window leaves an error to the machine's routes alone: it stays the app's
     // error, which no window shows. The start routes every error itself, and the save a quit runs
@@ -1410,35 +1391,9 @@ pub const machine: uim.Machine = .{
             .{ .when = .areaIsAuthors, .do = .to(.@"Op.ShowAuthors") },
             .{ .when = .areaIsRefs, .do = .to(.@"Op.ShowRefs") },
         }, .otherwise = .to(.ChangesView) },
-        // The place Back and Forward go to, by its kind: the operation that shows its area, which
-        // moves the window along its trail, and adds no place to it (src/app/trail.zig). History
-        // is HEAD's, whatever branch the history shows, and so are a commit selected in it and a
-        // file's history; the operation of the area Issues, Files or Authors selects what the
-        // place had selected, where it is still there.
-        .{ .name = .@"Back.Route", .cases = &.{
-            .{ .when = .backIsHistory, .do = .to(.@"Op.ShowHistory") },
-            .{ .when = .backIsCommit, .do = .to(.@"Op.ShowCommit") },
-            .{ .when = .backIsFileHistory, .do = .to(.@"Op.ShowFileHistory") },
-            .{ .when = .backIsIssues, .do = .to(.@"Op.ShowIssues") },
-            .{ .when = .backIsStash, .do = .to(.@"Op.ShowStash") },
-            .{ .when = .backIsReflog, .do = .to(.@"Op.ShowReflog") },
-            .{ .when = .backIsFiles, .do = .to(.@"Op.ShowFiles") },
-            .{ .when = .backIsAuthors, .do = .to(.@"Op.ShowAuthors") },
-            .{ .when = .backIsRefs, .do = .to(.@"Op.ShowRefs") },
-            .{ .when = .backIsBranch, .do = .to(.@"Op.ShowBranch") },
-        }, .otherwise = .to(.@"Op.ShowChanges") },
-        .{ .name = .@"Forward.Route", .cases = &.{
-            .{ .when = .forwardIsHistory, .do = .to(.@"Op.ShowHistory") },
-            .{ .when = .forwardIsCommit, .do = .to(.@"Op.ShowCommit") },
-            .{ .when = .forwardIsFileHistory, .do = .to(.@"Op.ShowFileHistory") },
-            .{ .when = .forwardIsIssues, .do = .to(.@"Op.ShowIssues") },
-            .{ .when = .forwardIsStash, .do = .to(.@"Op.ShowStash") },
-            .{ .when = .forwardIsReflog, .do = .to(.@"Op.ShowReflog") },
-            .{ .when = .forwardIsFiles, .do = .to(.@"Op.ShowFiles") },
-            .{ .when = .forwardIsAuthors, .do = .to(.@"Op.ShowAuthors") },
-            .{ .when = .forwardIsRefs, .do = .to(.@"Op.ShowRefs") },
-            .{ .when = .forwardIsBranch, .do = .to(.@"Op.ShowBranch") },
-        }, .otherwise = .to(.@"Op.ShowChanges") },
+        // The place Back and Forward go to, by its kind (`trail_places`).
+        trailRoute(.back),
+        trailRoute(.forward),
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
             .{ .when = .amending, .do = .to(.@"Op.AmendCommit") },
@@ -2101,6 +2056,60 @@ const window_errors: []const uim.def.ErrorRoute = &.{
     .{ .name = .any, .do = .to(.ErrorDialog) },
 };
 
+/// The places of the trail Back and Forward go to, each with the conditions that hold where the
+/// place behind and the place ahead are of its kind, and the operation that shows its area, which
+/// moves the window along its trail and adds no place to it (src/app/trail.zig). A place of none
+/// of them is the changes'. History is HEAD's, whatever branch the history shows, and so are a
+/// commit selected in it and a file's history; the operation of the area Issues, Files or Authors
+/// selects what the place had selected, where it is still there.
+const trail_places = [_]struct { back: uim.def.Name, forward: uim.def.Name, show: uim.def.Name }{
+    .{ .back = .backIsHistory, .forward = .forwardIsHistory, .show = .@"Op.ShowHistory" },
+    .{ .back = .backIsCommit, .forward = .forwardIsCommit, .show = .@"Op.ShowCommit" },
+    .{ .back = .backIsFileHistory, .forward = .forwardIsFileHistory, .show = .@"Op.ShowFileHistory" },
+    .{ .back = .backIsIssues, .forward = .forwardIsIssues, .show = .@"Op.ShowIssues" },
+    .{ .back = .backIsStash, .forward = .forwardIsStash, .show = .@"Op.ShowStash" },
+    .{ .back = .backIsReflog, .forward = .forwardIsReflog, .show = .@"Op.ShowReflog" },
+    .{ .back = .backIsFiles, .forward = .forwardIsFiles, .show = .@"Op.ShowFiles" },
+    .{ .back = .backIsAuthors, .forward = .forwardIsAuthors, .show = .@"Op.ShowAuthors" },
+    .{ .back = .backIsRefs, .forward = .forwardIsRefs, .show = .@"Op.ShowRefs" },
+    .{ .back = .backIsBranch, .forward = .forwardIsBranch, .show = .@"Op.ShowBranch" },
+};
+
+/// The way along the trail Back or Forward goes.
+const TrailWay = enum { back, forward };
+
+/// The conditions of `trail_places` going `way`, each reading the place that way.
+fn trailConditions(comptime way: TrailWay) [trail_places.len]uim.def.Condition {
+    comptime {
+        var out: [trail_places.len]uim.def.Condition = undefined;
+        for (trail_places, &out) |place, *condition| condition.* = switch (way) {
+            .back => .{ .name = place.back, .reads = &.{.window(.@"trail.back")} },
+            .forward => .{ .name = place.forward, .reads = &.{.window(.@"trail.forward")} },
+        };
+        return out;
+    }
+}
+
+/// `Back.Route` or `Forward.Route`: the operation of the place of `trail_places` going `way`.
+fn trailRoute(comptime way: TrailWay) uim.def.Route {
+    comptime {
+        var cases: [trail_places.len]uim.def.Case = undefined;
+        for (trail_places, &cases) |place, *case| case.* = switch (way) {
+            .back => .{ .when = place.back, .do = .to(place.show) },
+            .forward => .{ .when = place.forward, .do = .to(place.show) },
+        };
+        const done = cases;
+        return .{
+            .name = switch (way) {
+                .back => .@"Back.Route",
+                .forward => .@"Forward.Route",
+            },
+            .cases = &done,
+            .otherwise = .to(.@"Op.ShowChanges"),
+        };
+    }
+}
+
 /// The machine as the runtime, the host and the C ABI run it. A machine with
 /// a mistake doesn't compile.
 pub const M = uim.Compiled(machine);
@@ -2117,6 +2126,8 @@ pub const Kept = kept.Of(M);
 /// The operations `ops`, each with effects keeping what `kept.Of` gives between its steps.
 fn keeping(comptime ops: []const uim.def.Operation) []const uim.def.Operation {
     comptime {
+        // The machine's declaration is one evaluation, whose loops share its quota of branches.
+        @setEvalBranchQuota(10 * ops.len);
         var out = ops[0..ops.len].*;
         for (&out) |*op| {
             if (op.effects.len > 0) op.keeps_of = kept.Of;

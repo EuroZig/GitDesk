@@ -1,4 +1,5 @@
-//! The dialog of an error, and the confirmations asked before a change.
+//! The dialog of an error, the confirmations asked before a change, and the alert that says the
+//! command line tool is installed.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -64,7 +65,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Confirm dropping the stash.
+    // Confirm dropping the stash.
     .{
         .name = .ConfirmDiscardStashDialog,
         .kind = .dialog,
@@ -76,7 +77,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † A branch has one stash: stashing where it has one asks first, and overwrites it (params:
+    // A branch has one stash: stashing where it has one asks first, and overwrites it (params:
     // what the stash is made for, the branch a switch goes to, a drag's drop), as GitHub Desktop
     // does (ADR 0247).
     .{
@@ -90,7 +91,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Checking out a commit detaches HEAD.
+    // Checking out a commit detaches HEAD.
     .{
         .name = .ConfirmCheckoutCommitDialog,
         .kind = .dialog,
@@ -115,7 +116,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Confirm undoing the last commit.
+    // Confirm undoing the last commit.
     .{
         .name = .ConfirmUndoCommitDialog,
         .kind = .dialog,
@@ -127,7 +128,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Confirm removing a linked worktree.
+    // Confirm removing a linked worktree.
     .{
         .name = .ConfirmRemoveWorktreeDialog,
         .kind = .dialog,
@@ -166,7 +167,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Some included changes are hidden by the filter.
+    // Some included changes are hidden by the filter.
     .{
         .name = .ConfirmCommitFilteredChangesDialog,
         .kind = .dialog,
@@ -192,7 +193,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Reset the branch to the (unpushed) commit of the menu it was opened from.
+    // Reset the branch to the (unpushed) commit of the menu it was opened from.
     .{
         .name = .ConfirmResetToCommitDialog,
         .kind = .dialog,
@@ -217,7 +218,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Delete a local tag.
+    // Delete a local tag.
     .{
         .name = .ConfirmDeleteTagDialog,
         .kind = .dialog,

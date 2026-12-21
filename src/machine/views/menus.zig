@@ -1,4 +1,4 @@
-//! The foldout, the menus and the popovers over the main views of a repository open.
+//! The foldouts, the menus and the popovers over the main views of a repository open.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -127,7 +127,7 @@ pub const views: []const uim.def.View = &.{
             dismiss,
         },
     },
-    // † Right-click on a WorktreeRow (params: worktree).
+    // Right-click on a WorktreeRow (params: worktree).
     .{
         .name = .WorktreeContextMenu,
         .kind = .menu,
@@ -383,7 +383,7 @@ pub const views: []const uim.def.View = &.{
             dismiss,
         },
     },
-    // Diff settings: hide whitespace, unified/split.
+    // Diff settings: hide whitespace, and the layout, unified, split or words.
     .{
         .name = .DiffSettingsPopover,
         .kind = .popover,

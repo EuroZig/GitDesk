@@ -1,5 +1,6 @@
-//! The dialogs that act on the repository open: its alias, a new issue, a worktree, its branches,
-//! a merge, a rebase, a tag, a cherry-pick, a squash, an amend, a push the remote refused, and its
+//! The dialogs that act on the repository open, by area: its alias, the issues' columns and
+//! mirrors, its worktrees, branches, remotes, git-flow and submodules, a merge, a rebase, a tag,
+//! a cherry-pick, a squash, an amend, a commit's message, a push the remote refused, and its
 //! conflicts.
 
 const uim = @import("uim");
@@ -36,7 +37,7 @@ const preview: uim.def.Action = .{
 };
 
 pub const views: []const uim.def.View = &.{
-    // † Give the repository open a display alias in the list. The field starts with the alias it
+    // Give the repository open a display alias in the list. The field starts with the alias it
     // has (ADR 0172).
     .{
         .name = .CreateAliasDialog,
@@ -332,7 +333,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Pick a base branch to rebase the current branch onto. The branch picked says beforehand
+    // Pick a base branch to rebase the current branch onto. The branch picked says beforehand
     // whether files would conflict.
     .{
         .name = .RebaseDialog,
@@ -347,7 +348,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † A rebase, a reorder or a squash will require force push (params: which, and a drag's
+    // A rebase, a reorder or a squash will require force push (params: which, and a drag's
     // drop). Cancelling goes back to what asked for it: a move by the keyboard goes on, to a place
     // that may write nothing the upstream holds. Its box turns Settings › Prompts › Force pushing
     // off as it is confirmed, whatever follows.
@@ -449,7 +450,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Remote has newer commits; offer to fetch.
+    // Remote has newer commits; offer to fetch.
     .{
         .name = .PushRejectedDialog,
         .kind = .dialog,
@@ -490,7 +491,7 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
-    // † Confirm aborting the merge/rebase/cherry-pick/revert/patches.
+    // Confirm aborting the merge/rebase/cherry-pick/revert/patches.
     .{
         .name = .ConfirmAbortOperationDialog,
         .kind = .dialog,

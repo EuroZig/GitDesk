@@ -5,7 +5,7 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 
 pub const views: []const uim.def.View = &.{
-    // † Onboarding on the first run: Git author name and email.
+    // Onboarding on the first run: Git author name and email.
     .{
         .name = .WelcomeConfigureGit,
         .kind = .main,
@@ -27,7 +27,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"start.retry", .do = .to(.@"Op.LoadAppState") },
         },
     },
-    // † Blank slate, while no repository is open: create, clone or add a repository, or open
+    // Blank slate, while no repository is open: create, clone or add a repository, or open
     // the list of the repositories kept, where one whose folder is gone is removed
     // (docs/adr/index.md#0191).
     .{

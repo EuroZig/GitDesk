@@ -1,13 +1,13 @@
-//! The views of the windows of the settings, About, the keyboard shortcuts and the log, and the
-//! dialogs over About.
+//! The views of the windows of the settings, About, the keyboard shortcuts and the log, the sheet
+//! over the settings that holds the tools the person added, and the dialogs over About.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const cancel = @import("dialogs.zig").cancel;
 
 pub const views: []const uim.def.View = &.{
-    // The view of the window of the settings: a pane each for Integrations, Git, Prompts, Templates
-    // and Repositories, the one shown picked by the window's toolbar. A change applies at once, and
+    // The view of the window of the settings: a pane each for Integrations, Git, Appearance, Prompts,
+    // Templates and Repositories, the one shown picked by the window's toolbar. A change applies at once, and
     // nothing saves or cancels: the window's close closes it
     // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md). It asks for no
     // permission to notify, as GitDesk shows no notification (ADR 0257).
@@ -83,7 +83,7 @@ pub const views: []const uim.def.View = &.{
             cancel,
         },
     },
-    // † The view of the window About: the app's name and version, and the release notes and
+    // The view of the window About: the app's name and version, and the release notes and
     // the third-party notices the app ships, each read in a dialog over it. It checks for no
     // updates (ADR 0254).
     .{
@@ -96,7 +96,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"about.notices.open", .do = .to(.ThirdPartyNoticesDialog) },
         },
     },
-    // † The view of the window Keyboard Shortcuts: its title, under which the shell lists the
+    // The view of the window Keyboard Shortcuts: its title, under which the shell lists the
     // items of its menus with their keys; the keys are the shell's. It offers only its close.
     .{
         .name = .KeyboardShortcutsDialog,

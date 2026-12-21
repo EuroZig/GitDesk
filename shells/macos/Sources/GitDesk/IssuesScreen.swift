@@ -610,26 +610,25 @@ enum IssueSortMenu {
         var checked = false
     }
 
-    /// Every criterion, as the header has its cases, with its name in its item's identifier.
-    private static let criteria: [(gd_IssueCriterion, String)] = [
-        (GD_IssueCriterion_created, "created"), (GD_IssueCriterion_updated, "updated"),
-        (GD_IssueCriterion_priority, "priority"), (GD_IssueCriterion_state, "state"),
-        (GD_IssueCriterion_rank, "rank"),
-    ]
-
+    /// The name of a criterion in its item's identifier.
     private static func name(_ criterion: gd_IssueCriterion) -> String {
-        criteria.first { $0.0 == criterion }?.1 ?? ""
+        switch criterion {
+        case GD_IssueCriterion_created: "created"
+        case GD_IssueCriterion_updated: "updated"
+        case GD_IssueCriterion_priority: "priority"
+        case GD_IssueCriterion_state: "state"
+        case GD_IssueCriterion_rank: "rank"
+        default: ""
+        }
     }
 
-    /// The items of the order of `model`, the list's or the board's, while it lists the criteria;
-    /// else, with no issues shown, every criterion and None, none checked and each dimmed by its
-    /// action, without the directions, which name a criterion in effect. With `titled`, the header
-    /// Sort Issues By first, where the menu has no title of its own.
+    /// The items of the order of `model`, the list's or the board's, as it lists the criteria; none
+    /// with no issues shown. With `titled`, the header Sort Issues By first, where the menu has no
+    /// title of its own.
     static func items(_ model: gd_IssuesModel?, titled: Bool) -> [Item] {
+        guard let model else { return [] }
         var items = titled ? [Item(kind: .header, title: text(GD_TEXT_sort_issues_by))] : []
-        let sortBy = model.map { Array(list($0.sortBy, $0.sortBy_len)) } ?? []
-        let thenBy = model.map { Array(list($0.thenBy, $0.thenBy_len)) } ?? []
-        let order = sortBy.isEmpty ? nil : model?.order
+        let order = model.order
         func pick(_ sort: IssueSort, _ id: String, _ title: String, _ checked: Bool) -> Item {
             Item(kind: .pick(sort), id: id, title: title, checked: checked)
         }
@@ -651,22 +650,17 @@ enum IssueSortMenu {
                     : pick(.firstReversed(true), "issues.sort.reversed", turned, reversed),
             ]
         }
-        if let order {
-            items += sortBy.map { criterion($0.criterion, checked: $0.selected != 0, then: false) }
-            items += directions(order.first, then: false)
-        } else {
-            items += criteria.map { criterion($0.0, checked: false, then: false) }
+        items += list(model.sortBy, model.sortBy_len).map {
+            criterion($0.criterion, checked: $0.selected != 0, then: false)
         }
+        items += directions(order.first, then: false)
         items.append(Item(kind: .separator))
         items.append(Item(kind: .header, title: text(GD_TEXT_then_by)))
-        items.append(pick(.then(nil), "issues.sort.then.none", text(GD_TEXT_none),
-                          order.map { $0.has_then == 0 } ?? false))
-        if let order {
-            items += thenBy.map { criterion($0.criterion, checked: $0.selected != 0, then: true) }
-            if order.has_then != 0 { items += directions(order.then, then: true) }
-        } else {
-            items += criteria.map { criterion($0.0, checked: false, then: true) }
+        items.append(pick(.then(nil), "issues.sort.then.none", text(GD_TEXT_none), order.has_then == 0))
+        items += list(model.thenBy, model.thenBy_len).map {
+            criterion($0.criterion, checked: $0.selected != 0, then: true)
         }
+        if order.has_then != 0 { items += directions(order.then, then: true) }
         return items
     }
 

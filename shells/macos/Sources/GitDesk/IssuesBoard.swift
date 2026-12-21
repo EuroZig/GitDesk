@@ -121,12 +121,6 @@ struct CardPlaces {
         self.index = index
     }
 
-    /// The card selected, nil where none is.
-    init?(selectedIn columns: [IssueColumn]) {
-        guard let id = columns.lazy.flatMap(\.cards).first(where: \.selected)?.id else { return nil }
-        self.init(columns, id: id)
-    }
-
     /// The column at `to` takes the card.
     func takes(_ to: Int) -> Bool {
         if to == column { return true }

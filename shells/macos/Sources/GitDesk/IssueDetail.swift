@@ -317,9 +317,8 @@ final class IssueDetailView {
         let says = optional(model.has_placeholder, model.placeholder)
         placeholder.stringValue = says ?? ""
         placeholderView.isHidden = says == nil
-        // New Issue… under "No issues yet": the repository has none, which the list says by having
-        // read no row and nothing to say of a filter.
-        newIssue.isHidden = !(model.has_rows != 0 && model.rows_len == 0 && model.has_empty == 0)
+        // New Issue… under "No issues yet", where the model offers it.
+        newIssue.isHidden = model.offersNewIssue == 0
         newIssue.enable(shown)
         let labels = list(model.labels, model.labels_len).map { text($0.name) }
         let details = optional(model.has_issue, model.issue).map { Details($0, labels: labels) }
@@ -499,10 +498,7 @@ final class IssueDetailView {
         }
         meta.append(stateBadge(issue.state))
         // Its workflow state, followed by the menu that moves it to another, as Milestone is.
-        var workflow: [NSView] = []
-        if let name = issue.workflow {
-            workflow.append(small(name, id: "issue.workflow"))
-        }
+        var workflow: [NSView] = [small(issue.workflow, id: "issue.workflow")]
         if !issue.workflowStates.isEmpty {
             workflow.append(picker("workflow", text(GD_TEXT_move_to), GD_ACTION_issue_move, none: false,
                                    picks: issue.workflowStates) { [core] picked in
@@ -888,7 +884,8 @@ private struct Details: Equatable {
     /// The button of its state: what it sends, and its title.
     let stateAction: gd_IssueStateAction
     let stateTitle: String
-    let workflow: String?
+    /// The column it is in, as the pop-up shows its choice.
+    let workflow: String
     let author: String
     let date: String
     let labels: [String]
@@ -904,7 +901,7 @@ private struct Details: Equatable {
     let editingTitle: Bool
     let editingDescription: Bool
     let descriptionChanged: String?
-    /// The labels of the list, those of the issue checked, by their places.
+    /// The labels of the list, those of the issue checked, by their places, as the model lists them.
     let labelPicks: [Pick]
     let milestones: [Pick]
     /// The columns of the board it can be moved to, the one it is in checked, and the move each
@@ -926,12 +923,10 @@ private struct Details: Equatable {
                  enabled: $0.has_move != 0)
         }
         moves = options.map { $0.has_move != 0 ? CardMove($0.move) : nil }
-        // The column it is in, as the pop-up shows its choice: done work's for one that is done.
-        workflow = workflowStates.first(where: \.checked)?.title ?? optional(issue.has_workflow, issue.workflow)
+        workflow = text(issue.column)
         author = text(issue.author)
         date = text(issue.date)
-        let places = list(issue.labels, issue.labels_len).map { Int($0) }
-        labels = places.compactMap { $0 < names.count ? names[$0] : nil }
+        labels = list(issue.labels, issue.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
         refs = list(issue.refs, issue.refs_len).map(AboutRef.init)
         milestone = optional(issue.has_milestone, issue.milestone)
         parent = optional(issue.has_parent, issue.parent).map(Link.init)
@@ -945,8 +940,9 @@ private struct Details: Equatable {
         editingTitle = issue.editingTitle != 0
         editingDescription = issue.editingDescription != 0
         descriptionChanged = optional(issue.has_descriptionChanged, issue.descriptionChanged)
-        labelPicks = names.enumerated().map { place, name in
-            Pick(id: name, value: String(place), title: name, checked: places.contains(place))
+        labelPicks = list(issue.labelOptions, issue.labelOptions_len).enumerated().map { place, option in
+            let name = text(option.name)
+            return Pick(id: name, value: String(place), title: name, checked: option.selected != 0)
         }
         milestones = list(issue.milestones, issue.milestones_len).map(Pick.init)
     }

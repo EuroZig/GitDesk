@@ -349,13 +349,15 @@ Why: [ADR 0045](adr/index.md#0045).
   drop sends `issue.move` with the column's place and the card it lands before, none for a
   column ringed (`CardMove`). The button of the order (`IssueSortButton`) is in the header of the
   board as of the list, drawn from the same `IssuesModel.order`, `sortBy` and `thenBy`, which are
-  the board's while it is shown. A card's context menu and the menu bar's
-  Issue (`CardMenu`, `MainMenu.renderMoves`) have Move to, a submenu of the columns, built from
-  `IssuesModel.columns` for the card, and Move Up and Move Down, the card's `up` and `down`,
-  worded by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`. In the list, the detail's
-  workflow state is a `PickButton` of `IssueDetails.workflowStates`, the one checked its title
-  and one without a move dimmed, and Issue › Move to is built from the same where the board's
-  columns are empty (`MainMenu.moveTargets`), each pick sending the option's `move`. The board's `IssuesFilter`
+  the board's while it is shown. A card's context menu (`CardMenu`) has Move to, a submenu of the
+  columns, built from `IssuesModel.columns` for the card, and Move Up and Move Down, the card's
+  `up` and `down`, each sending `issue.move`, worded by `GD_TEXT_move_to`, `GD_TEXT_move_up` and
+  `GD_TEXT_move_down`. The detail's workflow state is a `PickButton` of
+  `IssueDetails.workflowStates`, `IssueDetails.column` beside it and one without a move dimmed,
+  and the menu bar's Issue › Move to is built from the same on the board, the graph and the list
+  (`MainMenu.moveTargets`, `MainMenu.renderMoves`), each pick sending the option's `move`; its
+  Move Up and Move Down send `issue.move.up` and `issue.move.down`, which the event offers while
+  the card selected has a place to go. The board's `IssuesFilter`
   has the button that sends `issues.columns.open`, a column header's context menu
   (`CardMenu.header`) the same item, and View › Edit Columns… too, each enabled by the event and
   explained by its reason. The sheet Edit Columns (`ColumnsSheet.swift`) draws `EditColumnsModel`

@@ -1060,10 +1060,9 @@ event offers it, the reason it is not as its help; the window shows the list sor
 board has an order of its own, each column's cards sorted by it, Manual first until the person
 chooses another: the same button at the trailing end of the board's header, after the count, and
 View's submenu, which while the board is shown change and check the board's order, and the
-list's again once the list is. With no issues shown, the submenu stays, as a submenu stays
-available, with every criterion and None dimmed and none checked, without the directions, which
-name a criterion in effect. Each order is the window's, kept and saved as the layout is, and none
-of it has a key.
+list's again once the list is. With no issues shown, View's item has no submenu and is dimmed, as
+Issue › Move to is with no issue selected: the criteria are the issues' order's. Each order is
+the window's, kept and saved as the layout is, and none of it has a key.
 
 ## A status line under a list
 

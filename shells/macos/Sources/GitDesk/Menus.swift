@@ -898,31 +898,12 @@ enum MainMenu {
         /// What the window does once the item sent its action: the graph's zoom, whose scale is the
         /// shell's.
         var then: ((Shell) -> Void)?
-        /// What the item sends in place of `send`, from what the window shows: Move Up and Move Down
-        /// of the card the board has selected.
-        var act: ((Core, Shown) -> Void)?
-        /// Whether what the window shows lets the item act, beside the event offering its action.
-        var allows: ((Shown) -> Bool)?
     }
 
-    /// The board's columns the main view of `shown` shows: none while the issues are laid out as the
-    /// list, or none are shown.
-    static func columns(_ shown: Shown) -> [IssueColumn] {
-        guard let model = gd_model_IssuesView(shown.main)?.pointee else { return [] }
-        return list(model.columns, model.columns_len).map { IssueColumn($0, labels: []) }
-    }
-
-    /// The card the board of `shown` has selected, where the event offers its move.
-    static func selectedCard(_ shown: Shown) -> CardPlaces? {
-        shown.can(GD_ACTION_issue_move) ? CardPlaces(selectedIn: columns(shown)) : nil
-    }
-
-    /// The items of Issue › Move to: the board's columns for the card it has selected, else, where
-    /// the issues are laid out as the list, the detail's workflow states for the issue selected.
+    /// The items of Issue › Move to: the detail's workflow states for the issue selected, on the
+    /// board, the graph and the list alike, where the event offers its move.
     static func moveTargets(_ shown: Shown) -> [CardMenu.Target] {
-        if let places = selectedCard(shown) { return CardMenu.targets(places) }
-        guard shown.can(GD_ACTION_issue_move), columns(shown).isEmpty,
-              let model = gd_model_IssuesView(shown.main)?.pointee,
+        guard shown.can(GD_ACTION_issue_move), let model = gd_model_IssuesView(shown.main)?.pointee,
               let issue = optional(model.has_issue, model.issue) else { return [] }
         return CardMenu.targets(issue)
     }
@@ -999,9 +980,9 @@ enum MainMenu {
         renderSort(main.flatMap { gd_model_IssuesView($0) }?.pointee)
     }
 
-    /// View › Sort Issues By, its items those of the order of the issues' model (`IssueSortMenu`):
-    /// always a submenu, as one stays available while its items are not, each item enabled while the
-    /// event offers what it sends. Its items are made again only where they changed, and not while a
+    /// View › Sort Issues By, its items those of the order of the issues' model (`IssueSortMenu`),
+    /// each enabled while the event offers what it sends; with no issues shown, the item has no
+    /// submenu and is dimmed. Its items are made again only where they changed, and not while a
     /// menu tracks: the items validated then render the menu bar with the key window's event and
     /// with none in turn, each another than the one rendered last, and a submenu made again each
     /// time stalls the window server on Darwin 27.2. They are made once the last menu has ended
@@ -1045,6 +1026,10 @@ enum MainMenu {
     private static func showSort(_ items: [IssueSortMenu.Item]) {
         guard let sortItem, items != sortShown else { return }
         sortShown = items
+        guard !items.isEmpty else {
+            sortItem.submenu = nil
+            return
+        }
         let submenu = NSMenu(title: text(GD_TEXT_sort_issues_by))
         IssueSortMenu.add(items, to: submenu, prefix: "menubar.") { sort in
             let item = NSMenuItem(title: "", action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
@@ -1206,6 +1191,7 @@ enum MainMenu {
         ignoreExtensionsShown = shown
         first.title = shown.first?.title ?? text(GD_TEXT_ignore_extension_of_selected)
         first.representedObject = shown.first?.ext
+        first.action = shown.isEmpty ? nil : #selector(Windows.menuBarItem(_:))
         for (index, item) in ignoreExtensions.enumerated().dropFirst() {
             let pick = index < shown.count ? shown[index] : nil
             item.isHidden = pick == nil
@@ -1233,7 +1219,6 @@ enum MainMenu {
     /// the model of the main view lists its area.
     static func enabled(_ entry: Entry, in shown: Shown) -> Bool {
         guard shown.can(entry.action) else { return false }
-        if let allows = entry.allows, !allows(shown) { return false }
         guard let area = entry.area else { return true }
         guard let sidebar = shown.repository?.sidebar else { return false }
         return list(sidebar.areas, sidebar.areas_len).contains { $0.area == area }
@@ -1570,17 +1555,9 @@ enum MainMenu {
         view.addItem(sortMenuItem)
         view.addItem(item(text(GD_TEXT_edit_columns_item), GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
         // The detail beside the board or the graph, hidden and shown again, its title the issues'
-        // model's, enabled while either is shown; ⌥⌘0, Xcode's key of its inspectors, as a pane
-        // that can be hidden has a key.
-        let detailItem = add(text(GD_TEXT_hide_issue_details),
-                             Entry(action: GD_ACTION_issues_detail_toggle,
-                                   send: { $0.send(gd_send_issues_detail_toggle) },
-                                   allows: { shown in
-                                       gd_model_IssuesView(shown.main).map { $0.pointee.layout != GD_IssuesLayout_list }
-                                           ?? false
-                                   }),
-                             id: text(gd_action_name(GD_ACTION_issues_detail_toggle)), key: "0",
-                             modifiers: [.option, .command])
+        // model's; ⌥⌘0, Xcode's key of its inspectors, as a pane that can be hidden has a key.
+        let detailItem = item(text(GD_TEXT_hide_issue_details), GD_ACTION_issues_detail_toggle,
+                              gd_send_issues_detail_toggle, key: "0", modifiers: [.option, .command])
         detailToggle = detailItem
         view.addItem(detailItem)
         view.addItem(.separator())
@@ -1756,12 +1733,10 @@ enum MainMenu {
         ignoreFolder = ignoreFolderItem
         branch.addItem(ignoreFolderItem)
         // The items of the extensions of the files selected; each sends the extension it carries, and
-        // they are dimmed while the changes' model lists none.
+        // the first has no action, which dims it, while the changes' model lists none.
         let ignoreExtensionEntry = Entry(action: GD_ACTION_changes_file_ignoreExtension, send: { _ in }, pick: {
             core, item in
             (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreExtension) }
-        }, allows: { shown in
-            gd_model_ChangesView(shown.main).map { $0.pointee.fileItems.ignoreExtensions_len > 0 } ?? false
         })
         let ignoreExtensionId = text(gd_action_name(GD_ACTION_changes_file_ignoreExtension))
         ignoreExtensions = (0..<mostExtensions).map { index in
@@ -1769,6 +1744,7 @@ enum MainMenu {
                            id: index == 0 ? ignoreExtensionId : "\(ignoreExtensionId):\(index)", key: "",
                            modifiers: .command)
             made.isHidden = index > 0
+            if index == 0 { made.action = nil }
             branch.addItem(made)
             return made
         }
@@ -1820,10 +1796,9 @@ enum MainMenu {
         commit.addItem(.separator())
         addShared(SharedItems.reflogEntry, to: commit)
 
-        // The items of a card's menu for the card the board has selected: Move to, whose items
-        // send the move each carries, also for the issue the list has selected, and Move Up and
-        // Move Down with keys no other item and no text takes (docs/ux/macos-conventions.md, "A
-        // board of cards").
+        // The items of a card's menu for the issue selected: Move to, whose items send the move each
+        // carries, and Move Up and Move Down, which move the card the board has selected, with keys
+        // no other item and no text takes (docs/ux/macos-conventions.md, "A board of cards").
         let issue = NSMenu(title: text(GD_TEXT_issue_menu))
         entries.append(Entry(action: GD_ACTION_issue_move, send: { _ in }, pick: { core, item in
             (item.representedObject as? MovePick)?.move.send(core)
@@ -1835,15 +1810,10 @@ enum MainMenu {
         moveTo = moveToItem
         issue.addItem(moveToItem)
         issue.addItem(.separator())
-        let arrows: [(String, String, String, (CardPlaces) -> CardMove?)] = [
-            (text(GD_TEXT_move_up), "up", "\u{F700}", \.up), (text(GD_TEXT_move_down), "down", "\u{F701}", \.down),
-        ]
-        for (title, name, key, way) in arrows {
-            issue.addItem(add(title, Entry(action: GD_ACTION_issue_move, send: { _ in },
-                                           act: { core, shown in selectedCard(shown).flatMap(way)?.send(core) },
-                                           allows: { selectedCard($0).flatMap(way) != nil }),
-                              id: "issue.move.\(name)", key: key, modifiers: [.command, .option]))
-        }
+        issue.addItem(item(text(GD_TEXT_move_up), GD_ACTION_issue_move_up, gd_send_issue_move_up, key: "\u{F700}",
+                           modifiers: [.command, .option]))
+        issue.addItem(item(text(GD_TEXT_move_down), GD_ACTION_issue_move_down, gd_send_issue_move_down,
+                           key: "\u{F701}", modifiers: [.command, .option]))
         // The forges the issues are mirrored to, a setting of the repository's issues rather than of
         // the issue selected, after a separator.
         issue.addItem(.separator())

@@ -13,6 +13,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const dvui = @import("dvui");
 const uim = @import("uim");
+const must = uim.must;
 const Rows = @import("timeline.zig").Rows;
 
 /// The outline pane of the compiled machine `M`.
@@ -81,7 +82,7 @@ pub fn Outline(comptime M: type) type {
             for (follow.steps.items[o.seen..], o.seen..) |*s, k| for (s.ways) |way| if (way.edge) |e| {
                 const list = &o.taken[e];
                 if (list.items.len == 0 or list.items[list.items.len - 1] != k)
-                    list.append(gpa, k) catch @panic("out of memory");
+                    must(list.append(gpa, k));
             };
             o.seen = follow.steps.items.len;
             o.mark(step);
@@ -122,9 +123,8 @@ pub fn Outline(comptime M: type) type {
             }
             o.list.clearRetainingCapacity();
             for (every) |row| switch (row) {
-                .heading => o.list.append(gpa, row) catch @panic("out of memory"),
-                .node => |n| if (!o.marked_only or o.marks[n] != .none)
-                    o.list.append(gpa, row) catch @panic("out of memory"),
+                .heading => must(o.list.append(gpa, row)),
+                .node => |n| if (!o.marked_only or o.marks[n] != .none) must(o.list.append(gpa, row)),
             };
             if (o.reveal) for (o.list.items, 0..) |row, i| if (row == .node and row.node == o.opened) {
                 o.rows.reveal = i;

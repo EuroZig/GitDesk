@@ -11,7 +11,8 @@
 //! debug window and the simulation import what it prints as `gitdesk_build`: the first line of a
 //! log, and the head of a history the simulator keeps, name the build, and the replay and the
 //! debug window say by `Builds` whether a message whose check differs was led otherwise by a
-//! change between two builds or by a fault.
+//! change between two builds or by a fault, each in the words the file holds beside it: the
+//! verdict, the name of a build that names none and the part of the check that differs.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -49,7 +50,32 @@ const builds =
     \\        if (!std.mem.eql(u8, r, p)) return .other;
     \\        return if (std.mem.endsWith(u8, r, changes)) .same_commit else .same;
     \\    }
+    \\
+    \\    /// What the builds say of a message whose check differs: whether a change between them or a
+    \\    /// fault led it otherwise.
+    \\    pub fn verdict(builds: Builds) []const u8 {
+    \\        return switch (builds) {
+    \\            .same => "the app decided by something the log does not hold, which is a fault",
+    \\            .same_commit => "their uncommitted changes may differ, so a change between them or a fault",
+    \\            .other => "a change between them may lead this message otherwise",
+    \\            .unnamed => "a change of the code since, or a fault",
+    \\        };
+    \\    }
     \\};
+    \\
+    \\/// The build `named` names, as a report words it: "one that names none" where it is null.
+    \\pub fn name(named: ?[]const u8) []const u8 {
+    \\    return named orelse "one that names none";
+    \\}
+    \\
+    \\/// The part of a message's check that differs, `uim.message_log.Part`, in words.
+    \\pub fn partWords(part: anytype) []const u8 {
+    \\    return switch (part) {
+    \\        .event => "the event it led to",
+    \\        .effects => "the effects it asked for",
+    \\        .sources => "the runs of sources it turned on and off",
+    \\    };
+    \\}
     \\
 ;
 

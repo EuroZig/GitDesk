@@ -16,14 +16,16 @@ const ArenaAllocator = std.heap.ArenaAllocator;
 const Stringify = std.json.Stringify;
 const dvui = @import("dvui");
 const uim = @import("uim");
+const must = uim.must;
 
 /// What a click in a pane opens: a message, by its place in the log, or a node of the outline, by
 /// its place in `uim.Outline(M).nodes`.
 pub const Open = union(enum) { message: usize, node: usize };
 
 /// The pane of a step of a log of the compiled machine `M`, replayed on the build `Build` names:
-/// its name, `build`, null where it names none, and `Builds.of`, which says how the build a log
-/// was recorded on stands to it.
+/// its name, `build`, null where it names none, `Builds.of`, which says how the build a log was
+/// recorded on stands to it, and the words of a check that differs, `name`, `partWords` and
+/// `Builds.verdict`.
 pub fn Step(comptime M: type, comptime Build: type) type {
     return struct {
         const Follow = uim.Follow(M);
@@ -182,23 +184,7 @@ pub fn Step(comptime M: type, comptime Build: type) type {
 
         /// The windows and the state the step kept.
         fn kept(step: *const Follow.Step) void {
-            if (dvui.expander(@src(), "Windows", .{ .default_expanded = true }, .{ .expand = .horizontal })) {
-                if (step.windows.len == 0) dvui.labelNoFmt(@src(), "none open", .{}, .{});
-                for (step.windows, 0..) |window, i| {
-                    var box = dvui.box(@src(), .{}, .{ .id_extra = i, .expand = .horizontal });
-                    defer box.deinit();
-                    dvui.label(@src(), "Window {d}, {t}", .{ window.id, window.kind }, .{ .font = .theme(.heading) });
-                    for (window.stack, 0..) |view, v| {
-                        dvui.label(@src(), "{s}view {t}", .{
-                            if (v + 1 == window.stack.len) "shows " else "under it: ",
-                            view.view,
-                        }, .{ .id_extra = v });
-                    }
-                    jsonTree(@src(), "params", window.params, 1);
-                    jsonTree(@src(), "state of the window", window.state, 2);
-                }
-            }
-
+            windowsOpen(step.windows);
             if (dvui.expander(@src(), "State", .{ .default_expanded = true }, .{ .expand = .horizontal })) {
                 jsonTree(@src(), "state", step.state, 0);
             }
@@ -219,26 +205,7 @@ pub fn Step(comptime M: type, comptime Build: type) type {
             if (past.quit != .none) dvui.label(@src(), "Quitting: {t}", .{past.quit}, .{ .style = .highlight });
             if (past.app_error) |e| jsonTree(@src(), "error of the app", e, 0);
 
-            if (dvui.expander(@src(), "Windows", .{ .default_expanded = true }, .{ .expand = .horizontal })) {
-                if (past.windows.len == 0) dvui.labelNoFmt(@src(), "none open", .{}, .{});
-                for (past.windows, 0..) |window, i| {
-                    var box = dvui.box(@src(), .{}, .{ .id_extra = i, .expand = .horizontal });
-                    defer box.deinit();
-                    dvui.label(@src(), "Window {d}, {t}", .{ window.id, window.kind }, .{ .font = .theme(.heading) });
-                    for (window.stack, 0..) |view, v| {
-                        var row = dvui.box(@src(), .{}, .{ .id_extra = v, .expand = .horizontal });
-                        defer row.deinit();
-                        dvui.label(@src(), "{s}view {t}", .{
-                            if (v + 1 == window.stack.len) "shows " else "under it: ",
-                            view.view,
-                        }, .{});
-                        jsonTree(@src(), "params", view.params, 0);
-                        if (view.@"error") |e| jsonTree(@src(), "the error it holds", e, 1);
-                    }
-                    jsonTree(@src(), "state of the window", window.state, 2);
-                }
-            }
-
+            windowsOpen(past.windows);
             if (dvui.expander(@src(), "Calls in flight", .{ .default_expanded = true }, .{ .expand = .horizontal })) {
                 if (past.running.len == 0) dvui.labelNoFmt(@src(), "none", .{}, .{});
                 for (past.running, 0..) |call, i| jsonTree(@src(), "call", call, i);
@@ -257,6 +224,32 @@ pub fn Step(comptime M: type, comptime Build: type) type {
             }
         }
 
+        /// The windows open, under the expander "Windows", each with its views: those the step
+        /// kept, `Follow.Step.Window`, whose params are the window's, or those replayed again,
+        /// `Past.Window`, whose params and error are each view's.
+        fn windowsOpen(windows: anytype) void {
+            if (!dvui.expander(@src(), "Windows", .{ .default_expanded = true }, .{ .expand = .horizontal })) return;
+            if (windows.len == 0) dvui.labelNoFmt(@src(), "none open", .{}, .{});
+            for (windows, 0..) |window, i| {
+                var box = dvui.box(@src(), .{}, .{ .id_extra = i, .expand = .horizontal });
+                defer box.deinit();
+                dvui.label(@src(), "Window {d}, {t}", .{ window.id, window.kind }, .{ .font = .theme(.heading) });
+                for (window.stack, 0..) |view, v| {
+                    var row = dvui.box(@src(), .{}, .{ .id_extra = v, .expand = .horizontal });
+                    defer row.deinit();
+                    dvui.label(@src(), "{s}view {t}", .{
+                        if (v + 1 == window.stack.len) "shows " else "under it: ",
+                        view.view,
+                    }, .{});
+                    if (@hasField(@TypeOf(window), "params")) continue;
+                    jsonTree(@src(), "params", view.params, 0);
+                    if (view.@"error") |e| jsonTree(@src(), "the error it holds", e, 1);
+                }
+                if (@hasField(@TypeOf(window), "params")) jsonTree(@src(), "params", window.params, 1);
+                jsonTree(@src(), "state of the window", window.state, 2);
+            }
+        }
+
         /// A message whose check differs: in which part, what of the step that part is, and the
         /// two builds.
         fn differs(follow: *const Follow, step: *const Follow.Step, part: uim.message_log.Part) void {
@@ -267,12 +260,7 @@ pub fn Step(comptime M: type, comptime Build: type) type {
                 .padding = .all(4),
             });
             defer box.deinit();
-            const what = switch (part) {
-                .event => "the event it led to",
-                .effects => "the effects it asked for",
-                .sources => "the runs of sources it turned on and off",
-            };
-            dvui.label(@src(), "Its check differs in {s}: the replay stopped here", .{what}, .{
+            dvui.label(@src(), "Its check differs in {s}: the replay stopped here", .{Build.partWords(part)}, .{
                 .font = .theme(.heading),
             });
             dvui.label(@src(), "The log holds a hash of what the app led to; what this replay led to is {s}", .{
@@ -288,21 +276,24 @@ pub fn Step(comptime M: type, comptime Build: type) type {
             if (part == .sources and step.runs.len == 0)
                 dvui.labelNoFmt(@src(), "This replay turned no run on or off", .{}, .{});
             const recorded = if (follow.reader) |r| r.build else null;
-            const replayed = Build.build orelse "one that names none";
+            const replayed = Build.name(Build.build);
             const builds = Build.Builds.of(recorded, Build.build);
+            const verdict = builds.verdict();
             switch (builds) {
-                .same, .same_commit => dvui.label(@src(), "Recorded and replayed on build {s}", .{recorded.?}, .{}),
-                .other => dvui.label(@src(), "Recorded on build {s}, replayed on {s}", .{ recorded.?, replayed }, .{}),
-                .unnamed => dvui.label(@src(), "The log names no build it was recorded on; replayed on {s}", .{
+                .same, .same_commit => dvui.label(@src(), "Recorded and replayed on build {s}: {s}", .{
+                    recorded.?,
+                    verdict,
+                }, .{}),
+                .other => dvui.label(@src(), "Recorded on build {s}, replayed on {s}: {s}", .{
+                    recorded.?,
                     replayed,
+                    verdict,
+                }, .{}),
+                .unnamed => dvui.label(@src(), "The log names no build it was recorded on, replayed on {s}: {s}", .{
+                    replayed,
+                    verdict,
                 }, .{}),
             }
-            dvui.labelNoFmt(@src(), switch (builds) {
-                .same => "The app decided by something the log does not hold, which is a fault",
-                .same_commit => "The uncommitted changes of the two may differ: a change between them, or a fault",
-                .other => "A change between them may lead this message otherwise",
-                .unnamed => "A change of the code since, or a fault",
-            }, .{}, .{});
         }
 
         /// An effect: its call, its request and how it ended. Returns the message of its result
@@ -362,20 +353,16 @@ pub fn Step(comptime M: type, comptime Build: type) type {
 fn json(a: Allocator, value: anytype) []const u8 {
     var out: std.Io.Writer.Allocating = .init(a);
     var jw: Stringify = .{ .writer = &out.writer };
-    must(uim.message_log.writeValue(&jw, value));
+    // A write into memory fails only where memory ran out.
+    uim.message_log.writeValue(&jw, value) catch @panic("out of memory");
     return out.written();
-}
-
-/// A write into memory fails only where memory ran out.
-fn must(result: anytype) @typeInfo(@TypeOf(result)).error_union.payload {
-    return result catch @panic("out of memory");
 }
 
 /// How many members of an object or items of an array a tree shows, the rest counted.
 const shown_at_most = 200;
 
 /// The JSON `json` as a tree, under the name `name`, its first level open.
-pub fn jsonTree(src: std.builtin.SourceLocation, name: []const u8, text: []const u8, id_extra: usize) void {
+fn jsonTree(src: std.builtin.SourceLocation, name: []const u8, text: []const u8, id_extra: usize) void {
     const a = dvui.currentWindow().arena();
     const value = std.json.parseFromSliceLeaky(std.json.Value, a, text, .{}) catch {
         dvui.labelNoFmt(src, text, .{}, .{ .id_extra = id_extra, .font = .theme(.mono) });

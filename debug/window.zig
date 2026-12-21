@@ -15,17 +15,17 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const dvui = @import("dvui");
 const uim = @import("uim");
+const must = uim.must;
 const Timeline = @import("timeline.zig").Timeline;
 const Step = @import("step.zig").Step;
 const Open = @import("step.zig").Open;
 const Outline = @import("outline.zig").Outline;
 
 /// How often the window looks at the file's size, in microseconds.
-pub const look_every_us = 250 * std.time.us_per_ms;
+const look_every_us = 250 * std.time.us_per_ms;
 
-/// The debug window of a log of the compiled machine `M`, replayed on the build `Build` names:
-/// its name, `build`, null where it names none, and `Builds.of`, which says how the build a log
-/// was recorded on stands to it.
+/// The debug window of a log of the compiled machine `M`, replayed on the build `Build` names, as
+/// `Step` takes it: its name, `build`, null where it names none, and its words, `name`.
 pub fn Window(comptime M: type, comptime Build: type) type {
     return struct {
         const Self = @This();
@@ -55,7 +55,7 @@ pub fn Window(comptime M: type, comptime Build: type) type {
         outline: Outline(M) = .{},
 
         /// Why the window reads no more of its file.
-        pub const Stopped = union(enum) {
+        const Stopped = union(enum) {
             other_machine,
             unread: uim.message_log.ReadError,
             cant_read: anyerror,
@@ -77,7 +77,7 @@ pub fn Window(comptime M: type, comptime Build: type) type {
         }
 
         /// Reads what was appended to the file since the last look and replays its whole lines.
-        pub fn look(w: *Self, now: i128) void {
+        fn look(w: *Self, now: i128) void {
             if (w.stopped != null) return;
             const grew = w.readMore() catch |err| switch (err) {
                 error.FileNotFound => {
@@ -95,8 +95,7 @@ pub fn Window(comptime M: type, comptime Build: type) type {
                 error.OtherMachine => w.stopped = .other_machine,
                 else => |e| w.stopped = .{ .unread = e },
             };
-            while (w.read_at.items.len < w.follow.steps.items.len) w.read_at.append(w.gpa, now) catch
-                @panic("out of memory");
+            while (w.read_at.items.len < w.follow.steps.items.len) must(w.read_at.append(w.gpa, now));
         }
 
         /// Appends to `text` what the file holds after it; whether there was more. The read goes
@@ -194,7 +193,7 @@ pub fn Window(comptime M: type, comptime Build: type) type {
             const f = &w.follow;
             if (f.reader) |r| dvui.label(@src(), "recorded on {s}, replayed on {s}", .{
                 r.build orelse "a build it doesn't name",
-                Build.build orelse "one that names none",
+                Build.name(Build.build),
             }, .{ .gravity_y = 0.5 });
             dvui.label(@src(), "{d} messages, {d} effects", .{ f.steps.items.len, f.effects.items.len }, .{
                 .gravity_y = 0.5,

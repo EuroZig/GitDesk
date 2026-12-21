@@ -10,9 +10,10 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const dvui = @import("dvui");
 const uim = @import("uim");
+const must = uim.must;
 
-/// A list of rows of one height in a scroll area, which draws only the rows in view, as dvui's
-/// spike measured it: the height is that of the row drawn last.
+/// A list of rows of one height in a scroll area, which draws only the rows in view: the height
+/// is that of the row drawn last.
 pub const Rows = struct {
     scroll: dvui.ScrollInfo = .{ .vertical = .given },
     height: f32 = 20,
@@ -65,10 +66,10 @@ pub fn Timeline(comptime M: type) type {
         const Self = @This();
         const Follow = uim.Follow(M);
         /// A kind of message.
-        pub const Kind = std.meta.Tag(Follow.Rt.Input);
+        const Kind = std.meta.Tag(Follow.Rt.Input);
 
         /// Which messages the rows show, by what they are of.
-        pub const Of = union(enum) {
+        const Of = union(enum) {
             /// Every message.
             each,
             /// The messages of no window.
@@ -122,8 +123,7 @@ pub fn Timeline(comptime M: type) type {
             for (steps[t.seen..]) |*step| {
                 t.kinds.insert(step.kind);
                 const id = step.window orelse continue;
-                if (std.mem.findScalar(u64, t.windows.items, id) == null)
-                    t.windows.append(gpa, id) catch @panic("out of memory");
+                if (std.mem.findScalar(u64, t.windows.items, id) == null) must(t.windows.append(gpa, id));
             }
             t.seen = steps.len;
             if (t.filters()) {
@@ -131,7 +131,7 @@ pub fn Timeline(comptime M: type) type {
                 t.filtered = 0;
             }
             for (steps[t.filtered..], t.filtered..) |*step, k| if (t.of.holds(step) and !t.hidden.contains(step.kind))
-                t.shown.append(gpa, k) catch @panic("out of memory");
+                must(t.shown.append(gpa, k));
             t.filtered = steps.len;
 
             var ctx: Context = .{
@@ -149,12 +149,12 @@ pub fn Timeline(comptime M: type) type {
             var bar = dvui.flexbox(@src(), .{ .justify_content = .start }, .{ .expand = .horizontal });
             defer bar.deinit();
             const a = dvui.currentWindow().arena();
-            const entries = a.alloc([]const u8, t.windows.items.len + 2) catch @panic("out of memory");
+            const entries = must(a.alloc([]const u8, t.windows.items.len + 2));
             entries[0] = "Each window and the app";
             entries[1] = "The app alone";
             var choice: usize = 0;
             for (t.windows.items, entries[2..], 2..) |id, *entry, i| {
-                entry.* = std.fmt.allocPrint(a, "Window {d}", .{id}) catch @panic("out of memory");
+                entry.* = must(std.fmt.allocPrint(a, "Window {d}", .{id}));
                 if (t.of == .window and t.of.window == id) choice = i;
             }
             if (t.of == .app) choice = 1;
@@ -222,7 +222,7 @@ pub fn Timeline(comptime M: type) type {
         /// What a message names, in a few words: the action sent, the fields edited, the effect
         /// a result or a progress report is of, the notification a source posts, the task
         /// started.
-        pub fn what(a: Allocator, follow: *const Follow, step: *const Follow.Step) []const u8 {
+        fn what(a: Allocator, follow: *const Follow, step: *const Follow.Step) []const u8 {
             const message = std.json.parseFromSliceLeaky(std.json.Value, a, step.message, .{}) catch return "";
             const data = valueOf(message) orelse return "";
             return switch (step.kind) {
@@ -246,7 +246,7 @@ pub fn Timeline(comptime M: type) type {
 }
 
 /// The value of the one member of an object, as a union is written.
-pub fn valueOf(v: std.json.Value) ?std.json.Value {
+fn valueOf(v: std.json.Value) ?std.json.Value {
     const object = switch (v) {
         .object => |o| o,
         else => return null,
@@ -256,7 +256,7 @@ pub fn valueOf(v: std.json.Value) ?std.json.Value {
 }
 
 /// The name of the first member of an object: the case of a union.
-pub fn keyOf(v: std.json.Value) ?[]const u8 {
+fn keyOf(v: std.json.Value) ?[]const u8 {
     return switch (v) {
         .object => |o| if (o.count() == 0) null else o.keys()[0],
         else => null,

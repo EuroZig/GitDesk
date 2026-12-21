@@ -166,22 +166,18 @@ pub const Replay = struct {
         return .of(replay.recorded_on, replay.replayed_on);
     }
 
-    /// The build that replays, as a report names it.
-    fn replayedOn(replay: *const Replay) []const u8 {
-        return replay.replayed_on orelse "one that names none";
-    }
-
     /// Writes where the replay ended.
     pub fn report(replay: *Replay, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        const replayed_on = gitdesk_build.name(replay.replayed_on);
         try w.print("recorded with: state {s}, git {s}\n", .{ replay.settings.stateDir, replay.settings.git });
         switch (replay.builds()) {
             .same => try w.print("build: {s}, the one that replays it\n", .{replay.recorded_on.?}),
             .same_commit => try w.print("build: {s}, as the one that replays it; the uncommitted changes of " ++
                 "the two may differ\n", .{replay.recorded_on.?}),
             .other => try w.print("build: recorded on {s}, replayed on {s}: the builds differ\n", .{
-                replay.recorded_on.?, replay.replayedOn(),
+                replay.recorded_on.?, replayed_on,
             }),
-            .unnamed => try w.print("build: the log names none; replayed on {s}\n", .{replay.replayedOn()}),
+            .unnamed => try w.print("build: the log names none; replayed on {s}\n", .{replayed_on}),
         }
         try w.writeAll("the shell could:");
         if (replay.settings.can.len == 0) try w.writeAll(" none of what a shell may lack");
@@ -194,24 +190,22 @@ pub const Replay = struct {
             try w.print("\n  {s}\n", .{r.line});
         }
         if (replay.differed) |d| {
-            const what = switch (d.part) {
-                .event => "the event it led to",
-                .effects => "the effects it asked for",
-                .sources => "the runs of sources it turned on and off",
-            };
-            try w.print("differs: message {d}, in {s}; the replay stopped there\n  {s}\n", .{ d.index, what, d.line });
-            switch (replay.builds()) {
-                .same => try w.print("  recorded and replayed on build {s}: the app decided by something the " ++
-                    "log does not hold, which is a fault\n", .{replay.recorded_on.?}),
-                .same_commit => try w.print("  recorded and replayed on build {s}, whose uncommitted changes " ++
-                    "may differ: a change between them, or a fault\n", .{replay.recorded_on.?}),
-                .other => try w.print("  recorded on build {s}, replayed on {s}: a change between them may lead " ++
-                    "this message otherwise; replay it on {s}\n", .{
-                    replay.recorded_on.?, replay.replayedOn(), replay.recorded_on.?,
+            try w.print("differs: message {d}, in {s}; the replay stopped there\n  {s}\n", .{
+                d.index, gitdesk_build.partWords(d.part), d.line,
+            });
+            const stands = replay.builds();
+            switch (stands) {
+                .same, .same_commit => try w.print("  recorded and replayed on build {s}", .{replay.recorded_on.?}),
+                .other => try w.print("  recorded on build {s}, replayed on {s}", .{
+                    replay.recorded_on.?, replayed_on,
                 }),
-                .unnamed => try w.writeAll("  the log names no build it was recorded on: a change of the code " ++
-                    "since, or a fault\n"),
+                .unnamed => try w.print("  the log names no build it was recorded on, replayed on {s}", .{
+                    replayed_on,
+                }),
             }
+            try w.print(": {s}", .{stands.verdict()});
+            if (stands == .other) try w.print("; replay it on {s}", .{replay.recorded_on.?});
+            try w.writeAll("\n");
         }
         if (replay.unread) |u| {
             try w.print("unread: message {d} is no message of GitDesk ({t}); the replay stopped there\n", .{

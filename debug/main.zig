@@ -16,6 +16,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const dvui = @import("dvui");
+const must = @import("uim").must;
 const gitdesk_app = @import("gitdesk_app");
 const gitdesk_build = @import("gitdesk_build");
 const App = gitdesk_app.App;
@@ -67,7 +68,8 @@ var window: Window = undefined;
 /// Reads the arguments before a window opens; dvui asks for the options more than once.
 fn start() dvui.App.StartOptions {
     const process = dvui.App.main_init.?;
-    const args = process.minimal.args.toSlice(process.arena.allocator()) catch @panic("out of memory");
+    const args = process.minimal.args.toSlice(process.arena.allocator()) catch |err|
+        fail("can't read the arguments: {t}\n", .{err});
     var program: ?[]const u8 = null;
     var logs: ?[]const u8 = null;
     var log: ?[]const u8 = null;
@@ -106,7 +108,7 @@ fn startApp(process: std.process.Init, program: []const u8, logs: []const u8) []
     const year = day.calculateYearDay();
     const month = year.calculateMonthDay();
     const time = (std.time.epoch.EpochSeconds{ .secs = seconds }).getDaySeconds();
-    const log = std.fmt.allocPrint(arena, "{s}/{d}-{d:0>2}-{d:0>2}T{d:0>2}{d:0>2}{d:0>2}Z.log", .{
+    const log = must(std.fmt.allocPrint(arena, "{s}/{d}-{d:0>2}-{d:0>2}T{d:0>2}{d:0>2}{d:0>2}Z.log", .{
         logs,
         year.year,
         month.month.numeric(),
@@ -114,9 +116,9 @@ fn startApp(process: std.process.Init, program: []const u8, logs: []const u8) []
         time.getHoursIntoDay(),
         time.getMinutesIntoHour(),
         time.getSecondsIntoMinute(),
-    }) catch @panic("out of memory");
-    var environ = process.environ_map.clone(arena) catch @panic("out of memory");
-    environ.put("GITDESK_RECORD", log) catch @panic("out of memory");
+    }));
+    var environ = must(process.environ_map.clone(arena));
+    must(environ.put("GITDESK_RECORD", log));
     _ = std.process.spawn(process.io, .{
         .argv = &.{program},
         .environ_map = &environ,

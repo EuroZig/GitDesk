@@ -215,10 +215,13 @@ test "the layout is the window's: it stays as another area is shown, and the lis
     j.send(.@"area.select", .{ .area = .issues });
     try expectEqual(.board, (try issues(j)).layout);
     try expectEqual(4, (try issues(j)).columns.len);
+    try expect(try j.can(.@"issues.detail.toggle"));
     j.send(.@"issues.layout", .{ .issuesLayout = .list });
     const list = try issues(j);
     try expectEqual(.list, list.layout);
     try expectEqual(0, list.columns.len);
+    // The list shows its detail whatever the board's toggle says: it offers no toggle.
+    try expect(!try j.can(.@"issues.detail.toggle"));
     try expectEqual(0, j.unresolved());
 }
 

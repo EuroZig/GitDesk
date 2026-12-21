@@ -2086,6 +2086,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         out.issue = details(a, app, read, &index, running, place);
         out.completion = Window.completion(a, app, .IssueForm);
     } else out.placeholder = if (read.issues.len == 0) app.words().no_issues_yet else app.words().no_issue_selected;
+    out.offersNewIssue = read.issues.len == 0;
     return out;
 }
 
@@ -2425,6 +2426,15 @@ fn details(
     const milestone: ?[]const u8 = if (issue.milestone) |id| for (read.milestones) |m| {
         if (eql(m.id, id)) break m.name;
     } else null else null;
+    const workflow_states = workflowOptions(a, app.words(), read, index, running, place);
+    const column = for (workflow_states) |option| {
+        if (option.selected) break option.name;
+    } else if (issue.workflow) |state| read.workflowStates[state] else app.words().done_work;
+    const label_options = must(a.alloc(t.LabelItem, read.labels.len));
+    for (label_options, read.labels, 0..) |*item, name, at| item.* = .{
+        .name = name,
+        .selected = std.mem.findScalar(u32, issue.labels, @intCast(at)) != null,
+    };
     return .{
         .id = issue.id,
         .shortId = issue.shortId,
@@ -2436,10 +2446,12 @@ fn details(
             .closed => .{ .action = .reopen, .title = app.words().reopen_issue },
         },
         .workflow = if (issue.workflow) |state| read.workflowStates[state] else null,
-        .workflowStates = workflowOptions(a, app.words(), read, index, running, place),
+        .workflowStates = workflow_states,
+        .column = column,
         .author = issue.author.name,
         .date = texts.when(a, app.shared.clock(), issue.author),
         .labels = issue.labels,
+        .labelOptions = label_options,
         .refs = texts.aboutRefs(a, app.shared.language, issue.refs),
         .milestone = milestone,
         .parent = if (issue.parent) |id| if (index.get(id)) |at| linkOf(read.issues[at]) else null else null,

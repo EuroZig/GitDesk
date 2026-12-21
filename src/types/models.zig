@@ -1170,6 +1170,9 @@ pub const IssuesModel = struct {
     /// where the repository has none, else "No issue selected" (`texts.no_issue_selected`); null
     /// while one is, and while the issues are not read.
     placeholder: ?[]const u8 = null,
+    /// The detail offers New Issue… (`issue.new.open`) under its placeholder: the issues were read
+    /// and the repository has none.
+    offersNewIssue: bool = false,
 };
 
 /// A criterion the control of the list's order offers (`IssuesModel.sortBy`,
@@ -1180,10 +1183,12 @@ pub const IssueCriterionItem = struct {
     selected: bool,
 };
 
-/// A label as the menu Label lists it.
+/// A label as a menu of labels lists it: the menu Label over the list, the picker of the labels of
+/// the issue selected, and the field of New Issue.
 pub const LabelItem = struct {
     name: []const u8,
-    /// The list shows the issues with this label alone: the item is checked.
+    /// The list shows the issues with this label alone, the issue selected has it, or the field
+    /// holds it: the item is checked.
     selected: bool,
 };
 
@@ -1422,12 +1427,18 @@ pub const IssueDetails = struct {
     /// as the pop-up of its workflow state and Issue › Move to offer them, in the list as on the
     /// board; a move of it that runs shows it in the column it goes to.
     workflowStates: []const WorkflowOption = &.{},
+    /// The name of the column of `workflowStates` it is in, as the pop-up of its workflow state
+    /// shows its choice: its workflow state, "Done" (`texts.done_work`) for one that is done.
+    column: []const u8,
     /// Who wrote it, and when, as the history words a commit's time as of the model's time: "3
     /// hours ago", and from seven days on the date in their time zone: "2026-11-17 14:03".
     author: []const u8,
     date: []const u8,
     /// Its labels, by their places in `IssuesModel.labels`.
     labels: []const u32 = &.{},
+    /// The items of the picker of its labels: every label of `IssuesModel.labels`, in its order,
+    /// the issue's checked; `issue.label.toggle` sends one by its place.
+    labelOptions: []const LabelItem = &.{},
     /// The branches and tags it is about, in their order, which a shell draws after its labels.
     refs: []const AboutRefItem = &.{},
     /// The name of its milestone; null for none.

@@ -544,9 +544,16 @@ test "the detail shows the issue selected, and an issue it names selects it" {
     try expectEqual(.open, parent.state);
     try expectEqualStrings("Open", parent.state.text(.english));
     try expectEqualStrings("in-progress", parent.workflow.?);
+    try expectEqualStrings("in-progress", parent.column);
     try expectEqualStrings("Ada Lovelace", parent.author);
     try expectEqualStrings("3 hours ago", parent.date);
     try expectEqualDeep(@as([]const u32, &.{1}), parent.labels);
+    // Its labels' picker lists every label, its own checked.
+    try expectEqualDeep(@as([]const t.LabelItem, &.{
+        .{ .name = "bug", .selected = false },
+        .{ .name = "ui", .selected = true },
+    }), parent.labelOptions);
+    try expect(!model.offersNewIssue);
     try expectEqualStrings("1.0", parent.milestone.?);
     try expectEqual(null, parent.parent);
     try expectEqual(0, parent.blockedBy.len);
@@ -576,11 +583,13 @@ test "the detail shows the issue selected, and an issue it names selects it" {
     try expectEqual(1, blocker.blocks.len);
     try expectEqualStrings(sub_id, blocker.blocks[0].id);
 
-    // An issue the filter hides is shown too, as a link selects it; a closed one has no workflow.
+    // An issue the filter hides is shown too, as a link selects it; a closed one has no workflow,
+    // and is in the column of done work.
     j.send(.@"issue.select", .{ .issue = closed_id });
     const closed = (try issues(j)).issue.?;
     try expectEqual(.closed, closed.state);
     try expectEqual(null, closed.workflow);
+    try expectEqualStrings(M.texts.en.done_work, closed.column);
     for ((try issues(j)).rows.?) |row| try expect(!row.selected);
 
     // An issue the issues read hold none of selects nothing, and says nothing.
@@ -596,6 +605,7 @@ test "a repository with no issues shows the row without a count, an empty list a
     try expectEqual(null, model.empty);
     try expectEqualStrings("0 open issues", model.rowsLabel);
     try expectEqualStrings("No issues yet", model.placeholder.?);
+    try expect(model.offersNewIssue);
     try expectEqual(null, issuesRow(model.chrome.sidebar).badge);
     try expectEqual(0, model.chrome.sidebar.milestones.len);
 }
@@ -615,6 +625,10 @@ test "a read as the window opens that fails says nothing, and the area says why 
     try expectEqual(null, (try issues(j)).rows);
     try expectEqualStrings("Loading\u{2026}", (try issues(j)).rowsLabel);
     try expectEqual(null, (try issues(j)).placeholder);
+    try expect(!(try issues(j)).offersNewIssue);
+    // The order's control lists its criteria before any issue is read.
+    try expectEqual(std.enums.values(t.IssueCriterion).len, (try issues(j)).sortBy.len);
+    try expectEqual(std.enums.values(t.IssueCriterion).len - 1, (try issues(j)).thenBy.len);
     try j.fail(.@"Op.ShowIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     try j.readHeadFiles(&.{});
     try expectEqualStrings("Couldn't read the issues: git issue said no", (try issues(j)).notice.?.text);
@@ -1498,9 +1512,11 @@ test "the issue selected in the list moves to another workflow state by Move to 
     const to = (try change(j)).move;
     try expectEqualStrings("in-progress", to.to.workflow);
     try expectEqual(.last, to.place);
-    // While it is written, the detail shows it where it goes.
+    // While it is written, the detail shows it where it goes, its pop-up's choice too.
     try expect((try workflowOption(j, "in-progress")).selected);
     try expect((try workflowOption(j, "backlog")).move != null);
+    try expectEqualStrings("backlog", (try issues(j)).issue.?.workflow.?);
+    try expectEqualStrings("in-progress", (try issues(j)).issue.?.column);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
     read = try inState(j, read, blocker_id, 1);
     try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = read });

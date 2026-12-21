@@ -664,8 +664,9 @@ pub const views: []const uim.def.View = &.{
             // The toolbar's List | Board | Graph, and View's Show as List, Show as Board and Show as
             // Graph.
             .{ .name = .@"issues.layout", .do = .to(.@"Op.FilterIssues"), .payload = t.IssuesLayoutChoice },
-            // View's Hide Issue Details and Show Issue Details, and the button over the board.
-            .{ .name = .@"issues.detail.toggle", .do = .to(.@"Op.FilterIssues") },
+            // View's Hide Issue Details and Show Issue Details, and the button over the board: the
+            // board and the graph alone have a detail beside them to hide, the list shows its own.
+            .{ .name = .@"issues.detail.toggle", .do = .to(.@"Op.FilterIssues"), .when = .issuesOnCards },
             // View's Show Commits and Show People, checked items of the graph: the commits and the
             // people the issues name stand beside them, or go
             // (docs/adr/0316-the-graph-of-the-issues-is-laid-out-on-a-grid.md).

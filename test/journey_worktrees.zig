@@ -404,6 +404,54 @@ test "a worktree another window shows is not removed, until that window closes" 
     try expect(try j.can(.@"worktree.remove"));
 }
 
+// Another window located its repository at the worktree while Remove Worktree asked: the removal
+// would have left it on a folder that is gone (seed 11 of the exploration, round 12349).
+test "a worktree another window came to show while its removal asked is not removed, and says why" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    const first = j.window.?;
+    // A second window opens a repository whose folder is gone.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = journey.gone });
+    const second = j.window.?;
+    try expect(second != first);
+    _ = try j.step(.@"Op.OpenWindow", .@"Git.Status");
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.expectView(.MissingRepositoryView);
+    // The first window asks whether to remove the worktree no window shows yet.
+    j.sendIn(first, .@"repositoryList.toggle", {});
+    j.sendIn(first, .@"worktree.contextMenu", .{ .worktree = review });
+    j.sendIn(first, .@"worktree.remove", {});
+    const asking = stackOf(j, first);
+    try expectEqual(2, asking.len);
+    try expectEqual(.ConfirmRemoveWorktreeDialog, asking[1].view);
+    // Meanwhile the second window locates its repository at that worktree.
+    j.sendIn(second, .@"missing.locate", {});
+    try j.answer(.@"Op.RelocateRepository", .{ .@"External.PickFolder" = .{ .path = review } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.TopLevel" = .{ .path = review } });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = reviewStatus(j) });
+    try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    try expectEqual(0, j.unresolved());
+    try expectEqualStrings(review, j.core.ofId(second).workTree().?);
+    // The removal is refused as it starts: git is asked for nothing, and the first window says why.
+    j.sendIn(first, .@"dialog.submit", {});
+    try expectEqual(0, j.unresolved());
+    const shown = stackOf(j, first);
+    try expectEqual(.ErrorDialog, shown[shown.len - 1].view);
+    try expectEqualStrings(
+        "another window shows this worktree: close it or open another there first",
+        shown[shown.len - 1].view_model.ErrorDialog.message,
+    );
+    try expectEqualStrings(review, j.core.ofId(second).workTree().?);
+}
+
+/// The views the window `id` shows, from its main view up, as the last event lists them.
+fn stackOf(j: *const Journey, id: u64) []const Rt.OpenView {
+    for (j.windows()) |w| if (w.id == id) return w.stack;
+    return &.{};
+}
+
 test "a worktree is removed by its own menu, after another's menu and as the list changes" {
     const j = try withWorktrees();
     defer j.destroy();

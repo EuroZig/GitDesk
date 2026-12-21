@@ -1391,6 +1391,15 @@ pub const Window = struct {
         if (op == .@"Op.OpenWindow") app.opening = false;
     }
 
+    /// A call the app core refuses as it starts, for what another window shows (`App.step`): it
+    /// fails with `why` before any step, as one the window refuses at its turn does.
+    pub fn refusedAtItsTurn(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), why: []const u8) M.Next(op) {
+        const err: OpError = .{ .name = .@"Git.Failed", .cause = why };
+        app.failed(op, call.read(), err);
+        app.consistent();
+        return .{ .fail = err };
+    }
+
     // ---- the notice (app/notices.zig) ----
 
     pub const noticeOf = notices.noticeOf;

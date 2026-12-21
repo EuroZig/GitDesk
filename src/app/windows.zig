@@ -20,6 +20,7 @@ const Kept = @import("gitdesk_machine").Kept;
 const must = uim.must;
 const Always = uim.Always;
 const eql = core.eql;
+const plain = @import("gitdesk_machine").words.plain;
 
 /// The app core, `Rt.App.of(&app)`: one for every window of the app. It keeps what is no window's
 /// (`Shared`) and the model of each open window by its id, and hands each hook to the model of the
@@ -303,12 +304,27 @@ pub const App = struct {
         // Nor is a worktree another window shows removed: that window would show a folder that is
         // gone.
         if (comptime projection == .worktreeRemovable) {
-            const own = app.of(window);
-            for (app.windows.values()) |other| if (other != own) if (other.workTree()) |shown| {
-                if (eql(shown, argument)) return false;
-            };
+            if (app.shownElsewhere(app.of(window), argument)) return false;
         }
         return app.of(window).project(projection, argument);
+    }
+
+    /// Whether a window other than `own` shows the working tree at `path`.
+    fn shownElsewhere(app: *const App, own: *const Window, path: []const u8) bool {
+        for (app.windows.values()) |other| if (other != own) if (other.workTree()) |shown| {
+            if (eql(shown, path)) return true;
+        };
+        return false;
+    }
+
+    /// Why the app core refuses a call of `op` as it starts, for what another window shows: a
+    /// removal of a worktree that a window came to show since the removal was asked, as one that
+    /// located its repository there, or opened it, while the dialog asked or the call waited for
+    /// its turn (`worktreeRemovable`). Null for a call it doesn't refuse.
+    fn refusalAtItsTurn(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), started: bool) ?[]const u8 {
+        if (comptime op != .@"Op.RemoveWorktree") return null;
+        if (!started or !app.shownElsewhere(app.of(call.window), call.request.worktree)) return null;
+        return plain(app.shared.language, .worktree_shown_elsewhere);
     }
 
     /// What an action is given, of the model of its window (`Window.given`).
@@ -512,7 +528,10 @@ pub const App = struct {
             else => {},
         };
         const before = app.settingsShown(a);
-        const asked = w.step(a, op, call, last);
+        const asked = if (app.refusalAtItsTurn(op, call, last == null)) |why|
+            w.refusedAtItsTurn(op, call, why)
+        else
+            w.step(a, op, call, last);
         if (asked == .done) app.shared.logged(.operation, texts.log.done(a, app.shared.language, op));
         // A call `step` fails ends with no `applyError`, which hears of the others alone.
         if (asked == .fail) app.logFailed(a, op, asked.fail);

@@ -278,7 +278,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   goes on there with its draft, also where git says the move failed after it moved the folder,
   and the saved state names it there, also where its status couldn't be read there
   ([decisions](docs/decisions.md)), and Remove…, withheld on the main worktree, the one open and
-  one another window shows;
+  one another window shows, and refused as it starts where another window came to show it while
+  its confirmation asked;
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/index.md#0222)), over which Compare to Branch opens the list of the
   branches to compare with in the same press, from any area, its filter focused

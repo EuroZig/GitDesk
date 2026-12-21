@@ -210,8 +210,11 @@ The library's rule, applied to GitDesk:
     answers from the index of each list of commits and from the worktrees of the status:
     `commitPushed`, `commitTagged`, `commitIsHead` and `commitRewritable` of `sha`, and
     `worktreeRemovable` and `worktreeIsOpen` of `worktree`, the latter also of the worktree a
-    route's context names. The menu requires its row by such a projection, `commitIsListed`, and
-    the menu of a diff's gutter its rows by `diffIsOfPath`, `diffIsOfCommit` and `diffHasRow`
+    route's context names. A removal of a worktree is held to `worktreeRemovable`'s rule again as
+    it starts: one another window came to show since, as one that located its repository there,
+    fails before git is asked (`App.step`). The menu requires its row by such a projection,
+    `commitIsListed`, and the menu of a diff's gutter its rows by `diffIsOfPath`, `diffIsOfCommit`
+    and `diffHasRow`
     ([ADR 0196](adr/index.md#0196))
     ([ADR 0166](adr/index.md#0166))
 - What the menu bar acts on: the file and the one commit selected

@@ -9,6 +9,8 @@ pub fn de(comptime Area: type) Area {
         .commit_conflicted = "Eine Datei hat Konflikte: Löse sie vor dem Commit",
         .rewrites_merge = "Unter den Commits, die dies neu schreiben würde, ist ein Merge, und ein Rebase lässt " ++
             "Merges weg",
+        .worktree_shown_elsewhere = "Ein anderes Fenster zeigt diesen Worktree: Schließe es oder öffne " ++
+            "dort zuerst einen anderen",
         .status_unread = "Es wurde erledigt, aber die Änderungen konnten danach nicht gelesen werden: {[cause]s}",
         .git_too_old = "Das git unter {[program]s} hat die Version {[found]f}, und GitDesk braucht git {[needed]f} " ++
             "oder neuer. Aktualisiere git und versuche es dann erneut.",

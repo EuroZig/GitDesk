@@ -8,6 +8,8 @@ no_repository_cause: []const u8,
 commit_conflicted: []const u8,
 /// Why a reorder or a squash is refused that would write a merge again (docs/adr/index.md#0108).
 rewrites_merge: []const u8,
+/// Why a removal of a worktree is refused at its turn: another window shows it.
+worktree_shown_elsewhere: []const u8,
 /// Why a call fails whose commands happened, but whose status couldn't be read after them, twice
 /// (docs/adr/index.md#0137).
 status_unread: []const u8,
@@ -377,6 +379,7 @@ pub const en: @This() = .{
     .no_repository_cause = "no repository is open",
     .commit_conflicted = "a file is conflicted: resolve it before committing",
     .rewrites_merge = "a merge is among the commits this would write again, and a rebase leaves merges out",
+    .worktree_shown_elsewhere = "another window shows this worktree: close it or open another there first",
     .status_unread = "It was done, but the changes couldn't be read after it: {[cause]s}",
     .git_too_old = "The git at {[program]s} is version {[found]f}, and GitDesk needs git {[needed]f} or newer. " ++
         "Update git, then try again.",

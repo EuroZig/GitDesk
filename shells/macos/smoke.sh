@@ -343,7 +343,7 @@
 #                        heading and a task, reached by Tab and created by ⌘Return
 #   code-block-paste     two lines of a code block copied and pasted into it, saved as lines of the
 #                        Markdown each after a line feed
-#   issue-table       a table of an issue's description read as a grid, light and dark: its
+#   issue-table          a table of an issue's description read as a grid, light and dark: its
 #                        cells in a table view with their runs, a link of a cell opened, a table
 #                        wider than the page scrolled sideways and a scroll down over one passed
 #                        to the page, a selection through a table copied as rows of cells separated
@@ -576,7 +576,7 @@ review-branches worktrees submodules submodule-changes issues milestone-waits is
 issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
-issue-completion issue-rich-text code-block-paste issue-tableissue-table-edit issue-references
+issue-completion issue-rich-text code-block-paste issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups

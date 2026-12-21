@@ -5344,8 +5344,9 @@ test "the paths and the patch for git the disk refuses to write in the git folde
         try s.arena().print("the paths " ++ refused, .{ repo, "GITDESK_PATHS" }),
         try s.expectFailure(.@"Git.Add", repo, .{ .paths = &.{"a.txt"} }),
     );
+    // A patch is staged after its paths, which are written first, to the file the patch follows in.
     try expectEqualStrings(
-        try s.arena().print("the patch " ++ refused, .{ repo, "GITDESK_PATCH" }),
+        try s.arena().print("the paths " ++ refused, .{ repo, "GITDESK_PATCH" }),
         try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{patch}, .action = .stage }),
     );
 }

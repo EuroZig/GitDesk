@@ -1032,7 +1032,7 @@ extension NSTextView {
 /// The popover of Add Link…: a field of the address under the selection, which Return applies and
 /// Escape closes without applying.
 @MainActor
-final class LinkPopover: NSObject, NSTextFieldDelegate {
+final class LinkPopover: NSObject, NSTextFieldDelegate, NSPopoverDelegate {
     private static var open: LinkPopover?
     private let popover = NSPopover()
     private let field = NSTextField()
@@ -1059,6 +1059,15 @@ final class LinkPopover: NSObject, NSTextFieldDelegate {
         controller.view = content
         popover.contentViewController = controller
         popover.behavior = .transient
+        popover.delegate = self
+    }
+
+    /// The popover is let go once it closed, by Return, Escape or a click outside it; one opened
+    /// meanwhile stays.
+    func popoverDidClose(_: Notification) {
+        DispatchQueue.main.async { [self] in
+            if LinkPopover.open === self { LinkPopover.open = nil }
+        }
     }
 
     /// Opens the popover under the selection of `editor`, the text or a cell.
@@ -1082,7 +1091,6 @@ final class LinkPopover: NSObject, NSTextFieldDelegate {
         guard let editor else { return }
         editor.window?.makeFirstResponder(editor)
         editor.link(range, to: address)
-        LinkPopover.open = nil
     }
 
     func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -1093,7 +1101,6 @@ final class LinkPopover: NSObject, NSTextFieldDelegate {
         case #selector(NSResponder.cancelOperation(_:)):
             popover.close()
             if let editor { editor.window?.makeFirstResponder(editor) }
-            LinkPopover.open = nil
             return true
         default:
             return false

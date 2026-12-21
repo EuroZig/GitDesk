@@ -13,6 +13,8 @@ final class FileLinesView {
     let gutter: FileGutter
     /// How wide the widest line laid out is.
     private var widest: CGFloat = 0
+    /// The observer of the clip view's scrolling, which places the gutter, removed with the view.
+    private nonisolated(unsafe) var scrolled: (any NSObjectProtocol)?
     /// How many columns a tab of the lines is wide, as the file says: the lines shown are laid out
     /// anew at another.
     var tabSize = 0 {
@@ -32,12 +34,17 @@ final class FileLinesView {
         gutter = FileGutter(scroll)
         scroll.hold(text, gutter: gutter)
         scroll.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView,
-                                               queue: .main) { [weak self] _ in
+        scrolled = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.gutter.place() }
         }
         scroll.tiled = { [weak self] in self?.fit() }
         text.widened = { [weak self] in self?.laidOut() }
+    }
+
+    deinit {
+        if let scrolled { NotificationCenter.default.removeObserver(scrolled) }
     }
 
     /// Shows `lines`, nothing of them selected, their tabs at the tab size; where only their gutter

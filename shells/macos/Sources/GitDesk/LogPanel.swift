@@ -28,9 +28,9 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
     }
 
     /// The space at either side of a cell's text, and over and under it.
-    private static let inset: CGFloat = 4
-    private static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-    private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    fileprivate static let inset: CGFloat = 4
+    fileprivate static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    fileprivate static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
 
     init(core: Core) {
         // The core asks for the file in the save panel, and writes the log to it.
@@ -91,8 +91,15 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
         // The table follows the newest entry while it shows the last row, and stays where the
         // person scrolled to otherwise.
         let following = entries.isEmpty || scroll.contentView.bounds.maxY >= table.bounds.height - 1
+        // Entries added after those drawn are added as rows; the table is drawn again otherwise.
+        let before = entries.count
+        let added = now.count > before && Array(now.prefix(before)) == entries
         entries = now
-        table.reloadData()
+        if added {
+            table.insertRows(at: IndexSet(integersIn: before ..< now.count), withAnimation: [])
+        } else {
+            table.reloadData()
+        }
         if following, !entries.isEmpty { table.scrollRowToVisible(entries.count - 1) }
     }
 
@@ -117,38 +124,57 @@ final class LogPanel: NSObject, Sheet, NSTableViewDataSource, NSTableViewDelegat
         return max(table.rowHeight, ceil(bounds.height) + 2 * LogPanel.inset)
     }
 
-    func tableView(_: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+    func tableView(_ table: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        guard let column else { return nil }
+        let cell = table.makeView(withIdentifier: column.identifier, owner: nil) as? LogCell
+            ?? LogCell(column.identifier, wraps: column === textColumn)
         let entry = entries[row]
-        let shown: NSTextField
-        switch column?.identifier.rawValue {
+        switch column.identifier.rawValue {
+        case "time": cell.shown.stringValue = entry.time
+        case "kind": cell.shown.stringValue = entry.kind
+        default: cell.shown.stringValue = entry.text
+        }
+        return cell
+    }
+}
+
+/// A cell of the log's column `identifier`, which the table reuses for the rows it scrolls into
+/// sight.
+private final class LogCell: NSTableCellView {
+    let shown = label()
+
+    init(_ identifier: NSUserInterfaceItemIdentifier, wraps: Bool) {
+        super.init(frame: .zero)
+        self.identifier = identifier
+        switch identifier.rawValue {
         case "time":
-            shown = label(entry.time)
             shown.font = LogPanel.timeFont
             shown.setAccessibilityIdentifier("log.time")
         case "kind":
-            shown = label(entry.kind)
             shown.textColor = .secondaryLabelColor
             shown.setAccessibilityIdentifier("log.kind")
         default:
-            shown = label(entry.text)
             shown.font = LogPanel.font
             shown.setAccessibilityIdentifier("log.text")
         }
-        shown.maximumNumberOfLines = column === textColumn ? 0 : 1
-        shown.lineBreakMode = column === textColumn ? .byWordWrapping : .byTruncatingTail
-        let cell = NSView()
+        shown.maximumNumberOfLines = wraps ? 0 : 1
+        shown.lineBreakMode = wraps ? .byWordWrapping : .byTruncatingTail
         shown.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(shown)
+        addSubview(shown)
         NSLayoutConstraint.activate([
-            shown.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: LogPanel.inset),
-            shown.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -LogPanel.inset),
-            shown.topAnchor.constraint(equalTo: cell.topAnchor, constant: LogPanel.inset),
+            shown.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LogPanel.inset),
+            shown.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -LogPanel.inset),
+            shown.topAnchor.constraint(equalTo: topAnchor, constant: LogPanel.inset),
         ])
         // The text is as tall as its row, which `heightOfRow` measured for it.
-        if column === textColumn {
+        if wraps {
             shown.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-            shown.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -LogPanel.inset).isActive = true
+            shown.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -LogPanel.inset).isActive = true
         }
-        return cell
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
     }
 }

@@ -413,10 +413,6 @@ final class IssueGraph {
             empty.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             empty.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
         ])
-        NotificationCenter.default.addObserver(forName: NSScrollView.didEndLiveMagnifyNotification, object: scroll,
-                                               queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.compact() }
-        }
     }
 
     /// Draws `graph`, null before the issues are read; `empty` is what the canvas says while the
@@ -632,12 +628,27 @@ final class IssueGraph {
     }
 }
 
-/// The scroll view of the canvas, which says when its scale changed.
+/// The scroll view of the canvas, which says when its scale changed, and when a pinch ended.
 final class GraphScrollView: NSScrollView {
     var magnified: () -> Void = {}
 
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        NotificationCenter.default.addObserver(self, selector: #selector(pinched),
+                                               name: NSScrollView.didEndLiveMagnifyNotification, object: self)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
     override var magnification: CGFloat {
         didSet { magnified() }
+    }
+
+    @objc private func pinched() {
+        magnified()
     }
 }
 

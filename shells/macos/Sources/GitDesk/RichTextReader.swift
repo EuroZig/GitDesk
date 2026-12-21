@@ -68,12 +68,6 @@ final class RichTextReader: NSTextView, NSTextViewDelegate {
         setAccessibilityIdentifier(identifier)
     }
 
-    override init(frame: NSRect, textContainer: NSTextContainer?) {
-        tables = TableHost(identifier: "")
-        super.init(frame: frame, textContainer: textContainer)
-        tables.text = self
-    }
-
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")

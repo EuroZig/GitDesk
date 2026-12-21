@@ -417,6 +417,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 sidebar.map { list($0.remoteBranches, $0.remoteBranches_len).map(BranchEntry.init) } ?? [])
             worktrees = sidebar.map { list($0.worktrees, $0.worktrees_len).map(WorktreeEntry.init) } ?? []
             submodules = sidebar.map { list($0.submodules, $0.submodules_len).map(SubmoduleEntry.init) } ?? []
+            prune()
             outline.reloadData()
             open()
             keep()
@@ -486,6 +487,21 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         } else {
             outline.deselectAll(nil)
         }
+    }
+
+    /// Keeps the items of the rows read alone, as rows leave the sidebar and another repository
+    /// lists its own.
+    private func prune() {
+        let ids = Set([pinned, branches, remoteBranches].flatMap { $0.rows.map(\.id) })
+        nodes = nodes.filter { ids.contains($0.key) }
+        let worktreePaths = Set(worktrees.map(\.path))
+        worktreeNodes = worktreeNodes.filter { worktreePaths.contains($0.key) }
+        let submodulePaths = Set(submodules.map(\.path))
+        submoduleNodes = submoduleNodes.filter { submodulePaths.contains($0.key) }
+        let milestoneIds = Set(milestones.map(\.id))
+        milestoneNodes = milestoneNodes.filter { milestoneIds.contains($0.key) }
+        let shownAreas = Set(areas.map(\.area.rawValue))
+        rows = rows.filter { shownAreas.contains($0.key) }
     }
 
     private func node(_ id: String) -> Node {

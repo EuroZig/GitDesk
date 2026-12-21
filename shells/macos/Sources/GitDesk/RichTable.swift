@@ -160,13 +160,23 @@ enum TableLooks {
     }
 }
 
+/// A cell to accessibility, whose child is the text view of the cell: the view holds it, and it
+/// holds the view weakly.
+final class TableCellElement: NSAccessibilityElement {
+    weak var cell: TableCellView?
+
+    override func accessibilityChildren() -> [Any]? {
+        cell.map { [$0] }
+    }
+}
+
 /// The text view of one cell, which is selected, and edited where the text around is.
 final class TableCellView: NSTextView {
     weak var grid: TableGrid?
     var row = 0
     var column = 0
     /// The cell to accessibility: an AXCell of its row and column, holding this text.
-    let element = NSAccessibilityElement()
+    let element = TableCellElement()
 
     static func made(_ text: NSAttributedString) -> TableCellView {
         let storage = NSTextStorage(attributedString: text)
@@ -191,6 +201,7 @@ final class TableCellView: NSTextView {
         cell.usesFontPanel = false
         cell.usesRuler = false
         cell.allowsUndo = true
+        cell.element.cell = cell
         return cell
     }
 
@@ -340,7 +351,6 @@ final class TableGrid: NSView, NSTextViewDelegate {
             for cell in line {
                 cell.element.setAccessibilityRole(.cell)
                 cell.element.setAccessibilityParent(row)
-                cell.element.setAccessibilityChildren([cell])
                 cell.element.setAccessibilityRowIndexRange(NSRange(location: cell.row, length: 1))
                 cell.element.setAccessibilityColumnIndexRange(NSRange(location: cell.column, length: 1))
             }

@@ -620,13 +620,18 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
 
     override func render(_ shown: Shown) {
         guard let model = gd_model_as_BranchPickModel(shown.top)?.pointee else { return }
-        branches = texts(model.branches, model.branches_len)
+        let listed = texts(model.branches, model.branches_len)
         let (branch, fieldError) = picked(shown)
         applying = true
-        table.reloadData()
+        // The table is drawn again only where the branches differ, and selected only where the
+        // branch picked moved.
+        if listed != branches {
+            branches = listed
+            table.reloadData()
+        }
         if let branch, let index = branches.firstIndex(of: branch) {
-            table.selectRowIndexes([index], byExtendingSelection: false)
-        } else {
+            if table.selectedRowIndexes != [index] { table.selectRowIndexes([index], byExtendingSelection: false) }
+        } else if !table.selectedRowIndexes.isEmpty {
             table.deselectAll(nil)
         }
         applying = false

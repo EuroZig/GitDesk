@@ -327,9 +327,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     /// The commit at `index`, read with its neighbours if the event didn't carry it. A read the core
     /// refuses, as the view changed since the event rendered, leaves the row blank, and the next
-    /// event draws the rows again whatever its key.
+    /// event draws the rows again whatever its key; until then no row is read again.
     private func commit(_ index: Int) -> gd_CommitInfo? {
         if index < first.count { return first[index] }
+        guard rowsShown != nil else { return nil }
         let offset = index / HistoryScreen.chunk * HistoryScreen.chunk
         if ranges[offset] == nil {
             ranges[offset] = core.rows(GD_LIST_commits, offset: offset, limit: HistoryScreen.chunk)

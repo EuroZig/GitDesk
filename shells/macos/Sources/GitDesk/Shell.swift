@@ -139,7 +139,6 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         self.window = window
         sheet = SheetHost(on: window, core: core)
         super.init()
-        window.title = "GitDesk"
         // The repository's button names the repository the window is titled by.
         window.titleVisibility = .hidden
         // Below the width of the three panes at their least, the sidebar collapses (`windowWillResize`).

@@ -160,6 +160,14 @@ test "a pull that rebases over changes asks to stash them, then stashes, pulls a
     try j.answer(.@"Op.StashAndPull", .{ .@"Git.Pull" = .{} });
     _ = try j.step(.@"Op.StashAndPull", .@"Git.StashPop");
     try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.StashPop" = {} });
+    // The changes back, the issues are synced and read again, and it says so.
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.SyncIssues");
+    try expectEqualStrings("Syncing the issues\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.SyncIssues" = .{} });
+    try j.answer(.@"Op.StashAndPull", .{ .@"Git.Status" = j.status(.{ .pullRebases = true }) });
+    _ = try j.step(.@"Op.StashAndPull", .@"Git.Issues");
+    try expectEqualStrings("Reading the issues\u{2026}", (try j.busy()).?);
     try j.finishWith(.@"Op.StashAndPull", j.status(.{ .pullRebases = true }));
     try j.expectSteps(&.{
         .@"Git.StashPush",  .@"Git.Pull",   .@"Git.StashPop",

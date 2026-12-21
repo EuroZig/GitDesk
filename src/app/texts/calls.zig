@@ -495,9 +495,15 @@ fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.Pl
         => {},
         else => return .doing_reading_changes,
     };
-    // A fetch and a push sync the issues after them, and read them again last.
+    // A fetch, a pull and a push sync the issues after them, and read them again last.
     switch (op) {
-        .@"Op.Fetch", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => switch (waits_for) {
+        .@"Op.Fetch",
+        .@"Op.Pull",
+        .@"Op.StashAndPull",
+        .@"Op.Push",
+        .@"Op.ForcePush",
+        .@"Op.PublishBranch",
+        => switch (waits_for) {
             .@"Git.SyncIssues" => return .doing_syncing_issues,
             .@"Git.Issues" => return .doing_reading_issues,
             else => {},

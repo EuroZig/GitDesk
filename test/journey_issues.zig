@@ -2136,7 +2136,7 @@ test "Sync Issues is withheld without a remote, asks as a fetch does, and fails 
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
 }
 
-test "a fetch and a push of the branch sync the issues with their remote, and read them again" {
+test "a fetch, a pull and a push of the branch sync the issues with their remote, and read them again" {
     var unpushed = example;
     unpushed.notPushed = 2;
     const j = try shownWith(unpushed);
@@ -2154,6 +2154,20 @@ test "a fetch and a push of the branch sync the issues with their remote, and re
     try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
     try expectEqual(0, j.unresolved());
     try expectEqual(null, (try issues(j)).notPushed);
+
+    // A pull syncs them after it, and says so while it does.
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try expectEqualStrings("main", (try j.step(.@"Op.Pull", .@"Git.SyncIssues")).branch.?);
+    try expectEqualStrings("Syncing the issues\u{2026}", (try j.shown()).running[0].doing);
+    try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
+    _ = try j.step(.@"Op.Pull", .@"Git.Issues");
+    try expectEqualStrings("Reading the issues\u{2026}", (try j.shown()).running[0].doing);
+    try j.answer(.@"Op.Pull", .{ .@"Git.Issues" = example });
+    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.SyncIssues", .@"Git.Status", .@"Git.Issues" });
+    try expectEqual(0, j.unresolved());
 
     // A push syncs them after it, once the tags that wait are taken.
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });

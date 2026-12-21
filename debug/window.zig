@@ -99,7 +99,9 @@ pub fn Window(comptime M: type, comptime Build: type) type {
                 @panic("out of memory");
         }
 
-        /// Appends to `text` what the file holds after it; whether there was more.
+        /// Appends to `text` what the file holds after it; whether there was more. The read goes
+        /// into a buffer of its own, and `text` grows only by what was read, so it moves only
+        /// where there was more: `follow` holds its old slice until it is handed the new one.
         fn readMore(w: *Self) !bool {
             const file = try Io.Dir.cwd().openFile(w.io, w.path, .{});
             defer file.close(w.io);
@@ -107,10 +109,12 @@ pub fn Window(comptime M: type, comptime Build: type) type {
             if (size < w.text.items.len) return error.FileShrank;
             if (size == w.text.items.len) return false;
             const start = w.text.items.len;
-            const more = try w.text.addManyAsSlice(w.gpa, @intCast(size - start));
+            const more = try w.gpa.alloc(u8, @intCast(size - start));
+            defer w.gpa.free(more);
             const read = try file.readPositionalAll(w.io, more, start);
-            w.text.shrinkRetainingCapacity(start + read);
-            return read != 0;
+            if (read == 0) return false;
+            try w.text.appendSlice(w.gpa, more[0..read]);
+            return true;
         }
 
         /// Draws a frame, and looks at the file when its timer is done.

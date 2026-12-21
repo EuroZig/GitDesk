@@ -22,6 +22,10 @@ in dark mode. What was done once says so.
   marked in the outline; quitting the window leaves GitDesk running, and quitting GitDesk leaves
   the window with every row
   ([docs/architecture-debug.md](architecture-debug.md))
+- [ ] `zig build debug -- <log file>` on a log cut short while it is followed (`truncate -s 10
+  <log file>`, then a line appended): the header says why the window reads no more, and a click
+  on each row still opens it, with its views and its outline; no test builds the debug window,
+  and a file cut short between the window's look at its size and its read is not timed by hand
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
 - [ ] A link of the summary or the description of a commit in the history: the pointing hand
   over it, its tooltip, a click that opens it, and VoiceOver, which names it a link and opens it

@@ -32,12 +32,9 @@ pub fn de(comptime Machine: type) Machine {
         .try_again = "Erneut versuchen",
 
         .core_not_created_title = "GitDesk kann nicht starten",
-        .core_not_created_settings = "Die Einstellungen von GitDesk konnten nicht gelesen werden.",
-        .core_not_created_memory = "Es ist nicht genug Speicher frei, um GitDesk zu starten.",
-        .core_not_created_threads = "GitDesk konnte die Arbeit nicht starten, die es im Hintergrund erledigt.",
-        .core_not_created_project = "GitDesk konnte mit seinen Einstellungen nicht eingerichtet werden.",
-        .core_not_created_routes = "GitDesk ist fehlerhaft zusammengesetzt.",
         .core_failed_title = "GitDesk funktioniert nicht mehr",
+
+        .quit_waits_for = "GitDesk wird beendet, sobald diese Arbeit erledigt ist:",
 
         .install_command_line_tool_ellipsis = "Befehlszeilenprogramm installieren\u{a0}…",
 

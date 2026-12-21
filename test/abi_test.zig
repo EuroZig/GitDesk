@@ -216,6 +216,20 @@ test "a core is not created without the folder of its state or git, and says why
     try expectEqual(null, h.gd_create(&no_state, &why));
     try expect(why.kind == h.GD_CREATE_FAILURE_SETTINGS);
     try expect(std.mem.find(u8, std.mem.sliceTo(&why.text, 0), "stateDir") != null);
+    // A person reads GitDesk's sentence of the kind, in their language, and the log the text
+    // (docs/adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md).
+    try expectEqualStrings(
+        "GitDesk's settings could not be read.",
+        std.mem.span(h.gd_create_failure_text(h.GD_Language_english, why.kind)),
+    );
+    try expectEqualStrings(
+        "Die Einstellungen von GitDesk konnten nicht gelesen werden.",
+        std.mem.span(h.gd_create_failure_text(h.GD_Language_german, why.kind)),
+    );
+    try expectEqualStrings(
+        "GitDesk went round in circles without showing anything.",
+        std.mem.span(h.gd_failed_text(h.GD_Language_english, h.GD_FAILED_LOOP)),
+    );
     var no_git = complete;
     no_git.git = null;
     try expectEqual(null, h.gd_create(&no_git, &why));

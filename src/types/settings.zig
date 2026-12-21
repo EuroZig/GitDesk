@@ -3,7 +3,8 @@
 //! and a change of them is saved (`AppSettingsRequest`).
 
 const std = @import("std");
-const Always = @import("uim").Always;
+const uim = @import("uim");
+const Always = uim.Always;
 const words = @import("../words.zig");
 
 /// What a shell creates the core with; not the app's settings, which are
@@ -48,6 +49,23 @@ pub const CoreSettings = struct {
 };
 
 pub const Language = @import("../words/language.zig").Language;
+
+/// The machine's `core_failures`: why the core could not be made, and why its session stopped, a
+/// sentence for a person in each language, which the header gives a shell with no core as
+/// `gd_create_failure_text(language, kind)` and `gd_failed_text(language, reason)`
+/// (docs/adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md). The
+/// sentence for the log is the library's, in the failure's `text` and `cause`. The kind is the
+/// library's definition's, which its C ABI names `uim.abi.CreateFailureKind` and the machine may
+/// not read there.
+pub const CoreFailures = struct {
+    pub fn created(kind: uim.def.CreateFailureKind, language: Language) []const u8 {
+        return words.wordIn(uim.def.CreateFailureKind, .settings, .createFailureText, language, kind);
+    }
+
+    pub fn failed(reason: uim.runtime.Failed.Reason, language: Language) []const u8 {
+        return words.wordIn(uim.runtime.Failed.Reason, .settings, .failedText, language, reason);
+    }
+};
 
 /// The command line tool a shell ships, and where Install Command Line Tool… links it.
 pub const CommandLineTool = struct {

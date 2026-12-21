@@ -168,7 +168,12 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   for a field that can't be read, `_PROJECT` for a path that is not absolute, with the name of
   the error (`StateDirNotAbsolute`, `GitNotAbsolute`, `AskpassNotAbsolute`), `_MEMORY`,
   `_THREADS` and `_ROUTES`, and a sentence for a log
-  ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md)); `gd_start`,
+  ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md)); the header words each
+  kind for a person, `gd_create_failure_text(language, kind)`, and each reason a session failed
+  for, `gd_failed_text(language, reason)`, from the machine's `core_failures`
+  (`types.CoreFailures`,
+  [ADR 0319](adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md)),
+  which a shell reads with no core; `gd_start`,
   which takes the callbacks and before which every message is dropped, `gd_send`,
   `gd_slice`, `gd_release_event` and so on, a message naming its window by its id. The
   project's `create` (`src/core.zig`) creates the

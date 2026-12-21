@@ -64,6 +64,7 @@ pub const CommitOrder = status.CommitOrder;
 
 pub const CoreSettings = settings.CoreSettings;
 pub const Language = settings.Language;
+pub const CoreFailures = settings.CoreFailures;
 pub const ShellCan = settings.ShellCan;
 pub const ShellCans = settings.ShellCans;
 pub const GitEnvironment = settings.GitEnvironment;

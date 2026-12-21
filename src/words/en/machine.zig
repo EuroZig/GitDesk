@@ -26,18 +26,17 @@ add_local_repository_ellipsis: []const u8,
 start_failed_title: []const u8,
 try_again: []const u8,
 
-// The alerts of a shell that has no core: one that can't be created, whose message says why by the
-// kind the library's `create` gives (docs/adr/0275-the-librarys-create-says-why-it-made-no-core.md),
-// and one that has ended with `failed`, whose message is the failure's `cause`. A shell reads them
-// as the header's constants, with no core. Their button is the platform's OK
+// The titles of the alerts of a shell that has no core: one that can't be created, and one that has
+// ended with `failed`. Their message is the machine's `core_failures`, the sentence of the kind or
+// the reason (`types.CoreFailures`,
+// docs/adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md). A shell
+// reads them as the header's constants, with no core. Their button is the platform's OK
 // (docs/adr/index.md#0189).
 core_not_created_title: []const u8,
-core_not_created_settings: []const u8,
-core_not_created_memory: []const u8,
-core_not_created_threads: []const u8,
-core_not_created_project: []const u8,
-core_not_created_routes: []const u8,
 core_failed_title: []const u8,
+
+// The heading over the work a quit waits for, the calls that run, each a row under it.
+quit_waits_for: []const u8,
 
 // The item of the app's menu that links the command line tool (`commandLineTool.install`), in
 // GitHub Desktop's words (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
@@ -761,12 +760,9 @@ pub const en: Machine = .{
     .try_again = "Try Again",
 
     .core_not_created_title = "GitDesk can't start",
-    .core_not_created_settings = "GitDesk's settings could not be read.",
-    .core_not_created_memory = "There is not enough memory to start GitDesk.",
-    .core_not_created_threads = "GitDesk could not start the work it does in the background.",
-    .core_not_created_project = "GitDesk could not be set up with its settings.",
-    .core_not_created_routes = "GitDesk is put together wrongly.",
     .core_failed_title = "GitDesk stopped working",
+
+    .quit_waits_for = "GitDesk quits once this work is done:",
 
     .install_command_line_tool_ellipsis = "Install Command Line Tool\u{2026}",
 

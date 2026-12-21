@@ -49,6 +49,7 @@ pub const machine: uim.Machine = .{
     .state = t.State,
     .languages = t.Language,
     .texts = texts,
+    .core_failures = t.CoreFailures,
     // A repository opens in a window of its own, one window at most per repository; the window of
     // none is the welcome and the blank slate. The settings and About are windows of their own.
     // Every kind has the state of a window, which the views shown in each read

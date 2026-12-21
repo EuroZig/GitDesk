@@ -48,10 +48,13 @@ final class Windows: NSObject, NSMenuItemValidation {
             NSLog("GitDesk: message %u was refused (%@): %@", event.c.pointee.answers.message.rawValue,
                   text(gd_rejected_reason_name(refused.reason)), text(refused.detail))
         case GD_EVENT_FAILED:
+            // The sentence of the reason for the person, and the failure's cause for the log.
+            guard let failed = event.c.pointee.failed?.pointee else { return end() }
+            NSLog("GitDesk: the core failed (%u): %@", failed.reason.rawValue, text(failed.cause))
             let alert = NSAlert()
             alert.alertStyle = .critical
             alert.messageText = text(GD_TEXT_core_failed_title)
-            alert.informativeText = text(event.c.pointee.failed?.pointee.cause)
+            alert.informativeText = text(gd_failed_text(language, failed.reason))
             alert.runModal()
             end()
         case GD_EVENT_FINISHED:

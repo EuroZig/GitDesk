@@ -3,6 +3,29 @@
 
 const Cases = @import("../../cases.zig").Cases;
 
+/// Why GitDesk can't start, the message of the alert titled "GitDesk can't start", by the kind of
+/// the library's failure to make the core.
+pub fn createFailureText(comptime Kind: type) Cases(Kind) {
+    return .{
+        .settings = "GitDesk's settings could not be read.",
+        .memory = "There is not enough memory to start GitDesk.",
+        .threads = "GitDesk could not start the work it does in the background.",
+        .project = "GitDesk could not be set up with its settings.",
+        .routes = "GitDesk is put together wrongly.",
+    };
+}
+
+/// Why GitDesk stopped working, the message of the alert titled "GitDesk stopped working", by the
+/// reason the library's session failed.
+pub fn failedText(comptime Reason: type) Cases(Reason) {
+    return .{
+        .internal = "What GitDesk shows and what it knows no longer agree.",
+        .no_view = "GitDesk had to show something where no window was open.",
+        .loop = "GitDesk went round in circles without showing anything.",
+        .no_error_route = "GitDesk met an error it doesn't know how to handle.",
+    };
+}
+
 /// The checkbox of a prompt in the settings, under "Show a confirmation dialog before".
 pub fn promptText(comptime Prompt: type) Cases(Prompt) {
     return .{

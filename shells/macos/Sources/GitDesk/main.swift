@@ -34,22 +34,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Makes the core, with `gits` the environment git runs with, and starts its session.
     private func start(git gits: [String: String]) {
-        // The core's words, which the header has with no core (`GD_TEXT_<name>`); OK is AppKit's.
+        // The core's words, which the header has with no core: the title, and the sentence of the
+        // kind; the log gets the failure's own line. OK is AppKit's.
         var why = gd_create_failure()
         guard let session = Session(git: gits, why: &why) else {
             let said = withUnsafeBytes(of: why.text) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
             NSLog("GitDesk: the core could not be created (%u): %@", why.kind.rawValue, said)
             let alert = NSAlert()
             alert.messageText = text(GD_TEXT_core_not_created_title)
-            switch why.kind {
-            case GD_CREATE_FAILURE_SETTINGS: alert.informativeText = text(GD_TEXT_core_not_created_settings)
-            case GD_CREATE_FAILURE_MEMORY: alert.informativeText = text(GD_TEXT_core_not_created_memory)
-            case GD_CREATE_FAILURE_THREADS: alert.informativeText = text(GD_TEXT_core_not_created_threads)
-            case GD_CREATE_FAILURE_PROJECT: alert.informativeText = text(GD_TEXT_core_not_created_project)
-            case GD_CREATE_FAILURE_ROUTES: alert.informativeText = text(GD_TEXT_core_not_created_routes)
-            // A kind of a newer core than this shell knows: its sentence, which is all it says.
-            default: alert.informativeText = said
-            }
+            alert.informativeText = text(gd_create_failure_text(language, why.kind))
             alert.runModal()
             NSApp.terminate(nil)
             return

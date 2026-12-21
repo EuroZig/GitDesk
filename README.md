@@ -1206,6 +1206,10 @@ once at its start, off the main thread, as a terminal has them
 ([ADR 0310](docs/adr/0310-git-runs-with-the-environment-a-terminal-has.md)); a key picked in a
 repository's settings is taken over that `GIT_SSH_COMMAND` ([decisions](docs/decisions.md)). Where `gd_create`
 makes no core it returns `NULL` and says why in the `gd_create_failure` a shell passes: a kind,
-which the shell words for a person, and a sentence for its log
-([ADR 0275](docs/adr/0275-the-librarys-create-says-why-it-made-no-core.md)). The callbacks come
+whose sentence for a person the header gives as `gd_create_failure_text(language, kind)`, and a
+sentence for its log ([ADR 0275](docs/adr/0275-the-librarys-create-says-why-it-made-no-core.md));
+a session that fails has a reason, which `gd_failed_text(language, reason)` words, and a cause
+for the log
+([ADR 0319](docs/adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md)).
+The callbacks come
 with `gd_start`; a message sent before it is dropped.

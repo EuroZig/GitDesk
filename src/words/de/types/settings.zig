@@ -3,6 +3,25 @@
 
 const Cases = @import("../../cases.zig").Cases;
 
+pub fn createFailureText(comptime Kind: type) Cases(Kind) {
+    return .{
+        .settings = "Die Einstellungen von GitDesk konnten nicht gelesen werden.",
+        .memory = "Es ist nicht genug Speicher frei, um GitDesk zu starten.",
+        .threads = "GitDesk konnte die Arbeit nicht starten, die es im Hintergrund erledigt.",
+        .project = "GitDesk konnte mit seinen Einstellungen nicht eingerichtet werden.",
+        .routes = "GitDesk ist fehlerhaft zusammengesetzt.",
+    };
+}
+
+pub fn failedText(comptime Reason: type) Cases(Reason) {
+    return .{
+        .internal = "Was GitDesk zeigt und was es weiß, passt nicht mehr zusammen.",
+        .no_view = "GitDesk musste etwas zeigen, obwohl kein Fenster offen war.",
+        .loop = "GitDesk hat sich im Kreis gedreht, ohne etwas zu zeigen.",
+        .no_error_route = "GitDesk ist auf einen Fehler gestoßen, mit dem es nicht umgehen kann.",
+    };
+}
+
 /// The checkbox of a prompt, under „Einen Bestätigungsdialog zeigen beim“.
 pub fn promptText(comptime Prompt: type) Cases(Prompt) {
     return .{

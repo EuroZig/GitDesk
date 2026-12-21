@@ -956,13 +956,14 @@ Why: [ADR 0045](adr/index.md#0045).
   (`GD_TEXT_view_not_built`; [ADR 0189](adr/index.md#0189)). The alerts the shell shows with no
   core are worded by the core too, as the header's constants, which need none: "GitDesk can't
   start" when the core can't be created (`GD_TEXT_core_not_created_title`), whose message is the
-  core's sentence for the kind `gd_create` gives in its `gd_create_failure`, "GitDesk's settings
-  could not be read." for `GD_CREATE_FAILURE_SETTINGS` (`GD_TEXT_core_not_created_settings` and
-  the four others), or that failure's `text` for a kind the shell doesn't know; the shell writes
-  the kind and the `text` to the system's log with `NSLog`, which Console shows
-  ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md)); and "GitDesk stopped
-  working" when the session ends
-  with `failed` (`GD_TEXT_core_failed_title`), whose message is the failure's `cause`; their
+  core's sentence for the kind `gd_create` gives in its `gd_create_failure`,
+  `gd_create_failure_text(language, why.kind)`, "GitDesk's settings could not be read." for
+  `GD_CREATE_FAILURE_SETTINGS`; and "GitDesk stopped working" when the session ends with `failed`
+  (`GD_TEXT_core_failed_title`), whose message is the core's sentence for its reason,
+  `gd_failed_text(language, reason)`. The shell writes the kind and the `text` of the one, and the
+  reason and the `cause` of the other, to the system's log with `NSLog`, which Console shows
+  ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md),
+  [ADR 0319](adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md)); their
   button is AppKit's OK. An effect
   that failed it reports with an error of the machine and what the platform said, and writes no
   sentence of its own. A test holds the shell to this from its source: a literal a person reads

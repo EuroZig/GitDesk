@@ -809,13 +809,15 @@ pub fn titleSaveWithheld(app: *const Window, reason: t.TitleSaveWithheld) []cons
     };
 }
 
-/// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
-/// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
-/// finds them; what Save of its title reads, whether the title edited is wrong; what Edit Columns
-/// reads, where the workflow states come from; what Move Up and Move Down read, whether its card
-/// has a place to go up and down its column (`selectedMoves`); and what the control
-/// of the order reads, whether the layout shown is sorted by a second criterion; and what Show
-/// Commits and Show People read, whether the issues are laid out as the graph.
+/// What the conditions of the issues read, as the live state says it:
+/// - Close Issue and Reopen Issue: the state of the issue selected, whether an issue under it is
+///   open, and whether one above it is closed, as git-native-issuez finds them;
+/// - Save of its title: whether the title edited is wrong;
+/// - Edit Columns: where the workflow states come from;
+/// - Move Up and Move Down: whether its card has a place to go up and down its column
+///   (`selectedMoves`);
+/// - the control of the order: whether the layout shown is sorted by a second criterion;
+/// - Show Commits and Show People: whether the issues are laid out as the graph.
 pub fn live(app: *const Window) t.IssuesLive {
     const area = &app.issues_area;
     const ordered: t.IssuesLive = .{
@@ -1254,7 +1256,7 @@ fn moveRequest(a: Allocator, app: *const Window, choice: t.IssueMoveChoice) Rt.P
     const cards = board.columns[choice.column].items;
     const at = std.mem.findScalar(u32, cards, place);
     if (at == null and !done and choice.column >= @min(read.configuredStates, states))
-        return invalid(op, "git's config names no such workflow state");
+        return invalid(op, "the settings name no such workflow state");
     const family = kinOf(a, read, &index);
     if (done and issue.state == .open and family.open_under[place])
         return invalid(op, "an issue under it is open");

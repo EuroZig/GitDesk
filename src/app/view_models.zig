@@ -188,7 +188,7 @@ fn conflicts(a: Allocator, app: *const Window) t.ConflictsModel {
 }
 
 /// What frames the main view of the area `shown`: its sidebar, the toolbar and the items of the
-/// Branch menu that name a branch, the same for each of the three but for the sidebar's row
+/// Branch menu that name a branch, the same for each of the eight main views but for the sidebar's row
 /// selected (docs/adr/index.md#0096).
 fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core.Running) t.Chrome {
     return .{
@@ -270,7 +270,7 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 
 /// The rows of the sidebar, which a main view's `Chrome` carries, `shown` the area of that view:
 /// Changes, with the count of the changed files, and History while a repository is open,
-/// Stashed Changes while the current branch has a stash
+/// Files and Authors, Stashed Changes while the repository has a stash
 /// (docs/adr/index.md#0213), and Issues, with the count of the open ones once they were read,
 /// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md), and the
 /// Reflog and the Refs: the Issues, the milestones, the Reflog and the Refs each while View shows
@@ -931,7 +931,6 @@ fn moving(a: Allocator, app: *const Window) ?t.Moving {
     };
 }
 
-/// Whether `commits` holds every commit of `picked`.
 /// The comparison of the current branch with another, and the words of its field, its tabs, its
 /// empty tab and its button (docs/adr/index.md#0116).
 fn comparison(a: Allocator, app: *const Window) t.Compare {

@@ -464,12 +464,13 @@ fn move(comptime B: type, arena: Allocator, repo: issuez.Repo(B), id: []const u8
 }
 
 /// What tells the columns of the issues apart, as git-native-issuez's board does: the states that
-/// are done besides `closed`, and the workflow states of git's config.
+/// are done besides `closed`, and the workflow states of the settings, from git's config, the
+/// `.gitissuez` file or the defaults.
 const Columns = struct {
     done: []const []const u8,
     workflow: []const []const u8,
 
-    /// The workflow state of `issue`, which is open: its own, else the first of git's config.
+    /// The workflow state of `issue`, which is open: its own, else the first of the settings'.
     fn workflowOf(columns: Columns, issue: LibraryIssue) []const u8 {
         return issue.workflow orelse if (columns.workflow.len != 0) columns.workflow[0] else "";
     }
@@ -539,7 +540,7 @@ fn issuesOf(
     std.mem.sort([]const u8, named.keys(), {}, lessThan);
     const labels = try placesOf(arena, named.keys());
 
-    // The states git's config names, else the library's, then those only an issue names.
+    // The states the settings name, else the library's, then those only an issue names.
     named = .empty;
     for (projection.options.workflow) |state| try named.put(arena, state, {});
     const configured = named.count();

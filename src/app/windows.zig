@@ -1,6 +1,5 @@
-//! GitDesk's app core as the runtime calls it (`App`): one for every window of the app, which keeps
-//! what is no window's (`core.Shared`) and the model of each open window by its id
-//! (`core.Window`), and hands each hook to the model of the window it is about.
+//! GitDesk's app core as the runtime calls it (`App`): the hooks of the machine, each handed to the
+//! model of the window it is about.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -22,9 +21,9 @@ const must = uim.must;
 const Always = uim.Always;
 const eql = core.eql;
 
-/// GitDesk's app core, as the runtime calls it (`Rt.App.of(&app)`): one for every window of the
-/// app. It keeps what is no window's (`Shared`) and the model of each open window by its id, and
-/// hands each hook to the model of the window it is about, or of no window
+/// The app core, `Rt.App.of(&app)`: one for every window of the app. It keeps what is no window's
+/// (`Shared`) and the model of each open window by its id, and hands each hook to the model of the
+/// window it is about, or of no window
 /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 pub const App = struct {
     gpa: Allocator,

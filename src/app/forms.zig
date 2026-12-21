@@ -226,8 +226,8 @@ pub fn sshKeyRequestOf(choice: t.SshKeyChoice, read: t.RepositorySettings) ?t.Ss
     }
 }
 
-/// The key to sign with that `choice` names: one of `found` by its id, else the one `named`, the
-/// key the config names, where its id is that; one of neither is of GPG, as git takes an id without
+/// The key to sign with that `choice` names: one of `found` by its id, else the one `configured`,
+/// the key the config names, where its id is that; one of neither is of GPG, as git takes an id without
 /// `gpg.format`. None for the default.
 pub fn keyOf(choice: t.ProgramChoice, found: []const t.SigningKey, configured: ?t.SigningKeyId) ?t.SigningKeyId {
     const id = switch (choice) {
@@ -1316,8 +1316,6 @@ fn emailError(language: Language, text: ?[]const u8) ?[]const u8 {
     return if (std.mem.findScalar(u8, text.?, '@') == null) plain(language, .not_an_email) else null;
 }
 
-/// A secret is required: one of white space is one, as a password may be. A replay hands the
-/// core `"•"` for a secret, so nothing but whether it is empty is read of it (ADR 0249).
 /// A document is blank as a text is: it writes as nothing but white space. Its blocks are each a
 /// paragraph or an opaque block of white space, or it has none: a heading, an item of a list, a
 /// code block and a rule write their marks.
@@ -1333,6 +1331,8 @@ fn requiredDocument(language: Language, document: ?t.Document) ?[]const u8 {
     return if (blankDocument(document)) plain(language, .required) else null;
 }
 
+/// A secret is required: one of white space is one, as a password may be. A replay hands the
+/// core `"•"` for a secret, so nothing but whether it is empty is read of it (ADR 0249).
 fn requiredSecret(language: Language, secret: ?uim.Secret) ?[]const u8 {
     const typed = secret orelse return plain(language, .required);
     return if (typed.text.len == 0) plain(language, .required) else null;

@@ -69,7 +69,7 @@ pub fn gitIgnore(template: t.GitIgnore) ?[]const u8 {
     };
 }
 
-/// What `LICENSE` holds for `license`, naming `year` and `holder` where its text has a line of
+/// What `LICENSE` holds for the license `which`,naming `year` and `holder` where its text has a line of
 /// copyright (`License.namesHolder`); null for none.
 pub fn license(a: Allocator, which: t.License, year: []const u8, holder: []const u8) ?[]const u8 {
     return switch (which) {

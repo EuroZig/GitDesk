@@ -309,7 +309,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
             const remote = forms.pushRemoteOf(s, branch) orelse "";
             app.forms.edit(.PushBranchDialog, .{ .remote = remote, .branch = forms.pushedToOf(s, branch, remote) });
         },
-        // The name and the URL the remote has.
+        // The name the remote has.
         .RenameRemoteDialog => {
             app.edited_remote.set(app.gpa, params.remote);
             app.forms.edit(.RenameRemoteDialog, .{ .name = params.remote });
@@ -319,6 +319,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
             app.renamed_worktree.set(app.gpa, params.worktree);
             app.forms.edit(.RenameWorktreeDialog, .{ .name = forms.lastPart(params.worktree) });
         },
+        // The URL the remote has.
         .EditRemoteUrlDialog => {
             app.edited_remote.set(app.gpa, params.remote);
             const remote = forms.remoteOf(app.st().remotes, params.remote);

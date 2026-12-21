@@ -51,7 +51,7 @@ fn opened(s: t.Status) ?t.StashEntry {
     return if (s.stashes.len != 0) s.stashes[0] else null;
 }
 
-/// The stash selected follows its commit as the status `s` lists the stashes: where it went, the
+/// The stash selected follows its commit as the status lists the stashes: where it went, the
 /// newest is selected, and none once there is no stash.
 pub fn followStash(app: *Window) void {
     const sha = app.stash_area.selected.get() orelse return;

@@ -138,8 +138,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         .@"Op.ShowReflog" => &.{.@"Git.Reflog"},
         .@"Op.ShowRefs" => &.{.@"Git.Refs"},
-        // The commits related to the issue selected; one of them, the page of the search that
-        // lists it where the history loaded doesn't, then its diff.
+        // The commits related to the issue selected.
         .@"Op.ReadIssueCommits" => &.{.{ .@"Git.IssueCommits" = r }},
         // The commits whose messages name the issues the graph of the issues shows.
         .@"Op.ReadNamingCommits" => &.{.{ .@"Git.NamingCommits" = r }},
@@ -157,6 +156,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // The authors, and the commits of the one selected by week; those of one selected.
         .@"Op.ShowAuthors" => &.{ .@"Git.Authors", if (r.weeks) |weeks| .{ .@"Git.AuthorWeeks" = weeks } else null },
         .@"Op.SelectAuthor" => &.{if (r.weeks) |weeks| .{ .@"Git.AuthorWeeks" = weeks } else null},
+        // One commit: the page of the search that lists it where the history loaded doesn't, then its diff.
         .@"Op.ShowCommit" => &.{
             if (r.page) |page| .{ .@"Git.Log" = page } else null,
             .{ .@"Git.Diff" = r.diff },

@@ -372,11 +372,20 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     }
 }
 
-/// An item a menu of the model's offers to pick: the name of its item, what a pick of it sends, its
-/// title, whether it is in effect, and whether it can be picked, dimmed where not.
+/// An item a menu of the model's offers to pick: the name of its item, what a pick of it sends,
+/// nil where it sends nothing, its title, whether it is in effect, and whether it can be picked,
+/// dimmed where not.
 struct Pick: Equatable {
+    /// What a pick sends: an id of the model's, a place in the list the model gives, or a move of
+    /// an issue's card.
+    enum Sends: Equatable {
+        case id(String)
+        case place(UInt32)
+        case move(CardMove)
+    }
+
     let id: String
-    let value: String
+    let sends: Sends?
     let title: String
     let checked: Bool
     var enabled = true
@@ -385,8 +394,20 @@ struct Pick: Equatable {
 extension Pick {
     /// A milestone of the model's: picked by its id, titled by its name.
     init(_ milestone: gd_MilestoneOption) {
-        self.init(id: text(milestone.name), value: text(milestone.id), title: text(milestone.name),
+        self.init(id: text(milestone.name), sends: .id(text(milestone.id)), title: text(milestone.name),
                   checked: milestone.selected != 0)
+    }
+
+    /// The id a pick sends, where it sends one.
+    var sentId: String? {
+        guard case .id(let id)? = sends else { return nil }
+        return id
+    }
+
+    /// The place a pick sends, where it sends one.
+    var sentPlace: UInt32? {
+        guard case .place(let place)? = sends else { return nil }
+        return place
     }
 }
 

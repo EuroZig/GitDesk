@@ -137,7 +137,7 @@ final class CompletingFields {
             CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail), spoken: text($0.spoken),
                                spaced: $0.spaced != 0, code: $0.code != 0)
         }
-        list.show(Array(rows), word: text(completion.word), in: editor)
+        list.show(Array(rows), word: text(completion.word), spoken: text(completion.spoken), in: editor)
     }
 
     /// The text editor of `field` while it has the focus.
@@ -274,8 +274,9 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     }
 
     /// Shows `rows` under `word`, which ends at the caret of `editor`, the first one selected where
-    /// they changed; closes the list where there are none.
-    func show(_ rows: [Row], word: String, in editor: NSTextView) {
+    /// they changed; closes the list where there are none. VoiceOver says `spoken` as the list
+    /// opens, where it isn't empty: the core's sentence of a placeholder's values.
+    func show(_ rows: [Row], word: String, spoken: String = "", in editor: NSTextView) {
         guard !rows.isEmpty, let window = editor.window else { return close() }
         let changed = rows != self.rows || !panel.isVisible
         let opened = !panel.isVisible || rows.first?.kind != self.rows.first?.kind
@@ -305,7 +306,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
             window.addChildWindow(panel, ordered: .above)
         }
         panel.orderFront(nil)
-        if opened, ofValues { announce(ListFormatter.localizedString(byJoining: rows.map(\.insert))) }
+        if opened, !spoken.isEmpty { announce(spoken) }
     }
 
     /// Has VoiceOver say `text`, of the list it can't reach.

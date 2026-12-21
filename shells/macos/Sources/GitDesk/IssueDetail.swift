@@ -502,7 +502,7 @@ final class IssueDetailView {
         if !issue.workflowStates.isEmpty {
             workflow.append(picker("workflow", text(GD_TEXT_move_to), GD_ACTION_issue_move, none: false,
                                    picks: issue.workflowStates) { [core] picked in
-                    if let picked { issue.moves[picked]?.send(core) }
+                    if let picked, case .move(let move)? = issue.workflowStates[picked].sends { move.send(core) }
                 })
         }
         if !workflow.isEmpty {
@@ -528,8 +528,8 @@ final class IssueDetailView {
         var fields: [(String, String, [NSView])] = []
         let labelPicker = picker("labels", text(GD_TEXT_labels), GD_ACTION_issue_label_toggle, none: false,
                                  picks: issue.labelPicks) { [core] picked in
-            guard let picked else { return }
-            core.send(gd_LabelToggle(label: UInt32(picked)), gd_send_issue_label_toggle)
+            guard let picked, let place = issue.labelPicks[picked].sentPlace else { return }
+            core.send(gd_LabelToggle(label: place), gd_send_issue_label_toggle)
         }
         fields.append(("labels", text(GD_TEXT_labels), [labels, labelPicker]))
         // The branches and tags it is about, as its labels are, one the repository has none of
@@ -554,7 +554,7 @@ final class IssueDetailView {
         }
         milestone.append(picker("milestone", text(GD_TEXT_milestone), GD_ACTION_issue_milestone, none: true,
                                 picks: issue.milestones) { [core] picked in
-                let id = picked.map { issue.milestones[$0].value }
+                let id = picked.flatMap { issue.milestones[$0].sentId }
                 core.send(gd_send_issue_milestone) { text in
                     gd_IssueMilestone(has_milestone: id == nil ? 0 : 1, milestone: id.map { text($0) })
                 }
@@ -904,10 +904,9 @@ private struct Details: Equatable {
     /// The labels of the list, those of the issue checked, by their places, as the model lists them.
     let labelPicks: [Pick]
     let milestones: [Pick]
-    /// The columns of the board it can be moved to, the one it is in checked, and the move each
-    /// sends, nil for one dimmed.
+    /// The columns of the board it can be moved to, the one it is in checked, each sending its move,
+    /// none for one dimmed.
     let workflowStates: [Pick]
-    let moves: [CardMove?]
 
     init(_ issue: gd_IssueDetails, labels names: [String]) {
         id = text(issue.id)
@@ -917,12 +916,10 @@ private struct Details: Equatable {
         state = issue.state
         stateAction = issue.stateButton.action
         stateTitle = text(issue.stateButton.title)
-        let options = list(issue.workflowStates, issue.workflowStates_len)
-        workflowStates = options.map {
-            Pick(id: text($0.name), value: text($0.name), title: text($0.name), checked: $0.selected != 0,
-                 enabled: $0.has_move != 0)
+        workflowStates = list(issue.workflowStates, issue.workflowStates_len).map {
+            Pick(id: text($0.name), sends: $0.has_move != 0 ? .move(CardMove($0.move)) : nil, title: text($0.name),
+                 checked: $0.selected != 0, enabled: $0.has_move != 0)
         }
-        moves = options.map { $0.has_move != 0 ? CardMove($0.move) : nil }
         workflow = text(issue.column)
         author = text(issue.author)
         date = text(issue.date)
@@ -942,7 +939,7 @@ private struct Details: Equatable {
         descriptionChanged = optional(issue.has_descriptionChanged, issue.descriptionChanged)
         labelPicks = list(issue.labelOptions, issue.labelOptions_len).enumerated().map { place, option in
             let name = text(option.name)
-            return Pick(id: name, value: String(place), title: name, checked: option.selected != 0)
+            return Pick(id: name, sends: .place(UInt32(place)), title: name, checked: option.selected != 0)
         }
         milestones = list(issue.milestones, issue.milestones_len).map(Pick.init)
     }

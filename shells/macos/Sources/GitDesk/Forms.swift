@@ -137,13 +137,13 @@ enum FormFields {
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             var host: NSWindow?
-            let choose = ActionButton(localized("Choose…"), identifier: "field:\(name).choose") {
+            let choose = ActionButton(GitDesk.text(GD_TEXT_choose_ellipsis), identifier: "field:\(name).choose") {
                 guard let window = host else { return }
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = chooses == .folder
                 panel.canChooseFiles = chooses == .file
                 panel.allowsMultipleSelection = false
-                panel.prompt = localized("Choose")
+                panel.prompt = GitDesk.text(GD_TEXT_choose)
                 beginPanel(panel, over: window) { url in
                     guard let url else { return }
                     core.edit(id, url.path, edit)
@@ -586,9 +586,9 @@ enum FormFields {
                 if let shownConnection = connection(shown) {
                     host.value.stringValue = GitDesk.text(shownConnection.host)
                     key.value.stringValue = GitDesk.text(shownConnection.key)
-                    let offered = texts(shownConnection.files, shownConnection.files_len)
-                    files.value.stringValue = offered.joined(separator: "\n")
-                    grid.row(at: 2).isHidden = offered.isEmpty
+                    let offered = optional(shownConnection.has_filesText, shownConnection.filesText)
+                    files.value.stringValue = offered ?? ""
+                    grid.row(at: 2).isHidden = offered == nil
                 }
                 guard current else { return }
                 popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
@@ -964,11 +964,11 @@ enum FormFields {
                            edit: gd_edit_NewIssueDialog_description),
                 f.several("labels", GD_NewIssueDialog_labels, picks: { shown in
                     list(model(shown)?.labels, model(shown)?.labels_len ?? 0).enumerated().map { place, label in
-                        Pick(id: text(label.name), value: String(place), title: text(label.name),
+                        Pick(id: text(label.name), sends: .place(UInt32(place)), title: text(label.name),
                              checked: label.selected != 0)
                     }
                 }, title: { held($0, \.labelsHeld) }, toggled: { pick in
-                    guard let place = UInt32(pick.value) else { return }
+                    guard let place = pick.sentPlace else { return }
                     core.send(gd_LabelToggle(label: place), gd_send_issue_new_label_toggle)
                 }),
                 f.tokens("newLabels", GD_NewIssueDialog_newLabels, value: { fields in
@@ -988,7 +988,7 @@ enum FormFields {
                         }),
                 f.one("milestone", GD_NewIssueDialog_milestone, picks: { shown in
                     list(model(shown)?.milestones, model(shown)?.milestones_len ?? 0).map(Pick.init)
-                }, edit: { core.edit(form, $0?.value ?? "", gd_edit_NewIssueDialog_milestone) }),
+                }, edit: { core.edit(form, $0?.sentId ?? "", gd_edit_NewIssueDialog_milestone) }),
                 f.found("parent", GD_NewIssueDialog_parent, holds: .one,
                         placeholder: placeholder(GD_NewIssueDialog_parentSearch),
                         search: { optional($0.has_parentSearch, $0.parentSearch) ?? "" },

@@ -145,13 +145,7 @@ const platform_words = [_][]const u8{
     // The standard buttons, and the title of the settings' window.
     "OK",
     "Cancel",
-    "Choose…",
-    "Choose",
     "Settings",
-    // The labels of the open panel that chooses the program a folder opens with, as Finder's
-    // Open With › Other… words it.
-    "Choose Application",
-    "Open",
 };
 
 /// The files that do IO, each for what only it does.
@@ -884,7 +878,7 @@ test "a platform's word said where localized doesn't read it is reported with it
         \\let ok = ActionButton(localized("Cancel"), identifier: "dialog.cancel") {}
         \\item.title = sidebar.isCollapsed ? localized("Show Sidebar") : "Hide Sidebar"
     , .unlocalized, 2, "\"Hide Sidebar\"");
-    try expectReported("panel.prompt = String(localized: \"Open\")", .unlocalized, 1, "\"Open\"");
+    try expectReported("panel.prompt = String(localized: \"Cancel\")", .unlocalized, 1, "\"Cancel\"");
     try expectClean("item.title = localized(collapsed ? \"Show Sidebar\" : \"Hide Sidebar\")");
 }
 

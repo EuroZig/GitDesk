@@ -284,8 +284,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         fileHeader.isHidden = false
         lines.scroll.isHidden = false
         placeholderView.isHidden = true
-        let folderSaid = optional(file.has_folder, file.folder)
-        folder.stringValue = folderSaid.map { $0 + "/" } ?? ""
+        let folderSaid = optional(file.has_folderShown, file.folderShown)
+        folder.stringValue = folderSaid ?? ""
         folder.isHidden = folderSaid == nil
         name.stringValue = text(file.name)
         let note = optional(file.has_blameNote, file.blameNote)

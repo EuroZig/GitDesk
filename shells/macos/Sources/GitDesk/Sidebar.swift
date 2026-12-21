@@ -196,6 +196,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let progress: String
         /// The open milestones it waits for, in the core's words; nil where it waits for none.
         let waitsFor: String?
+        /// Its help: its name, and what it waits for on the line after it.
+        let help: String
         /// The items of its submenu Waits For: the milestones it waits for, checked, and those it
         /// can wait for.
         let waitOptions: [WaitOption]
@@ -206,6 +208,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             name = text(item.name)
             progress = text(item.progress)
             waitsFor = optional(item.has_waitsFor, item.waitsFor)
+            help = text(item.help)
             waitOptions = list(item.waitOptions, item.waitOptions_len).map(WaitOption.init)
             selected = item.selected != 0
         }
@@ -691,7 +694,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             // the mark of it before the badge, and what it waits for under its name in its help.
             let cell = outline.makeView(withIdentifier: AreaCell.id, owner: nil) as? AreaCell ?? AreaCell()
             cell.show(title: entry.name, badge: entry.progress, symbol: .milestone,
-                      help: [entry.name, entry.waitsFor].compactMap { $0 }.joined(separator: "\n"),
+                      help: entry.help,
                       waits: entry.waitsFor, identifier: "sidebar.milestone:\(entry.id)")
             return cell
         }

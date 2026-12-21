@@ -559,6 +559,9 @@ enum Menus {
         open.removeItems(after: filter.item)
         let current = optional(model.has_current, model.current)
         filter.first = nil
+        if let path = optional(model.has_returnPicks, model.returnPicks), shown.can(GD_ACTION_repository_select) {
+            filter.first = { core.send(path, gd_send_repository_select) }
+        }
         // The groups' sections, each under a header with its name, Other last; one with none
         // while no group holds a repository (ADR 0296).
         for (place, section) in list(model.sections, model.sections_len).enumerated() {
@@ -568,7 +571,7 @@ enum Menus {
                 item.identifier = NSUserInterfaceItemIdentifier("repositoryList.header:\(place)")
                 open.menu.addItem(item)
             }
-            repositoryRows(open, filter: filter, section: section, current: current, shown: shown, core: core)
+            repositoryRows(open, section: section, current: current, shown: shown, core: core)
         }
         if model.noneFound != 0 { open.note(text(GD_TEXT_no_repository_found), id: "repositoryList.noneFound") }
         open.separate()
@@ -594,13 +597,10 @@ enum Menus {
     }
 
     /// The rows of the repositories of one section of the list, each with its alternate.
-    private static func repositoryRows(_ open: Open, filter: MenuFilter, section: gd_RepositorySection,
-                                       current: String?, shown: Shown, core: Core) {
+    private static func repositoryRows(_ open: Open, section: gd_RepositorySection, current: String?, shown: Shown,
+                                       core: Core) {
         for repository in list(section.repositories, section.repositories_len) {
             let path = text(repository.path)
-            if filter.first == nil, shown.can(GD_ACTION_repository_select) {
-                filter.first = { core.send(path, gd_send_repository_select) }
-            }
             open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
                      in: shown, on: path == current, subtitle: path) {
                 core.send(path, gd_send_repository_select)
@@ -625,11 +625,11 @@ enum Menus {
         open.removeItems(after: filter.item)
         let compared = optional(model.has_compared, model.compared)
         filter.first = nil
+        if let name = optional(model.has_returnPicks, model.returnPicks), history.can(GD_ACTION_compare_branch_select) {
+            filter.first = { core.send(name, gd_send_compare_branch_select) }
+        }
         for branch in list(model.branches, model.branches_len) {
             let name = text(branch.name)
-            if filter.first == nil, history.can(GD_ACTION_compare_branch_select) {
-                filter.first = { core.send(name, gd_send_compare_branch_select) }
-            }
             open.add(name, id: "compareBranch:\(name)", action: GD_ACTION_compare_branch_select, in: history,
                      on: name == compared, badge: optional(branch.has_badge, branch.badge)) {
                 core.send(name, gd_send_compare_branch_select)
@@ -785,7 +785,8 @@ final class ParentPick: NSObject {
 final class MenuFilter: NSObject, NSSearchFieldDelegate {
     let field = NSSearchField()
     let item = NSMenuItem()
-    /// Picks the first row the list shows; nil while it shows none.
+    /// Picks the row Return picks, the model's `returnPicks`: the first the list shows, where the
+    /// filter has a text but white space; nil where Return picks none.
     var first: (() -> Void)?
     private unowned let open: Menus.Open
     private let sends: (String) -> Void
@@ -849,12 +850,10 @@ final class MenuFilter: NSObject, NSSearchFieldDelegate {
         send()
     }
 
-    /// Return picks the first row shown, where the field has a text.
+    /// Return picks the row the core says it picks, where it says one.
     func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
-        if !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first {
-            open.choose(first)
-        }
+        if let first { open.choose(first) }
         return true
     }
 
@@ -1169,15 +1168,15 @@ enum MainMenu {
     }
 
     /// Branch › Ignore All *.txt Files (Add to .gitignore) and the items of the other extensions after
-    /// it, as many as the core lists at most, each the extension of the changed files selected the
-    /// changes' model lists in its place; the first says `ignore_extension_of_selected`, dimmed,
-    /// while it lists none, and the others are hidden while it lists fewer. They are made once and
-    /// only titled and hidden, as an item validated may render the menu bar with another event and
-    /// a menu changed while it is validated may stall.
+    /// it, each the extension of the changed files selected the changes' model lists in its place;
+    /// the first says `ignore_extension_of_selected`, dimmed, while it lists none, and the others
+    /// are hidden while it lists fewer. Each is made once, the first time the model lists that many,
+    /// and after that only titled and hidden, as an item validated may render the menu bar with
+    /// another event and a menu changed while it is validated may stall.
     private static var ignoreExtensions: [NSMenuItem] = []
     private static var ignoreExtensionsShown: [ExtensionPick] = []
-    /// The most extensions the core lists (`FilesItems.ignoreExtensions`).
-    private static let mostExtensions = 5
+    /// Makes the item of the extension in place `index`, after the one before it.
+    private static var makeIgnoreExtension: ((Int) -> NSMenuItem)?
 
     /// An item of Ignore All … Files: the extension it sends and its title.
     private struct ExtensionPick: Equatable {
@@ -1189,6 +1188,9 @@ enum MainMenu {
         let shown = items.map { ExtensionPick(ext: text($0.extension), title: text($0.title)) }
         guard shown != ignoreExtensionsShown, let first = ignoreExtensions.first else { return }
         ignoreExtensionsShown = shown
+        if let make = makeIgnoreExtension {
+            while ignoreExtensions.count < shown.count { ignoreExtensions.append(make(ignoreExtensions.count)) }
+        }
         first.title = shown.first?.title ?? text(GD_TEXT_ignore_extension_of_selected)
         first.representedObject = shown.first?.ext
         first.action = shown.isEmpty ? nil : #selector(Windows.menuBarItem(_:))
@@ -1739,13 +1741,19 @@ enum MainMenu {
             (item.representedObject as? String).map { core.send($0, gd_send_changes_file_ignoreExtension) }
         })
         let ignoreExtensionId = text(gd_action_name(GD_ACTION_changes_file_ignoreExtension))
-        ignoreExtensions = (0..<mostExtensions).map { index in
-            let made = add(text(GD_TEXT_ignore_extension_of_selected), ignoreExtensionEntry,
-                           id: index == 0 ? ignoreExtensionId : "\(ignoreExtensionId):\(index)", key: "",
-                           modifiers: .command)
-            made.isHidden = index > 0
-            if index == 0 { made.action = nil }
-            branch.addItem(made)
+        let firstExtension = add(text(GD_TEXT_ignore_extension_of_selected), ignoreExtensionEntry,
+                                 id: ignoreExtensionId, key: "", modifiers: .command)
+        firstExtension.action = nil
+        branch.addItem(firstExtension)
+        ignoreExtensions = [firstExtension]
+        // The others send the first one's entry, by its tag.
+        makeIgnoreExtension = { [unowned branch, unowned firstExtension] index in
+            let made = NSMenuItem(title: "", action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
+            made.target = firstExtension.target
+            made.tag = firstExtension.tag
+            made.identifier = NSUserInterfaceItemIdentifier("menubar.\(ignoreExtensionId):\(index)")
+            made.isHidden = true
+            branch.insertItem(made, at: branch.index(of: ignoreExtensions[index - 1]) + 1)
             return made
         }
         let lfsItem = item(text(GD_TEXT_track_with_git_lfs), GD_ACTION_changes_file_lfs, gd_send_changes_file_lfs)

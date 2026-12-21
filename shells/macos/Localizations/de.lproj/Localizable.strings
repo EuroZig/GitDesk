@@ -60,10 +60,4 @@
 /* The standard buttons, and the title of the settings' window. */
 "OK" = "OK";
 "Cancel" = "Abbrechen";
-"Choose…" = "Auswählen\U00A0…";
-"Choose" = "Auswählen";
 "Settings" = "Einstellungen";
-
-/* The open panel that chooses the program a folder opens with. */
-"Choose Application" = "Programm auswählen";
-"Open" = "Öffnen";

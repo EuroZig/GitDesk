@@ -266,9 +266,9 @@ Why: [ADR 0045](adr/index.md#0045).
   draws the rows of `Sidebar.milestones`, which it reads in every event as it reads the areas,
   each with the milestone's `progress` as its badge; a click on one sends `milestone.select`
   with its id, and the one the model marks `selected` is selected in place of the row Issues.
-  A row whose `waitsFor` is there has an hourglass before its badge, labelled by those words,
-  which its help shows under its name. Its menu is the shell's own, which the outline returns
-  from `menu(for:)` as the core has no view of it: the submenu Waits For (`GD_TEXT_waits_for`)
+  A row whose `waitsFor` is there has an hourglass before its badge, labelled by those words;
+  its help is the row's `help`, its name with those words under it. Its menu is the shell's own,
+  which the outline returns from `menu(for:)` as the core has no view of it: the submenu Waits For (`GD_TEXT_waits_for`)
   of the row's `waitOptions`, each sending `milestone.stopWaiting` where it is checked and
   `milestone.waitFor` otherwise, with the milestone and the option's id
   (`gd_MilestoneWaitChoice`), and run by a `MenuRun`; `CardMenu.tracked` makes it known to the UI
@@ -670,8 +670,8 @@ Why: [ADR 0045](adr/index.md#0045).
   under the pill; Return or a click on one sends `commit.placeholder.fill` with its row, and the
   core puts it in the placeholder's place and selects the next, which the form follows as after a
   pick. Tab is the field's while the list holds values, and the field left with a list shown
-  sends `commit.completion.close`. `CompletionList` tells VoiceOver the values as their list opens
-  and the row selected as ↓ and ↑ move it
+  sends `commit.completion.close`. `CompletionList` tells VoiceOver the values as their list opens,
+  in the completion's `spoken` sentence, and the row selected as ↓ and ↑ move it
   ([ADR 0315](adr/0315-a-placeholder-names-the-values-it-takes.md)). The
   diff is a text view for each side
   ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
@@ -940,8 +940,7 @@ Why: [ADR 0045](adr/index.md#0045).
   and the default program in the file menu, Finder in the Repository menu and
   "Settings…" on the blank slate, "Settings", the title of the settings' window while it shows
   no pane, as under the error of a start of the window that failed, the standard buttons
-  (OK, Cancel, Choose…), and the labels of the panel that chooses a program, Choose Application
-  and Open, as Finder words them. Each is written in English as the argument of `localized`
+  (OK, Cancel). Each is written in English as the argument of `localized`
   (`Bridge.swift`), which reads it from the bundle's catalog of the language,
   `Localizable.strings`, whose keys are the English words, in macOS's own words for it
   ("Bearbeiten", "Im Dock ablegen", "Einstellungen …"); English has no catalog. The app's name
@@ -1008,7 +1007,10 @@ Why: [ADR 0045](adr/index.md#0045).
   Xcode, Sublime Text 4, Zed, BBEdit and Nova; Terminal, iTerm2, Ghostty, kitty, WezTerm and
   Warp (ADR 0207). A folder opened with a program the person picks (`chooser`) is opened with
   the application chosen in the platform's open panel (`ProgramChooser`,
-  [conventions](ux/macos-conventions.md#open-panels)), and resolved with nothing opened where
+  [conventions](ux/macos-conventions.md#open-panels)), titled Choose Application with the button
+  Open in the core's words (`GD_TEXT_choose_application`, `GD_TEXT_open`), as Finder words them,
+  and a field's Choose… (`GD_TEXT_choose_ellipsis`) opens it with the button Choose
+  (`GD_TEXT_choose`); it is resolved with nothing opened where
   the panel is cancelled, which is no failure. The panel is modal to no more than its window, so
   a second opens beside the first and each resolves its own effect; a UI script answers the
   panels in place of a person, the first opened first. The place a file is saved at

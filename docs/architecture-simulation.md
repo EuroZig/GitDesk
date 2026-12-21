@@ -25,9 +25,12 @@ in `GitSim`'s git config, and syncs them with what a remote of the world keeps o
 its issues as the executor of `Git.SyncIssues` does, the two put together for the sync as two
 clones of one world of `GitSim`'s, the remote's at `sim:hub`, for Sync Issues and after a fetch,
 a pull or a push (`issues.zig`), its commands
-(`commands.zig`), what changes outside (`outside.zig`), the causes that
-last (`causes.zig`), the syncs of the issues and the notice they leave (`syncs.zig`) and the world
-that holds them (`world.zig`). Its app core is that of a shell
+(`commands.zig`), each effect performed by the function of its area, cut as `src/exec/` is
+(`effects.zig`, and `effects_state.zig`, `effects_changes.zig`, `effects_branches.zig`,
+`effects_integrate.zig`, `effects_remote.zig` and `effects_issues.zig` beside it), what changes
+outside (`outside.zig`), the causes that last (`causes.zig`), the syncs of the issues and the
+notice they leave (`syncs.zig`) and the world that holds them (`world.zig`). Its app core is that
+of a shell
 that can do every case of `ShellCan` (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
 
@@ -471,7 +474,7 @@ from the calls the simulator hands it.
   whose config asks a pull to rebase: its status says so (`pullRebases`), and its pull rebases
   onto what it fetched, which a change of a file git tracks refuses, as a rebase does. A pull
   that merges ends having fetched, with the changes in the way of its merge, as the executor
-  tells them (`inTheWayOfMerge` of `test/fake_git/commands.zig`): each file its merge would
+  tells them (`inTheWayOfMerge` of `test/fake_git/effects_remote.zig`): each file its merge would
   refuse to overwrite is among them, so the merge that runs refuses none in git's words. A
   revert or a cherry-pick git refused, where HEAD did not move, ends with the changes in the way
   of its commits as the executor tells them (`refusedPicks`), and nothing waits of it.

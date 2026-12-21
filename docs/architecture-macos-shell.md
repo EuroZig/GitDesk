@@ -455,7 +455,9 @@ Why: [ADR 0045](adr/index.md#0045).
   and `readFrom` as it came, as the attribute `.richBlock`, and each character its styles as
   attributes of their own; fonts, colors and paragraph styles are drawn from them (`RichText.restyle`)
   and never read back, and its layout manager draws the markers, checkboxes, quote bars and code
-  fills beside the text, which holds none of them. A code block and an opaque block are as many
+  fills beside the text, which holds none of them. The popover of Link takes the white space off
+  the ends of the address typed, and an empty one is no link
+  ([ADR 0318](adr/0318-a-shell-trims-the-address-typed-for-a-link.md)). A code block and an opaque block are as many
   paragraphs as lines, sharing one block. A table's cell is a paragraph with its row, column and
   alignment ([ADR 0304](adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)), and
   Return after it makes a paragraph, as after a heading. After each change it makes each paragraph one block

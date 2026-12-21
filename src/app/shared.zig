@@ -513,23 +513,24 @@ pub const Shared = struct {
     /// The repository `repository`, which GitDesk forgot, is in no group, saved or applied: the
     /// saved state took it out of its group as it forgot it.
     pub fn ungroup(shared: *Shared, repository: []const u8) void {
-        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
-        if (shared.groups.get()) |saved| shared.groups.set(shared.gpa, regrouped(a, saved, repository, null));
-        const pending = &shared.repository_groups.pending;
-        if (pending.get()) |waiting| pending.set(shared.gpa, regrouped(a, waiting, repository, null));
+        shared.rewriteGroups(regrouped, .{ repository, null });
     }
 
     /// The repository `from`, which the saved state keeps at `to` from now on, is at `to` in its
     /// group, saved or applied.
     pub fn regroupAt(shared: *Shared, from: []const u8, to: []const u8) void {
+        shared.rewriteGroups(renamedIn, .{ from, to });
+    }
+
+    /// The groups saved and those waiting to be applied, each as `rewrite` writes them again with
+    /// `args` after them.
+    fn rewriteGroups(shared: *Shared, comptime rewrite: anytype, args: anytype) void {
         var arena: std.heap.ArenaAllocator = .init(shared.gpa);
         defer arena.deinit();
         const a = arena.allocator();
-        if (shared.groups.get()) |saved| shared.groups.set(shared.gpa, renamedIn(a, saved, from, to));
+        if (shared.groups.get()) |saved| shared.groups.set(shared.gpa, @call(.auto, rewrite, .{ a, saved } ++ args));
         const pending = &shared.repository_groups.pending;
-        if (pending.get()) |waiting| pending.set(shared.gpa, renamedIn(a, waiting, from, to));
+        if (pending.get()) |waiting| pending.set(shared.gpa, @call(.auto, rewrite, .{ a, waiting } ++ args));
     }
 
     /// The group the repository `repository` is in, by its place among the groups applied; null

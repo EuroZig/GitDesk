@@ -12,6 +12,7 @@ const forms = @import("forms.zig");
 const Held = @import("held.zig").Held;
 const t = core.t;
 const FileOf = core.FileOf;
+const eql = core.eql;
 /// The model of the window whose selection it is.
 const Window = core.Window;
 
@@ -244,8 +245,8 @@ pub fn changedFilesSelected(app: *const Window) ?[]const []const u8 {
 
 /// Whether the changed file at `path` is selected, alone or among several.
 pub fn changeSelected(app: *const Window, path: []const u8) bool {
-    if (app.selectedChangedFile()) |selected| return std.mem.eql(u8, selected, path);
-    return forms.contains(app.changedFilesSelected() orelse &.{}, path);
+    if (app.selectedChangedFile()) |selected| return eql(selected, path);
+    return app.menuOfSeveralFiles(path);
 }
 
 /// The text selected of the diff shown, where it names rows of the layout diffs are shown in: of
@@ -341,27 +342,27 @@ pub fn entryCommitFiles(app: *const Window) ?[]const t.ChangedFile {
 pub fn signatureOf(app: *const Window, sha: []const u8) ?t.Signature {
     if (app.selection.commit_files.get() == null) return null;
     const signature = app.selection.signature.get() orelse return null;
-    return if (std.mem.eql(u8, signature.sha, sha)) signature else null;
+    return if (eql(signature.sha, sha)) signature else null;
 }
 
 /// Whether the history, or the Reflog, lists the file at `path` of the commits selected.
 pub fn listsCommitFile(app: *const Window, path: []const u8) bool {
     const listed = app.listedCommitFiles() orelse app.entryCommitFiles() orelse &.{};
-    for (listed) |file| if (std.mem.eql(u8, file.path, path)) return true;
+    for (listed) |file| if (eql(file.path, path)) return true;
     return false;
 }
 
 /// Whether the diff shown is of the file at `path`.
 pub fn diffIsOfPath(app: *const Window, path: []const u8) bool {
     if (app.diffShownOf() == null) return false;
-    return std.mem.eql(u8, app.selection.file.get().?, path);
+    return eql(app.selection.file.get().?, path);
 }
 
 /// Whether the diff shown is of a file of the one commit selected, `sha`, which the history shows.
 pub fn diffIsOfCommit(app: *const Window, sha: []const u8) bool {
     if (app.diffShownOf() != .commit or !app.showsSelectedCommits()) return false;
     const shas = app.selection.commits.get() orelse return false;
-    return shas.len == 1 and std.mem.eql(u8, shas[0], sha);
+    return shas.len == 1 and eql(shas[0], sha);
 }
 
 /// Whether the diff shown has the row `row`, the first being 1, as a gutter names its rows.
@@ -401,10 +402,10 @@ pub fn squashedSelected(app: *const Window, onto: ?[]const u8) t.CommitsDrop {
     for (shas) |sha| {
         const place = app.commitIndex(sha) orelse return .{};
         if (onto) |named| {
-            if (std.mem.eql(u8, sha, named)) into = sha;
+            if (eql(sha, named)) into = sha;
         } else if (place > app.commitIndex(into).?) into = sha;
     }
-    if (onto) |named| if (!std.mem.eql(u8, into, named)) return .{};
+    if (onto) |named| if (!eql(into, named)) return .{};
     return .{ .shas = shas, .dropTarget = .{ .commit = .{ .sha = into } } };
 }
 

@@ -348,12 +348,7 @@ pub const App = struct {
                 // The window a start opens again lays out and sorts its Issues as at the quit, and
                 // one of a repository whose window closed as that one did, once.
                 for (app.shared.issues_layouts.get() orelse &.{}) |kept| if (eql(kept.repository, repository)) {
-                    w.issues_area.layout = kept.layout;
-                    w.issues_area.detail_hidden = kept.detailHidden;
-                    w.issues_area.order = kept.order;
-                    w.issues_area.board_order = kept.boardOrder;
-                    w.issues_area.show_commits = kept.showCommits;
-                    w.issues_area.show_people = kept.showPeople;
+                    w.issues_area.take(kept);
                     app.shared.issues_layouts.setAllBut(app.gpa, &.{.repository}, repository, null);
                     break;
                 };

@@ -14,6 +14,7 @@ const dialogs = @import("dialogs.zig");
 const message = @import("message.zig");
 const fuzzy = @import("fuzzy.zig");
 const lfs = @import("lfs.zig");
+const area_files = @import("files.zig");
 /// The model of the window a view is shown in (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -1317,7 +1318,7 @@ fn submodules(a: Allocator, app: *const Window) []const t.SubmoduleItem {
     const out = must(a.alloc(t.SubmoduleItem, listed_ones.len));
     for (out, listed_ones) |*item, submodule| item.* = .{
         .path = submodule.path,
-        .folder = must(std.fs.path.join(a, &.{ open, submodule.path })),
+        .folder = area_files.pathIn(a, open, submodule.path),
         .commit = texts.shortSha(submodule.sha),
         .state = submodule.state,
     };

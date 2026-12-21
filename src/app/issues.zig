@@ -121,6 +121,16 @@ pub const IssuesArea = struct {
         };
     }
 
+    /// Lays out and sorts the issues as `kept` holds, which `keptAs` gave.
+    pub fn take(area: *IssuesArea, kept: t.WindowIssuesLayout) void {
+        area.layout = kept.layout;
+        area.detail_hidden = kept.detailHidden;
+        area.order = kept.order;
+        area.board_order = kept.boardOrder;
+        area.show_commits = kept.showCommits;
+        area.show_people = kept.showPeople;
+    }
+
     /// The order of the layout shown: the board's, or the list's, which the graph follows.
     fn shownOrder(area: *const IssuesArea) t.IssueOrder {
         return if (area.layout == .board) area.board_order else area.order;

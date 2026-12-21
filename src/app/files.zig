@@ -53,15 +53,32 @@ pub const FilesArea = struct {
         area.head.clear();
         area.at.clear();
         area.at_title.clear();
+        area.selected.clear();
+        area.forgetTree();
+    }
+
+    /// The tree read is shown no more, nor what was read of the file selected, which stays
+    /// selected by its path, at no row.
+    fn forgetTree(area: *FilesArea) void {
         area.tree.clear();
         area.rows.clear();
         area.rows_key = 0;
-        area.selected.clear();
         area.selected_row = null;
+        area.forgetFile();
+    }
+
+    /// What was read of the file selected is shown no more.
+    fn forgetFile(area: *FilesArea) void {
         area.content.clear();
         area.blame.clear();
     }
 };
+
+/// The path of `path`, a path git names relative to the folder `folder`, as git writes paths: with
+/// `/` between them.
+pub fn pathIn(a: Allocator, folder: []const u8, path: []const u8) []const u8 {
+    return must(a.print("{s}/{s}", .{ folder, path }));
+}
 
 /// The commit the area reads its files of: the one a commit's menu named, else HEAD.
 pub fn filesRev(app: *const Window) []const u8 {
@@ -156,12 +173,7 @@ pub fn showStarts(app: *Window, request: t.FilesShown) void {
             const summary = summaryOf(app, request.rev);
             area.at_title.set(app.gpa, texts.filesAt(arena.allocator(), app.shared.language, request.rev, summary));
         }
-        area.tree.clear();
-        area.rows.clear();
-        area.rows_key = 0;
-        area.selected_row = null;
-        area.content.clear();
-        area.blame.clear();
+        area.forgetTree();
     }
     if (request.path) |path| selectTreeFile(app, path);
 }
@@ -207,8 +219,7 @@ pub fn selectTreeFile(app: *Window, path: []const u8) void {
     if (area.selected.get()) |was| if (eql(was, path)) return;
     area.selected.set(app.gpa, path);
     area.selected_row = rowOf(app, path);
-    area.content.clear();
-    area.blame.clear();
+    area.forgetFile();
 }
 
 /// The tree read of the commit the area shows takes the place of the one read before, its rows
@@ -230,8 +241,7 @@ pub fn takeTree(app: *Window, read: t.FileTree) void {
     if (entryOf(read, selected) == null) {
         area.selected.clear();
         area.selected_row = null;
-        area.content.clear();
-        area.blame.clear();
+        area.forgetFile();
     } else area.selected_row = rowOf(app, selected);
 }
 

@@ -518,18 +518,26 @@ const Run = struct {
 
     /// The run the changed line `i` of `hunk_lines` is in.
     fn at(a: Allocator, hunk_lines: []const t.DiffLine, i: usize) Run {
-        var start = i;
-        while (start > 0 and lines.isChange(hunk_lines[start - 1])) start -= 1;
-        var removed: std.ArrayList(usize) = .empty;
-        var added: std.ArrayList(usize) = .empty;
-        var place: std.ArrayList(usize) = .empty;
-        var end = start;
-        while (end < hunk_lines.len and lines.isChange(hunk_lines[end])) : (end += 1) {
-            const own = if (hunk_lines[end].kind == .removed) &removed else &added;
-            must(place.append(a, own.items.len));
-            must(own.append(a, end));
+        return .of(a, hunk_lines, .at(hunk_lines, i));
+    }
+
+    /// The lines of the run `count` counts.
+    fn of(a: Allocator, hunk_lines: []const t.DiffLine, count: RunCount) Run {
+        const removed = must(a.alloc(usize, count.removed));
+        const added = must(a.alloc(usize, count.added));
+        const place = must(a.alloc(usize, count.end - count.start));
+        var removed_seen: usize = 0;
+        var added_seen: usize = 0;
+        for (count.start..count.end, place) |i, *own| {
+            const list, const seen = if (hunk_lines[i].kind == .removed)
+                .{ removed, &removed_seen }
+            else
+                .{ added, &added_seen };
+            own.* = seen.*;
+            list[seen.*] = i;
+            seen.* += 1;
         }
-        return .{ .start = start, .end = end, .removed = removed.items, .added = added.items, .place = place.items };
+        return .{ .start = count.start, .end = count.end, .removed = removed, .added = added, .place = place };
     }
 
     /// The part of the line `i` of the run that differs from the line it is paired with, where
@@ -595,7 +603,8 @@ const RunCount = struct {
     }
 
     /// The lines of the pairs `from` to `to` of the run, as indexes into `hunk_lines`: those it
-    /// removes and those it adds, each from the pair `from` on, while it has them.
+    /// removes and those it adds, each from the pair `from` on, while it has them. A page of the
+    /// split layout makes these alone, not the `Run` of a run that may be far longer.
     fn sides(run: RunCount, a: Allocator, hunk_lines: []const t.DiffLine, from: usize, to: usize) struct {
         removed: []const usize,
         added: []const usize,
@@ -758,7 +767,7 @@ pub fn wordRows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: u
                     next += 1;
                 }
             } else {
-                const whole: Run = .at(a, hunk.lines, run.start);
+                const whole: Run = .of(a, hunk.lines, run);
                 for (run.start + skip..run.start + skip + take) |line| {
                     const shown = of.line(line, whole.changedOf(hunk.lines, line));
                     must(out.append(a, worded(shown, next, of.own(line), selection)));

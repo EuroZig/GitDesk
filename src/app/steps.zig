@@ -190,19 +190,16 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                     // terminals are read after tools that failed.
                     // So does a read of the keys that can sign, and the repository settings, which
                     // then list none (docs/decisions.md).
-                    if (comptime op == .@"Op.LoadRepositorySettings") if (err.name != .Cancelled) {
-                        if (effect == .@"Git.SigningKeys") {
-                            app.shared.signing_keys.clear();
-                            call.kept.taken += 1;
-                            return .@"Git.RepositorySettings";
-                        }
+                    const reads_keys = op == .@"Op.LoadRepositorySettings" or op == .@"Op.ListPrograms";
+                    if (comptime reads_keys and effect == .@"Git.SigningKeys") if (err.name != .Cancelled) {
+                        app.shared.signing_keys.clear();
+                        call.kept.taken += 1;
+                        return if (comptime op == .@"Op.LoadRepositorySettings")
+                            .@"Git.RepositorySettings"
+                        else
+                            .@"Git.CompareTools";
                     };
                     if (comptime op == .@"Op.ListPrograms") if (err.name != .Cancelled) switch (effect) {
-                        .@"Git.SigningKeys" => {
-                            app.shared.signing_keys.clear();
-                            call.kept.taken += 1;
-                            return .@"Git.CompareTools";
-                        },
                         .@"Git.CompareTools" => {
                             app.shared.compare_tools.clear();
                             call.kept.taken += 1;
@@ -630,10 +627,8 @@ fn succeeded(
         return taken(app, op, call, held);
     }
     // The saved state names the worktree moved where the window shows it, whose status couldn't be
-    // read there: the call fails as it would have.
-    if (comptime op == .@"Op.RenameWorktree" and effect == .@"State.Open") if (kept.unread_where_moved) |fails| {
-        return .{ .fail = fails };
-    };
+    // read there.
+    if (unreadWhereMoved(op, call, effect)) |fails| return .{ .fail = fails };
     // git asked, and waits: the call asks the person with the dialog of the question. One that
     // can't ask gives git up, and fails as git does where nothing answers (ADR 0252).
     if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.prompt) |prompt| {
@@ -873,7 +868,7 @@ fn taken(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), result: 
 /// conflicted where `after` has conflicts, as GitHub Desktop's `checkoutAndBringChanges` leaves
 /// them (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
 fn switchedAndRestored(comptime op: M.Operation, call: Rt.StepCall(op), after: t.Status) bool {
-    if (comptime op == .@"Op.CheckoutBranch") return std.mem.eql(u8, after.branch, call.request.branch);
+    if (comptime op == .@"Op.CheckoutBranch") return eql(after.branch, call.request.branch);
     return false;
 }
 
@@ -1451,11 +1446,8 @@ fn stepFailed(
         app.takeStatus(held);
         return .{ .fail = err };
     }
-    // Nor could it be made to name the worktree moved, whose status was unread: the call fails as
-    // it would have.
-    if (comptime op == .@"Op.RenameWorktree" and effect == .@"State.Open") if (kept.unread_where_moved) |fails| {
-        return .{ .fail = fails };
-    };
+    // Nor could it be made to name the worktree moved, whose status was unread.
+    if (unreadWhereMoved(op, call, effect)) |fails| return .{ .fail = fails };
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
         // So it is at the start, and once the current one was removed and none is current yet.
@@ -1573,6 +1565,14 @@ fn movedAnyway(
     const repository = r.keptOpenBy orelse return null;
     kept.moved_failing = failure;
     return statusOf(app, .@"Op.RenameWorktree", call, .{ .repository = repository, .worktree = r.path });
+}
+
+/// What a call of `Op.RenameWorktree` fails with once the saved state was made to name the worktree
+/// moved, or couldn't be: the failure of the read of its status at its new folder, as it would
+/// have failed without the save. Null for another step, and where that read went through.
+fn unreadWhereMoved(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect) ?OpError {
+    if (comptime op != .@"Op.RenameWorktree" or effect != .@"State.Open") return null;
+    return call.kept.unread_where_moved;
 }
 
 /// What the saved state is made to name where the status of the worktree a call of
@@ -1962,7 +1962,6 @@ fn openOrOwn(
 /// current makes it so first, unless a command of it failed; one that reopens its window with it
 /// hands it over to that window.
 fn takeStatus(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
-    // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
         // The repository located is kept at its folder, as the saved state keeps it now.
         if (comptime op == .@"Op.RelocateRepository") folds.relocated(app, .{

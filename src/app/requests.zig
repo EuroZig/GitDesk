@@ -23,6 +23,7 @@ const say = @import("gitdesk_machine").words.say;
 const arrival = @import("arrival.zig");
 const outside = @import("outside.zig");
 const lfs = @import("lfs.zig");
+const area_files = @import("files.zig");
 const links = @import("links.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
@@ -180,7 +181,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The worktree opens in place of the current repository's folder; its own folder is no other.
         .@"Op.SwitchWorktree" => worktree: {
             const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
-            const own = std.mem.eql(u8, p.worktree, repository);
+            const own = core.eql(p.worktree, repository);
             break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
         },
         // The working tree a request from outside GitDesk came from, in the window of its
@@ -198,7 +199,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.RenameWorktree" => renamed: {
             const current = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
             const name = app.formValues(.RenameWorktreeDialog).name orelse "";
-            const shown = if (app.worktree.get()) |open| std.mem.eql(u8, open, p.worktree) else false;
+            const shown = if (app.worktree.get()) |open| core.eql(open, p.worktree) else false;
             break :renamed .{
                 .worktree = dupe(a, p.worktree),
                 .path = forms.renamedTo(a, p.worktree, name),
@@ -474,7 +475,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = hunks } };
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
-        .@"Op.SelectChangedFiles" => return changedFilesSelectable(app, call),
+        .@"Op.SelectChangedFiles" => return changedFilesSelectable(a, app, call),
         .@"Op.ReadDiffLeft" => return diffLeft(a, app),
         .@"Op.SelectDiffText" => return textSelected(a, app, call),
         // What names an issue, a milestone or a label is one of the issues read
@@ -593,7 +594,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .parent = dupe(a, of.parent),
                 .base = uim.typed.clone(a, of.base),
             };
-            const back = s.tip == .branch and !std.mem.eql(u8, s.branch, branch);
+            const back = s.tip == .branch and !core.eql(s.branch, branch);
             break :restack .{ .steps = steps, .back = if (back) dupe(a, s.branch) else null };
         },
         .@"Op.StashAll" => .{ .paths = if (p.stashPath) |path|
@@ -649,14 +650,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                     .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
                 },
             },
-            // The commits moved by the keyboard, to the place the app core holds (ADR 0184).
-            .@"reorder.drop" => .{
-                .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
-                .before = uim.typed.clone(a, app.placeBefore()),
-            },
-            // What the drag that the warning of a force push confirmed dropped, else the commits
-            // moved by the keyboard.
-            .@"dialog.submit" => return reorder(a, op, app, p),
+            // The commits moved by the keyboard, to the place the app core holds (ADR 0184); for
+            // the warning of a force push, what the drag it confirmed dropped, else those.
+            .@"reorder.drop", .@"dialog.submit" => return reorder(a, op, app, p),
         },
         // The commits the drag dropped, on the commit it dropped them on, with the message of the
         // squash dialog.
@@ -1152,7 +1148,7 @@ fn external(
             const repository = p.worktree orelse app.workTree() orelse
                 return invalid(op, said(app, .no_repository_cause));
             const path = if (opened.file)
-                must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
+                area_files.pathIn(a, repository, p.path orelse return invalid(op, "no file is named"))
             else
                 dupe(a, repository);
             const value = switch (target) {
@@ -1225,9 +1221,12 @@ fn clipboardText(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CopyToCli
         // The changed files of an item of several, a line each, as GitHub Desktop copies them.
         .@"file.copyPath" => if (p.paths) |paths| lines: {
             var joined: std.ArrayList(u8) = .empty;
-            for (paths, 0..) |path, i| must(joined.print(a, "{s}{s}/{s}", .{ if (i == 0) "" else "\n", tree, path }));
+            for (paths, 0..) |path, i| {
+                if (i != 0) must(joined.append(a, '\n'));
+                must(joined.appendSlice(a, area_files.pathIn(a, tree, path)));
+            }
             break :lines joined.items;
-        } else must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
+        } else area_files.pathIn(a, tree, p.path orelse ""),
         .@"file.copyRelativePath" => if (p.paths) |paths| must(std.mem.join(a, "\n", paths)) else p.path orelse "",
         // The action is offered while text of the diff shown is selected.
         .@"diff.copy" => diffs.selectedText(a, app.shownHunks(), app.diffText().?, app.shared.layout == .words),
@@ -1461,13 +1460,14 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
 /// Changed files selected together are two or more, each once, and rows the list shows: of files
 /// a status since says are no change, or the filter hides, they are refused. They need no request.
 fn changedFilesSelectable(
+    a: Allocator,
     app: *const Window,
     call: Rt.Call(.@"Op.SelectChangedFiles"),
 ) Rt.Prepared(.@"Op.SelectChangedFiles") {
     const op = .@"Op.SelectChangedFiles";
     const paths = call.action.@"changes.files.select".paths;
     if (paths.len < 2) return invalid(op, "fewer than two files are selected together");
-    if (core.namesTwice(app.gpa, paths)) return invalid(op, "a file is selected twice");
+    if (core.namesTwice(a, paths)) return invalid(op, "a file is selected twice");
     for (paths) |path| {
         if (!app.isChanged(path)) return invalid(op, "a file is no change");
         if (app.hides(path)) return invalid(op, "the filter hides a file");

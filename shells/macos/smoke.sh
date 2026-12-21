@@ -341,7 +341,9 @@
 #                        comment with a bold word and a list, read so under another,
 #                        its field's placeholder and Tab in it, and New Issue's description with a
 #                        heading and a task, reached by Tab and created by ⌘Return
-#   issue-table          a table of an issue's description read as a grid, light and dark: its
+#   code-block-paste     two lines of a code block copied and pasted into it, saved as lines of the
+#                        Markdown each after a line feed
+#   issue-table       a table of an issue's description read as a grid, light and dark: its
 #                        cells in a table view with their runs, a link of a cell opened, a table
 #                        wider than the page scrolled sideways and a scroll down over one passed
 #                        to the page, a selection through a table copied as rows of cells separated
@@ -574,7 +576,7 @@ review-branches worktrees submodules submodule-changes issues milestone-waits is
 issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
-issue-completion issue-rich-text issue-table issue-table-edit issue-references
+issue-completion issue-rich-text code-block-paste issue-tableissue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
@@ -8256,6 +8258,38 @@ test -n "$new"
 raw="$(git issue show "$new" --raw)"
 want="$(printf '# Steps\n\n- [ ] Count to ten')"
 case "$raw" in *"$want"*) ;; *) echo "the new issue's description is not as expected:"; echo "$raw"; false ;; esac
+}
+
+# ---- lines of a code block pasted into it ----
+part_code_block_paste() {
+begin code-block-paste
+numbers_repo
+issue="$(git issue create -l todo -m "$(printf 'Count:\n\n```\none\ntwo\n```')" "Count in code" | created)"
+open_repo
+# Two lines of the code block copied and pasted on a line of their own after them are written as
+# four lines, each after a line feed.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+select issue:$issue
+expect issue.title Count in code
+click issue.description.edit
+focused issue.description.field
+richstyle issue.description.field codeblock,mono two
+textfind issue.description.field one\ntwo
+key cmd+c
+textafter issue.description.field two
+key return
+key cmd+v
+richstyle issue.description.field codeblock,mono one
+click issue.description.save
+gone issue.description.field
+quit
+SCRIPT
+session
+raw="$(git issue show "$issue" --raw)"
+want="$(printf 'one\ntwo\none\ntwo\n```')"
+case "$raw" in *"$want"*) ;; *) echo "the code block is not as expected:"; echo "$raw" | od -c; false ;; esac
 }
 
 # ---- a table of an issue's text, read as a grid ----

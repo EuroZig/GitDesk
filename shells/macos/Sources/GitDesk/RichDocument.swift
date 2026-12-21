@@ -249,7 +249,8 @@ enum RichText {
 
     /// The blocks `text` holds, with `trailing`, the block of the typing, for its last paragraph
     /// where that has no character: an item of a list just begun. A table is its cells, read from
-    /// its grid; text in its line, as an edit may leave it there, a paragraph after it.
+    /// its grid; text in its line, as an edit may leave it there, a paragraph after it. A line
+    /// broken within a paragraph is a line feed, in a code block too.
     @MainActor
     static func blocks(of text: NSAttributedString, trailing: BlockStyle?) -> [RichBlock] {
         let string = text.string as NSString
@@ -258,7 +259,7 @@ enum RichText {
         for (whole, content) in paragraphs(string) {
             let style = text.attribute(.richBlock, at: whole.location, effectiveRange: nil) as? BlockStyle
                 ?? .paragraph()
-            let line = string.substring(with: content)
+            let line = string.substring(with: content).replacingOccurrences(of: lineBreak, with: "\n")
             let tables = TableHost.tables(of: text, range: content).map(\.attachment)
             if !tables.isEmpty {
                 for table in tables { out += table.grid.blocks() }

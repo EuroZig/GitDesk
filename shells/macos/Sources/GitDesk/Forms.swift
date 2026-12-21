@@ -364,7 +364,7 @@ enum FormFields {
                 let given = names(shown)
                 if given != drawn || popup.numberOfItems != given.count {
                     drawn = given
-                    popup.fill(given.map { ($0, nil, "field:\(name):\($0)") })
+                    popup.fill(given.map { (title: $0, subtitle: nil, identifier: "field:\(name):\($0)") })
                 }
                 guard current else { return }
                 let fields = self.fields(shown.window)?.pointee
@@ -415,8 +415,8 @@ enum FormFields {
                 let given = picks(shown)
                 if given != drawn || popup.numberOfItems == 0 {
                     drawn = given
-                    popup.fill([(GitDesk.text(GD_TEXT_none), nil, "field:\(name).none")]
-                        + given.map { ($0.title, nil, "field:\(name):\($0.id)") })
+                    popup.fill([(title: GitDesk.text(GD_TEXT_none), subtitle: nil, identifier: "field:\(name).none")]
+                        + given.map { (title: $0.title, subtitle: nil, identifier: "field:\(name):\($0.id)") })
                 }
                 guard current else { return }
                 popup.selectItem(at: (given.firstIndex(where: \.checked) ?? -1) + 1)

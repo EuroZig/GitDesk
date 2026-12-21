@@ -32,7 +32,8 @@
 //   disabled <id>        until a control with this accessibility identifier is there and disabled
 //   click <id> [<mods>]  a mouse click in the middle of the view, once it is there; on a row of a
 //                        table, once the click before is too far back to count with it; with the
-//                        modifiers held where they are given, such as shift, cmd or cmd+shift
+//                        modifiers held where they are given, written as `key` writes them, such as
+//                        shift, cmd or cmd+shift
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   disclose <id>        the click of the control that opens and closes the row of an outline that
 //                        holds the view, such as a group's header, which AppKit shows only while
@@ -55,7 +56,8 @@
 //   axselected <id>      until the view, no row, such as a card of the board, tells VoiceOver it is
 //                        selected
 //   axunselected <id>    until it is there and says it is not
-//   menu <count>         until the open menu has this many items, separators too
+//   menu <count>         until the open menu has this many items, separators too, or -1 until no
+//                        menu is open
 //   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
 //                        or badge contains the text, if one is given
 //   noitem <id>          until a menu is open that has no item with this identifier
@@ -72,23 +74,27 @@
 //                        `key` writes it (shift+cmd+p), or none
 //   menubarlist <id>     until the table with this identifier lists, by a row each, every item of
 //                        the menu bar of an action of GitDesk's (an identifier `menubar.…`) that
-//                        is shown and has a key now, and every menu that has one, by their identifiers and
-//                        titles after a colon in the identifiers of the rows' views, and lists no
-//                        item or menu the menu bar has not: the list of keyboard shortcuts
+//                        is shown and has a key now, and every menu that has one, by their
+//                        identifiers and titles after a colon in the identifiers of the rows' views,
+//                        and lists no item or menu the menu bar has not: the list of keyboard
+//                        shortcuts
 //   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
 //                        GitDesk), else a submenu of one with it, in the key window, else the
 //                        main one, or at the top left of the screen with no window, as the open
-//                        menu, for its snapshot; its
-//                        items are enabled and worded as in the menu bar, where AppKit adds no
-//                        items of its own to the copy, such as the Help menu's search
+//                        menu, for its snapshot; its items are enabled and worded as in the menu
+//                        bar, where AppKit adds no items of its own to the copy, such as the Help
+//                        menu's search
 //   popupmenu <id>       opens the menu of the pop-up or pull-down button with this identifier, as
 //                        a click on it does, as the open menu, for its snapshot and its items
-//   closemenu           closes the open menu without a choice, until the view under it shows
+//   closemenu            closes the open menu without a choice, until the view under it shows
 //   closepopover         closes the open popover, as a click outside it does, until the view under
 //                        it shows
 //   closepicker          closes the open picker of issues, as a click outside it does
-//   key <keys>          presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
-//                        return, up, down, delete or space
+//   key <keys>           presses a key with the modifiers before it, each followed by a plus: cmd,
+//                        shift, alt and ctrl, such as cmd+2, cmd+shift+n or alt+cmd+up; the key is
+//                        one character, which in capitals holds Shift, or escape, return, tab,
+//                        space, delete, forwarddelete, up, down, left, right, home, end, pageup or
+//                        pagedown
 //   focused <id>         until the text field with this identifier has the keyboard focus
 //   unfocused <id>       until it has not
 //   gridmark <id> <name> keeps the widths of the columns and the heights of the rows of a table
@@ -222,7 +228,7 @@
 //                        until `dragend`; it fails where the column refuses the drop
 //   cardrefused <id> <column> <gap>  the same drag held there where the column refuses it, which
 //                        shows why, until `dragend`; it fails where the column takes the drop
-//   dragend             ends the drag `dragover`, `cardover` or `cardrefused` holds, with no drop
+//   dragend              ends the drag `dragover`, `cardover` or `cardrefused` holds, with no drop
 //   mark <id> <row> <state>  until the check column of the row of the diff's text is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
@@ -231,8 +237,9 @@
 //                        keyword, string, comment, type, function, constant, property, attribute,
 //                        tag, link, heading or quote, in the text's, text, or in #rrggbb
 //   textmark <id> <row>:<n> <mark>  until the character n of the row of the diff's text is marked
-//                        as a word removed (struck through over red), a line break removed
-//                        (over red, unstruck, in the diff's own font), added (over green), or none
+//                        removed, a word removed (struck through over red); linebreak, a line break
+//                        removed (over red, unstruck, in the diff's own font); added (over green);
+//                        or none
 //   textcolumn <id> <line>:<n> <column>  until the character n of the line, from 0, of the text view
 //                        with this identifier starts this many columns of its font after the line's
 //                        start, as it is laid out: after a tab, at the next tab stop
@@ -243,7 +250,7 @@
 //   title <text>         until the main window's title is this text
 //   leave <id>           the text field ends its editing, as when it is left or Return is pressed;
 //                        a text view, as when it is left
-//   keytitle <text>     until the key window's title is this text, such as the settings' pane's
+//   keytitle <text>      until the key window's title is this text, such as the settings' pane's
 //   toolbar <id>         chooses the item of the key window's toolbar with this identifier, as a
 //                        click on it does, once the toolbar has it
 //   toolbarselected <id>  until the key window's toolbar marks its item with this identifier
@@ -263,8 +270,8 @@
 //                        it fails where the panel proposed another name, its spaces as dashes in
 //                        <name>
 //   openfile <title> <path>  until an open panel of a file or a folder the core reads is open, and
-//                        answers the first opened with the one at the path, or cancels it where the path is
-//                        `cancel`; it fails where the panel has another title, its spaces as
+//                        answers the first opened with the one at the path, or cancels it where the
+//                        path is `cancel`; it fails where the panel has another title, its spaces as
 //                        dashes in <title>
 //   browser <address>    until an address of the web is asked to open, which no browser opens under
 //                        a script, and answers the first asked as opened; it fails where it is
@@ -284,7 +291,7 @@
 //                        waits until two pictures of them in a row are the same, what moves in
 //                        them done, for 2 seconds at most; it fails where it has no picture of the
 //                        window or a file is not written
-//   quit                 asks the core to quit, as the Quit item does; the app ends once it has
+//   quit                 asks the core to quit, as the Quit item does; the app ends once the core has quit
 
 import AppKit
 import CGitDesk
@@ -569,7 +576,7 @@ final class UIScript {
         if ran == nil {
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-            shell.arguments = ["-c", command.dropFirst().joined(separator: " ")]
+            shell.arguments = ["-c", Self.words(after: command)]
             do { try shell.run() } catch { fail("the command didn't start: \(error)") }
             ran = shell
         }
@@ -942,15 +949,7 @@ final class UIScript {
         func holds(_ view: NSView) -> Bool {
             view.accessibilityIdentifier() == id || view.subviews.contains(where: holds)
         }
-        var tables: [NSTableView] = []
-        func collect(_ view: NSView) {
-            if let table = view as? NSTableView, !table.isHiddenOrHasHiddenAncestor { tables.append(table) }
-            view.subviews.forEach(collect)
-        }
-        for window in NSApp.windows.reversed() where window.isVisible && inFront(window) {
-            if let frame = frameView(of: window) { collect(frame) }
-        }
-        for table in tables {
+        for table in tables(of: NSApp.windows.reversed().filter { $0.isVisible && inFront($0) }) {
             for row in 0 ..< table.numberOfRows {
                 let views = [table.rowView(atRow: row, makeIfNecessary: true) as NSView?]
                     + (0 ..< table.numberOfColumns).map { table.view(atColumn: $0, row: row, makeIfNecessary: true) }
@@ -963,19 +962,52 @@ final class UIScript {
         return nil
     }
 
-    /// What a drag of the row of `table` that holds `view` carries, written to the script's
-    /// pasteboard of a drag: that row, with the rows selected beside it where it is one of them,
-    /// as the table's data source writes them. It fails where the table drags none of them.
-    private func drag(_ view: NSView, of table: NSTableView) -> NSPasteboard {
-        let row = table.row(for: view)
-        if row < 0 { fail("\(view.accessibilityIdentifier()) is in no row") }
+    /// The tables and outlines shown in `windows`, in their order.
+    private func tables(of windows: [NSWindow]) -> [NSTableView] {
+        var tables: [NSTableView] = []
+        func collect(_ view: NSView) {
+            if let table = view as? NSTableView, !table.isHiddenOrHasHiddenAncestor { tables.append(table) }
+            view.subviews.forEach(collect)
+        }
+        for window in windows {
+            if let frame = frameView(of: window) { collect(frame) }
+        }
+        return tables
+    }
+
+    /// What a drag of the row `row` of `table` carries: that row, with the rows selected beside it
+    /// where it is one of them, as the table's data source writes them.
+    private static func writers(of row: Int, in table: NSTableView) -> [any NSPasteboardWriting] {
         let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
-        let writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
-        if writers.isEmpty { fail("\(view.accessibilityIdentifier()) is not dragged") }
+        return rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
+    }
+
+    /// The script's pasteboard of a drag, holding `writers` alone.
+    private static func dragBoard(_ writers: [any NSPasteboardWriting]) -> NSPasteboard {
         let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
         board.clearContents()
         board.writeObjects(writers)
         return board
+    }
+
+    /// What a drag of the row of `table` that holds `view` carries, on the script's pasteboard of a
+    /// drag. It fails where the table drags none of it.
+    private func drag(_ view: NSView, of table: NSTableView) -> NSPasteboard {
+        let row = table.row(for: view)
+        if row < 0 { fail("\(view.accessibilityIdentifier()) is in no row") }
+        let writers = Self.writers(of: row, in: table)
+        if writers.isEmpty { fail("\(view.accessibilityIdentifier()) is not dragged") }
+        return Self.dragBoard(writers)
+    }
+
+    /// A drag of the row of `table` that holds `view` over the gap above its row `row`, or under
+    /// its last row where `row` is the number of its rows: just inside the edge of the row under the
+    /// gap, or of the last row, where the table takes a point for a drop between two rows. It fails
+    /// where the table has no such gap.
+    private func gapDrag(_ view: NSView, of table: NSTableView, row: Int) -> ScriptedDrag {
+        if row < 0 || row > table.numberOfRows || table.numberOfRows == 0 { fail("the table has no gap \(row)") }
+        let y = row < table.numberOfRows ? table.rect(ofRow: row).minY + 2 : table.rect(ofRow: row - 1).maxY - 2
+        return ScriptedDrag(drag(view, of: table), from: table, over: table, at: NSPoint(x: table.bounds.midX, y: y))
     }
 
     /// Posts a key with modifiers, written as `cmd+shift+n`, to the key window. The event is made
@@ -992,9 +1024,6 @@ final class UIScript {
         NSApp.postEvent(down, atStart: false)
     }
 
-    /// A row of the diff's text, its side and a character of it, as a command names them: `4` the
-    /// row 4, or its old side in the split layout, `4r` the new side of the row 4, `4r:2` before
-    /// the character 2 of its text, from 0.
     /// The names of `textcolor` for the cases of `gd_SyntaxScope`, in their order.
     private static let scopes = [
         "keyword", "string", "comment", "type", "function", "constant", "property", "attribute", "tag", "link",
@@ -1064,6 +1093,23 @@ final class UIScript {
         ([text] + cells(of: text)).compactMap(\.textStorage).flatMap { ReferenceChip.chips(of: $0) }
     }
 
+    /// The words after the command's name, a space between, as a text that may hold spaces.
+    private static func words(after command: [String]) -> String {
+        command.dropFirst().joined(separator: " ")
+    }
+
+    /// The first place of `wanted` in `text`, else in a cell of a table drawn in it, with the view
+    /// that shows it.
+    private static func place(of wanted: String, in text: NSTextView) -> (view: NSTextView, range: NSRange)? {
+        ([text] + cells(of: text)).lazy.compactMap { view in
+            let found = (view.string as NSString).range(of: wanted)
+            return found.location == NSNotFound ? nil : (view, found)
+        }.first
+    }
+
+    /// A row of the diff's text, its side and a character of it, as a command names them: `4` the
+    /// row 4, or its old side in the split layout, `4r` the new side of the row 4, `4r:2` before
+    /// the character 2 of its text, from 0.
     private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide, column: Int)? {
         let parts = argument.split(separator: ":", maxSplits: 1)
         guard let first = parts.first else { return nil }
@@ -1412,12 +1458,12 @@ final class UIScript {
             if selected != Int(rest) { return retry("\(argument) has \(selected) rows selected, not \(rest)") }
         case "title":
             let title = mainWindow?.title ?? ""
-            if title != command.dropFirst().joined(separator: " ") {
+            if title != Self.words(after: command) {
                 return retry("the window is titled \"\(title)\"")
             }
         case "keytitle":
             let title = NSApp.keyWindow?.title ?? ""
-            if title != command.dropFirst().joined(separator: " ") {
+            if title != Self.words(after: command) {
                 return retry("the key window is titled \"\(title)\"")
             }
         case "toolbarselected":
@@ -1605,7 +1651,7 @@ final class UIScript {
             // A copy of the menu, or of a submenu of one, as one without the menu bar over it can
             // pop up; its items keep their actions and targets, and are enabled as the menu bar's are.
             // A menu of the menu bar comes before a submenu of the same title, which may hold spaces.
-            let title = rest.isEmpty ? argument : "\(argument) \(rest)"
+            let title = Self.words(after: command)
             func named(_ menu: NSMenu?) -> NSMenu? {
                 let subs = menu?.items.compactMap(\.submenu) ?? []
                 return subs.first { $0.title == title } ?? subs.lazy.compactMap(named).first
@@ -1749,18 +1795,11 @@ final class UIScript {
                     return retry("\(argument) is clicked a moment after another click")
                 }
             }
-            var held: NSEvent.ModifierFlags = []
-            if command[0] == "click" {
-                for name in rest.split(separator: "+") {
-                    switch name {
-                    case "shift": held.insert(.shift)
-                    case "cmd": held.insert(.command)
-                    case "alt": held.insert(.option)
-                    case "ctrl": held.insert(.control)
-                    default: fail("unknown modifier \(name) in \(rest)")
-                    }
-                }
+            // The flags of an event of AppKit are those of the window server's.
+            guard let flags = Keyboard.modifiers(command[0] == "click" ? rest.split(separator: "+") : []) else {
+                fail("unknown modifier in \(rest)")
             }
+            let held = NSEvent.ModifierFlags(rawValue: UInt(flags.rawValue))
             if command[0] == "doubleclick" { commands.insert(["secondclick", argument], at: 1) }
             lastClick = Self.now
             for (type, count) in clicks {
@@ -1975,11 +2014,9 @@ final class UIScript {
                 text.insertText(wanted, replacementRange: text.selectedRange())
                 break
             }
-            // In the text, else in a cell of a table drawn in it.
-            guard let (view, found) = ([text] + UIScript.cells(of: text)).lazy.compactMap({ view in
-                let found = (view.string as NSString).range(of: wanted)
-                return found.location == NSNotFound ? nil : (view, found)
-            }).first else { return retry("\(argument) shows no \"\(wanted)\"") }
+            guard let (view, found) = UIScript.place(of: wanted, in: text) else {
+                return retry("\(argument) shows no \"\(wanted)\"")
+            }
             if command[0] == "textclick" {
                 guard let window = view.window else { return retry("\(argument) is in no window") }
                 let drawn = view.firstRect(forCharacterRange: found, actualRange: nil)
@@ -1997,11 +2034,10 @@ final class UIScript {
             guard parts.count == 2 else { fail("richstyle needs styles and a text") }
             guard let text = find(argument) as? NSTextView else { return retry("no text \(argument)") }
             let wanted = parts[1].replacingOccurrences(of: "\\n", with: "\n")
-            // In the text, else in a cell of a table drawn in it, which is `intable`.
-            guard let (view, found) = ([text] + UIScript.cells(of: text)).lazy.compactMap({ view in
-                let found = (view.string as NSString).range(of: wanted)
-                return found.location == NSNotFound ? nil : (view, found)
-            }).first, let storage = view.textStorage else { return retry("\(argument) shows no \"\(parts[1])\"") }
+            // A cell's is `intable`.
+            guard let (view, found) = UIScript.place(of: wanted, in: text), let storage = view.textStorage else {
+                return retry("\(argument) shows no \"\(parts[1])\"")
+            }
             var has = UIScript.richStyles(storage, found)
             if view is TableCellView { has.insert("intable") }
             let missing = parts[0].split(separator: ",").map(String.init).filter { !has.contains($0) }
@@ -2030,8 +2066,7 @@ final class UIScript {
                 return retry("the text of row \(rest) is \(selected ? "" : "not ")selected")
             }
         case "textselection":
-            let words = rest.isEmpty ? argument : argument + " " + rest
-            let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
+            let wanted = Self.words(after: command).replacingOccurrences(of: "\\n", with: "\n")
             guard let lines = find("diff.lines") as? DiffLines else { return retry("no diff is shown") }
             let shown = lines.selectedText
             if shown != wanted { return retry("the diff shows \"\(shown.prefix(80))\" selected") }
@@ -2055,7 +2090,7 @@ final class UIScript {
             }
         case "findtype":
             // The field editor of the bar's search field, which a find bar holds.
-            let words = rest.isEmpty ? argument : argument + " " + rest
+            let words = Self.words(after: command)
             guard let window = mainWindow, let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
                   let field = editor.delegate as? NSView,
                   sequence(first: field, next: \.superview).contains(where: { view in
@@ -2122,29 +2157,31 @@ final class UIScript {
         return .done
     }
 
+    /// `drop` and `nodrop` of the row of a table that holds the view `argument` in the gap above its
+    /// row `row`, of the table it is dragged from.
+    private func gapDrop(_ command: [String], _ argument: String, _ row: Int) -> Outcome {
+        guard let view = find(argument), let table = enclosing(view) else {
+            return retry("no view \(argument) in a table")
+        }
+        let drag = gapDrag(view, of: table, row: row)
+        let taken = table.dataSource?.tableView?(table, validateDrop: drag, proposedRow: row,
+                                                 proposedDropOperation: .above) ?? []
+        if command[0] == "nodrop" {
+            if !taken.isEmpty { return retry("the table takes \(argument) above row \(row)") }
+        } else {
+            if taken.isEmpty { fail("\(argument) can't be dropped above row \(row)") }
+            if table.dataSource?.tableView?(table, acceptDrop: drag, row: row, dropOperation: .above) != true {
+                fail("the table did not take \(argument) above row \(row)")
+            }
+        }
+        return .done
+    }
+
     /// A drag of the rows of a table, dropped or held.
     private func dragCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
         switch command[0] {
-        case "drop" where Int(rest) != nil, "nodrop" where Int(rest) != nil:
-            // Dropped in a gap of the table the row is dragged from.
-            guard let view = find(argument), let table = enclosing(view), let row = Int(rest) else {
-                return retry("no view \(argument) in a table")
-            }
-            if row < 0 || row > table.numberOfRows || table.numberOfRows == 0 { fail("the table has no gap \(row)") }
-            let board = drag(view, of: table)
-            let y = row < table.numberOfRows ? table.rect(ofRow: row).minY + 2 : table.rect(ofRow: row - 1).maxY - 2
-            let drag = ScriptedDrag(board, from: table, over: table, at: NSPoint(x: table.bounds.midX, y: y))
-            let taken = table.dataSource?.tableView?(table, validateDrop: drag, proposedRow: row,
-                                                     proposedDropOperation: .above) ?? []
-            if command[0] == "nodrop" {
-                if !taken.isEmpty { return retry("the table takes \(argument) above row \(row)") }
-            } else {
-                if taken.isEmpty { fail("\(argument) can't be dropped above row \(row)") }
-                if table.dataSource?.tableView?(table, acceptDrop: drag, row: row, dropOperation: .above) != true {
-                    fail("the table did not take \(argument) above row \(row)")
-                }
-            }
         case "drop", "nodrop":
+            if let row = Int(rest) { return gapDrop(command, argument, row) }
             guard let view = find(argument), let onto = find(rest) else {
                 return retry("no view \(argument) or \(rest)")
             }
@@ -2156,7 +2193,14 @@ final class UIScript {
             let board = drag(view, of: table)
             let taken: NSDragOperation
             let accept: () -> Bool?
-            if !(target is NSOutlineView) {
+            if let outline = target as? NSOutlineView {
+                let drag = ScriptedDrag(board, from: table, over: outline)
+                let item = outline.item(atRow: on)
+                let index = NSOutlineViewDropOnItemIndex
+                taken = outline.dataSource?.outlineView?(outline, validateDrop: drag, proposedItem: item,
+                                                         proposedChildIndex: index) ?? []
+                accept = { outline.dataSource?.outlineView?(outline, acceptDrop: drag, item: item, childIndex: index) }
+            } else {
                 // On a row of a table, as the history's commits are dropped on a commit and a
                 // repository of the settings on a group.
                 let drag = ScriptedDrag(board, from: table, over: target,
@@ -2164,14 +2208,6 @@ final class UIScript {
                 taken = target.dataSource?.tableView?(target, validateDrop: drag, proposedRow: on,
                                                       proposedDropOperation: .on) ?? []
                 accept = { target.dataSource?.tableView?(target, acceptDrop: drag, row: on, dropOperation: .on) }
-            } else {
-                guard let outline = target as? NSOutlineView else { fail("\(rest) is in no outline") }
-                let drag = ScriptedDrag(board, from: table, over: outline)
-                let item = outline.item(atRow: on)
-                let index = NSOutlineViewDropOnItemIndex
-                taken = outline.dataSource?.outlineView?(outline, validateDrop: drag, proposedItem: item,
-                                                         proposedChildIndex: index) ?? []
-                accept = { outline.dataSource?.outlineView?(outline, acceptDrop: drag, item: item, childIndex: index) }
             }
             if command[0] == "nodrop" {
                 if !taken.isEmpty { return retry("\(rest) takes the drop") }
@@ -2179,11 +2215,22 @@ final class UIScript {
                 if taken.isEmpty { fail("\(rest) refuses the drop") }
                 if accept() != true { fail("\(rest) did not take the drop") }
             }
-        case "dragover" where Int(rest) == nil:
+        case "dragover":
+            guard let view = find(argument), let table = enclosing(view) else {
+                return retry("no view \(argument) in a table")
+            }
+            if let row = Int(rest) {
+                let drag = gapDrag(view, of: table, row: row)
+                if table.draggingEntered(drag).isEmpty || table.draggingUpdated(drag).isEmpty {
+                    table.draggingExited(drag)
+                    fail("\(argument) can't be dropped above row \(row)")
+                }
+                held = { table.draggingExited(drag) }
+                break
+            }
             // Held on the row of another table that holds the view <rest>, which highlights it.
-            guard let view = find(argument), let table = enclosing(view), let onto = find(rest),
-                  let target = enclosing(onto) else {
-                return retry("no view \(argument) or \(rest) in a table")
+            guard let onto = find(rest), let target = enclosing(onto) else {
+                return retry("no view \(rest) in a table")
             }
             let on = target.row(for: onto)
             if on < 0 { fail("\(rest) is in no row") }
@@ -2195,21 +2242,6 @@ final class UIScript {
                 fail("\(argument) can't be dropped on \(rest)")
             }
             held = { target.draggingExited(drag) }
-        case "dragover":
-            guard let view = find(argument), let table = enclosing(view), let row = Int(rest) else {
-                return retry("no view \(argument) in a table, or no row")
-            }
-            if row < 0 || row > table.numberOfRows || table.numberOfRows == 0 { fail("the table has no gap \(row)") }
-            let board = drag(view, of: table)
-            // Just inside the edge of the row under the gap, or of the last row: the table takes a
-            // point so near a gap for a drop between two rows.
-            let y = row < table.numberOfRows ? table.rect(ofRow: row).minY + 2 : table.rect(ofRow: row - 1).maxY - 2
-            let drag = ScriptedDrag(board, from: table, over: table, at: NSPoint(x: table.bounds.midX, y: y))
-            if table.draggingEntered(drag).isEmpty || table.draggingUpdated(drag).isEmpty {
-                table.draggingExited(drag)
-                fail("\(argument) can't be dropped above row \(row)")
-            }
-            held = { table.draggingExited(drag) }
         case "carddrop", "nocarddrop", "cardover", "cardrefused":
             // A card dragged over a column at a gap, through the column's methods of a drag
             // destination as a drag of a hand goes.
@@ -2219,10 +2251,7 @@ final class UIScript {
                   let carried = card.dragged else {
                 return retry("no card \(argument) or column \(words[0])")
             }
-            let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
-            board.clearContents()
-            board.writeObjects([carried])
-            let drag = ScriptedDrag(board, from: card, over: column, at: column.point(ofGap: gap))
+            let drag = ScriptedDrag(Self.dragBoard([carried]), from: card, over: column, at: column.point(ofGap: gap))
             let taken = !column.draggingEntered(drag).isEmpty && !column.draggingUpdated(drag).isEmpty
             switch command[0] {
             case "nocarddrop":
@@ -2263,13 +2292,13 @@ final class UIScript {
     private func appCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
         switch command[0] {
         case "pasteboard":
-            let words = rest.isEmpty ? argument : argument + " " + rest
-            let wanted = words.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t")
+            let wanted = Self.words(after: command).replacingOccurrences(of: "\\n", with: "\n")
+                .replacingOccurrences(of: "\\t", with: "\t")
             let copied = NSPasteboard.general.string(forType: .string) ?? ""
             if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
         case "copytext":
             // Plain text put on the clipboard, as another app copies it.
-            let words = (rest.isEmpty ? argument : argument + " " + rest).replacingOccurrences(of: "\\n", with: "\n")
+            let words = Self.words(after: command).replacingOccurrences(of: "\\n", with: "\n")
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(words, forType: .string)
         case "activate":
@@ -2400,15 +2429,7 @@ final class UIScript {
 
     /// The rows selected in each table and outline of the windows shown.
     private func selections() -> [IndexSet] {
-        var tables: [NSTableView] = []
-        func collect(_ view: NSView) {
-            if let table = view as? NSTableView, !table.isHiddenOrHasHiddenAncestor { tables.append(table) }
-            view.subviews.forEach(collect)
-        }
-        for window in NSApp.windows where window.isVisible {
-            if let frame = frameView(of: window) { collect(frame) }
-        }
-        return tables.map(\.selectedRowIndexes)
+        tables(of: NSApp.windows.filter(\.isVisible)).map(\.selectedRowIndexes)
     }
     /// When a driven `place` first looked for its view, while it waits for it.
     private var placing: Double?
@@ -2584,16 +2605,13 @@ final class UIScript {
         } else if let table = ancestors.lazy.compactMap({ $0 as? NSTableView }).first {
             let row = table.row(at: table.convert(start, from: nil))
             guard row >= 0 else { return false }
-            let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
             source = table
-            writers = rows.compactMap { table.dataSource?.tableView?(table, pasteboardWriterForRow: $0) }
+            writers = Self.writers(of: row, in: table)
         } else {
             return false
         }
         guard !writers.isEmpty else { return false }
-        let board = NSPasteboard(name: .init("org.gitdesk.drive.drag"))
-        board.clearContents()
-        board.writeObjects(writers)
+        let board = Self.dragBoard(writers)
         CGWarpMouseCursorPosition(to)
         // Over nothing of the app, or over a view that takes no such drag, it drops nowhere.
         let types = Set(board.types ?? [])

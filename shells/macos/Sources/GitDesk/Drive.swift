@@ -145,16 +145,11 @@ enum Keyboard {
         named[key] ?? (key.count == 1 ? layout.firstIndex(of: Character(key)).map(UInt16.init) : nil)
     }
 
-    /// A key with modifiers, written as `cmd+shift+n`, as its code and flags; nil where a part is
-    /// none.
-    static func combination(_ keys: String) -> (UInt16, CGEventFlags)? {
-        var parts = keys.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
-        // The key + itself: `cmd++`.
-        if keys.hasSuffix("++") { parts.removeLast(2); parts.append("=") }
-        let key = parts.removeLast()
+    /// The modifiers named cmd, shift, alt and ctrl, as flags; nil where a name is none of them.
+    static func modifiers(_ names: some Sequence<some StringProtocol>) -> CGEventFlags? {
         var flags: CGEventFlags = []
-        for part in parts {
-            switch part {
+        for name in names {
+            switch String(name) {
             case "cmd": flags.insert(.maskCommand)
             case "shift": flags.insert(.maskShift)
             case "alt": flags.insert(.maskAlternate)
@@ -162,7 +157,19 @@ enum Keyboard {
             default: return nil
             }
         }
-        guard let code = code(key.count == 1 ? key.lowercased() : key) else { return nil }
+        return flags
+    }
+
+    /// A key with modifiers, written as `cmd+shift+n`, as its code and flags; nil where a part is
+    /// none.
+    static func combination(_ keys: String) -> (UInt16, CGEventFlags)? {
+        var parts = keys.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+        // The key + itself: `cmd++`.
+        if keys.hasSuffix("++") { parts.removeLast(2); parts.append("=") }
+        let key = parts.removeLast()
+        guard var flags = modifiers(parts), let code = code(key.count == 1 ? key.lowercased() : key) else {
+            return nil
+        }
         if key.count == 1, key != key.lowercased() { flags.insert(.maskShift) }
         if (123 ... 126).contains(code) { flags.formUnion([.maskNumericPad, .maskSecondaryFn]) }
         return (code, flags)

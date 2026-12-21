@@ -499,7 +499,9 @@ The library's rule, applied to GitDesk:
     selected, in the list as on the board, holds the board's columns it can be moved to
     (`IssueDetails.workflowStates`): the one it is in checked, with the moves in flight on the
     board, and each other the `issue.move` that puts it last there, none where it lands not,
-    which its workflow state's pop-up and Issue › Move to send. The columns are customized as
+    which its workflow state's pop-up and Issue › Move to send; each card of the board holds the
+    same of its issue (`IssueCard.targets`), which its context menu's Move to and a drag of it to
+    another column read. The columns are customized as
     the workflow states the settings name, in the dialog `EditColumnsDialog`
     (`issues.columns.open`, `src/app/columns.zig`): its form `EditColumnsFields` holds the list,
     each row with the state it was as the dialog opened, null for one added, which tells a rename

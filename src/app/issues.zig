@@ -1586,6 +1586,7 @@ fn boardColumns(
                 .lands = if (group) |g| .{ .first = g.start, .last = g.end } else null,
                 .up = moves.up,
                 .down = moves.down,
+                .targets = columnOptions(a, app.words(), read, family, place, column_place),
             };
         }
         const hidden: ?[]const u8 = switch (app.issues_area.state) {
@@ -1717,15 +1718,31 @@ fn workflowOptions(
 ) []const t.WorkflowOption {
     const columns = rankedColumns(a, read);
     withMoves(a, read, index, columns, running);
-    const family = kinOf(a, read, index);
+    const in: ?u32 = for (columns, 0..) |column, c| {
+        if (std.mem.findScalar(u32, column.items, place) != null) break @intCast(c);
+    } else null;
+    return columnOptions(a, words, read, kinOf(a, read, index), place, in);
+}
+
+/// The columns of the board of `read` the issue at `place`, in the column `in` or in none, can be
+/// moved to: each with the move a pick of it sends, last in that column, none for `in`, and none
+/// for one it lands not in, as `family` keeps it open or done.
+fn columnOptions(
+    a: Allocator,
+    words: M.texts,
+    read: t.Issues,
+    family: Kin,
+    place: u32,
+    in: ?u32,
+) []const t.WorkflowOption {
     const issue = read.issues[place];
     const stays_open = issue.state == .open and family.open_under[place];
     const stays_done = issue.state == .closed and family.closed_above[place];
     const states: u32 = @intCast(read.workflowStates.len);
-    const options = must(a.alloc(t.WorkflowOption, columns.len));
-    for (options, columns, 0..) |*option, column, c| {
+    const options = must(a.alloc(t.WorkflowOption, states + 1));
+    for (options, 0..) |*option, c| {
         const done = c == states;
-        const here = std.mem.findScalar(u32, column.items, place) != null;
+        const here = if (in) |x| x == c else false;
         const takes = (done or c < @min(read.configuredStates, states)) and (if (done) !stays_open else !stays_done);
         option.* = .{
             .name = if (done) words.done_work else read.workflowStates[c],

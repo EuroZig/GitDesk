@@ -1306,6 +1306,11 @@ pub const IssueCard = struct {
     /// right under the card under it, in its column; null where that gap is not one it lands in.
     up: ?params.IssueMoveChoice = null,
     down: ?params.IssueMoveChoice = null,
+    /// The columns of the board it can be moved to, as Move to of its context menu offers them and
+    /// a drag of it to another column lands: one per column, in the board's order, as
+    /// `IssueDetails.workflowStates` has them for the issue selected, its own checked and with no
+    /// move, and none for one it lands not in.
+    targets: []const WorkflowOption = &.{},
 };
 
 /// Gaps of a column of the board, the first and the last, by their places: 0 above its first

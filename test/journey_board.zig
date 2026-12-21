@@ -112,6 +112,25 @@ fn expectCards(j: *Journey, ids: []const []const []const u8) !void {
     try expectEqualDeep(ids, try cardIds(j));
 }
 
+/// What a card's target is: the column it is in, one it moves to, last there, or one it lands not in.
+const Target = enum { here, moves, none };
+
+/// Expect `card`'s targets, one per column, to be `want`, each move naming the card and its column.
+fn expectTargets(card: t.IssueCard, want: []const Target) !void {
+    try expectEqual(want.len, card.targets.len);
+    for (card.targets, want, 0..) |target, w, c| {
+        try expectEqual(w == .here, target.selected);
+        if (w != .moves) {
+            try expectEqual(null, target.move);
+            continue;
+        }
+        const sent = target.move.?;
+        try expectEqualStrings(card.id, sent.issue);
+        try expectEqual(c, sent.column);
+        try expectEqual(null, sent.before);
+    }
+}
+
 /// A session whose window opened `demo`, which keeps `read`, with the area Issues shown as a
 /// board.
 fn boardOf(read: t.Issues) !*Journey {
@@ -170,6 +189,16 @@ test "the board has a column per workflow state, then done work, each with its c
     try expectEqualStrings("1/2", parent.progress.?);
     // Done work takes not the parent, whose sub-issue is open.
     try expect(parent.staysOpen and !parent.staysDone);
+    // A card that is not selected carries the columns it can move to, as the detail offers them for
+    // the issue selected: its own checked, last in another that takes it, and none in one that
+    // takes no card of another, nor in done work while an issue under it is open.
+    try expect(!blocker.selected and !parent.selected);
+    try expectTargets(blocker, &.{ .here, .moves, .none, .moves });
+    try expectTargets(parent, &.{ .moves, .here, .none, .none });
+    for (blocker.targets, model.columns) |target, column| {
+        try expectEqualStrings(column.name, target.name);
+        try expectEqual(column.done, target.done);
+    }
     // The list's rows are there all the same.
     try expectEqual(4, model.rows.?.len);
 
@@ -182,6 +211,8 @@ test "the board has a column per workflow state, then done work, each with its c
     // No state's column takes the one under a done issue.
     try expect(closed.columns[3].cards[2].staysDone);
     try expect(!closed.columns[3].cards[0].staysDone);
+    try expectTargets(closed.columns[3].cards[2], &.{ .none, .none, .none, .here });
+    try expectTargets(closed.columns[3].cards[0], &.{ .moves, .moves, .none, .here });
 
     // The label and the search filter the cards as they filter the rows; a column they leave empty
     // says so.

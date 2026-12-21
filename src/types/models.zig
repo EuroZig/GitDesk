@@ -2001,15 +2001,13 @@ pub const LogEntry = struct {
     text: []const u8,
 };
 
-/// The view model of `LogDialog`, the view of the window Log: its title, the entries of the app's
-/// log, the oldest first, and the button that exports them to a file the person names
+/// The view model of `LogDialog`, the view of the window Log: its title and the entries of the
+/// app's log, the oldest first, which its button exports to a file the person names
 /// (`log.export`). The log keeps the newest entries only, as many as `kept` of src/app/log.zig.
 pub const LogModel = struct {
     /// "Log".
     title: []const u8 = "",
     entries: []const LogEntry = &.{},
-    /// "Export Log…".
-    exportLog: []const u8 = "",
 };
 
 /// The view model of a dialog that shows a text the app ships, `ReleaseNotesDialog` and

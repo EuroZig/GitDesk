@@ -200,7 +200,6 @@ test "a new branch with uncommitted changes asks what to do with them" {
     try expectEqual(.leave, asked.changes[0].changes); // chosen when the dialog opens
     try expectEqualStrings("Leave my changes on main", asked.changes[0].text);
     try expectEqualStrings("Bring my changes to topic", asked.changes[1].text);
-    try expectEqualStrings("Bring my changes", t.LeaveOrBring.text(.bring, .english));
 
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
     const checkout = try j.params(.@"Op.StashAndCheckout");

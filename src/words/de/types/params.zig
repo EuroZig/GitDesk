@@ -52,10 +52,3 @@ pub fn mergeStrategyText(comptime Strategy: type) Cases(Strategy) {
         .rebase = "Rebase",
     };
 }
-
-pub fn leaveOrBringText(comptime Choice: type) Cases(Choice) {
-    return .{
-        .leave = "Meine Änderungen lassen",
-        .bring = "Meine Änderungen mitnehmen",
-    };
-}

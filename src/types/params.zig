@@ -794,11 +794,6 @@ pub const SelectedStart = struct {
 pub const LeaveOrBring = enum {
     leave,
     bring,
-
-    /// The choice without the branches it names, which the dialog's model words.
-    pub fn text(choice: LeaveOrBring, language: Language) []const u8 {
-        return words.wordIn(LeaveOrBring, .params, .leaveOrBringText, language, choice);
-    }
 };
 
 pub const SwitchBranchChoice = struct {

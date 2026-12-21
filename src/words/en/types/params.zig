@@ -56,11 +56,3 @@ pub fn mergeStrategyText(comptime Strategy: type) Cases(Strategy) {
         .rebase = "Rebase",
     };
 }
-
-/// Where the changes go when the branch is switched, without the branches it names.
-pub fn leaveOrBringText(comptime Choice: type) Cases(Choice) {
-    return .{
-        .leave = "Leave my changes",
-        .bring = "Bring my changes",
-    };
-}

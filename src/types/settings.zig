@@ -120,11 +120,6 @@ pub const Prompt = enum {
     undoCommit,
     removingWorktrees,
     committingHiddenChanges,
-
-    /// The checkbox of the prompt in the settings, under "Show a confirmation dialog before".
-    pub fn text(prompt: Prompt, language: Language) []const u8 {
-        return words.wordIn(Prompt, .settings, .promptText, language, prompt);
-    }
 };
 
 /// What happens to the changes when the branch is switched.
@@ -204,7 +199,7 @@ pub const AppSettingsFields = struct {
         .groupName = "",
     };
 
-    /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
+    /// A prompt's label is its checkbox's (`promptText` of src/words/), and a behavior's text its own
     /// (`BranchSwitchBehavior.text`).
     pub fn label(field: std.meta.FieldEnum(AppSettingsFields), language: Language) []const u8 {
         return words.wordIn(.{ @TypeOf(field), Prompt }, .settings, .appSettingsLabel, language, field);

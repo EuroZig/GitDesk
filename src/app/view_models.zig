@@ -149,7 +149,6 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.LogModel => .{
             .title = app.words().log_title,
             .entries = app.shared.log.shown(a, app.shared.utc_offset),
-            .exportLog = app.words().export_log_ellipsis,
         },
         t.StashModel => stash(a, app, running),
         t.IssuesModel => Window.issuesModel(a, app, chrome(a, app, .issues, running), running),

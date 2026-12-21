@@ -37,7 +37,6 @@ test "the log lists the action sent, the call it started, its steps with git's, 
     try j.expectStack(&.{.LogDialog});
     const model = try j.modelOf(.LogDialog);
     try expectEqualStrings("Log", model.title);
-    try expectEqualStrings("Export Log\u{2026}", model.exportLog);
     // The start's calls come first, the newest last.
     try expectEqualStrings("Op.LoadAppState started", model.entries[0].text);
     try expectEqual(.operation, model.entries[0].kind);

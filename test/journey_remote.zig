@@ -101,6 +101,31 @@ test "a publish the remote rejects offers to fetch, in words of a publish" {
     try j.expectStack(&.{.ChangesView});
 }
 
+test "a force push whose lease the remote breaks offers to fetch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .behind = 1 }) });
+    j.send(.@"remote.forcePush", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmForcePushDialog });
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.ForcePush", .@"Git.Push");
+    try j.failWith(
+        .@"Op.ForcePush",
+        .{ .name = .@"Git.PushRejected", .cause = "stale info" },
+        j.status(.{ .ahead = 1, .behind = 1 }),
+    );
+    try j.expectStack(&.{ .ChangesView, .PushRejectedDialog });
+    try expectEqual(.@"Git.PushRejected", (try j.shown()).@"error".?.name);
+    try expectEqualStrings(
+        "The remote has commits that main doesn't have. Fetch them, then push again.",
+        (try j.topModel(.PushRejectedDialog)).confirmation.message,
+    );
+
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("main", (try j.params(.@"Op.Fetch")).branch.?);
+    try j.expectStack(&.{.ChangesView});
+}
+
 test "a pull that stops at conflicts reads the status they left, and fails as a conflict" {
     const j = try Journey.start(.{});
     defer j.destroy();

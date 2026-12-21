@@ -98,7 +98,8 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // git push (commits and tags). A push that succeeds takes the tags that wait (ADR 0253).
     push(.@"Op.Push"),
-    // git push --force-with-lease.
+    // git push --force-with-lease. The remote refuses it when the lease is stale: it holds commits
+    // the last fetch didn't see.
     .{
         .name = .@"Op.ForcePush",
         .effects = &.{
@@ -109,6 +110,7 @@ pub const operations: []const uim.def.Operation = &.{
         },
         .asks = asked_by_git,
         .then = .back,
+        .errors = errors.push_rejected,
         .mode = .detached,
         .cancellable = true,
         .request = t.Branch,

@@ -1988,7 +1988,7 @@ GitDesk's machine follows these conventions on top of it:
 * **Error routes.** These apply on top of the top-level default `.any` → `ErrorDialog`:
   * `Git.MergeConflict` → `.replace(.ConflictsDialog)`, so the conflicts dialog takes the
     place of the merge, rebase or cherry-pick dialog that caused it
-  * `Git.PushRejected` → `PushRejectedDialog`, of a push and of a publish
+  * `Git.PushRejected` → `PushRejectedDialog`, of a push, a push by force with lease and a publish
   * `Form.Invalid` → `.stay`
   * `Cancelled` → `.stay`, quiet: the view a cancelled call was made from comes back as it was,
     and its event carries no error, so a dialog shows what it held and no error box

@@ -932,7 +932,7 @@ test "the history comes in pages, with the tags of its commits" {
     _ = try s.git("work", &.{ "tag", "first" });
     try s.commitFile("work", "a.txt", "2\n", "Second, with: punctuation");
     try s.commitFile("work", "a.txt", "3\n", "Third");
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
 
     const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 1, .limit = 1 });
     try expectEqual(3, page.total);
@@ -972,7 +972,7 @@ test "a status reads as many commits as it is asked, each with its tags and whet
     try expectEqual(many, status.commits.len);
     try expectEqual(many, status.totalCommits);
     const oldest = status.commits[many - 1];
-    try expectEqualStrings(try revParse(s, "work", "HEAD~51"), oldest.sha);
+    try expectEqualStrings(try s.revParse("work", "HEAD~51"), oldest.sha);
     try expectEqual(1, oldest.tags.len);
     try expectEqualStrings("v1", oldest.tags[0]);
     try expect(oldest.pushed and !status.commits[many - 2].pushed);
@@ -985,7 +985,7 @@ test "a page of the history named by a sha is the same whatever HEAD is" {
     try s.commitFile("work", "a.txt", "1\n", "First");
     try s.commitFile("work", "a.txt", "2\n", "Second");
     try s.commitFile("work", "a.txt", "3\n", "Third");
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     const before = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 1, .limit = 50 });
     try expectEqual(3, before.total);
     try expectEqual(2, before.commits.len);
@@ -1013,18 +1013,18 @@ test "a search of the history finds the commit a sha starts with, then those who
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "Add a readme");
-    const readme = try revParse(s, "work", "HEAD");
+    const readme = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix elsewhere" });
-    const elsewhere = try revParse(s, "work", "HEAD");
+    const elsewhere = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "-" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the login" });
-    const login = try revParse(s, "work", "HEAD");
+    const login = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{
         "commit", "--quiet", "--allow-empty", "-m", "Change the docs", "-m", "This FIXES a typo",
     });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Last: axb" });
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
 
     // The summary or the description holds the text, whatever the case of its letters; newest
     // first, of the history asked for alone, in pages.
@@ -1061,13 +1061,13 @@ test "a file's history lists the commits that changed it, its renames followed, 
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "one\ntwo\nthree\nfour\nfive\n", "Add a");
-    const added = try revParse(s, "work", "HEAD");
+    const added = try s.revParse("work", "HEAD");
     try s.commitFile("work", "other.txt", "x\n", "Fix other");
     try s.commitFile("work", "a.txt", "one\ntwo\nthree\nfour\nfive\nsix\n", "Fix a");
     _ = try s.git("work", &.{ "mv", "a.txt", "b c.txt" });
     _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Rename a" });
     try s.commitFile("work", "b c.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n", "Change b");
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
 
     // Newest first, under the name the file has in each commit, the commit that changed another
     // file left out; in pages.
@@ -1118,7 +1118,7 @@ test "an author's commits are those whose author has the address whole, with a t
     const grace = "--author=Grace Hopper <grace@example.com>";
     try s.commitFile("work", "a.txt", "1\n", "Add a");
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the login", grace });
-    const login = try revParse(s, "work", "HEAD");
+    const login = try s.revParse("work", "HEAD");
     // An address that holds hers, and a name that does, are another person's.
     _ = try s.git("work", &.{
         "commit", "--quiet", "--allow-empty", "-m", "Fix elsewhere", "--author=Bob <xgrace@example.com>",
@@ -1134,7 +1134,7 @@ test "an author's commits are those whose author has the address whole, with a t
     });
     try s.commitFile("work", "a.txt", "2\n", "Change a");
     _ = try s.git("work", &.{ "commit", "--quiet", "--amend", "--no-edit", "--author=Grace <GRACE@Example.com>" });
-    const changed = try revParse(s, "work", "HEAD");
+    const changed = try s.revParse("work", "HEAD");
     const head = changed;
 
     // Hers, whatever the case of its letters, newest first, in pages.
@@ -1179,17 +1179,17 @@ test "the commits related to an issue: its Fixed-By first, then those whose mess
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "Start on A0C1E2F");
-    const by_id = try revParse(s, "work", "HEAD");
+    const by_id = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Elsewhere a0c1e2f" });
     _ = try s.git("work", &.{ "switch", "--quiet", "-" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the list", "-m", "Closes #040" });
-    const by_number = try revParse(s, "work", "HEAD");
+    const by_number = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Not #400, not #41", "-m", "#4" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "gh#40: the list draws" });
-    const forge = try revParse(s, "work", "HEAD");
+    const forge = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Draw it", "-m", "a.c1e2f" });
-    const fix = try revParse(s, "work", "HEAD");
+    const fix = try s.revParse("work", "HEAD");
     const head = fix;
 
     // The prefix of the id, whatever the case of its letters and matched as it is, and a number
@@ -1228,17 +1228,17 @@ test "issue commits of the graph: one walk finds the commits whose messages name
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "Start on A0C1E2F");
-    const by_id = try revParse(s, "work", "HEAD");
+    const by_id = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Elsewhere b1d2e3f" });
     _ = try s.git("work", &.{ "switch", "--quiet", "-" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the list", "-m", "Closes #040" });
-    const by_number = try revParse(s, "work", "HEAD");
+    const by_number = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Not #400, not #41, not c3e4f5a6x" });
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Draw b1d2e3f", "-m", "Issue: c3e4f5a" });
-    const both = try revParse(s, "work", "HEAD");
+    const both = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Nothing named" });
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
 
     // A prefix of an id, whatever the case of its letters, or a number after `#` and zeros; newest
     // first, each once, of HEAD's history alone. A word that holds a prefix is found too: the app
@@ -1381,7 +1381,7 @@ test "a commit of the history has its author, with the time zone, and its descri
         "--author=Zoë Ångström <zoe@example.com>",
         "-m",                 "Second, with: punctuation\n\nOne\nparagraph\x1f\x1e\n\nAnother\n\n\n",
     });
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
 
     const status = try s.status(repo);
     try expectEqual(2, status.commits.len);
@@ -1620,7 +1620,7 @@ test "the diff of commits without a file lists the files they change, the first 
     _ = try s.git("work", &.{ "commit", "--quiet", "--all", "-m", "Rename and change" });
     try s.commitFile("work", "e.txt", "e\n", "Add e");
     const shas = [_][]const u8{
-        try revParse(s, "work", "HEAD"), try revParse(s, "work", "HEAD~1"), try revParse(s, "work", "HEAD~2"),
+        try s.revParse("work", "HEAD"), try s.revParse("work", "HEAD~1"), try s.revParse("work", "HEAD~2"),
     };
 
     const Case = struct { shas: []const []const u8, files: []const t.ChangedFile };
@@ -1663,7 +1663,7 @@ test "the diff of commits without a file lists the files they change, the first 
     try s.commitFile("work", "side.txt", "side\n", "Add side");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
-    const merge = try revParse(s, "work", "HEAD");
+    const merge = try s.revParse("work", "HEAD");
     const merged = try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{merge} } }));
     try expectFiles(&.{.{ .path = "side.txt", .kind = .new }}, merged.files);
     // The diff of a file it brought is against its first parent too.
@@ -1834,7 +1834,7 @@ test "the status tip is a branch, unborn, or detached at a commit, at a tag and 
     try expectEqual(.unborn, unborn.tip);
     try expectEqualStrings(named, unborn.branch);
     try s.commitFile("work", "f.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     const on_branch = try s.status(repo);
     try expectEqual(.branch, on_branch.tip);
     try expectEqualStrings(named, on_branch.branch);
@@ -2042,13 +2042,11 @@ test "an executor acts on the repository of its subject, and on no repository ar
     empty.allowEmpty = true;
     _ = try s.expectError(.@"Git.Commit", missing, try s.path("nowhere"), empty);
     try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.ResetSoft", null, {}));
-    const head = try revParse(s, "outer", "HEAD");
+    const head = try s.revParse("outer", "HEAD");
     try expectEqual(1, (try s.call(.@"Git.Log", outer, .{ .from = head, .offset = 0, .limit = 1 })).total);
 }
 
 // ---- branches ----
-
-const revParse = Sandbox.revParse;
 
 /// Whether the branch `branch` of the repository `name` exists.
 fn hasBranch(s: *Sandbox, name: []const u8, branch: []const u8) !bool {
@@ -2061,7 +2059,7 @@ test "a branch is made at the current commit or at another, and is not checked o
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "2\n", "Second");
 
     try s.call(.@"Git.Branch", repo, .{ .name = "topic" });
@@ -2069,8 +2067,8 @@ test "a branch is made at the current commit or at another, and is not checked o
     const made = try s.status(repo);
     try expectEqualStrings("main", made.branch);
     try expectEqual(3, made.branches.len);
-    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic"));
-    try expectEqualStrings(first, try revParse(s, "work", "feature/old"));
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "topic"));
+    try expectEqualStrings(first, try s.revParse("work", "feature/old"));
 
     // A name that is taken, one git doesn't allow, one that looks like an option and a start that isn't there.
     const taken = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "topic" });
@@ -2168,7 +2166,7 @@ test "a commit is checked out without a branch, with the changes along" {
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "2\n", "Second");
     try s.write("work/new.txt", "new\n");
 
@@ -2177,12 +2175,12 @@ test "a commit is checked out without a branch, with the changes along" {
     try expectEqual(.detached, detached.tip);
     try expectEqualStrings("", detached.branch);
     try expectEqual(1, detached.totalCommits);
-    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(first, try s.revParse("work", "HEAD"));
     try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, detached.changes);
     try expectEqual(1, detached.branches.len);
 
     _ = try s.expectFailure(.@"Git.CheckoutDetached", repo, .{ .sha = "0000000000000000000000000000000000000000" });
-    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(first, try s.revParse("work", "HEAD"));
     // Back on the branch from there.
     try s.call(.@"Git.Switch", repo, .{ .branch = "main" });
     try expectEqual(2, (try s.status(repo)).totalCommits);
@@ -2583,8 +2581,8 @@ test "a remote's name may hold a slash, and its branches' refs are cut by the re
     _ = try s.git("work", &.{ "remote", "add", "team/one", try s.path("one.git") });
     try expectEqualStrings("origin\nteam/one\n", try s.git("work", &.{"remote"}));
     _ = try s.git("work", &.{ "fetch", "--quiet", "team/one" });
-    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/team/one/main"));
-    try expectEqualStrings(try revParse(s, "seed", "side"), try revParse(s, "work", "refs/remotes/team/one/side"));
+    try expectEqualStrings(try s.revParse("seed", "main"), try s.revParse("work", "refs/remotes/team/one/main"));
+    try expectEqualStrings(try s.revParse("seed", "side"), try s.revParse("work", "refs/remotes/team/one/side"));
     try switchTrack(s, "side", "team/one", "side");
     try expectUpstream(s, "work", "side", "team/one", "refs/heads/side");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
@@ -2602,7 +2600,7 @@ test "a remote's name may hold a slash, and its branches' refs are cut by the re
             "refs/remotes/team/one/HEAD\nrefs/remotes/team/one/main\nrefs/remotes/team/one/side\n",
         try s.git("work", &.{ "for-each-ref", "--format=%(refname)", "refs/remotes/team" }),
     );
-    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/team/main"));
+    try expectEqualStrings(try s.revParse("seed", "main"), try s.revParse("work", "refs/remotes/team/main"));
     // Both remotes' refspecs map team/one's branches: git makes the branch, sets no upstream,
     // refuses the rest as ambiguous and leaves the branch behind, unswitched.
     const ambiguous = try switchTrackFails(s, "both", "team/one", "main");
@@ -2661,7 +2659,7 @@ test "a fetch of a remote by its name fetches a remote added, which the branch d
     for ((try s.status(repo)).remoteBranches) |got| try expect(!std.mem.eql(u8, got.remote, "fork"));
 
     try s.call(.@"Git.Fetch", repo, .{ .branch = "main", .remotes = .{ .named = "fork" } });
-    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/fork/side"));
+    try expectEqualStrings(try s.revParse("seed", "main"), try s.revParse("work", "refs/remotes/fork/side"));
     const fetched = for ((try s.status(repo)).remoteBranches) |got| {
         if (std.mem.eql(u8, got.remote, "fork")) break got;
     } else return error.TestUnexpectedResult;
@@ -2684,8 +2682,8 @@ test "a fetch of all remotes fetches each, and prunes each" {
     _ = try s.git("origin.git", &.{ "branch", "--delete", "--force", "feature/x" });
 
     try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .all });
-    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/fork/side"));
-    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/origin/late"));
+    try expectEqualStrings(try s.revParse("seed", "main"), try s.revParse("work", "refs/remotes/fork/side"));
+    try expectEqualStrings(try s.revParse("seed", "main"), try s.revParse("work", "refs/remotes/origin/late"));
     try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "refs/remotes/origin/feature/x" });
     // A remote that can't be reached fails the fetch, as git says.
     _ = try s.git("work", &.{ "remote", "add", "gone", try s.path("gone.git") });
@@ -2710,7 +2708,7 @@ test "a fetch of a remote by its name writes FETCH_HEAD for the current branch's
     // fork, which main doesn't track, is fetched and leaves it as it was, and so does a name
     // that fails.
     try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .{ .named = "fork" } });
-    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/fork/side"));
+    try expectEqualStrings(try s.revParse("seed", "main"), try s.revParse("work", "refs/remotes/fork/side"));
     try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
     const nope: t.FetchRequest = .{ .branch = null, .remotes = .{ .named = "nope" } };
     _ = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, nope);
@@ -2764,7 +2762,7 @@ test "a switch --create --track makes the branch with that upstream, checks it o
     try switchTrack(s, "topic/x", "origin", "topic/x");
     const status = try s.status(repo);
     try expectEqualStrings("topic/x", status.branch);
-    try expectEqualStrings(try revParse(s, "work", "refs/remotes/origin/topic/x"), try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(try s.revParse("work", "refs/remotes/origin/topic/x"), try s.revParse("work", "HEAD"));
     try expectUpstream(s, "work", "topic/x", "origin", "refs/heads/topic/x");
     try expectEqualStrings(
         "refs/remotes/origin/topic/x\n",
@@ -2782,7 +2780,7 @@ test "a switch --create --track is refused where the name is taken or the remote
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try cloneOfOrigin(s, &.{ "loose", "elsewhere", "busy" });
-    const main = try revParse(s, "work", "main");
+    const main = try s.revParse("work", "main");
     // A local branch of the remote's name that tracks nothing, and one that tracks another.
     _ = try s.git("work", &.{ "branch", "--no-track", "loose", "main" });
     _ = try s.git("work", &.{ "branch", "--track", "elsewhere", "origin/main" });
@@ -2791,10 +2789,10 @@ test "a switch --create --track is refused where the name is taken or the remote
     // git's words name the branch that is there.
     const taken = try switchTrackFails(s, "loose", "origin", "loose");
     try expectSays(taken, "'loose' already exists");
-    try expectEqualStrings(main, try revParse(s, "work", "loose"));
+    try expectEqualStrings(main, try s.revParse("work", "loose"));
     try expectNoUpstream(s, "work", "loose");
     _ = try switchTrackFails(s, "elsewhere", "origin", "elsewhere");
-    try expectEqualStrings(main, try revParse(s, "work", "elsewhere"));
+    try expectEqualStrings(main, try s.revParse("work", "elsewhere"));
     try expectUpstream(s, "work", "elsewhere", "origin", "refs/heads/main");
     // A remote's branch that is not there.
     _ = try switchTrackFails(s, "gone", "origin", "gone");
@@ -2802,7 +2800,7 @@ test "a switch --create --track is refused where the name is taken or the remote
 
     const stayed = try s.status(repo);
     try expectEqualStrings("main", stayed.branch);
-    try expectEqualStrings(main, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(main, try s.revParse("work", "HEAD"));
     try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, stayed.changes);
 
     // A change the switch would overwrite, which git refuses to carry, is stashed and restored
@@ -2875,7 +2873,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
 
     // The current branch has no commit of its own: it moves to the other, and then is up to date.
     try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
-    try expectEqualStrings(try revParse(s, "work", "topic"), try revParse(s, "work", "main"));
+    try expectEqualStrings(try s.revParse("work", "topic"), try s.revParse("work", "main"));
     try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
     try expectEqual(2, (try s.status(repo)).totalCommits);
 
@@ -2906,7 +2904,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     // Both changed the same line: the merge stops and waits as a merge, and is given up.
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
     const cause = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
     try expectSays(cause, "CONFLICT");
     const stopped = try s.status(repo);
@@ -2919,7 +2917,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     const aborted = try s.status(repo);
     try expectEqual(null, aborted.operation);
     try expectEqual(0, aborted.changes.len);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expectEqualStrings("ours\n", try s.read("work/a.txt"));
 
     // Again, resolved and continued: a merge commit with the side taken.
@@ -2992,7 +2990,7 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
     try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
     const stopped = try s.status(repo);
     try expectEqual(.merge, stopped.operation.?);
@@ -3004,7 +3002,7 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     const given_up = try s.status(repo);
     try expectEqual(null, given_up.operation);
     try expectEqual(0, given_up.changes.len);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expectEqualStrings("ours\n", try s.read("work/a.txt"));
     try expect(!try s.exists("work/.git/SQUASH_MSG"));
 
@@ -3027,14 +3025,14 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     // Resolved to what the branch has, it brings nothing: continuing commits nothing and ends it.
     try commitOn(s, "work", "topic", "a.txt", "theirs again\n", "Change a on topic again");
     try s.commitFile("work", "a.txt", "ours again\n", "Change a on main again");
-    const kept = try revParse(s, "work", "HEAD");
+    const kept = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .head });
     try s.call(.@"Git.Continue", repo, {});
     const nothing = try s.status(repo);
     try expectEqual(null, nothing.operation);
     try expectEqual(0, nothing.changes.len);
-    try expectEqualStrings(kept, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(kept, try s.revParse("work", "HEAD"));
     try expect(!try s.exists("work/.git/SQUASH_MSG"));
 
     // A commit of the user's while it waits ends it too.
@@ -3065,13 +3063,13 @@ test "a rebase writes the commits of the branch again on top of another, and one
     try expectEqualStrings("topic", rebased.branch);
     try expectEqual(3, rebased.totalCommits);
     try expectEqualStrings("Add b on topic", rebased.commits[0].summary);
-    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "topic~1"));
 
     // The merge strategy `rebase` does the same.
     try commitOn(s, "work", "main", "d.txt", "d\n", "Add d on main");
     try s.call(.@"Git.Merge", repo, .{ .branch = "main", .strategy = .rebase });
     try expectEqual(4, (try s.status(repo)).totalCommits);
-    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "topic~1"));
 
     // A change of the working tree: git refuses, and nothing changes.
     try commitOn(s, "work", "main", "e.txt", "e\n", "Add e on main");
@@ -3104,11 +3102,11 @@ test "a rebase writes the commits of the branch again on top of another, and one
     try expectEqual(0, continued.changes.len);
     try expectEqualStrings("topic", continued.branch);
     try expectEqualStrings("topic 2\n", try s.read("work/a.txt"));
-    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~3"));
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "topic~3"));
 
     // Stopped again, and given up: the branch is as it was.
     try commitOn(s, "work", "main", "a.txt", "main 2\n", "Change a on main again");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "main", .strategy = .rebase });
     try expectEqual(.rebase, (try s.status(repo)).operation.?);
     try s.call(.@"Git.Abort", repo, {});
@@ -3116,12 +3114,12 @@ test "a rebase writes the commits of the branch again on top of another, and one
     try expectEqual(null, aborted.operation);
     try expectEqual(0, aborted.changes.len);
     try expectEqualStrings("topic", aborted.branch);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expectEqualStrings("topic 2\n", try s.read("work/a.txt"));
 
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "nowhere" });
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "--abort" });
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
 }
 
 // ADR 0210: a rebase over changes offers to stash them first.
@@ -3133,14 +3131,14 @@ test "a rebase is refused over a change, added or not, and goes on over an untra
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
     try s.commitFile("work", "b.txt", "b\n", "Add b on topic");
     try commitOn(s, "work", "main", "c.txt", "c\n", "Add c on main");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
 
     // A change not added.
     try s.write("work/b.txt", "b, changed\n");
     const unstaged = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
     try expectSays(unstaged, "unstaged changes");
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expectEqualStrings("b, changed\n", try s.read("work/b.txt"));
 
     // The same change added.
@@ -3149,7 +3147,7 @@ test "a rebase is refused over a change, added or not, and goes on over an untra
     const staged = try s.status(repo);
     try expectEqual(null, staged.operation);
     try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, staged.changes);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
 
     // An untracked file alone: the rebase goes on, and the file stays.
@@ -3157,17 +3155,17 @@ test "a rebase is refused over a change, added or not, and goes on over an untra
     try s.call(.@"Git.Rebase", repo, .{ .branch = "main" });
     const rebased = try s.status(repo);
     try expectEqual(null, rebased.operation);
-    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "topic~1"));
     try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, rebased.changes);
 
     // An untracked file in the way of one the base adds: git refuses, and the file stays.
     try s.remove("work/notes.txt");
     try commitOn(s, "work", "main", "notes.txt", "committed\n", "Add notes on main");
     try s.write("work/notes.txt", "notes\n");
-    const in_the_way = try revParse(s, "work", "HEAD");
+    const in_the_way = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(in_the_way, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(in_the_way, try s.revParse("work", "HEAD"));
     try expectEqualStrings("notes\n", try s.read("work/notes.txt"));
 }
 
@@ -3192,7 +3190,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
     try s.commitFile("work", "a.txt", "topic\n", "Change a on topic");
     try commitOn(s, "work", "main", "a.txt", "main\n", "Change a on main");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
 
     // Stashed as a switch stashes, the rebase stops at the conflict, and the stash is on the stack.
     // While it waits HEAD is detached, which has no stash: topic's shows once it is over (ADR 0247).
@@ -3210,7 +3208,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     const aborted = try s.status(repo);
     try expectEqual(null, aborted.operation);
     try expectEqualStrings("topic", aborted.branch);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expect(aborted.branchHasStash());
     try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const restored = try s.status(repo);
@@ -3228,7 +3226,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     const continued = try s.status(repo);
     try expectEqual(null, continued.operation);
     try expectEqualStrings("topic", continued.branch);
-    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "topic~1"));
     try expect(continued.branchHasStash());
     try expectEqual(1, try stashCount(s, "work"));
     try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
@@ -3299,8 +3297,8 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const b = try revParse(s, "work", "HEAD~2");
-    const d = try revParse(s, "work", "HEAD");
+    const b = try s.revParse("work", "HEAD~2");
+    const d = try s.revParse("work", "HEAD");
 
     // A rebase onto a base that is gone: nothing waits, HEAD is where it was, and the pop restores.
     try s.write("work/a.txt", "a, changed\n");
@@ -3310,7 +3308,7 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     const refused = try s.status(repo);
     try expectEqual(null, refused.operation);
     try expect(refused.branchHasStash());
-    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(d, try s.revParse("work", "HEAD"));
     try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     const popped = try s.status(repo);
     try expect(!popped.branchHasStash());
@@ -3325,7 +3323,7 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     const locked = try s.status(repo);
     try expectEqual(null, locked.operation);
     try expect(locked.branchHasStash());
-    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(d, try s.revParse("work", "HEAD"));
     try expect(!try s.exists("work/.git/rebase-merge"));
     try s.call(.@"Git.StashPop", repo, try branchStash(s, repo));
     try expect(!(try s.status(repo)).branchHasStash());
@@ -3342,8 +3340,8 @@ test "commits are picked onto the current branch or another, and a pick that sto
     _ = try s.git("work", &.{ "branch", "topic" });
     try commitOn(s, "work", "topic", "b.txt", "b\n", "Add b");
     try commitOn(s, "work", "topic", "c.txt", "c\n", "Add c");
-    const b = try revParse(s, "work", "topic~1");
-    const c = try revParse(s, "work", "topic");
+    const b = try s.revParse("work", "topic~1");
+    const c = try s.revParse("work", "topic");
 
     // Onto the current branch.
     try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{ b, c }, .branch = "main" });
@@ -3367,8 +3365,8 @@ test "commits are picked onto the current branch or another, and a pick that sto
     // second is picked too.
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
     try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");
-    const x = try revParse(s, "work", "topic~1");
-    const e = try revParse(s, "work", "topic");
+    const x = try s.revParse("work", "topic~1");
+    const e = try s.revParse("work", "topic");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on release");
     const cause = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{ x, e }, .branch = "release" });
     try expectSays(cause, "could not apply");
@@ -3387,14 +3385,14 @@ test "commits are picked onto the current branch or another, and a pick that sto
 
     // Stopped again, and given up: the branch is as it was.
     try s.commitFile("work", "a.txt", "ours again\n", "Change a on release again");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{x}, .branch = "release" });
     try expectEqual(.cherryPick, (try s.status(repo)).operation.?);
     try s.call(.@"Git.Abort", repo, {});
     const aborted = try s.status(repo);
     try expectEqual(null, aborted.operation);
     try expectEqual(0, aborted.changes.len);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expectEqualStrings("ours again\n", try s.read("work/a.txt"));
 
     // A commit whose changes the branch has: nothing to commit, and the pick waits with no
@@ -3405,7 +3403,7 @@ test "commits are picked onto the current branch or another, and a pick that sto
     try expectEqual(0, empty.conflicts.len);
     try s.call(.@"Git.Continue", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{e}, .branch = "release" });
     try s.call(.@"Git.Abort", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
@@ -3418,7 +3416,7 @@ test "commits are picked onto the current branch or another, and a pick that sto
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{"--abort"}, .branch = "release" });
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{c}, .branch = "nowhere" });
     try expectEqualStrings("release", (try s.status(repo)).branch);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
 }
 
 test "commits are picked oldest first, whatever order they are named in" {
@@ -3432,9 +3430,9 @@ test "commits are picked oldest first, whatever order they are named in" {
     try commitOn(s, "work", "topic", "x.txt", "1\n", "Add x");
     try commitOn(s, "work", "topic", "x.txt", "2\n", "Change x");
     try commitOn(s, "work", "side", "y.txt", "y\n", "Add y on side");
-    const b = try revParse(s, "work", "topic~1");
-    const c = try revParse(s, "work", "topic");
-    const y = try revParse(s, "work", "side");
+    const b = try s.revParse("work", "topic~1");
+    const c = try s.revParse("work", "topic");
+    const y = try s.revParse("work", "side");
 
     // Named newest first, as the history lists them, and oldest first.
     try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{ c, b }, .branch = "main" });
@@ -3476,9 +3474,9 @@ test "a pick of several commits waits while commits are left, also after the one
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
     try commitOn(s, "work", "topic", "c.txt", "c\n", "Add c");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
-    const start = try revParse(s, "work", "HEAD");
+    const start = try s.revParse("work", "HEAD");
     const picks: []const []const u8 = &.{
-        try revParse(s, "work", "topic~2"), try revParse(s, "work", "topic~1"), try revParse(s, "work", "topic"),
+        try s.revParse("work", "topic~2"), try s.revParse("work", "topic~1"), try s.revParse("work", "topic"),
     };
 
     // The second conflicts: the pick waits with it, and once it is committed, with the third left.
@@ -3509,12 +3507,12 @@ test "a pick of several commits waits while commits are left, also after the one
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .incoming });
     try s.call(.@"Git.Commit", repo, message("Take a from the topic"));
-    const by_hand = try revParse(s, "work", "HEAD");
+    const by_hand = try s.revParse("work", "HEAD");
     try s.call(.@"Git.Abort", repo, {});
     const aborted = try s.status(repo);
     try expectEqual(null, aborted.operation);
     try expectEqual(0, aborted.changes.len);
-    try expectEqualStrings(by_hand, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(by_hand, try s.revParse("work", "HEAD"));
     try expect(!try s.exists("work/c.txt"));
     try expect(!try s.exists("work/.git/sequencer"));
 
@@ -3523,7 +3521,7 @@ test "a pick of several commits waits while commits are left, also after the one
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
     try s.call(.@"Git.Abort", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(start, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(start, try s.revParse("work", "HEAD"));
     try expect(!try s.exists("work/b.txt"));
 
     // A revert of several commits, run in a terminal, waits the same way.
@@ -3557,7 +3555,7 @@ test "a rebase whose commit was resolved to nothing drops it on continue, or on 
     try s.commitFile("work", "a.txt", "topic\n", "Change a on topic");
     try s.commitFile("work", "b.txt", "b\n", "Add b on topic");
     try commitOn(s, "work", "main", "a.txt", "main\n", "Change a on main");
-    const before = try revParse(s, "work", "topic");
+    const before = try s.revParse("work", "topic");
 
     for ([_][]const u8{ "merge", "apply" }) |backend| {
         _ = try s.git("work", &.{ "reset", "--quiet", "--hard", before });
@@ -3632,7 +3630,7 @@ test "taking the side that deleted a conflicted file removes it, and the other s
     _ = try s.git("work", &.{ "branch", "changed" });
     try deleteOn(s, "work", "gone", "a.txt", "Delete a");
     try commitOn(s, "work", "changed", "a.txt", "changed\n", "Change a");
-    const deleting = try revParse(s, "work", "gone");
+    const deleting = try s.revParse("work", "gone");
 
     // A merge: modified by us and deleted by them, then deleted by us and modified by them.
     const cases = [_]struct { head: []const u8, incoming: []const u8, kept: []const u8 }{
@@ -3785,7 +3783,7 @@ test "a continue adds a file with no marker left, of a merge, a rebase and a che
         try s.write("work/g.txt", "topic\n2\n3\n");
         try s.write("work/picture.bin", "\x00\x02topic");
         _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Topic" });
-        const picked = try revParse(s, "work", "topic");
+        const picked = try s.revParse("work", "topic");
         _ = try s.git("work", &.{ "switch", "--quiet", "main" });
         try s.write("work/f.txt", "main\n2\n3\n");
         try s.write("work/g.txt", "main\n2\n3\n");
@@ -3847,7 +3845,7 @@ test "the sides of a conflict are named by the branches git keeps" {
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
     try s.commitFile("work", "f.txt", "topic\n", "Change f on topic");
     try commitOn(s, "work", "main", "f.txt", "main\n", "Change f on main");
-    const topic = try revParse(s, "work", "topic");
+    const topic = try s.revParse("work", "topic");
 
     // A merge names the one local branch at the commit it brings, and none where two are there.
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
@@ -3950,8 +3948,8 @@ test "an edit stop of a rebase waits as a rebase that is editing, and is continu
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.commitFile("work", "c.txt", "c\n", "Add c");
-    const before = try revParse(s, "work", "HEAD");
-    const steps = try s.arena().print("edit {s}\\npick {s}\\n", .{ try revParse(s, "work", "HEAD~1"), before });
+    const before = try s.revParse("work", "HEAD");
+    const steps = try s.arena().print("edit {s}\\npick {s}\\n", .{ try s.revParse("work", "HEAD~1"), before });
 
     // Stopped at `Add b` with nothing changed: it waits as a rebase, and continued, it is done.
     try rebaseWith(s, "work", "HEAD~2", steps);
@@ -3963,7 +3961,7 @@ test "an edit stop of a rebase waits as a rebase that is editing, and is continu
     try expectEqualStrings("Add b", stopped.commits[0].summary);
     try s.call(.@"Git.Continue", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
 
     // A change of the working tree at the stop: git refuses to go on, in words of a conflict
     // though none is there, and the rebase still waits.
@@ -3987,8 +3985,8 @@ test "an edit stop of a rebase waits as a rebase that is editing, and is continu
     try expectEqualStrings("Add c\nAdd d at the stop\nAdd b\nAdd a\n", try summaries(s, "work"));
 
     // Given up after a commit at the stop: the branch is as it was before the rebase.
-    const again = try revParse(s, "work", "HEAD");
-    const steps_again = try s.arena().print("edit {s}\\npick {s}\\n", .{ try revParse(s, "work", "HEAD~1"), again });
+    const again = try s.revParse("work", "HEAD");
+    const steps_again = try s.arena().print("edit {s}\\npick {s}\\n", .{ try s.revParse("work", "HEAD~1"), again });
     try rebaseWith(s, "work", "HEAD~2", steps_again);
     try s.write("work/e.txt", "e\n");
     _ = try s.commit(repo, message("Add e at the stop"), &.{"e.txt"});
@@ -3996,7 +3994,7 @@ test "an edit stop of a rebase waits as a rebase that is editing, and is continu
     const aborted = try s.status(repo);
     try expectEqual(null, aborted.operation);
     try expectEqual(0, aborted.changes.len);
-    try expectEqualStrings(again, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(again, try s.revParse("work", "HEAD"));
     try expect(!try s.exists("work/e.txt"));
 }
 
@@ -4035,8 +4033,8 @@ fn continuedAtEditStop(s: *Sandbox, change: EditStopChange) ![]const u8 {
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.commitFile("work", "c.txt", "c\n", "Add c");
     const steps = try s.arena().print("edit {s}\\npick {s}\\n", .{
-        try revParse(s, "work", "HEAD~1"),
-        try revParse(s, "work", "HEAD"),
+        try s.revParse("work", "HEAD~1"),
+        try s.revParse("work", "HEAD"),
     });
     try rebaseWith(s, "work", "HEAD~2", steps);
     const file = switch (change) {
@@ -4079,7 +4077,7 @@ test "a rebase that stops at an edit step whose commit conflicts, or at a break,
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
     try s.diverge("work", "topic", &.{Sandbox.theirs_a}, &.{Sandbox.ours_a});
-    const topic = try revParse(s, "work", "topic");
+    const topic = try s.revParse("work", "topic");
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
 
     // The pick of the `edit` step conflicts: git writes no `amend`, and once resolved and
@@ -4095,7 +4093,7 @@ test "a rebase that stops at an edit step whose commit conflicts, or at a break,
     try expectEqual(null, (try s.status(repo)).operation);
 
     // A `break` waits with no conflicted file, and is no `edit`.
-    try rebaseWith(s, "work", "HEAD~1", try s.arena().print("pick {s}\\nbreak\\n", .{try revParse(s, "work", "HEAD")}));
+    try rebaseWith(s, "work", "HEAD~1", try s.arena().print("pick {s}\\nbreak\\n", .{try s.revParse("work", "HEAD")}));
     const broken = try s.status(repo);
     try expectEqual(.rebase, broken.operation.?);
     try expect(!broken.editing);
@@ -4109,7 +4107,7 @@ test "a git am that stops is named as such, and git am continues it, or gives up
     try s.commitFile("work", "a.txt", "base\n", "Add a");
     try s.diverge("work", "topic", &.{ Sandbox.theirs_a, add_e }, &.{Sandbox.ours_a});
     _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
-    const start = try revParse(s, "work", "HEAD");
+    const start = try s.revParse("work", "HEAD");
     const patches = [_][]const u8{ "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch" };
 
     // With three-way merges, the first patch conflicts: git keeps `rebase-apply` with its mark of
@@ -4141,7 +4139,7 @@ test "a git am that stops is named as such, and git am continues it, or gives up
     const aborted = try s.status(repo);
     try expectEqual(null, aborted.operation);
     try expectEqual(0, aborted.changes.len);
-    try expectEqualStrings(start, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(start, try s.revParse("work", "HEAD"));
     try expectEqualStrings("ours\n", try s.read("work/a.txt"));
     try expect(!try s.exists("work/.git/rebase-apply"));
 }
@@ -4799,7 +4797,7 @@ test "a squash merge's message left from outside with nothing to commit waits as
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("work", &.{ "branch", "side" });
     try commitOn(s, "work", "side", "s.txt", "s\n", "Add s on side");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
 
     inline for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
         // A squash merge in a terminal, whose changes are thrown away: git keeps its message.
@@ -4816,7 +4814,7 @@ test "a squash merge's message left from outside with nothing to commit waits as
         const ended = try s.status(repo);
         try expectEqual(null, ended.operation);
         try expectEqual(0, ended.changes.len);
-        try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+        try expectEqualStrings(before, try s.revParse("work", "HEAD"));
         try expect(!try s.exists("work/.git/SQUASH_MSG"));
     }
 }
@@ -4829,7 +4827,7 @@ test "a squash merge stopped at a conflict from outside keeps SQUASH_MSG and no 
     _ = try s.git("work", &.{ "branch", "topic" });
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
-    const before = try revParse(s, "work", "HEAD");
+    const before = try s.revParse("work", "HEAD");
 
     // Each way a terminal ends it: a commit, the resets, and a stash once the file is added.
     const Ending = enum { commit, reset_merge, reset, reset_hard, stash };
@@ -4878,8 +4876,8 @@ test "after a hard reset in a pick of several commits, git's sequencer waits: co
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
     try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
-    const start = try revParse(s, "work", "HEAD");
-    const picks: []const []const u8 = &.{ try revParse(s, "work", "topic~1"), try revParse(s, "work", "topic") };
+    const start = try s.revParse("work", "HEAD");
+    const picks: []const []const u8 = &.{ try s.revParse("work", "topic~1"), try s.revParse("work", "topic") };
 
     inline for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
         _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
@@ -4903,7 +4901,7 @@ test "after a hard reset in a pick of several commits, git's sequencer waits: co
             try expectEqualStrings("Add e on topic\nChange a on main\nAdd a\n", try summaries(s, "work"));
         } else {
             // Given up, the branch is where the pick started.
-            try expectEqualStrings(start, try revParse(s, "work", "HEAD"));
+            try expectEqualStrings(start, try s.revParse("work", "HEAD"));
             try expect(!try s.exists("work/e.txt"));
         }
     }
@@ -4914,14 +4912,14 @@ test "a reset sets the branch back to a commit, and what the commits after it ch
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "2\n", "Second");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
 
     try s.call(.@"Git.ResetMixed", repo, .{ .sha = first });
     const reset = try s.status(repo);
     try expectEqual(1, reset.totalCommits);
-    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(first, try s.revParse("work", "HEAD"));
     try expectChanges(&.{
         .{ .path = "a.txt", .kind = .modified },
         .{ .path = "b.txt", .kind = .untracked },
@@ -4932,7 +4930,7 @@ test "a reset sets the branch back to a commit, and what the commits after it ch
 
     _ = try s.expectFailure(.@"Git.ResetMixed", repo, .{ .sha = "0000000000000000000000000000000000000000" });
     _ = try s.expectFailure(.@"Git.ResetMixed", repo, .{ .sha = "--hard" });
-    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(first, try s.revParse("work", "HEAD"));
     try expectEqualStrings("2\n", try s.read("work/a.txt"));
 }
 
@@ -4943,9 +4941,9 @@ test "the reflog lists where HEAD was, newest first, a commit no branch holds am
     // A repository with no commit has no reflog yet.
     try expectEqual(0, (try s.call(.@"Git.Reflog", repo, {})).entries.len);
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "2\n", "Fix the parser");
-    const lost = try revParse(s, "work", "HEAD");
+    const lost = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "reset", "--hard", "--quiet", first });
 
     const read = try s.call(.@"Git.Reflog", repo, {});
@@ -5035,21 +5033,21 @@ test "a reset to an entry keeps the changes, and nothing is reset where one is i
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "2\n", "Second");
-    const second = try revParse(s, "work", "HEAD");
+    const second = try s.revParse("work", "HEAD");
     try s.write("work/b.txt", "b\n");
     _ = try s.git("work", &.{ "add", "b.txt" });
 
     try s.call(.@"Git.ResetKeep", repo, .{ .sha = first });
-    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(first, try s.revParse("work", "HEAD"));
     try expectEqualStrings("1\n", try s.read("work/a.txt"));
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
 
     // A change of a file that differs between the two commits is in the way.
     try s.write("work/a.txt", "mine\n");
     _ = try s.expectFailure(.@"Git.ResetKeep", repo, .{ .sha = second });
-    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(first, try s.revParse("work", "HEAD"));
     try expectEqualStrings("mine\n", try s.read("work/a.txt"));
     _ = try s.expectFailure(.@"Git.ResetKeep", repo, .{ .sha = "--hard" });
 }
@@ -5721,7 +5719,7 @@ test "a stash pop that conflicts leaves conflicts and drops the stash; they are 
     try s.write("work/a.txt", "stashed\n");
     try s.write("work/b.txt", "b, stashed\n");
     _ = try s.git("work", &marked_stash_push);
-    const stashed = try revParse(s, "work", "refs/stash");
+    const stashed = try s.revParse("work", "refs/stash");
     try s.commitFile("work", "a.txt", "committed\n", "Change a");
     // A change of a file the stash doesn't touch, which was never added.
     try s.write("work/c.txt", "c, edited\n");
@@ -5837,7 +5835,7 @@ test "the reads succeed while a command holds the lock of the index, and leave t
     _ = try s.call(.@"Git.Diff", repo, expandedDiff(working, &shown));
     const untracked = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.txt" } }));
     try expectEqual(1, untracked.hunks.len);
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50 });
     try expectEqual(2, page.commits.len);
 
@@ -6356,9 +6354,9 @@ test "a diff tool is handed the change and a merge tool the conflict" {
     try expectEqualStrings("same.txt has no change to compare", same);
     // The file of the commits selected, from before the oldest to the newest.
     try s.commitFile("work", "a.txt", "two\n", "Change a");
-    const older = try revParse(s, "work", "HEAD");
+    const older = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "three\n", "Change a again");
-    const newer = try revParse(s, "work", "HEAD");
+    const newer = try s.revParse("work", "HEAD");
     try s.call(.@"Git.DiffTool", repo, .{
         .tool = code,
         .of = .{ .commit = .{ .shas = &.{ newer, older }, .path = "a.txt" } },
@@ -6894,9 +6892,9 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "2\n", "Second");
-    const second = try revParse(s, "work", "HEAD");
+    const second = try s.revParse("work", "HEAD");
 
     try s.call(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = first });
     try s.call(.@"Git.Tag", repo, .{ .name = "release/v2", .sha = second });
@@ -6905,7 +6903,7 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
     try expectEqualStrings("release/v2", tagged.commits[0].tags[0]);
     try expectEqualStrings("v1.0", tagged.commits[1].tags[0]);
     try expectEqualStrings("tag\n", try s.git("work", &.{ "cat-file", "-t", "v1.0" }));
-    try expectEqualStrings(first, try revParse(s, "work", "v1.0^{commit}"));
+    try expectEqualStrings(first, try s.revParse("work", "v1.0^{commit}"));
 
     // A name that is taken, one git doesn't allow, one that looks like an option and a commit that isn't there.
     const taken = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = second });
@@ -6914,7 +6912,7 @@ test "a commit is tagged with an annotated tag, and tags are deleted here only" 
     _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "--list", .sha = second });
     _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "v3", .sha = "0000000000000000000000000000000000000000" });
     try expectEqualStrings("release/v2\nv1.0\n", try tagList(s, "work"));
-    try expectEqualStrings(first, try revParse(s, "work", "v1.0^{commit}"));
+    try expectEqualStrings(first, try s.revParse("work", "v1.0^{commit}"));
 
     // Both tags of a commit go at once.
     _ = try s.git("work", &.{ "tag", "v2.0", second });
@@ -6934,11 +6932,11 @@ test "export: a commit, a branch and a tag are written as git archive writes a Z
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "tag", "v1.0" });
     _ = try s.git("work", &.{ "branch", "feature/x" });
     try s.commitFile("work", "b.txt", "2\n", "Second");
-    const second = try revParse(s, "work", "HEAD");
+    const second = try s.revParse("work", "HEAD");
 
     const cases = [_]struct { rev: []const u8, as: []const u8 }{
         .{ .rev = second, .as = second },
@@ -6965,9 +6963,9 @@ test "export: commits are saved as one patch, the oldest first, which git am app
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n", "First");
-    const first = try revParse(s, "work", "HEAD");
+    const first = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "2\n", "Second");
-    const second = try revParse(s, "work", "HEAD");
+    const second = try s.revParse("work", "HEAD");
 
     const file = try s.path("two.patch");
     try s.call(.@"Git.FormatPatch", repo, .{ .shas = &.{ first, second }, .path = file });
@@ -7257,7 +7255,7 @@ test "a push takes a new tag along, and deleting it leaves the remote's" {
     defer s.destroy();
     const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
 
-    try s.call(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = try revParse(s, "work", "HEAD") });
+    try s.call(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = try s.revParse("work", "HEAD") });
     try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try expectEqualStrings("v1.0\n", try tagList(s, "origin.git"));
 
@@ -8945,7 +8943,7 @@ test "a comparison lists the commits each branch has that the other hasn't, newe
     const fresh = try s.call(.@"Git.Compare", repo, .{ .branch = "main" });
     try expectEqual(0, fresh.ahead.len);
     try expectEqual(1, fresh.behind.len);
-    try expectEqualStrings(try revParse(s, "work", "main"), fresh.behind[0].sha);
+    try expectEqualStrings(try s.revParse("work", "main"), fresh.behind[0].sha);
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
 
     _ = try s.git("work", &.{ "branch", "topic" });
@@ -8954,10 +8952,10 @@ test "a comparison lists the commits each branch has that the other hasn't, newe
     try commitOn(s, "work", "topic", "d.txt", "d\n", "Add d on topic");
     const compared = try s.call(.@"Git.Compare", repo, .{ .branch = "topic" });
     try expectEqual(2, compared.ahead.len);
-    try expectEqualStrings(try revParse(s, "work", "HEAD"), compared.ahead[0].sha);
-    try expectEqualStrings(try revParse(s, "work", "HEAD~1"), compared.ahead[1].sha);
+    try expectEqualStrings(try s.revParse("work", "HEAD"), compared.ahead[0].sha);
+    try expectEqualStrings(try s.revParse("work", "HEAD~1"), compared.ahead[1].sha);
     try expectEqual(1, compared.behind.len);
-    try expectEqualStrings(try revParse(s, "work", "topic"), compared.behind[0].sha);
+    try expectEqualStrings(try s.revParse("work", "topic"), compared.behind[0].sha);
     // Each commit is read as the history reads it: its summary, its author, whether it is pushed.
     try expectEqualStrings("Add c", compared.ahead[0].summary);
     try expectEqualStrings("Add d on topic", compared.behind[0].summary);
@@ -9039,7 +9037,7 @@ test "merge-tree foresees a clean merge, the files that conflict and unrelated h
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     // A change of the working tree, which a merge-tree leaves alone, as it leaves HEAD and the index.
     try s.write("work/f.txt", "a\nb2\nc\nmine\n");
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     const before = try s.git("work", &.{ "status", "--porcelain=v2" });
 
     try expectEqual(t.Mergeability{ .conflicts = 2 }, try s.call(.@"Git.MergeTree", repo, .{ .branch = "topic" }));
@@ -9053,7 +9051,7 @@ test "merge-tree foresees a clean merge, the files that conflict and unrelated h
     try expectEqual(t.Mergeability.unrelated, try s.call(.@"Git.MergeTree", repo, .{ .branch = "other" }));
     try expectEqual(t.Mergeability.unknown, try s.call(.@"Git.MergeTree", repo, .{ .branch = "nowhere" }));
     try expectEqual(t.Mergeability.unknown, try s.call(.@"Git.MergeTree", repo, .{ .branch = "--all" }));
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
     try expectEqualStrings(before, try s.git("work", &.{ "status", "--porcelain=v2" }));
 
     // The comparison says the same of the commits it brings, and nothing of none.
@@ -9087,39 +9085,39 @@ test "commits move to right before another, under the first commit too, or to th
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const a = try revParse(s, "work", "HEAD~3");
-    const b = try revParse(s, "work", "HEAD~2");
-    const d = try revParse(s, "work", "HEAD");
+    const a = try s.revParse("work", "HEAD~3");
+    const b = try s.revParse("work", "HEAD~2");
+    const d = try s.revParse("work", "HEAD");
 
     // The newest commit goes right before `b`, under its row: the rebase starts at the parent of
     // `b`, so the commits it passes are written again and `a` stays. Under the last row loaded,
     // which has a parent, only the commits loaded are written again so.
     try s.call(.@"Git.Reorder", repo, .{ .shas = &.{d}, .before = b });
     try expectEqualStrings("Add c\nAdd b\nAdd d\nAdd a\n", try summaries(s, "work"));
-    try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
+    try expectEqualStrings(a, try s.revParse("work", "HEAD~3"));
     const moved = try s.status(repo);
     try expectEqual(null, moved.operation);
     try expectEqual(0, moved.changes.len);
 
     // Two commits keep the order they have in the history, whatever order they are named in.
-    const d2 = try revParse(s, "work", "HEAD~2");
-    const c2 = try revParse(s, "work", "HEAD");
+    const d2 = try s.revParse("work", "HEAD~2");
+    const c2 = try s.revParse("work", "HEAD");
     try s.call(.@"Git.Reorder", repo, .{ .shas = &.{ d2, c2 }, .before = null });
     try expectEqualStrings("Add c\nAdd d\nAdd b\nAdd a\n", try summaries(s, "work"));
     // What comes before the oldest commit that moves keeps its sha.
-    try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
+    try expectEqualStrings(a, try s.revParse("work", "HEAD~3"));
 
     // The first commit of the repository moves to the newest end, and back right before another.
     try s.call(.@"Git.Reorder", repo, .{ .shas = &.{a}, .before = null });
     try expectEqualStrings("Add a\nAdd c\nAdd d\nAdd b\n", try summaries(s, "work"));
-    const root = try revParse(s, "work", "HEAD");
-    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{root}, .before = try revParse(s, "work", "HEAD~2") });
+    const root = try s.revParse("work", "HEAD");
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{root}, .before = try s.revParse("work", "HEAD~2") });
     try expectEqualStrings("Add c\nAdd d\nAdd a\nAdd b\n", try summaries(s, "work"));
     try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
 
     // Under the first commit: the rebase starts at the root, and the commit moved is the first one.
-    const first = try revParse(s, "work", "HEAD~3");
-    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{try revParse(s, "work", "HEAD")}, .before = first });
+    const first = try s.revParse("work", "HEAD~3");
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{try s.revParse("work", "HEAD")}, .before = first });
     try expectEqualStrings("Add d\nAdd a\nAdd b\nAdd c\n", try summaries(s, "work"));
     try expectEqualStrings("Add c\n", try s.git("work", &.{ "log", "--format=%s", "--max-parents=0", "HEAD" }));
     try expectEqualStrings("c.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD~3" }));
@@ -9127,18 +9125,18 @@ test "commits move to right before another, under the first commit too, or to th
     try expectEqual(null, (try s.status(repo)).operation);
 
     // What can't be moved: nothing, a commit next to itself, one of no history of the branch.
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{}, .before = null });
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{head}, .before = head });
     _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "elsewhere" });
     try s.commitFile("work", "x.txt", "x\n", "Add x elsewhere");
-    const elsewhere = try revParse(s, "work", "HEAD");
+    const elsewhere = try s.revParse("work", "HEAD");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{elsewhere}, .before = null });
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"0000000000"}, .before = null });
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"--root"}, .before = null });
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{head}, .before = elsewhere });
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
     try expectEqual(null, (try s.status(repo)).operation);
 }
 
@@ -9149,14 +9147,14 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     try s.commitFile("work", "f.txt", "0\n", "Base");
     try s.commitFile("work", "f.txt", "1\n", "One");
     try s.commitFile("work", "f.txt", "2\n", "Two");
-    const before = try revParse(s, "work", "HEAD");
-    const one = try revParse(s, "work", "HEAD~1");
+    const before = try s.revParse("work", "HEAD");
+    const one = try s.revParse("work", "HEAD~1");
 
     // Changes of the working tree: git refuses, and nothing changes.
     try s.write("work/f.txt", "changed\n");
     const refused = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .before = one });
     try expectSays(refused, "unstaged changes");
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expectEqualStrings("changed\n", try s.read("work/f.txt"));
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "f.txt" });
 
@@ -9167,7 +9165,7 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     try expectEqualStrings("f.txt", stopped.conflicts[0].path);
     try s.call(.@"Git.Abort", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     try expectEqualStrings("Two\nOne\nBase\n", try summaries(s, "work"));
 
     // A merge among the commits to write again.
@@ -9175,21 +9173,21 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     try s.commitFile("work", "g.txt", "g\n", "Side");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-edit", "--no-ff", "side" });
-    const merged = try revParse(s, "work", "HEAD");
+    const merged = try s.revParse("work", "HEAD");
     const merge = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .before = one });
     try expectSays(merge, "is a merge");
-    try expectEqualStrings(merged, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(merged, try s.revParse("work", "HEAD"));
 
     // A commit after the merge moved right before the next one, under the row of the merge's
     // child: the rebase starts at the merge, which stays, and with it the commits before it.
     try s.commitFile("work", "h.txt", "h\n", "After");
     try s.commitFile("work", "i.txt", "i\n", "Last");
     try s.call(.@"Git.Reorder", repo, .{
-        .shas = &.{try revParse(s, "work", "HEAD")},
-        .before = try revParse(s, "work", "HEAD~1"),
+        .shas = &.{try s.revParse("work", "HEAD")},
+        .before = try s.revParse("work", "HEAD~1"),
     });
     try expectEqualStrings("After\nLast\n", try s.git("work", &.{ "log", "--format=%s", "-2" }));
-    try expectEqualStrings(merged, try revParse(s, "work", "HEAD~2"));
+    try expectEqualStrings(merged, try s.revParse("work", "HEAD~2"));
 }
 
 /// A squash of `shas` into `onto` with the message `summary`, and no description.
@@ -9201,10 +9199,10 @@ test "commits are squashed into another, which keeps its place and takes the mes
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const a = try revParse(s, "work", "HEAD~3");
-    const b = try revParse(s, "work", "HEAD~2");
-    const c = try revParse(s, "work", "HEAD~1");
-    const d = try revParse(s, "work", "HEAD");
+    const a = try s.revParse("work", "HEAD~3");
+    const b = try s.revParse("work", "HEAD~2");
+    const c = try s.revParse("work", "HEAD~1");
+    const d = try s.revParse("work", "HEAD");
 
     // Newer commits into an older one, with a message of a summary and a description, kept as it is
     // written, a line that starts with `#` too, but for the white space around it.
@@ -9219,13 +9217,13 @@ test "commits are squashed into another, which keeps its place and takes the mes
     try expectEqualStrings("Add b, c and d\n\n#12 asked for them\n\nAll three", trimmed(body));
     const files = try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" });
     try expectEqualStrings("b.txt\nc.txt\nd.txt\n", files);
-    try expectEqualStrings(a, try revParse(s, "work", "HEAD~1"));
+    try expectEqualStrings(a, try s.revParse("work", "HEAD~1"));
     const squashed = try s.status(repo);
     try expectEqual(null, squashed.operation);
     try expectEqual(0, squashed.changes.len);
 
     // Into the first commit of the repository, with a summary alone.
-    try s.call(.@"Git.Squash", repo, squashRequest(&.{try revParse(s, "work", "HEAD")}, a, "Add a to d"));
+    try s.call(.@"Git.Squash", repo, squashRequest(&.{try s.revParse("work", "HEAD")}, a, "Add a to d"));
     try expectEqualStrings("Add a to d\n", try summaries(s, "work"));
     const alone = try s.git("work", &.{ "log", "-1", "--format=%B" });
     try expectEqualStrings("Add a to d", trimmed(alone));
@@ -9236,21 +9234,21 @@ test "commits are squashed into another, which keeps its place and takes the mes
     try s.commitFile("work", "f.txt", "f\n", "Add f");
     try s.commitFile("work", "g.txt", "g\n", "Add g");
     try s.call(.@"Git.Squash", repo, squashRequest(
-        &.{try revParse(s, "work", "HEAD~2")},
-        try revParse(s, "work", "HEAD"),
+        &.{try s.revParse("work", "HEAD~2")},
+        try s.revParse("work", "HEAD"),
         "Add e and g",
     ));
     try expectEqualStrings("Add e and g\nAdd f\nAdd a to d\n", try summaries(s, "work"));
     try expectEqualStrings("e.txt\ng.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" }));
 
     // Nothing to squash: the commit itself, or none; and no summary.
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, head, "Same"));
     _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{}, head, "None"));
     _ = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, "0000000000", "Nowhere"));
     const unnamed = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{head}, a, " \n"));
     try expectSays(unnamed, "no summary");
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
 }
 
 /// The whole message of the commit `rev` of `work`, without the line breaks after it.
@@ -9269,8 +9267,8 @@ test "a fixup commit and a squash commit name an older commit, and an autosquash
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const b = try revParse(s, "work", "HEAD~2");
-    const c = try revParse(s, "work", "HEAD~1");
+    const b = try s.revParse("work", "HEAD~2");
+    const c = try s.revParse("work", "HEAD~1");
 
     // A fixup takes git's message of the commit it names, and no message of its own.
     try s.write("work/b.txt", "b fixed\n");
@@ -9282,15 +9280,15 @@ test "a fixup commit and a squash commit name an older commit, and an autosquash
     _ = try s.git("work", &.{ "add", "--", "c.txt" });
     try s.call(.@"Git.Commit", repo, fixupMessage(.squash, c, ""));
     try expectEqualStrings("squash! Add c", try bodyOf(s, "HEAD"));
-    const plain_squash = try revParse(s, "work", "HEAD");
+    const plain_squash = try s.revParse("work", "HEAD");
     try s.write("work/c.txt", "c squashed again\n");
     _ = try s.git("work", &.{ "add", "--", "c.txt" });
     var said = fixupMessage(.squash, c, "Say more");
     said.description = "Why";
     try s.call(.@"Git.Commit", repo, said);
     try expectEqualStrings("squash! Add c\n\nSay more\n\nWhy", try bodyOf(s, "HEAD"));
-    const said_squash = try revParse(s, "work", "HEAD");
-    const fixup = try revParse(s, "work", "HEAD~2");
+    const said_squash = try s.revParse("work", "HEAD");
+    const fixup = try s.revParse("work", "HEAD~2");
     _ = try s.expectFailure(.@"Git.Commit", repo, fixupMessage(.fixup, "0000000000", ""));
 
     // Folded in: each commit after the one it names, the fixup's message dropped, the squashes'
@@ -9312,19 +9310,19 @@ test "a fixup commit and a squash commit name an older commit, and an autosquash
     try expectEqual(0, done.changes.len);
 
     // Nothing to fold, or a commit folded into itself.
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     _ = try s.expectFailure(.@"Git.Autosquash", repo, .{ .folds = &.{.{ .onto = b, .commits = &.{} }} });
     _ = try s.expectFailure(.@"Git.Autosquash", repo, .{ .folds = &.{
         .{ .onto = head, .commits = &.{.{ .sha = head, .how = .fixup }} },
     } });
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
 }
 
 test "a commit, an amend and a squash commit end with a co-author trailer for each, as git adds them" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const c = try revParse(s, "work", "HEAD~1");
+    const c = try s.revParse("work", "HEAD~1");
     const people: []const t.CoAuthor = &.{
         .{ .name = "Grace Hopper", .email = "grace@example.com" },
         .{ .name = "Bo", .email = "bo@example.com" },
@@ -9369,13 +9367,13 @@ test "a squash is refused over changes, and one that conflicts waits as a rebase
     try s.commitFile("work", "f.txt", "0\n", "Base");
     try s.commitFile("work", "f.txt", "1\n", "One");
     try s.commitFile("work", "f.txt", "2\n", "Two");
-    const before = try revParse(s, "work", "HEAD");
-    const base = try revParse(s, "work", "HEAD~2");
+    const before = try s.revParse("work", "HEAD");
+    const base = try s.revParse("work", "HEAD~2");
 
     _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "--", "f.txt" });
     const refused = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{before}, base, "Base and two"));
     try expectSays(refused, "cannot rebase: Your index contains uncommitted changes");
-    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.revParse("work", "HEAD"));
     _ = try s.git("work", &.{ "reset", "--quiet" });
 
     // `Two` changes what `One` wrote: squashed into `Base`, before `One`, it conflicts.
@@ -9403,9 +9401,9 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const b = try revParse(s, "work", "HEAD~2");
-    const c = try revParse(s, "work", "HEAD~1");
-    const d = try revParse(s, "work", "HEAD");
+    const b = try s.revParse("work", "HEAD~2");
+    const c = try s.revParse("work", "HEAD~1");
+    const d = try s.revParse("work", "HEAD");
 
     // A change not added.
     try s.write("work/a.txt", "a, changed\n");
@@ -9414,7 +9412,7 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     const squash = try s.expectFailure(.@"Git.Squash", repo, squashRequest(&.{d}, c, "Add c and d"));
     try expectSays(squash, "unstaged changes");
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(d, try s.revParse("work", "HEAD"));
 
     // The same change added.
     _ = try s.git("work", &.{ "add", "a.txt" });
@@ -9423,7 +9421,7 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     const staged = try s.status(repo);
     try expectEqual(null, staged.operation);
     try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, staged.changes);
-    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(d, try s.revParse("work", "HEAD"));
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
 
     // An untracked file alone: each goes on, and the file stays.
@@ -9434,8 +9432,8 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     try expectEqual(null, moved.operation);
     try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, moved.changes);
     try s.call(.@"Git.Squash", repo, squashRequest(
-        &.{try revParse(s, "work", "HEAD")},
-        try revParse(s, "work", "HEAD~1"),
+        &.{try s.revParse("work", "HEAD")},
+        try s.revParse("work", "HEAD~1"),
         "Add b",
     ));
     try expectEqualStrings("Add b\nAdd d\nAdd a\n", try summaries(s, "work"));
@@ -9454,8 +9452,8 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const a = try revParse(s, "work", "HEAD~3");
-    const b = try revParse(s, "work", "HEAD~2");
+    const a = try s.revParse("work", "HEAD~3");
+    const b = try s.revParse("work", "HEAD~2");
 
     // An older commit takes the message, kept as a commit's, a line that starts with `#` too; the
     // commits after it keep theirs and their changes, and those before it their shas.
@@ -9464,7 +9462,7 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
     const body = try s.git("work", &.{ "log", "-1", "--format=%B", "HEAD~2" });
     try expectEqualStrings("Add b, the second\n\n#7 asked for it", trimmed(body));
     try expectEqualStrings("b.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD~2" }));
-    try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
+    try expectEqualStrings(a, try s.revParse("work", "HEAD~3"));
     try expectEqual(null, (try s.status(repo)).operation);
 
     // The first commit of the repository, from the root.
@@ -9476,11 +9474,11 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
     try s.write("work/a.txt", "a, changed\n");
     try s.write("work/e.txt", "e\n");
     _ = try s.git("work", &.{ "add", "e.txt" });
-    const parent = try revParse(s, "work", "HEAD~1");
-    try s.call(.@"Git.Reword", repo, reword(try revParse(s, "work", "HEAD"), "Add d last", "Why"));
+    const parent = try s.revParse("work", "HEAD~1");
+    try s.call(.@"Git.Reword", repo, reword(try s.revParse("work", "HEAD"), "Add d last", "Why"));
     const amended = try s.git("work", &.{ "log", "-1", "--format=%B" });
     try expectEqualStrings("Add d last\n\nWhy", trimmed(amended));
-    try expectEqualStrings(parent, try revParse(s, "work", "HEAD~1"));
+    try expectEqualStrings(parent, try s.revParse("work", "HEAD~1"));
     try expectEqualStrings("d.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" }));
     try expectChanges(&.{
         .{ .path = "a.txt", .kind = .modified },
@@ -9489,10 +9487,10 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
     try expectEqualStrings(" M a.txt\nA  e.txt\n", try s.git("work", &.{ "status", "--short" }));
 
     // An older commit over those changes: git refuses, and nothing changes.
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     const refused = try s.expectFailure(.@"Git.Reword", repo, reword(parent, "Add c again", ""));
     try expectSays(refused, "cannot rebase");
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
 
     // What is not reworded: a blank summary, a commit of no history of the branch.
@@ -9500,32 +9498,32 @@ test "a reword of an older commit writes it and those after it again, and HEAD's
     try expectSays(unnamed, "no summary");
     _ = try s.expectFailure(.@"Git.Reword", repo, reword("0000000000", "Nowhere", ""));
     _ = try s.expectFailure(.@"Git.Reword", repo, reword("--root", "Nowhere", ""));
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
 }
 
 test "a reword a hook refuses waits as a rebase at its commit, and HEAD's changes nothing" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try fourCommits(s);
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     try writeHook(s, "commit-msg", "echo 'the hook says no' >&2\nexit 1\n");
 
     // HEAD's amend is refused, and its message stays.
     const amend = try s.expectFailure(.@"Git.Reword", repo, reword(head, "Add d again", ""));
     try expectSays(amend, "the hook says no");
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
     try expectEqual(null, (try s.status(repo)).operation);
 
     // An older commit's: the rebase took the commit as it is and waits there, as a squash's whose
     // message a hook refuses; given up, the branch is as it was.
-    const older = try s.expectFailure(.@"Git.Reword", repo, reword(try revParse(s, "work", "HEAD~2"), "B", ""));
+    const older = try s.expectFailure(.@"Git.Reword", repo, reword(try s.revParse("work", "HEAD~2"), "B", ""));
     try expectSays(older, "the hook says no");
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
     try expectEqual(0, stopped.conflicts.len);
     try s.call(.@"Git.Abort", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
     try expectEqualStrings("Add d\nAdd c\nAdd b\nAdd a\n", try summaries(s, "work"));
 }
 
@@ -10251,7 +10249,7 @@ test "files: the tree of HEAD lists every file of every folder, by kind, and non
     try s.write("work/new.txt", "new\n");
 
     const read = try s.call(.@"Git.Files", repo, .{ .rev = "HEAD" });
-    try expectEqualStrings(try revParse(s, "work", "HEAD"), read.commit.?);
+    try expectEqualStrings(try s.revParse("work", "HEAD"), read.commit.?);
     try expectEqual(3, read.entries.len);
     try expectEqualStrings("a b.txt", read.entries[0].path);
     try expectEqualStrings("run.sh", read.entries[1].path);
@@ -10259,7 +10257,7 @@ test "files: the tree of HEAD lists every file of every folder, by kind, and non
     try expectEqualStrings("src/lib/util.ts", read.entries[2].path);
     try expectEqual(.file, read.entries[2].kind);
     // An older commit, by its sha.
-    const first = try revParse(s, "work", "HEAD~1");
+    const first = try s.revParse("work", "HEAD~1");
     try expectEqual(1, (try s.call(.@"Git.Files", repo, .{ .rev = first })).entries.len);
     _ = try s.expectFailure(.@"Git.Files", repo, .{ .rev = "0000000000000000000000000000000000000000" });
 }
@@ -10269,7 +10267,7 @@ test "files: a file's content is read of the commit, coloured, and a binary, a l
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.ts", typescript, "Add a");
-    const head = try revParse(s, "work", "HEAD");
+    const head = try s.revParse("work", "HEAD");
     // What the working tree has since is none of the commit's.
     try s.write("work/a.ts", "changed\n");
 
@@ -10301,9 +10299,9 @@ test "files: the blame names the commit that last changed each line, with its au
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "one\ntwo\nthree\n", "Start");
-    const start = try revParse(s, "work", "HEAD");
+    const start = try s.revParse("work", "HEAD");
     try s.commitFile("work", "a.txt", "one\n2\nthree\n", "Change two");
-    const change = try revParse(s, "work", "HEAD");
+    const change = try s.revParse("work", "HEAD");
 
     const read = try s.call(.@"Git.Blame", repo, .{ .rev = change, .path = "a.txt" });
     try expectEqual(3, read.lines.len);

@@ -10,7 +10,6 @@ const std = @import("std");
 const Io = std.Io;
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
-const t = sandbox.t;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;

@@ -1525,7 +1525,8 @@ test "a new issue is written the same, but for its id and when, and with no iden
         try std.testing.expectEqualStrings("ada@example.com", made.author.email);
         try std.testing.expectEqual(0, made.comments.len);
     }
-    try expectEqualDeepLabels(real_new.labels, fake_new.labels);
+    try std.testing.expectEqualSlices(u32, real_new.labels, fake_new.labels);
+    try std.testing.expectEqualSlices(u32, &.{ 1, 2 }, real_new.labels);
     try std.testing.expectEqualDeep(real_new.refs, fake_new.refs);
     try expectEqual(2, real_new.refs.len);
     const real_now = try s.call(.@"Git.Issues", repo, {});
@@ -1723,11 +1724,6 @@ fn expectSameStates(real: t.Issues, faked: t.Issues) !void {
         try std.testing.expectEqualStrings(x.id, y.id);
         try expectEqual(x.state, y.state);
     }
-}
-
-fn expectEqualDeepLabels(x: []const u32, y: []const u32) !void {
-    try std.testing.expectEqualSlices(u32, x, y);
-    try std.testing.expectEqualSlices(u32, &.{ 1, 2 }, x);
 }
 
 /// The name of the milestone of `read` whose id is `id`; null for no id.

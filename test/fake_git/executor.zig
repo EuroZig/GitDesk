@@ -572,7 +572,7 @@ pub fn leaveWork(
             world.remoteOf(r.git, request.branch)) |link| if (random.boolean())
         {
             if (world.remoteAt(link.url)) |remote| if (refIn(r.git.branches.items, request.branch)) |tip| {
-                _ = try commands.sendTags(world, a, r, remote, tip);
+                _ = try commands.sendTags(world, r, remote, .{ .reached = try world.reach(a, &.{tip}) });
             };
         },
         // A discard that reached some of its files: the index is that of the last commit.

@@ -303,7 +303,7 @@ pub const World = struct {
     /// The diffs the checks took of the repositories since `changes` was last `seen_at`, in
     /// `seen_arena`, each by the number of what it was asked for with (`checkDiff`).
     seen_diffs: std.ArrayList(SeenDiff) = .empty,
-    /// The diffs the fake gave, by the number of what each holds (`diffKey`).
+    /// The diffs the fake gave, by the number of what each holds (`keyOf`).
     diffs_given: std.AutoHashMapUnmanaged(u64, void) = .empty,
     /// The histories of the ordinary state the worlds of a maker share, if they share them.
     histories: ?*Histories = null,
@@ -326,9 +326,9 @@ pub const World = struct {
     /// The reads of a diff the world heard of, answered or failed, counted (`heard`).
     diff_reads: u64 = 0,
     /// Each diff git gave, with what it was asked for: the working tree, whose diff and whether
-    /// white space was hidden (`diffGivenKey`).
+    /// white space was hidden, and the diff (`keyOf`).
     diffs_answered: std.AutoHashMapUnmanaged(u64, void) = .empty,
-    /// For whose diff in which working tree, hiding white space or not (`diffAskedKey`), the
+    /// For whose diff in which working tree, hiding white space or not (`keyOf`), the
     /// count of `diff_reads` at the newest read git answered.
     diff_answered_at: std.AutoHashMapUnmanaged(u64, u64) = .empty,
     /// Whether the model hides white space as the check last saw it, and the count of
@@ -802,11 +802,10 @@ pub const World = struct {
         }
     }
 
-    /// The number of what a read asked of the working tree `tree`.
+    /// The number of what a read asked of the working tree `tree`. It takes `asked` as an `Asked`,
+    /// which a literal such as `.{ .log = ref }` becomes, and which `keyOf` hashes as the union.
     pub fn readKey(tree: []const u8, asked: Asked) u64 {
-        var h: std.hash.Wyhash = .init(0);
-        uim.typed.hash(&h, .{ tree, asked });
-        return h.final();
+        return keyOf(.{ tree, asked });
     }
 };
 
@@ -3386,6 +3385,14 @@ pub fn indexOf(list: []const []const u8, item: []const u8) ?usize {
 
 pub fn has(list: []const []const u8, item: []const u8) bool {
     return indexOf(list, item) != null;
+}
+
+/// A number for what `value` holds, every field of it: two of one number hold the same, but by a
+/// collision of a 64-bit hash. A tuple of values is hashed as its fields in their order.
+pub fn keyOf(value: anytype) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    uim.typed.hash(&h, value);
+    return h.final();
 }
 
 pub fn lessThan(_: void, x: []const u8, y: []const u8) bool {

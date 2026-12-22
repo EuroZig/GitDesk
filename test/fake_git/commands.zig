@@ -5,7 +5,6 @@
 //! are the world's (`repository.zig`).
 
 const std = @import("std");
-const uim = @import("uim");
 const Allocator = std.mem.Allocator;
 const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
@@ -54,7 +53,6 @@ const hasChange = repo_file.hasChange;
 const Patch = repo_file.Patch;
 const mailbox_patch = repo_file.mailbox_patch;
 const rebased_commit = repo_file.rebased_commit;
-const indexIsHead = repo_file.indexIsHead;
 const Pick = repo_file.Pick;
 const stagesOf = repo_file.stagesOf;
 const hookRefuses = repo_file.hookRefuses;
@@ -1080,14 +1078,6 @@ pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) 
     return loaded;
 }
 
-/// A number for what `value`, a diff or a request of one, holds: two of one number hold the same,
-/// but by a collision of a 64-bit hash.
-pub fn diffKey(value: anytype) u64 {
-    var h: std.hash.Wyhash = .init(0);
-    uim.typed.hash(&h, value);
-    return h.final();
-}
-
 /// `git switch` to the branch `name` of `repo`, or to one only a remote has, which is made.
 pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Error!void {
     const branch = try branchFor(world, repo, name) orelse
@@ -1180,13 +1170,22 @@ pub fn gonePinned(a: Allocator, branches: []const []const u8, pinned: []const []
     return gone.items;
 }
 
-/// The tags of `repo` on the commits of `tip` that `remote` lacks go there, as a push with
-/// `--follow-tags` takes them. The first the remote has of a name on another commit, which it
-/// refuses, if any.
-pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: []const u8) !?[]const u8 {
-    const sent = try world.reach(a, &.{tip});
+/// The tags of a repository a push sends: those on the commits it reaches, as a push with
+/// `--follow-tags` takes them, or those it names, whatever their commit, as a push that names them
+/// takes them (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
+pub const TagsSent = union(enum) {
+    reached: repo_file.Reached,
+    named: []const []const u8,
+};
+
+/// The tags of `repo` that `sent` picks and `remote` lacks go there. The first the remote has of
+/// a name on another commit, which it refuses, if any.
+pub fn sendTags(world: *World, repo: *Repo, remote: *Remote, sent: TagsSent) !?[]const u8 {
     var refused: ?[]const u8 = null;
-    for (repo.git.tags.items) |tag| if (world.holds(sent, tag.sha)) {
+    for (repo.git.tags.items) |tag| if (switch (sent) {
+        .reached => |reached| world.holds(reached, tag.sha),
+        .named => |names| has(names, tag.name),
+    }) {
         if (refIn(remote.tags.items, tag.name)) |theirs| {
             if (!eql(theirs, tag.sha) and refused == null) refused = tag.name;
         } else try remote.tags.append(world.w(), tag);
@@ -1238,8 +1237,8 @@ pub fn push(
     if (aimed != null) {
         if (!has_upstream) try world.setUpstream(repo, kept, link.name, to);
     } else if (upstream == null) try world.setUpstream(repo, kept, link.name, kept);
-    const followed = try sendTags(world, a, repo, remote, tip);
-    const named = try sendNamed(world, repo, remote, tags);
+    const followed = try sendTags(world, repo, remote, .{ .reached = try world.reach(a, &.{tip}) });
+    const named = try sendTags(world, repo, remote, .{ .named = tags });
     // A tag the remote has on another commit is no commit the branch lacks: the push fails as one
     // of the remote, with git's words, and the branch has gone.
     if (followed orelse named) |tag| return world.failAs(
@@ -1247,19 +1246,6 @@ pub fn push(
         "error: failed to push some refs to '{s}'\n! [rejected] refs/tags/{s} -> refs/tags/{s} (already exists)",
         .{ link.url, tag, tag },
     );
-}
-
-/// The tags `names` of `repo` go to `remote`, whatever their commit, as a push that names them
-/// takes them: the first the remote has of a name on another commit, which it refuses, if any
-/// (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
-fn sendNamed(world: *World, repo: *Repo, remote: *Remote, names: []const []const u8) !?[]const u8 {
-    var refused: ?[]const u8 = null;
-    for (repo.git.tags.items) |tag| if (has(names, tag.name)) {
-        if (refIn(remote.tags.items, tag.name)) |theirs| {
-            if (!eql(theirs, tag.sha) and refused == null) refused = tag.name;
-        } else try remote.tags.append(world.w(), tag);
-    };
-    return refused;
 }
 
 /// The index of `repo` is set back to a commit, as `git reset` does: no file is conflicted,

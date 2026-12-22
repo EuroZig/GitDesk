@@ -19,15 +19,6 @@ const remotes = @import("remotes_that_ask.zig");
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// What the test adds to the command git runs ssh with.
-fn testOptions(s: *Sandbox) ![]const u8 {
-    return s.arena().print(
-        " -F /dev/null -o UserKnownHostsFile='{s}' -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no " ++
-            "-o ControlMaster=no -o ControlPath=none -o PreferredAuthentications=publickey -o ConnectTimeout=10",
-        .{try s.path("known_hosts")},
-    );
-}
-
 /// Fetches origin of `work` with `command` for ssh, the agent's socket named, and the script
 /// `askpass` answering the passphrase of the server's key and writing each question to `asked`.
 fn fetch(s: *Sandbox, agent: *const remotes.SshAgent, command: []const u8) !sandbox.exec.git.Output {
@@ -70,7 +61,7 @@ test "a key picked in the repository settings is the one key a fetch offers, the
     );
     const repo = try s.init("work");
     _ = try s.git("work", &.{ "remote", "add", "origin", server.url });
-    const options = try testOptions(s);
+    const options = try remotes.sandboxOptions(s);
 
     // None picked: the agent's key, offered first, lets the fetch in; ssh's own files stand in for
     // the key the server refuses.

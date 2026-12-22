@@ -97,6 +97,17 @@ pub const passphrase = "pass phrase";
 /// A folder whose path is longer than the 100 characters ssh names of a key.
 const key_folder = "keys/a-folder-with-a-name-long-enough-that-the-path-of-the-key-in-it-is-longer-than-ssh-shows";
 
+/// The options a test adds to the command ssh is run with, each after a space: no config of
+/// ssh's, the sandbox's known hosts alone, no shared connection, a public key alone to
+/// authenticate with and a timeout. They name no key and no agent.
+pub fn sandboxOptions(s: *Sandbox) ![]const u8 {
+    return s.arena().print(
+        " -F /dev/null -o UserKnownHostsFile='{s}' -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no " ++
+            "-o ControlMaster=no -o ControlPath=none -o PreferredAuthentications=publickey -o ConnectTimeout=10",
+        .{try s.path("known_hosts")},
+    );
+}
+
 /// An `sshd` of the test's, and the ssh git runs to reach it.
 pub const SshServer = struct {
     s: *Sandbox,
@@ -247,17 +258,13 @@ pub const SshServer = struct {
         _ = child.wait(io) catch {};
     }
 
-    /// The ssh git runs, as `GIT_SSH_COMMAND` or `core.sshCommand` names it: with no config, no
-    /// agent, the user's key alone and the sandbox's known hosts.
+    /// The ssh git runs, as `GIT_SSH_COMMAND` or `core.sshCommand` names it: with the options of
+    /// the sandbox (`sandboxOptions`), no agent and the user's key alone.
     pub fn sshCommand(server: *const SshServer) ![]const u8 {
         const s = server.s;
-        return s.arena().print(
-            "ssh -F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -o IdentityFile='{s}' " ++
-                "-o UserKnownHostsFile='{s}' -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no " ++
-                "-o ControlMaster=no -o ControlPath=none -o PreferredAuthentications=publickey " ++
-                "-o ConnectTimeout=10",
-            .{ server.user_key, try s.path("known_hosts") },
-        );
+        return s.arena().print("ssh{s} -o IdentityAgent=none -o IdentitiesOnly=yes -o IdentityFile='{s}'", .{
+            try sandboxOptions(s), server.user_key,
+        });
     }
 
     /// The environment of git as the executors make it, with `GIT_TERMINAL_PROMPT=0`, and ssh

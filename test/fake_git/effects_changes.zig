@@ -45,7 +45,7 @@ const leaveRevert = commands.leaveRevert;
 const endOperation = commands.endOperation;
 const bringBack = commands.bringBack;
 const signable = commands.signable;
-const diffKey = commands.diffKey;
+const keyOf = repo_file.keyOf;
 const resetIndex = commands.resetIndex;
 const resolveAsIs = commands.resolveAsIs;
 const changesOf = commands.changesOf;
@@ -61,7 +61,7 @@ pub fn perform(
         // ---- the diff, the history and the files of a commit ----
         .@"Git.Diff" => {
             const read = try commands.diffOf(world, a, try world.subjectRepo(subject), request);
-            try world.diffs_given.put(world.w(), diffKey(read), {});
+            try world.diffs_given.put(world.w(), keyOf(read), {});
             return read;
         },
         // The history of a commit by its sha, or of a branch by its full ref, a remote's too.

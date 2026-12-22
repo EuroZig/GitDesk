@@ -26,7 +26,6 @@ pub const installed_keys = repo_file.installed_keys;
 const installed_editors = repo_file.installed_editors;
 const installed_terminals = repo_file.installed_terminals;
 const installed_tools = repo_file.installed_tools;
-const Failed = World.Failed;
 const Error = World.Error;
 const Seen = World.Seen;
 const Answer = World.Answer;
@@ -35,7 +34,7 @@ const Asked = World.Asked;
 const Showing = World.Showing;
 const Listed = World.Listed;
 const readKey = World.readKey;
-const Entry = repo_file.Entry;
+const keyOf = repo_file.keyOf;
 const Commit = repo_file.Commit;
 const Remote = repo_file.Remote;
 const Repo = repo_file.Repo;
@@ -833,7 +832,7 @@ fn seenSince(world: *World) void {
 /// `seenStatus` takes a status; null where the fake fails it.
 fn seenDiff(world: *World, repo: *Repo, request: t.DiffRequest) !?t.LoadedDiff {
     seenSince(world);
-    const key = commands_file.diffKey(request);
+    const key = keyOf(request);
     for (world.seen_diffs.items) |seen| if (seen.repo == repo and seen.key == key) return seen.diff;
     const a = world.seen_arena.allocator();
     // What a failure says is the world's, as an effect's is: it is kept and put back.
@@ -871,7 +870,7 @@ pub fn heard(
             std.mem.startsWith(u8, request.from, "refs/")) .{
             .{ .log = request.from },
             if (result) |page| .{
-                .key = commitsKey(page.commits),
+                .key = keyOf(page.commits),
                 .len = page.commits.len,
                 .total = page.total,
                 .head = listedKey(firstPage(page.commits)),
@@ -880,7 +879,7 @@ pub fn heard(
         .@"Git.Compare" => .{
             .{ .compare = request.branch },
             if (result) |sides| .{
-                .key = comparedKey(sides.ahead, sides.behind),
+                .key = keyOf(.{ sides.ahead, sides.behind }),
                 .ahead = .{ .len = sides.ahead.len, .head = listedKey(firstPage(sides.ahead)) },
                 .behind = .{ .len = sides.behind.len, .head = listedKey(firstPage(sides.behind)) },
             } else null,
@@ -947,25 +946,11 @@ fn heardDiff(world: *World, tree: []const u8, request: t.DiffRequest, result: ?t
     const diff = result orelse return;
     const a = world.w();
     const of = request.of();
-    try world.diffs_answered.put(a, diffGivenKey(tree, of, request.hideWhitespace, diff), {});
-    try world.diff_answered_at.put(a, diffAskedKey(tree, of, request.hideWhitespace), world.diff_reads);
+    // Of whose diff, in which working tree, hiding white space or not, and what git gave.
+    try world.diffs_answered.put(a, keyOf(.{ tree, of, request.hideWhitespace, diff }), {});
+    try world.diff_answered_at.put(a, keyOf(.{ tree, of, request.hideWhitespace }), world.diff_reads);
     const path = of.path() orelse return;
     try world.diffs_since.append(a, .{ .path = try a.dupe(u8, path), .diff = uim.typed.clone(a, diff) });
-}
-
-/// The number of a read of the diff of `of` in the working tree `tree`, hiding white space
-/// where `hidden` says, of whatever extent.
-fn diffAskedKey(tree: []const u8, of: t.DiffOf, hidden: bool) u64 {
-    var h: std.hash.Wyhash = .init(0);
-    uim.typed.hash(&h, .{ tree, of, hidden });
-    return h.final();
-}
-
-/// The number of the diff `diff` git gave for such a read.
-fn diffGivenKey(tree: []const u8, of: t.DiffOf, hidden: bool, diff: t.LoadedDiff) u64 {
-    var h: std.hash.Wyhash = .init(0);
-    uim.typed.hash(&h, .{ tree, of, hidden, commands_file.diffKey(diff) });
-    return h.final();
 }
 
 /// The check sees whether the model hides white space: where it changed since the check last
@@ -1525,8 +1510,8 @@ fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, rt: *Rt, p
     const asked = app.selection.asked.get() orelse return;
     const path = asked.of().path() orelse return;
     const fresh = try seenDiff(world, repo, asked);
-    const given = if (fresh) |diff| commands_file.diffKey(diff) == commands_file.diffKey(loaded) else false;
-    if (!given and !world.diffs_given.contains(commands_file.diffKey(loaded)))
+    const given = if (fresh) |diff| keyOf(diff) == keyOf(loaded) else false;
+    if (!given and !world.diffs_given.contains(keyOf(loaded)))
         return problems.add("the diff of {s} shown is none git gave", .{path});
     const area: t.DiffArea = switch (shown.stack[0].view_model) {
         inline .ChangesView, .HistoryView, .StashView => |model, view| area: {
@@ -1687,13 +1672,13 @@ fn checkAsked(
     };
     const tree = app.workTree() orelse return;
     const hidden = app.shared.hide_whitespace;
-    const answered = world.diff_answered_at.get(diffAskedKey(tree, of, hidden)) orelse 0;
-    if (world.diffs_answered.contains(diffGivenKey(tree, of, hidden, loaded))) return;
+    const answered = world.diff_answered_at.get(keyOf(.{ tree, of, hidden })) orelse 0;
+    if (world.diffs_answered.contains(keyOf(.{ tree, of, hidden, loaded }))) return;
     if (answered > world.whitespace_since)
         return problems.add("the diff of {s} shown was read hiding white space: {}, and the model hides it: {}", .{
             path, !hidden, hidden,
         });
-    if (!world.diffs_answered.contains(diffGivenKey(tree, of, !hidden, loaded)))
+    if (!world.diffs_answered.contains(keyOf(.{ tree, of, !hidden, loaded })))
         try problems.add("the diff of {s} shown is none git gave of it", .{path});
 }
 
@@ -2270,7 +2255,7 @@ fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.P
     const key = World.readKey(tree, .{ .log = ref });
     const shown = if (mayShow(world, key)) |answers| for (answers) |answer| {
         if (answer.len <= list.len and answer.total == h.branch_total and
-            commitsKey(list[0..answer.len]) == answer.key) break true;
+            keyOf(list[0..answer.len]) == answer.key) break true;
     } else false else true;
     if (!shown) try problems.add("the history of {s} lists {d} commits of {d}, and git answered otherwise ({?any})", .{
         ref, list.len, h.branch_total, if (newestRead(world, key)) |read| read.answer else null,
@@ -2302,7 +2287,7 @@ fn checkComparison(world: *const World, problems: *uim.sim.Problems) !void {
     const tree = app.workTree() orelse return;
     const ahead = h.ahead.get().?;
     const behind = h.behind.get().?;
-    const key = comparedKey(ahead, behind);
+    const key = keyOf(.{ ahead, behind });
     const answers = mayShow(world, World.readKey(tree, .{ .compare = branch })) orelse return;
     for (answers) |answer| {
         if (answer.key == key) return;
@@ -2347,20 +2332,6 @@ fn sameDiffRows(a: t.DiffView, b: t.DiffView) bool {
             x.oldLine != y.oldLine or x.newLine != y.newLine) return false;
     }
     return true;
-}
-
-/// The commits of a page, every field of each, as a number.
-fn commitsKey(commits: []const t.CommitInfo) u64 {
-    var h: std.hash.Wyhash = .init(0);
-    uim.typed.hash(&h, commits);
-    return h.final();
-}
-
-/// The two sides of a comparison, every field of each commit, as a number.
-fn comparedKey(ahead: []const t.CommitInfo, behind: []const t.CommitInfo) u64 {
-    var h: std.hash.Wyhash = .init(0);
-    uim.typed.hash(&h, .{ ahead, behind });
-    return h.final();
 }
 
 /// The details the history shows are of the one commit selected, as the repository holds it: its

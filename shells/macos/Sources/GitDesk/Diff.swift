@@ -42,8 +42,7 @@ final class DiffPane {
         placeholder.setAccessibilityIdentifier("diff.placeholder")
         emptyImage.image = DiffPane.noFile
         emptyImage.contentTintColor = .tertiaryLabelColor
-        emptyImage.setContentHuggingPriority(.required, for: .horizontal)
-        emptyImage.setContentCompressionResistancePriority(.required, for: .horizontal)
+        emptyImage.keepsWidth()
         empty = column([emptyImage, placeholder], spacing: 12)
         empty.alignment = .centerX
         for part in [header, warnings, lines, images, empty] as [NSView] {

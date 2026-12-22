@@ -97,15 +97,13 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             core.send(gd_send_files_blame_toggle)
         }
         blameToggle.controlSize = .small
-        blameToggle.setContentHuggingPriority(.required, for: .horizontal)
-        blameToggle.setContentCompressionResistancePriority(.required, for: .horizontal)
+        blameToggle.keepsWidth()
         fileHeader = paneHeader([folder, name, NSView(), blameNote, blameToggle], spacing: 4)
         atEnd = ActionButton(text(GD_TEXT_show_current_files), identifier: "files.end", stands: GD_ACTION_files_end) {
             core.send(gd_send_files_end)
         }
         atEnd.controlSize = .small
-        atEnd.setContentHuggingPriority(.required, for: .horizontal)
-        atEnd.setContentCompressionResistancePriority(.required, for: .horizontal)
+        atEnd.keepsWidth()
         atLabel.textColor = .labelColor
         atLabel.lineBreakMode = .byTruncatingTail
         atLabel.setContentHuggingPriority(.init(1), for: .horizontal)

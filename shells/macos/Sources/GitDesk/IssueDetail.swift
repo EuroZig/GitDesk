@@ -285,8 +285,7 @@ final class IssueDetailView {
         button.controlSize = .small
         button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         button.contentTintColor = .controlAccentColor
-        button.setContentHuggingPriority(.required, for: .horizontal)
-        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.keepsWidth()
         return button
     }
 

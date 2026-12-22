@@ -732,7 +732,7 @@ final class GraphCardView: IssueCardView {
     private static let inset: CGFloat = 10
     var clicked: () -> Void = {}
     var opened: () -> Void = {}
-    private let title = NSTextField(wrappingLabelWithString: "")
+    private let title = IssueMarks.cardTitle()
     private static let avatarSize: CGFloat = 28
     private let avatar = Avatar(size: GraphCardView.avatarSize)
     private let shortId = IssueMarks.idText()
@@ -757,11 +757,6 @@ final class GraphCardView: IssueCardView {
         full.alignment = .leading
         for part in [compactId, compactWorkflow] { small.addArrangedSubview(part) }
         small.alignment = .centerX
-        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        title.maximumNumberOfLines = 2
-        title.lineBreakMode = .byTruncatingTail
-        title.cell?.truncatesLastVisibleLine = true
-        title.isSelectable = false
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         workflow.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         workflow.textColor = .secondaryLabelColor

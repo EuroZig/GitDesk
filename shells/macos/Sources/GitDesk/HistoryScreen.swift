@@ -162,8 +162,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         for button in [moveCancel, moveDrop, fileEnd, authorEnd, restack] {
             button.controlSize = .small
-            button.setContentHuggingPriority(.required, for: .horizontal)
-            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+            button.keepsWidth()
         }
         moveHint.textColor = .labelColor
         moveHint.setContentHuggingPriority(.init(1), for: .horizontal)
@@ -176,17 +175,15 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
             core.send(path, gd_send_commitFile_contextMenu)
         }
-        search.field.setContentHuggingPriority(.init(1), for: .horizontal)
 
         // The list: the search, the person whose commits it holds, the file whose history it is, the
         // count of the commits or the tabs of a comparison, the hint of a move, over the commits,
         // which run under the bar of the merge while a comparison is shown. The button that
         // compares is the toolbar's.
         let left = panes.listPane
-        let searchBar = row([search.field], spacing: 6)
-        searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         panes.showList(of: self, column: "commit", identifier: "history.commits",
-                       header: [searchBar, authorBar, fileBar, behindBar, countHeader, comparison.tabs, moveBar])
+                       header: [searchBar(search.field), authorBar, fileBar, behindBar, countHeader,
+                                comparison.tabs, moveBar])
         // Rows that touch, so the lines of the graph go on from one to the next.
         table.intercellSpacing = NSSize(width: table.intercellSpacing.width, height: 0)
         table.allowsMultipleSelection = true

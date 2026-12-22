@@ -29,7 +29,7 @@ final class CommitDetailsView {
     private let date = NSTextField(labelWithString: "")
     private let dateItem: NSStackView
     private let sha = NSTextField(labelWithString: "")
-    private let tags = row([], spacing: 4)
+    private let tags = TagRow()
     /// The signature, where the commit is signed: a seal coloured by how it stands, what git says
     /// of it, and the signer and the key in secondary text (docs/decisions.md).
     private let seal = symbol("checkmark.seal.fill", size: 11)
@@ -70,8 +70,7 @@ final class CommitDetailsView {
         toggle.bezelStyle = .pushDisclosure
         toggle.setButtonType(.pushOnPushOff)
         toggle.imagePosition = .imageOnly
-        toggle.setContentHuggingPriority(.required, for: .horizontal)
-        toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
+        toggle.keepsWidth()
         // The button keeps its room while it is hidden, so the description is as wide whether it
         // shows or not, and is measured at the width it is drawn at.
         descriptionRow = row([description, toggle], spacing: 8)
@@ -80,7 +79,7 @@ final class CommitDetailsView {
         authorItem = row([avatar, author, email], spacing: 6)
         dateItem = row([symbol("clock", size: 11), date], spacing: 4)
         let shaItem = row([symbol("number", size: 11), sha], spacing: 3)
-        let meta = row([authorItem, dateItem, shaItem, tags], spacing: 16)
+        let meta = row([authorItem, dateItem, shaItem, tags.view], spacing: 16)
         // The items keep to each other, the tags too, whatever width the details have.
         meta.setHuggingPriority(.defaultHigh, for: .horizontal)
         email.setContentHuggingPriority(.defaultHigh, for: .horizontal)
@@ -183,10 +182,7 @@ final class CommitDetailsView {
         date.stringValue = when ?? ""
         dateItem.isHidden = when == nil
         sha.stringValue = text(commit.shortSha)
-        tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for name in texts(commit.tags, commit.tags_len) {
-            tags.addArrangedSubview(TagBadge(name, identifier: "detailTag:\(name)"))
-        }
+        tags.show(texts(commit.tags, commit.tags_len), kind: "detailTag")
         showSignature(optional(commit.has_signature, commit.signature))
         fit()
     }

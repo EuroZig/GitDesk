@@ -58,16 +58,14 @@ final class AreaCell: IconCell {
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         badge.textColor = .secondaryLabelColor
         badge.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        badge.setContentHuggingPriority(.required, for: .horizontal)
-        badge.setContentCompressionResistancePriority(.required, for: .horizontal)
+        badge.keepsWidth()
         waits.setAccessibilityElement(true)
         waits.setAccessibilityRole(.image)
         // The mark and the badge, a hidden one taking no room.
         let end = NSStackView(views: [waits, badge])
         end.orientation = .horizontal
         end.spacing = 4
-        end.setContentHuggingPriority(.required, for: .horizontal)
-        end.setContentCompressionResistancePriority(.required, for: .horizontal)
+        end.keepsWidth()
         imageView = image
         textField = title
         for part in [image, title, end] {
@@ -145,8 +143,7 @@ final class GroupCell: NSTableCellView {
         add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         add.imagePosition = .imageOnly
         add.contentTintColor = .secondaryLabelColor
-        add.setContentHuggingPriority(.required, for: .horizontal)
-        add.setContentCompressionResistancePriority(.required, for: .horizontal)
+        add.keepsWidth()
         add.alphaValue = 0
         for part in [title, add] {
             part.translatesAutoresizingMaskIntoConstraints = false
@@ -302,8 +299,7 @@ final class BranchCell: IconCell {
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         marks.orientation = .horizontal
         marks.spacing = BranchCell.spacing
-        marks.setContentHuggingPriority(.required, for: .horizontal)
-        marks.setContentCompressionResistancePriority(.required, for: .horizontal)
+        marks.keepsWidth()
         imageView = image
         textField = title
         for part in [image, title, marks] {

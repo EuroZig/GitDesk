@@ -198,8 +198,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commitOptions.image = NSImage(systemSymbolName: "ellipsis.circle",
                                       accessibilityDescription: text(GD_TEXT_commit_options_help))
         commitOptions.help = text(GD_TEXT_commit_options_help)
-        commitOptions.setContentHuggingPriority(.required, for: .horizontal)
-        commitOptions.setContentCompressionResistancePriority(.required, for: .horizontal)
+        commitOptions.keepsWidth()
         showCommitOptions(nil)
         templates.bezelStyle = .glass
         templates.controlSize = .small

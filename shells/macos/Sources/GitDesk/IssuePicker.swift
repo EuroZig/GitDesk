@@ -347,8 +347,7 @@ final class MatchCell: NSTableCellView {
         identifier = MatchCell.id
         shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         shortId.textColor = .secondaryLabelColor
-        shortId.setContentHuggingPriority(.required, for: .horizontal)
-        shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
+        shortId.keepsWidth()
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let line = row([check, mark, shortId, title], spacing: 6)

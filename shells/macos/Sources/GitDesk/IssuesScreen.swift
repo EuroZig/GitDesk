@@ -685,8 +685,7 @@ final class IssueSortButton: NSPopUpButton {
         showSymbol("arrow.up.arrow.down", on: title, size: 11, weight: .regular)
         menu?.addItem(title)
         autoenablesItems = false
-        setContentHuggingPriority(.required, for: .horizontal)
-        setContentCompressionResistancePriority(.required, for: .horizontal)
+        keepsWidth()
         toolTip = text(GD_TEXT_sort_issues_by)
         setAccessibilityLabel(text(GD_TEXT_sort_issues_by))
         setAccessibilityIdentifier("issues.sort")
@@ -786,9 +785,20 @@ enum IssueMarks {
         let progress = NSTextField(labelWithString: "")
         progress.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         progress.textColor = .secondaryLabelColor
-        progress.setContentHuggingPriority(.required, for: .horizontal)
-        progress.setContentCompressionResistancePriority(.required, for: .horizontal)
+        progress.keepsWidth()
         return progress
+    }
+
+    /// The title of an issue's card, of the board and of the graph: in two lines at most, the last
+    /// cut at its end, not to be selected, so a press on it picks the card up.
+    static func cardTitle() -> NSTextField {
+        let title = NSTextField(wrappingLabelWithString: "")
+        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        title.maximumNumberOfLines = 2
+        title.lineBreakMode = .byTruncatingTail
+        title.cell?.truncatesLastVisibleLine = true
+        title.isSelectable = false
+        return title
     }
 
     /// Fills `marks` with the labels `labels` on grey and "Blocked" on orange where `blocked`, each
@@ -832,16 +842,12 @@ final class IssueCell: NSTableCellView {
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let byline = row([shortId, forgeIds, marks], spacing: 6)
-        let lines = column([title, byline], spacing: 3)
-        title.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
+        let lines = twoLines(title, byline, spacing: 3)
         // The labels follow the short id one after another, the free width after the last of
         // them; on a row too narrow for them the byline cuts them off at its trailing end.
         for stack in [marks, byline] { stack.setHuggingPriority(.defaultHigh, for: .horizontal) }
         byline.setClippingResistancePriority(.defaultLow, for: .horizontal)
         byline.clipsToBounds = true
-        lines.setContentHuggingPriority(.init(1), for: .horizontal)
-        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let stack = row([lines, progress], spacing: 6)
         // The lines take the width the count leaves, which stands at the trailing end.
         stack.distribution = .fill

@@ -51,8 +51,7 @@ final class CoAuthorsField: NSObject, NSTokenFieldDelegate {
         self.core = core
         let title = NSTextField(labelWithString: text(GD_TEXT_co_authors))
         title.textColor = .secondaryLabelColor
-        title.setContentHuggingPriority(.required, for: .horizontal)
-        title.setContentCompressionResistancePriority(.required, for: .horizontal)
+        title.keepsWidth()
         view = row([title, field], spacing: 6)
         super.init()
         view.alignment = .firstBaseline

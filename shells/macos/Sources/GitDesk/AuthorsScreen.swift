@@ -59,26 +59,12 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         super.init()
         setUpRows(table, in: scroll, of: self, column: "author", identifier: "authors.list")
 
-        search.field.setContentHuggingPriority(.init(1), for: .horizontal)
-
         // The list: the search, then the title and the count over the authors.
         let title = headerLabel("authors.title")
         title.textColor = .labelColor
         title.stringValue = text(gd_Area_text(language, GD_Area_authors))
-        let searchBar = row([search.field], spacing: 6)
-        searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        placeList(scroll, under: [searchBar, paneHeader([title, count])], in: listPane)
-        noMatch.textColor = .secondaryLabelColor
-        noMatch.alignment = .center
-        noMatch.setAccessibilityIdentifier("authors.noMatch")
-        noMatch.isHidden = true
-        noMatch.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(noMatch)
-        NSLayoutConstraint.activate([
-            noMatch.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            noMatch.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-            noMatch.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -32),
-        ])
+        placeList(scroll, under: [searchBar(search.field), paneHeader([title, count])], in: listPane)
+        placeNoMatch(noMatch, identifier: "authors.noMatch", over: scroll, in: listPane)
 
         // The detail: the notice over the page of the author selected; the placeholder in the
         // middle while none is.
@@ -191,14 +177,8 @@ final class AuthorCell: NSTableCellView {
         email.textColor = .secondaryLabelColor
         commits.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         commits.textColor = .secondaryLabelColor
-        commits.setContentHuggingPriority(.required, for: .horizontal)
-        commits.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let lines = column([name, email], spacing: 2)
-        name.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        email.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        lines.setContentHuggingPriority(.init(1), for: .horizontal)
-        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let stack = row([avatar, lines, commits], spacing: 10)
+        commits.keepsWidth()
+        let stack = row([avatar, twoLines(name, email), commits], spacing: 10)
         stack.distribution = .fill
         // An author without initials keeps their place, so the lines of the rows line up.
         stack.detachesHiddenViews = false

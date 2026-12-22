@@ -83,8 +83,7 @@ private func branchIcon() -> NSImageView {
     icon.image = SidebarIcon.branch.image(.small)
     icon.image?.size = NSSize(width: 11, height: 11)
     icon.contentTintColor = .secondaryLabelColor
-    icon.setContentHuggingPriority(.required, for: .horizontal)
-    icon.setContentCompressionResistancePriority(.required, for: .horizontal)
+    icon.keepsWidth()
     return icon
 }
 
@@ -93,8 +92,7 @@ private func branchIcon() -> NSImageView {
 private func branchMark(_ identifier: String) -> Badge {
     let badge = Badge(text(GD_TEXT_this_branch), tint: .controlAccentColor)
     badge.text.setAccessibilityIdentifier(identifier)
-    badge.setContentHuggingPriority(.required, for: .horizontal)
-    badge.setContentCompressionResistancePriority(.required, for: .horizontal)
+    badge.keepsWidth()
     return badge
 }
 
@@ -120,10 +118,7 @@ final class StashDetailsView {
         // Restore is the prominent button; Discard a plain one, as GitHub Desktop's is: the dialog
         // it opens asks first, and its button is the destructive one (docs/decisions.md).
         restore.tintProminence = .primary
-        for button in [restore, discard] {
-            button.setContentHuggingPriority(.required, for: .horizontal)
-            button.setContentCompressionResistancePriority(.required, for: .horizontal)
-        }
+        for button in [restore, discard] { button.keepsWidth() }
         message.font = .systemFont(ofSize: 15, weight: .semibold)
         message.maximumNumberOfLines = 3
         message.lineBreakMode = .byTruncatingTail
@@ -197,13 +192,8 @@ final class StashCell: NSTableCellView, RowCell {
         let top = row([message, mark], spacing: 6)
         let byline = row([branchIcon(), branch, date], spacing: 4)
         byline.setCustomSpacing(10, after: branch)
-        let lines = column([top, byline], spacing: 2)
-        top.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        lines.setContentHuggingPriority(.init(1), for: .horizontal)
-        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // The lines are in the middle of the row, as a commit's are.
-        let stack = row([lines], spacing: 0)
+        let stack = row([twoLines(top, byline)], spacing: 0)
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         stack.pin(to: self)
     }

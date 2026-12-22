@@ -97,39 +97,13 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         outline.action = #selector(clicked)
         outline.asked = { [weak self] row in self?.openMenu(row) }
         outline.setAccessibilityIdentifier("refs.list")
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
-
-        search.field.setContentHuggingPriority(.init(1), for: .horizontal)
 
         // The notice, the search, then the title and the count over the refs.
         let title = headerLabel("refs.title")
         title.textColor = .labelColor
         title.stringValue = text(gd_Area_text(language, GD_Area_refs))
-        let searchBar = row([search.field], spacing: 6)
-        searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        let stack = column([notice.view, searchBar, paneHeader([title, count]), scroll], spacing: 0)
-        for part in stack.arrangedSubviews {
-            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-        scroll.setContentHuggingPriority(.init(1), for: .vertical)
-        noMatch.textColor = .secondaryLabelColor
-        noMatch.alignment = .center
-        noMatch.setAccessibilityIdentifier("refs.noMatch")
-        noMatch.isHidden = true
-        for part in [stack, noMatch] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            pane.addSubview(part)
-        }
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: pane.safeAreaLayoutGuide.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: pane.bottomAnchor),
-            noMatch.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            noMatch.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-            noMatch.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -32),
-        ])
+        placeList(scroll, under: [notice.view, searchBar(search.field), paneHeader([title, count])], in: pane)
+        placeNoMatch(noMatch, identifier: "refs.noMatch", over: scroll, in: pane)
     }
 
     var content: ScreenContent {
@@ -284,8 +258,7 @@ final class RefGroupCell: NSTableCellView {
         group.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         count.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         count.textColor = .secondaryLabelColor
-        count.setContentHuggingPriority(.required, for: .horizontal)
-        count.setContentCompressionResistancePriority(.required, for: .horizontal)
+        count.keepsWidth()
         let space = NSView()
         space.setContentHuggingPriority(.init(1), for: .horizontal)
         let stack = row([group, space, count], spacing: 8)
@@ -341,8 +314,7 @@ final class RefCell: NSTableCellView {
         sha.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         sha.textColor = .secondaryLabelColor
         for fixed in [kind, sha] {
-            fixed.setContentHuggingPriority(.required, for: .horizontal)
-            fixed.setContentCompressionResistancePriority(.required, for: .horizontal)
+            fixed.keepsWidth()
         }
         let pointing = row([arrow, target], spacing: 3)
         let stack = row([name, pointing, kind, subject, sha], spacing: 10)

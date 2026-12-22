@@ -81,8 +81,7 @@ final class KeyboardShortcutsPanel: NSObject, Sheet, NSTableViewDataSource, NSTa
             let keys = label(shortcut.keys)
             keys.textColor = .secondaryLabelColor
             keys.alignment = .right
-            keys.setContentHuggingPriority(.required, for: .horizontal)
-            keys.setContentCompressionResistancePriority(.required, for: .horizontal)
+            keys.keepsWidth()
             if let id = shortcut.id {
                 title.setAccessibilityIdentifier("shortcuts.title:\(id)")
                 keys.setAccessibilityIdentifier("shortcuts.keys:\(id)")

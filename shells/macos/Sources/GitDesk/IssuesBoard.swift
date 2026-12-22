@@ -703,7 +703,7 @@ final class BoardCardView: IssueCardView {
     private var pressed: NSPoint?
     /// It is drawn as a drag carries it, not selected.
     private var lifted = false
-    private let title = NSTextField(wrappingLabelWithString: "")
+    private let title = IssueMarks.cardTitle()
     private let shortId = IssueMarks.idText()
     private let forgeIds = IssueMarks.idText()
     private let progress = IssueMarks.progressText()
@@ -715,12 +715,7 @@ final class BoardCardView: IssueCardView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         width(Self.width)
-        title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        title.maximumNumberOfLines = 2
-        title.lineBreakMode = .byTruncatingTail
-        title.cell?.truncatesLastVisibleLine = true
         title.preferredMaxLayoutWidth = Self.width - 2 * Self.inset
-        title.isSelectable = false
         assignees.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         assignees.textColor = .secondaryLabelColor
         assignees.lineBreakMode = .byTruncatingTail

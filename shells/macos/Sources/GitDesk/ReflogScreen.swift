@@ -119,7 +119,7 @@ final class ReflogCell: NSTableCellView, RowCell {
     private let avatar = Avatar(size: 24)
     private let subject = NSTextField(labelWithString: "")
     private let byline = NSTextField(labelWithString: "")
-    private let tags = row([], spacing: 4)
+    private let tags = TagRow()
 
     init() {
         super.init(frame: .zero)
@@ -131,14 +131,8 @@ final class ReflogCell: NSTableCellView, RowCell {
         subject.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         byline.textColor = .secondaryLabelColor
-        tags.setContentHuggingPriority(.required, for: .horizontal)
-        tags.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let top = row([subject, tags], spacing: 6)
-        let lines = column([top, byline], spacing: 2)
-        top.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        lines.setContentHuggingPriority(.init(1), for: .horizontal)
-        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tags.view.keepsWidth()
+        let lines = twoLines(row([subject, tags.view], spacing: 6), byline)
         let stack = row([avatar, lines], spacing: 10)
         stack.distribution = .fill
         // A commit without initials keeps their place, so the lines of the rows line up.
@@ -160,7 +154,7 @@ final class ReflogCell: NSTableCellView, RowCell {
     private func emphasize() {
         let emphasized = backgroundStyle == .emphasized
         avatar.emphasize(emphasized)
-        for case let badge as Badge in tags.arrangedSubviews { badge.emphasize(emphasized) }
+        tags.emphasize(emphasized)
     }
 
     func show(_ entry: gd_ReflogRow) {
@@ -169,10 +163,7 @@ final class ReflogCell: NSTableCellView, RowCell {
         byline.stringValue = text(entry.byline)
         byline.setAccessibilityIdentifier("entryByline:\(entry.entry)")
         avatar.show(optional(entry.has_initials, entry.initials))
-        tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for name in texts(entry.tags, entry.tags_len) {
-            tags.addArrangedSubview(TagBadge(name, identifier: "entryTag:\(name)"))
-        }
+        tags.show(texts(entry.tags, entry.tags_len), kind: "entryTag")
         emphasize()
     }
 }

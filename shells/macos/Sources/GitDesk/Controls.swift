@@ -713,6 +713,25 @@ extension NSView {
     func height(_ points: CGFloat) {
         heightAnchor.constraint(equalToConstant: points).isActive = true
     }
+
+    /// Keeps the view as wide as its content, neither wider nor narrower, whatever the views beside
+    /// it ask: a small button, a count.
+    func keepsWidth() {
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+}
+
+/// `top` over `under`, two lines of a row of a list, each as wide as the row lets it be, which the
+/// stack returned takes up whatever the views beside it, and gives up before they do.
+@MainActor
+func twoLines(_ top: NSView, _ under: NSView, spacing: CGFloat = 2) -> NSStackView {
+    let lines = column([top, under], spacing: spacing)
+    top.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
+    under.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
+    lines.setContentHuggingPriority(.init(1), for: .horizontal)
+    lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return lines
 }
 
 /// A table that hands a right click to `asked`, with the row under it, for its menu, and a key to
@@ -1175,6 +1194,32 @@ func placeList(_ scroll: NSScrollView, under header: [NSView], in pane: NSView) 
     ])
 }
 
+/// The bar over a list that holds its search `field`, which takes the bar's width.
+@MainActor
+func searchBar(_ field: NSSearchField) -> NSStackView {
+    field.setContentHuggingPriority(.init(1), for: .horizontal)
+    let bar = row([field], spacing: 6)
+    bar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+    return bar
+}
+
+/// Sets up `label`, what a list says while its search finds nothing, with `identifier`, in the
+/// middle of `scroll`, the list placed in `pane`, hidden until it is given words.
+@MainActor
+func placeNoMatch(_ label: NSTextField, identifier: String, over scroll: NSScrollView, in pane: NSView) {
+    label.textColor = .secondaryLabelColor
+    label.alignment = .center
+    label.setAccessibilityIdentifier(identifier)
+    label.isHidden = true
+    label.translatesAutoresizingMaskIntoConstraints = false
+    pane.addSubview(label)
+    NSLayoutConstraint.activate([
+        label.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+        label.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+        label.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -32),
+    ])
+}
+
 /// The image of the SF Symbol `name` at `size` points and `weight`: by default the small chevron or
 /// mark of a button.
 func symbolImage(_ name: String, size: CGFloat = 10, weight: NSFont.Weight = .semibold) -> NSImage? {
@@ -1189,8 +1234,7 @@ func symbol(_ name: String, size: CGFloat = 12, weight: NSFont.Weight = .regular
     let image = NSImageView()
     image.image = symbolImage(name, size: size, weight: weight)
     image.contentTintColor = color
-    image.setContentHuggingPriority(.required, for: .horizontal)
-    image.setContentCompressionResistancePriority(.required, for: .horizontal)
+    image.keepsWidth()
     return image
 }
 
@@ -1242,8 +1286,7 @@ class Badge: NSView {
         stack.edgeInsets = NSEdgeInsets(top: 1, left: 5, bottom: 1, right: 5)
         // A badge has no size of its own: it is as wide as its stack, which keeps to its word.
         stack.setHuggingPriority(.required, for: .horizontal)
-        text.setContentHuggingPriority(.required, for: .horizontal)
-        text.setContentCompressionResistancePriority(.required, for: .horizontal)
+        text.keepsWidth()
         fill.pin(to: self)
         stack.pin(to: self)
     }
@@ -1374,8 +1417,7 @@ final class Avatar: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         width(size)
         height(size)
-        setContentHuggingPriority(.required, for: .horizontal)
-        setContentCompressionResistancePriority(.required, for: .horizontal)
+        keepsWidth()
     }
 
     @available(*, unavailable)

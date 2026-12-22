@@ -11,6 +11,27 @@ final class TagBadge: Badge {
     }
 }
 
+/// The tags of a commit, a badge each, in a row: in a row of the history, of the reflog and in a
+/// commit's details.
+@MainActor
+final class TagRow {
+    let view = row([], spacing: 4)
+
+    /// Shows a badge for each of `names`, whose text has the identifier `kind`, a colon and the
+    /// tag's name.
+    func show(_ names: [String], kind: String) {
+        view.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for name in names {
+            view.addArrangedSubview(TagBadge(name, identifier: "\(kind):\(name)"))
+        }
+    }
+
+    /// Draws the badges as on an emphasized selection, or not.
+    func emphasize(_ emphasized: Bool) {
+        for case let badge as Badge in view.arrangedSubviews { badge.emphasize(emphasized) }
+    }
+}
+
 /// A commit's row of the graph of the history, as the core lays it out: the lines of its upper half
 /// from the top edge to the middle, those of its lower half from the middle to the bottom edge,
 /// each from one lane to another, and the commit's dot in its lane, a merge's hollow. The core
@@ -103,7 +124,7 @@ final class CommitCell: NSTableCellView {
     private let avatar = Avatar(size: 24)
     private let summary = NSTextField(labelWithString: "")
     private let byline = NSTextField(labelWithString: "")
-    private let tags = row([], spacing: 4)
+    private let tags = TagRow()
     private let merge = symbol("arrow.triangle.merge", size: 12)
     private let unpushed = symbol("arrow.up.circle", size: 13)
 
@@ -122,14 +143,8 @@ final class CommitCell: NSTableCellView {
         byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         byline.textColor = .secondaryLabelColor
         // The tags follow the summary, so the byline under them keeps the width of the row.
-        tags.setContentHuggingPriority(.required, for: .horizontal)
-        tags.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let top = row([summary, tags], spacing: 6)
-        let lines = column([top, byline], spacing: 2)
-        top.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
-        lines.setContentHuggingPriority(.init(1), for: .horizontal)
-        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tags.view.keepsWidth()
+        let lines = twoLines(row([summary, tags.view], spacing: 6), byline)
         // The marks take room only while they show, so a summary is cut no sooner than it must.
         let marks = row([merge, unpushed], spacing: 6)
         marks.setHuggingPriority(.required, for: .horizontal)
@@ -173,7 +188,7 @@ final class CommitCell: NSTableCellView {
         let emphasized = backgroundStyle == .emphasized
         avatar.emphasize(emphasized)
         graph.emphasized = emphasized
-        for case let badge as Badge in tags.arrangedSubviews { badge.emphasize(emphasized) }
+        tags.emphasize(emphasized)
     }
 
     /// Shows `commit`, beside a graph of `lanes` lanes, 0 for none; a commit that could not be read
@@ -192,10 +207,7 @@ final class CommitCell: NSTableCellView {
         byline.setAccessibilityIdentifier("byline:\(sha)")
         avatar.show(commit.flatMap { optional($0.has_initials, $0.initials) })
         avatar.text.setAccessibilityIdentifier("initials:\(sha)")
-        tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for name in texts(commit?.tags, commit?.tags_len ?? 0) {
-            tags.addArrangedSubview(TagBadge(name, identifier: "tag:\(name)"))
-        }
+        tags.show(texts(commit?.tags, commit?.tags_len ?? 0), kind: "tag")
         emphasize()
         merge.isHidden = commit?.merge != 1
         merge.setAccessibilityIdentifier("merge:\(sha)")

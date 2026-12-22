@@ -21,11 +21,6 @@ const lfs = @import("lfs.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
-pub const Error = error{
-    /// The remote refused the push, as it has commits the push lacks.
-    Rejected,
-};
-
 /// The remote of `branch`, as the status names it (`branch_config.remoteNameOf`): the one its config
 /// names, else `origin`, else the first there is; for no branch, null, one of the last two.
 pub fn remoteOf(work: *Work, branch: ?[]const u8) ![]const u8 {
@@ -320,8 +315,7 @@ fn nothingToPull(work: *Work, remote: []const u8) !void {
     const merge = try configOf(work, try work.arena.print("branch.{s}.merge", .{branch}));
     const of_branch = try configOf(work, try work.arena.print("branch.{s}.remote", .{branch}));
     if (merge != null and of_branch != null and std.mem.eql(u8, of_branch.?, remote)) {
-        const heads = "refs/heads/";
-        const name = if (std.mem.startsWith(u8, merge.?, heads)) merge.?[heads.len..] else merge.?;
+        const name = std.mem.cutPrefix(u8, merge.?, "refs/heads/") orelse merge.?;
         return r.fail("{s} has no branch {s} any more to pull into {s}", .{ remote, name, branch });
     }
     return r.fail("{s} has no upstream on {s} to pull from", .{ branch, remote });
@@ -335,7 +329,8 @@ fn nothingToPull(work: *Work, remote: []const u8) !void {
 /// itself. A push the request aims (`to`) goes to that remote and that branch on it, by force with
 /// lease where the request says so: a branch without an upstream tracks it from then on, and one
 /// with an upstream keeps it. A branch without a commit, and a remote the repository lacks, are
-/// refused before git is asked: a push that fails is one of the remote.
+/// refused before git is asked: a push that fails is one of the remote, and fails as `Rejected`
+/// where the remote refused it as it has commits the push lacks.
 pub fn push(work: *Work, request: t.PushRequest) !void {
     try work.inSubject();
     work.watch();
@@ -415,7 +410,7 @@ test "a ref the remote refused is said as git says it to a person" {
 /// broke. A fetch is what ends those. Any other refusal, a hook's or a protected branch's
 /// (`[remote rejected]`) or a tag the remote has already (`already exists`), is not: the push fails
 /// as one of the remote, with git's words, as GitHub Desktop shows it (docs/decisions.md).
-pub fn rejected(porcelain: []const u8) bool {
+fn rejected(porcelain: []const u8) bool {
     var lines = std.mem.tokenizeAny(u8, porcelain, "\r\n");
     while (lines.next()) |line| {
         if (!std.mem.startsWith(u8, line, "!\t")) continue;

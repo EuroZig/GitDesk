@@ -124,14 +124,14 @@ pub fn diff(work: *Work, request: t.DiffToolRequest) !void {
         },
     };
     // `git diff --quiet` says that the file differs with exit code 1.
-    const quiet = try concat(a, &.{ &.{ literal, "diff", "--quiet" }, compared });
+    const quiet = try std.mem.concat(a, []const u8, &.{ &.{ literal, "diff", "--quiet" }, compared });
     const output = try r.exec(quiet);
     switch (output.code) {
         1 => {},
         0 => return r.fail("{s} has no change to compare", .{path}),
         else => return r.failed(quiet, output),
     }
-    const args = try concat(a, &.{
+    const args = try std.mem.concat(a, []const u8, &.{
         &.{ literal, "-c", try a.print("difftool.{s}.cmd={s}", .{ defined, cmd.line }), "difftool", "--no-prompt" },
         &.{ "--tool=" ++ defined, "--no-symlinks" },
         compared,
@@ -273,17 +273,13 @@ fn developerFolder(work: *Work) !?[]const u8 {
     return if (std.fs.path.isAbsolute(folder)) folder else null;
 }
 
-fn concat(a: std.mem.Allocator, parts: []const []const []const u8) ![]const []const u8 {
-    return std.mem.concat(a, []const u8, parts);
-}
-
 /// Starts `git <args>` beside GitDesk, in the working tree, with what it prints thrown away, and
 /// returns once it started: `sh` starts it in the background and ends, and no process of GitDesk
 /// waits for it.
 fn beside(work: *Work, args: []const []const u8) !void {
     const r = &work.run;
     const a = work.arena;
-    const argv = try concat(a, &.{
+    const argv = try std.mem.concat(a, []const u8, &.{
         &.{ "/bin/sh", "-c", "\"$0\" \"$@\" </dev/null >/dev/null 2>&1 &", r.git.program },
         args,
     });

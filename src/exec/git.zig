@@ -149,11 +149,6 @@ pub const Git = struct {
         return .{ .gpa = gpa, .program = try gpa.dupe(u8, program), .env = map };
     }
 
-    /// Whether the program is there, and is a file that runs, by what the file system says of it.
-    fn startable(git: *const Git, io: Io) bool {
-        return runs(io, git.program);
-    }
-
     /// The absolute path of the program `name` in the first absolute folder of the search path the
     /// commands run with, where it is a file that runs, as git finds a program it starts by its
     /// name, `git-lfs` among them; null where no folder holds one.
@@ -706,7 +701,7 @@ pub const Run = struct {
             error.OutOfMemory => return error.OutOfMemory,
             // What is not there is looked for: git, then the folder it runs in.
             else => {
-                if (!r.git.startable(r.io)) {
+                if (!runs(r.io, r.git.program)) {
                     r.cause = try r.arena.print("git was not found at {s}", .{r.git.program});
                     r.git_failed = false;
                     return error.GitNotFound;

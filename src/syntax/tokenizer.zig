@@ -116,9 +116,6 @@ pub const Lines = struct {
     stack: ?*State = null,
     tokens: std.ArrayList(Token) = .empty,
     last_end: u32 = 0,
-    /// The text searched now, the line or the part of it a capture holds, as the grammar names
-    /// it for its scanners' last results (`Grammar.texts`).
-    text: u64 = 0,
     deadline: ?Deadline,
     /// Searches since the clock was last read.
     searches: u32 = 0,
@@ -261,9 +258,10 @@ pub const Lines = struct {
         stack_in: *State,
         check_while: bool,
     ) !*State {
+        // The text searched, the line or the part of it a capture holds, as the grammar names it
+        // for its scanners' last results.
         l.grammar.texts += 1;
-        l.text = l.grammar.texts;
-        const text = l.text;
+        const text = l.grammar.texts;
         const g = l.grammar;
         const sa = l.states.allocator();
         const line_len: i32 = @intCast(line.len);
@@ -273,7 +271,7 @@ pub const Lines = struct {
         var anchor: i32 = -1;
 
         if (check_while) {
-            const w = try l.checkWhileConditions(line, is_first, pos, stack);
+            const w = try l.checkWhileConditions(line, text, is_first, pos, stack);
             stack = w.stack;
             pos = w.pos;
             is_first = w.is_first;
@@ -362,6 +360,7 @@ pub const Lines = struct {
     fn checkWhileConditions(
         l: *Lines,
         line: []const u8,
+        text: u64,
         is_first_in: bool,
         pos_in: i32,
         stack_in: *State,
@@ -379,7 +378,7 @@ pub const Lines = struct {
         }
         while (whiles.pop()) |w| {
             const scanner = try g.whileScannerOf(w.rule, w.end_rule, is_first, pos == anchor);
-            const m = try l.search(scanner, line, l.text, pos) orelse {
+            const m = try l.search(scanner, line, text, pos) orelse {
                 stack = w.parent.?;
                 break;
             };

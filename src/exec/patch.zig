@@ -1,8 +1,9 @@
 //! A patch as `git diff` writes it, read into the hunks and lines of the
-//! machine's types, the hunks of an expanded diff, cut out of a patch
-//! that holds the whole file, and what a diff warns of: a bidirectional
-//! control among its lines, and the line endings git says beside the patch
-//! that it converts. Nothing here runs git.
+//! machine's types, and the line endings git says beside the patch that it
+//! converts. Whether the hunks grow, the hunks of an expanded diff, cut out
+//! of a patch that holds the whole file, and whether one holds a
+//! bidirectional control are `DiffHunk`'s, which the fake git reads them
+//! with too. Nothing here runs git.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -59,7 +60,7 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
             };
             if (counted) {
                 const said = if (line.len == 0) line else line[1..];
-                var entry: t.DiffLine = .{ .kind = .context, .text = try utf8(a, said, &read.not_utf8) };
+                var entry: t.DiffLine = .{ .kind = .context, .text = try t.DiffHunk.utf8(a, said, &read.not_utf8) };
                 if (sign != '+') {
                     entry.oldLine = old;
                     old += 1;
@@ -91,7 +92,7 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
                 open = numbers;
                 // A header is no line of the file: what it replaces is not applied.
                 var header_replaced = false;
-                open.?.header = try utf8(a, line, &header_replaced);
+                open.?.header = try t.DiffHunk.utf8(a, line, &header_replaced);
                 old = numbers.oldStart;
                 new = numbers.newStart;
                 old_left = numbers.oldLines;
@@ -155,8 +156,6 @@ fn starts(line: []const u8, prefix: []const u8) bool {
     return std.mem.startsWith(u8, line, prefix);
 }
 
-const utf8 = t.DiffHunk.utf8;
-
 /// Whether the last of the `hunks` of a patch with `context` lines of context ends where the file
 /// does: it has fewer lines of context after its last change, or its last line says the file ends
 /// there. Null where its lines can't tell, as they end with `context` lines of context.
@@ -175,12 +174,6 @@ pub fn linesAfter(hunks: []const t.DiffHunk, more: []const t.DiffHunk) bool {
     if (hunks.len == 0 or more.len == 0) return false;
     return more[more.len - 1].lineAfter() > hunks[hunks.len - 1].lineAfter();
 }
-
-/// Whether the hunks grow, the hunks of an expanded diff and whether one holds a bidirectional
-/// control are `DiffHunk`'s, which the fake git reads them with too.
-pub const grow = t.DiffHunk.grow;
-pub const expanded = t.DiffHunk.expanded;
-pub const hiddenBidi = t.DiffHunk.hiddenBidi;
 
 const LfsSizes = t.LfsSizes;
 
@@ -397,7 +390,7 @@ test "an expanded diff shows the changes, their context and the lines asked for"
     }
     // With no line asked for, it is what git shows with three lines of context, and each hunk
     // grows both ways.
-    const plain = try expanded(a, lines.items, &.{});
+    const plain = try t.DiffHunk.expanded(a, lines.items, &.{});
     try expectEqual(2, plain.len);
     try expectEqualStrings("@@ -7,7 +7,7 @@", plain[0].header);
     try expectEqualStrings("@@ -23,6 +23,7 @@", plain[1].header);
@@ -406,14 +399,14 @@ test "an expanded diff shows the changes, their context and the lines asked for"
 
     // The first hunk grown up to the first line, the second down to the last: the lines 14 to 22
     // are still hidden, between them.
-    const grown = try expanded(a, lines.items, &.{ .{ .from = 1, .to = 13 }, .{ .from = 23, .to = 99 } });
+    const grown = try t.DiffHunk.expanded(a, lines.items, &.{ .{ .from = 1, .to = 13 }, .{ .from = 23, .to = 99 } });
     try expectEqualStrings("@@ -1,13 +1,13 @@", grown[0].header);
     try expectEqualStrings("@@ -23,8 +23,9 @@", grown[1].header);
     try expectEqual(.{ false, true }, .{ grown[0].growsUp, grown[0].growsDown });
     try expectEqual(.{ true, false }, .{ grown[1].growsUp, grown[1].growsDown });
 
     // Hunks that meet are one, and one that shows every line grows no way.
-    const whole = try expanded(a, lines.items, &.{.{ .from = 1, .to = 31 }});
+    const whole = try t.DiffHunk.expanded(a, lines.items, &.{.{ .from = 1, .to = 31 }});
     try expectEqual(1, whole.len);
     try expectEqualStrings("@@ -1,30 +1,31 @@", whole[0].header);
     try expectEqual(.{ false, false }, .{ whole[0].growsUp, whole[0].growsDown });
@@ -423,7 +416,7 @@ test "an expanded diff shows the changes, their context and the lines asked for"
         .{ .kind = .removed, .oldLine = 1, .text = "a" },
         .{ .kind = .removed, .oldLine = 2, .text = "b" },
     };
-    const emptied = try expanded(a, gone, &.{});
+    const emptied = try t.DiffHunk.expanded(a, gone, &.{});
     try expectEqualStrings("@@ -1,2 +0,0 @@", emptied[0].header);
     try expectEqual(.{ false, false }, .{ emptied[0].growsUp, emptied[0].growsDown });
 }
@@ -460,7 +453,7 @@ test "the hunks of a patch say whether they grow up and down, to the first line,
     );
     // The last hunk has no context after its change: the file ends there.
     try expectEqual(true, lastEndsFile(read.hunks));
-    grow(read.hunks, true);
+    t.DiffHunk.grow(read.hunks, true);
     const hunks = read.hunks;
     try expectEqual(.{ false, true }, .{ hunks[0].growsUp, hunks[0].growsDown });
     try expectEqual(.{ true, true }, .{ hunks[1].growsUp, hunks[1].growsDown });
@@ -476,13 +469,13 @@ test "the hunks of a patch say whether they grow up and down, to the first line,
     const more = try parse(a, "@@ -3,6 +3,6 @@\n 3\n-4\n+four\n 5\n 6\n 7\n 8\n");
     try expect(linesAfter(three.hunks, more.hunks));
     try expect(!linesAfter(three.hunks, three.hunks));
-    grow(three.hunks, false);
+    t.DiffHunk.grow(three.hunks, false);
     try expectEqual(.{ true, true }, .{ three.hunks[0].growsUp, three.hunks[0].growsDown });
 
     // The lines of an emptied file, removed with nothing around them, grow no way.
     const emptied = try parse(a, "@@ -1,2 +0,0 @@\n-a\n-b\n");
     try expectEqual(true, lastEndsFile(emptied.hunks));
-    grow(emptied.hunks, true);
+    t.DiffHunk.grow(emptied.hunks, true);
     try expectEqual(.{ false, false }, .{ emptied.hunks[0].growsUp, emptied.hunks[0].growsDown });
 }
 
@@ -527,12 +520,12 @@ test "a line or a header that holds a bidirectional control is found, and no oth
     defer arena.deinit();
     const a = arena.allocator();
     const plain = try parse(a, "@@ -1 +1 @@ main\n-a \u{2026}\n+b \u{2028} \u{2065} \u{202f}\n");
-    try expect(!hiddenBidi(plain.hunks));
+    try expect(!t.DiffHunk.hiddenBidi(plain.hunks));
     for ([_][]const u8{ "\u{202a}", "\u{202e}", "\u{2066}", "\u{2069}" }) |control| {
         const line = try parse(a, try std.fmt.allocPrint(a, "@@ -1 +1 @@\n-a\n+if ok {s}b\n", .{control}));
-        try expect(hiddenBidi(line.hunks));
+        try expect(t.DiffHunk.hiddenBidi(line.hunks));
         const headed = try parse(a, try std.fmt.allocPrint(a, "@@ -1 +1 @@ x{s}\n-a\n+b\n", .{control}));
-        try expect(hiddenBidi(headed.hunks));
+        try expect(t.DiffHunk.hiddenBidi(headed.hunks));
     }
     // Cut short at the end of a line.
     const short: t.DiffHunk = .{
@@ -543,7 +536,7 @@ test "a line or a header that holds a bidirectional control is found, and no oth
         .newLines = 0,
         .lines = &.{},
     };
-    try expect(!hiddenBidi(&.{short}));
+    try expect(!t.DiffHunk.hiddenBidi(&.{short}));
 }
 
 test "git's warning of line endings it converts names the ending the file has and the one it gets" {

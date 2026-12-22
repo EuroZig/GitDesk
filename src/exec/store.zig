@@ -115,11 +115,6 @@ pub const Store = struct {
         store.* = undefined;
     }
 
-    /// The state as it is now, allocated in `arena`. The caller has the turn `SavedState`.
-    pub fn read(store: *Store, arena: Allocator, io: Io) Error!Saved {
-        return store.parsed(arena, io);
-    }
-
     /// Lets `change` alter the state and writes it. `change` is called with
     /// the state, an arena that lives until the state is written, and `args`. The caller has the
     /// turn `SavedState`.
@@ -127,12 +122,13 @@ pub const Store = struct {
         var scratch: std.heap.ArenaAllocator = .init(store.gpa);
         defer scratch.deinit();
         const arena = scratch.allocator();
-        var saved = try store.parsed(arena, io);
+        var saved = try store.read(arena, io);
         try @call(.auto, change, .{ &saved, arena } ++ args);
         try store.write(arena, io, saved);
     }
 
-    fn parsed(store: *Store, arena: Allocator, io: Io) Error!Saved {
+    /// The state as it is now, allocated in `arena`. The caller has the turn `SavedState`.
+    pub fn read(store: *Store, arena: Allocator, io: Io) Error!Saved {
         if (store.text == null) {
             const path = try std.fs.path.join(arena, &.{ store.dir, file_name });
             const limit: Io.Limit = .limited(64 * 1024 * 1024);

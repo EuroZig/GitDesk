@@ -75,7 +75,7 @@ pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
     const refused = try r.exec(args);
     if (refused.code == 0) return submodules.bringAlong(r, .init);
     if (!try overwritesChanges(work, target)) return r.failed(args, refused);
-    const made = try stash.pushMarked(r, request.branch) orelse return r.failed(args, refused);
+    const made = try stash.pushMarked(r, request.branch, null) orelse return r.failed(args, refused);
     const again = try r.exec(args);
     const switched = again.code == 0;
     const entry = stash_entries.bySha(try stash.entries(r), made) orelse

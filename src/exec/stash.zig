@@ -72,7 +72,7 @@ fn pushOf(work: *Work, paths: ?[]const []const u8) !t.Stashed {
     const r = &work.run;
     const branch = try stashingBranch(r);
     const older = ofBranch(try entries(r), branch);
-    const made = if (paths) |some| try pushAlone(work, branch, some) else try pushMarkedOf(r, branch, null);
+    const made = if (paths) |some| try pushAlone(work, branch, some) else try pushMarked(r, branch, null);
     const sha = made orelse return .{ .made = null };
     if (older) |entry| if (bySha(try entries(r), entry.sha)) |moved| {
         _ = try r.out(&.{ "stash", "drop", "--quiet", moved.place });
@@ -80,15 +80,10 @@ fn pushOf(work: *Work, paths: ?[]const []const u8) !t.Stashed {
     return .{ .made = sha };
 }
 
-/// Puts every change of the working tree on a new stash marked for `branch`, as `push` does, and
+/// Puts every change of the working tree, or of the files the pathspec file `from` names, as
+/// `--pathspec-from-file=<file>` says, on a new stash marked for `branch`, as `push` does, and
 /// drops none: the commit of the stash made, null where there was nothing to put away.
-pub fn pushMarked(r: *git.Run, branch: []const u8) !?[]const u8 {
-    return pushMarkedOf(r, branch, null);
-}
-
-/// `pushMarked`, of every change or of the files the pathspec file `from` names, as
-/// `--pathspec-from-file=<file>` says.
-fn pushMarkedOf(r: *git.Run, branch: []const u8, from: ?[]const u8) !?[]const u8 {
+pub fn pushMarked(r: *git.Run, branch: []const u8, from: ?[]const u8) !?[]const u8 {
     const before = try newest(r);
     const message = try messageOf(r.arena, branch);
     const args = [_][]const u8{
@@ -150,7 +145,7 @@ fn pushOfIndex(
         try back.append(r.arena, try r.arena.print(":(literal){s}", .{path}));
     };
     if (back.items.len > 4) _ = try r.out(back.items);
-    return pushMarkedOf(r, branch, from);
+    return pushMarked(r, branch, from);
 }
 
 /// Brings the change the stash `file.sha` holds of the file `file.path` back into the working tree,
@@ -182,17 +177,72 @@ pub fn restoreFile(work: *Work, file: t.StashFile) !void {
     _ = try r.out(&.{ "apply", "--whitespace=nowarn", "--", where });
 }
 
-/// The files of the stash whose commit is `sha`, its untracked ones among them, as
-/// `stash_files_args` of the status lists them: `Git.StashEntryFiles`. A commit git doesn't have
-/// fails with git's words (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+/// The files of a stash, before its commit and theirs, a commit a record each, which starts with
+/// `P` and its parents: the stash, whose changes are against its first parent, the commit it was
+/// made on; and its third parent if it has one, a commit without a parent of the untracked files
+/// it took.
+const files_args = [_][]const u8{
+    "log",           "-z",     "--no-color",                 "--no-show-signature", "--no-renames",
+    "--name-status", "--root", "--diff-merges=first-parent", "--format=P%P",        "--end-of-options",
+};
+
+/// The files of the stash whose commit is `sha`, its untracked ones among them, as `files_args`
+/// lists them: `Git.StashEntryFiles`. A commit git doesn't have fails with git's words
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
 pub fn entryFiles(work: *Work, sha: []const u8) !t.StashContents {
     try work.inSubject();
     const r = &work.run;
     const a = work.arena;
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &status.stash_files_args);
+    try args.appendSlice(a, &files_args);
     try args.appendSlice(a, &.{ sha, try a.print("^{s}^1", .{sha}), try a.print("^{s}^2", .{sha}), "--" });
-    return .{ .sha = sha, .files = try status.parseStashFiles(a, try r.out(args.items)) };
+    return .{ .sha = sha, .files = try parseFiles(a, try r.out(args.items)) };
+}
+
+/// Reads the output of `files_args`: the changes of the stash, and the untracked files it took,
+/// which are new. A record of a commit is `P` and its parents, then a status and a path for each
+/// file; the commit of the untracked files has no parent.
+fn parseFiles(a: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const t.ChangedFile {
+    var changes: std.ArrayList(t.ChangedFile) = .empty;
+    var untracked = false;
+    var fields = std.mem.splitScalar(u8, text, 0);
+    while (fields.next()) |raw| {
+        // git puts a line end between a record's parents and its files.
+        const field = std.mem.trimStart(u8, raw, "\r\n");
+        if (field.len == 0) continue;
+        if (field[0] == 'P') {
+            untracked = field.len == 1;
+            continue;
+        }
+        const path = fields.next() orelse break;
+        try changes.append(a, .{ .path = path, .kind = if (untracked) .new else status.kindOfStatus(field[0]) });
+    }
+    return changes.items;
+}
+
+test "the files of a stash are its changes and the untracked files it took" {
+    const expectEqual = std.testing.expectEqual;
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const text = "Pc309 1143 c5ce\x00\nM\x00a\x00D\x00c\x00A\x00d\x00\x00P\x00\nA\x00u/x y\x00";
+    const files = try parseFiles(arena.allocator(), text);
+    const expected = [_]t.ChangedFile{
+        .{ .path = "a", .kind = .modified },
+        .{ .path = "c", .kind = .deleted },
+        .{ .path = "d", .kind = .new },
+        .{ .path = "u/x y", .kind = .new },
+    };
+    try expectEqual(expected.len, files.len);
+    for (expected, files) |want, got| {
+        try expectEqualStrings(want.path, got.path);
+        try expectEqual(want.kind, got.kind);
+    }
+    // A stash of untracked files alone has no changes of its own.
+    const untracked = try parseFiles(arena.allocator(), "Pc309 1143 c5ce\x00P\x00\nD\x00Pfile\x00");
+    try expectEqual(1, untracked.len);
+    try expectEqualStrings("Pfile", untracked[0].path);
+    try expectEqual(.new, untracked[0].kind);
 }
 
 /// The commit `refs/stash` names, without the end of its line; null where there is none.

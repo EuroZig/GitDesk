@@ -99,7 +99,7 @@ pub const Source = struct {
 
     fn resolveAnchors(s: *const Source, allow_a: bool, allow_g: bool) []const u8 {
         if (!s.has_anchor) return s.source;
-        return s.anchors[@as(usize, @intFromBool(allow_a)) * 2 + @intFromBool(allow_g)];
+        return s.anchors[anchorIndex(allow_a, allow_g)];
     }
 
     /// The source with each `\N` the text of group N of what the begin matched, escaped.
@@ -132,15 +132,26 @@ pub const Source = struct {
 pub fn compiles(arena: Allocator, raw: []const u8) !bool {
     onig.initialize();
     const s: Source = try .init(arena, raw, .end);
+    onig.onig_free(newRegex(s.source) orelse return false);
+    return true;
+}
+
+/// `source` compiled by Oniguruma, as a scanner compiles each of its regexes: null where it is not
+/// one Oniguruma compiles.
+fn newRegex(source: []const u8) ?*onig.Regex {
     var einfo: onig.ErrorInfo = .{};
     var regex: ?*onig.Regex = null;
-    const p: [*]const u8 = if (s.source.len == 0) "" else s.source.ptr;
+    const p: [*]const u8 = if (source.len == 0) "" else source.ptr;
     const options = onig.option_capture_group;
-    if (onig.onig_new(&regex, p, p + s.source.len, options, onig.utf8(), onig.defaultSyntax(), &einfo) != onig.normal) {
-        return false;
+    if (onig.onig_new(&regex, p, p + source.len, options, onig.utf8(), onig.defaultSyntax(), &einfo) != onig.normal) {
+        return null;
     }
-    onig.onig_free(regex.?);
-    return true;
+    return regex;
+}
+
+/// The place of the variant of a source where `\A` and `\G` may match or not, among the four.
+fn anchorIndex(allow_a: bool, allow_g: bool) usize {
+    return @as(usize, @intFromBool(allow_a)) * 2 + @intFromBool(allow_g);
 }
 
 fn hasBackReferences(s: []const u8) bool {
@@ -224,7 +235,7 @@ pub const SourceList = struct {
     /// The scanner for a search where `\A` and `\G` may match or not, where it is compiled.
     pub fn compiled(l: *const SourceList, allow_a: bool, allow_g: bool) ?*Scanner {
         if (!l.has_anchors) return l.plain;
-        return l.by_anchors[@as(usize, @intFromBool(allow_a)) * 2 + @intFromBool(allow_g)];
+        return l.by_anchors[anchorIndex(allow_a, allow_g)];
     }
 
     /// The scanner for a search where `\A` and `\G` may match or not, compiled once.
@@ -233,7 +244,7 @@ pub const SourceList = struct {
             if (l.plain == null) l.plain = try Scanner.init(gpa, l.items.items, null);
             return l.plain.?;
         }
-        const v = @as(usize, @intFromBool(allow_a)) * 2 + @intFromBool(allow_g);
+        const v = anchorIndex(allow_a, allow_g);
         if (l.by_anchors[v] == null) l.by_anchors[v] = try Scanner.init(gpa, l.items.items, .{ allow_a, allow_g });
         return l.by_anchors[v].?;
     }
@@ -283,16 +294,10 @@ pub const Scanner = struct {
             targets[i] = item.target;
             const source = if (anchors) |a| item.resolveAnchors(a[0], a[1]) else item.source;
             const region = onig.onig_region_new() orelse return error.OutOfMemory;
-            var einfo: onig.ErrorInfo = .{};
-            var regex: ?*onig.Regex = null;
-            const p: [*]const u8 = if (source.len == 0) "" else source.ptr;
-            const options = onig.option_capture_group;
-            const r = onig.onig_new(&regex, p, p + source.len, options, onig.utf8(), onig.defaultSyntax(), &einfo);
-            if (r != onig.normal) {
+            regexes[i] = newRegex(source) orelse {
                 onig.onig_region_free(region, 1);
                 return error.BadRegex;
-            }
-            regexes[i] = regex.?;
+            };
             last[i] = .{ .region = region, .has_g = std.mem.find(u8, source, "\\G") != null };
             compiled += 1;
         }

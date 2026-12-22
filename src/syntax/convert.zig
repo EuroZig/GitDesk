@@ -123,7 +123,7 @@ const Converting = struct {
             const found = if (obj.get("patterns")) |p|
                 try c.patternsOf(p, repository)
             else if (string(obj, "include")) |include|
-                try c.includes(&.{include}, repository)
+                try c.included(include, repository)
             else
                 Patterns{};
             rule.kind = .{ .include_only = .{ .patterns = found.patterns, .has_missing = found.has_missing } };
@@ -210,12 +210,11 @@ const Converting = struct {
         return .{ .patterns = out.items, .has_missing = value.array.items.len != out.items.len };
     }
 
-    fn includes(c: *Converting, names: []const []const u8, repository: *const Repository) !Patterns {
-        var out: std.ArrayList(u32) = .empty;
-        for (names) |name| {
-            if (try c.resolveInclude(name, repository)) |i| if (!c.skippable(i)) try out.append(c.arena, i);
-        }
-        return .{ .patterns = out.items, .has_missing = names.len != out.items.len };
+    /// The rule the include `name` finds, as the one pattern of a rule, as `patternsOf` keeps it.
+    fn included(c: *Converting, name: []const u8, repository: *const Repository) !Patterns {
+        const id = try c.resolveInclude(name, repository) orelse return .{ .has_missing = true };
+        if (c.skippable(id)) return .{ .has_missing = true };
+        return .{ .patterns = try c.arena.dupe(u32, &.{id}) };
     }
 
     fn skippable(c: *const Converting, id: u32) bool {

@@ -194,17 +194,17 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             // same patch with a line more of context can.
             const ends = patch_of.lastEndsFile(read.hunks) orelse
                 !try linesAfter(r, args.items, lines_at, read.hunks);
-            patch_of.grow(read.hunks, ends);
+            t.DiffHunk.grow(read.hunks, ends);
         },
         .wholeFile => {},
         .expanded => |expanded| {
             // The patch of the whole file is one hunk.
             var all: std.ArrayList(t.DiffLine) = .empty;
             for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
-            loaded.hunks = try patch_of.expanded(a, all.items, expanded.shown);
+            loaded.hunks = try t.DiffHunk.expanded(a, all.items, expanded.shown);
         },
     };
-    loaded.hiddenBidi = patch_of.hiddenBidi(loaded.hunks);
+    loaded.hiddenBidi = t.DiffHunk.hiddenBidi(loaded.hunks);
     // A line that is not UTF-8 has text in place of its bytes, which no colour of its file fits.
     if (loaded.notUtf8 or loaded.hunks.len == 0) return loaded;
     // The new file of a change is the working tree's; any other side, the blob its patch names.
@@ -266,7 +266,7 @@ fn untrackedOther(work: *Work, path: []const u8) !?t.LoadedDiff {
                 .content = .text,
                 .notUtf8 = read.not_utf8,
                 .hunks = read.hunks,
-                .hiddenBidi = patch_of.hiddenBidi(read.hunks),
+                .hiddenBidi = t.DiffHunk.hiddenBidi(read.hunks),
             };
         },
         else => return null,

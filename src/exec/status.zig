@@ -37,14 +37,6 @@ pub const status_args = [_][]const u8{
     "--show-stash", "--no-renames",   "--untracked-files=all",
 };
 pub const remote_args = [_][]const u8{"remote"};
-/// The files of a stash, before its commit and theirs, a commit a record each, which starts with
-/// `P` and its parents: the stash, whose changes are against its first parent, the commit it was
-/// made on; and its third parent if it has one, a commit without a parent of the untracked files
-/// it took.
-pub const stash_files_args = [_][]const u8{
-    "log",           "-z",     "--no-color",                 "--no-show-signature", "--no-renames",
-    "--name-status", "--root", "--diff-merges=first-parent", "--format=P%P",        "--end-of-options",
-};
 /// The worktrees of the repository, a record of NUL-ended lines each, which an empty line ends.
 pub const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
 /// The entries of the index, each its mode, its object, its stage, a tab and its path, ended by a
@@ -578,29 +570,6 @@ fn count(word: ?[]const u8) u32 {
     return std.fmt.parseInt(u32, text, 10) catch 0;
 }
 
-// ---- the stash: git log of its commits ----
-
-/// Reads the output of `stash_files_args`: the changes of the stash, and the untracked files it
-/// took, which are new. A record of a commit is `P` and its parents, then a status and a path for
-/// each file; the commit of the untracked files has no parent.
-pub fn parseStashFiles(a: Allocator, text: []const u8) Allocator.Error![]const t.ChangedFile {
-    var changes: std.ArrayList(t.ChangedFile) = .empty;
-    var untracked = false;
-    var fields = std.mem.splitScalar(u8, text, 0);
-    while (fields.next()) |raw| {
-        // git puts a line end between a record's parents and its files.
-        const field = std.mem.trimStart(u8, raw, "\r\n");
-        if (field.len == 0) continue;
-        if (field[0] == 'P') {
-            untracked = field.len == 1;
-            continue;
-        }
-        const path = fields.next() orelse break;
-        try changes.append(a, .{ .path = path, .kind = if (untracked) .new else kindOfStatus(field[0]) });
-    }
-    return changes.items;
-}
-
 /// The kind of a change from its letter in `git diff --name-status --no-renames`.
 pub fn kindOfStatus(letter: u8) t.ChangeKind {
     return switch (letter) {
@@ -815,27 +784,4 @@ test "the main worktree reached through a link is named as the list names the re
         .{ .git = null, .named = "/tmp/repo" },
     });
     try std.testing.expectEqualStrings("/private/tmp/repo", gone[0].path);
-}
-
-test "the files of a stash are its changes and the untracked files it took" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const text = "Pc309 1143 c5ce\x00\nM\x00a\x00D\x00c\x00A\x00d\x00\x00P\x00\nA\x00u/x y\x00";
-    const files = try parseStashFiles(arena.allocator(), text);
-    const expected = [_]t.ChangedFile{
-        .{ .path = "a", .kind = .modified },
-        .{ .path = "c", .kind = .deleted },
-        .{ .path = "d", .kind = .new },
-        .{ .path = "u/x y", .kind = .new },
-    };
-    try expectEqual(expected.len, files.len);
-    for (expected, files) |want, got| {
-        try expectEqualStrings(want.path, got.path);
-        try expectEqual(want.kind, got.kind);
-    }
-    // A stash of untracked files alone has no changes of its own.
-    const untracked = try parseStashFiles(arena.allocator(), "Pc309 1143 c5ce\x00P\x00\nD\x00Pfile\x00");
-    try expectEqual(1, untracked.len);
-    try expectEqualStrings("Pfile", untracked[0].path);
-    try expectEqual(.new, untracked[0].kind);
 }

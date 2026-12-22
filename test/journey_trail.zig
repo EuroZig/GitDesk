@@ -61,15 +61,13 @@ const reflog: t.Reflog = .{ .entries = &.{.{
 /// The repository of the journeys, with a stash, so that each area of the sidebar is shown.
 const over: journey.Over = .{ .stashes = journey.main_stash };
 
-/// Each read the calls in flight wait for ends, with what the repository holds.
-fn settle(j: *Journey) !void {
-    while (true) {
-        const calls = j.rt.calls(j.arena.allocator());
-        const call = for (calls) |c| {
-            if (j.rt.awaits(c.request.call.id)) break c;
-        } else return;
-        const op = call.request.call.op;
-        const result: M.Result = switch (call.request.waitsFor().?) {
+/// The answers of the trail's journeys, which differ from a tour's (`Journey.settle`): the files,
+/// the content and the blame of the revision asked, the issues, the authors and the reflog above,
+/// an empty log and diff, and the status as it is, newer than the one before, so that a status
+/// the journey notified stays.
+const Answers = struct {
+    pub fn answer(_: Answers, j: *Journey, op: M.Operation, effect: M.Effect) !?M.Result {
+        return switch (effect) {
             .@"Git.Files" => .{ .@"Git.Files" = .{
                 .rev = (try j.step(op, .@"Git.Files")).rev,
                 .commit = tree.commit,
@@ -95,20 +93,20 @@ fn settle(j: *Journey) !void {
             } },
             .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } },
             .@"Git.Diff" => .{ .@"Git.Diff" = .{} },
-            // The status as it is, newer than the one before.
             .@"Git.Status" => status: {
                 var now = uim.typed.clone(j.arena.allocator(), j.app.st());
                 j.version += 1;
                 now.version = j.version;
                 break :status .{ .@"Git.Status" = now };
             },
-            else => |effect| {
-                std.debug.print("{t} waits for {t}\n", .{ call.request.call.op, effect });
-                return error.TestUnexpectedStep;
-            },
+            else => null,
         };
-        j.resolve(call.request.call.id, .{ .result = result });
     }
+};
+
+/// Each read the calls in flight wait for ends, with what the repository holds.
+fn settle(j: *Journey) !void {
+    try j.settleBy(Answers{});
 }
 
 /// A window on the Changes of the repository `over` holds, which keeps `issues`.

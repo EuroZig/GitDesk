@@ -1426,17 +1426,40 @@ pub const Journey = struct {
         }
     }
 
-    /// Each read that waits is answered as the repository `over` holds it: the diff of `app.js`
-    /// (`app_js_diff`), the tree of HEAD, the reflog, the files of the stash, the authors, the
-    /// status. A fetch is left to run: a tour over a busy remote holds one all along.
+    /// Each read that waits is answered as the repository `over` holds it (`TourAnswers`).
     pub fn settle(j: *Journey, over: Over) !void {
+        try j.settleBy(TourAnswers{ .over = over });
+    }
+
+    /// Each read the calls in flight wait for ends with what `answers.answer(j, op, effect)` gives,
+    /// and fails the test where it gives null. A fetch is left to run: a tour over a busy remote
+    /// holds one all along.
+    pub fn settleBy(j: *Journey, answers: anytype) !void {
         while (true) {
             const calls = j.rt.calls(j.arena.allocator());
             const call = for (calls) |c| {
                 if (c.request.call.op == .@"Op.Fetch") continue;
                 if (j.rt.awaits(c.request.call.id)) break c;
             } else return;
-            const result: M.Result = switch (call.request.waitsFor().?) {
+            const op = call.request.call.op;
+            const effect = call.request.waitsFor().?;
+            const result = try answers.answer(j, op, effect) orelse {
+                std.debug.print("{t} waits for {t}\n", .{ op, effect });
+                return error.TestUnexpectedStep;
+            };
+            j.resolve(call.request.call.id, .{ .result = result });
+        }
+    }
+
+    /// The answers of a tour, as the repository `over` holds it: the diff of `app.js`
+    /// (`app_js_diff`), the tree of HEAD, the reflog, the files of the stash, the authors, the
+    /// status.
+    const TourAnswers = struct {
+        over: Over,
+
+        pub fn answer(answers: TourAnswers, j: *Journey, _: M.Operation, effect: M.Effect) !?M.Result {
+            const over = answers.over;
+            return switch (effect) {
                 .@"Git.Diff" => .{ .@"Git.Diff" = app_js_diff },
                 .@"Git.Status" => .{ .@"Git.Status" = j.status(over) },
                 .@"Git.Files" => .{ .@"Git.Files" = tour_tree },
@@ -1451,14 +1474,10 @@ pub const Journey = struct {
                     .files = app_js_modified,
                 } },
                 .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = j.status(over).commits, .total = 2 } },
-                else => |effect| {
-                    std.debug.print("{t} waits for {t}\n", .{ call.request.call.op, effect });
-                    return error.TestUnexpectedStep;
-                },
+                else => null,
             };
-            j.resolve(call.request.call.id, .{ .result = result });
         }
-    }
+    };
 
     /// Opens `view` from the changes, the repository as `over` holds it: the menus of its last
     /// branch, of origin's `main`, of `demo` among the worktrees and of its first submodule, of the

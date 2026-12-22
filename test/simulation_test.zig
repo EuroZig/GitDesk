@@ -269,17 +269,31 @@ fn locateAtNewest(j: *journey.Journey) !void {
     try j.answer(.@"Op.RelocateRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
 }
 
+/// The fake git of the ordinary state behind a journey's core, and an arena for what a test reads.
+const Fake = struct {
+    git: world.World,
+    arena: std.heap.ArenaAllocator,
+
+    fn init(j: *journey.Journey) !Fake {
+        return .{ .git = try .init(std.testing.allocator, j.core, null), .arena = .init(std.testing.allocator) };
+    }
+
+    fn deinit(fake: *Fake) void {
+        fake.arena.deinit();
+        fake.git.deinit();
+    }
+};
+
 test "a change from outside spares the worktree a switch is opening" {
     const j = try journey.Journey.start(.{});
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.core, null);
-    defer git.deinit();
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    var fake: Fake = try .init(j);
+    defer fake.deinit();
+    const git = &fake.git;
+    const a = fake.arena.allocator();
     try switchToNewest(j);
     // The simulator hands the world the calls the runtime holds.
-    try world_file.handCalls(&git, j.rt.calls(a));
+    try world_file.handCalls(git, j.rt.calls(a));
     try std.testing.expect(git.opening("/r/wt-2"));
     const removes = seedDrawing(removes_newest_worktree);
     // The same change in a world that holds no call removes it.
@@ -289,7 +303,7 @@ test "a change from outside spares the worktree a switch is opening" {
     try outside.changeOutside(&other, a, other.find("/r/gitdesk-ux-test").?, unheld.random());
     try std.testing.expect(other.find("/r/wt-2") == null);
     var prng: std.Random.DefaultPrng = .init(removes);
-    try outside.changeOutside(&git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
@@ -298,20 +312,19 @@ test "a change from outside spares the worktree a switch is opening" {
 test "a change from outside spares the worktree a window shows, made in another working tree" {
     const j = try journey.Journey.start(.{});
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.core, null);
-    defer git.deinit();
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    var fake: Fake = try .init(j);
+    defer fake.deinit();
+    const git = &fake.git;
+    const a = fake.arena.allocator();
     // The window has the newest worktree of the ordinary state open, and no call is in flight.
     try switchToNewest(j);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
-    try world_file.handCalls(&git, j.rt.calls(a));
+    try world_file.handCalls(git, j.rt.calls(a));
     try std.testing.expect(!git.opening("/r/wt-2"));
     // A terminal in the main working tree, which another window shows, removes the newest
     // worktree while there are two: not the one this window shows.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
-    try outside.changeOutside(&git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
 }
 
@@ -320,17 +333,16 @@ test "a change from outside spares the worktree a window shows, made in another 
 test "a change from outside spares the worktree a relocation is opening" {
     const j = try journey.Journey.begin();
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.core, null);
-    defer git.deinit();
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    var fake: Fake = try .init(j);
+    defer fake.deinit();
+    const git = &fake.git;
+    const a = fake.arena.allocator();
     try locateAtNewest(j);
-    try world_file.handCalls(&git, j.rt.calls(a));
+    try world_file.handCalls(git, j.rt.calls(a));
     try std.testing.expect(git.opening("/r/wt-2"));
     // A terminal in the main working tree removes the newest worktree while there are two.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
-    try outside.changeOutside(&git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
     try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
@@ -340,11 +352,10 @@ test "a change from outside names the tags gone that wait for a repository locat
     const repo_file = @import("fake_git/repository.zig");
     const j = try journey.Journey.begin();
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.core, null);
-    defer git.deinit();
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    var fake: Fake = try .init(j);
+    defer fake.deinit();
+    const git = &fake.git;
+    const a = fake.arena.allocator();
     try locateAtNewest(j);
     try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.current.get().?);
@@ -356,7 +367,7 @@ test "a change from outside names the tags gone that wait for a repository locat
     j.app.shared.setTagsWaiting("/r/wt-2", tags.items);
     // A terminal in it deletes a tag, and the status the watcher reads names it gone.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(&.{ .{ .below = 18, .is = 17 }, .{ .below = 7, .is = 5 } }));
-    const read = (try outside.disturb(&git, a, prng.random())).notified.status;
+    const read = (try outside.disturb(git, a, prng.random())).notified.status;
     try std.testing.expectEqual(tags.items.len - 1, repo.git.tags.items.len);
     try std.testing.expectEqual(1, read.goneTags.len);
     try std.testing.expect(repo_file.refIn(repo.git.tags.items, read.goneTags[0]) == null);
@@ -366,14 +377,13 @@ test "a fetch told to stop is killed at a stage the seed draws: before it fetche
     const repo_file = @import("fake_git/repository.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
-    var git: world.World = try .init(std.testing.allocator, j.core, null);
-    defer git.deinit();
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
+    var fake: Fake = try .init(j);
+    defer fake.deinit();
+    const git = &fake.git;
+    const a = fake.arena.allocator();
     const repo = git.find("/r/gitdesk-ux-test").?;
     var prng: std.Random.DefaultPrng = .init(1);
-    try outside.pushedElsewhere(&git, outside.upstreamRemote(&git, repo).?, "Pushed elsewhere", prng.random());
+    try outside.pushedElsewhere(git, outside.upstreamRemote(git, repo).?, "Pushed elsewhere", prng.random());
     const before = repo_file.trackingOf(repo.git, "main").?;
     var request: S.Rt.Request = .{
         .call = undefined,
@@ -389,7 +399,7 @@ test "a fetch told to stop is killed at a stage the seed draws: before it fetche
     for (0..64) |n| {
         git.version = n;
         var job: S.Job = .{ .request = &request, .told_to_stop = true };
-        try std.testing.expectError(error.OpFailed, executor.execute(&git, a, .@"Git.Fetch", &job));
+        try std.testing.expectError(error.OpFailed, executor.execute(git, a, .@"Git.Fetch", &job));
         try std.testing.expectEqual(.Cancelled, job.failure.?.name);
         if (std.mem.eql(u8, repo_file.trackingOf(repo.git, "main").?, before)) killed_before += 1 else break;
     } else return error.NeverFetched;

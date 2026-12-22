@@ -29,20 +29,29 @@ const lines: []const t.DiffLine = &.{
     .{ .kind = .added, .newLine = 4, .text = "one two" },
 };
 
-test "Words draws a changed line once, picks by the run, and switching back changes no pick" {
+const hunk: t.DiffHunk = .{
+    .header = "@@ -1,5 +1,4 @@",
+    .oldStart = 1,
+    .oldLines = 5,
+    .newStart = 1,
+    .newLines = 4,
+    .lines = lines,
+};
+
+/// A window on the Changes with `app.js` selected, its diff the one hunk of `lines`, in the
+/// unified layout.
+fn withWords() !*Journey {
     const j = try Journey.start(.{});
-    defer j.destroy();
+    errdefer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    const hunk: t.DiffHunk = .{
-        .header = "@@ -1,5 +1,4 @@",
-        .oldStart = 1,
-        .oldLines = 5,
-        .newStart = 1,
-        .newLines = 4,
-        .lines = lines,
-    };
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
+    return j;
+}
+
+test "Words draws a changed line once, picks by the run, and switching back changes no pick" {
+    const j = try withWords();
+    defer j.destroy();
     // A line of the second run left out in the unified layout.
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 6, .to = 6 });
     const before = try picked(j);
@@ -101,19 +110,8 @@ test "Words draws a changed line once, picks by the run, and switching back chan
 }
 
 test "a click on a run of Words partly included includes all of it, whichever of its lines are" {
-    const j = try Journey.start(.{});
+    const j = try withWords();
     defer j.destroy();
-    j.send(.@"changes.file.select", .{ .path = "app.js" });
-    const hunk: t.DiffHunk = .{
-        .header = "@@ -1,5 +1,4 @@",
-        .oldStart = 1,
-        .oldLines = 5,
-        .newStart = 1,
-        .newLines = 4,
-        .lines = lines,
-    };
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
     // The second line of the second run left out in the unified layout: its first stays included.
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 7, .to = 7 });
     // A drag over the run that starts on its line included leaves the run out, as GitHub Desktop's
@@ -146,19 +144,8 @@ test "a click on a run of Words partly included includes all of it, whichever of
 }
 
 test "a drag upwards in Words is decided by the run it starts on" {
-    const j = try Journey.start(.{});
+    const j = try withWords();
     defer j.destroy();
-    j.send(.@"changes.file.select", .{ .path = "app.js" });
-    const hunk: t.DiffHunk = .{
-        .header = "@@ -1,5 +1,4 @@",
-        .oldStart = 1,
-        .oldLines = 5,
-        .newStart = 1,
-        .newLines = 4,
-        .lines = lines,
-    };
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .hunks = &.{hunk} } });
-    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
     try j.layoutDiffs(.words);
     // The second run left out by its mark, the first included.
     const first = (try j.shownDiff()).words.items[2].lines.?;

@@ -135,7 +135,8 @@
 #                        issue assigned to a fourth: the list, a search by name, by address and
 #                        one that finds no one, an author's page, its numbers and the bars of
 #                        their weeks by their accessibility labels, light and dark, and the page
-#                        of the person of the issue alone, without commits
+#                        of the person of the issue alone, without commits; a click under the last
+#                        author keeps the author selected
 #   refs                 the area Refs, hidden until View shows it: every ref of a repository with
 #                        tags, a note, a stash, an issue and a tree, HEAD first and the others in
 #                        their groups, light and dark, a group closed and opened, a search by
@@ -3449,6 +3450,10 @@ axchild author.chart 2 Week of 2026-01-19: No commits
 axchild author.chart 3 Week of 2026-01-26: 3 commits
 gone author.chartNote
 $(light_and_dark $out/authors-3-page-light $out/authors-3-page-dark)
+# A click under the last author keeps the author selected, with their page.
+clickbelow authors.list
+rowselected author:0
+is author.name Ada Lovelace
 # The search keeps the author selected where it still lists them.
 type authors.search ada
 rows authors.list 1

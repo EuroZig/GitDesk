@@ -46,6 +46,8 @@
 //                        between
 //   chiphelp <id> <words> <text>  until the help (the tooltip) of the chip of these words, which
 //                        hold no space, in that text view contains this text
+//   clickbelow <id>      a mouse click on no row of the table with this identifier, in the middle
+//                        of the part in view under its last row, once it shows one
 //   rightclick <id>      a right click in the middle of the view
 //   doubleclick <id>     a double click in the middle of the view: two clicks, the second once
 //                        the core answered the first, counted as the second of two
@@ -586,9 +588,9 @@ final class UIScript {
 
     /// The commands that act: each is followed once what it caused settled (`settled`).
     private static let acting: Set<String> = [
-        "click", "link", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
-        "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "wheel", "gutter",
-        "rightgutter", "drag",
+        "click", "clickbelow", "link", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select",
+        "pick", "menubar", "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll",
+        "wheel", "gutter", "rightgutter", "drag",
         "text", "righttext", "textdrag", "textword", "findtype", "typeat", "textclick", "linedrag", "textfind",
         "textafter", "drop", "dragover", "dragend", "carddrop",
         "cardover", "cardrefused", "width",
@@ -1809,6 +1811,24 @@ final class UIScript {
                 else { fail("no event") }
                 NSApp.postEvent(event, atStart: false)
             }
+        case "clickbelow":
+            // A click on no row: in the middle of the part of the table in view under its last row.
+            guard let table = find(argument) as? NSTableView, let window = table.window else {
+                return retry("no table \(argument)")
+            }
+            if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
+            let shown = table.visibleRect
+            let top = table.numberOfRows > 0 ? table.rect(ofRow: table.numberOfRows - 1).maxY : shown.minY
+            if shown.maxY - top < 4 { return retry("\(argument) shows no space under its last row") }
+            if Self.now - lastClick <= 1.5 * NSEvent.doubleClickInterval {
+                return retry("\(argument) is clicked a moment after another click")
+            }
+            let at = table.convert(NSPoint(x: shown.midX, y: (max(top, shown.minY) + shown.maxY) / 2), to: nil)
+            guard let hit = frameView(of: window)?.hitTest(at), hit.isDescendant(of: table) else {
+                return retry("the space under the rows of \(argument) is covered")
+            }
+            lastClick = Self.now
+            post([.leftMouseDown, .leftMouseUp], at: [at], in: window)
         case "type":
             // The caret after the text, as typing leaves it.
             if let view = find(argument) as? NSTextView {

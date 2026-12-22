@@ -31,6 +31,9 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var rowsShown: UInt64?
     /// The selection of the rows is being set from an event, not by the user.
     private var applying = false
+    /// The row the last event selects, if any.
+    private var selected: Int?
+    private var selectedRows: IndexSet { selected.map { IndexSet(integer: $0) } ?? IndexSet() }
 
     /// A row of the list: an author, by the id `author.select` sends.
     struct AuthorRow: Equatable {
@@ -118,10 +121,9 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             rowsShown = key
             readRows(model.has_rows != 0 ? Int(model.rows) : 0)
         }
-        let selected = optional(model.has_selectedRow, model.selectedRow).map(Int.init)
-        let wanted = selected.map { IndexSet(integer: $0) } ?? IndexSet()
-        if wanted != table.selectedRowIndexes {
-            table.selectRowIndexes(wanted, byExtendingSelection: false)
+        selected = optional(model.has_selectedRow, model.selectedRow).map(Int.init)
+        if selectedRows != table.selectedRowIndexes {
+            table.selectRowIndexes(selectedRows, byExtendingSelection: false)
             if let selected { table.scrollRowToVisible(selected) }
         }
         applying = false
@@ -159,7 +161,12 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let row = table.selectedRow
         if let shown, shown.can(GD_ACTION_author_select), row >= 0, row < rows.count {
             core.send(gd_AuthorPick(authorId: rows[row].id), gd_send_author_select)
+            return
         }
+        // A click on no row sends nothing: the row the model selects stays selected.
+        applying = true
+        table.selectRowIndexes(selectedRows, byExtendingSelection: false)
+        applying = false
     }
 }
 

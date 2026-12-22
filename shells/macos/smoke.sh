@@ -905,11 +905,32 @@ expect welcome.name Ada Lovelace
 click welcome.finish
 wait blank.addLocal
 click blank.addLocal
-type field:path ${1:-$tmp/repo}
+$(submit_path "${1:-$tmp/repo}")
+wait changes.filesLabel
+SCRIPT
+}
+
+# The lines of a UI script that type the path $1 into the open dialog's field and submit it, which
+# closes the dialog. A script has it as `$(submit_path $tmp/other)`.
+submit_path() {
+    cat <<SCRIPT
+type field:path $1
 wait dialog.submit
 click dialog.submit
 gone dialog.title
-wait changes.filesLabel
+SCRIPT
+}
+
+# The lines of a UI script that open a new window, of no repository, and add the repository at the
+# path $1 in it by Add Local Repository… of the menu bar. A script has it as
+# `$(add_in_new_window $tmp/other)`.
+add_in_new_window() {
+    cat <<SCRIPT
+menubar menubar.window.new
+wait blank.addLocal
+menubar menubar.repository.addLocal.open
+expect dialog.title Add Local Repository
+$(submit_path "$1")
 SCRIPT
 }
 
@@ -940,8 +961,56 @@ on_forge() {
   echo "$made"
 }
 
-# The whole id of the milestone named $1 of `git issue`, which names its row of the sidebar.
-milestone_id() { git issue milestone show "$1" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p'; }
+# The whole id of the milestone named $1 of `git issue`, which names its row of the sidebar; where
+# there is none, the part fails.
+milestone_id() {
+    set -- "$(git issue milestone show "$1" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p')" "$1"
+    [ -n "$1" ] || { echo "smoke: $part: there is no milestone $2" >&2; return 1; }
+    echo "$1"
+}
+
+# The id of the open issue of `git issue` titled $1, a pattern of sed; where there is none, the part
+# fails.
+issue_id() {
+    set -- "$(git issue ls -f oneline | sed -n "s/^\([0-9a-f]*\) [a-z]* $1\$/\1/p")" "$1"
+    [ -n "$1" ] || { echo "smoke: $part: there is no open issue titled $2" >&2; return 1; }
+    echo "$1"
+}
+
+# The text $1 holds the text $2; where it does not, the part fails, saying $3 and what the text is.
+holds_text() {
+    case "$1" in *"$2"*) return 0 ;; esac
+    echo "smoke: $part: $3:" >&2
+    printf '%s\n' "$1" >&2
+    return 1
+}
+
+# Waits up to 10 seconds for the command after $1 to succeed; where it does not, the part fails,
+# saying $1.
+await() {
+    tries=0
+    until "${@:2}"; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 100 ] || { echo "smoke: $part: $1" >&2; return 1; }
+        sleep 0.1
+    done
+}
+
+# A driven session of the app, as `zig build drive` starts one, recorded as $out/$1, in the
+# background: `give` hands it a command of gitdesk-drive, with its folder of pictures,
+# $tmp/pictures, which `ended` ends, holding the app's exit code. $driven is the subshell that runs
+# it, whose processes a part ends as it ends: `trap 'pkill -P "$driven" 2> /dev/null || true' EXIT`.
+driven_session() {
+    mkdir "$tmp/drive" "$tmp/pictures"
+    echo "$tmp/drive" > "$tmp/pictures/session"
+    (
+        status=0
+        GITDESK_UI_DRIVE="$tmp/drive" GITDESK_RECORD="$out/$1" "$app" || status=$?
+        echo "$status" > "$tmp/pictures/ended"
+    ) &
+    driven=$!
+}
+give() { "$drive_client" "$tmp/pictures" "$@"; }
 
 # The lines of a UI script that take a snapshot of the window light, $1, and dark, $2, and leave
 # it light. A script has it as `$(light_and_dark $out/a-light $out/b-dark)`.
@@ -3038,6 +3107,7 @@ SCRIPT
 session
 }
 
+# ---- the references of a commit's message, drawn as chips ----
 part_history_references() {
 begin history-references
 mirrored_repo
@@ -4618,8 +4688,6 @@ git issue close "$sidebar" > /dev/null
 writing="$(git issue create -l gap --milestone-id "2 Writing" "Write an issue from the app" | created)"
 reading_id="$(milestone_id "1 Reading")"
 writing_id="$(milestone_id "2 Writing")"
-test -n "$reading_id"
-test -n "$writing_id"
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -4920,8 +4988,7 @@ quit
 SCRIPT
 session
 # What the app wrote, as git-native-issuez reads it.
-new="$(git issue ls -f oneline | sed -n 's/^\([^ ]*\) .*Write the New Issue sheet$/\1/p')"
-test -n "$new"
+new="$(issue_id "Write the New Issue sheet")"
 written="$(git issue show "$new" --raw --color never)"
 for said in "Labels:.*core" "Labels:.*sheet" "Labels:.*todo" "Milestone: *1 Reading" "Parent: *$parent" \
     "$list" "$detail" "Each is picked from a menu." "The sheet is drawn."; do
@@ -5003,9 +5070,6 @@ done
 reading_id="$(milestone_id "1 Reading")"
 writing_id="$(milestone_id "2 Writing")"
 shipping_id="$(milestone_id "3 Shipping")"
-test -n "$reading_id"
-test -n "$writing_id"
-test -n "$shipping_id"
 open_repo
 # What a milestone waits for, as the last write of git-native-issuez says it.
 blockers="git log -1 --format='%(trailers:key=X-Blocked-By,valueonly)' refs/milestones"
@@ -5127,8 +5191,7 @@ quit
 SCRIPT
 session
 # What the app wrote, read again as the window opens.
-new="$(git issue ls -f oneline | sed -n 's/^\([^ ]*\) .*Write the tags$/\1/p')"
-test -n "$new"
+new="$(issue_id "Write the tags")"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -5271,8 +5334,7 @@ begin hidden-issues
 numbers_repo
 git issue milestone create "1 Reading" > /dev/null
 git issue create --milestone-id "1 Reading" "Read the issues" > /dev/null
-reading_id="$(git issue milestone show "1 Reading" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p')"
-test -n "$reading_id"
+reading_id="$(milestone_id "1 Reading")"
 open_repo
 # View's items of the sidebar's parts are checked while each is shown. Show Issues in Sidebar,
 # chosen over a milestone's issues, takes the row Issues, its count and the milestones out of the
@@ -5826,14 +5888,13 @@ draw="$(git issue create -p high --workflow backlog "Draw the list" | created)"
 plan="$(git issue create "Plan the release" | created)"
 tag="$(git issue create -p medium --milestone-id "1 Release" "Tag the release" | created)"
 sign="$(git issue create -p critical --milestone-id "1 Release" "Sign the build" | created)"
-release_id="$(git issue milestone show "1 Release" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p')"
+release_id="$(milestone_id "1 Release")"
 test -n "$fix"
 test -n "$docs"
 test -n "$draw"
 test -n "$plan"
 test -n "$tag"
 test -n "$sign"
-test -n "$release_id"
 open_repo
 # The list's pull-down button and View › Sort Issues By: the newest first to begin with, no second
 # criterion, and Then By without the first's.
@@ -8104,8 +8165,7 @@ SCRIPT
 session
 git issue show "$issue" --raw | grep -qF "See #$short after $older, Bob Builder and @ada-l or a\\@b.c"
 git issue show "$issue" --raw | grep -qF "Words #$short after $older by Bob Builder, @ada-l or a\\@b.c in \`new.txt\`"
-new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say the numbers.*/\1/p')"
-test -n "$new"
+new="$(issue_id "Say the numbers")"
 git issue show "$new" --raw | grep -qF "Like #$short after $older by Bob Builder, @ada-l or a\\@b.c"
 }
 
@@ -8273,7 +8333,7 @@ quit
 SCRIPT
 session
 raw="$(git issue show "$issue" --raw)"
-case "$raw" in *"$after"*) ;; *) echo "the description is not as expected:"; echo "$raw"; false ;; esac
+holds_text "$raw" "$after" "the description is not as expected"
 test "$(grep -oF '[a link](https://example.com/a)' <<< "$raw" | wc -l | tr -d ' ')" = 2
 # A comment and New Issue's description are the same editor under the same bar. The comment field,
 # empty, shows its placeholder and dims Comment; a word made bold and a list of two items, Tab
@@ -8365,13 +8425,11 @@ session
 # list its text after the blank line, which `--raw` leaves out.
 comment="$(git issue show "$other" --json)"
 for said in '"subject": "Some **bold**."' '"text": "- one\n- two"'; do
-    grep -qF "$said" <<< "$comment" || { echo "the comment lacks $said:"; echo "$comment"; exit 1; }
+    holds_text "$comment" "$said" "the comment lacks $said"
 done
-new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say every number.*/\1/p')"
-test -n "$new"
+new="$(issue_id "Say every number")"
 raw="$(git issue show "$new" --raw)"
-want="$(printf '# Steps\n\n- [ ] Count to ten')"
-case "$raw" in *"$want"*) ;; *) echo "the new issue's description is not as expected:"; echo "$raw"; false ;; esac
+holds_text "$raw" "$(printf '# Steps\n\n- [ ] Count to ten')" "the new issue's description is not as expected"
 }
 
 # ---- lines of a code block pasted into it ----
@@ -8402,8 +8460,7 @@ quit
 SCRIPT
 session
 raw="$(git issue show "$issue" --raw)"
-want="$(printf 'one\ntwo\none\ntwo\n```')"
-case "$raw" in *"$want"*) ;; *) echo "the code block is not as expected:"; echo "$raw" | od -c; false ;; esac
+holds_text "$raw" "$(printf 'one\ntwo\none\ntwo\n```')" "the code block is not as expected"
 }
 
 # ---- a table of an issue's text, read as a grid ----
@@ -8519,7 +8576,7 @@ SCRIPT
 session
 raw="$(git issue show "$issue" --raw)"
 want="$(printf '%s' "$description" | sed 's/^Before the tables\.$/Before the tables, counted./')"
-case "$raw" in *"$want"*) ;; *) echo "the tables were not kept byte for byte:"; echo "$raw"; false ;; esac
+holds_text "$raw" "$want" "the tables were not kept byte for byte"
 # The table is read and edited at the same widths and heights. A cell is edited, the bar's pop-up of
 # the paragraph style Body and dimmed in it; Tab goes through the cells, each selected, and adds a
 # row after the last; a column added from a cell's context menu, then deleted there; the first
@@ -8635,7 +8692,7 @@ want="$(printf '%s\n' 'Before the tables, counted.' '' '| Fruit | Count |' '| :-
     '| apples **and plums** | 12 |' '| pears | 7 |' '| figs | 3 |' '' 'Between the tables.' '' \
     '| Kept   | As   |' '|--------|------|' '| it     | was  |' '' 'After the tables.' '' '| Name | Value |' \
     '| --- | --- |' '| a<br>b | 42 |' '' 'The end.')"
-case "$raw" in *"$want"*) ;; *) echo "the description is not as expected:"; echo "$raw"; false ;; esac
+holds_text "$raw" "$want" "the description is not as expected"
 }
 
 # ---- the references of an issue's text, drawn as chips ----
@@ -10739,13 +10796,7 @@ run test ! -e $tmp/opened
 key cmd+alt+shift+a
 snapshot $out/38a1-open-with-by-key
 run git init -q $tmp/other
-menubar menubar.window.new
-wait blank.addLocal
-click blank.addLocal
-type field:path $tmp/other
-wait dialog.submit
-click dialog.submit
-gone dialog.title
+$(add_in_new_window "$tmp/other")
 expect toolbar.repository other
 menubar menubar.repository.openWith
 snapshot $out/38a2-open-with-two-choosers
@@ -11239,13 +11290,7 @@ snapshot $out/31-clone-cancelled
 click dialog.cancel
 gone dialog.title
 # Added in a new window, of no repository, it opens there.
-menubar menubar.window.new
-wait blank.addLocal
-menubar menubar.repository.addLocal.open
-type field:path $kept
-wait dialog.submit
-click dialog.submit
-gone dialog.title
+$(add_in_new_window "$kept")
 gone blank.addLocal
 expect toolbar.repository gitdesk-smoke-untrashable
 run chmod 555 $tmp/locked
@@ -11431,14 +11476,7 @@ pick menu.newRepository
 wait dialog.title
 click dialog.cancel
 gone dialog.title
-menubar menubar.window.new
-wait blank.addLocal
-menubar menubar.repository.addLocal.open
-expect dialog.title Add Local Repository
-type field:path $tmp/two
-wait dialog.submit
-click dialog.submit
-gone dialog.title
+$(add_in_new_window "$tmp/two")
 # The toolbar names the one added, and its button opens the list of repositories, which checks it.
 expect toolbar.repository two
 click toolbar.repository
@@ -11452,14 +11490,7 @@ expect file:delta.txt delta.txt
 click file:gamma.txt
 expect diff.name:gamma.txt gamma.txt
 # Another repository added, in a new window, while a diff shows: its own files, and no diff.
-menubar menubar.window.new
-wait blank.addLocal
-menubar menubar.repository.addLocal.open
-expect dialog.title Add Local Repository
-type field:path $tmp/one
-wait dialog.submit
-click dialog.submit
-gone dialog.title
+$(add_in_new_window "$tmp/one")
 # The View menu's item opens the list too.
 expect toolbar.repository one
 menubar menubar.repositoryList.open
@@ -11629,7 +11660,6 @@ test "$(git -C "$tmp/one" status --porcelain)" = " M beta.txt"
 test "$(git -C "$tmp/two" status --porcelain)" = "$(printf ' M gamma.txt\n?? delta.txt')"
 }
 
-# ---- git asks ----
 # ---- the groups of the repositories ----
 part_repository_groups() {
 begin repository-groups
@@ -11649,17 +11679,11 @@ cat > "$tmp/script" <<SCRIPT
 wait changes.filesLabel
 click toolbar.repository
 pick menu.addLocalRepository
-type field:path $tmp/one
-wait dialog.submit
-click dialog.submit
-gone dialog.title
+$(submit_path "$tmp/one")
 expect toolbar.repository one
 click toolbar.repository
 pick menu.addLocalRepository
-type field:path $tmp/two
-wait dialog.submit
-click dialog.submit
-gone dialog.title
+$(submit_path "$tmp/two")
 expect toolbar.repository two
 click toolbar.repository
 menu 13
@@ -11883,6 +11907,7 @@ session
 test "$(git -C "$tmp/moved" rev-parse HEAD)" = "$main"
 }
 
+# ---- git asks ----
 part_git_asks() {
 begin git-asks
 identity
@@ -12172,13 +12197,7 @@ type commit.summary Add new
 wait commit.submit
 click commit.submit
 wait busy.doing
-menubar menubar.window.new
-wait blank.addLocal
-menubar menubar.repository.addLocal.open
-type field:path $tmp/other
-wait dialog.submit
-click dialog.submit
-gone dialog.title
+$(add_in_new_window "$tmp/other")
 gone blank.addLocal
 expect toolbar.repository other
 type commit.summary Add other
@@ -12223,29 +12242,15 @@ git format-patch -q -1 --stdout > "$tmp/patched.patch"
 git checkout -q -
 git branch -q -D patched
 open_repo
-# A driven session, as `zig build drive` starts one, given commands by gitdesk-drive with its
-# folder of pictures, $tmp/pictures, which `ended` ends.
-mkdir "$tmp/drive" "$tmp/pictures"
-echo "$tmp/drive" > "$tmp/pictures/session"
-(
-    status=0
-    GITDESK_UI_DRIVE="$tmp/drive" GITDESK_RECORD="$out/drive.log" "$app" || status=$?
-    echo "$status" > "$tmp/pictures/ended"
-) &
-driven=$!
+driven_session drive.log
 trap 'pkill -P "$driven" 2> /dev/null || true; pkill -x TextEdit || true' EXIT
-give() { "$drive_client" "$tmp/pictures" "$@"; }
 give shot
 # TextEdit comes in front of GitDesk, as an editor does at Open in Editor: a click on GitDesk's
 # window makes it active again, as a person's does, and selects the row History of the sidebar.
 echo note > "$tmp/note.txt"
 open -a TextEdit "$tmp/note.txt"
-tries=0
-until lsappinfo info -only name "$(lsappinfo front)" | grep -q '"TextEdit"'; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 100 ] || { echo "smoke: drive: TextEdit did not come in front" >&2; return 1; }
-    sleep 0.1
-done
+in_front() { lsappinfo info -only name "$(lsappinfo front)" | grep -q "\"$1\""; }
+await "TextEdit did not come in front" in_front TextEdit
 # The points of the pictures, which a person finds by their looks, the part finds by their names
 # (`place`, which scrolls a row of the sidebar into view): the row History of the sidebar; the
 # titles Branch and View of the menu bar; the branch main in the sidebar, under feature. An item of
@@ -12272,23 +12277,16 @@ give key return
 # dialog's buttons lie where the window's size puts them, which the screen's bounds.
 give double-click $(point sidebar.refs/heads/trunk-2)
 give key return
-tries=0
-until [ "$(git symbolic-ref --short HEAD)" = trunk-2 ]; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 100 ] || { echo "smoke: drive: the double click checked out no trunk-2" >&2; return 1; }
-    sleep 0.1
-done
+checked_out() { test "$(git symbolic-ref --short HEAD)" = "$1"; }
+await "the double click checked out no trunk-2" checked_out trunk-2
 # A drag of feature's commit from its history onto the branch trunk-2 of the sidebar drops it
 # there, as a hand's does: the commit is picked onto trunk-2.
 give click $(point sidebar.refs/heads/feature)
 set -- $(point "commit:$long") $(point sidebar.refs/heads/trunk-2)
 give drag "$1" "$2" "$3" "$4"
-tries=0
-until [ "$(git log -1 --format=%s trunk-2)" = "Add a long line" ]; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 100 ] || { echo "smoke: drive: the drag picked no commit onto trunk-2" >&2; return 1; }
-    sleep 0.1
-done
+# The branch $1's last commit has the summary $2.
+last_commit() { test "$(git log -1 --format=%s "$1")" = "$2"; }
+await "the drag picked no commit onto trunk-2" last_commit trunk-2 "Add a long line"
 # The part of a picture around a point, <width> by <height> points, as $tmp/<name>.png: crop <x> <y>
 # <width> <height> <picture> <name>.
 crop() { sips -c "$4" "$3" --cropOffset $(($2 - $4 / 2)) $(($1 - $3 / 2)) "$5" --out "$tmp/$6.png" > /dev/null; }
@@ -12356,12 +12354,7 @@ give type "Apply Patch"
 give key return
 give type incoming/0001-Add-a-patched-file.patch
 give key return
-tries=0
-until [ "$(git log -1 --format=%s trunk-2)" = "Add a patched file" ]; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 100 ] || { echo "smoke: drive: Apply Patch… applied no patch" >&2; return 1; }
-    sleep 0.1
-done
+await "Apply Patch… applied no patch" last_commit trunk-2 "Add a patched file"
 give end
 wait "$driven"
 test "$(cat "$tmp/pictures/ended")" = 0
@@ -12384,28 +12377,15 @@ open_repo
 # field, which opens the app's sheet over the dialog, its field starting with the folder the
 # session started in, the repository's. The folder typed after that is picked by Return, which
 # the dialog's field takes; a second Return adds it, which the state the session leaves names.
-mkdir "$tmp/drive" "$tmp/pictures"
-echo "$tmp/drive" > "$tmp/pictures/session"
-(
-    status=0
-    GITDESK_UI_DRIVE="$tmp/drive" GITDESK_RECORD="$out/choose-panel.log" "$app" || status=$?
-    echo "$status" > "$tmp/pictures/ended"
-) &
-driven=$!
+driven_session choose-panel.log
 trap 'pkill -P "$driven" 2> /dev/null || true' EXIT
-give() { "$drive_client" "$tmp/pictures" "$@"; }
 give shot > /dev/null
 give key cmd+o > /dev/null
 give click $(give place field:path.choose) > /dev/null
 give place drivenPanel.path > /dev/null
 cp "$(give type ../other)" "$out/31a-choose-panel.png"
 give key return > /dev/null
-tries=0
-until grep -qF "$tmp/other" "$out/choose-panel.log"; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 100 ] || { echo "smoke: choose-panel: the folder picked reached no field" >&2; return 1; }
-    sleep 0.1
-done
+await "the folder picked reached no field" grep -qF "$tmp/other" "$out/choose-panel.log"
 cp "$(give shot)" "$out/31b-choose-panel-picked.png"
 give key return > /dev/null
 give end > /dev/null

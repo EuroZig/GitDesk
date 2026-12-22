@@ -497,8 +497,9 @@ final class FormSheet: DialogFrame {
 }
 
 /// The sheet New Issue, `NewIssueModel`: a row per field of its form, its title, its description,
-/// the labels picked and new ones, its milestone, its parent and the issues that block it, each
-/// picked of what the model lists (docs/ux/macos-conventions.md, "Picking the values of a field").
+/// the labels picked and new ones, the branches and tags it is about, its milestone, its parent and
+/// the issues that block it, what is picked being picked of what the model lists
+/// (docs/ux/macos-conventions.md, "Picking the values of a field").
 /// It opens with the focus in the title.
 final class NewIssueSheet: DialogFrame {
     private let fields: [FormFields.Row]

@@ -1,5 +1,5 @@
-// What the history and the stash share: the list of the files of a commit or of the stash, of
-// which the model says the one selected.
+// What the history, the stash and the reflog share: the list of the files of a commit or of the
+// stash, of which the model says the one selected.
 
 import AppKit
 import CGitDesk

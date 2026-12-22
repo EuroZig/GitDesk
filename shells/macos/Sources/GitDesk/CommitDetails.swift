@@ -1,4 +1,4 @@
-// The details of the commit the history has selected, over its files.
+// The details of the commit the history or the reflog has selected, over its files.
 
 import AppKit
 import CGitDesk

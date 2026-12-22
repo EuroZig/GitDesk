@@ -983,14 +983,15 @@ enum FormFields {
     }
 
     /// The rows of each pane of the settings, by the pane, each control applying its field as it
-    /// changes, a text field as it is left (ADR 0260): Integrations, the editor and the terminal of
-    /// the choices the model lists (ADR 0207); Git, the identity of git's global config and the
-    /// branch a new repository starts on, with the button that opens the file; Appearance, the
-    /// pop-up of the diff's tab size and the box of absolute dates; Prompts, a box per
-    /// prompt under a label of its own, and what a branch switch does with the changes; Templates,
-    /// the list of the commit templates beside the name and the message of the one selected;
-    /// Repositories, the list of the groups beside the name of the one selected and the
-    /// repositories, each with its group.
+    /// changes, a text field as it is left (ADR 0260): Integrations, the editor, the terminal, the
+    /// diff tool and the merge tool of the choices the model lists (ADR 0207), with the button
+    /// Custom Tools...; Git, the identity of git's global config, the branch a new repository starts
+    /// on, the boxes Sign commits and Sign tags, the signing key and the allowed signers file, with
+    /// the button that opens the config file; Appearance, the pop-up of the diff's tab size and the
+    /// box of absolute dates; Prompts, a box per prompt under a label of its own, and what a branch
+    /// switch does with the changes; Templates, the list of the commit templates beside the name and
+    /// the message of the one selected; Repositories, the list of the groups beside the name of the
+    /// one selected and the repositories, each with its group.
     static func settings(core: Core) -> [gd_SettingsPane: [Row]] {
         let form = GD_FORM_AppSettingsDialog
         let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,

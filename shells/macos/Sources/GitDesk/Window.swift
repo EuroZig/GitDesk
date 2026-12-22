@@ -38,10 +38,11 @@ final class WindowContent: NSSplitViewController {
     let detailHost = NSView()
     /// The views of the main view shown, in the hosts.
     private var shownViews: [NSView] = []
-    /// The widths the sidebar and the list begin with, set once the panes are laid out.
+    /// The panes still wait to be laid out, to be given the widths they begin with.
     private var placing = true
     /// The panes have the widths they begin with.
     private(set) var placed = false
+    /// The widths of the sidebar and the list as the user left them, which the panes begin with.
     private var sidebarWidth: CGFloat = 200
     private var listWidth: CGFloat = 320
     /// The user hid the sidebar.

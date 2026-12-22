@@ -1,5 +1,6 @@
-// The sidebar of a window of a repository: its areas, its branches, its remotes' branches, its
-// worktrees and its submodules, in an outline of the source list's style.
+// The sidebar of a window of a repository: its areas, its milestones, its pinned branches, its
+// branches, its remotes' branches, its worktrees and its submodules, in an outline of the source
+// list's style.
 
 import AppKit
 import CGitDesk
@@ -535,8 +536,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return rowView.subviews.first { view in view.identifier.map(keys.contains) == true } as? NSButton
     }
 
-    /// An area, a milestone and a branch are selected; a group, a remote, a folder and a worktree
-    /// are not.
+    /// An area, a milestone and a branch are selected; a group, a remote, a folder, a worktree and a
+    /// submodule are not.
     func outlineView(_: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         item is Row || item is OutlineRows<MilestoneEntry>.Node || entry(of: item)?.kind == GD_BranchRowKind_branch
     }

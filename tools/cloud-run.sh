@@ -19,7 +19,8 @@
 # Without -k the server is made for the one command and deleted on every way out. With -k it
 # stays, with its build cache, for the next command of the same name, which starts at once and
 # compiles only what changed: `-k suite -t ccx33` for the suites of a day of work, and `-x suite`
-# at its end. Each way the script lists the servers there are as it ends. Each is named
+# at its end. Each way the script lists the servers there are as it ends, and fails where that
+list or a deletion fails, as a server may then still be billed. Each is named
 # gitdesk-sim-<name or time> and labelled purpose=gitdesk-sim, in the project of the context, and
 # can be deleted in Hetzner's console as well.
 #
@@ -73,9 +74,13 @@ done
 state=${GITDESK_CLOUD:-$HOME/Library/Caches/GitDesk/cloud}
 mkdir -p "$state"
 
-# The servers there are, each with its age: what is billed.
+# The servers there are, each with its age: what is billed. It fails where the list can't be
+# read, as without a network or with a token that expired.
 left() {
-    servers=$(hcloud server list -l purpose=gitdesk-sim -o noheader -o columns=name,type,age)
+    if ! servers=$(hcloud server list -l purpose=gitdesk-sim -o noheader -o columns=name,type,age); then
+        echo "cloud-run: the servers there are could not be listed: each may still be billed" >&2
+        return 1
+    fi
     if [ -n "$servers" ]; then
         echo "cloud-run: servers there are, billed until deleted (tools/cloud-run.sh -x name):" >&2
         echo "$servers" >&2
@@ -84,12 +89,21 @@ left() {
     fi
 }
 
+# -x ends with the status of the deletion, or of the list where only that failed. The file of
+# known hosts stays where the server may.
 if [ -n "$drop" ]; then
     echo "cloud-run: deleting gitdesk-sim-$drop" >&2
-    hcloud server delete "gitdesk-sim-$drop" >&2
-    rm -f "$state/known_hosts-gitdesk-sim-$drop"
+    if hcloud server delete "gitdesk-sim-$drop" >&2; then
+        rm -f "$state/known_hosts-gitdesk-sim-$drop"
+        deleted=0
+    else
+        deleted=$?
+        echo "cloud-run: gitdesk-sim-$drop was not deleted" >&2
+    fi
     left
-    exit 0
+    listed=$?
+    [ "$deleted" -ne 0 ] && exit "$deleted"
+    exit "$listed"
 fi
 
 zig_version=$(zig version)
@@ -129,17 +143,30 @@ stamp() {
     hcloud server add-label --overwrite "$name" "used=$now" "until=$((now + $1 * 60))" >/dev/null 2>&1
 }
 
+# A run whose command passed ends with 1 where its server was not deleted or the servers could
+# not be listed, which then may still be billed.
 cleanup() {
+    ended=$?
     trap - EXIT INT TERM HUP
+    billed=no
     if [ -n "$keep" ]; then
         stamp 0
     else
         echo "cloud-run: deleting $name" >&2
-        hcloud server delete "$name" >/dev/null 2>&1 || hcloud server delete "$name" >&2
-        rm -f "$known"
+        if hcloud server delete "$name" >/dev/null 2>&1 || hcloud server delete "$name" >&2; then
+            rm -f "$known"
+        elif [ "$made" != none ]; then
+            echo "cloud-run: $name was not deleted" >&2
+            billed=yes
+        fi
     fi
-    left
+    left || billed=yes
+    [ "$billed" = yes ] && [ "$ended" -eq 0 ] && exit 1
+    exit "$ended"
 }
+# Whether the server was made by this run (yes), found (no), or neither (none), where its
+# deletion failing says nothing of what is billed.
+made=none
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
@@ -148,9 +175,10 @@ if [ -n "$keep" ] && hcloud server describe "$name" >/dev/null 2>&1; then
     made=no
 else
     echo "cloud-run: creating $name, a $type in $location" >&2
-    made=yes
-    if ! hcloud server create --name "$name" --type "$type" --location "$location" --image debian-13 \
+    if hcloud server create --name "$name" --type "$type" --location "$location" --image debian-13 \
         --ssh-key gitdesk-sim --label purpose=gitdesk-sim >/dev/null; then
+        made=yes
+    else
         # Another command of the same name may have made it in between: then it is used.
         [ -n "$keep" ] && hcloud server describe "$name" >/dev/null 2>&1 || exit 1
         made=no
@@ -240,7 +268,12 @@ ssh "${ssh_options[@]}" "gitdesk@$ip" "cd $work && git init -q && git add -A &&
 
 echo "cloud-run: running on $(ssh "${ssh_options[@]}" "gitdesk@$ip" nproc) cores: $*" >&2
 command=$(printf '%q ' "$@")
-remote="cd $work && mkdir -p out && timeout ${minutes}m bash -lc $(printf '%q' "$command")"
+# zig-out is kept from the copy, and with it the histories of an earlier command on a kept
+# server: they are cleared, so that those fetched are this command's.
+remote="cd $work && rm -rf zig-out/histories && mkdir -p out &&
+    timeout ${minutes}m bash -lc $(printf '%q' "$command")"
+# Nor are those an earlier run left in the same <out> taken for this one's.
+rm -rf "$out/histories"
 ssh "${ssh_options[@]}" "gitdesk@$ip" "$remote" 2>&1 | tee "$out/run.log"
 status=${PIPESTATUS[0]}
 

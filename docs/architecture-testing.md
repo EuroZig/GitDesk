@@ -611,7 +611,8 @@ sanitizer. It runs no slot: the server runs the
 command alone. The run's log names the seeds of the simulation that failed, with what each
 said, and `tools/slot.sh test zig build test-sim` runs them again, as they are fixed. The
 script fetches `zig-out/histories/`, the histories of the rounds that failed, into
-`histories/` of its folder of output. The server is Linux on x86-64, so the suite runs there
+`histories/` of its folder of output, both cleared before the command runs, so that a kept
+server hands back this command's alone. The server is Linux on x86-64, so the suite runs there
 on another system and another processor than a step's checks on the Mac: undefined memory a
 Mac reads as zero is Debug's marker there. uim's repository runs its suite in a job of GitHub
 Actions; uim takes no package. The full suite and the whole smoke test, which this Mac runs in

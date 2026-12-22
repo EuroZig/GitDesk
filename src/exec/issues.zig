@@ -23,8 +23,6 @@ const GitProcess = issuez.GitProcess;
 pub fn read(work: *Work) !t.Issues {
     var git = try open(work, .read);
     defer git.close();
-    // Open checks the flag and keeps it not: each request of git after it does.
-    git.cancel = &work.job.cancelled;
     const remote = try remote_file.remoteNamed(work, try work.run.currentBranch());
     return gitdesk_issues.read(GitProcess, work.arena, &git, remote) catch |e|
         failed(work, e, git.lastStderr(), .read);
@@ -91,7 +89,6 @@ pub fn editMirrors(work: *Work, request: t.MirrorsEdit) !void {
 pub fn sync(work: *Work, request: t.FetchRequest) !void {
     var git = try open(work, .sync);
     defer git.close();
-    git.cancel = &work.job.cancelled;
     const remote = try remote_file.remoteOf(work, request.branch);
     try work.talksTo(remote);
     var told: Told = .{ .work = work };
@@ -120,13 +117,17 @@ const Access = enum { read, write, sync };
 /// ends with it.
 fn open(work: *Work, access: Access) !GitProcess {
     try work.inSubject();
-    return GitProcess.open(work.io, work.x.git.gpa, .{
+    const cancel = if (access == .write) null else &work.job.cancelled;
+    var git = GitProcess.open(work.io, work.x.git.gpa, .{
         .path = work.repository.?,
         .environ_map = work.run.env.?,
         .git = work.x.git.program,
-        .cancel = if (access == .write) null else &work.job.cancelled,
+        .cancel = cancel,
         .no_terminal = access == .sync,
-    }) catch |e| failed(work, e, "", access);
+    }) catch |e| return failed(work, e, "", access);
+    // Open checks the flag and keeps it not: each request of git after it does.
+    git.cancel = cancel;
+    return git;
 }
 
 /// The error of the work a failure of the library is: one of git, which `Work.failure` makes the

@@ -118,9 +118,7 @@ fn pushAlone(work: *Work, branch: []const u8, paths: []const []const u8) !?[]con
     const index = try r.line(&.{"write-tree"});
     const made = pushOfIndex(r, branch, paths, from, index) catch |e| {
         // The index as it was, and the words of what failed.
-        const cause = r.cause;
-        _ = r.exec(&.{ "read-tree", index }) catch {};
-        r.cause = cause;
+        r.cleanUp(&.{ "read-tree", index });
         return e;
     };
     _ = try r.out(&.{ "read-tree", index });

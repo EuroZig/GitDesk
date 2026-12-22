@@ -22,14 +22,14 @@ pub fn keys(work: *Work) !t.SigningKeys {
     var found: std.ArrayList(t.SigningKey) = .empty;
     const a = work.arena;
     if (try gpgProgram(work)) |gpg| {
-        if (try ran(work, &.{ gpg, "--batch", "--no-tty", "--list-secret-keys", "--with-colons" })) |listed| {
+        if (try work.printed(&.{ gpg, "--batch", "--no-tty", "--list-secret-keys", "--with-colons" })) |listed| {
             try found.appendSlice(a, try gpgKeys(a, listed));
         }
     }
     var files: std.ArrayList([]const u8) = .empty;
     try sshFiles(work, &found, &files);
     if (try work.onSearchPath("ssh-add")) |program| {
-        if (try ran(work, &.{ program, "-L" })) |listed| {
+        if (try work.printed(&.{ program, "-L" })) |listed| {
             try found.appendSlice(a, try agentKeys(a, listed, files.items));
         }
     }
@@ -42,12 +42,6 @@ fn gpgProgram(work: *Work) !?[]const u8 {
     const named = try work.run.configLine(&.{ "config", "--get", "gpg.program" }) orelse "gpg";
     if (std.fs.path.isAbsolute(named)) return named;
     return work.onSearchPath(named);
-}
-
-/// What `argv` printed, run with git's environment; null where it could not start or failed.
-pub fn ran(work: *Work, argv: []const []const u8) !?[]const u8 {
-    const program: git.Program = .{ .argv = argv, .env = &work.run.git.env, .limit = 4 * 1024 * 1024 };
-    return (try git.runProgram(work.arena, work.io, program) orelse return null).succeeded();
 }
 
 /// The keys of `listed`, as `gpg --list-secret-keys --with-colons` prints them, that can sign: a
@@ -206,11 +200,11 @@ fn publicKey(text: []const u8) ?PublicKey {
 /// of the allowed signers is the path as it is written, `~` and all.
 pub fn configured(r: *git.Run, scope: git.ConfigScope) !?t.Signing {
     const option = scope.option();
-    const commits = try r.configLine(&.{ "config", option, "--type=bool", "--get", "commit.gpgSign" });
-    const tags = try r.configLine(&.{ "config", option, "--type=bool", "--get", "tag.gpgSign" });
-    const key = try r.configLine(&.{ "config", option, "--get", "user.signingKey" });
-    const format = try r.configLine(&.{ "config", option, "--get", "gpg.format" });
-    const allowed = try r.configLine(&.{ "config", option, "--get", "gpg.ssh.allowedSignersFile" });
+    const commits = try r.configLine(&.{ "config", option, "--type=bool", "--get", nameOf(.commitGpgSign) });
+    const tags = try r.configLine(&.{ "config", option, "--type=bool", "--get", nameOf(.tagGpgSign) });
+    const key = try r.configLine(&.{ "config", option, "--get", nameOf(.userSigningKey) });
+    const format = try r.configLine(&.{ "config", option, "--get", nameOf(.gpgFormat) });
+    const allowed = try r.configLine(&.{ "config", option, "--get", nameOf(.gpgSshAllowedSignersFile) });
     if (commits == null and tags == null and key == null and format == null and allowed == null) return null;
     return .{
         .commits = if (commits) |on| std.mem.eql(u8, on, "true") else false,

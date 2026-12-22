@@ -119,7 +119,7 @@ fn resolve(work: *Work, target: Target, key: ?[]const u8) !t.SshConnection {
     if (target.port) |port| try argv.appendSlice(a, &.{ "-p", port });
     if (target.user) |user| try argv.appendSlice(a, &.{ "-l", user });
     try argv.appendSlice(a, &.{ "--", target.host });
-    const printed = try signing.ran(work, argv.items) orelse return none;
+    const printed = try work.printed(argv.items) orelse return none;
     const env = &work.run.git.env;
     const said = try options(a, printed);
     const home = env.get("HOME");

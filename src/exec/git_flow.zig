@@ -78,10 +78,17 @@ pub fn finish(work: *Work, request: t.GitFlowFinish) !void {
         }
     }
     if (!request.deleteBranch) return;
-    try stack.beforeDelete(work, request.branch);
-    // Merged into HEAD: its upstream, which `--delete` alone would ask about, may lack the merge.
-    _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", request.branch });
-    try forgetBase(work, request.branch);
+    try deleteBranch(work, request.branch);
+}
+
+/// Deletes the local branch `branch`, merged or not, with what GitDesk keeps of it: the branches
+/// stacked on it are stacked on its parent (docs/adr/0299-a-branch-is-stacked-on-its-parent.md),
+/// and its base goes. It is forced: `--delete` alone refuses a branch its upstream, or HEAD where
+/// it has none, lacks commits of, and a Finish merged it into HEAD alone.
+pub fn deleteBranch(work: *Work, branch: []const u8) !void {
+    try stack.beforeDelete(work, branch);
+    _ = try work.run.out(&.{ "branch", "--delete", "--force", "--end-of-options", branch });
+    try forgetBase(work, branch);
 }
 
 /// git-flow's key of the base of `branch`.

@@ -153,7 +153,9 @@ Why: [ADR 0042](adr/index.md#0042).
     `refs.zig`, `branch_config.zig`, `waiting.zig`, `history.zig`, `authors.zig` and
     `status.zig`: running git, and other programs to their end (`git.runProgram`), with what
     more than one command needs of it (a key of git's config of a scope unset, set or not,
-    `Run.unsetConfig`; the lines a command printed, `Run.lines`; a word quoted for the shell,
+    `Run.unsetConfig`; the lines a command printed, `Run.lines`; a command that cleans up after
+    a failure, whose own failure is ignored and leaves the first's words, `Run.cleanUp`, and those
+    words kept while other commands run, `Run.kept`; a word quoted for the shell,
     `git.shellQuoted`; the commit a rev names, `Run.commitOf`; the ref and the branch HEAD is on,
     `Run.headRef` and `Run.currentBranch`, and a switch to a branch that is not it,
     `Run.switchUnlessCurrent`; whether a ref is there, `Run.hasRef`; the name git reads as a
@@ -177,7 +179,8 @@ Why: [ADR 0042](adr/index.md#0042).
   - `command_line_tool.zig`: the link to the command line tool, made by the person or by the
     administrator;
   - `work.zig`: `Work`, one effect on its way through its executor, with the files it writes in
-    the git folder for git to read, the paths of a command among them (`Work.pathspecFile`);
+    the git folder for git to read, the paths of a command among them (`Work.pathspecFile`), and
+    what a program other than git prints, run with git's environment (`Work.printed`);
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
     `remote.zig`; `stack.zig` writes the parent of a branch and its base in git's config as a
@@ -186,6 +189,7 @@ Why: [ADR 0042](adr/index.md#0042).
     ([ADR 0299](adr/0299-a-branch-is-stacked-on-its-parent.md)); `git_flow.zig` writes git-flow's
     setup in git-flow AVH's keys, as `git flow init` does, and the base of a branch a Start makes,
     which `branch_config.zig` reads with the status, follows a rename and goes with a deletion,
+    which it does for a Delete and a Finish alike (`git_flow.deleteBranch`),
     and finishes a branch by the steps of `git flow feature finish`, or of `git flow release
     finish` with its tag merged into the development branch, each skipped where it is done
     ([ADR 0300](adr/0300-branches-follow-a-workflow.md)); `tools.zig` finds the diff and

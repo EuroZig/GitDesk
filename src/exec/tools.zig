@@ -268,11 +268,8 @@ fn programOf(work: *Work, tool: Tool) !?[]const u8 {
 fn developerFolder(work: *Work) !?[]const u8 {
     const program = "/usr/bin/xcode-select";
     if (!runs(work.io, program)) return null;
-    const ran = try git.runProgram(work.arena, work.io, .{
-        .argv = &.{ program, "--print-path" },
-        .env = &work.run.git.env,
-    }) orelse return null;
-    const folder = std.mem.trim(u8, ran.succeeded() orelse return null, " \r\n");
+    const printed = try work.printed(&.{ program, "--print-path" }) orelse return null;
+    const folder = std.mem.trim(u8, printed, " \r\n");
     return if (std.fs.path.isAbsolute(folder)) folder else null;
 }
 

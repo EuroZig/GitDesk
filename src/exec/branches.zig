@@ -84,11 +84,11 @@ pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
         try conflicts.popEntry(r, entry);
         return submodules.bringAlong(r, .init);
     }
+    // A restore that fails fails with its own words: the stash is not back on the branch left.
     const failure = r.failed(args, again);
-    const cause = r.cause;
+    const kept = r.kept();
     try conflicts.popEntry(r, entry);
-    r.cause = cause;
-    r.git_failed = true;
+    kept.restore(r);
     return failure;
 }
 
@@ -267,14 +267,14 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
         const upstream = try upstreamOf(work, branch);
         if (upstream.remote.len != 0 and !upstream.gone and !std.mem.eql(u8, upstream.remote, ".")) {
             try work.talksTo(upstream.remote);
-            const push = [_][]const u8{ "push", "--quiet", upstream.remote, "--delete", upstream.ref };
+            const push = [_][]const u8{ "push", "--quiet", "--delete", "--", upstream.remote, upstream.ref };
             const pushed = try r.exec(&push);
             if (pushed.code != 0) {
                 // The remote may have lost the branch since the last fetch: `ls-remote` exits
                 // with 2 where it has no such ref. What this repository still holds of it goes.
                 // Else the deletion on the remote failed
                 // (docs/adr/index.md#0165).
-                const there = try r.exec(&.{ "ls-remote", "--exit-code", upstream.remote, upstream.ref });
+                const there = try r.exec(&.{ "ls-remote", "--exit-code", "--", upstream.remote, upstream.ref });
                 if (there.code != 2) return r.failedTalking(&push, pushed);
                 const tracking = try r.exec(&.{
                     "rev-parse", "--symbolic-full-name", try work.arena.print("{s}@{{upstream}}", .{branch}),
@@ -284,11 +284,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
             }
         }
     }
-    // The branches stacked on it are stacked on its parent
-    // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
-    try stack.beforeDelete(work, branch);
-    _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", branch });
-    try git_flow.forgetBase(work, branch);
+    try git_flow.deleteBranch(work, branch);
 }
 
 /// The commits the current branch has that `branch` hasn't, and those

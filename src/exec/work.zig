@@ -119,7 +119,7 @@ pub const Work = struct {
     /// names the host of its URL.
     pub fn talksTo(work: *Work, name: []const u8) !void {
         const command = work.command orelse return;
-        const output = try work.run.exec(&.{ "remote", "get-url", name });
+        const output = try work.run.exec(&.{ "remote", "get-url", "--", name });
         if (output.code == 0) command.talksTo(std.mem.trimEnd(u8, output.stdout, "\r\n"));
     }
 
@@ -249,6 +249,13 @@ pub const Work = struct {
     /// where none has.
     pub fn onSearchPath(work: *Work, name: []const u8) !?[]const u8 {
         return work.run.git.searched(work.io, work.arena, name);
+    }
+
+    /// What the program `argv` names printed, run with git's environment; null where it could not
+    /// start or failed.
+    pub fn printed(work: *Work, argv: []const []const u8) !?[]const u8 {
+        const program: git.Program = .{ .argv = argv, .env = &work.run.git.env, .limit = 4 * 1024 * 1024 };
+        return (try git.runProgram(work.arena, work.io, program) orelse return null).succeeded();
     }
 
     /// Stops the commands of the work when its call is cancelled, and

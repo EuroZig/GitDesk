@@ -846,6 +846,31 @@ pub const Run = struct {
         return error.GitFailed;
     }
 
+    /// Why the last command failed, `cause` and `git_failed`, kept while others run (`Kept.restore`).
+    pub const Kept = struct {
+        cause: []const u8,
+        git_failed: bool,
+
+        /// `r` says again why the command kept failed.
+        pub fn restore(failure: Kept, r: *Run) void {
+            r.cause = failure.cause;
+            r.git_failed = failure.git_failed;
+        }
+    };
+
+    /// Why the last command failed, kept (`Kept`).
+    pub fn kept(r: *const Run) Kept {
+        return .{ .cause = r.cause, .git_failed = r.git_failed };
+    }
+
+    /// Runs `git <args>` to clean up after a failure, whatever it does: a failure of it is ignored,
+    /// and `cause` and `git_failed` still say why the first failed.
+    pub fn cleanUp(r: *Run, args: []const []const u8) void {
+        const failure = r.kept();
+        _ = r.exec(args) catch {};
+        failure.restore(r);
+    }
+
     /// Fails as `RemoteFailed` because of `output` of a command that talks to a remote.
     pub fn failedTalking(r: *Run, args: []const []const u8, output: Output) Error {
         const failure = r.failed(args, output);
@@ -971,19 +996,17 @@ pub const Run = struct {
 pub fn Beside(comptime T: type) type {
     return struct {
         result: Error!T,
-        cause: []const u8,
-        git_failed: bool,
+        failure: Run.Kept,
 
         /// What `own`, the copy of the run, brought with `result`.
         pub fn of(result: Error!T, own: *const Run) @This() {
-            return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
+            return .{ .result = result, .failure = own.kept() };
         }
 
         /// The result, or the error, whose cause is then the cause of `r`.
         pub fn take(brought: @This(), r: *Run) Error!T {
             return brought.result catch |e| {
-                r.cause = brought.cause;
-                r.git_failed = brought.git_failed;
+                brought.failure.restore(r);
                 return e;
             };
         }

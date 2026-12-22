@@ -68,10 +68,7 @@ pub fn apply(work: *Work, path: []const u8) !void {
     const applied = try r.exec(args);
     if (applied.code == 0) return;
     const failure = r.failed(args, applied);
-    const cause = r.cause;
-    _ = r.exec(&.{ "am", "--abort" }) catch {};
-    r.cause = cause;
-    r.git_failed = true;
+    r.cleanUp(&.{ "am", "--abort" });
     return failure;
 }
 

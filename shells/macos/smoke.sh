@@ -197,6 +197,8 @@
 #                        dimmed with its help; the picker of the detail, light and dark, a branch
 #                        and a tag given and the missing one taken away, none matching; New Issue's
 #                        field; each read back as the window opens again
+#   picker-place        a pick far down the list of a picker of several, by ↓ and Return: the row
+#                        it picked still selected and in sight, and one more picked under it
 #   issue-authors       the pop-up of the issues' authors: each address once by name, its address
 #                        under it, two of one name, light and dark; an author picked, by name and
 #                        by item, alone and with a label, and All Authors
@@ -575,7 +577,8 @@ file-history
 commit-links history-references
 issue-commits reflog files blame files-at-commit authors refs branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
-review-branches worktrees submodules submodule-changes issues milestone-waits issue-refs issue-authors hidden-issues
+review-branches worktrees submodules submodule-changes issues milestone-waits issue-refs picker-place
+issue-authors hidden-issues
 issue-board issue-graph issue-order issue-board-order issue-workflow issue-columns issue-mirrors
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
@@ -5129,6 +5132,53 @@ gone issue.ref:gone-branch
 select issue:$new
 rowselected issue:$new
 expect issue.ref:main main
+quit
+SCRIPT
+session
+}
+
+# ---- a pick far down a picker of several ----
+part_picker_place() {
+begin picker-place
+numbers_repo
+# main, then x01 to x20, as git lists them: more rows than the list shows.
+for i in $(seq -w 1 20); do git branch "x$i"; done
+issue="$(git issue create -l todo "Draw the rows" | created)"
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+rows issues.list 1
+select issue:$issue
+rowselected issue:$issue
+click issue.refs.pick
+focused issue.refs.search
+rows issue.refs.matches 21
+rowselected issue.refs.match:main
+# Down the list to x15, out of sight at first, and picked by Return: the popover stays open, the
+# row still selected and in sight, the list scrolled as it was.
+$(for _ in $(seq 1 15); do echo "key down"; done)
+rowselected issue.refs.match:x15
+scrolled issue.refs.matches y
+key return
+expect issue.ref:x15 x15
+wait issue.refs.match:x15.checked
+selected issue.refs.matches 1
+rowselected issue.refs.match:x15
+scrolled issue.refs.matches y
+focused issue.refs.search
+# The next one picked from there.
+key down
+key return
+expect issue.ref:x16 x16
+wait issue.refs.match:x16.checked
+rowselected issue.refs.match:x16
+selected issue.refs.matches 1
+$(light_and_dark $out/picker-place-1-picked $out/picker-place-1-picked-dark)
+key escape
+gone issue.refs.search
+expect issue.ref:x15 x15
+expect issue.ref:x16 x16
 quit
 SCRIPT
 session

@@ -223,10 +223,16 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
         if current, search.currentEditor() == nil, search.stringValue != value { search.stringValue = value }
         if current { sent = value }
         guard next != model else { return }
+        // A pick changes only the checkmarks: the same rows keep the selection and the place in the
+        // list, so the next pick goes on from there.
+        let same = next.none == model.none && next.matches.map(\.id) == model.matches.map(\.id)
+        let selection = table.selectedRowIndexes
         model = next
         table.reloadData()
-        // The closest is selected, so Return picks it.
-        if table.numberOfRows > 0 {
+        if same {
+            table.selectRowIndexes(selection, byExtendingSelection: false)
+        } else if table.numberOfRows > 0 {
+            // Otherwise the closest is selected, so Return picks it.
             table.selectRowIndexes([0], byExtendingSelection: false)
             table.scrollRowToVisible(0)
         }

@@ -1586,7 +1586,8 @@ nothing is typed. Each keystroke is an edit of the form, and the list shows what
 matched, its first row selected, so Return picks the closest; ↓ and ↑ move the selection from
 the field, and a click or Return picks a row. A pick of Parent sets it and closes the popover, as
 a pop-up button's menu closes; a pick of Blocked by adds or takes away that issue and the popover
-stays open, its checkmarks what the core then holds. While nothing matches, the list is one line,
+stays open, its checkmarks what the core then holds, the row picked still selected and the list
+scrolled where it was, so the next pick goes on from there. While nothing matches, the list is one line,
 the core's sentence in secondary text, "No issue matches". Escape and a click outside close it;
 the text typed stays, the core's, and is selected when it opens again, so typing replaces it.
 While the core withholds the field's pick, the button is dimmed and opens nothing.

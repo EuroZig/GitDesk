@@ -1025,7 +1025,7 @@ Why: [ADR 0045](adr/index.md#0045).
   words and of the type it names, a ZIP, a patch or plain text, and is resolved with the path
   picked, or failed as `Cancelled` where the panel is cancelled; a UI script answers it as it
   answers the chooser. The file a call reads (`External.PickFile`) is picked in the platform's open panel (`FilePicker`,
-  [conventions](ux/macos-conventions.md#open-panels)), of the type the core names, with its title
+  [conventions](ux/macos-conventions.md#open-panels)), of the patches alone, with its title
   and button, and is resolved and answered as the save panel's place is; the folder a call reads
   (`External.PickFolder`) in the same panel, where one folder alone can be picked. In a driven session
   each of these panels, and that of a field's Choose…, is a sheet of the app's own where the path

@@ -393,8 +393,7 @@ pub const ClipboardText = struct {
     text: []const u8,
 };
 
-/// What a file saved or opened holds, which the platform's save panel and open panel offer its type
-/// of.
+/// What a file saved holds, which the platform's save panel offers its type of.
 pub const SavedFile = enum {
     /// The files of a commit, as `git archive --format=zip` writes them.
     zip,
@@ -458,10 +457,10 @@ pub const LogFile = struct {
 };
 
 /// The file a call reads, which the person picks in the platform's open panel: the panel's title
-/// and the button that opens, in the core's words, and the type of the files it offers. The answer
-/// is the path picked, absolute; a cancel fails the effect as `Cancelled`.
+/// and the button that opens, in the core's words; the panel offers patches, of the extension
+/// patch, diff or mbox. The answer is the path picked, absolute; a cancel fails the effect as
+/// `Cancelled`.
 pub const PickFile = struct {
-    kind: SavedFile,
     /// "Apply Patch".
     title: []const u8,
     /// "Apply".

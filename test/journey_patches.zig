@@ -75,7 +75,7 @@ test "a patch picked in the open panel is applied, and the changes read again" {
     defer j.destroy();
     j.send(.@"changes.applyPatch", {});
     const pick = try j.step(.@"Op.ApplyPatch", .@"External.PickFile");
-    try expectEqualDeep(t.PickFile{ .kind = .patch, .title = "Apply Patch", .prompt = "Apply" }, pick);
+    try expectEqualDeep(t.PickFile{ .title = "Apply Patch", .prompt = "Apply" }, pick);
     try j.answer(.@"Op.ApplyPatch", .{ .@"External.PickFile" = .{ .path = "/Users/ada/fix.patch" } });
     try expectEqualStrings("/Users/ada/fix.patch", (try j.step(.@"Op.ApplyPatch", .@"Git.ApplyPatch")).path);
     try j.finishWith(.@"Op.ApplyPatch", j.status(.{ .changes = &.{

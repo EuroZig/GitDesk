@@ -609,7 +609,6 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.ShowStash", .@"Op.SelectStash" => return Window.showStashRequest(a, op, app, call),
         .@"Op.CreatePatch" => return changesPatch(a, app),
         .@"Op.ApplyPatch" => .{
-            .kind = .patch,
             .title = app.words().apply_patch,
             .prompt = app.words().apply_button,
         },

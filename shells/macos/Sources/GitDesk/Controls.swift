@@ -231,13 +231,14 @@ final class SearchField: NSObject, NSSearchFieldDelegate {
     }
 
     /// Shows `value`, the core's text, unless the field is being typed into, and enables the field
-    /// while `shown` offers the action.
+    /// while `shown` offers the action. While it is typed into, the event may be older than the last
+    /// keystroke sent, so `sent` keeps that keystroke's text.
     func show(_ value: String, in shown: Shown) {
         self.shown = shown
-        if field.currentEditor() == nil, field.stringValue != value {
-            field.stringValue = value
+        if field.currentEditor() == nil {
+            if field.stringValue != value { field.stringValue = value }
+            sent = value
         }
-        sent = value
         field.enable(action, in: shown)
     }
 

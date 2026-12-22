@@ -1,6 +1,7 @@
 //! The executors that talk to a remote: clone, fetch, pull and push, and the
-//! ones of the repository settings: the URL of `origin`, set or removed, what the settings start
-//! with, and the repository's own name and email. Those that talk to it report the
+//! ones of the repository settings: a remote's URL set or the remote added, a remote renamed and
+//! removed, what the settings start with, and the repository's own name and email set or unset.
+//! Those that talk to it report the
 //! progress git prints and stop when their call is cancelled. A push the
 //! remote refuses for commits it has that the push lacks (`rejected`) fails as `Git.PushRejected`,
 //! and any other failure of the command that talks
@@ -44,10 +45,10 @@ fn hasRemote(work: *Work, name: []const u8) !bool {
     return false;
 }
 
-/// What git's config says of the remotes and the pulls of the branches, as `branch_config.branch_remotes_args`
-/// prints it; nothing where none of its keys is set.
+/// What git's config says of the branches and the remotes, as `branch_config.config_args` prints
+/// it; nothing where none of its keys is set.
 fn branchesConfigured(work: *Work) ![]const u8 {
-    return try work.run.config(&branch_config.branch_remotes_args) orelse "";
+    return try work.run.config(&branch_config.config_args) orelse "";
 }
 
 /// Clones `request.source` into the folder `request.path`, absolute, which

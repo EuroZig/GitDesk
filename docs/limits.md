@@ -23,10 +23,12 @@ or a gap among the issues of `git issue`.
 
 ## The status
 
-- **A status read is up to fourteen git commands after every operation,** run in two rounds
-  that each wait for their slowest command: nine or ten where the branch has no stash and no
-  operation waits, as GitHub Desktop runs ten to twelve. A git older than 2.41 runs one more for
-  each other branch.
+- **A status read is up to seventeen git commands after every operation,** run in two rounds
+  that each wait for their slowest command: eight to twelve where the repository has no stash
+  and no operation waits, as GitHub Desktop runs ten to twelve. A working tree with submodules
+  runs two more, and one more for each submodule with new commits; each branch stacked on
+  another than the default branch runs one more, and a git older than 2.41 one more for each
+  other branch.
 - **A renamed file is a deleted and a new one** in the changes, so the filter's `new` and
   `deleted` hold for its two halves
   ([ADR 0153](adr/index.md#0153)).

@@ -1,12 +1,16 @@
 //! The status snapshot of a repository: what `Git.Status` reads after the
 //! commands of an operation (docs/architecture-message-cycle.md). It is read with a handful of git
 //! commands whose output is made for programs, and numbered by the executors. The commands that
-//! don't need each other's output run at the same time: eight, the commit template's and the
-//! submodules' among them, then the count and the newest commits of the history the read asks for
-//! with those of it no branch of a remote has, the stashes if git has any, the files resolved
-//! while an operation waits or conflicts are left, the conflicts the markers of each conflicted
-//! file mark, and while a `git am` or a rebase that applies patches waits with no file conflicted
-//! whether its patch is applied. The working tree, its worktrees and the stash are read here; the
+//! don't need each other's output run at the same time, in two rounds. The first runs seven, the
+//! commit template's among them, and the submodules' where the working tree has any. The second
+//! runs what needs the first's output: the count and the newest commits of the history the read
+//! asks for with those of it no branch of a remote has, the counts of the other branches against
+//! HEAD, the branches the default one has every commit of, the commits of its parent each stacked
+//! branch lacks, the stashes if git has any, the files resolved while an operation waits or
+//! conflicts are left, the conflicts the markers of each conflicted file mark, while a merge waits
+//! the branches at the commit it brings, and while a `git am` or a rebase that applies patches
+//! waits with no file conflicted whether its patch is applied (docs/limits.md counts them). The
+//! working tree, its worktrees and the stash are read here; the
 //! refs (`refs.zig`), what git's config says of the branches (`branch_config.zig`), what waits
 //! (`waiting.zig`) and the history (`history.zig`) are read by the files of their own.
 
@@ -160,7 +164,7 @@ pub fn snapshot(
     var remotes_read = io.async(out_beside, .{ r.*, .{&remote_args} });
     var paths_read = io.async(out_beside, .{ r.*, .{&what_waits.operation_args} });
     var worktrees_read = io.async(out_beside, .{ r.*, .{&worktree_args} });
-    var branch_remotes_read = io.async(git.besideOf(Run.config), .{ r.*, .{&branch_config.branch_remotes_args} });
+    var config_read = io.async(git.besideOf(Run.config), .{ r.*, .{&branch_config.config_args} });
     var template_read = io.async(git.besideOf(commitTemplate), .{ r.*, .{} });
     var submodules_read = io.async(git.besideOf(submodules), .{ r.*, .{} });
     const tree_out = tree_read.await(io);
@@ -168,7 +172,7 @@ pub fn snapshot(
     const remotes_out = remotes_read.await(io);
     const paths_out = paths_read.await(io);
     const worktrees_out = worktrees_read.await(io);
-    const branch_remotes_out = branch_remotes_read.await(io);
+    const config_out = config_read.await(io);
     const template_out = template_read.await(io);
     const submodules_out = submodules_read.await(io);
 
@@ -176,7 +180,7 @@ pub fn snapshot(
     const refs = try refs_of.parseRefs(a, try refs_out.take(r));
     const remotes = try remotes_out.take(r);
     // Nothing where no key matches.
-    const branch_remotes = try branch_remotes_out.take(r) orelse "";
+    const configured = try config_out.take(r) orelse "";
     const commit_template = try template_out.take(r);
     const submodules_listed = try submodules_out.take(r);
     const paths = try paths_out.take(r);
@@ -199,13 +203,13 @@ pub fn snapshot(
     if (!is_detached and !contains(branches, branch)) {
         branches = try std.mem.concat(a, []const u8, &.{ &.{branch}, branches });
     }
-    // The stashes, where git has any, with the files of the current branch's, and while something
-    // waits the conflicts git holds of the files resolved, are read beside the history, and
-    // awaited before a failure of it returns. git keeps what it holds past the end of the
+    // The stashes, where git has any, the current branch's marked, and while something waits the
+    // conflicts git holds of the files resolved, are read beside the history, and awaited before
+    // a failure of it returns. git keeps what it holds past the end of the
     // operation, so it is read only while one waits. Only a branch with a commit has a stash of
     // its own (ADR 0247). The stacked branches are found before the first of these reads
     // starts, so that a failure to find them leaves no read unawaited.
-    const stacked = try branch_config.presentOf(a, try branch_config.stackedOf(a, branch_remotes), refs.branches);
+    const stacked = try branch_config.presentOf(a, try branch_config.stackedOf(a, configured), refs.branches);
     const stash_branch: ?[]const u8 = if (tip == .branch) branch else null;
     const stashes_args = .{ r.*, .{stash_branch} };
     var stash_read = if (tree.stashes != 0) io.async(git.besideOf(readStashes), stashes_args) else null;
@@ -271,7 +275,7 @@ pub fn snapshot(
         try what_waits.parseResolved(a, try out.take(r), tree.conflicts)
     else
         &.{};
-    const remote_name = branch_config.remoteNameOf(branch_remotes, current, remotes);
+    const remote_name = branch_config.remoteNameOf(configured, current, remotes);
     return .{
         .version = version,
         .repository = repository,
@@ -289,7 +293,7 @@ pub fn snapshot(
         .tags = refs.tags,
         .goneTags = try refs_of.goneOf(a, refs, tags),
         .lastFetched = fetched,
-        .pullRebases = !is_detached and branch_config.pullConfigOf(branch_remotes, branch).refusesChanges(),
+        .pullRebases = !is_detached and branch_config.pullConfigOf(configured, branch).refusesChanges(),
         .changes = tree.changes,
         .stashes = stashes,
         .operation = in_progress,
@@ -306,7 +310,7 @@ pub fn snapshot(
         .worktrees = worktrees,
         .submodules = submodules_listed,
         .remoteBranches = try refs_of.remoteBranchesOf(a, refs, remotes, current),
-        .remotes = try branch_config.remotesOf(a, branch_remotes, remotes),
+        .remotes = try branch_config.remotesOf(a, configured, remotes),
         .branchCounts = branch_counts,
         .branchTips = try branch_config.markTips(
             a,
@@ -316,7 +320,7 @@ pub fn snapshot(
         ),
         .commitTemplate = commit_template,
         .lfsPatterns = try lfs_patterns.read(io, a, r.cwd),
-        .gitFlow = try branch_config.gitFlowOf(a, branch_remotes, refs.branches),
+        .gitFlow = try branch_config.gitFlowOf(a, configured, refs.branches),
     };
 }
 

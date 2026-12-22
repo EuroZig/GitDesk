@@ -279,17 +279,17 @@ pub fn noise(folder: GitFolder, inside: []const u8) bool {
 
 /// What git keeps of a working tree in its own git folder, beside `HEAD`: the files, and the
 /// folders with all they hold.
-const own_files = [_][]const u8{
+const worktree_files = [_][]const u8{
     "index",      "FETCH_HEAD", "ORIG_HEAD",  "MERGE_HEAD",     "MERGE_MSG",        "MERGE_MODE",  "MERGE_RR",
     "SQUASH_MSG", "AUTO_MERGE", "BISECT_LOG", "COMMIT_EDITMSG", "CHERRY_PICK_HEAD", "REVERT_HEAD",
 };
-const own_folders = [_][]const u8{ "rebase-merge", "rebase-apply", "sequencer" };
+const worktree_folders = [_][]const u8{ "rebase-merge", "rebase-apply", "sequencer" };
 
 /// Whether `inside`, a path at the top of the shared git folder, is what git keeps there of the
 /// main working tree alone.
 fn ofMainWorktree(inside: []const u8) bool {
-    for (own_files) |file| if (std.mem.eql(u8, inside, file)) return true;
-    for (own_folders) |folder| if (within(inside, folder)) return true;
+    for (worktree_files) |file| if (std.mem.eql(u8, inside, file)) return true;
+    for (worktree_folders) |folder| if (within(inside, folder)) return true;
     return false;
 }
 

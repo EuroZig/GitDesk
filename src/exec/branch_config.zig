@@ -1,7 +1,8 @@
 //! What git's config says of the branches and the remotes: the remote each branch's fetch, pull and
-//! push use, how a pull of it brings the commits it fetched, the URL of each remote, and the parent
-//! each branch is stacked on, with the commits of it the branch lacks
-//! (docs/architecture-executors.md, docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+//! push use, how a pull of it brings the commits it fetched, the URL of each remote, the parent
+//! each branch is stacked on, with the commits of it the branch lacks, and git-flow's setup
+//! (docs/architecture-executors.md, docs/adr/0299-a-branch-is-stacked-on-its-parent.md,
+//! docs/adr/0300-branches-follow-a-workflow.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -15,7 +16,7 @@ const has = @import("refs.zig").contains;
 /// setup and the bases its Starts kept: a key and its
 /// value after a line end, which NUL ends; a key set without a value has no line end. git matches
 /// keys whose section and name it writes in lower case, and says that none is set with exit code 1.
-pub const branch_remotes_args = [_][]const u8{
+pub const config_args = [_][]const u8{
     "config",
     "--null",
     "--get-regexp",
@@ -23,14 +24,14 @@ pub const branch_remotes_args = [_][]const u8{
         "|gitflow\\.(branch\\.(master|develop|.*\\.base)|prefix\\..*))$",
 };
 
-/// An entry of git's config as `branch_remotes_args` prints it: its key, and its value, null for a
+/// An entry of git's config as `config_args` prints it: its key, and its value, null for a
 /// key set without one.
 const Entry = struct {
     key: []const u8,
     value: ?[]const u8,
 };
 
-/// The entries of git's config as `branch_remotes_args` prints it, in its order.
+/// The entries of git's config as `config_args` prints it, in its order.
 const Entries = struct {
     split: std.mem.SplitIterator(u8, .scalar),
 
@@ -56,7 +57,7 @@ fn branchOf(key: []const u8, suffix: []const u8) ?[]const u8 {
 
 // ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
 
-/// The setup of git-flow `configured` holds, git's config as `branch_remotes_args` prints it, with
+/// The setup of git-flow `configured` holds, git's config as `config_args` prints it, with
 /// the last value of each key; null unless it names two branches among `branches`, the local
 /// branches, that differ, and a prefix, as git-flow AVH's `gitflow_is_initialized` says a
 /// repository is set up. A prefix it lacks is git-flow's. Of the bases, those of the local
@@ -118,7 +119,7 @@ pub fn gitFlowKeys(a: Allocator, flow: t.GitFlow) Allocator.Error![]const []cons
 
 /// The remotes `remotes` lists, as `git remote` printed them, each with its first URL and the
 /// local branches whose config names it, sorted by name, as `configured`, what
-/// `branch_remotes_args` printed, says.
+/// `config_args` printed, says.
 pub fn remotesOf(a: Allocator, configured: []const u8, remotes: []const u8) Allocator.Error![]const t.RemoteInfo {
     // The first URL of each remote, and the last remote of each branch: git takes the last value of
     // a key that is set more than once, and a branch is listed once, by the remote its last names.
@@ -166,7 +167,7 @@ fn lastRemoteOf(configured: []const u8, branch: []const u8) ?[]const u8 {
 /// The remote that fetch, pull and push of `branch` use: the one `branch.<name>.remote` names,
 /// with a branch to merge or without one, else `origin`, else the first there is
 /// (docs/adr/index.md#0148).
-/// `configured` is what `branch_remotes_args` printed, `remotes` what `git remote` printed, and
+/// `configured` is what `config_args` printed, `remotes` what `git remote` printed, and
 /// `branch` is null when HEAD is detached. Null without a remote.
 pub fn remoteNameOf(configured: []const u8, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
     var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
@@ -210,7 +211,7 @@ pub const PullConfig = struct {
     }
 };
 
-/// How a pull of `branch` goes, as `configured`, what `branch_remotes_args` printed, says:
+/// How a pull of `branch` goes, as `configured`, what `config_args` printed, says:
 /// `branch.<name>.rebase`, else `pull.rebase`, and `rebase.autoStash`. git takes the last value of
 /// a key that is set more than once.
 pub fn pullConfigOf(configured: []const u8, branch: []const u8) PullConfig {
@@ -245,7 +246,7 @@ pub const Stacked = struct {
     base: ?[]const u8 = null,
 };
 
-/// The branches `configured` names a parent of, git's config as `branch_remotes_args` prints it,
+/// The branches `configured` names a parent of, git's config as `config_args` prints it,
 /// each once, in the order git lists them, with the last value of each key, as git reads a key set
 /// more than once. A parent the same as its branch is none.
 pub fn stackedOf(a: Allocator, configured: []const u8) Allocator.Error![]const Stacked {

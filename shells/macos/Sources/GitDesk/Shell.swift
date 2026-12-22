@@ -490,10 +490,9 @@ final class BusyView: NSView {
     /// What a waiting quit shows: the heading over the rows of the calls.
     /// On one line, which the card widens to.
     private let heading = NSTextField(labelWithString: "")
-    private let calls = column([], spacing: 6)
+    /// The rows of the calls a quit waits for.
+    private let calls: CallRows
     private let quit: NSStackView
-    /// The row of each call a quit waits for, by its id.
-    private var rows: [UInt64: CallRow] = [:]
     /// The blocking call Cancel cancels.
     private var call: UInt64?
 
@@ -502,7 +501,8 @@ final class BusyView: NSView {
         cancel = ActionButton(localized("Cancel"), identifier: "busy.cancel") {}
         blocking = column([row([spinner, text]), bar, phase, cancel])
         blocking.alignment = .centerX
-        quit = column([heading, calls], spacing: 10)
+        calls = CallRows(core: core, cancels: false)
+        quit = column([heading, calls.stack], spacing: 10)
         super.init(frame: .zero)
         cancel.run = { [unowned self] in if let call { core.cancel(call) } }
         wantsLayer = true
@@ -548,7 +548,7 @@ final class BusyView: NSView {
             showBlocking(doing, shown)
         } else {
             spinner.stopAnimation(nil)
-            rows = [:]
+            calls.forget()
             removeFromSuperview()
             return
         }
@@ -565,25 +565,13 @@ final class BusyView: NSView {
         spinner.stopAnimation(nil)
         call = nil
         heading.stringValue = GitDesk.text(GD_TEXT_quit_waits_for)
-        let ids = waited.map(\.id)
-        rows = rows.filter { ids.contains($0.key) }
-        for (place, running) in waited.enumerated() {
-            let row = rows[running.id] ?? CallRow(core: core, id: running.id, cancels: false)
-            rows[running.id] = row
-            row.identify("busy.call.\(place)")
-            row.show(running)
-        }
-        let views = ids.compactMap { rows[$0]?.view }
-        if calls.arrangedSubviews != views {
-            calls.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            for view in views { calls.addArrangedSubview(view) }
-        }
+        calls.show(waited) { place in "busy.call.\(place)" }
     }
 
     private func showBlocking(_ doing: String, _ shown: Shown) {
         blocking.isHidden = false
         quit.isHidden = true
-        rows = [:]
+        calls.forget()
         let progress = shown.busyProgress
         text.stringValue = doing
         bar.isHidden = progress?.percent == nil
@@ -611,25 +599,22 @@ final class BusyView: NSView {
 /// for a moment, so a quick read doesn't flash.
 @MainActor
 final class ActivityView {
-    private let core: Core
-    private let rows = column([], spacing: 6)
+    private let rows: CallRows
     private let panel: GlassPanel
     /// The calls of the last event, by id, and since when this view has seen each.
     private var seen: [UInt64: Date] = [:]
-    /// The row of each call drawn, by its id.
-    private var made: [UInt64: CallRow] = [:]
     private var shown: Shown?
     private static let delay = 0.4
 
     init(core: Core) {
-        self.core = core
-        panel = GlassPanel(rows, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14))
+        rows = CallRows(core: core, cancels: true)
+        panel = GlassPanel(rows.stack, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14))
         panel.setAccessibilityIdentifier("activity")
         // The glass sizes its content to itself and has no size of its own: the pill takes its
         // size from the rows and its padding.
         NSLayoutConstraint.activate([
-            panel.widthAnchor.constraint(equalTo: rows.widthAnchor, constant: 28),
-            panel.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 16),
+            panel.widthAnchor.constraint(equalTo: rows.stack.widthAnchor, constant: 28),
+            panel.heightAnchor.constraint(equalTo: rows.stack.heightAnchor, constant: 16),
         ])
     }
 
@@ -677,20 +662,47 @@ final class ActivityView {
         guard let shown else { return }
         let now = Date()
         let calls = shown.beside.filter { now.timeIntervalSince(seen[$0.id] ?? now) >= ActivityView.delay }
+        rows.show(calls) { _ in "activity.doing" }
+        show(!calls.isEmpty)
+    }
+}
+
+/// The rows of calls in flight in a column, each made once and drawn from each event: of the pill
+/// of the calls beside the user, whose rows `cancels`, and of the overlay of a quit that waits.
+@MainActor
+final class CallRows {
+    let stack = column([], spacing: 6)
+    private let core: Core
+    private let cancels: Bool
+    /// The row of each call drawn, by its id.
+    private var made: [UInt64: CallRow] = [:]
+
+    init(core: Core, cancels: Bool) {
+        self.core = core
+        self.cancels = cancels
+    }
+
+    /// A row for each of `calls`, in their order, what the row at each place says identified by
+    /// `identifier`.
+    func show(_ calls: [gd_running], identifier: (Int) -> String) {
         let ids = calls.map(\.id)
         made = made.filter { ids.contains($0.key) }
-        for call in calls {
-            let row = made[call.id] ?? CallRow(core: core, id: call.id, cancels: true)
-            row.identify("activity.doing")
+        for (place, call) in calls.enumerated() {
+            let row = made[call.id] ?? CallRow(core: core, id: call.id, cancels: cancels)
             made[call.id] = row
+            row.identify(identifier(place))
             row.show(call)
         }
         let views = ids.compactMap { made[$0]?.view }
-        if rows.arrangedSubviews != views {
-            rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            for view in views { rows.addArrangedSubview(view) }
+        if stack.arrangedSubviews != views {
+            stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for view in views { stack.addArrangedSubview(view) }
         }
-        show(!calls.isEmpty)
+    }
+
+    /// Lets go of the rows made, so the next `show` makes each anew.
+    func forget() {
+        made = [:]
     }
 }
 

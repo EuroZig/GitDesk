@@ -810,18 +810,20 @@ final class UIScript {
     /// `CGWindowListCreateImage` takes of a window of the app's own without the right to record the
     /// screen, in a session that is not on the display too. Nil where it gives none.
     private func windowImage(_ window: NSWindow) -> Data? {
-        guard let create = Self.createWindowImage,
-            let image = create(
-                .null, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber),
-                CGWindowImageOption.boundsIgnoreFraming.rawValue
-            )?.takeRetainedValue()
-        else { return nil }
+        guard let image = Self.serverImage(of: CGWindowID(window.windowNumber)) else { return nil }
         return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
+    /// A picture of the window `number` as the window server holds it, without its shadow, which
+    /// `CGWindowListCreateImage` takes; nil where it gives none.
+    static func serverImage(of number: CGWindowID) -> CGImage? {
+        createWindowImage?(.null, CGWindowListOption.optionIncludingWindow.rawValue, number,
+                           CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue()
     }
 
     /// `CGWindowListCreateImage`, which the SDK keeps from Swift and the system still has, found by
     /// its name; nil where the system has none.
-    static let createWindowImage = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
+    private static let createWindowImage = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
         .map { unsafeBitCast($0, to: (@convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?).self) }
 
     /// The rows of `box`'s list as text, from its items or from its data source.

@@ -584,8 +584,7 @@ extension Core {
     /// copies of its `CText`.
     private func edit<Item>(_ form: gd_form_id, list items: (CText) -> [Item],
                             _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<Item>?, Int) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
+        guard case let (window, revision)? = editing(form) else { return }
         CText.lend { text in
             let made = items(text)
             _ = edit(core, window, revision, text.array(made), made.count)
@@ -595,8 +594,7 @@ extension Core {
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
     func edit(_ form: gd_form_id, _ value: String,
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
+        guard case let (window, revision)? = editing(form) else { return }
         CText.lend { text in _ = edit(core, window, revision, text(value)) }
     }
 
@@ -605,8 +603,7 @@ extension Core {
     /// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
     func edit(_ form: gd_form_id, blocks: [RichBlock],
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Document>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
+        guard case let (window, revision)? = editing(form) else { return }
         CText.lend { text in
             let made = blocks.map { block in
                 let runs = block.runs.map {
@@ -630,9 +627,7 @@ extension Core {
     /// shell keeps the secret nowhere but in the field (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     func edit(_ form: gd_form_id, secret value: String,
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Secret>?) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
-        guard let copy = strdup(value) else { return }
+        guard case let (window, revision)? = editing(form), let copy = strdup(value) else { return }
         let size = strlen(copy) + 1
         defer {
             _ = memset_s(copy, size, 0, size)
@@ -644,9 +639,16 @@ extension Core {
 
     /// An edit of one field of `form` that is not a text, such as a flag or an enum, with `edit`.
     func edit<Value>(_ form: gd_form_id, _ value: Value, _ edit: (OpaquePointer?, UInt64, UInt64, Value) -> UInt64) {
-        guard case let (window, revision)? = shown else { return }
-        edits[form.rawValue, default: 0] += 1
+        guard case let (window, revision)? = editing(form) else { return }
         _ = edit(core, window, revision, value)
+    }
+
+    /// The window and revision an edit of `form` is sent for, the edit counted, while a view is
+    /// shown; nil while none is.
+    private func editing(_ form: gd_form_id) -> (window: UInt64, revision: UInt64)? {
+        guard let shown else { return nil }
+        edits[form.rawValue, default: 0] += 1
+        return shown
     }
 
     /// Whether `form` includes every edit sent, so its values are those to show.

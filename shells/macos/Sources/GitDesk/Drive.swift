@@ -316,10 +316,7 @@ enum DrivePicture {
     }
 
     private static func draw(_ window: Shown, in context: CGContext) {
-        guard let create = UIScript.createWindowImage,
-              let image = create(.null, CGWindowListOption.optionIncludingWindow.rawValue, window.number,
-                                 CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue()
-        else { return }
+        guard let image = UIScript.serverImage(of: window.number) else { return }
         context.draw(image, in: CGRect(x: window.frame.minX, y: frame.height - window.frame.maxY,
                                        width: window.frame.width, height: window.frame.height))
     }

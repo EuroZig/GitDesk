@@ -7,16 +7,22 @@ Why: [ADR 0042](adr/index.md#0042).
 ## Which effect runs where
 
 - core
-  - Effects with an executor (`routed` in `src/exec/executors.zig`):
-    - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
+  - Effects with an executor are those `routed` in `src/exec/executors.zig` names, here by what
+    they do:
+    - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Relocate`, which
+      puts a repository whose folder is gone at another folder, `State.Forget`,
       `State.Rename`, `State.ShowDiffs`, the history's options, `State.HistoryOptions`,
       `State.Windows`, the settings, `State.Settings` and
-      `State.PromptOff`, the tags that wait for a push, `State.TagsToPush`, and the branches
-      pinned to the top of the sidebar, `State.PinnedBranches`
+      `State.PromptOff`, the tags that wait for a push, `State.TagsToPush`, the branches
+      pinned to the top of the sidebar, `State.PinnedBranches`, and the groups of the
+      repositories, `State.RepositoryGroups`
     - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers
       (ADR 0162)
-    - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
-    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`,
+    - git's global config: `Git.Identity`, `Git.SetGlobalConfig`, and `Git.Trust`, which adds a
+      folder to `safe.directory`
+    - reads: `Git.Status`, `Git.TopLevel`, `Git.Locate`, which locates a request from outside
+      GitDesk, `Git.SigningKeys`, the keys that can sign, `Git.LargeFiles`, the files over a size
+      that Git LFS doesn't store, `Git.Diff`, `Git.Log`, `Git.Compare`,
       `Git.MergeTree`, which foresees a merge of a branch into HEAD without writing it, and
       `Git.Reflog`, the newest entries of HEAD's reflog, `Git.Refs`, every ref under `refs/`
       with HEAD first (`src/exec/refs.zig`), and those of the area Files
@@ -34,6 +40,8 @@ Why: [ADR 0042](adr/index.md#0042).
       ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md))
     - commands that can stop at a conflict, and what follows one: `Git.StashPop`,
       `Git.ResolveFile`, `Git.Continue`, `Git.Skip`, `Git.Abort`
+    - diff and merge tools (`tools.zig`): `Git.CompareTools`, those installed, and `Git.DiffTool`
+      and `Git.MergeTool`, a file compared or merged in one
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
       `Git.CheckoutDetached` for a commit without a branch
     - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
@@ -43,7 +51,13 @@ Why: [ADR 0042](adr/index.md#0042).
       for a commit's message, which amends HEAD's alone, and `Git.Autosquash`, the folds the core
       found of `fixup!` and `squash!` commits as steps GitDesk writes, with git's messages
       (`Git.Commit` makes such a commit with `--fixup` or `--squash`)
-    - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
+    - the stash and tags: `Git.StashPush`, `Git.StashFiles`, which stashes the files named alone,
+      `Git.StashRestoreFile`, which brings one file of a stash back, `Git.StashDrop`,
+      `Git.StashEntryFiles`, which reads a stash's files, `Git.Tag`, `Git.TagDelete`
+    - stacked branches (`stack.zig`): `Git.SetParent` and `Git.Restack`; and git-flow
+      (`git_flow.zig`): `Git.SetUpGitFlow` and `Git.FinishGitFlowBranch`
+    - submodules (`submodules.zig`): `Git.SubmoduleUpdate`, `Git.SubmoduleAdd`,
+      `Git.SubmoduleRemove`
     - Git LFS (`lfs.zig`): `Git.LfsTrack`, a pattern of the top `.gitattributes` tracked with
       `git lfs track`, a file by its name (`--filename`), after `git lfs install --local` where
       git's config, with the filters the executors hand it, sets none of Git LFS; or untracked,
@@ -80,8 +94,10 @@ Why: [ADR 0042](adr/index.md#0042).
       and `Git.EditIssue`, which write one, `Git.EditMilestone`, which writes the milestones a
       milestone waits for, `Git.EditWorkflowStates`, which writes the
       workflow states to `.gitissuez` and moves the issues of a state renamed, and
-      `Git.EditMirrors`, which writes its mirrors and this clone's trust in them
+      `Git.EditMirrors`, which writes its mirrors and this clone's trust in them, and
+      `Git.SyncIssues`, which syncs them with a remote
       ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md))
+    - the command line tool: `CommandLineTool.Install`, which makes its link
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
   - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'
     watcher of the working tree open (ADR 0136, ADR 0157), and the intervals `Fetch.Due` and
@@ -149,10 +165,9 @@ Why: [ADR 0042](adr/index.md#0042).
   [ADR 0051](adr/index.md#0051)).
 - **The files of `src/exec/` depend on each other one way,** which the map of `zam` shows
   (CLAUDE.md, "Commands"), in this order:
-  - `git.zig`, `disk.zig`, `lfs_patterns.zig`, `store.zig`, `patch.zig`, `stash_entries.zig`,
-    `refs.zig`, `branch_config.zig`, `waiting.zig`, `history.zig`, `authors.zig` and
-    `status.zig`: running git, and other programs to their end (`git.runProgram`), with what
-    more than one command needs of it (a key of git's config of a scope unset, set or not,
+  - `git.zig`, `disk.zig`, `store.zig`, `patch.zig`, `refs.zig`, `branch_config.zig`,
+    `waiting.zig`, `history.zig` and `authors.zig`: running git, and other programs to their end
+    (`git.runProgram`), with what more than one command needs of it (a key of git's config of a scope unset, set or not,
     `Run.unsetConfig`; the lines a command printed, `Run.lines`; a command that cleans up after
     a failure, whose own failure is ignored and leaves the first's words, `Run.cleanUp`, and those
     words kept while other commands run, `Run.kept`; a word quoted for the shell,
@@ -161,14 +176,11 @@ Why: [ADR 0042](adr/index.md#0042).
     `Run.switchUnlessCurrent`; whether a ref is there, `Run.hasRef`; the name git reads as a
     branch or a tag where a ref of the other kind has its name, `Run.refName`; texts sorted by
     their bytes, `git.sortTexts`; a remote's URL in its parts, its user, its host and its port,
-    `git.urlOf`), the words of a disk's error, the patterns `.gitattributes` stores with Git LFS,
-    the saved state, a patch read into the machine's types, git's stack of stashes read into the
-    entries that name a branch, what the status reads, each by what it reads, into the machine's
-    types (the refs and the counts of the branches against HEAD, what git's config says of the
-    branches, the parent each is stacked on and what it lacks of it among it, what waits and where
-    it stands, the history and its count),
-    the authors of every branch and one author's commits by week, and the status snapshot, which
-    reads the working tree, its worktrees and the stash and puts those together;
+    `git.urlOf`), the words of a disk's error, the saved state, a patch read into the machine's
+    types, what the status reads, each by what it reads, into the machine's types (the refs and
+    the counts of the branches against HEAD, what git's config says of the branches, the parent
+    each is stacked on and what it lacks of it among it, what waits and where it stands, the
+    history and its count), and the authors of every branch and one author's commits by week;
   - `diff_syntax.zig`: where a side of a diff is read from and its reader (`Source`), and the
     colours of a diff's lines, its two sides read and tokenised, on the tokeniser
     (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
@@ -177,15 +189,18 @@ Why: [ADR 0042](adr/index.md#0042).
   - `shared.zig`: the machine's names and `Shared`, what the executors share, the grammars and
     the time a side of a diff is coloured for among it;
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
-  - `command_line_tool.zig`: the link to the command line tool, made by the person or by the
-    administrator;
+  - `lfs_patterns.zig` and `stash_entries.zig`: the patterns `.gitattributes` stores with Git
+    LFS, and git's stack of stashes read into the entries that name a branch;
   - `work.zig`: `Work`, one effect on its way through its executor, with the files it writes in
     the git folder for git to read, the paths of a command among them (`Work.pathspecFile`), and
     what a program other than git prints, run with git's environment (`Work.printed`);
-  - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
-    others that need no other, and those that build on them, such as `changes.zig` and
-    `remote.zig`; `stack.zig` writes the parent of a branch and its base in git's config as a
-    branch is made, renamed and deleted, and restacks a line of them by the steps of a rebase it
+  - the files of the commands, their effects each a function of a `Work` and its request:
+    `submodules.zig`, `tags.zig` and others that build on no other command's file, and those that
+    do, such as `changes.zig` and `remote.zig`; `status.zig`, the status snapshot, which reads
+    the working tree, its submodules and worktrees and the stash and puts those together with what
+    the files above read; `command_line_tool.zig` makes the link to the command line tool, by the
+    person or by the administrator; `stack.zig` writes the parent of a branch and its base in
+    git's config as a branch is made, renamed and deleted, and restacks a line of them by the steps of a rebase it
     writes with `rewrite.zig`'s
     ([ADR 0299](adr/0299-a-branch-is-stacked-on-its-parent.md)); `git_flow.zig` writes git-flow's
     setup in git-flow AVH's keys, as `git flow init` does, and the base of a branch a Start makes,
@@ -432,9 +447,8 @@ Why: [ADR 0042](adr/index.md#0042).
   `git log --no-walk=unsorted --ignore-missing --use-mailmap --format=%H%x09%aE <shas>`, a text
   that is no sha or names no commit left out, a text kept where its commit's address as the
   mailmap gives it is the author's, whatever the case of its letters.
-- **Every ref** of a repository is read by `all` of `src/exec/refs.zig` into `Refs`, as
-  `tig refs --all` lists them, which no effect of the machine runs: uim refuses an effect no
-  operation lists, and the view of them waits for a decision. One `git for-each-ref` with no
+- **Every ref** of a repository is read by `Git.Refs`, which `all` of `src/exec/refs.zig`
+  answers as `Refs`, as `tig refs --all` lists them. One `git for-each-ref` with no
   pattern lists every ref under `refs/` in git's order, `refs/issues/`, `refs/notes/` and
   `refs/stash` among them, each with its full name,
   the object it points at and that object's kind, the ref a symbolic one names (`%(symref)`), the
@@ -585,8 +599,8 @@ Why: [ADR 0042](adr/index.md#0042).
     (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `branch.<name>.rebase`, else
     `pull.rebase`, asks for one, as the status says in `pullRebases`), and the update of the
     submodules a clone (`--recurse-submodules`), a pull and a checkout of a branch or a commit
-    run after it, which may fetch their commits (`src/exec/submodules.zig`,
-    [decisions](decisions.md)). A
+    run after it, which may fetch their commits, and an update or an add of a submodule
+    (`src/exec/submodules.zig`, [decisions](decisions.md)). A
     branch without a commit to push and a folder to clone into that holds something are refused
     before git is asked, with `Git.Failed`.
   - `Repository.Locked`: a command git ran failed, and the git folder of the working tree, a linked
@@ -991,13 +1005,14 @@ Why: [ADR 0042](adr/index.md#0042).
   without goes to its own name with `--set-upstream`, whatever was asked, as GitHub Desktop
   pushes ([decisions](decisions.md)). A clone makes
   its folder and the folders on the way to it; one that fails or is cancelled leaves the folder
-  as it was: missing, or empty. Setting
-  the remote's URL sets that of `origin`, and adds `origin` where there is none; removing it
-  removes `origin`, with the branches git keeps of it.
+  as it was: missing, or empty. Removing
+  a remote removes the branches git keeps of it and the upstreams of the local branches that
+  track it, and renaming one renames both.
 - **git asks through the askpass helper**
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md), `src/exec/askpass.zig`),
   where the settings name one (`CoreSettings.askpass`, §6). A clone, a fetch, a pull, a push, a
-  sync of the issues and a deletion of a branch on its remote whose request says its call can
+  sync of the issues, an update or an add of a submodule and a deletion of a branch on its remote
+  whose request says its call can
   ask (`mayAsk`, which the app core sets) run with `GIT_ASKPASS` and `SSH_ASKPASS` naming the
   helper, `SSH_ASKPASS_REQUIRE=force`, and `GIT_TERMINAL_PROMPT=0` as every command; git asks
   the person's credential helpers and SSH agent first, and starts the helper only where none

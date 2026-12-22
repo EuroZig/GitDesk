@@ -4,7 +4,8 @@
 # helper and the command line tool `zig build` built as Contents/Helpers/gitdesk-askpass and
 # Contents/Helpers/gitdesk, where a bundle keeps a helper tool, signed as the linker signed them,
 # as the app's executable is; and Git LFS, as Contents/Helpers/lfs/git-lfs, signed by GitHub.
-# `zig build shell` and `zig build run` call it once the core is built, with the version
+# Every step of `zig build` that needs the app calls it, `zig build shell` first among them, once
+# the core is built, with the version
 # build.zig.zon states, which Info.plist takes. The app needs macOS 26, as the
 # package's deployment target and the core's target say (ADR 0087). The second argument is how
 # Swift builds it, `debug` or `release`, as the core was built: the app that ships is a `release`
@@ -26,6 +27,11 @@ export GITDESK_CORE_LIBRARY GITDESK_CORE_INCLUDE
 cd "$(dirname "$0")"
 swift build -c "$configuration"
 app=.build/GitDesk.app
+# The bundle is made anew, so that it holds only what this build puts in it: a resource the
+# repository dropped stays in no build, and in no app `zig build install-app` installs. Its binaries
+# go in as new files, never written over the ones there: the system keeps the signature of a file
+# it ran, and kills at once a process of that file whose code differs from it.
+rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers/lfs" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
 # The icon icon.sh compiled: its layers, and flat images of them.
@@ -40,10 +46,6 @@ cp -R Localizations/*.lproj "$app/Contents/Resources/"
 cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace LSMinimumSystemVersion -string 26.0 "$app/Contents/Info.plist"
-# The binary goes in as a new file, never written over the one there: the system keeps the
-# signature of a file it ran, and kills at once a process of that file whose code differs from it.
-rm -f "$app/Contents/MacOS/GitDesk" "$app/Contents/Helpers/gitdesk-askpass" "$app/Contents/Helpers/gitdesk" \
-    "$app/Contents/Helpers/lfs/git-lfs"
 cp "$(swift build -c "$configuration" --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"
 # The program git asks the person through (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
 cp "$askpass" "$app/Contents/Helpers/gitdesk-askpass"

@@ -15,7 +15,8 @@ Why: [ADR 0045](adr/index.md#0045).
   `build.sh` hands the first two
   to `Package.swift` as `GITDESK_CORE_LIBRARY` and `GITDESK_CORE_INCLUDE`, which are `zig-out`'s
   where they are not set, as when an editor reads the package. `zig build shell`
-  builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
+  builds both and wraps the app as `shells/macos/.build/GitDesk.app`, a bundle made anew on each
+  build, so that it holds only what the build puts in it, with
   `THIRD_PARTY_NOTICES.md` among its resources, `Contents/Resources/THIRD_PARTY_NOTICES.md`,
   which names with its license each part of the app GitDesk didn't write: Zig's standard library
   and compiler-rt, what they ported from musl and LLVM, and nightwatch

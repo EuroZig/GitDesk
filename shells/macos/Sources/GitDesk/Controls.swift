@@ -1122,9 +1122,11 @@ func countLabel(_ identifier: String) -> NSTextField {
 }
 
 /// A warning: `text`, in secondary text with `identifier`, after a yellow triangle on its first
-/// line's baseline.
+/// line's baseline. Where `width` is given, the row wraps within it: the text within what the
+/// triangle and the space after it leave.
 @MainActor
-func warningRow(_ text: NSTextField, identifier: String) -> NSStackView {
+func warningRow(_ text: NSTextField, identifier: String, within width: CGFloat? = nil) -> NSStackView {
+    if let width { text.preferredMaxLayoutWidth = width - 24 }
     text.textColor = .secondaryLabelColor
     text.setAccessibilityIdentifier(identifier)
     let warning = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), text], spacing: 4)

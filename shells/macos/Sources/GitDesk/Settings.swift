@@ -94,7 +94,7 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        guard let model = formModel(shown) else { return }
         let listed = model.has_panes != 0 ? Array(list(model.panes, model.panes_len)) : []
         if listed != order {
             for _ in order { toolbar.removeItem(at: 0) }
@@ -238,6 +238,9 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     /// How tall the list is with its buttons, which the fields beside it end with.
     static let height: CGFloat = 320
+    /// How tall what stands beside the list over the text or the list under the name is: the
+    /// field of the name, the label of what follows it and the spaces between them.
+    static let aroundText: CGFloat = 112
     /// Wide enough for a name such as Conventional Commits.
     static let width: CGFloat = 200
     let view: NSView
@@ -293,7 +296,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        guard let model = formModel(shown) else { return }
         let listed = kind.names(model)
         applying = true
         if listed != names {
@@ -437,7 +440,7 @@ final class PlaceholderValueList: NSObject {
     }
 
     func render(_ shown: Shown, current: Bool) {
-        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        guard let model = formModel(shown) else { return }
         placeholder = optional(model.has_selectedPlaceholder, model.selectedPlaceholder).map(Int.init)
         selected = optional(model.has_selectedValue, model.selectedValue).map(Int.init)
         let named = model.has_templatePlaceholders != 0
@@ -527,7 +530,7 @@ final class CustomToolsSheet: DialogFrame {
     }
 
     override func render(_ shown: Shown) {
-        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        guard let model = formModel(shown) else { return }
         let current = shown.form.map(core.includesEdits) ?? true
         list.render(shown)
         for field in fields { field.render(shown, current: current) }
@@ -591,7 +594,7 @@ final class GroupedRepositoryList: NSObject, NSTableViewDataSource, NSTableViewD
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        guard let model = formModel(shown) else { return }
         let names = NameList.Kind.groups.names(model)
         let grouped = model.has_groupedRepositories == 0
             ? [] : Array(list(model.groupedRepositories, model.groupedRepositories_len))

@@ -34,11 +34,10 @@ final class ColumnsSheet: DialogFrame {
             add: (GD_ACTION_issues_columns_add, text(GD_TEXT_add_column)),
             remove: (GD_ACTION_issues_columns_remove, text(GD_TEXT_remove_column)),
             move: GD_ACTION_issues_columns_move))
-        noteText.preferredMaxLayoutWidth = DialogFrame.width - 64
-        note = warningRow(noteText, identifier: "columns.note")
+        note = warningRow(noteText, identifier: "columns.note", within: DialogFrame.inner)
         let body = column([states.view, refusal], spacing: 4)
         for part in [states.view, refusal] { part.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
-        super.init(core: core, body: [body, note])
+        super.init(core: core, body: [body, note], editedTable: states.table)
         states.added = { core.send(gd_send_issues_columns_add) }
         states.removed = { core.send(gd_ColumnChoice(column: UInt32($0)), gd_send_issues_columns_remove) }
         states.moves = { place, before in
@@ -47,7 +46,6 @@ final class ColumnsSheet: DialogFrame {
         }
         states.typed = { [unowned self] in rename($0, to: $1) }
         states.removes = { [unowned self] in removes && shown?.can(GD_ACTION_issues_columns_remove) == true }
-        states.table.returned = { [unowned self] in if primary.isEnabled { primary.performClick(nil) } }
         window.initialFirstResponder = states.table
     }
 
@@ -82,15 +80,5 @@ final class ColumnsSheet: DialogFrame {
         entries[place].name = name
         core.edit(GD_FORM_EditColumnsDialog, columns: entries.map { ($0.name, $0.was) },
                   gd_edit_EditColumnsDialog_columns)
-    }
-
-    /// Return saves, but while a name is edited it ends that edit and leaves the sheet open; a
-    /// click on Save saves at once.
-    override func submit() {
-        if NSApp.currentEvent?.type == .keyDown, editedField(in: states.table) != nil {
-            window.makeFirstResponder(states.table)
-            return
-        }
-        super.submit()
     }
 }

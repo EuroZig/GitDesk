@@ -14,6 +14,12 @@
 import AppKit
 import CGitDesk
 
+/// The `FormDialogModel` of the top view of `shown`, where it has one.
+@MainActor
+func formModel(_ shown: Shown) -> gd_FormDialogModel? {
+    gd_model_as_FormDialogModel(shown.top)?.pointee
+}
+
 @MainActor
 enum FormFields {
     /// What the button Choose… of a field of a path picks with the platform's open panel.
@@ -62,6 +68,18 @@ enum FormFields {
         let hint: (UnsafePointer<gd_form>?, Field) -> UnsafePointer<CChar>?
         let fields: (UnsafePointer<gd_window>?) -> UnsafePointer<Fields>?
 
+        /// The text the form of `shown` holds at `value`, nil while `has` says it holds none.
+        private func held(_ shown: Shown, _ has: KeyPath<Fields, UInt8>,
+                          _ value: KeyPath<Fields, UnsafePointer<CChar>?>) -> String? {
+            fields(shown.window).flatMap { optional($0.pointee[keyPath: has], $0.pointee[keyPath: value]) }
+        }
+
+        /// The value the form of `shown` holds at `value`, nil while `has` says it holds none.
+        private func held<Value>(_ shown: Shown, _ has: KeyPath<Fields, UInt8>,
+                                 _ value: KeyPath<Fields, Value>) -> Value? {
+            fields(shown.window).flatMap { optional($0.pointee[keyPath: has], $0.pointee[keyPath: value]) }
+        }
+
         /// The label, the error and the hint of `field`, under the control. The core says when the
         /// error shows: a field that is not valid has none while it has nothing to show yet. The
         /// label names `named`, the control a person types into or picks from, else `control`, for
@@ -77,7 +95,7 @@ enum FormFields {
             title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
             let error = errorLabel(identifier: "field:\(name).error")
             let hint = hintLabel(identifier: "field:\(name).hint")
-            for text in [error, hint] { text.preferredMaxLayoutWidth = DialogFrame.width - 40 }
+            for text in [error, hint] { text.preferredMaxLayoutWidth = DialogFrame.inner }
             let under = hintLabel(identifier: "field:\(name).line")
             under.usesSingleLineMode = true
             under.cell?.wraps = false
@@ -150,8 +168,7 @@ enum FormFields {
                 : prefix != nil ? GitDesk.row([before, input.field]) : input.field
             return row(name, field, control: control, named: input.field, input: input.field, line: line,
                        show: { shown, current in
-                let fields = self.fields(shown.window)?.pointee
-                input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+                input.show(self.held(shown, has, value) ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
                 choose.isEnabled = input.field.isEnabled
                 if let prefix { before.stringValue = prefix(shown) ?? "" }
@@ -170,9 +187,7 @@ enum FormFields {
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             return row(name, field, control: input.field, input: input.field, show: { shown, current in
-                let fields = self.fields(shown.window)?.pointee
-                input.show(fields.flatMap { optional($0[keyPath: has], GitDesk.text($0[keyPath: value].text)) } ?? "",
-                           current: current)
+                input.show(self.held(shown, has, value).map { GitDesk.text($0.text) } ?? "", current: current)
             })
         }
 
@@ -187,8 +202,7 @@ enum FormFields {
             input.box.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             return row(name, field, control: input.box, show: { shown, current in
                 input.offer(choices(shown))
-                let fields = self.fields(shown.window)?.pointee
-                input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+                input.show(self.held(shown, has, value) ?? "", current: current)
             })
         }
 
@@ -241,8 +255,7 @@ enum FormFields {
             input.text.selectionSettled = selection
             input.view.height(height)
             return row(name, field, control: input.view, named: input.text) { shown, current in
-                let fields = self.fields(shown.window)?.pointee
-                let shownValue = fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? ""
+                let shownValue = self.held(shown, has, value) ?? ""
                 input.show(shownValue, current: current)
                 if let placeholders { input.showPills(Pill.of(placeholders(shown), in: shownValue), of: shownValue) }
                 input.text.isEditable = editable?(shown) ?? true
@@ -269,9 +282,7 @@ enum FormFields {
             }
             completes.fields.attach(input, as: completes.completionField)
             let made = row(name, field, control: input.view, named: input.text) { shown, current in
-                let fields = self.fields(shown.window)?.pointee
-                input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: document]) }
-                    .map(RichBlock.blocks) ?? [], current: current)
+                input.show(self.held(shown, has, document).map(RichBlock.blocks) ?? [], current: current)
                 completes.fields.show(completes.completion(shown))
                 if let help = completes.help(shown) { completes.fields.showHelp(help) }
             }
@@ -359,9 +370,7 @@ enum FormFields {
                     popup.fill(given.map { (title: $0, subtitle: nil, identifier: "field:\(name):\($0)") })
                 }
                 guard current else { return }
-                let fields = self.fields(shown.window)?.pointee
-                let held = fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) }
-                popup.selectItem(at: held.flatMap { drawn.firstIndex(of: $0) } ?? -1)
+                popup.selectItem(at: self.held(shown, has, value).flatMap { drawn.firstIndex(of: $0) } ?? -1)
             })
         }
 
@@ -525,7 +534,7 @@ enum FormFields {
                 value.textColor = .secondaryLabelColor
                 value.isSelectable = true
                 // A path wraps within the sheet, beside the column of the labels.
-                value.preferredMaxLayoutWidth = DialogFrame.width - 160
+                value.preferredMaxLayoutWidth = DialogFrame.inner - 120
                 value.setAccessibilityIdentifier("field:\(name).\(part)")
                 value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
                 return (label, value)
@@ -569,10 +578,17 @@ enum FormFields {
                                      _ items: KeyPath<gd_FormDialogModel, UnsafePointer<Item>?>,
                                      _ count: KeyPath<gd_FormDialogModel, Int>) -> (Shown) -> [Item] {
         { shown in
-            guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee, model[keyPath: has] != 0 else {
-                return []
-            }
+            guard let model = formModel(shown), model[keyPath: has] != 0 else { return [] }
             return Array(list(model[keyPath: items], model[keyPath: count]))
+        }
+    }
+
+    /// Whether the model of the form on top says `value`, or `default` while it says nothing
+    /// (`has`) or the form on top has no `FormDialogModel`.
+    private static func flag(_ has: KeyPath<gd_FormDialogModel, UInt8>, _ value: KeyPath<gd_FormDialogModel, UInt8>,
+                             default: Bool) -> (Shown) -> Bool {
+        { shown in
+            formModel(shown).flatMap { optional($0[keyPath: has], $0[keyPath: value]) }.map { $0 != 0 } ?? `default`
         }
     }
 
@@ -604,10 +620,7 @@ enum FormFields {
                          error: gd_CreateRepositoryDialog_error, hint: gd_CreateRepositoryDialog_hint,
                          fields: gd_form_CreateRepositoryDialog)
             // The year applies while the license picked names one (ADR 0193).
-            let namesYear: (Shown) -> Bool = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
-                return optional(model.has_licenseNamesYear, model.licenseNamesYear).map { $0 != 0 } ?? true
-            }
+            let namesYear = flag(\.has_licenseNamesYear, \.licenseNamesYear, default: true)
             return [
                 f.text("name", GD_CreateRepositoryDialog_name, has: \.has_name, value: \.name,
                        edit: gd_edit_CreateRepositoryDialog_name),
@@ -636,8 +649,7 @@ enum FormFields {
                          fields: gd_form_CloneRepositoryDialog)
             // Under the Local Path, the core's line that names the folder the clone makes.
             let clonesInto: (Shown) -> String? = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return nil }
-                return optional(model.has_clonesInto, model.clonesInto)
+                formModel(shown).flatMap { optional($0.has_clonesInto, $0.clonesInto) }
             }
             return [
                 f.text("source", GD_CloneRepositoryDialog_source, has: \.has_source, value: \.source,
@@ -651,15 +663,11 @@ enum FormFields {
                          fields: gd_form_RepositorySettingsDialog)
             // The name, the email and the signing are read-only while the model says they are not
             // the repository's own (ADR 0143).
-            let identity: (Shown) -> Bool = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
-                return optional(model.has_identityEditable, model.identityEditable).map { $0 != 0 } ?? true
-            }
+            let identity = flag(\.has_identityEditable, \.identityEditable, default: true)
             let keys = listed(\.has_signingKeys, \.signingKeys, \.signingKeys_len)
             // The key it connects with, while origin is reached over SSH (docs/decisions.md).
             let connection: (Shown) -> gd_ConnectionModel? = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return nil }
-                return optional(model.has_connection, model.connection)
+                formModel(shown).flatMap { optional($0.has_connection, $0.connection) }
             }
             let sshKeys = listed(\.has_sshKeys, \.sshKeys, \.sshKeys_len)
             return [
@@ -692,10 +700,7 @@ enum FormFields {
         case GD_FORM_SignInDialog:
             let f = Form(id: form, core: core, label: gd_SignInDialog_label, error: gd_SignInDialog_error,
                          hint: gd_SignInDialog_hint, fields: gd_form_SignInDialog)
-            let asksUsername: (Shown) -> Bool = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
-                return optional(model.has_asksUsername, model.asksUsername).map { $0 != 0 } ?? true
-            }
+            let asksUsername = flag(\.has_asksUsername, \.asksUsername, default: true)
             return [
                 f.text("username", GD_SignInDialog_username, has: \.has_username, value: \.username,
                        content: .username, edit: gd_edit_SignInDialog_username).shown(while: asksUsername),
@@ -824,10 +829,7 @@ enum FormFields {
             let f = Form(id: form, core: core, label: gd_GitFlowFinishDialog_label,
                          error: gd_GitFlowFinishDialog_error, hint: gd_GitFlowFinishDialog_hint,
                          fields: gd_form_GitFlowFinishDialog)
-            let tags: (Shown) -> Bool = { shown in
-                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return false }
-                return optional(model.has_finishTags, model.finishTags).map { $0 != 0 } ?? false
-            }
+            let tags = flag(\.has_finishTags, \.finishTags, default: false)
             return [
                 f.text("tagName", GD_GitFlowFinishDialog_tagName, has: \.has_tagName, value: \.tagName,
                        edit: gd_edit_GitFlowFinishDialog_tagName).shown(while: tags),
@@ -881,9 +883,7 @@ enum FormFields {
             // monospaced font, as code (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
             let f = Form(id: form, core: core, label: gd_CustomToolsDialog_label, error: gd_CustomToolsDialog_error,
                          hint: gd_CustomToolsDialog_hint, fields: gd_form_CustomToolsDialog)
-            let selected: (Shown) -> Bool = { shown in
-                gd_model_as_FormDialogModel(shown.top).map { $0.pointee.has_selectedCustomTool != 0 } ?? false
-            }
+            let selected: (Shown) -> Bool = { formModel($0).map { $0.has_selectedCustomTool != 0 } ?? false }
             let applying = { (field: gd_CustomToolField) in
                 { core.send(gd_CustomToolApply(toolField: field), gd_send_customTool_apply) }
             }
@@ -1022,7 +1022,6 @@ enum FormFields {
                    applies: GD_SettingsField_committingHiddenChanges,
                    edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
         ]
-        let model: (Shown) -> gd_FormDialogModel? = { gd_model_as_FormDialogModel($0.top)?.pointee }
         let editors = listed(\.has_editors, \.editors, \.editors_len)
         let terminals = listed(\.has_terminals, \.terminals, \.terminals_len)
         let diffTools = listed(\.has_diffTools, \.diffTools, \.diffTools_len)
@@ -1038,12 +1037,12 @@ enum FormFields {
         // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md), and under the message the
         // values of the placeholder selected in it, a pill clicked
         // (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
-        let selected: (Shown) -> Bool = { model($0).map { $0.has_selectedTemplate != 0 } ?? false }
+        let selected: (Shown) -> Bool = { formModel($0).map { $0.has_selectedTemplate != 0 } ?? false }
         // The message gives the values under it part of the height it has in the other panes; the
         // list of the templates ends where the values do.
         let messageHeight: CGFloat = 136
-        let templateList = NameList(core: core, kind: .templates, height: NameList.height
-            + (messageHeight - (NameList.height - 112)) + PlaceholderValueList.height)
+        let templateList = NameList(core: core, kind: .templates,
+                                    height: NameList.aroundText + messageHeight + PlaceholderValueList.height)
         let templateName = f.text("templateName", GD_AppSettingsDialog_templateName, has: \.has_templateName,
                                   value: \.templateName, editable: selected, applies: GD_SettingsField_templateName,
                                   edit: gd_edit_AppSettingsDialog_templateName)
@@ -1052,7 +1051,7 @@ enum FormFields {
                                    value: \.templateText, monospaced: false, height: messageHeight,
                                    editable: selected, applies: GD_SettingsField_templateText,
                                    placeholders: { shown in
-                                       guard let model = model(shown), model.has_templatePlaceholders != 0 else {
+                                       guard let model = formModel(shown), model.has_templatePlaceholders != 0 else {
                                            return list(nil, 0)
                                        }
                                        return list(model.templatePlaceholders, model.templatePlaceholders_len)
@@ -1073,14 +1072,14 @@ enum FormFields {
         // one selected, which can't be edited while none is, over the repositories GitDesk keeps,
         // each with the pop-up button of its group
         // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
-        let groupSelected: (Shown) -> Bool = { model($0).map { $0.has_selectedGroup != 0 } ?? false }
+        let groupSelected: (Shown) -> Bool = { formModel($0).map { $0.has_selectedGroup != 0 } ?? false }
         let groupList = NameList(core: core, kind: .groups)
         let groupName = f.text("groupName", GD_AppSettingsDialog_groupName, has: \.has_groupName,
                                value: \.groupName, editable: groupSelected, applies: GD_SettingsField_groupName,
                                edit: gd_edit_AppSettingsDialog_groupName)
         let reposLabel = GitDesk.label(text(GD_TEXT_group_repositories))
         reposLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        let groupedRepositories = GroupedRepositoryList(core: core, height: NameList.height - 112)
+        let groupedRepositories = GroupedRepositoryList(core: core, height: NameList.height - NameList.aroundText)
         let reposColumn = column([reposLabel, groupedRepositories.view], spacing: 6)
         for part in reposColumn.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: reposColumn.widthAnchor).isActive = true

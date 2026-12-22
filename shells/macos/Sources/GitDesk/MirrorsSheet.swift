@@ -78,13 +78,12 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     init(core: Core) {
         add = ActionButton("", identifier: "mirrors.add", stands: GD_ACTION_issues_mirrors_add) {}
         remove = ActionButton("", identifier: "mirrors.remove", stands: GD_ACTION_issues_mirrors_remove) {}
-        noteText.preferredMaxLayoutWidth = DialogFrame.wide - 64
-        note = warningRow(noteText, identifier: "mirrors.note")
+        note = warningRow(noteText, identifier: "mirrors.note", within: DialogFrame.wideInner)
         let buttons = listButtons(add: add, adding: text(GD_TEXT_add_mirror),
                                   remove: remove, removing: text(GD_TEXT_remove_mirror))
         let list = column([scroll, buttons], spacing: 0)
         for part in [scroll, buttons] { part.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
-        super.init(core: core, body: [list, note], width: DialogFrame.wide)
+        super.init(core: core, body: [list, note], width: DialogFrame.wide, editedTable: table)
         add.run = { [unowned self] in addRow() }
         remove.run = { [unowned self] in removeRow(table.selectedRow) }
         // Name, Address, Alias and Default, the address taking what the others leave.
@@ -112,7 +111,6 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         table.setAccessibilityIdentifier("mirrors.list")
         table.setAccessibilityLabel(text(gd_EditMirrorsDialog_label(language, GD_EditMirrorsDialog_mirrors)))
         table.tabbed = { [unowned self] in editSelected() }
-        table.returned = { [unowned self] in if primary.isEnabled { primary.performClick(nil) } }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -269,16 +267,6 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         before = nil
         guard let field = notification.object as? NSTextField else { return }
         typed(field)
-    }
-
-    /// Return saves, but while a field is edited it ends that edit and leaves the sheet open; a
-    /// click on Save saves at once.
-    override func submit() {
-        if NSApp.currentEvent?.type == .keyDown, editedField(in: table) != nil {
-            window.makeFirstResponder(table)
-            return
-        }
-        super.submit()
     }
 
     /// In a field: Escape gives back the text it had as its editing began, and Return ends the

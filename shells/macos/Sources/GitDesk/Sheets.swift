@@ -80,7 +80,8 @@ final class SheetWindow: NSWindow {
 }
 
 /// What every dialog has: a title, a message, a notice, its body, the error that led to it, and
-/// its buttons, Cancel and the primary one, after any others. Every dialog is as wide as
+/// its buttons, Cancel and the primary one, after any others, and the list it edits in place,
+/// where it has one. Every dialog is as wide as
 /// `DialogFrame.width`, but for a confirmation that lists files, the conflicts, the mirrors, the
 /// custom tools (all `DialogFrame.wide`) and a text the app ships, which are wider.
 @MainActor
@@ -89,8 +90,14 @@ class DialogFrame: NSObject, Sheet {
     static let wide: CGFloat = 640
     /// The space between the edge of the sheet and what it shows.
     private static let inset: CGFloat = 20
+    /// How wide what a dialog shows is, within its insets: of one `width` wide, and of one `wide`.
+    static let inner = width - 2 * inset
+    static let wideInner = wide - 2 * inset
     let window: SheetWindow
     let core: Core
+    /// The list whose rows are edited in place, where the dialog has one: Return in it presses the
+    /// primary button, but while a row is edited it ends that edit and leaves the sheet open.
+    let editedTable: EditedTable?
     let title = label(size: 15)
     let message = label()
     let notice = label(size: NSFont.smallSystemFontSize)
@@ -100,8 +107,9 @@ class DialogFrame: NSObject, Sheet {
     let primary: ActionButton
 
     init(core: Core, body: [NSView], buttons: [NSView] = [], width: CGFloat = DialogFrame.width,
-         cancelTitle: String = localized("Cancel")) {
+         cancelTitle: String = localized("Cancel"), editedTable: EditedTable? = nil) {
         self.core = core
+        self.editedTable = editedTable
         window = SheetWindow(width: width)
         cancel = ActionButton(cancelTitle, identifier: "dialog.cancel", stands: GD_ACTION_dialog_cancel) {
             core.send(gd_send_dialog_cancel)
@@ -137,10 +145,16 @@ class DialogFrame: NSObject, Sheet {
         window.hold(stack, width: width)
         window.body = body
         window.cancelled = { [unowned self] in if cancel.isEnabled { cancel.performClick(nil) } }
+        editedTable?.returned = { [unowned self] in if primary.isEnabled { primary.performClick(nil) } }
     }
 
-    /// What the primary button sends.
+    /// What the primary button sends. Return while a row of the `editedTable` is edited ends that
+    /// edit instead; a click on the button submits at once.
     func submit() {
+        if let editedTable, NSApp.currentEvent?.type == .keyDown, editedField(in: editedTable) != nil {
+            window.makeFirstResponder(editedTable)
+            return
+        }
         core.send(gd_send_dialog_submit)
     }
 
@@ -218,8 +232,7 @@ final class ConfirmSheet: DialogFrame {
         choices.setAccessibilityRole(.radioGroup)
         choices.setAccessibilityIdentifier("dialog.choices")
         let warningText = label(size: NSFont.smallSystemFontSize)
-        warningText.preferredMaxLayoutWidth = DialogFrame.width - 64
-        let warning = warningRow(warningText, identifier: "dialog.warning")
+        let warning = warningRow(warningText, identifier: "dialog.warning", within: DialogFrame.inner)
         warning.isHidden = true
         let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
         box.setAccessibilityIdentifier("dialog.box")
@@ -441,7 +454,7 @@ final class FormSheet: DialogFrame {
     init(core: Core, fields: [FormFields.Row]) {
         self.fields = fields
         let explanation = label()
-        explanation.preferredMaxLayoutWidth = DialogFrame.width - 40
+        explanation.preferredMaxLayoutWidth = DialogFrame.inner
         explanation.textColor = .secondaryLabelColor
         explanation.setAccessibilityIdentifier("dialog.explanation")
         self.explanation = explanation
@@ -461,7 +474,7 @@ final class FormSheet: DialogFrame {
     }
 
     override func render(_ shown: Shown) {
-        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        guard let model = formModel(shown) else { return }
         let current = shown.form.map(core.includesEdits) ?? true
         for field in fields { field.render(shown, current: current) }
         offer(create, in: shown)
@@ -559,7 +572,8 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         scroll.pin(to: list)
         list.height(220)
         let status = label()
-        status.preferredMaxLayoutWidth = DialogFrame.width - 62
+        // The status wraps beside the mark of the preview and the space after it.
+        status.preferredMaxLayoutWidth = DialogFrame.inner - 22
         status.setAccessibilityIdentifier("dialog.status")
         status.textColor = .secondaryLabelColor
         let preview = PreviewMark()
@@ -568,7 +582,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         statusRow.alignment = .centerY
         // The error of the branch picked, under the list, as a form's field has its error under it.
         let fieldError = errorLabel(identifier: "field:branch.error")
-        fieldError.preferredMaxLayoutWidth = DialogFrame.width - 40
+        fieldError.preferredMaxLayoutWidth = DialogFrame.inner
         let branches = column([list, fieldError], spacing: 4)
         let strategy = NSPopUpButton()
         strategy.setAccessibilityIdentifier("dialog.strategy")
@@ -714,7 +728,7 @@ final class ConflictsSheet: DialogFrame {
         self.elsewhere = elsewhere
         elsewhere.setAccessibilityIdentifier("conflicts.elsewhere")
         elsewhere.textColor = .secondaryLabelColor
-        elsewhere.preferredMaxLayoutWidth = DialogFrame.wide - 40
+        elsewhere.preferredMaxLayoutWidth = DialogFrame.wideInner
         for button in [commandLine, abort, skip] { button.controlSize = .large }
         super.init(core: core, body: [box, elsewhere], buttons: [commandLine, abort, skip], width: DialogFrame.wide,
                    cancelTitle: text(GD_TEXT_close))
@@ -875,8 +889,7 @@ final class BranchesReviewSheet: DialogFrame {
         empty.textColor = .secondaryLabelColor
         empty.setAccessibilityIdentifier("review.empty")
         let warningText = label(size: NSFont.smallSystemFontSize)
-        warningText.preferredMaxLayoutWidth = DialogFrame.width - 64
-        let warning = warningRow(warningText, identifier: "dialog.warning")
+        let warning = warningRow(warningText, identifier: "dialog.warning", within: DialogFrame.inner)
         self.empty = empty
         self.warning = warning
         self.warningText = warningText

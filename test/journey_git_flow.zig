@@ -65,8 +65,8 @@ test "the setup names a local branch to release from, and another to develop on,
 }
 
 // A prefix git can't start a name with is saved as one it can, as a branch's name is, which the
-// hint says; its end, which the name goes on from, stays (a round of seed 19 of the exploration,
-// where a feature prefix "two words" made every feature's branch one git refuses).
+// hint says; its end, which the name goes on from, stays. Saved as typed, a feature prefix
+// "two words" would make every feature's branch one git refuses.
 test "a prefix is saved as the start of a name git takes, which its hint says" {
     const j = try Journey.start(.{});
     defer j.destroy();

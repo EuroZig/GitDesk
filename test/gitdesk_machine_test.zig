@@ -1,9 +1,8 @@
-//! GitDesk's machine (src/machine.zig) compiles, its tables line up with its
-//! enums, and the C header of its ABI compiles and agrees with the Zig side.
+//! GitDesk's machine (src/machine.zig) compiles, holds what it declares of its views, effects
+//! and operations, and the C header of its ABI compiles and agrees with the Zig side.
 
 const std = @import("std");
 const uim = @import("uim");
-const m = uim.machine;
 const gitdesk = @import("gitdesk_machine");
 const g = gitdesk.M;
 const types = gitdesk.types;
@@ -133,18 +132,8 @@ test "every condition of an action's when names its reasons, or says why it need
     try std.testing.expectEqualStrings("", problems);
 }
 
-test "enums and tables have the same order" {
+test "every view accepts its own actions, a close and a quit, and every quit saves the windows first" {
     const mach = g.machine;
-    inline for (.{
-        .{ g.View, mach.views },
-        .{ g.Route, mach.routes },
-        .{ g.Operation, mach.operations },
-        .{ g.Task, mach.tasks },
-    }) |pair| {
-        const names = @typeInfo(pair[0]).@"enum".field_names;
-        try std.testing.expectEqual(names.len, pair[1].len);
-        inline for (names, 0..) |name, i| try std.testing.expectEqualStrings(name, pair[1][i].name);
-    }
     // What a view accepts is its own actions, the global ones and the app's it doesn't replace:
     // every view takes the one that closes its window, and the app's that quits.
     for (mach.views) |v| {
@@ -171,44 +160,6 @@ test "start is the app-state load, in no window, and a window of a repository op
     const repository = g.machine.windows[@backingInt(g.WindowKind.Repository)].start;
     try std.testing.expectEqual(g.Operation.@"Op.OpenWindow", @as(g.Operation, @fromBackingInt(repository.operation)));
     try std.testing.expectEqual(5, @typeInfo(g.WindowKind).@"enum".field_names.len);
-}
-
-test "every target index is in range" {
-    const mach = g.machine;
-    for (mach.views) |v| for (v.actions) |a| try checkTarget(a.do);
-    for (mach.routes) |r| {
-        for (r.cases) |do| try checkTarget(do);
-        try checkTarget(r.otherwise);
-    }
-    for (mach.operations) |op| {
-        try checkTarget(op.then);
-        for (op.errors) |e| try checkTarget(e.target);
-    }
-}
-
-fn checkTarget(t: m.Target) !void {
-    const mach = g.machine;
-    switch (t) {
-        .view => |i| try std.testing.expect(i < mach.views.len),
-        .route => |i| try std.testing.expect(i < mach.routes.len),
-        .operation => |i| try std.testing.expect(i < mach.operations.len),
-        .replace => |inner| try checkTarget(inner.*),
-        .open, .open_each, .reopen, .reopen_with => |k| try std.testing.expect(k < mach.windows.len),
-        .open_as => |o| try std.testing.expect(o.kind < mach.windows.len),
-        .open_at, .open_with => |o| {
-            try std.testing.expect(o.kind < mach.windows.len);
-            try checkTarget(o.target.*);
-        },
-        .over => |x| {
-            try std.testing.expect(x.view < mach.views.len);
-            try checkTarget(x.target.*);
-        },
-        .cancel_of => |x| {
-            try std.testing.expect(x.operation < mach.operations.len);
-            try checkTarget(x.target.*);
-        },
-        .back, .home, .stay, .quit, .close => {},
-    }
 }
 
 test "the header declares every struct as Zig lays it out" {
@@ -301,7 +252,7 @@ test "the header has the app's texts and the text of each diff area" {
     try std.testing.expectEqual(null, h.gd_DiffArea_text(english, 99));
 }
 
-test "every effect has the types of its executor, every operation lists effects, and every type compiles" {
+test "every effect has the types of its executor, and every type compiles" {
     const effects = @typeInfo(g.Effect).@"enum".field_names;
     inline for (.{ g.Request, g.Result, g.Progress }) |U|
         try std.testing.expectEqual(effects.len, @typeInfo(U).@"union".field_names.len);

@@ -382,7 +382,7 @@ test "a worktree is added with a branch no worktree has checked out" {
     try j.finishWith(.@"Op.AddWorktree", j.status(.{ .worktrees = &worktrees }));
 }
 
-// The window that shows it would show a folder that is gone (seed 27 of 32).
+// Removed, the window that shows it would show a folder that is gone.
 test "a worktree another window shows is not removed, until that window closes" {
     const j = try withWorktrees();
     defer j.destroy();
@@ -405,7 +405,7 @@ test "a worktree another window shows is not removed, until that window closes" 
 }
 
 // Another window located its repository at the worktree while Remove Worktree asked: the removal
-// would have left it on a folder that is gone (seed 11 of the exploration, round 12349).
+// would leave it on a folder that is gone.
 test "a worktree another window came to show while its removal asked is not removed, and says why" {
     const j = try withWorktrees();
     defer j.destroy();
@@ -632,8 +632,7 @@ test "the worktree open is renamed, and its window goes on at its new folder wit
 }
 
 // The window goes on at the new folder as the move ends, whatever the read there says: the saved
-// state names the worktree there too, as after a read there that went through (seed 5 of 32,
-// round 1849).
+// state names the worktree there too, as after a read there that went through.
 test "a worktree renamed whose status can't be read at its new folder is saved there, its status unread" {
     const j = try withWorktrees();
     defer j.destroy();

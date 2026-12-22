@@ -278,7 +278,7 @@ pub const EnglishAlone = struct {
     /// Whether `part` at `at` of `text` starts and ends at the ends of words, or beside another
     /// part of the world's literals that does at its other end: values the world made one after
     /// another, in any form an issue's text gives them, its runs joined
-    /// (`*marks* and \`code\`Plain wordsPlain words`, a round of seed 14 of 32). A run of letters
+    /// (`*marks* and \`code\`Plain wordsPlain words`). A run of letters
     /// and digits that holds a digit is no word (`nextWord`): a part that starts or ends within
     /// one, as `See #a0` does in `See #a0See`, cuts none.
     fn bounded(alone: *const EnglishAlone, text: []const u8, at: usize, part: []const u8) bool {
@@ -454,8 +454,7 @@ fn madeOf(a: Allocator, source: [:0]const u8, made: *EnglishAlone.Gathered) !voi
 /// Adds `part`, a part of a literal of the world's that holds a mark of Markdown's styles, as an
 /// issue's text has it, to `made`: as a paragraph's run is written, its marks escaped, which the
 /// description shows; and as Markdown reads it, each block's runs joined, as the world types it
-/// into an opaque block, which is Markdown, and the read view shows it styled, its marks gone (a
-/// round of seed 10 of 32).
+/// into an opaque block, which is Markdown, and the read view shows it styled, its marks gone.
 fn addMarkdown(a: Allocator, part: []const u8, made: *EnglishAlone.Gathered) !void {
     if (std.mem.findAny(u8, part, "*`~") == null) return;
     const typed: gitdesk.types.Document = .{ .blocks = &.{.{ .kind = .paragraph, .runs = &.{.{ .text = part }} }} };
@@ -738,23 +737,22 @@ test "a word English's texts have and German's lack is found, but where the worl
     try std.testing.expectEqual(null, alone.foreign("Switch \u{00b7} vor 44 Minuten"));
     try std.testing.expectEqualStrings("files", alone.foreign("3 files \u{00b7} vor 44 Minuten").?);
     // The lines of `.gitissuez` git-native-issuez writes around a mirror the world named, which a
-    // diff shows (a round of seed 18 of the exploration), and the same word in a sentence.
+    // diff shows, and the same word in a sentence.
     try std.testing.expectEqual(null, alone.foreign("[mirror \"codeberg\"]"));
     try std.testing.expectEqual(null, alone.foreign("[mirrors]"));
     try std.testing.expectEqualStrings("mirror", alone.foreign("Den mirror codeberg entfernen").?);
     // Runs of an issue's text the world made, one after another, the first ending in a digit: it
-    // ends in a run that is no word (a round of seed 10 of 32). A word after them is no part of
-    // them.
+    // ends in a run that is no word. A word after them is no part of them.
     try std.testing.expectEqual(null, alone.foreign("See #a0See #a0*marks* and `code`"));
     try std.testing.expectEqualStrings("files", alone.foreign("See #a0See #a0 files").?);
     // The same text typed into an opaque block, which is Markdown, as the read view joins its runs,
-    // its marks gone (the next round of the seed), and typed into a paragraph, which is written with
-    // its marks escaped. A word after it is no part of it.
+    // its marks gone, and typed into a paragraph, which is written with its marks escaped. A word
+    // after it is no part of it.
     try std.testing.expectEqual(null, alone.foreign("See #a0See #a0marks and code"));
     try std.testing.expectEqual(null, alone.foreign("\\*marks\\* and \\`code\\`"));
     try std.testing.expectEqualStrings("files", alone.foreign("marks and code files").?);
     // Runs the world typed one after another into a paragraph, joined with no space between, as
-    // the read view shows them (a round of seed 14 of 32), and into an opaque block, as Markdown
+    // the read view shows them, and into an opaque block, as Markdown
     // reads them. A value the world made beside letters it didn't make cuts no word.
     try std.testing.expectEqual(null, alone.foreign("*marks* and `code`Plain wordsPlain words"));
     try std.testing.expectEqual(null, alone.foreign("Plain wordsmarks and codePlain words"));

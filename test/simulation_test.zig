@@ -328,8 +328,8 @@ test "a change from outside spares the worktree a window shows, made in another 
     try std.testing.expect(git.find("/r/wt-2") != null);
 }
 
-// A relocation leaves its window on the folder it saves, as a switch does: the round of seed 30
-// of the exploration's 32 seeds removed it while the saved state took it (round 11986).
+// A relocation leaves its window on the folder it saves, as a switch does: a change from outside
+// that removed it while the saved state took it would leave the window on a folder that is gone.
 test "a change from outside spares the worktree a relocation is opening" {
     const j = try journey.Journey.begin();
     defer j.destroy();
@@ -477,7 +477,7 @@ test "a read of a call another replaced is shown nowhere, and the read before it
 
 // A worktree renamed is the same working tree in another folder, which the windows that show it
 // follow, keeping the history of a branch not checked out they list: git's answers to the reads of
-// it are of the worktree at its new folder (seed 24, round 1098).
+// it are of the worktree at its new folder.
 test "the reads of a worktree moved are of it in its new folder" {
     const gpa = std.testing.allocator;
     const app = gitdesk_app.App.create(gpa, .every(world.started));
@@ -499,7 +499,7 @@ test "the reads of a worktree moved are of it in its new folder" {
 
 // A file's history shown over a branch not checked out lists what the search found; Show All
 // Commits lists the branch's commits again, as git gave them before the file's history: the
-// property of a step holds the branch's list alone to its first page (seed 5, round 261).
+// property of a step holds the branch's list alone to its first page.
 test "a file's history ended over a branch not checked out lists the branch as git gave it" {
     const script: S.Script = .{ .name = "a file's history ends over feature-x", .steps = &.{
         .settle,
@@ -520,7 +520,7 @@ test "a file's history ended over a branch not checked out lists the branch as g
 }
 
 // The branch the history shows, renamed, is shown by its new name with the commits git gave it by
-// its old one: the reads of a branch's history go with its rename (seed 15 of 32).
+// its old one: the reads of a branch's history go with its rename.
 test "a branch shown and renamed lists what git gave it by its old name" {
     const script: S.Script = .{ .name = "feature-x is shown and renamed", .steps = &.{
         .settle,
@@ -538,8 +538,7 @@ test "a branch shown and renamed lists what git gave it by its old name" {
 }
 
 // One commit selected in a file's history shows the diff of that file, by the path the history
-// gives it in that commit, and no list of the commit's files that would mark it selected (seeds 6
-// and 20 of 450000 messages).
+// gives it in that commit, and no list of the commit's files that would mark it selected.
 test "a commit selected in a file's history shows the file's diff, which no list marks" {
     const script: S.Script = .{ .name = "a commit is selected in a file's history", .steps = &.{
         .settle,
@@ -560,7 +559,7 @@ test "a commit selected in a file's history shows the file's diff, which no list
 // A window reopened has a new model, with no notice and no sync that failed, though the model may
 // be made where the one before it was: a sync of the issues behind a fetch fails, its notice says
 // so, and a switch to the repository the window shows reopens it, on an allocator that hands the
-// memory of the model freed to the next model it makes (seed 2, round 1877).
+// memory of the model freed to the next model it makes.
 test "a window reopened where its model was owes no notice of a sync that failed before" {
     const script: S.Script = .{ .name = "a sync fails, and the window reopens on its repository", .steps = &.{
         .settle,
@@ -583,7 +582,7 @@ test "a window reopened where its model was owes no notice of a sync that failed
 // Edit Columns writes `.gitissuez`, a file of the working tree, which changes the repository's
 // status: the window reads it after the write, so a status another window reads since is no newer
 // than the one it holds. Here a new window adds the repository the first shows, and reads its
-// status (seed 4, round 5952).
+// status.
 test "the columns written to .gitissuez leave the window no status from before the write" {
     const script: S.Script = .{ .name = "the columns are written, and another window adds the repository", .steps = &.{
         .settle,
@@ -607,8 +606,7 @@ test "the columns written to .gitissuez leave the window no status from before t
 }
 
 // The files of a stash are read from its commit, and change nothing a status holds: a status read
-// that fails after them is no read after a command, which the core would say is unread (seed 2,
-// round 4512).
+// that fails after them is no read after a command, which the core would say is unread.
 test "a status that fails after the files of a stash were read is no read after a command" {
     const script: S.Script = .{ .name = "the files of a stash are read, and a status fails", .steps = &.{
         .settle,
@@ -639,7 +637,7 @@ fn asksOverLargeFile(
 // A commit reads the sizes of the files it takes before it changes anything, and asks before one
 // over 100 MiB: the read changes nothing a status holds, so a status another window reads since is
 // no newer than the one the window holds. Here a new window adds the repository the first shows,
-// and reads its status (seed 208032, round 4547).
+// and reads its status.
 test "a commit that asks before a file over 100 MiB leaves the window's status as new as any" {
     const script: S.Script = .{ .name = "a commit asks before a large file, a window adds its repository", .steps = &.{
         .settle,
@@ -665,9 +663,8 @@ test "a commit that asks before a file over 100 MiB leaves the window's status a
 // A window shows a linked worktree of the repository another window shows, as a repository of the
 // list located at its folder, and the other window has switched to it: both show one working
 // tree. A command in the one, a remote removed, writes the config the worktrees share, and the
-// status it reads after it is the other's too, which the read covers for the watcher of either
-// (seed 208051 of the daily run, where the other window switched to the worktree after the
-// command, and read it).
+// status it reads after it is the other's too, which the read covers for the watcher of either,
+// also where the other window switches to the worktree after the command, and reads it.
 test "a command in a working tree two windows show leaves neither a status from before it" {
     const script: S.Script = .{
         .name = "two windows show a worktree, and one removes a remote",
@@ -721,7 +718,7 @@ fn movedToX(
 
 // git renames the folder of a worktree it moves before it writes where it is now, and a write that
 // fails leaves it moved: the window that shows it, whose status can't be read at its old folder,
-// follows it to the new one (seed 9 of 32, round 1057).
+// follows it to the new one.
 test "a worktree whose move failed after its folder moved is followed to its new folder" {
     const script: S.Script = .{
         .name = "a worktree shown is moved, and git says it failed",
@@ -757,7 +754,7 @@ const moved_failing = [_]S.Step{
 
 // As above, two windows show one working tree, and a command in the one changes it; both reads of
 // its status after it fail. The executors counted the read for the watcher of either, which reads
-// nothing of the change: both windows say the status is unread (seed 12, round 581).
+// nothing of the change: both windows say the status is unread.
 test "a status that couldn't be read after a command is unread in each window on its working tree" {
     const script: S.Script = .{
         .name = "two windows show a worktree, and the status after a command in one fails",
@@ -812,9 +809,8 @@ fn readBack(a: Allocator, ptr: *anyopaque, _: *S.Rt, shown: *const S.Rt.Shown) A
 
 // An issue's text with Markdown's marks typed into a paragraph and into an opaque block reads back
 // as typed and as Markdown reads it, in English and in German, whose session shows no English word
-// but in what the world made: the opaque block's text is shown styled, its marks gone (seed 10 of
-// 32), and the runs of a paragraph joined, where one of the world's texts follows another with no
-// space between (seed 14 of 32).
+// but in what the world made: the opaque block's text is shown styled, its marks gone, and the
+// runs of a paragraph joined, where one of the world's texts follows another with no space between.
 test "a run's text with Markdown's marks reads back as typed, in English and in German" {
     var histories: world.Histories = .{};
     defer histories.deinit();
@@ -854,7 +850,7 @@ test "a run's text with Markdown's marks reads back as typed, in English and in 
 }
 
 // The graph lays the issues out with no columns, as the list does: only the board has a column per
-// workflow state (seed 2, round 5756).
+// workflow state.
 test "the issues laid out as a graph have none of the board's columns" {
     const script: S.Script = .{ .name = "the issues are laid out as a graph", .steps = &.{
         .settle,

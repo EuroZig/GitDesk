@@ -545,10 +545,12 @@ Why: [ADR 0045](adr/index.md#0045).
   for each repository in the user defaults (`refs.closed.<path>`, `KeptRows`). A click on a ref's
   row sends what its `shows` says, `branch.show`, `remoteBranch.show` or `ref.commit.select`, and
   a right click `ref.contextMenu` with its full name, whose `RefContextMenu` `Menus.swift` draws.
-  The outlines of the refs, the issues and the files keep their rows in an `OutlineRows` of
-  `Controls.swift`: an item per row, one object per id across events, a row found by its id
-  through an index, the rows each row holds, and the rows open or closed, which an event's
-  changes keep without writing them to the user defaults, and the user's write.
+  The outlines of the refs, the issues and the files, and each group of the sidebar, keep their
+  rows in an `OutlineRows` of `Controls.swift`: an item per row, one object per id while the
+  model lists it, a row found by its id through an index, the rows each row holds, and the rows
+  open or closed in an `OpenRows`, which an event's changes keep without writing them to the user
+  defaults, and the user's write. The three groups of branches of the sidebar share one
+  `OpenRows`, and its groups' headers are kept closed in another.
   The search fields of the changes, the history, the issues, the authors and the refs are each a
   `SearchField` of `Controls.swift`, which sends its text with each keystroke, its clear button
   and Escape, each text once, and shows the model's text while it is not being typed into.

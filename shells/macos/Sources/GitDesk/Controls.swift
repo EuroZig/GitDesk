@@ -927,33 +927,17 @@ protocol OutlineRow {
     var holds: Bool { get }
 }
 
-/// The rows of an outline view, as the model lists them, a row before those it holds, and what the
-/// outline view asks of them, each found by a row's id: an item per row, one object per id kept
-/// between events as an outline view needs, and the rows each row holds. Which rows are open is the
-/// user's, kept in the user defaults by the rows' ids: those open, or those closed where every row
-/// opens unless closed.
+/// Which rows of outlines are open, by the rows' ids, the user's, kept in the user defaults: those
+/// open, or those closed where every row opens unless closed. The outlines of one view may share
+/// one, as the groups of branches of the sidebar do.
 @MainActor
-final class OutlineRows<Row: OutlineRow> {
-    /// The item of a row, by the row's id.
-    final class Node {
-        let id: String
-        init(_ id: String) {
-            self.id = id
-        }
-    }
-
+final class OpenRows {
     /// What the ids kept name: the rows open, or the rows closed, every other row open.
     enum Kept {
         case open
         case closed
     }
 
-    private(set) var rows: [Row] = []
-    /// The rows each row holds, by their indexes in `rows`, and those at the top under nil.
-    private var held: [Int?: [Int]] = [:]
-    /// The index in `rows` of each row, by its id.
-    private var indexes: [String: Int] = [:]
-    private var nodes: [String: Node] = [:]
     private let kept: Kept
     /// The rows open or closed, as `kept` says, by their ids.
     private var ids: Set<String> = []
@@ -974,11 +958,74 @@ final class OutlineRows<Row: OutlineRow> {
         ids = KeptRows.read(key)
     }
 
-    /// Takes `rows` as those the outline shows, which its next `reloadData` draws.
+    func isOpen(_ id: String) -> Bool {
+        ids.contains(id) == (kept == .open)
+    }
+
+    func mark(_ id: String, open: Bool) {
+        if open == (kept == .open) { ids.insert(id) } else { ids.remove(id) }
+    }
+
+    /// Forgets the rows that are not of `shown`, as rows leave the outlines.
+    func forget(allBut shown: Set<String>) {
+        ids.formIntersection(shown)
+    }
+
+    /// Writes the rows open or closed to the user defaults.
+    func write() {
+        KeptRows.write(ids, key)
+    }
+}
+
+/// The rows of an outline view, as the model lists them, a row before those it holds, and what the
+/// outline view asks of them, each found by a row's id: an item per row, one object per id kept
+/// while the model lists it, as an outline view needs, and the rows each row holds. Which rows are
+/// open is kept in its `OpenRows`.
+@MainActor
+final class OutlineRows<Row: OutlineRow> {
+    /// The item of a row, by the row's id.
+    final class Node {
+        let id: String
+        init(_ id: String) {
+            self.id = id
+        }
+    }
+
+    private(set) var rows: [Row] = []
+    /// The rows each row holds, by their indexes in `rows`, and those at the top under nil.
+    private var held: [Int?: [Int]] = [:]
+    /// The index in `rows` of each row, by its id.
+    private var indexes: [String: Int] = [:]
+    private var nodes: [String: Node] = [:]
+    /// Which rows are open, the outline's own or shared with others.
+    let openRows: OpenRows
+
+    var applying: Bool {
+        get { openRows.applying }
+        set { openRows.applying = newValue }
+    }
+
+    init(keeping kept: OpenRows.Kept) {
+        openRows = OpenRows(keeping: kept)
+    }
+
+    init(sharing openRows: OpenRows) {
+        self.openRows = openRows
+    }
+
+    /// Reads the rows open or closed from the user defaults under `key`, where they are kept from
+    /// now on.
+    func read(_ key: String?) {
+        openRows.read(key)
+    }
+
+    /// Takes `rows` as those the outline shows, which its next `reloadData` draws, and keeps the
+    /// items of those alone.
     func set(_ rows: [Row]) {
         self.rows = rows
         held = Dictionary(grouping: rows.indices, by: { rows[$0].parent })
         indexes = Dictionary(rows.indices.map { (rows[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+        nodes = nodes.filter { indexes[$0.key] != nil }
     }
 
     /// The item of the row of `id`, the same object in every event.
@@ -1018,17 +1065,9 @@ final class OutlineRows<Row: OutlineRow> {
         return index(of: item).flatMap { held[$0] } ?? []
     }
 
-    func isOpen(_ id: String) -> Bool {
-        ids.contains(id) == (kept == .open)
-    }
-
-    private func mark(_ id: String, open: Bool) {
-        if open == (kept == .open) { ids.insert(id) } else { ids.remove(id) }
-    }
-
     /// Opens the rows the user left open whose holders are open, after a `reloadData`.
     func open(in outline: NSOutlineView) {
-        for (index, row) in rows.enumerated() where row.holds && isOpen(row.id) {
+        for (index, row) in rows.enumerated() where row.holds && openRows.isOpen(row.id) {
             if let parent = row.parent, !outline.isItemExpanded(node(at: parent)) { continue }
             outline.expandItem(node(at: index))
         }
@@ -1043,7 +1082,7 @@ final class OutlineRows<Row: OutlineRow> {
             parent = rows[holder].parent
         }
         for holder in holders.reversed() {
-            mark(rows[holder].id, open: true)
+            openRows.mark(rows[holder].id, open: true)
             outline.expandItem(node(at: holder))
         }
     }
@@ -1053,13 +1092,8 @@ final class OutlineRows<Row: OutlineRow> {
     /// to the user defaults where the user did it.
     func toggled(_ notification: Notification, open: Bool) {
         guard let node = notification.userInfo?["NSObject"] as? Node else { return }
-        mark(node.id, open: open)
-        if !applying { write() }
-    }
-
-    /// Writes the rows open or closed to the user defaults.
-    func write() {
-        KeptRows.write(ids, key)
+        openRows.mark(node.id, open: open)
+        if !applying { openRows.write() }
     }
 }
 

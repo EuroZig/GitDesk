@@ -51,7 +51,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         let remote: String
         let commit: String
         /// The heading of the group of a ref, by its index among the rows; none at the top.
-        var parent: Int?
+        let parent: Int?
 
         init(_ row: gd_RefRow) {
             group = optional(row.has_group, row.group)
@@ -66,6 +66,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
             branch = text(row.branch)
             remote = text(row.remote)
             commit = text(row.commit)
+            parent = optional(row.has_parent, row.parent).map(Int.init)
         }
 
         /// A heading's namespace, which ends with a slash, or a ref's full name, which doesn't.
@@ -136,15 +137,10 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     /// Reads the rows of the list anew, `count` of them, and draws them with the groups open that
     /// the user left open.
     private func readRows(_ count: Int) {
-        guard var read = core.readAll(GD_LIST_refs, count: count, items: { gd_items_refs($0) }, RefEntry.init) else {
+        guard let read = core.readAll(GD_LIST_refs, count: count, items: { gd_items_refs($0) }, RefEntry.init) else {
             // The view changed since the event: the next one reads them again.
             rowsShown = nil
             return
-        }
-        // A ref is held by the heading before it; HEAD, before every heading, is at the top.
-        var heading: Int?
-        for index in read.indices {
-            if read[index].group != nil { heading = index } else { read[index].parent = heading }
         }
         tree.set(read)
         let font = RefCell.nameFont

@@ -27,7 +27,8 @@
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
 //!   (`branchAgain`, ADR 0215), the search of the history listed from its newest commit
 //!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), every ref where the
-//!   window read them and the sidebar shows them (`refsAgain`), HEAD's tree, of the
+//!   window read them and the sidebar shows them (`refsAgain`), the files of the stash selected
+//!   where the selected one went and the area was shown (`stashAgain`), HEAD's tree, of the
 //!   area Files with its file selected and the window's files of HEAD, where HEAD moved from the
 //!   commit it read (`treeAgain` of files.zig), the authors where the window read them with the
 //!   commits of the one selected by week (`authorsAgain`) and, last,
@@ -185,11 +186,8 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                     return succeeded(app, op, call, effect, result);
                 },
                 .failure => |err| {
-                    // A read of the programs or of the tools that fails opens the settings all the
-                    // same, which then know of none found (ADR 0207); the editors and the
-                    // terminals are read after tools that failed.
-                    // So does a read of the keys that can sign, and the repository settings, which
-                    // then list none (docs/decisions.md).
+                    // A read of the signing keys that fails ends neither the repository settings
+                    // nor the settings: they then list none (docs/decisions.md).
                     const reads_keys = op == .@"Op.LoadRepositorySettings" or op == .@"Op.ListPrograms";
                     if (comptime reads_keys and effect == .@"Git.SigningKeys") if (err.name != .Cancelled) {
                         app.shared.signing_keys.clear();
@@ -199,6 +197,9 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                         else
                             .@"Git.CompareTools";
                     };
+                    // A read of the programs or of the tools that fails opens the settings all the
+                    // same, which then know of none found (ADR 0207); the editors and the
+                    // terminals are read after tools that failed.
                     if (comptime op == .@"Op.ListPrograms") if (err.name != .Cancelled) switch (effect) {
                         .@"Git.CompareTools" => {
                             app.shared.compare_tools.clear();
@@ -1736,8 +1737,9 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 }
 
 /// Whether the step of `effect` is a read that follows a call's commands: the status, the diff
-/// shown, the comparison, the history, the reflog, the files of the stash selected, the files of
-/// the area Files, the authors, the issues, the commits related to one and those that name them.
+/// shown, the comparison, the history, the reflog, every ref, the files of the stash selected, the
+/// files of the area Files, the authors, the issues, the commits related to one and those that name
+/// them.
 fn readsOnly(comptime effect: M.Effect) bool {
     return switch (effect) {
         .@"Git.Status",

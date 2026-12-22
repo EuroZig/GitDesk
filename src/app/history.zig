@@ -196,8 +196,8 @@ pub fn loadedCommits(app: *const Window) []const t.CommitInfo {
     return app.history.commits.get() orelse &.{};
 }
 
-/// The commits the history lists: those of the tab shown while a comparison is, else those
-/// loaded (docs/adr/index.md#0116).
+/// The commits the history lists, those of the list shown (`listedList`)
+/// (docs/adr/index.md#0116).
 pub fn listedCommits(app: *const Window) []const t.CommitInfo {
     return app.listedList().get() orelse &.{};
 }
@@ -455,14 +455,14 @@ pub fn shownRef(app: *const Window, a: Allocator) ?[]const u8 {
     return (app.shownBranch() orelse return null).ref(a);
 }
 
-/// Whether the commit `sha` is loaded or of the comparison shown, and is HEAD.
+/// Whether the commit `sha` is in a list of the window (`commitOf`), and is HEAD.
 pub fn commitIsHead(app: *const Window, sha: []const u8) bool {
     if (!eql(app.headSha() orelse return false, sha)) return false;
     return app.commitOf(sha) != null;
 }
 
-/// Whether the commits loaded, those of each side of the comparison and those a search found are
-/// found where they are, and each list counts its commits before the first merge as they are.
+/// Whether the commits loaded, those of the branch shown, those of each side of the comparison and
+/// those a search found are found where they are, and each list counts its commits before the first merge as they are.
 pub fn commitListsAgree(app: *const Window) bool {
     const h = &app.history;
     return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees() and

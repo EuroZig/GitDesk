@@ -34,9 +34,7 @@
 //!
 //! This file holds the model of a window (`Window`). What every window shares
 //! (`Shared`) is app/shared.zig, and `App`, which the runtime calls, is
-//! app/windows.zig; the window's history, selection, lines picked, status,
-//! notice, form hooks and draft are a file each in `app/` (`history`,
-//! `selection`, `picks`, `status`, `notices`, `form_hooks`, `drafts`), whose
+//! app/windows.zig; what the window does is a file per area in `app/`, whose
 //! functions the window names.
 
 const std = @import("std");
@@ -1129,9 +1127,8 @@ pub const Window = struct {
         };
     }
 
-    /// What the model says of the commit or the worktree the top view names, or a route's context
-    /// names, as the conditions
-    /// read it (docs/adr/index.md#0196).
+    /// What the model says of what the top view, or a route's context, names, as the conditions read
+    /// it (docs/adr/index.md#0196).
     /// A commit is found by its sha in the index of each list, as `commitOf` finds it.
     pub fn project(
         app: *const Window,
@@ -1349,7 +1346,6 @@ pub const Window = struct {
             else => {},
         };
         const asked = steps.next(app, op, call, last);
-        // A start that failed is said in the window it opens; one that loaded clears it.
         // The repository a window was opened for that opened none can't be found.
         if (comptime op == .@"Op.OpenWindow") switch (asked) {
             .done => {
@@ -1359,6 +1355,7 @@ pub const Window = struct {
             .fail => app.opening = false,
             else => {},
         };
+        // A start that failed is said in the window it opens; one that loaded clears it.
         if (op == .@"Op.LoadAppState") switch (asked) {
             .done => app.shared.start_failed = false,
             .fail => app.shared.start_failed = true,

@@ -259,9 +259,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .diffIsOfCommit, .of = .param(.sha), .type = bool },
         .{ .name = .diffHasRow, .of = .param(.to), .type = bool },
     },
-    // The conditions of the global actions that act on the repository open read whether one is
-    // open: over the blank slate, the list of repositories offers none of them
-    // (docs/adr/index.md#0191).
     .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.window(.@"repo.remoteStatus")} },
         // The area `area.select` names is the main view shown, and which area it names
@@ -290,6 +287,9 @@ pub const machine: uim.Machine = .{
         // `Forward.Route` go (src/app/trail.zig).
         .{ .name = .canGoBack, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.back") } },
         .{ .name = .canGoForward, .reads = &.{ .window(.repositoryOpen), .window(.@"trail.forward") } },
+        // The conditions of the global actions that act on the repository open, from here, read
+        // whether one is open: over the blank slate, the list of repositories offers none of them
+        // (docs/adr/index.md#0191).
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -1187,8 +1187,9 @@ pub const machine: uim.Machine = .{
         // View › Show Repository List
         .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout) },
         .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu), .when = .repositoryOpen },
-        // Without a remote, both lead to the repository settings, which publish the branch once
-        // the URL is saved: the case of their route sets publishBranch (ADR 0121).
+        // Without a remote, `remote.primary` and `remote.push` lead to the repository settings,
+        // which publish the branch once the URL is saved: the case of their route sets
+        // publishBranch (ADR 0121).
         .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .canUseRemote },
         .{ .name = .@"remote.fetch", .do = .to(.@"Op.Fetch"), .when = .canFetch },
         // Repository › Fetch All Remotes, as Tower fetches every remote (docs/decisions.md).
@@ -1430,7 +1431,7 @@ pub const machine: uim.Machine = .{
         // A pick onto a branch made for it that stops at a conflict: the cherry-pick dialog under
         // the one that made the branch closes too, and the conflicts show in their place.
         .{ .name = .@"NewBranchPickConflict.Route", .cases = &.{}, .otherwise = .replace(.ConflictsDialog) },
-        // † Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto
+        // Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto
         // a branch. Commits dropped next to or onto themselves, or on the row of the branch the
         // history lists, stay where they are (ADR 0108), and so do those of a branch not checked
         // out dropped into the list or on a commit (ADR 0215).
@@ -1643,13 +1644,13 @@ pub const machine: uim.Machine = .{
             },
             .{ .when = .choseToLeaveChanges, .do = .to(.@"Op.StashAndCheckout") },
         }, .otherwise = .to(.@"Op.CheckoutBranch") },
-        // † Amending HEAD where a remote holds it warns about force push first, where Settings ›
+        // Amending HEAD where a remote holds it warns about force push first, where Settings ›
         // Prompts › forcePushing is on, as GitHub Desktop's `startAmendingRepositoryCore` does.
         // The commit is HEAD, the menu's or the one the menu bar's item is given (ADR 0267).
         .{ .name = .@"Amend.Route", .cases = &.{
             .{ .when = .amendWarnsOfForcePush, .do = .to(.AmendRequiresForcePushDialog) },
         }, .otherwise = .to(.@"Op.BeginAmend") },
-        // † A rebase that writes again a commit the upstream holds warns about force push first,
+        // A rebase that writes again a commit the upstream holds warns about force push first,
         // where Settings › Prompts › forcePushing is on, as GitHub Desktop's `startRebase` does.
         // A rebase over changes of the working tree asks to stash them first, after that warning, so
         // the rebase is confirmed once for each: confirmed, the warning gives its place to the

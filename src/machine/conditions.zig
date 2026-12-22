@@ -19,9 +19,6 @@ pub fn Of(comptime M: type) type {
             return remoteStatus == .noRemote;
         }
 
-        // The conditions of the global actions that act on the repository open hold only while one is
-        // (docs/adr/index.md#0191).
-
         /// The area `area.select` names is the one whose main view is on top; History only while the
         /// history shows no branch the sidebar selected (ADR 0222).
         pub fn areaShown(payload: Payload, view: ?View, showsBranch: bool) bool {

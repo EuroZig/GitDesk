@@ -44,7 +44,7 @@ pub const remote_args = [_][]const u8{"remote"};
 /// The worktrees of the repository, a record of NUL-ended lines each, which an empty line ends.
 pub const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
 /// The file of the commit template, as git expands its path: `~/` from the home.
-const commit_template_args = [_][]const u8{ "config", "--path", "--get", "commit.template" };
+pub const commit_template_args = [_][]const u8{ "config", "--path", "--get", "commit.template" };
 
 /// What the file git's `commit.template` names holds, a path relative to the top of the working
 /// tree as `git commit` reads it there. Null where none is named, and where the value or the file

@@ -537,8 +537,8 @@ fn calledRemote(running: []const core.Running) ?[]const u8 {
     return null;
 }
 
-/// The commits the history lists from the `from`-th up to `to`, those loaded or those of the
-/// comparison's tab: each says whether it is selected, whether it is marked as not pushed, whether
+/// The commits the history lists from the `from`-th up to `to`, of the list shown (`listedList`):
+/// each says whether it is selected, whether it is marked as not pushed, whether
 /// a reorder or a squash can write it again, who wrote it how long before the model's time, and
 /// its row of the graph where the history draws one.
 pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const t.CommitInfo {
@@ -990,7 +990,7 @@ fn compareList(a: Allocator, app: *const Window) t.CompareListModel {
     };
 }
 
-/// The details of the commit `sha`, if the history has loaded it or the comparison lists it.
+/// The details of the commit `sha`, if a list of the window holds it (`commitOf`).
 fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
     const commit = app.commitOf(sha) orelse return null;
     var out = commitDetails(a, app, commit);

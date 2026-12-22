@@ -251,9 +251,10 @@ pub fn showable(
 /// The request of `Op.ReadIssueCommits`, which follows a selection of an issue, a showing of the
 /// area and a change of the filter: what finds the commits of HEAD's whole history that may be
 /// related to the issue selected, or to the one the link of a commit selects; none where no issue
-/// is, HEAD has no commit, or the detail is hidden beside the board. A change of the filter reads
-/// them only where it shows the detail again, of an issue whose commits were not read: the detail
-/// shown again on the board, or the list of a board whose detail was hidden.
+/// is, HEAD has no commit, or the detail is hidden beside the board or the graph. A change of the
+/// filter reads them only where it shows the detail again, of an issue whose commits were not read:
+/// the detail shown again beside the board or the graph, or the list of a board or a graph whose
+/// detail was hidden.
 pub fn commitsRequest(
     a: Allocator,
     app: *const Window,

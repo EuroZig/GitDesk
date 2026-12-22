@@ -7,8 +7,9 @@
 //! It times the read of the status `Git.Status` as the app core asks for it after the first one,
 //! with the counts it holds and the count of the history known, asking for 50, 500 and 5 000
 //! commits of HEAD's history (`StatusRead.commits`, docs/architecture-executors.md). Then it times
-//! each command the read runs, alone: those of the history with as many commits, and the one that
-//! lists the commits no branch of a remote has also where a remote lacks 9 000 of them.
+//! each command the read runs, alone, but the submodules', which run where the working tree has
+//! any: those of the history with as many commits, and the one that lists the commits no branch of
+//! a remote has also where a remote lacks 9 000 of them.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -115,6 +116,7 @@ pub fn main(init: std.process.Init) !void {
         .{ "rev-parse --git-path", &exec.waiting.operation_args },
         .{ "worktree list", &status_of.worktree_args },
         .{ "config (branches)", &exec.branch_config.config_args },
+        .{ "config (commit template)", &status_of.commit_template_args },
         .{ "rev-list --not --remotes", &history.unpushedArgs("HEAD") },
         .{ "rev-list --count, a new HEAD", &history.countArgs("HEAD") },
         .{ "ahead-behind, a new HEAD", try aheadBehindArgs(a, &r, first.commits[0].sha) },

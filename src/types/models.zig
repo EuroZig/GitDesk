@@ -253,8 +253,9 @@ pub const AreaItem = struct {
 };
 
 /// The rows of the sidebar, in order; an area that is not listed has no row. A main view's model
-/// carries it in its `Chrome`, beside the toolbar: Changes and History while a repository is open,
-/// Stashed Changes while the repository holds a stash, and none while no repository is open.
+/// carries it in its `Chrome`, beside the toolbar. While a repository is open, a row per area of
+/// `Area`: Changes, History, Files and Authors always, Stashed Changes while the repository holds a
+/// stash, and Issues, Reflog and Refs while View shows them; none while no repository is open.
 pub const Sidebar = struct {
     areas: []const AreaItem,
     /// The repository open, by its path as the list of repositories holds it, whichever of its
@@ -385,8 +386,8 @@ pub const BranchRow = struct {
     takesCommits: bool = false,
 };
 
-/// What frames a main view of a repository, which the model of each of the three carries as its
-/// `chrome`: the rows of the sidebar, the toolbar's buttons and the items of the Branch menu that
+/// What frames a main view of a repository, which the model of each main view of a repository
+/// carries as its `chrome`: the rows of the sidebar, the toolbar's buttons and the items of the Branch menu that
 /// name a branch (docs/adr/index.md#0096).
 pub const Chrome = struct {
     /// The rows of the sidebar, the main view's own area among them.

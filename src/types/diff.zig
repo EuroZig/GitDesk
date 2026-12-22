@@ -290,10 +290,9 @@ pub const DiffHunk = struct {
     }
 };
 
-/// What a diff holds: the lines of a text file, the versions of an image, or none, because the
-/// file is binary or its patch, or a version of its image, is longer than the executor reads.
-/// What a diff of a file is of: lines of text, a binary file, an image, a patch longer than is
-/// read, or a pointer of Git LFS, which git holds in place of a file Git LFS stores.
+/// What a diff of a file is of: lines of text, a binary file, an image, a patch or a version of an
+/// image longer than the executor reads, or a pointer of Git LFS, which git holds in place of a file
+/// Git LFS stores.
 pub const DiffContent = enum { text, binary, image, tooLong, lfs };
 
 /// The sizes of the files a diff of a pointer of Git LFS stands for, in bytes: the old file's,

@@ -363,6 +363,30 @@ pub const Status = struct {
     }
 };
 
+/// The patterns of `text`, a `.gitattributes`, on the lines that set `filter=lfs`, as they are
+/// written, in their order, each once, as `git lfs track` lists them: `Status.lfsPatterns`.
+pub fn lfsPatternsOf(a: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const []const u8 {
+    var patterns: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        const pattern = lfsPatternOf(line) orelse continue;
+        for (patterns.items) |seen| {
+            if (std.mem.eql(u8, seen, pattern)) break;
+        } else try patterns.append(a, pattern);
+    }
+    return patterns.items;
+}
+
+/// The pattern of `line`, a line of `.gitattributes`, where its attributes set `filter=lfs`; null
+/// for any other line, a comment among them.
+pub fn lfsPatternOf(line: []const u8) ?[]const u8 {
+    var tokens = std.mem.tokenizeAny(u8, line, " \t\r");
+    const pattern = tokens.next() orelse return null;
+    if (pattern[0] == '#') return null;
+    while (tokens.next()) |word| if (std.mem.eql(u8, word, "filter=lfs")) return pattern;
+    return null;
+}
+
 /// The setup of git-flow in git's config: `gitflow.branch.master` and `gitflow.branch.develop`,
 /// and the prefixes `gitflow.prefix.<kind>` (docs/adr/0300-branches-follow-a-workflow.md).
 pub const GitFlow = struct {

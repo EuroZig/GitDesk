@@ -212,7 +212,7 @@ pub fn perform(
         .@"Git.LfsTrack" => {
             const repo = try world.subjectRepo(subject);
             const now = try world.workingText(a, repo, ".gitattributes") orelse "";
-            const there = for (try repo_file.lfsPatternsOf(a, now)) |p| {
+            const there = for (try t.lfsPatternsOf(a, now)) |p| {
                 if (eql(p, request.pattern)) break true;
             } else false;
             if (request.untrack) {
@@ -221,7 +221,7 @@ pub fn perform(
                 var lines = std.mem.splitScalar(u8, now, '\n');
                 var first = true;
                 while (lines.next()) |line| {
-                    if (eql(repo_file.lfsPatternOf(line) orelse "", request.pattern)) continue;
+                    if (eql(t.lfsPatternOf(line) orelse "", request.pattern)) continue;
                     if (!first) try kept.append(a, '\n');
                     first = false;
                     try kept.appendSlice(a, line);
@@ -240,7 +240,7 @@ pub fn perform(
         .@"Git.LargeFiles" => {
             const repo = try world.subjectRepo(subject);
             const attributes = try world.workingText(a, repo, ".gitattributes") orelse "";
-            const patterns = try repo_file.lfsPatternsOf(a, attributes);
+            const patterns = try t.lfsPatternsOf(a, attributes);
             var large: std.ArrayList([]const u8) = .empty;
             for (request.paths) |path| {
                 if (!eql(path, repo_file.large_file) or repo_file.storedInLfs(patterns, path)) continue;

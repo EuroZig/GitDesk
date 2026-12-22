@@ -67,7 +67,7 @@ fn untrack(work: *Work, pattern: []const u8) !void {
     var lines = std.mem.splitScalar(u8, old, '\n');
     var first = true;
     while (lines.next()) |line| {
-        if (std.mem.eql(u8, lfs_patterns.patternOf(line) orelse "", pattern)) {
+        if (std.mem.eql(u8, t.lfsPatternOf(line) orelse "", pattern)) {
             taken = true;
             continue;
         }

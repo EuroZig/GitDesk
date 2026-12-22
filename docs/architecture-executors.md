@@ -374,7 +374,7 @@ Why: [ADR 0042](adr/index.md#0042).
   `git commit` reads it there; it is null where none is named, and where the value or the file
   can't be read, which fails no status. `lfsPatterns` are the patterns of the lines of the top
   `.gitattributes` that set `filter=lfs`, as written, read from the file with no git-lfs
-  (`lfs_patterns.zig`).
+  (`lfs_patterns.zig`) by the machine's `lfsPatternsOf`, which the fake git reads them by too.
 - **The history** is read a page at a time, by `Git.Status` for the first and `Git.Log` for the
   next ones, with `git log -z` and fields that NUL ends, which no message holds: of each commit
   its sha, its tags, its summary, its author's name and email, the time with the author's time

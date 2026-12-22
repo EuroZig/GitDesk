@@ -380,7 +380,10 @@
 #                        up, the merge and the rebase of a branch that brings nothing, undoing a
 #                        commit, a file's menu, a new branch by ⇧⌘N, deleting a branch, and
 #                        publishing to a slow remote, cancelled while it runs
-#   conflict-marks       the marks of the list of changes while a merge waits: two files
+#   sheets-freed         Add Local Repository… and Clone Repository…, whose fields have a
+#                        Choose…, and the settings, each opened and closed: `heap` counts no
+#                        window of a sheet left
+#   conflict-marks      the marks of the list of changes while a merge waits: two files
 #                        conflicted, one resolved by a side taken and the other by its markers
 #                        edited out
 #   remote              the remote's button, menu and last fetch, a published branch rebased
@@ -584,7 +587,7 @@ issue-board issue-graph issue-order issue-board-order issue-workflow issue-colum
 sidebar-size compare compare-overflow compare-again back-forward merge-preview settings appearance new-repository
 repository-settings signing ssh-key tags exports reorder squash squash-menu edit-message fixup completion
 issue-completion issue-rich-text code-block-paste issue-table issue-table-edit issue-references
-patches dialogs conflict-marks remote stash-files lfs large-files ignore-folder
+patches dialogs sheets-freed conflict-marks remote stash-files lfs large-files ignore-folder
 diff-tools custom-tools remote-branches remotes remotes-menu push-to patch-files copying
 open-with command-line help shortcuts log behind about notices clone-cancel accessibility repositories repository-groups
 trust missing git-asks login-shell quit-at-start quit-waits drive choose-panel"
@@ -9374,6 +9377,40 @@ SCRIPT
 session
 test "$(git branch --show-current)" = "feature"
 test -z "$(git status --porcelain --untracked-files=no | grep -v '^A  new.txt$')"
+}
+
+# ---- sheets and the settings freed once closed ----
+part_sheets_freed() {
+begin sheets-freed
+numbers_repo
+open_repo
+# Add Local Repository… and Clone Repository…, each with a field of a folder and its Choose…,
+# opened and cancelled, and the settings opened and closed; then `heap` of the app, the parent of
+# the command run, which counts no window of a sheet: nothing holds one once it closed.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+key cmd+o
+wait field:path.choose
+click dialog.cancel
+gone field:path.choose
+menubar menubar.repository.clone.open
+wait field:path.choose
+click dialog.cancel
+gone field:path.choose
+key cmd+,
+keytitle Integrations
+key cmd+w
+idle
+run heap \$PPID > $tmp/heap.txt 2>&1; true
+quit
+SCRIPT
+session
+# The report is one: it counts the objects of the app's classes, and of a sheet's window none.
+grep -q "Swift   GitDesk" "$tmp/heap.txt" || { echo "smoke: sheets-freed: heap read no report" >&2; return 1; }
+if grep -F "GitDesk.SheetWindow" "$tmp/heap.txt" >&2; then
+    echo "smoke: sheets-freed: a sheet's window is left once closed, as $tmp/heap.txt says" >&2
+    return 1
+fi
 }
 
 # ---- the marks of conflicted and resolved files in the list of changes ----

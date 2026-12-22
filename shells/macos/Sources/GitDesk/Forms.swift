@@ -29,24 +29,16 @@ enum FormFields {
         /// The text field of a row of one, which a dialog may start with the focus in.
         let input: NSTextField?
         private let render: (Shown, Bool) -> Void
-        private let attach: (NSWindow) -> Void
 
-        init(view: NSView, input: NSTextField? = nil, render: @escaping (Shown, Bool) -> Void,
-             attach: @escaping (NSWindow) -> Void = { _ in }) {
+        init(view: NSView, input: NSTextField? = nil, render: @escaping (Shown, Bool) -> Void) {
             self.view = view
             self.input = input
             self.render = render
-            self.attach = attach
         }
 
         /// Shows the field of `shown`; `current` says whether its form includes every edit sent.
         func render(_ shown: Shown, current: Bool) {
             render(shown, current)
-        }
-
-        /// The sheet the folder picker opens over.
-        func attach(to window: NSWindow) {
-            attach(window)
         }
 
         /// The row, shown only while the model says `applies`; hidden, the field keeps its value.
@@ -55,7 +47,7 @@ enum FormFields {
             return Row(view: view, input: input, render: { shown, current in
                 view.isHidden = !applies(shown)
                 self.render(shown, current)
-            }, attach: attach)
+            })
         }
     }
 
@@ -78,8 +70,7 @@ enum FormFields {
         /// text, a long path cut in its middle with the whole as its tooltip, hidden while it is nil.
         private func row(_ name: String, _ field: Field, control: NSView, named: NSView? = nil,
                          input: NSTextField? = nil, line: ((Shown) -> String?)? = nil,
-                         show: @escaping (Shown, Bool) -> Void,
-                         attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {
+                         show: @escaping (Shown, Bool) -> Void) -> Row {
             let words = GitDesk.text(label(language, field))
             (named ?? control).setAccessibilityLabel(words)
             let title = GitDesk.label(words)
@@ -108,7 +99,7 @@ enum FormFields {
                     under.toolTip = under.stringValue.isEmpty ? nil : under.stringValue
                     under.isHidden = under.stringValue.isEmpty
                 }
-            }, attach: attach)
+            })
         }
 
         /// A text field; one of a path also has a button that `chooses` a folder or a file, which
@@ -136,9 +127,10 @@ enum FormFields {
             }
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
-            var host: NSWindow?
-            let choose = ActionButton(GitDesk.text(GD_TEXT_choose_ellipsis), identifier: "field:\(name).choose") {
-                guard let window = host else { return }
+            let choose = ActionButton(GitDesk.text(GD_TEXT_choose_ellipsis), identifier: "field:\(name).choose") {}
+            // The panel opens over the window the button is in, which holds the button.
+            choose.run = { [unowned choose] in
+                guard let window = choose.window else { return }
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = chooses == .folder
                 panel.canChooseFiles = chooses == .file
@@ -163,7 +155,7 @@ enum FormFields {
                 input.field.isEnabled = editable?(shown) ?? true
                 choose.isEnabled = input.field.isEnabled
                 if let prefix { before.stringValue = prefix(shown) ?? "" }
-            }, attach: { host = $0 })
+            })
         }
 
         /// A field of a secret, a password or a passphrase: a secure text field, which hides what is
@@ -591,8 +583,6 @@ enum FormFields {
         for row in rows { row.view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         return Row(view: stack, render: { shown, current in
             for row in rows { row.render(shown, current: current) }
-        }, attach: { window in
-            for row in rows { row.attach(to: window) }
         })
     }
 

@@ -458,7 +458,6 @@ final class FormSheet: DialogFrame {
         trustRow = row([trust, NSView()])
         trustRow.isHidden = true
         super.init(core: core, body: fields.map(\.view) + [explanation, trustRow], buttons: [create, open])
-        for field in fields { field.attach(to: window) }
     }
 
     override func render(_ shown: Shown) {

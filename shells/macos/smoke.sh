@@ -489,7 +489,8 @@
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
 #   login-shell          the app started without PWD, as from the Dock: a fetch over ssh by the
-#                        GIT_SSH_COMMAND a login shell of the part's sets, which the app asked
+#                        GIT_SSH_COMMAND a login shell of the part's sets, which the app asked;
+#                        then a login shell whose profile hangs, which the app ends
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
 #                        no windows over those saved
 #   quit-waits           Quit while two windows each commit, held by a hook: the overlay of the
@@ -12084,6 +12085,39 @@ app="$tmp/from-the-dock" session
 test "$(cat "$tmp/login-shell.ran")" = -ilc
 grep -qx git@login.example "$tmp/ssh.ran"
 test "$(git rev-parse origin/main)" = "$(git -C "$tmp/remote.git" rev-parse main)"
+# A login shell whose profile hangs: zsh, interactive as -i makes it, which ignores SIGTERM, with a
+# profile of the part's that says its pid and waits to open a FIFO no one writes. The app opens its
+# window after five seconds, and leaves no shell behind.
+mkdir "$tmp/zdot"
+mkfifo "$tmp/hang.fifo"
+cat > "$tmp/zdot/.zprofile" <<ZSH
+echo \$\$ > "$tmp/hung-shell.pid"
+read line < "$tmp/hang.fifo"
+ZSH
+cat > "$tmp/hung-shell" <<SH
+#!/bin/sh
+ZDOTDIR="$tmp/zdot" exec /bin/zsh "\$@"
+SH
+chmod +x "$tmp/hung-shell"
+cat > "$tmp/from-the-dock" <<SH
+#!/bin/sh
+unset PWD
+export SHELL="$tmp/hung-shell"
+exec "$app" "\$@"
+SH
+cat > "$tmp/script" <<SCRIPT
+wait changes.filesLabel
+quit
+SCRIPT
+app="$tmp/from-the-dock" session
+shell="$(cat "$tmp/hung-shell.pid")"
+left=0
+if ps -p "$shell" -o comm= | grep -q zsh; then
+    left=1
+    # The shell this part started is let go: it opens the FIFO, which this write opens too, and ends.
+    echo > "$tmp/hang.fifo"
+fi
+test "$left" = 0
 }
 
 # ---- a quit at the start ----

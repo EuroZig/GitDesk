@@ -33,7 +33,8 @@ enum LoginShell {
         "/usr/bin/awk 'BEGIN{for(k in ENVIRON) printf(\"%c%s=%s%c\", 0, k, ENVIRON[k], 0)}'"
 
     /// The variables the shell at the path `shell` prints, or nil where it fails or doesn't end in
-    /// five seconds, and is ended. Its output goes to a file, which no wait for its end can fill.
+    /// five seconds, and is killed: an interactive shell ignores SIGTERM. Its output goes to a file,
+    /// which no wait for its end can fill.
     private static func printed(by shell: String) -> [String: String]? {
         let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         guard FileManager.default.createFile(atPath: output.path, contents: nil),
@@ -53,7 +54,7 @@ enum LoginShell {
         process.terminationHandler = { _ in ended.signal() }
         guard (try? process.run()) != nil else { return nil }
         guard ended.wait(timeout: .now() + 5) == .success else {
-            process.terminate()
+            kill(process.processIdentifier, SIGKILL)
             return nil
         }
         guard process.terminationStatus == 0, let data = try? Data(contentsOf: output) else { return nil }

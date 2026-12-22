@@ -166,10 +166,12 @@ test "a merge of a file's texts is git's: what each side changed, and its marker
         if (case[0].len != 0) try s.commitFile("work", "f.txt", case[0], "Base") else {
             _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Base" });
         }
-        _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-        try s.commitFile("work", "f.txt", case[2], "Theirs");
-        _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-        try s.commitFile("work", "f.txt", case[1], "Ours");
+        try s.diverge(
+            "work",
+            "topic",
+            &.{.{ .file = "f.txt", .data = case[2], .summary = "Theirs" }},
+            &.{.{ .file = "f.txt", .data = case[1], .summary = "Ours" }},
+        );
         _ = try s.tryGit("work", &.{ "merge", "--quiet", "--no-edit", "topic" });
         const real = try s.read("work/f.txt");
         const merged = try text.merge(s.arena(), case[0], case[1], case[2], .{ .ours = "HEAD", .theirs = "topic" });
@@ -1812,15 +1814,16 @@ test "a rebase, a reorder and a squash refuse a change of a tracked file, and no
     }
 }
 
+/// The commit of a branch `side` and the one of `main` beside it, for `Sandbox.diverge`.
+const add_b: Sandbox.Commit = .{ .file = "b.txt", .data = "b\n", .summary = "Add b" };
+const add_c: Sandbox.Commit = .{ .file = "c.txt", .data = "c\n", .summary = "Add c" };
+
 test "a merge is listed as one, a reorder or a squash that writes it again fails, and one after it doesn't" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side" });
-    try s.commitFile("work", "b.txt", "b\n", "Add b");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    try s.diverge("work", "side", &.{add_b}, &.{add_c});
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
     try s.commitFile("work", "d.txt", "d\n", "Add d");
     try s.commitFile("work", "e.txt", "e\n", "Add e");
@@ -1875,14 +1878,11 @@ test "a history with merges lists its commits by topology as git does, each with
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side" });
-    try s.commitFile("work", "b.txt", "b\n", "Add b1");
-    try s.commitFile("work", "b.txt", "bb\n", "Add b2");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "c.txt", "c\n", "Add c");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
-    try s.commitFile("work", "o.txt", "o\n", "Add o");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.diverge("work", "side", &.{
+        .{ .file = "b.txt", .data = "b\n", .summary = "Add b1" },
+        .{ .file = "b.txt", .data = "bb\n", .summary = "Add b2" },
+    }, &.{add_c});
+    try s.diverge("work", "other", &.{.{ .file = "o.txt", .data = "o\n", .summary = "Add o" }}, &.{});
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
     try s.commitFile("work", "d.txt", "d\n", "Add d");
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge other", "other" });
@@ -2758,10 +2758,7 @@ test "a comparison, a merge and a push of a branch take the branch where a tag h
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "side" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side" });
-    try s.commitFile("work", "b.txt", "b\n", "Add b");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    try s.diverge("work", "side", &.{add_b}, &.{add_c});
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});

@@ -668,9 +668,8 @@ test "a branch is created and checked out, renamed, switched to over changes, an
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
-    try s.commitFile("work", "a.txt", "a on other\n", "Change a on other");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    const on_other: Sandbox.Commit = .{ .file = "a.txt", .data = "a on other\n", .summary = "Change a on other" };
+    try s.diverge("work", "other", &.{on_other}, &.{});
 
     try s.welcome();
     const c = try Core.create(s);
@@ -732,10 +731,7 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{Sandbox.theirs_a}, &.{Sandbox.ours_a});
 
     try s.welcome();
     const c = try Core.create(s);
@@ -781,10 +777,7 @@ test "a merge whose side taken was undone is given up" {
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{Sandbox.theirs_a}, &.{Sandbox.ours_a});
 
     try s.welcome();
     const c = try Core.create(s);
@@ -812,11 +805,8 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~1" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{Sandbox.theirs_a}, &.{Sandbox.ours_a});
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~1..topic" });
     try s.gitFails("work", &.{ "am", "--quiet", "--3way", "../patches/0001-Change-a-on-topic.patch" });
 
     try s.welcome();
@@ -859,12 +849,9 @@ test "a git am stopped in a terminal at a patch that doesn't apply says so, with
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    try s.commitFile("work", "e.txt", "e\n", "Add e on topic");
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    const add_e: Sandbox.Commit = .{ .file = "e.txt", .data = "e\n", .summary = "Add e on topic" };
+    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, add_e }, &.{Sandbox.ours_a});
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
     try s.gitFails("work", &.{
         "am", "--quiet", "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch",
     });
@@ -914,11 +901,8 @@ test "a patch whose conflict is resolved to the branch's side in the dialog is n
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~1" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{Sandbox.theirs_a}, &.{Sandbox.ours_a});
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~1..topic" });
     try s.gitFails("work", &.{ "am", "--quiet", "--3way", "../patches/0001-Change-a-on-topic.patch" });
 
     try s.welcome();
@@ -948,11 +932,9 @@ test "a skip or a continue that stops at the next patch is done, and the dialog 
     try s.write("work/b.txt", "base\n");
     _ = try s.git("work", &.{ "add", "." });
     _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    try s.commitFile("work", "b.txt", "theirs\n", "Change b on topic");
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    const theirs_b: Sandbox.Commit = .{ .file = "b.txt", .data = "theirs\n", .summary = "Change b on topic" };
+    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, theirs_b }, &.{});
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
     try s.write("work/a.txt", "ours\n");
     try s.write("work/b.txt", "ours\n");
     _ = try s.git("work", &.{ "commit", "--quiet", "-a", "-m", "Change a and b on main" });

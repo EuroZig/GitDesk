@@ -188,9 +188,7 @@ fn resolveUndo(s: *Sandbox) ![]const u8 {
 
 /// One case of the table: the operation stops at the conflict, it is resolved, and the command
 /// is tried. What was seen, as `<stages listed> <remake ok|fails> <status> <file>`.
-fn observe(operation: Operation, kind: Kind, way: Way, remake: Remake) ![]const u8 {
-    const s = try Sandbox.create();
-    defer s.destroy();
+fn observe(s: *Sandbox, operation: Operation, kind: Kind, way: Way, remake: Remake) ![]const u8 {
     const repo = try makeConflict(s, operation, kind);
     // Nothing is held before a resolution.
     try expectEqualStrings("", try resolveUndo(s));
@@ -202,13 +200,13 @@ fn observe(operation: Operation, kind: Kind, way: Way, remake: Remake) ![]const 
     };
     const status = try code(s);
     const left = try resolveUndo(s);
-    return std.testing.allocator.dupe(u8, try s.arena().print("{s} {s} {s} {s} {s}", .{
+    return s.arena().print("{s} {s} {s} {s} {s}", .{
         dash(stages),
         if (ok) "ok" else "fails",
         dash(status),
         try fileState(s),
         dash(left),
-    }));
+    });
 }
 
 const Case = struct { Kind, Way, Remake, []const u8 };
@@ -252,19 +250,16 @@ const seen = [_]Case{
 };
 
 test "git keeps the conflict of a file resolved in each way, and makes it again" {
-    var mismatches: usize = 0;
-    for (std.enums.values(Operation)) |operation| for (seen) |case| {
-        const kind, const way, const remake, const expected = case;
-        const got = try observe(operation, kind, way, remake);
-        defer std.testing.allocator.free(got);
-        if (!std.mem.eql(u8, expected, got)) {
-            mismatches += 1;
-            std.debug.print("{t} {t} {t} {t}: expected \"{s}\", got \"{s}\"\n", .{
-                operation, kind, way, remake, expected, got,
-            });
-        }
+    const operations = comptime std.enums.values(Operation);
+    const cases = comptime cases: {
+        var cases: [operations.len * seen.len]struct { Operation, Kind, Way, Remake, []const u8 } = undefined;
+        for (operations, 0..) |operation, i| for (seen, 0..) |case, j| {
+            const kind, const way, const remake, const expected = case;
+            cases[i * seen.len + j] = .{ operation, kind, way, remake, expected };
+        };
+        break :cases cases;
     };
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(observe, cases);
 }
 
 test "GitDesk's undo makes each kind of conflict again, the file with markers where both sides have it" {
@@ -332,10 +327,12 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
             try s.commitFile(repo_name, "g.txt", "ours\n", "G ours");
             try s.gitFails(repo_name, &.{ "stash", "pop", "--quiet" });
         } else {
-            _ = try s.git(repo_name, &.{ "switch", "--quiet", "-c", "second" });
-            try s.commitFile(repo_name, "g.txt", "second\n", "G second");
-            _ = try s.git(repo_name, &.{ "switch", "--quiet", "main" });
-            try s.commitFile(repo_name, "g.txt", "ours\n", "G ours");
+            try s.diverge(
+                repo_name,
+                "second",
+                &.{.{ .file = "g.txt", .data = "second\n", .summary = "G second" }},
+                &.{.{ .file = "g.txt", .data = "ours\n", .summary = "G ours" }},
+            );
             if (std.mem.eql(u8, then, "merge")) {
                 try s.gitFails(repo_name, &.{ "merge", "--no-edit", "second" });
             } else if (std.mem.eql(u8, then, "cherry-pick")) {
@@ -364,10 +361,8 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
 /// the resolution is committed), after it is given up, and after `git reset --merge`. For each,
 /// the stages still listed, and after the continue, whether `update-index --unresolve` still
 /// makes the conflict, and the status of `f.txt` then.
-fn forgetting(operation: Operation) ![]const u8 {
+fn forgetting(gpa: std.mem.Allocator, operation: Operation) ![]const u8 {
     var result: std.ArrayList(u8) = .empty;
-    errdefer result.deinit(std.testing.allocator);
-    const gpa = std.testing.allocator;
     {
         const s = try Sandbox.create();
         defer s.destroy();
@@ -426,7 +421,7 @@ fn forgetting(operation: Operation) ![]const u8 {
         }
         try result.print(gpa, " {s}:{s}", .{ how, dash(try resolveUndo(s)) });
     }
-    return result.toOwnedSlice(gpa);
+    return result.items;
 }
 
 test "git forgets the conflicts it keeps when the operation ends" {
@@ -444,17 +439,7 @@ test "git forgets the conflicts it keeps when the operation ends" {
         // and git keeps the conflict.
         .{ .stash_pop, after ++ " abort:123 reset-merge:-" },
     };
-    var mismatches: usize = 0;
-    for (expected) |case| {
-        const operation, const want = case;
-        const got = try forgetting(operation);
-        defer std.testing.allocator.free(got);
-        if (!std.mem.eql(u8, want, got)) {
-            mismatches += 1;
-            std.debug.print("{t}: expected \"{s}\", got \"{s}\"\n", .{ operation, want, got });
-        }
-    }
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(forgetting, expected);
 }
 
 /// How a conflicted file is taken into the index, or out of it, by GitDesk's executors: the
@@ -467,9 +452,7 @@ pub const Indexing = enum { add, add_all, reset, reset_all };
 /// index or out of it. What was seen, as `<git status --porcelain> <change of f.txt in the
 /// status> <conflicted files> <files resolved in the status> <stages listed> <file>
 /// <unresolve ok|fails>/<git status --porcelain after>`.
-fn indexed(kind: Kind, how: Indexing) ![]const u8 {
-    const s = try Sandbox.create();
-    defer s.destroy();
+fn indexed(s: *Sandbox, kind: Kind, how: Indexing) ![]const u8 {
     const repo = try makeConflict(s, .merge, kind);
     switch (how) {
         .add => try s.call(.@"Git.Add", repo, .{ .paths = &.{"f.txt"} }),
@@ -492,7 +475,7 @@ fn indexed(kind: Kind, how: Indexing) ![]const u8 {
     const file = try fileState(s);
     const before = try code(s);
     const ok = null == try tryGit(s, &.{ "update-index", "--unresolve", "--", "f.txt" });
-    return std.testing.allocator.dupe(u8, try s.arena().print("{s} {s} {d} {s} {s} {s} {s}/{s}", .{
+    return s.arena().print("{s} {s} {d} {s} {s} {s} {s}/{s}", .{
         dash(before),
         change,
         status.conflicts.len,
@@ -501,7 +484,7 @@ fn indexed(kind: Kind, how: Indexing) ![]const u8 {
         file,
         if (ok) "ok" else "fails",
         dash(try code(s)),
-    }));
+    });
 }
 
 test "git resolves a conflicted file added, or set to the last commit, and keeps its conflict" {
@@ -530,17 +513,7 @@ test "git resolves a conflicted file added, or set to the last commit, and keeps
         .{ .deleted_by_them, .reset, "- - 0 f.txt 12 ours ok/UD" },
         .{ .deleted_by_them, .reset_all, "- - 0 f.txt 12 ours ok/UD" },
     };
-    var mismatches: usize = 0;
-    for (expected) |case| {
-        const kind, const how, const want = case;
-        const got = try indexed(kind, how);
-        defer std.testing.allocator.free(got);
-        if (!std.mem.eql(u8, want, got)) {
-            mismatches += 1;
-            std.debug.print("{t} {t}: expected \"{s}\", got \"{s}\"\n", .{ kind, how, want, got });
-        }
-    }
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(indexed, expected);
 }
 
 /// A file of `noUndo` that git holds no conflict of.
@@ -556,14 +529,12 @@ const NotHeld = enum {
 /// What `git update-index --unresolve` and GitDesk's undo do with a file git holds no conflict
 /// of, while `operation` waits at the conflict of `f.txt`: `<exit code> "<what git said>" <the
 /// file's status after>`, and GitDesk's `ok` or `fails:<error>:<why>`.
-fn noUndo(operation: Operation, file: NotHeld) ![]const u8 {
+fn noUndo(s: *Sandbox, operation: Operation, file: NotHeld) ![]const u8 {
     const path = switch (file) {
         .untouched => "other.txt",
         .untracked => "missing.txt",
         .conflicted => "f.txt",
     };
-    const s = try Sandbox.create();
-    defer s.destroy();
     _ = try makeConflict(s, operation, .both_modified);
     const output = try s.gitOutput(repo_name, &.{ "update-index", "--unresolve", "--", path });
     const said = sandbox.trimmed(try s.arena().print("{s}{s}", .{ output.stdout, output.stderr }));
@@ -578,12 +549,12 @@ fn noUndo(operation: Operation, file: NotHeld) ![]const u8 {
         error.OpFailed => try g.arena().print("fails:{t}:{s}", .{ g.failure.?.name, g.failure.?.cause }),
         else => return e,
     };
-    return std.testing.allocator.dupe(u8, try s.arena().print("{d} \"{s}\" {s} gitdesk:{s}", .{
+    return s.arena().print("{d} \"{s}\" {s} gitdesk:{s}", .{
         output.code,
         said,
         dash(if (after.len >= 2) after[0..2] else ""),
         gitdesk,
-    }));
+    });
 }
 
 test "git makes no conflict again of a file it holds none of, and says nothing" {
@@ -602,15 +573,5 @@ test "git makes no conflict again of a file it holds none of, and says nothing" 
         .{ .cherry_pick, .untouched, none ++ "other.txt to make again" },
         .{ .stash_pop, .untouched, none ++ "other.txt to make again" },
     };
-    var mismatches: usize = 0;
-    for (expected) |case| {
-        const operation, const file, const want = case;
-        const got = try noUndo(operation, file);
-        defer std.testing.allocator.free(got);
-        if (!std.mem.eql(u8, want, got)) {
-            mismatches += 1;
-            std.debug.print("{t} {t}: expected \"{s}\", got \"{s}\"\n", .{ operation, file, want, got });
-        }
-    }
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(noUndo, expected);
 }

@@ -455,6 +455,21 @@ pub const Sandbox = struct {
         _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
     }
 
+    /// Makes the branch `branch` of the repository `name` from its HEAD with the commits `theirs`,
+    /// then switches back to `main` and makes the commits `ours` there.
+    pub fn diverge(
+        s: *Sandbox,
+        name: []const u8,
+        branch: []const u8,
+        theirs: []const Commit,
+        ours: []const Commit,
+    ) !void {
+        _ = try s.git(name, &.{ "switch", "--quiet", "-c", branch });
+        for (theirs) |made| try s.commitFile(name, made.file, made.data, made.summary);
+        _ = try s.git(name, &.{ "switch", "--quiet", "main" });
+        for (ours) |made| try s.commitFile(name, made.file, made.data, made.summary);
+    }
+
     /// Writes the issues and milestones of the fake's example (`fake_git/issues.zig`) into the
     /// repository at `repository`, through git-native-issuez over git, as `git issue` writes them.
     pub fn writeIssues(s: *Sandbox, repository: []const u8) !void {
@@ -476,6 +491,10 @@ pub const Sandbox = struct {
 
     /// A commit `commitFile` makes: the file, what it holds, and the summary.
     pub const Commit = struct { file: []const u8, data: []const u8, summary: []const u8 };
+
+    /// The commits of `a.txt` on the branch `topic` and on `main` whose merge conflicts, for `diverge`.
+    pub const theirs_a: Commit = .{ .file = "a.txt", .data = "theirs\n", .summary = "Change a on topic" };
+    pub const ours_a: Commit = .{ .file = "a.txt", .data = "ours\n", .summary = "Change a on main" };
 
     /// A remote and two clones of it: the bare repository `origin.git`; its clone `other`, which
     /// makes `commits` and pushes `main`; and its clone `work` after that push, to work in. Each
@@ -706,6 +725,42 @@ pub fn expectSays(said: []const u8, words: []const u8) !void {
     if (std.mem.find(u8, said, words) != null) return;
     std.debug.print("expected the words \"{s}\" in: {s}\n", .{ words, said });
     return error.TestExpectedWords;
+}
+
+/// Runs `observe` on each of `cases`, a tuple whose last field is what `observe` is expected to
+/// return and whose other fields are its arguments after the first. That first is a sandbox of
+/// the case's own where `observe` takes a `*Sandbox`, and else an allocator whose memory lasts
+/// the case. Fails after the last case where any returned something else, each of them printed.
+pub fn expectCases(comptime observe: anytype, cases: anytype) !void {
+    const Args = std.meta.ArgsTuple(@TypeOf(observe));
+    const in_sandbox = @FieldType(Args, "0") == *Sandbox;
+    var mismatches: usize = 0;
+    for (cases) |case| {
+        const types = @typeInfo(@TypeOf(case)).@"struct".field_types;
+        const last = types.len - 1;
+        var memory: std.heap.ArenaAllocator = .init(std.testing.allocator);
+        defer memory.deinit();
+        const s = if (in_sandbox) try Sandbox.create() else {};
+        defer if (in_sandbox) s.destroy();
+        var args: Args = undefined;
+        args[0] = if (in_sandbox) s else memory.allocator();
+        inline for (0..last) |i| args[i + 1] = case[i];
+        const expected: []const u8 = case[last];
+        const got = try @call(.auto, observe, args);
+        if (std.mem.eql(u8, expected, got)) continue;
+        mismatches += 1;
+        inline for (types[0..last], 0..) |T, i| {
+            if (i != 0) std.debug.print(" ", .{});
+            const format = switch (@typeInfo(T)) {
+                .@"enum" => "{t}",
+                .pointer => "{s}",
+                else => "{any}",
+            };
+            std.debug.print(format, .{case[i]});
+        }
+        std.debug.print(":\nexpected \"{s}\"\n     got \"{s}\"\n", .{ expected, got });
+    }
+    try std.testing.expectEqual(0, mismatches);
 }
 
 /// The changes of a status are `expected`.

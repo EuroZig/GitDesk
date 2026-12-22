@@ -1763,10 +1763,12 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "feature/x" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on the branch");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge(
+        "work",
+        "feature/x",
+        &.{.{ .file = "a.txt", .data = "theirs\n", .summary = "Change a on the branch" }},
+        &.{.{ .file = "a.txt", .data = "ours\n", .summary = "Change a on main" }},
+    );
 
     try s.write("work/a.txt", "stashed\n");
     _ = try s.git("work", &marked_stash_push);
@@ -2085,9 +2087,8 @@ test "a switch brings the changes along, and one to a branch that is not there i
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "a on topic\n", "Change a on topic");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    const change_a: Sandbox.Commit = .{ .file = "a.txt", .data = "a on topic\n", .summary = "Change a on topic" };
+    try s.diverge("work", "topic", &.{change_a}, &.{});
 
     // A change of a file both branches have alike comes along.
     try s.write("work/b.txt", "b, changed\n");
@@ -2214,9 +2215,8 @@ test "a branch is deleted merged or not, the current one after a switch to the d
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "unmerged" });
-    try s.commitFile("work", "b.txt", "b\n", "A commit only this branch has");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    const only_here: Sandbox.Commit = .{ .file = "b.txt", .data = "b\n", .summary = "A commit only this branch has" };
+    try s.diverge("work", "unmerged", &.{only_here}, &.{});
     _ = try s.git("work", &.{ "branch", "merged" });
 
     // A branch with commits no other has is deleted all the same: the dialog says it can't be undone.
@@ -4024,58 +4024,53 @@ test "continuing at an edit stop goes on over an untracked file, and refuses a c
         .{ .staged, "ok over Add c,Add b,Add a committed" },
         .{ .staged_new, "ok over Add c,Add b,Add a committed" },
     };
-    var mismatches: usize = 0;
-    for (expected) |case| {
-        const change, const want = case;
-        const s = try Sandbox.create();
-        defer s.destroy();
-        const repo = try s.init("work");
-        try s.commitFile("work", "a.txt", "a\n", "Add a");
-        try s.commitFile("work", "b.txt", "b\n", "Add b");
-        try s.commitFile("work", "c.txt", "c\n", "Add c");
-        const steps = try s.arena().print("edit {s}\\npick {s}\\n", .{
-            try revParse(s, "work", "HEAD~1"),
-            try revParse(s, "work", "HEAD"),
-        });
-        try rebaseWith(s, "work", "HEAD~2", steps);
-        const file = switch (change) {
-            .untracked, .staged_new => "d.txt",
-            .modified, .staged => "b.txt",
-        };
-        const path = try s.arena().print("work/{s}", .{file});
-        try s.write(path, "the user's\n");
-        if (change == .staged or change == .staged_new) _ = try s.git("work", &.{ "add", "--", file });
-        try expect((try s.status(repo)).editing);
+    try sandbox.expectCases(continuedAtEditStop, expected);
+}
 
-        const ok = if (s.call(.@"Git.Continue", repo, {})) |_| true else |e| switch (e) {
-            error.OpFailed => false,
-            else => return e,
-        };
-        const st = try s.status(repo);
-        const log = trimmed(try summaries(s, "work"));
-        const in_head = (try s.git("work", &.{ "ls-tree", "--name-only", "HEAD", "--", file })).len != 0 and
-            std.mem.eql(u8, "the user's\n", try s.git("work", &.{ "show", try s.arena().print("HEAD:{s}", .{file}) }));
-        const porcelain = try s.git("work", &.{ "status", "--porcelain", "--", file });
-        const left: []const u8 = if (in_head and porcelain.len == 0)
-            "committed"
-        else if (std.mem.startsWith(u8, porcelain, "??"))
-            "untracked"
-        else if (std.mem.startsWith(u8, porcelain, " M"))
-            "modified"
-        else
-            porcelain;
-        const got = try s.arena().print("{s} {s} {s} {s}", .{
-            if (ok) "ok" else "fails",
-            if (st.operation != null) "waits" else "over",
-            try std.mem.replaceOwned(u8, s.arena(), log, "\n", ","),
-            left,
-        });
-        if (!std.mem.eql(u8, want, got)) {
-            mismatches += 1;
-            std.debug.print("{t}: expected \"{s}\", got \"{s}\"\n", .{ change, want, got });
-        }
-    }
-    try expectEqual(0, mismatches);
+/// A rebase of `work` stopped at the `edit` step of its second commit, `change` made there, and
+/// continued: what was seen, as the test above names it.
+fn continuedAtEditStop(s: *Sandbox, change: EditStopChange) ![]const u8 {
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    const steps = try s.arena().print("edit {s}\\npick {s}\\n", .{
+        try revParse(s, "work", "HEAD~1"),
+        try revParse(s, "work", "HEAD"),
+    });
+    try rebaseWith(s, "work", "HEAD~2", steps);
+    const file = switch (change) {
+        .untracked, .staged_new => "d.txt",
+        .modified, .staged => "b.txt",
+    };
+    const path = try s.arena().print("work/{s}", .{file});
+    try s.write(path, "the user's\n");
+    if (change == .staged or change == .staged_new) _ = try s.git("work", &.{ "add", "--", file });
+    try expect((try s.status(repo)).editing);
+
+    const ok = if (s.call(.@"Git.Continue", repo, {})) |_| true else |e| switch (e) {
+        error.OpFailed => false,
+        else => return e,
+    };
+    const st = try s.status(repo);
+    const log = trimmed(try summaries(s, "work"));
+    const in_head = (try s.git("work", &.{ "ls-tree", "--name-only", "HEAD", "--", file })).len != 0 and
+        std.mem.eql(u8, "the user's\n", try s.git("work", &.{ "show", try s.arena().print("HEAD:{s}", .{file}) }));
+    const porcelain = try s.git("work", &.{ "status", "--porcelain", "--", file });
+    const left: []const u8 = if (in_head and porcelain.len == 0)
+        "committed"
+    else if (std.mem.startsWith(u8, porcelain, "??"))
+        "untracked"
+    else if (std.mem.startsWith(u8, porcelain, " M"))
+        "modified"
+    else
+        porcelain;
+    return s.arena().print("{s} {s} {s} {s}", .{
+        if (ok) "ok" else "fails",
+        if (st.operation != null) "waits" else "over",
+        try std.mem.replaceOwned(u8, s.arena(), log, "\n", ","),
+        left,
+    });
 }
 
 test "a rebase that stops at an edit step whose commit conflicts, or at a break, is not editing" {
@@ -4083,11 +4078,8 @@ test "a rebase that stops at an edit step whose commit conflicts, or at a break,
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    const topic = try revParse(s, "work", "HEAD");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{Sandbox.theirs_a}, &.{Sandbox.ours_a});
+    const topic = try revParse(s, "work", "topic");
     _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
 
     // The pick of the `edit` step conflicts: git writes no `amend`, and once resolved and
@@ -4115,12 +4107,8 @@ test "a git am that stops is named as such, and git am continues it, or gives up
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    try s.commitFile("work", "e.txt", "e\n", "Add e on topic");
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, add_e }, &.{Sandbox.ours_a});
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
     const start = try revParse(s, "work", "HEAD");
     const patches = [_][]const u8{ "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch" };
 
@@ -4165,14 +4153,13 @@ fn patchesOfTopic(s: *Sandbox) ![]const u8 {
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
     try s.commitFile("work", "o.txt", "o\n", "Add o");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    try s.commitFile("work", "e.txt", "e\n", "Add e on topic");
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, add_e }, &.{Sandbox.ours_a});
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
     return repo;
 }
+
+/// The commit of the branch `topic` after `Sandbox.theirs_a` whose patch applies to `main`.
+const add_e: Sandbox.Commit = .{ .file = "e.txt", .data = "e\n", .summary = "Add e on topic" };
 
 const topic_patches = [_][]const u8{
     "../patches/0001-Change-a-on-topic.patch",
@@ -4315,6 +4302,9 @@ const Series = enum {
     }
 };
 
+/// The commit of `b.txt` on the branch `topic` after `Sandbox.theirs_a`.
+const theirs_b: Sandbox.Commit = .{ .file = "b.txt", .data = "theirs\n", .summary = "Change b on topic" };
+
 /// The repository `work` whose `series` stopped at the conflict of its first step, in `a.txt`;
 /// its path.
 fn stopInSeries(s: *Sandbox, series: Series) ![]const u8 {
@@ -4332,11 +4322,8 @@ fn stopInSeries(s: *Sandbox, series: Series) ![]const u8 {
         try s.gitFails("work", &.{ "revert", "--no-edit", "HEAD~2", "HEAD~1" });
         return repo;
     }
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    try s.commitFile("work", "b.txt", "theirs\n", "Change b on topic");
-    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.diverge("work", "topic", &.{ Sandbox.theirs_a, theirs_b }, &.{});
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "topic~2..topic" });
     try s.write("work/a.txt", "ours\n");
     try s.write("work/b.txt", "ours\n");
     _ = try s.git("work", &.{ "commit", "--quiet", "-a", "-m", "Change a and b on main" });
@@ -4451,19 +4438,14 @@ test "a continue that commits its step and stops at the next one's conflict exit
         .{ .revert, .@"commit-msg", "Change a -> exit:1 Change a " ++ refused ++ "Change a and b again" },
         .{ .revert, .index_lock, "Change a -> exit:128 Change a " ++ refused ++ "Change a and b again" },
     };
-    var mismatches: usize = 0;
-    for (cases) |case| {
-        const series, const hindrance, const expected = case;
-        const s = try Sandbox.create();
-        defer s.destroy();
-        _ = try resolvedInSeries(s, series, "resolved\n", hindrance);
-        const got = try goOnInSeries(s, series, "--continue");
-        if (!std.mem.eql(u8, expected, got)) {
-            mismatches += 1;
-            std.debug.print("{t} {t}:\nexpected \"{s}\"\n     got \"{s}\"\n", .{ series, hindrance, expected, got });
-        }
-    }
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(continuedInSeries, cases);
+}
+
+/// What `git <series' command> --continue` did where the first step of `series` was resolved and
+/// `hindrance` stands in its way, as `goOnInSeries` says it.
+fn continuedInSeries(s: *Sandbox, series: Series, hindrance: Hindrance) ![]const u8 {
+    _ = try resolvedInSeries(s, series, "resolved\n", hindrance);
+    return goOnInSeries(s, series, "--continue");
 }
 
 test "a cherry-pick or a revert whose step brings nothing, skipped, stops at the next one's conflict" {
@@ -4621,19 +4603,7 @@ test "what git does with a reorder, a squash, a rebase, a merge, a pick and a re
         .{ .conflicts_left, .cherry_pick, "failed; unmerged:a.txt" },
         .{ .conflicts_left, .revert, "failed; unmerged:a.txt" },
     };
-    var mismatches: usize = 0;
-    for (cases) |case| {
-        const waiting, const started, const expected = case;
-        const s = try Sandbox.create();
-        defer s.destroy();
-        const got = try startedWhileWaiting(s, waiting, started);
-        if (!std.mem.eql(u8, expected, got)) {
-            mismatches += 1;
-            const args = .{ waiting, started, expected, got };
-            std.debug.print("{t} waits, {t}:\nexpected \"{s}\"\n     got \"{s}\"\n", args);
-        }
-    }
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(startedWhileWaiting, cases);
 }
 
 test "a continue is done where it goes past its step, and fails with git's words where it stops at it" {
@@ -4702,11 +4672,7 @@ fn stopBeforeCleanStep(s: *Sandbox, series: Series, resolved: bool) ![]const u8 
     _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
     switch (series) {
         .cherry_pick => {
-            _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-            try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-            try s.commitFile("work", "b.txt", "theirs\n", "Change b on topic");
-            _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-            try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+            try s.diverge("work", "topic", &.{ Sandbox.theirs_a, theirs_b }, &.{Sandbox.ours_a});
             try s.gitFails("work", &.{ "cherry-pick", "topic~1", "topic" });
         },
         .revert => {
@@ -6913,10 +6879,7 @@ test "conflicted files can't be stashed, and the conflicts stay" {
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "base\n", "Add a");
-    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
-    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
-    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
-    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.diverge("work", "topic", &.{Sandbox.theirs_a}, &.{Sandbox.ours_a});
     try s.gitFails("work", &.{ "merge", "--quiet", "topic" });
 
     _ = try s.expectFailure(.@"Git.StashPush", repo, {});

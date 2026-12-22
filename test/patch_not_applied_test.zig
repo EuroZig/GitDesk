@@ -19,7 +19,6 @@ const linesWith = sandbox.linesWith;
 const trimmed = sandbox.trimmed;
 const dash = sandbox.dash;
 const expect = std.testing.expect;
-const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
 const repo_name = "work";
@@ -266,10 +265,8 @@ fn afterCommand(s: *Sandbox, command: []const u8) ![]const u8 {
 }
 
 /// One stop: what it leaves, then in a sandbox each, what continuing and skipping do.
-fn observe(stop: Stop) ![]const u8 {
-    const gpa = std.testing.allocator;
+fn observe(gpa: std.mem.Allocator, stop: Stop) ![]const u8 {
     var result: std.ArrayList(u8) = .empty;
-    errdefer result.deinit(gpa);
     {
         const s = try Sandbox.create();
         defer s.destroy();
@@ -284,7 +281,7 @@ fn observe(stop: Stop) ![]const u8 {
         try result.print(gpa, "\n  skip: {s}", .{try afterCommand(s, "--skip")});
         try result.print(gpa, " resolve-undo:{s}", .{try resolveUndo(s)});
     }
-    return result.toOwnedSlice(gpa);
+    return result.items;
 }
 
 /// The files of `rebase-apply` at a single patch's stop, without and with the index of the
@@ -356,17 +353,7 @@ const seen = [_]struct { Stop, []const u8 }{
 };
 
 test "what a git am that stopped leaves, and what continuing and skipping do" {
-    var mismatches: usize = 0;
-    for (seen) |case| {
-        const stop, const expected = case;
-        const got = try observe(stop);
-        defer std.testing.allocator.free(got);
-        if (!std.mem.eql(u8, expected, got)) {
-            mismatches += 1;
-            std.debug.print("{t}:\nexpected \"{s}\"\n     got \"{s}\"\n", .{ stop, expected, got });
-        }
-    }
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(observe, seen);
 }
 
 test "nothing a stop leaves tells a patch that didn't apply from one resolved to the branch's side" {
@@ -520,9 +507,7 @@ const Change = enum {
 
 /// Makes `change`, then runs `git am <command>`: `<index before> <ok|fails> <kept|absent|head>`,
 /// where `head` is the file as HEAD has it, and after it `staged` if the index still has the change.
-fn userChange(stop: Stop, change: Change, command: []const u8) ![]const u8 {
-    const s = try Sandbox.create();
-    defer s.destroy();
+fn userChange(s: *Sandbox, stop: Stop, command: []const u8, change: Change) ![]const u8 {
     try makeStop(s, stop);
     const file = change.file();
     const sub = try std.fs.path.join(s.arena(), &.{ repo_name, file });
@@ -542,12 +527,12 @@ fn userChange(stop: Stop, change: Change, command: []const u8) ![]const u8 {
     else
         "other";
     const staged = try s.git(repo_name, &.{ "diff", "--cached", "--name-only", "--", file });
-    return std.testing.allocator.dupe(u8, try s.arena().print("{s} {s} {s}{s}", .{
+    return s.arena().print("{s} {s} {s}{s}", .{
         index,
         if (failure == null) "ok" else "fails",
         state,
         if (staged.len != 0) " staged" else "",
-    }));
+    });
 }
 
 test "what skipping, giving up and continuing do to what the user changed after the stop" {
@@ -589,15 +574,5 @@ test "what skipping, giving up and continuing do to what the user changed after 
         .{ .resolved_ours, "--skip", .staged_new, "differs ok absent" },
         .{ .resolved_ours, "--skip", .staged_edit, "differs ok head" },
     };
-    var mismatches: usize = 0;
-    for (expected) |case| {
-        const stop, const command, const change, const want = case;
-        const got = try userChange(stop, change, command);
-        defer std.testing.allocator.free(got);
-        if (!std.mem.eql(u8, want, got)) {
-            mismatches += 1;
-            std.debug.print("{t} {s} {t}: expected \"{s}\", got \"{s}\"\n", .{ stop, command, change, want, got });
-        }
-    }
-    try expectEqual(0, mismatches);
+    try sandbox.expectCases(userChange, expected);
 }

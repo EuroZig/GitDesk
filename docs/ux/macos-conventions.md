@@ -1867,7 +1867,9 @@ folder starts closed; a click on its row opens or closes it, as a folder of the 
 branches does, and those open are kept by path for each repository across launches
 (`files.folders.<path>`), as the issues' parents are, and not under a UI script; the folders that
 hold the file selected open as it is selected. A click on a file shows it in the detail; a right
-click opens its menu (["Context menus"](#context-menus)).
+click opens its menu. A folder's row is selected as a file's is, and the arrow keys move over the
+rows as in the Finder's list: Up and Down pass a folder, showing each file they select, Right opens
+a folder and Left closes it (["Context menus"](#context-menus)).
 
 The detail is the file selected, its folder in secondary text and its name over its lines, and
 the lines in one text view that scrolls both ways, beside a gutter that stays as it scrolls

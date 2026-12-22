@@ -122,6 +122,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         outline.allowsEmptySelection = true
         outline.dataSource = self
         outline.delegate = self
+        outline.target = self
+        outline.action = #selector(clicked)
         outline.setAccessibilityIdentifier("files.tree")
         outline.asked = { [weak self] row in self?.openMenu(row) }
 
@@ -210,16 +212,16 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         tree.open(in: outline)
     }
 
-    /// Selects the row of the file selected, its folders opened where it is newly selected.
+    /// Selects the row of the file selected, its folders opened where it is newly selected. A
+    /// folder's row the user selected stays selected while the file selected stays the same.
     private func select(_ selected: Int?) {
-        guard let selected, selected < tree.rows.count else {
-            marked = nil
-            outline.deselectAll(nil)
-            return
-        }
-        let path = tree.rows[selected].path
-        if path != marked { tree.reveal(selected, in: outline) }
+        let index = selected.flatMap { $0 < tree.rows.count ? $0 : nil }
+        let path = index.map { tree.rows[$0].path }
+        let changed = path != marked
+        if let index, changed { tree.reveal(index, in: outline) }
         marked = path
+        if !changed, entry(of: outline.item(atRow: outline.selectedRow))?.folder == true { return }
+        guard let path else { return outline.deselectAll(nil) }
         let row = outline.row(forItem: tree.node(path))
         if row >= 0 {
             if !outline.isRowSelected(row) { outline.selectRowIndexes([row], byExtendingSelection: false) }
@@ -334,23 +336,35 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         entry(of: item)?.name
     }
 
+    /// A file's row selected, by a click or a key, sends it; a folder's stays selected, the file
+    /// shown the core's, so the keys pass and enter it. Any other selection is the core's again.
     func outlineViewSelectionDidChange(_: Notification) {
         guard !tree.applying else { return }
-        if let picked = entry(of: outline.item(atRow: outline.selectedRow)), !picked.folder,
-           picked.path != marked, shown?.can(GD_ACTION_files_file_select) == true {
+        let picked = entry(of: outline.item(atRow: outline.selectedRow))
+        if picked?.folder == true { return }
+        if let picked, picked.path != marked, shown?.can(GD_ACTION_files_file_select) == true {
             core.send(picked.path, gd_send_files_file_select)
-        } else if let picked = entry(of: outline.item(atRow: outline.selectedRow)), picked.folder {
-            // A folder's row opens and closes it; the file selected stays the core's.
-            tree.applying = true
-            let item = tree.node(picked.path)
-            if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
-            restoreSelection()
-            tree.applying = false
-            tree.write()
         } else {
             tree.applying = true
             restoreSelection()
             tree.applying = false
+        }
+    }
+
+    /// A click on a folder's row, not on its triangle, which opens or closes it by itself: opens or
+    /// closes the folder, and with Option everything under it.
+    @objc private func clicked() {
+        let row = outline.clickedRow
+        guard row >= 0, let item = outline.item(atRow: row), entry(of: item)?.folder == true else { return }
+        if let event = NSApp.currentEvent,
+           outline.frameOfOutlineCell(atRow: row).contains(outline.convert(event.locationInWindow, from: nil)) {
+            return
+        }
+        let all = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+        if outline.isItemExpanded(item) {
+            outline.collapseItem(item, collapseChildren: all)
+        } else {
+            outline.expandItem(item, expandChildren: all)
         }
     }
 

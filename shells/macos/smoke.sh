@@ -117,7 +117,8 @@
 #                        entry by Commit › Reset to Entry… once that is confirmed, the Commit
 #                        menu's items dimmed with no entry selected, and the Reflog hidden by
 #                        View's checked item and shown again
-#   files               the area Files: the tree of the last commit, a folder opened, a file's
+#   files               the area Files: the tree of the last commit, a folder opened by a click,
+#                        the arrow keys passing a folder, opening and entering it, a file's
 #                        lines coloured beside the commits that last changed them, light and dark,
 #                        two lines selected by a drag and copied, found in the find bar over them,
 #                        a binary file's sentence, and
@@ -3223,8 +3224,29 @@ expect files.count 5 files
 rows files.tree 4
 expect files.placeholder Select a file to see its lines
 snapshot $out/files-1-tree
-select treeFile:src
+click treeFile:src
 rows files.tree 6
+rowselected treeFile:src
+# The arrow keys pass a folder, open it and enter it: Down selects lib, which stays shut, Right
+# opens it, Down selects its file, which shows; Up passes back over lib, Left shuts it.
+key down
+rowselected treeFile:src/lib
+rows files.tree 6
+key right
+rows files.tree 7
+key down
+rowselected treeFile:src/lib/util.ts
+expect files.name util.ts
+key down
+expect files.name app.js
+key up
+key up
+rowselected treeFile:src/lib
+rows files.tree 7
+expect files.name util.ts
+key left
+rows files.tree 6
+rowselected treeFile:src/lib
 select treeFile:src/app.js
 expect files.name app.js
 expect files.folder src/

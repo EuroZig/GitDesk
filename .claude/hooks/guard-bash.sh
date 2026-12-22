@@ -2,8 +2,8 @@
 # PreToolUse hook for Bash and Monitor, each of which carries its command in `tool_input.command`:
 # refuses the commands CLAUDE.md rules out, with the rule as the reason.
 #
-#   the tests, a suite or the smoke test outside tools/slot.sh
-#   a suite in a smoke slot, the smoke test in a test slot
+#   the tests, a suite, the smoke test or a driven session outside tools/slot.sh
+#   a suite in a smoke slot, the smoke test or a driven session in a test slot
 #   a run that holds a simulation while the machine is on battery
 #   an edit of a file by sed, perl, ruby, awk or python
 #   a shell loop that waits for a command
@@ -56,7 +56,10 @@ tests='(test|test-fast|test-sim|test-git|test-sim-daily|probe)'
 zig='([^[:space:]]*/)?zig +build( +[^;&|]*)? +'
 # A script by its path, or handed to a shell. `S=tools/x.sh` sets a variable and runs nothing.
 script='((ba|z|da)?sh +(-[^[:space:]]+ +)*)?([^[:space:]=]*/)?'
-suite="${start}${zig}(${tests}|smoke)${ends}"
+# What drives the app on the display: the smoke test, and a driven session, which holds the runner
+# of the second user as long as it runs.
+drives='(smoke|drive)'
+suite="${start}${zig}(${tests}|${drives})${ends}"
 smoke="${start}${script}(smoke|mutants(-run)?)\\.sh"
 # `smoke.sh --list` prints the names of the parts and runs none, and `sh -n` reads the script.
 asked=$(printf '%s' "$bare" | sed -E \
@@ -66,18 +69,18 @@ if printf '%s' "$asked" | grep -Eq -e "$suite|$smoke"; then
     deny "Run the tests and the smoke test in a slot: tools/slot.sh test zig build test-fast, \
 tools/slot.sh test zig build test, in ~/repos/uim \
 /Users/brodo/repos/GitDesk/tools/slot.sh test zig build test, \
-tools/slot.sh test zig build test-sim or test-git, tools/slot.sh smoke zig build smoke. In the \
-background, and wait for the notification."
+tools/slot.sh test zig build test-sim or test-git, tools/slot.sh smoke zig build smoke, \
+tools/slot.sh smoke zig build drive. In the background, and wait for the notification."
 fi
 
 # A slot of the kind of its step: what drives the app on the display takes a smoke slot, a suite a
 # test slot. What follows `--` are the step's own arguments, the smoke test's parts among them.
 slotted=$(printf '%s' "$asked" | sed -E -e 's/ -- [^;&|]*//g')
-in_test="slot\\.sh +test +[^;&|]*(${zig}smoke${ends}|smoke\\.sh)"
+in_test="slot\\.sh +test +[^;&|]*(${zig}${drives}${ends}|smoke\\.sh)"
 in_smoke="slot\\.sh +smoke +[^;&|]*(${zig}${tests}${ends}|mutants(-run)?\\.sh)"
 if printf '%s' "$slotted" | grep -Eq -e "$in_test|$in_smoke"; then
-    deny "A suite takes a test slot and the smoke test a smoke slot: tools/slot.sh test zig build \
-test, tools/slot.sh smoke zig build smoke."
+    deny "A suite takes a test slot, and the smoke test and a driven session a smoke slot: \
+tools/slot.sh test zig build test, tools/slot.sh smoke zig build smoke, tools/slot.sh smoke zig build drive."
 fi
 
 # A run that holds a simulation takes four cores for minutes, and twice as long on battery: the

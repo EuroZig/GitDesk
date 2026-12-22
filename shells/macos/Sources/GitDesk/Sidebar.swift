@@ -413,12 +413,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         areas = sidebar.map { list($0.areas, $0.areas_len).map(AreaEntry.init) } ?? []
         milestones = sidebar.map { list($0.milestones, $0.milestones_len).map(MilestoneEntry.init) } ?? []
         // Another repository: its folders open are those it had.
-        let givenRepository: String? = sidebar.flatMap { optional($0.has_repository, $0.repository) }
+        let givenRepository = main.sidebarRepository
         let sameRepository = givenRepository == repository
         if !sameRepository {
             repository = givenRepository
-            expanded = KeptRows.read(Self.key(repository))
-            closed = KeptRows.read(Self.key(repository, of: "groups"))
+            expanded = KeptRows.read(KeptRows.key("sidebar.folders.", repository))
+            closed = KeptRows.read(KeptRows.key("sidebar.groups.", repository))
             marked = []
         }
         // The rows are read and drawn again only where the core says they may differ: an area or its
@@ -764,18 +764,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         keep()
     }
 
-    /// Where the user defaults keep the folders open, or the groups closed, of the repository
-    /// `repository`; none while a UI script drives the app, whose sessions start with every folder
-    /// closed and every group open (ADR 0154).
-    private static func key(_ repository: String?, of kept: String = "folders") -> String? {
-        guard let repository, !UIScript.drives else { return nil }
-        return "sidebar.\(kept)." + repository
-    }
-
     /// Writes the folders open and the groups closed of the repository drawn.
     private func keep() {
-        KeptRows.write(expanded, Self.key(repository))
-        KeptRows.write(closed, Self.key(repository, of: "groups"))
+        KeptRows.write(expanded, KeptRows.key("sidebar.folders.", repository))
+        KeptRows.write(closed, KeptRows.key("sidebar.groups.", repository))
     }
 
     /// A click on a remote's or a folder's row, not on its triangle, which opens or closes it by
@@ -925,6 +917,14 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 /// sidebar's folders and groups, and the parents of the issues. None is kept or read without a
 /// key, as while a UI script drives the app.
 enum KeptRows {
+    /// The key of the rows of an outline of the repository `repository`, after `prefix`; none
+    /// while a UI script drives the app, whose sessions start with every folder closed and every
+    /// group open (ADR 0154).
+    @MainActor static func key(_ prefix: String, _ repository: String?) -> String? {
+        guard let repository, !UIScript.drives else { return nil }
+        return prefix + repository
+    }
+
     static func read(_ key: String?) -> Set<String> {
         Set(key.flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? [])
     }

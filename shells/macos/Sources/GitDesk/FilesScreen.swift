@@ -176,13 +176,11 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         atBar.isHidden = atCommit == nil
         atLabel.stringValue = atCommit ?? ""
         atEnd.enable(shown)
-        let givenRepository = shown.repository.flatMap {
-            optional($0.sidebar.has_repository, $0.sidebar.repository)
-        }
+        let givenRepository = shown.sidebarRepository
         tree.applying = true
         if givenRepository != repository {
             repository = givenRepository
-            tree.read(Self.key(repository))
+            tree.read(KeptRows.key("files.folders.", repository))
             marked = nil
             tree.set([])
             outline.reloadData()
@@ -296,13 +294,6 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
 
     private func entry(of item: Any?) -> TreeRow? {
         tree.row(of: item)
-    }
-
-    /// Where the user defaults keep the folders open of the repository `repository`; none while a
-    /// UI script drives the app, whose sessions start with every folder closed.
-    private static func key(_ repository: String?) -> String? {
-        guard let repository, !UIScript.drives else { return nil }
-        return "files.folders." + repository
     }
 
     private func openMenu(_ row: Int) {

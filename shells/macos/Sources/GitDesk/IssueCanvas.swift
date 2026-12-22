@@ -1,6 +1,7 @@
 // What the board and the graph of the issues share: the view their cards stand in, which takes the
-// focus and the arrow keys (`IssueCanvas`), and a card, which takes the clicks on its texts and
-// draws its background as a row's (`IssueCardView`).
+// focus and the arrow keys (`IssueCanvas`), a card, which takes the clicks on its texts and
+// draws its background as a row's (`IssueCardView`), and what a click, a double click or an arrow
+// key on the cards sends (`Core.selectIssue`, `Core.openIssue`, `Core.stepIssue`).
 
 import AppKit
 import CGitDesk
@@ -50,6 +51,12 @@ class IssueCanvas: NSView {
         focused()
     }
 
+    /// Draws the selection of `cards`, the cards that stand in the canvas, as its focus has it.
+    func emphasize<Card: IssueCardView>(_ cards: some Sequence<Card>) {
+        let emphasized = emphasized
+        for card in cards { card.emphasize(emphasized) }
+    }
+
     override func mouseDown(with _: NSEvent) {
         focus()
     }
@@ -67,6 +74,30 @@ class IssueCanvas: NSView {
         case .rightArrow: GD_StepWay_right
         default: nil
         }
+    }
+}
+
+/// What a click, a double click or an arrow key on an issue's card of the board or the graph sends,
+/// where `shown`, the event the cards are drawn from, offers it.
+extension Core {
+    /// A click on the card of the issue `id`, which is `selected` or not: the issue is selected.
+    func selectIssue(_ id: String, selected: Bool, in shown: Shown?) {
+        guard let shown, shown.can(GD_ACTION_issue_select), !selected else { return }
+        send(id, gd_send_issue_select)
+    }
+
+    /// A double click on the card of the issue `id`: selected, and its detail shown again where it
+    /// was hidden.
+    func openIssue(_ id: String, in shown: Shown?) {
+        guard let shown, shown.can(GD_ACTION_issue_open) else { return }
+        send(id, gd_send_issue_open)
+    }
+
+    /// An arrow key: the core selects the issue whose card is the nearest to the selected one's that
+    /// way, in the board's columns or across the graph's grid.
+    func stepIssue(_ way: gd_StepWay, in shown: Shown?) {
+        guard let shown, shown.can(GD_ACTION_issue_step) else { return }
+        send(gd_IssueStep(way: way), gd_send_issue_step)
     }
 }
 

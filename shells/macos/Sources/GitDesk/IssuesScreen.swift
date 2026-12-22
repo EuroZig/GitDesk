@@ -111,14 +111,12 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
 
         let given = model.has_rows != 0
             ? list(model.rows, model.rows_len).map { IssueEntry($0, labels: labelNames) } : []
-        let givenRepository = shown.repository.flatMap {
-            optional($0.sidebar.has_repository, $0.sidebar.repository)
-        }
+        let givenRepository = shown.sidebarRepository
         tree.applying = true
         var reload = given != tree.rows
         if givenRepository != repository {
             repository = givenRepository
-            tree.read(Self.key(repository))
+            tree.read(KeptRows.key("issues.folders.", repository))
             marked = nil
             reload = true
         }
@@ -169,13 +167,6 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
 
     private func entry(of item: Any?) -> IssueEntry? {
         tree.row(of: item)
-    }
-
-    /// Where the user defaults keep the parents open of the repository `repository`; none while a
-    /// UI script drives the app, whose sessions start with every parent closed.
-    private static func key(_ repository: String?) -> String? {
-        guard let repository, !UIScript.drives else { return nil }
-        return "issues.folders." + repository
     }
 
     // ---- the outline ----
@@ -737,6 +728,12 @@ final class IssueSortButton: NSPopUpButton {
     }
 }
 
+/// The names of the labels at the `count` indexes of `indexes` into `names`, the labels of the
+/// repository, as a row, a card or a detail lists an issue's labels; an index past them names none.
+func labelNames<Index: BinaryInteger>(_ indexes: UnsafePointer<Index>?, _ count: Int, in names: [String]) -> [String] {
+    list(indexes, count).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
+}
+
 /// A row of `gd_IssueRow`, read out of the event, its labels by their names.
 struct IssueEntry: Equatable {
     let id: String
@@ -755,7 +752,7 @@ struct IssueEntry: Equatable {
         shortId = text(row.shortId)
         forgeIds = optional(row.has_forgeIds, row.forgeIds)
         title = text(row.title)
-        labels = list(row.labels, row.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
+        labels = labelNames(row.labels, row.labels_len, in: names)
         parent = optional(row.has_parent, row.parent).map(Int.init)
         folder = row.folder != 0
         progress = optional(row.has_progress, row.progress)

@@ -906,7 +906,7 @@ private struct Details: Equatable {
         workflow = text(issue.column)
         author = text(issue.author)
         date = text(issue.date)
-        labels = list(issue.labels, issue.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
+        labels = labelNames(issue.labels, issue.labels_len, in: names)
         refs = list(issue.refs, issue.refs_len).map(AboutRef.init)
         milestone = optional(issue.has_milestone, issue.milestone)
         parent = optional(issue.has_parent, issue.parent).map(Link.init)

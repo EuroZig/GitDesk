@@ -74,6 +74,12 @@ final class Shown {
     /// view of no repository. It is read at its first use and kept with the event.
     var repository: RepositoryModel? { model.value }
 
+    /// The repository the sidebar draws, by its path, under which the outlines keep the rows a person
+    /// opened or closed (`KeptRows`); nil for a main view of no repository.
+    var sidebarRepository: String? {
+        repository.flatMap { optional($0.sidebar.has_repository, $0.sidebar.repository) }
+    }
+
     /// This event as the view of `entry`, an entry of its stack, draws it: what it shows and its
     /// controls, from its entry, whatever is over it (uim's docs/shells.md, section 6).
     func drawing(_ entry: UnsafePointer<gd_open_view>) -> Shown {

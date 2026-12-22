@@ -146,12 +146,10 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         noMatch.stringValue = said ?? ""
         noMatch.isHidden = said == nil
         // Another repository: its groups closed are those it had.
-        let givenRepository = shown.repository.flatMap {
-            optional($0.sidebar.has_repository, $0.sidebar.repository)
-        }
+        let givenRepository = shown.sidebarRepository
         if givenRepository != repository {
             repository = givenRepository
-            tree.read(Self.key(repository))
+            tree.read(KeptRows.key("refs.closed.", repository))
             rowsShown = nil
         }
         let key: UInt64? = model.has_rows != 0 ? model.rowsKey : nil
@@ -187,13 +185,6 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
 
     private func entry(of item: Any?) -> RefEntry? {
         tree.row(of: item)
-    }
-
-    /// Where the user defaults keep the groups closed of the repository `repository`; none while a
-    /// UI script drives the app, whose sessions start with every group open.
-    private static func key(_ repository: String?) -> String? {
-        guard let repository, !UIScript.drives else { return nil }
-        return "refs.closed." + repository
     }
 
     // ---- the outline ----

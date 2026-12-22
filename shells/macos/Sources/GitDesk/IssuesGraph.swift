@@ -388,8 +388,8 @@ final class IssueGraph {
         scroll.setAccessibilityIdentifier("issues.graph")
         canvas.setAccessibilityIdentifier("issues.graph.canvas")
         canvas.setAccessibilityLabel(text(gd_IssuesLayout_text(language, GD_IssuesLayout_graph)))
-        canvas.moved = { [unowned self] in step($0) }
-        canvas.focused = { [unowned self] in emphasize() }
+        canvas.moved = { [unowned self] in core.stepIssue($0, in: event) }
+        canvas.focused = { [unowned self] in canvas.emphasize(cardViews.values) }
         scroll.magnified = { [unowned self] in compact() }
         for part in [frames, lines, heading, cards] as [NSView] { canvas.addSubview(part) }
         heading.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
@@ -470,7 +470,11 @@ final class IssueGraph {
         switch card.kind {
         case GD_IssueGraphNodeKind_issue:
             canvas.focus()
-            select(card.id)
+            // While no graph is drawn the card counts as selected, and nothing is sent.
+            let selected = drawn?.cards.contains {
+                $0.kind == GD_IssueGraphNodeKind_issue && $0.id == card.id && $0.selected
+            } != false
+            core.selectIssue(card.id, selected: selected, in: event)
         case GD_IssueGraphNodeKind_commit:
             if event.can(GD_ACTION_issue_commit_select) { core.send(card.id, gd_send_issue_commit_select) }
         default:
@@ -478,30 +482,6 @@ final class IssueGraph {
                 core.send(gd_send_issue_person_show) { text in gd_AuthorChoice(author: text(card.id)) }
             }
         }
-    }
-
-    /// A double click on an issue's card: selected, and its detail shown again where it was hidden.
-    private func open(_ card: GraphCardEntry) {
-        guard card.kind == GD_IssueGraphNodeKind_issue, let event, event.can(GD_ACTION_issue_open) else { return }
-        core.send(card.id, gd_send_issue_open)
-    }
-
-    private func select(_ id: String) {
-        guard let event, event.can(GD_ACTION_issue_select),
-              drawn?.cards.contains(where: { $0.kind == GD_IssueGraphNodeKind_issue && $0.id == id && $0.selected })
-              == false else { return }
-        core.send(id, gd_send_issue_select)
-    }
-
-    /// An arrow key: the core selects the nearest issue's card that way across the grid.
-    private func step(_ way: gd_StepWay) {
-        guard let event, event.can(GD_ACTION_issue_step) else { return }
-        core.send(gd_IssueStep(way: way), gd_send_issue_step)
-    }
-
-    private func emphasize() {
-        let emphasized = canvas.emphasized
-        for card in cardViews.values { card.emphasize(emphasized) }
     }
 
     /// Lays the canvas out for `graph`: its size, the frames, the lines, the heading and the cards,
@@ -547,7 +527,11 @@ final class IssueGraph {
                 view.frame = geometry.cell(node.column, node.row)
                 view.show(card, compact: compacted, emphasized: emphasized)
                 view.clicked = { [unowned self] in click(card) }
-                view.opened = { [unowned self] in open(card) }
+                view.opened = { [unowned self] in
+                    // A double click on an issue's card: selected, and its detail shown again where
+                    // it was hidden.
+                    if card.kind == GD_IssueGraphNodeKind_issue { core.openIssue(card.id, in: event) }
+                }
                 kept[key] = view
                 placed.append(view)
             }

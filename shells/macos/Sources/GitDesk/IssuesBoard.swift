@@ -57,7 +57,7 @@ struct IssueCardEntry: Equatable {
         forgeIds = optional(card.has_forgeIds, card.forgeIds)
         title = text(card.title)
         state = text(gd_IssueState_text(language, card.state))
-        labels = list(card.labels, card.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
+        labels = labelNames(card.labels, card.labels_len, in: names)
         assigned = optional(card.has_assigned, card.assigned)
         progress = optional(card.has_progress, card.progress)
         blocked = card.blocked != 0
@@ -312,8 +312,8 @@ final class IssueBoard {
             document.heightAnchor.constraint(equalTo: clip.heightAnchor),
             document.widthAnchor.constraint(greaterThanOrEqualTo: clip.widthAnchor),
         ])
-        document.moved = { [unowned self] in step($0) }
-        document.focused = { [unowned self] in emphasize() }
+        document.moved = { [unowned self] in core.stepIssue($0, in: shown) }
+        document.focused = { [unowned self] in document.emphasize(cardViews.values) }
         document.registerForDraggedTypes([Self.cardType])
         document.dragged = { [unowned self] in sideways($0) }
     }
@@ -442,7 +442,7 @@ final class IssueBoard {
                 let card = cardViews[entry.id] ?? BoardCardView()
                 cardViews[entry.id] = card
                 card.clicked = { [unowned self] in pick(entry.id) }
-                card.opened = { [unowned self] in open(entry.id) }
+                card.opened = { [unowned self] in core.openIssue(entry.id, in: shown) }
                 card.menuOf = { [unowned self] in menu(of: entry.id) }
                 card.show(entry, emphasized: emphasized)
                 return card
@@ -451,34 +451,11 @@ final class IssueBoard {
         }
     }
 
-    private func emphasize() {
-        let emphasized = document.emphasized
-        for card in cardViews.values { card.emphasize(emphasized) }
-    }
-
     /// A click on the card of the issue `id`: the board takes the focus and the card is selected.
     private func pick(_ id: String) {
         document.focus()
-        select(id)
-    }
-
-    private func select(_ id: String) {
-        guard let shown, shown.can(GD_ACTION_issue_select),
-              !columns.contains(where: { $0.cards.contains { $0.id == id && $0.selected } }) else { return }
-        core.send(id, gd_send_issue_select)
-    }
-
-    /// A double click on the card of the issue `id`: selected, and its detail shown again where it
-    /// was hidden.
-    private func open(_ id: String) {
-        guard let shown, shown.can(GD_ACTION_issue_open) else { return }
-        core.send(id, gd_send_issue_open)
-    }
-
-    /// An arrow key: the core selects the issue whose card is next to the selected one's that way.
-    private func step(_ way: gd_StepWay) {
-        guard let shown, shown.can(GD_ACTION_issue_step) else { return }
-        core.send(gd_IssueStep(way: way), gd_send_issue_step)
+        let selected = columns.contains { $0.cards.contains { $0.id == id && $0.selected } }
+        core.selectIssue(id, selected: selected, in: shown)
     }
 }
 
@@ -985,7 +962,9 @@ final class DropRefusal: NSView {
 final class IssueBoardPane: NSObject, NSSplitViewDelegate {
     /// The least width of the pane: the board's and the detail's, as the list's and the detail's
     /// are, so the sidebar collapses at the same width in either layout.
-    static let least: CGFloat = 260 + 360 + 1
+    static let least: CGFloat = leastMain + leastDetail + 1
+    /// The least width of the board or the graph under its filter and header.
+    private static let leastMain: CGFloat = 260
     private static let leastDetail: CGFloat = 360
 
     let view = NSView()
@@ -1012,7 +991,7 @@ final class IssueBoardPane: NSObject, NSSplitViewDelegate {
             stack.leadingAnchor.constraint(equalTo: main.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: main.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: main.bottomAnchor),
-            main.widthAnchor.constraint(greaterThanOrEqualToConstant: 260),
+            main.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.leastMain),
             detailSlot.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.leastDetail),
         ])
         split.isVertical = true
@@ -1059,7 +1038,7 @@ final class IssueBoardPane: NSObject, NSSplitViewDelegate {
         guard placing, split.bounds.width > 0, split.arrangedSubviews.count == 2 else { return }
         placing = false
         DispatchQueue.main.async { [self] in
-            let width = min(detailWidth, split.bounds.width - 260 - split.dividerThickness)
+            let width = min(detailWidth, split.bounds.width - Self.leastMain - split.dividerThickness)
             split.setPosition(split.bounds.width - max(width, Self.leastDetail) - split.dividerThickness,
                               ofDividerAt: 0)
         }

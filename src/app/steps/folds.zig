@@ -700,20 +700,8 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
             }
             return;
         },
-        .@"changes.file.toggleInclude" => |file| {
-            const path = file.path;
-            for (excluded) |other| {
-                if (!eql(other, path)) must(left_out.append(gpa, other));
-            }
-            const whole = left_out.items.len == excluded.len and app.partialOf(path) == null;
-            if (whole) must(left_out.append(gpa, path));
-            app.setPartial(path, null);
-            app.setExcluded(left_out.items);
-            // The file is included whole unless it was, and then not at all: never in part.
-            const inclusion = app.inclusionOf(path);
-            Always.at(.file_toggled_whole_or_not_at_all, inclusion == if (whole) t.Inclusion.none else .all);
-            return;
-        },
+        // A row of a file that is a change, which `prepare` found so.
+        .@"changes.file.toggleInclude" => |file| return toggleWhole(app, &.{file.path}),
         // The files of Include or Exclude Selected Files, whole, as GitHub Desktop's items include
         // or leave out each; those a status since says are no change are left as they are.
         .@"changes.files.include", .@"changes.files.exclude" => {
@@ -737,29 +725,37 @@ fn partialSelection(app: *Window, call: Rt.StepCall(.@"Op.UpdatePartialSelection
         // are left as they are.
         .@"changes.files.toggleInclude" => {
             const one: [1][]const u8 = .{call.params.path orelse ""};
-            const named = call.params.paths orelse &one;
-            var whole: std.ArrayList(bool) = .empty;
-            defer whole.deinit(gpa);
-            for (excluded) |other| if (!forms.contains(named, other)) must(left_out.append(gpa, other));
-            for (named) |path| {
-                const was_excluded = forms.contains(excluded, path);
-                const changed = app.isChanged(path);
-                const was_whole = changed and !was_excluded and app.partialOf(path) == null;
-                must(whole.append(gpa, was_whole));
-                if (was_whole or (!changed and was_excluded)) must(left_out.append(gpa, path));
-                if (changed) app.setPartial(path, null);
-            }
-            app.setExcluded(left_out.items);
-            // Each file named that is a change is included whole after it, or not at all.
-            for (named, whole.items) |path, was| if (app.isChanged(path)) Always.at(
-                .file_toggled_whole_or_not_at_all,
-                app.inclusionOf(path) == if (was) t.Inclusion.none else .all,
-            );
-            return;
+            return toggleWhole(app, call.params.paths orelse &one);
         },
         .@"diff.line.toggleInclude" => |range| return toggleLines(app, range.path, .{ .rows = range }),
         .@"diff.hunk.toggleInclude" => |hunk| return toggleLines(app, hunk.path, .{ .hunk = hunk.hunk }),
     }
+}
+
+/// Toggles the files `named` as their boxes do: each that is a change is included whole unless
+/// it was, and then not at all, never in part; those a status since says are no change are left as
+/// they are.
+fn toggleWhole(app: *Window, named: []const []const u8) void {
+    const gpa = app.gpa;
+    const excluded = app.excluded.get() orelse &.{};
+    var left_out: std.ArrayList([]const u8) = .empty;
+    defer left_out.deinit(gpa);
+    var whole: std.ArrayList(bool) = .empty;
+    defer whole.deinit(gpa);
+    for (excluded) |other| if (!forms.contains(named, other)) must(left_out.append(gpa, other));
+    for (named) |path| {
+        const was_excluded = forms.contains(excluded, path);
+        const changed = app.isChanged(path);
+        const was_whole = changed and !was_excluded and app.partialOf(path) == null;
+        must(whole.append(gpa, was_whole));
+        if (was_whole or (!changed and was_excluded)) must(left_out.append(gpa, path));
+        if (changed) app.setPartial(path, null);
+    }
+    app.setExcluded(left_out.items);
+    for (named, whole.items) |path, was| if (app.isChanged(path)) Always.at(
+        .file_toggled_whole_or_not_at_all,
+        app.inclusionOf(path) == if (was) t.Inclusion.none else .all,
+    );
 }
 
 /// The lines of the diff shown a gutter toggles: rows, or a hunk.

@@ -638,13 +638,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :picked .{ .shas = shas, .branch = dupe(a, s.branch) };
         },
         .@"Op.ReorderCommits" => switch (call.action) {
-            .@"commit.drag" => |drag| .{
-                .shas = uim.typed.clone(a, p.shas orelse drag.shas),
-                .before = switch (drag.dropTarget) {
-                    .commitList => |place| uim.typed.clone(a, place.sha),
-                    .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
-                },
-            },
+            .@"commit.drag" => |drag| return reorder(a, op, app, .{
+                .shas = p.shas orelse drag.shas,
+                .dropTarget = drag.dropTarget,
+            }),
             // The commits moved by the keyboard, to the place the app core holds (ADR 0184); for
             // the warning of a force push, what the drag it confirmed dropped, else those.
             .@"reorder.drop", .@"dialog.submit" => return reorder(a, op, app, p),
@@ -1332,8 +1329,8 @@ fn squash(a: Allocator, app: *const Window, shas: []const []const u8, onto: []co
     };
 }
 
-/// The reorder of `op` a question asked about: the commits the drag of `dropped` dropped where it
-/// dropped them, else those moved by the keyboard, to the place the app core holds.
+/// The reorder of `op` a drag or a question asked about: the commits the drag of `dropped` dropped
+/// where it dropped them, else those moved by the keyboard, to the place the app core holds.
 fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: t.CommitsDrop) Rt.Prepared(op) {
     const target = dropped.dropTarget orelse return .{ .request = .{
         .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),

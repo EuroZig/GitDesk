@@ -526,16 +526,10 @@ const Run = struct {
         const removed = must(a.alloc(usize, count.removed));
         const added = must(a.alloc(usize, count.added));
         const place = must(a.alloc(usize, count.end - count.start));
-        var removed_seen: usize = 0;
-        var added_seen: usize = 0;
-        for (count.start..count.end, place) |i, *own| {
-            const list, const seen = if (hunk_lines[i].kind == .removed)
-                .{ removed, &removed_seen }
-            else
-                .{ added, &added_seen };
-            own.* = seen.*;
-            list[seen.*] = i;
-            seen.* += 1;
+        var each = count.walk(hunk_lines);
+        while (each.next()) |line| {
+            place[line.index - count.start] = line.place;
+            (if (line.side == .removed) removed else added)[line.place] = line.index;
         }
         return .{ .start = count.start, .end = count.end, .removed = removed, .added = added, .place = place };
     }
@@ -611,18 +605,38 @@ const RunCount = struct {
     } {
         var removed: std.ArrayList(usize) = .empty;
         var added: std.ArrayList(usize) = .empty;
-        var removed_seen: usize = 0;
-        var added_seen: usize = 0;
-        for (run.start..run.end) |i| {
-            const list, const seen = if (hunk_lines[i].kind == .removed)
-                .{ &removed, &removed_seen }
-            else
-                .{ &added, &added_seen };
-            if (seen.* >= from and seen.* < to) must(list.append(a, i));
-            seen.* += 1;
-        }
+        var each = run.walk(hunk_lines);
+        while (each.next()) |line| if (line.place >= from and line.place < to) {
+            must((if (line.side == .removed) &removed else &added).append(a, line.index));
+        };
         return .{ .removed = removed.items, .added = added.items };
     }
+
+    /// The lines of the run in order, each with the side it is on and its place among the lines
+    /// of that side.
+    fn walk(run: RunCount, hunk_lines: []const t.DiffLine) Walk {
+        return .{ .hunk_lines = hunk_lines, .next_index = run.start, .end = run.end };
+    }
+
+    const Walk = struct {
+        hunk_lines: []const t.DiffLine,
+        next_index: usize,
+        end: usize,
+        removed_seen: usize = 0,
+        added_seen: usize = 0,
+
+        const Side = enum { removed, added };
+
+        fn next(w: *Walk) ?struct { index: usize, side: Side, place: usize } {
+            if (w.next_index == w.end) return null;
+            const index = w.next_index;
+            w.next_index += 1;
+            const side: Side = if (w.hunk_lines[index].kind == .removed) .removed else .added;
+            const seen = if (side == .removed) &w.removed_seen else &w.added_seen;
+            defer seen.* += 1;
+            return .{ .index = index, .side = side, .place = seen.* };
+        }
+    };
 };
 
 /// The parts of `old` and `new`, a line removed and the line added that it is paired with, that

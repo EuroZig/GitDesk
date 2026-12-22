@@ -532,6 +532,7 @@ pub const App = struct {
             w.refusedAtItsTurn(op, call, why)
         else
             w.step(a, op, call, last);
+        if (comptime core.isRepositoryOp(op)) app.catchUp(w);
         if (asked == .done) app.shared.logged(.operation, texts.log.done(a, app.shared.language, op));
         // A call `step` fails ends with no `applyError`, which hears of the others alone.
         if (asked == .fail) app.logFailed(a, op, asked.fail);
@@ -576,6 +577,26 @@ pub const App = struct {
             other.statusShared(s);
             app.shareDraft(other);
         };
+    }
+
+    /// A window that opened a working tree took the status its call read before it opened it. A
+    /// status of that working tree read since, as a change from outside that the watcher of
+    /// another window on it reported, went to every window while `w` still showed the one it
+    /// left, and was not its: `w` takes the newest status another window that shows the working
+    /// tree holds, as each of them took that one. A window's own watcher starts once it shows the
+    /// working tree, and reads no change from before
+    /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+    fn catchUp(app: *App, w: *Window) void {
+        const tree = w.workTree() orelse return;
+        const mine = if (w.status.get()) |held| held.version else 0;
+        var newest: ?t.Status = null;
+        for (app.windows.values()) |other| if (other != w) {
+            if (!eql(other.workTree() orelse continue, tree)) continue;
+            const theirs = other.status.get() orelse continue;
+            if (theirs.version > (if (newest) |n| n.version else mine)) newest = theirs;
+        };
+        w.statusShared(newest orelse return);
+        app.shareDraft(w);
     }
 
     /// The worktree whose folder was `from` is at `to`, in what every window shares and in each

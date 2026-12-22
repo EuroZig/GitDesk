@@ -869,6 +869,39 @@ test "two windows on one working tree show one commit form" {
     try expect(j.core.ofId(first).commit_options.contains(.allowEmpty));
 }
 
+// A window that switches to a worktree another window shows read its status, and a tag made outside
+// comes before the switch saved what it opens: the watcher of the other window reads it, and the
+// status goes to every window while the first still shows the main worktree, which drops it. Once
+// open, the first holds that status, the newest of the worktree, and not the one its switch read.
+test "a window that opens a worktree another shows takes the status read of it since its own read" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    const review = "/r/demo-review";
+    const worktrees = [_]t.WorktreeInfo{
+        .{ .path = demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = review, .branch = "feature-x", .head = "f1" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &worktrees }) });
+    // The worktree, opened as a repository of its own in another window.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = review });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = review, .worktrees = &worktrees }));
+    try expect(j.window.? != first);
+    j.sendIn(first, .@"repositoryList.toggle", {});
+    j.sendIn(first, .@"worktree.select", .{ .worktree = review });
+    const read = j.status(.{ .repository = review, .worktrees = &worktrees });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = read });
+    const tagged = j.status(.{ .repository = review, .worktrees = &worktrees, .tags = &.{"v2.0"} });
+    j.notify(.{ .status = tagged });
+    try expectEqualStrings(demo, j.core.ofId(first).workTree().?);
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    const opened = j.core.ofId(first);
+    try expectEqualStrings(review, opened.workTree().?);
+    try expectEqual(tagged.version, opened.status.get().?.version);
+    try expectEqualStrings("v2.0", opened.status.get().?.tags[0]);
+}
+
 // The form under the confirmation about hidden changes is not valid through a field that says
 // nothing yet: a commit of the other window on its working tree emptied the message, and touched
 // none of it. The commit confirmed fails with `Form.Invalid`, and the message shows its error.

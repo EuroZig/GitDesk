@@ -63,9 +63,12 @@ The library's rule, applied to GitDesk:
     ([ADR 0309](adr/0309-every-stash-of-the-repository-is-listed.md)). A status is of a working
     tree, whichever window shows it: one a call of any window read, as one from outside, is taken
     by every window that shows that working tree, unless it holds a newer one (`App.shareStatus`),
-    as two windows show one where a repository of the list is a linked worktree of another. The
-    executors count a read for every run that watches the working tree, so the other window's
-    watcher reads nothing again; where the read after a command fails, each window that shows
+    as two windows show one where a repository of the list is a linked worktree of another. A
+    window that opens a working tree another window shows takes the newest status of the two once
+    it is open (`App.catchUp`): one read while its call opened it went to the working tree it
+    left, and its own watcher reads no change from before it starts. The executors count a read
+    for every run that watches the working tree, so the other window's watcher reads nothing
+    again; where the read after a command fails, each window that shows
     that working tree says its status is unread (`App.shareUnread`). A read asks which tags that
     wait and branches pinned are gone of each repository of the list a window may show the
     working tree as

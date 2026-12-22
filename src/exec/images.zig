@@ -3,9 +3,9 @@
 //! blob or the working tree, and its width and height read from its header (docs/decisions.md).
 
 const std = @import("std");
-const Io = std.Io;
 const t = @import("gitdesk_machine").types;
 const git = @import("git.zig");
+const diff_syntax = @import("diff_syntax.zig");
 
 /// The format of the image the file at `path` is, by its extension in any case; null for a file
 /// of another extension, whose diff is that of a binary.
@@ -19,34 +19,13 @@ pub fn formatOf(path: []const u8) ?t.ImageFormat {
     return null;
 }
 
-/// Where a version of an image is read from.
-pub const Source = union(enum) {
-    /// The blob of the repository with this id.
-    blob: []const u8,
-    /// The file of the working tree at this absolute path.
-    tree: []const u8,
-};
-
-/// The version of the image of `format` at `source`, at most `limit` bytes long; null where the
-/// working tree has no regular file there, and `OutputTooLong` where it is longer.
-pub fn read(r: *git.Run, format: t.ImageFormat, source: Source, limit: usize) !?t.Image {
-    const bytes = switch (source) {
-        .blob => |id| bytes: {
-            const output = try r.execLimited(&.{ "cat-file", "blob", id }, limit);
-            if (output.code != 0) return r.failed(&.{ "cat-file", "blob", id }, output);
-            break :bytes output.stdout;
-        },
-        .tree => |path| bytes: {
-            const cwd = Io.Dir.cwd();
-            const stat = cwd.statFile(r.io, path, .{ .follow_symlinks = false }) catch return null;
-            if (stat.kind != .file) return null;
-            if (stat.size > limit) return error.OutputTooLong;
-            const file = cwd.openFile(r.io, path, .{}) catch return null;
-            defer file.close(r.io);
-            const buffer = try r.arena.alloc(u8, @intCast(stat.size));
-            break :bytes buffer[0 .. file.readPositionalAll(r.io, buffer, 0) catch return null];
-        },
-    };
+/// The version of the image of `format` at `source`, at most `limit` bytes long; null for a side
+/// that is no file or that the working tree has no regular file of, and `OutputTooLong` where it
+/// is longer.
+pub fn read(r: *git.Run, format: t.ImageFormat, source: diff_syntax.Source, limit: usize) !?t.Image {
+    // A byte more, which tells a version longer than the limit.
+    const bytes = try source.read(r, limit + 1) orelse return null;
+    if (bytes.len > limit) return error.OutputTooLong;
     return try of(r.arena, format, bytes);
 }
 

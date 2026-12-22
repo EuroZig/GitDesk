@@ -207,33 +207,39 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     loaded.hiddenBidi = t.DiffHunk.hiddenBidi(loaded.hunks);
     // A line that is not UTF-8 has text in place of its bytes, which no colour of its file fits.
     if (loaded.notUtf8 or loaded.hunks.len == 0) return loaded;
-    // The new file of a change is the working tree's; any other side, the blob its patch names.
-    const new: diff_syntax.Source = switch (of) {
-        .working => .{ .tree = try std.fs.path.join(a, &.{ work.repository.?, file.? }) },
-        else => if (read.new_blob) |id| .{ .blob = id } else .none,
-    };
     loaded.hunks = try diff_syntax.colour(r, work.x.colouring(), .{
         .path = file.?,
-        .old = if (read.old_blob) |id| .{ .blob = id } else .none,
-        .new = new,
+        .old = blobSide(read.old_blob),
+        .new = try newSide(work, of, file.?, read.new_blob),
         .context_of_new = request.hideWhitespace,
     }, loaded.hunks);
     return loaded;
 }
 
-/// The diff of the image of `format` that `read`, its patch, says is binary: its old version, the
-/// blob the patch names, and its new one, of a change the working tree's file, else the blob the
-/// patch names; a side the patch names no blob of is none, as in a diff that adds or deletes the
-/// image. A version longer than `diff_cap` fails as `OutputTooLong`, and a diff without either
-/// side, such as of a file the working tree no longer has, is that of a binary.
+/// The side of a diff that is the blob `id` its patch names; none where it names none, as of a
+/// diff that adds or deletes the file.
+fn blobSide(id: ?[]const u8) diff_syntax.Source {
+    return if (id) |blob| .{ .blob = blob } else .none;
+}
+
+/// The new side of the diff `of` of `path`: of a change, the working tree's file; of any other,
+/// the blob `id` its patch names (`blobSide`).
+fn newSide(work: *Work, of: t.DiffOf, path: []const u8, id: ?[]const u8) !diff_syntax.Source {
+    return switch (of) {
+        .working => .{ .tree = try std.fs.path.join(work.arena, &.{ work.repository.?, path }) },
+        else => blobSide(id),
+    };
+}
+
+/// The diff of the image of `format` that `read`, its patch, says is binary: its old version and
+/// its new one, the sides `blobSide` and `newSide` name. A version longer than `diff_cap` fails as
+/// `OutputTooLong`, and a diff without either side, such as of a file the working tree no longer
+/// has, is that of a binary.
 fn imageDiff(work: *Work, of: t.DiffOf, format: t.ImageFormat, read: patch_of.Patch) !t.LoadedDiff {
     const r = &work.run;
     const path = of.path().?;
-    const old = if (read.old_blob) |id| try images.read(r, format, .{ .blob = id }, diff_cap) else null;
-    const new = if (read.new_blob) |id| try images.read(r, format, switch (of) {
-        .working => .{ .tree = try std.fs.path.join(work.arena, &.{ work.repository.?, path }) },
-        else => .{ .blob = id },
-    }, diff_cap) else null;
+    const old = try images.read(r, format, blobSide(read.old_blob), diff_cap);
+    const new = try images.read(r, format, try newSide(work, of, path, read.new_blob), diff_cap);
     if (old == null and new == null) return .{ .path = path, .content = .binary };
     return .{ .path = path, .content = .image, .oldImage = old, .newImage = new };
 }

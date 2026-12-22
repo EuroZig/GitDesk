@@ -169,10 +169,11 @@ Why: [ADR 0042](adr/index.md#0042).
     it stands, the history and its count),
     the authors of every branch and one author's commits by week, and the status snapshot, which
     reads the working tree, its worktrees and the stash and puts those together;
-  - `diff_syntax.zig`: the colours of a diff's lines, its two files read and tokenised, on the
-    tokeniser (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
+  - `diff_syntax.zig`: where a side of a diff is read from and its reader (`Source`), and the
+    colours of a diff's lines, its two sides read and tokenised, on the tokeniser
+    (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
   - `images.zig`: the versions of an image a diff shows, its format by its extension, its bytes
-    read and its width and height from its header;
+    read from a side of the diff and its width and height from its header;
   - `shared.zig`: the machine's names and `Shared`, what the executors share, the grammars and
     the time a side of a diff is coloured for among it;
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;

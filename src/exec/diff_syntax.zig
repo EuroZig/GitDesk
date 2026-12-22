@@ -38,7 +38,7 @@ comptime {
 /// left out: the lines of the diff past the one it reached have no colours.
 pub const syntax_budget: Io.Duration = .fromMilliseconds(150);
 
-/// Where a side of a diff is read from.
+/// Where a side of a diff is read from: its colours and the version of an image it shows.
 pub const Source = union(enum) {
     /// The side is no file: the diff adds or deletes it.
     none,
@@ -46,7 +46,34 @@ pub const Source = union(enum) {
     blob: []const u8,
     /// The file of the working tree at this absolute path.
     tree: []const u8,
+
+    /// The first `limit` bytes of the side, or all of it where it is shorter, in `r.arena`; null
+    /// for a side that is no file, and for one of the working tree that `readFile` reads none of.
+    pub fn read(source: Source, r: *git.Run, limit: usize) git.Error!?[]const u8 {
+        return switch (source) {
+            .none => null,
+            .blob => |id| try r.head(&.{ "cat-file", "blob", id }, limit),
+            .tree => |path| try readFile(r.io, r.arena, path, limit),
+        };
+    }
 };
+
+/// The first `limit` bytes of the regular file at `path`, or all of it where it is shorter, in
+/// `a`; null where there is no regular file, a link neither, or it can't be read.
+pub fn readFile(io: Io, a: Allocator, path: []const u8, limit: usize) error{ Canceled, OutOfMemory }!?[]u8 {
+    const cwd = Io.Dir.cwd();
+    const stat = cwd.statFile(io, path, .{ .follow_symlinks = false }) catch |e| return orNull(e);
+    if (stat.kind != .file) return null;
+    const file = cwd.openFile(io, path, .{}) catch |e| return orNull(e);
+    defer file.close(io);
+    const buffer = try a.alloc(u8, @min(stat.size, limit));
+    return buffer[0 .. file.readPositionalAll(io, buffer, 0) catch |e| return orNull(e)];
+}
+
+/// Null for an error of the disk, which `readFile` reads no file through; a cancel stays one.
+fn orNull(e: anyerror) error{Canceled}!?[]u8 {
+    return if (e == error.Canceled) error.Canceled else null;
+}
 
 /// What a diff's colours are made of.
 pub const Request = struct {
@@ -213,20 +240,8 @@ fn colourSide(
 /// that is no file, no regular file, or whose text is not UTF-8. The text read is validated whole:
 /// some milliseconds for a file of 10 MB.
 fn contentOf(r: *git.Run, source: Source) !?[]const u8 {
-    const read = switch (source) {
-        .none => return null,
-        .blob => |id| try r.head(&.{ "cat-file", "blob", id }, syntax_limit + 1),
-        .tree => |path| read: {
-            const cwd = Io.Dir.cwd();
-            const stat = try cwd.statFile(r.io, path, .{ .follow_symlinks = false });
-            if (stat.kind != .file) return null;
-            const file = try cwd.openFile(r.io, path, .{});
-            defer file.close(r.io);
-            // A byte more, which tells a file longer than the limit.
-            const buffer = try r.arena.alloc(u8, @min(stat.size, syntax_limit) + 1);
-            break :read buffer[0..try file.readPositionalAll(r.io, buffer, 0)];
-        },
-    };
+    // A byte more, which tells a file longer than the limit.
+    const read = try source.read(r, syntax_limit + 1) orelse return null;
     const whole = if (read.len > syntax_limit)
         read[0 .. (std.mem.findScalarLast(u8, read[0..syntax_limit], '\n') orelse return null) + 1]
     else

@@ -1057,6 +1057,8 @@ pub const RefRow = struct {
     group: ?[]const u8 = null,
     /// A heading's count of the refs it shows, in words: "3 refs"; empty for a ref's row.
     count: []const u8 = "",
+    /// The row of a ref's heading, by its place in the rows; null for a heading and for HEAD.
+    parent: ?u32 = null,
     /// A ref's full name, `refs/heads/main` or `HEAD`, which its menu sends; empty for a heading.
     ref: []const u8 = "",
     /// A ref's name under its group's namespace: `main`, `origin/main`, `HEAD`.

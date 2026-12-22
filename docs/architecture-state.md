@@ -785,8 +785,9 @@ The library's rule, applied to GitDesk:
   - Owner: core (`src/app/refs.zig`)
   - Why: `RefsView` lists every ref as `Git.Refs` read them, HEAD first, then each group under a
     heading of its namespace, `refs/heads/`, `refs/remotes/` and `refs/tags/` first and `refs/`
-    last. The list `refs` is read in ranges, each `RefRow` a heading or a ref; a ref's row says
-    what a click on it shows (`shows`), with the payload it sends, and a search, `refs.search`,
+    last. The list `refs` is read in ranges, each `RefRow` a heading or a ref; a ref's row names
+    the row of its heading (`parent`), by its place among the rows, and says what a click on it
+    shows (`shows`), with the payload it sends, and a search, `refs.search`,
     narrows the rows to the refs whose full name or subject holds it, whatever the case. The refs
     are read as the area shows, and while they were read and View shows the area, after a refresh
     and a call that can move HEAD or another ref

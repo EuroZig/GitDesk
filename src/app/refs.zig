@@ -41,11 +41,13 @@ pub const RefsArea = struct {
 };
 
 /// A row of the list: a ref, by its place among those read, or the heading of the group of the
-/// ref at that place, the first the search shows of it, with how many of its refs it shows.
+/// ref at that place, the first the search shows of it, with how many of its refs it shows; a
+/// ref's with the place of its heading among the rows.
 pub const Line = struct {
     ref: u32,
     heading: bool = false,
     count: u32 = 0,
+    parent: ?u32 = null,
 };
 
 /// The refs read take the place of those read before, and the search shows what it finds of them.
@@ -105,7 +107,7 @@ pub fn refRows(a: Allocator, app: *const Window, offset: usize, end: usize) []co
         row.* = if (line.heading)
             .{ .group = space, .count = texts.refsCounted(a, app.shared.language, line.count) }
         else
-            refRow(app, ref, space);
+            refRow(app, ref, space, line.parent);
     }
     return out;
 }
@@ -142,9 +144,10 @@ const heads = core.BranchOf.heads;
 const remotes = core.BranchOf.remotes;
 const tags = core.BranchOf.tags;
 
-/// The row of `ref`, which is under `space`.
-fn refRow(app: *const Window, ref: t.Ref, space: []const u8) t.RefRow {
+/// The row of `ref`, which is under `space` and its heading's row `parent`.
+fn refRow(app: *const Window, ref: t.Ref, space: []const u8, parent: ?u32) t.RefRow {
     var row: t.RefRow = .{
+        .parent = parent,
         .ref = ref.name,
         .name = ref.name[space.len..],
         .sha = texts.shortSha(ref.object),
@@ -253,8 +256,12 @@ fn narrow(app: *Window) void {
             heading = lines.items.len;
             must(lines.append(a, .{ .ref = place, .heading = true }));
         }
-        if (space.len != 0) lines.items[heading.?].count += 1;
-        must(lines.append(a, .{ .ref = place }));
+        if (space.len == 0) {
+            must(lines.append(a, .{ .ref = place }));
+            continue;
+        }
+        lines.items[heading.?].count += 1;
+        must(lines.append(a, .{ .ref = place, .parent = @intCast(heading.?) }));
     }
     area.shown.set(app.gpa, lines.items);
     var h: std.hash.Wyhash = .init(0);

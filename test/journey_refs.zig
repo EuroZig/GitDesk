@@ -148,6 +148,12 @@ test "every ref is listed under its namespace, a note, a stash and an issue's re
         "refs/",
         "refs/stash",
     }, try labels(a, listed_rows));
+    // Each ref names the row of its heading; HEAD and the headings are at the top.
+    const parents = [_]?u32{ null, null, 1, 1, null, 4, 4, null, 7, null, 9, null, 11, null, 13 };
+    for (listed_rows, parents) |row, parent| try expectEqual(parent, row.parent);
+    // A page of the rows names them by their places among all of them.
+    const page = j.slice(a, .refs, 12, 1, null) orelse return error.TestExpectedList;
+    try expectEqual(11, page[0].refs.parent);
 
     const head = listed_rows[0];
     try expectEqualStrings("HEAD", head.name);

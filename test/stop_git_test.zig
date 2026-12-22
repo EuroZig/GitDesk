@@ -36,10 +36,10 @@ const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const readIn = sandbox.readIn;
 const recorder = @import("recorder.zig");
+const core_harness = @import("core_harness.zig");
 const App = gitdesk_app.App;
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
-const Rt = gitdesk_app.Rt;
 const Host = sandbox.Host;
 /// The first window, which the start opens with no repository.
 const main = uim.runtime.main_window;
@@ -48,7 +48,6 @@ const main = uim.runtime.main_window;
 /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
 const added = main;
 
-const Log = uim.MessageLog(M);
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -103,10 +102,15 @@ const Events = struct {
     offered: usize = 0,
     finished: bool = false,
 
-    fn onEvent(ctx: ?*anyopaque, event: Host.Event, _: Host.Answers) void {
-        const r: *Recorder = @ptrCast(@alignCast(ctx.?));
-        const e = r.lock();
-        defer r.unlock();
+    pub fn init(_: *App) Events {
+        return .{};
+    }
+
+    pub fn deinit(e: *Events) void {
+        e.settled.deinit(std.testing.allocator);
+    }
+
+    pub fn onEvent(e: *Events, event: Host.Event) void {
         // The first window, which the start opens.
         switch (event) {
             .shown => |shown| if (shown.quit == .waiting) {
@@ -145,94 +149,64 @@ const Events = struct {
         return if (e.finished) {} else null;
     }
 };
-const Recorder = recorder.Recorder(Events);
-
 /// A core without a shell, with the executors of the sandbox, whose session is recorded.
 const Core = struct {
-    app: *App,
-    rt: *Rt,
-    host: ?*Host,
-    events: Recorder,
-    out: std.Io.Writer.Allocating,
-    log: Log,
+    harness: core_harness.Harness(Events),
 
     fn create(s: *Sandbox) !*Core {
         const gpa = std.testing.allocator;
         const c = try gpa.create(Core);
         errdefer gpa.destroy(c);
-        c.* = .{
-            .app = App.create(gpa, .every(sandbox.started)),
-            .rt = undefined,
-            .host = null,
-            .events = .{ .io = s.io, .seen = .{} },
-            .out = .init(gpa),
-            .log = undefined,
-        };
-        errdefer c.app.destroy();
-        errdefer c.out.deinit();
-        c.log = .init(&c.out.writer, .{
-            .stateDir = s.state_dir,
-            .git = s.git_program,
-            .gitEnvironment = s.git_environment,
-            .started = sandbox.started,
-            .utcOffset = 0,
-        }, null);
-        c.rt = Rt.create(gpa, .of(c.app));
-        errdefer c.rt.destroy();
-        c.rt.recorder = c.log.recorder();
-        c.host = try Host.create(gpa, s.io, c.rt, .{
-            .routes = &s.executors.routes,
-            .ctx = &c.events,
-            .onEvent = Events.onEvent,
-        });
+        c.* = .{ .harness = undefined };
+        try c.harness.init(s, .{ .log = true });
         return c;
     }
 
     /// Destroys the host, if the test has not.
     fn destroy(c: *Core) void {
-        if (c.host) |host| host.destroy();
-        c.rt.destroy();
-        c.app.destroy();
-        c.out.deinit();
-        c.events.seen.settled.deinit(std.testing.allocator);
+        c.harness.deinit();
         std.testing.allocator.destroy(c);
+    }
+
+    /// The host, while the test has not destroyed it.
+    fn host(c: *Core) *Host {
+        return c.harness.host.?;
     }
 
     /// Waits until `view` is shown with nothing in flight, after what was waited for before.
     fn awaitView(c: *Core, view: M.View) !void {
-        _ = try c.events.wait(view, Events.settledAt);
+        _ = try c.harness.recorder.wait(view, Events.settledAt);
     }
 
     /// Waits until the core says it is quitting, and returns what it says it waits for.
     fn awaitQuitting(c: *Core) ![]const u8 {
-        return c.events.wait({}, Events.quitting);
+        return c.harness.recorder.wait({}, Events.quitting);
     }
 
     fn awaitFinished(c: *Core) !void {
-        try c.events.wait({}, Events.finishedYet);
+        try c.harness.recorder.wait({}, Events.finishedYet);
     }
 
     fn isFinished(c: *Core) bool {
-        defer c.events.unlock();
-        return c.events.lock().finished;
+        defer c.harness.recorder.unlock();
+        return c.harness.recorder.lock().finished;
     }
 
     /// Opens the repository at `path` through its dialog, in the window it is added in: `added`.
     fn open(c: *Core, path: []const u8) !void {
-        const host = c.host.?;
-        _ = host.start();
+        _ = c.host().start();
         try c.awaitView(.NoRepositoriesView);
-        _ = host.send(main, .@"repository.addLocal.open", {}, null);
+        _ = c.host().send(main, .@"repository.addLocal.open", {}, null);
         try c.awaitView(.AddLocalRepositoryDialog);
-        _ = host.edit(main, .{ .AddLocalRepositoryDialog = .{ .path = path } }, null);
-        _ = host.send(main, .@"dialog.submit", {}, null);
+        _ = c.host().edit(main, .{ .AddLocalRepositoryDialog = .{ .path = path } }, null);
+        _ = c.host().send(main, .@"dialog.submit", {}, null);
         try c.awaitView(.ChangesView);
     }
 
     /// Quits while the held command waits: the core says it waits for `words`, and doesn't
     /// finish until the command is let go; then the session finishes.
     fn quitWhileHeld(c: *Core, s: *Sandbox, words: []const u8) !void {
-        _ = c.host.?.send(main, .@"app.quit", {}, null);
+        _ = c.host().send(main, .@"app.quit", {}, null);
         try expectEqualStrings(words, try c.awaitQuitting());
         try s.io.sleep(.fromMilliseconds(100), .awake);
         try expect(!c.isFinished());
@@ -243,10 +217,7 @@ const Core = struct {
     /// The log of the session holds a line that reports how the effect `effect` ended, with a
     /// result: the last message of the call it ended.
     fn expectReported(c: *Core, effect: M.Effect) !void {
-        // The core thread writes no line once the host is gone.
-        if (c.host) |host| host.destroy();
-        c.host = null;
-        const written = c.out.written();
+        const written = c.harness.written();
         const result = try std.fmt.allocPrint(std.testing.allocator, "{{\"result\":{{\"{t}\"", .{effect});
         defer std.testing.allocator.free(result);
         var lines = std.mem.tokenizeScalar(u8, written, '\n');
@@ -271,8 +242,8 @@ test "a quit during a commit held in its hook waits for git, and the commit is m
     defer c.destroy();
     errdefer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.edit(added, .{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
-    _ = c.host.?.send(added, .@"commit.submit", {}, null);
+    _ = c.host().edit(added, .{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
+    _ = c.host().send(added, .@"commit.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
     try c.quitWhileHeld(s, "Committing\u{2026}\n");
     try expectEqualStrings("Add b\nAdd a\n", try s.git("work", &.{ "log", "--format=%s" }));
@@ -299,13 +270,13 @@ test "a quit during a rebase held in a hook, taken on its dialog, waits, and eve
     defer c.destroy();
     errdefer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(added, .@"branch.rebase.open", {}, null);
+    _ = c.host().send(added, .@"branch.rebase.open", {}, null);
     try c.awaitView(.RebaseDialog);
-    _ = c.host.?.edit(added, .{ .RebaseDialog = .{ .branch = "feature" } }, null);
+    _ = c.host().edit(added, .{ .RebaseDialog = .{ .branch = "feature" } }, null);
     // The check for conflicts the branch starts is over before the rebase: the quit waits for
     // the rebase alone.
     try c.awaitView(.RebaseDialog);
-    _ = c.host.?.send(added, .@"dialog.submit", {}, null);
+    _ = c.host().send(added, .@"dialog.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
     try expect(try s.exists("work/.git/rebase-merge"));
     try c.quitWhileHeld(s, "Rebasing\u{2026}\n");
@@ -341,7 +312,7 @@ test "a quit during the merge of a pull held in its hook waits, and the pull mer
     defer c.destroy();
     errdefer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(added, .@"remote.pull", {}, null);
+    _ = c.host().send(added, .@"remote.pull", {}, null);
     try awaitFile(s.io, try s.path(began));
     try c.quitWhileHeld(s, "Pulling\u{2026}\n");
     try expect(!try s.exists("work/.git/MERGE_HEAD"));
@@ -371,9 +342,9 @@ test "a quit during a fetch kills it, and nothing is fetched" {
     defer c.destroy();
     defer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(added, .@"remote.fetch", {}, null);
+    _ = c.host().send(added, .@"remote.fetch", {}, null);
     try awaitFile(s.io, try s.path(began));
-    _ = c.host.?.send(main, .@"app.quit", {}, null);
+    _ = c.host().send(main, .@"app.quit", {}, null);
     try expectEqualStrings("Fetching\u{2026}\n", try c.awaitQuitting());
     // The fetch is killed though the remote never answers.
     try c.awaitFinished();
@@ -400,9 +371,9 @@ test "a quit during a push held in its pre-push hook kills it with the hook, and
     defer c.destroy();
     defer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(added, .@"remote.push", {}, null);
+    _ = c.host().send(added, .@"remote.push", {}, null);
     try awaitFile(s.io, try s.path(began));
-    _ = c.host.?.send(main, .@"app.quit", {}, null);
+    _ = c.host().send(main, .@"app.quit", {}, null);
     try expectEqualStrings("Pushing\u{2026}\n", try c.awaitQuitting());
     // The push is killed though its hook never ends, and the hook with it.
     try c.awaitFinished();
@@ -428,7 +399,7 @@ test "a quit during a clone held in its post-checkout hook kills it with the hoo
     const c = try Core.create(s);
     defer c.destroy();
     defer letGo(s.io, s.path(go) catch "");
-    const host = c.host.?;
+    const host = c.host();
     _ = host.start();
     try c.awaitView(.NoRepositoriesView);
     _ = host.send(main, .@"repository.clone.open", {}, null);
@@ -460,15 +431,13 @@ test "a commit runs to its end through destroy, which waits for it" {
     const go_path = try s.path(go);
     errdefer letGo(s.io, go_path);
     try c.open(repo);
-    _ = c.host.?.edit(added, .{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
-    _ = c.host.?.send(added, .@"commit.submit", {}, null);
+    _ = c.host().edit(added, .{ .CommitMessageForm = .{ .summary = "Add b" } }, null);
+    _ = c.host().send(added, .@"commit.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
     // `destroy` tells every job to stop and cancels its task; the commit is let go a moment after.
     var letting = try s.io.concurrent(letGoAfter, .{ s.io, go_path, 200 });
     defer letting.await(s.io);
-    const host = c.host.?;
-    c.host = null;
-    host.destroy();
+    c.harness.endHost();
     try expectEqualStrings("Add b\nAdd a\n", try s.git("work", &.{ "log", "--format=%s" }));
     try expect(!try s.exists("work/.git/index.lock"));
     try expectEqual(0, (try s.status(try s.path("work"))).changes.len);
@@ -836,13 +805,13 @@ test "a search of the history typed over kills the git of the one before, which 
     defer c.destroy();
     defer letGo(s.io, s.path(go) catch "");
     try c.open(repo);
-    _ = c.host.?.send(added, .@"area.select", .{ .area = .history }, null);
+    _ = c.host().send(added, .@"area.select", .{ .area = .history }, null);
     try c.awaitView(.HistoryView);
-    _ = c.host.?.send(added, .@"history.search", .{ .search = "fi" }, null);
+    _ = c.host().send(added, .@"history.search", .{ .search = "fi" }, null);
     try awaitFile(s.io, try s.path(began));
     // The next keystroke replaces the search: its git is killed, and the search of "fix" ends while
     // the walk of "fi" waits still.
-    _ = c.host.?.send(added, .@"history.search", .{ .search = "fix" }, null);
+    _ = c.host().send(added, .@"history.search", .{ .search = "fix" }, null);
     try c.awaitView(.HistoryView);
     // The search of "fix" may end before the poll of the one before sees it stopped: its git is
     // gone soon after, before it is let go.

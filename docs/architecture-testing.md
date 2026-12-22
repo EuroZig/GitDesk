@@ -561,7 +561,10 @@ The tests through a host and through the C functions (`test/host_git_test.zig`,
 test thread waits for what it looks for there until 60 seconds have passed since the wait began,
 however often it is woken. The records of what was shown keep the first 1024; a wait that reads
 past them fails with `error.TestRecordsPastCapacityDropped`. The tests through the C functions
-start the core there, with its onboarding and the repository they add (`start`).
+start the core there, with its onboarding and the repository they add (`start`). The tests
+through a host build their core with `test/core_harness.zig`: the app core, its runtime and a
+host with the executors of the sandbox, whose events the test's own type records, and the log of
+the session where the test asks for it.
 
 ## The full runs: the daily simulation, the full suite and the smoke test
 

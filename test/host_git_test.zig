@@ -11,11 +11,12 @@ const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const expectSays = sandbox.expectSays;
 const recorder = @import("recorder.zig");
+const core_harness = @import("core_harness.zig");
 const App = gitdesk_app.App;
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const Rt = gitdesk_app.Rt;
-const Host = uim.Host(M);
+const Host = core_harness.Host;
 /// The first window, which the start opens, of the repository a quit saved: what every message to
 /// a window names.
 const main = uim.runtime.main_window;
@@ -67,11 +68,16 @@ const Events = struct {
     /// Any request so far has reported progress.
     progress: bool = false,
 
+    pub fn init(app: *App) Events {
+        return .{ .app = app, .arena = .init(std.testing.allocator) };
+    }
+
+    pub fn deinit(e: *Events) void {
+        e.arena.deinit();
+    }
+
     /// On the core thread, which may read the app core.
-    fn onEvent(ctx: ?*anyopaque, event: Host.Event, _: Host.Answers) void {
-        const r: *Recorder = @ptrCast(@alignCast(ctx.?));
-        const e = r.lock();
-        defer r.unlock();
+    pub fn onEvent(e: *Events, event: Host.Event) void {
         const a = e.arena.allocator();
         switch (event) {
             .shown => |shown| {
@@ -123,16 +129,11 @@ const Events = struct {
         return if (view) |awaited| seen.view == awaited else seen.settled;
     }
 };
-const Recorder = recorder.Recorder(Events);
-
 /// A core without a shell: the app core, the runtime and a host with the
 /// executors of a sandbox.
 const Core = struct {
     s: *Sandbox,
-    app: *App,
-    rt: *Rt,
-    host: *Host,
-    recorder: Recorder,
+    harness: core_harness.Harness(Events),
     /// The window in front as the last view settled shows it: what the test sends to.
     window: u64 = main,
 
@@ -140,36 +141,22 @@ const Core = struct {
         const gpa = std.testing.allocator;
         const c = try gpa.create(Core);
         errdefer gpa.destroy(c);
-        const app = App.create(gpa, .every(sandbox.started));
-        errdefer app.destroy();
-        c.* = .{
-            .s = s,
-            .app = app,
-            .rt = undefined,
-            .host = undefined,
-            .recorder = .{ .io = s.io, .seen = .{ .app = app, .arena = .init(gpa) } },
-        };
-        errdefer c.recorder.seen.arena.deinit();
-        c.rt = Rt.create(gpa, .of(app));
-        errdefer c.rt.destroy();
-        c.host = try Host.create(gpa, s.io, c.rt, .{
-            .routes = &s.executors.routes,
-            .ctx = &c.recorder,
-            .onEvent = Events.onEvent,
-        });
+        c.* = .{ .s = s, .harness = undefined };
+        try c.harness.init(s, .{});
         return c;
     }
 
     fn destroy(c: *Core) void {
-        c.host.destroy();
-        c.rt.destroy();
-        c.app.destroy();
-        c.recorder.seen.arena.deinit();
+        c.harness.deinit();
         std.testing.allocator.destroy(c);
     }
 
+    fn host(c: *Core) *Host {
+        return c.harness.host.?;
+    }
+
     fn start(c: *Core) !Seen {
-        _ = c.host.start();
+        _ = c.host().start();
         return c.settle();
     }
 
@@ -183,23 +170,23 @@ const Core = struct {
     /// The next view `view` shown, whatever is in flight; with null, the next view shown with
     /// nothing in flight.
     fn until(c: *Core, view: ?M.View) !Seen {
-        return c.recorder.wait(view, Events.next);
+        return c.harness.recorder.wait(view, Events.next);
     }
 
     /// Sends `action` and returns what is shown once nothing is in flight.
     fn send(c: *Core, comptime action: M.Action, payload: M.PayloadOf(action)) !Seen {
-        _ = c.host.send(c.window, action, payload, null);
+        _ = c.host().send(c.window, action, payload, null);
         return c.settle();
     }
 
     fn edit(c: *Core, fields: M.Fields) !Seen {
-        _ = c.host.edit(c.window, fields, null);
+        _ = c.host().edit(c.window, fields, null);
         return c.settle();
     }
 
     /// Reports the status of `repository` as it is now, as a file watcher does.
     fn refresh(c: *Core, repository: []const u8) !Seen {
-        _ = c.host.notify(.{ .status = try c.s.status(repository) });
+        _ = c.host().notify(.{ .status = try c.s.status(repository) });
         return c.settle();
     }
 
@@ -554,12 +541,12 @@ test "a fetch from a remote over HTTP that wants a password asks in its dialog, 
     defer c.destroy();
     _ = try c.start();
     try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
-    _ = c.host.send(c.window, .@"remote.fetch", {}, null);
+    _ = c.host().send(c.window, .@"remote.fetch", {}, null);
     const asked = try c.until(.SignInDialog);
     const host = try s.arena().print("127.0.0.1:{d}", .{remote.port()});
     try expectEqualStrings(try s.arena().print("Sign in to {s}", .{host}), asked.view_model.SignInDialog.title);
     try expect(!asked.can(.@"dialog.submit"));
-    _ = c.host.edit(c.window, .{ .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } } }, null);
+    _ = c.host().edit(c.window, .{ .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } } }, null);
     const fetched = try c.send(.@"dialog.submit", {});
     try expectEqual(.ChangesView, fetched.view);
     try expectEqual(null, fetched.failed);

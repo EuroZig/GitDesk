@@ -27,7 +27,12 @@ const quarry = @import("quarry.zig");
 const meadow = @import("meadow.zig");
 const beacon = @import("beacon.zig");
 
-const names = "pantry|trailmap|ledger|kitchen-notes|kettle|atlas|harbor|quarry|meadow|beacon";
+/// The samples' names, as the usage text lists them.
+const names = blk: {
+    var list: []const u8 = samples[0].name;
+    for (samples[1..]) |sample| list = list ++ "|" ++ sample.name;
+    break :blk list;
+};
 const usage = "usage: gitdesk-sample-repos build <dir> [" ++ names ++ "]\n" ++
     "       gitdesk-sample-repos check <dir> [" ++ names ++ "]\n";
 
@@ -125,24 +130,24 @@ pub const Repo = struct {
 
     /// What `git <args>` printed, as it printed it, or null where it failed.
     fn output(r: *Repo, args: []const []const u8) !?[]const u8 {
-        const argv = try std.mem.concat(r.arena, []const u8, &.{ &.{"git"}, args });
-        const result = try std.process.run(r.arena, r.io, .{
-            .argv = argv,
-            .cwd = .{ .path = r.path },
-            .environ_map = r.env,
-        });
+        const result = try r.run(args);
         if (!result.term.success()) return null;
         return result.stdout;
     }
 
-    /// What `git <args>` printed; it fails with what git said where git failed.
-    pub fn git(r: *Repo, args: []const []const u8) ![]const u8 {
+    /// Runs `git <args>` in the repository's folder.
+    fn run(r: *Repo, args: []const []const u8) !std.process.RunResult {
         const argv = try std.mem.concat(r.arena, []const u8, &.{ &.{"git"}, args });
-        const result = try std.process.run(r.arena, r.io, .{
+        return std.process.run(r.arena, r.io, .{
             .argv = argv,
             .cwd = .{ .path = r.path },
             .environ_map = r.env,
         });
+    }
+
+    /// What `git <args>` printed; it fails with what git said where git failed.
+    pub fn git(r: *Repo, args: []const []const u8) ![]const u8 {
+        const result = try r.run(args);
         if (!result.term.success()) {
             std.debug.print("in {s}: git {s} failed:\n{s}{s}\n", .{
                 r.path,

@@ -10,16 +10,14 @@ Why: [ADR 0045](adr/index.md#0045).
 - **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
   `CGitDesk.h`, which includes `gitdesk.h`, and the app links `libgitdesk.a`, both where
   `zig build` installed them, as a shell's build finds the core
-  ([section 6](architecture-core-abi.md)): `build.zig` passes `shells/macos/build.sh` the paths
-  of the library, the header's folder, the askpass helper and the command line tool, and
-  `build.sh` hands the first two
+  ([section 6](architecture-core-abi.md), which names what `build.zig` passes
+  `shells/macos/build.sh`), and `build.sh` hands the library and the header's folder
   to `Package.swift` as `GITDESK_CORE_LIBRARY` and `GITDESK_CORE_INCLUDE`, which are `zig-out`'s
   where they are not set, as when an editor reads the package. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`, a bundle made anew on each
   build, so that it holds only what the build puts in it, with
   `THIRD_PARTY_NOTICES.md` among its resources, `Contents/Resources/THIRD_PARTY_NOTICES.md`,
-  which names with its license each part of the app GitDesk didn't write: Zig's standard library
-  and compiler-rt, what they ported from musl and LLVM, and nightwatch
+  which names with its license each part of the app GitDesk didn't write
   ([ADR 0155](adr/index.md#0155)); the smoke test checks the bundle has it as the repository
   does. The app ships no git, and links macOS's frameworks and Swift runtime. Its
   icon is drawn in layers, the desk, the sheet and the branch, in the Icon Composer document
@@ -972,11 +970,11 @@ Why: [ADR 0045](adr/index.md#0045).
   sentence of its own. A test holds the shell to this from its source: a literal a person reads
   is one of the platform's words it lists, read by `localized` but the app's name, the bundle's
   localizations are the core's languages, each with every one of those words, no text is built,
-  and only `Bridge.swift`,
-  `Effects.swift` and `UIScript.swift` do IO; `UIScript.swift` alone reads whether a script
-  drives the app, which the views ask it (`UIScript.drives`) before they keep their dividers,
-  the sidebar, its folders and the issues' parents open in the user defaults
-  ([section 5](architecture-testing.md)).
+  and only the files the test names do IO
+  ([section 5](architecture-testing.md#layers-and-the-shells-report)). `UIScript.swift` alone
+  reads whether a script drives the app, which the views ask it (`UIScript.drives`) before they
+  keep their dividers, the sidebar, its folders and the issues' parents open in the user
+  defaults.
   What the platform's controls do by themselves stays the shell's: the badge of the commits moved
   by the keyboard formats their count as the system's badge of a drag of them does, in the user's
   locale.
@@ -1048,8 +1046,8 @@ Why: [ADR 0045](adr/index.md#0045).
   event lists the action when the app becomes active.
 - **Windows** ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
   `Windows.swift` makes a window for each window of the event that shows a view: a `Shell` for
-  a window of a repository, and a `PanelShell` for the settings, About and the keyboard
-  shortcuts, which draws its view as the dialog it is in a window of its own and a dialog over
+  a window of a repository, and a `PanelShell` for every window that is not a repository's,
+  which draws its view as the dialog it is in a window of its own and a dialog over
   it as a sheet. Each holds the sheet of its window in a `SheetHost` (`Shell.swift`), which makes
   the dialog of a view, draws and lays it out before it begins as a sheet, so that it opens at
   its size, draws it again while the view stays, and ends it. The keyboard shortcuts' view

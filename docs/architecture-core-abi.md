@@ -72,30 +72,17 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when`, and
   that of its source, read `remoteStatus`, so `Fetch.Due` is off meanwhile. A fetch that starts
   waits for the call of its repository before it like any other call.
-- **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
-  is done, the repositories, the current one, their aliases, the worktree each has open in
-  place of its own folder, how a diff is shown and how the diff of an image compares its two
-  versions ([ADR 0302](adr/0302-how-images-are-compared-is-kept-between-launches.md)), and the
-  app's settings: which confirmations
-  are shown, what a branch switch does with the changes, and the editor and the terminal. A file
-  without the settings, or without one of them, has the defaults: every confirmation shown, a
-  switch that asks, and the system's editor and terminal
-  ([ADR 0119](adr/index.md#0119),
-  [ADR 0207](adr/index.md#0207)). The
-  executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
-  …), to a temporary file that is synced to the disk and then takes its place. It lives in the
-  folder the shell names in
-  `gd_settings`, which must be absolute. At the start the app core asks for git's version, and
-  ends the start on a git older than 2.38 (§2), then reads it, then the identity,
-  then the status of the repository that was current, then of each other one until one opens: a
-  repository whose folder is gone stays in the list. A repository with a worktree open is read
-  in that worktree first, and in its own folder if the worktree's is gone
-  ([ADR 0115](adr/index.md#0115)); so is a
-  repository switched to. Removing the current repository goes the
-  same way: none is current until the status of one of the others is read, the first of them
-  first.
-  The identity is `user.name` and `user.email` of git's global config; `Git.Identity` reads with
-  it `init.defaultBranch`, the branch a new repository starts on, which the settings show.
+- **The app's state** is the file `state.json`: `Saved` in `src/exec/store.zig` lists what it
+  holds, and [section 4](architecture-state.md) says of each value who owns it. A file without
+  the settings, or without one of them, has the defaults: every confirmation shown, a switch
+  that asks, and the system's editor and terminal ([ADR 0119](adr/index.md#0119),
+  [ADR 0207](adr/index.md#0207)). The executors read it once and write it whole after each
+  change (`State.Open`, `State.Forget`, …), to a temporary file that is synced to the disk and
+  then takes its place. It lives in the folder the shell names in `gd_settings`, which must be
+  absolute. The start reads it after git's version, and then the identity
+  ([section 2](architecture-message-cycle.md)): `user.name` and `user.email` of git's global
+  config, with which `Git.Identity` reads `init.defaultBranch`, the branch a new repository
+  starts on, which the settings show.
 - **What git runs with** is named in `gd_settings`
   ([ADR 0056](adr/index.md#0056)): the
   core reads nothing of the process, links no libc for it, and its `Io` holds no environment.
@@ -229,10 +216,12 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   `zig-out` or the folder `-p` names: the static library in its `lib` folder, the header in
   `include` and the askpass helper and the command line tool in `bin`. A shell's build is a step
   of `build.zig` that runs the shell's own build script once the core is installed, and passes it
-  the absolute paths of the four, `libgitdesk.a`, the folder of `gitdesk.h`, `gitdesk-askpass`
-  and `gitdesk`, as its arguments
-  after the version and the configuration; the script reads the core from nowhere else. The
-  macOS shell's script is `shells/macos/build.sh` ([section 6.6](architecture-macos-shell.md)).
+  as its arguments, after the version and the configuration, the absolute paths of
+  `libgitdesk.a`, the folder of `gitdesk.h`, `gitdesk-askpass`, `gitdesk` and the program of Git
+  LFS `zig build` makes, `git-lfs`
+  ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)); the script reads the core from
+  nowhere else. The macOS shell's script is `shells/macos/build.sh`
+  ([section 6.6](architecture-macos-shell.md)).
 - **Typed executors.** The machine names the Zig types of each effect's request, result and
   progress. GitDesk's executors are written on them, so one that returns the wrong shape doesn't
   compile

@@ -51,23 +51,17 @@ reusable library, [uim](https://github.com/EuroZig/uim), a repository of its own
 
 ## State of the implementation
 
-GitDesk runs on macOS: the onboarding, adding a local repository, its changed files, the diff
-of a file, a commit and its undo, the history with the files and the diff of a commit,
-branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
-core, a library with a C ABI that a shell links, is further along than the shell.
+GitDesk runs on macOS. Its core is a library with a C ABI that a shell links.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 90 views, 155 operations,
-  109 effects, 31 forms, four background tasks (`AutoFetch`, `ReadChanges`, `ReadHeadFiles`,
-  which showing the area Issues starts beside the read of the issues, and `ReadNamingCommits`,
-  which reads the commits whose messages name the issues the graph shows) and three sources:
-  `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
-  the working tree open, which starts `ReadChanges` once for a change from outside, a start
-  while it reads running it once more
-  ([ADR 0198](docs/adr/index.md#0198)); and
-  `Clock.Minute`, which posts `minute` with the time as a working tree opens and each minute
-  while it is open ([ADR 0157](docs/adr/index.md#0157),
-  [ADR 0158](docs/adr/index.md#0158)). It
-  compiles, so it
+- **The UI machine** of GitDesk is complete for the UI the catalog names. Its background tasks
+  are `AutoFetch`, `ReadChanges`, `ReadHeadFiles`, which showing the area Issues starts beside
+  the read of the issues, and `ReadNamingCommits`, which reads the commits whose messages name
+  the issues the graph shows. Its sources are `Fetch.Due`, an interval that starts `AutoFetch`;
+  `Folder.Watch`, the executors' watcher of the working tree open, which starts `ReadChanges`
+  once for a change from outside, a start while it reads running it once more
+  ([ADR 0198](docs/adr/index.md#0198)); and `Clock.Minute`, which posts `minute` with the time
+  as a working tree opens and each minute while it is open
+  ([ADR 0157](docs/adr/index.md#0157), [ADR 0158](docs/adr/index.md#0158)). It compiles, so it
   passes the library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
@@ -839,7 +833,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   saying what GitHub Desktop's subtitle says ("Publish this branch to origin", "Hang on…"), and
   its menu ([ADR 0226](docs/adr/index.md#0226)); the
   branch the changes are on named over them; a menu bar with the
-  menus File, Edit, View, Repository, Branch, Commit, Window and Help and GitHub Desktop's shortcuts,
+  menus File, Edit, Format, View, Repository, Branch, Commit, Issue, Window and Help and GitHub
+  Desktop's shortcuts,
   but for Open in Terminal, which has none, the
   platform's Services, Hide, Close, Delete, Find and Show/Hide Toolbar among them, with
   Repository › Push, which publishes a branch that is not published, and the Repository
@@ -948,7 +943,7 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   git-native-issuez, markdownz, Oniguruma, the grammars of languages (the package tm-grammars, Visual
   Studio Code's grammar of YAML and taplo's of TOML) and GitHub's linguist are packages
   `build.zig.zon` names by their URL and hash, and no copy. `THIRD_PARTY_NOTICES.md` names them
-  with their licenses, the 204 grammars of tm-grammars each with the notice it carries, which
+  with their licenses, the grammars of tm-grammars each with the notice it carries, which
   `zig build notices` writes, and vscode-textmate, whose design the tokeniser follows, beside
   Zig's standard library and compiler-rt and what they ported from musl and LLVM, which the app
   holds too; the
@@ -1067,7 +1062,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 77 parts, each in sessions of its own on a repository and a state of its
+without a person in parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder, squash and fixup commits, the words the commit form and an issue's text

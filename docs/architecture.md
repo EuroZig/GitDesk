@@ -58,6 +58,13 @@ Beside these documents:
   C header `gitdesk.h` (`zig build header`) and as the page `zig-out/doc/machine.html`
   (`zig build machine-page`), a section for each view, operation and condition, from this file
   alone
+- [src/words.zig](../src/words.zig): The core's words in each language, which the machine
+  names as its `words`: a table of each area's texts in [src/words/en/](../src/words/en/) and
+  [src/words/de/](../src/words/de/), and the words of the cases of the machine's types in each
+  language's `types/`
+  ([ADR 0312](adr/0312-each-language-is-a-table-of-the-cores-words.md))
+- [src/shipped.zig](../src/shipped.zig): What the app ships, which About shows: its version,
+  `RELEASE_NOTES.md` and `THIRD_PARTY_NOTICES.md`, which the build hands the machine
 - [src/app.zig](../src/app.zig): GitDesk's app core, the model of a window (`Window`), with a
   file each in `src/app/` for the rest: what every window shares, the drafts among it
   (`Shared`, `shared.zig`), `App`, which the runtime calls (`windows.zig`), the window's

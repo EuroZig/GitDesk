@@ -157,10 +157,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.FinishGitFlowBranch",
         .effects = head_moves.effects(&.{ .@"Git.FinishGitFlowBranch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
-        .errors = &.{
-            .{ .name = .@"Form.Invalid", .do = .stay },
-            .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
-        },
+        .errors = errors.merge_form,
         .params = t.MaybeBranch,
         .request = t.GitFlowFinish,
         .subject = true,
@@ -172,10 +169,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.Merge",
         .effects = head_moves.effects(&.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
-        .errors = &.{
-            .{ .name = .@"Form.Invalid", .do = .stay },
-            .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
-        },
+        .errors = errors.merge_form,
         .request = t.MergeRequest,
         .subject = true,
     },

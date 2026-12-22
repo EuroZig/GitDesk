@@ -1252,56 +1252,10 @@ pub fn Of(comptime M: type) type {
             return picksCommit == true;
         }
 
-        /// The dialog that stashes the changes first was opened for a reorder.
-        pub fn stashesForReorder(stashFor: t.StashFor) bool {
-            return stashFor == .reorder;
-        }
-
-        /// The dialog that stashes the changes first was opened for a squash.
-        pub fn stashesForSquash(stashFor: t.StashFor) bool {
-            return stashFor == .squash;
-        }
-
-        /// The dialog that stashes the changes first was opened for an edit of a commit's message.
-        pub fn stashesForEditMessage(stashFor: t.StashFor) bool {
-            return stashFor == .editMessage;
-        }
-
         /// The question on the files the filter hides is on top: the one on files over 100 MiB
         /// that follows it takes its place.
         pub fn filterAsked(view: ?View) bool {
             return view == .ConfirmCommitFilteredChangesDialog;
-        }
-
-        /// The question on files over 100 MiB was asked before an amend, or before a fixup or a
-        /// squash.
-        pub fn largeFilesOfAmend(commitKind: t.CommitKind) bool {
-            return commitKind == .amend;
-        }
-
-        pub fn largeFilesOfFixup(commitKind: t.CommitKind) bool {
-            return commitKind == .fixup;
-        }
-
-        /// The dialog that stashes the changes first was opened for an autosquash.
-        pub fn stashesForAutosquash(stashFor: t.StashFor) bool {
-            return stashFor == .autosquash;
-        }
-
-        /// The dialog that stashes the changes first was opened for a restack.
-        pub fn stashesForRestack(stashFor: t.StashFor) bool {
-            return stashFor == .restack;
-        }
-
-        /// The dialog that stashes the changes was opened for a rebase, onto a base or the compared branch.
-        pub fn stashesForRebase(stashFor: t.StashFor) bool {
-            return stashFor == .rebase or stashFor == .rebaseOntoCompared;
-        }
-
-        /// The dialog that stashes the changes was opened for a pull: one that rebases, or one whose
-        /// merge they are in the way of.
-        pub fn stashesForPull(stashFor: t.StashFor) bool {
-            return stashFor == .pull or stashFor == .pullMerge;
         }
 
         /// A pull of the current branch rebases it, which git refuses over changes, and the working
@@ -1315,21 +1269,6 @@ pub fn Of(comptime M: type) type {
             tip: t.Tip,
         ) bool {
             return rebases and stashable(changes, conflicted, operation, tip);
-        }
-
-        /// The dialog that stashes the changes was opened for a switch that leaves them (ADR 0247).
-        pub fn stashesForCheckout(stashFor: t.StashFor) bool {
-            return stashFor == .checkout;
-        }
-
-        /// The dialog that stashes the changes was opened for a revert they are in the way of.
-        pub fn stashesForRevert(stashFor: t.StashFor) bool {
-            return stashFor == .revert;
-        }
-
-        /// The dialog that stashes the changes was opened for a cherry-pick they are in the way of.
-        pub fn stashesForCherryPick(stashFor: t.StashFor) bool {
-            return stashFor == .cherryPick;
         }
 
         pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {

@@ -908,6 +908,28 @@ test "a rebase from the comparison over changes asks to stash them first, and re
     try expectEqualStrings("feature-x", (try j.params(.@"Op.StashAndRebase")).branch);
 }
 
+test "a rebase from the comparison that overwrites the branch's stash rebases onto the compared branch" {
+    // ADR 0247
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stashes = journey.main_stash }) });
+    j.send(.@"branch.compare", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
+    const stashed = j.status(.{ .stashes = journey.main_stash });
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, stashed);
+    j.send(.@"mergeStrategyMenu.open", {});
+    j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
+    j.send(.@"compare.merge", {});
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    try expectEqual(.rebaseOntoCompared, (try j.shown()).top().params.ConfirmOverwriteStashDialog.stashFor);
+    try expectEqual(0, j.unresolved());
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("feature-x", (try j.params(.@"Op.StashAndRebase")).branch);
+}
+
 test "a rebase from the comparison warned of and confirmed rebases onto the compared branch" {
     const j = try Journey.start(.{});
     defer j.destroy();

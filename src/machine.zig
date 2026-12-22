@@ -860,10 +860,8 @@ pub const machine: uim.Machine = .{
             .state(.@"settings.prompts.committingHiddenChanges"),
         } },
         // The question on files over 100 MiB follows the one on the files the filter hides, in its
-        // place; and the commit it asked before.
+        // place.
         .{ .name = .filterAsked, .reads = &.{.view} },
-        .{ .name = .largeFilesOfAmend, .reads = &.{.param(.commitKind)} },
-        .{ .name = .largeFilesOfFixup, .reads = &.{.param(.commitKind)} },
         .{ .name = .changesShow, .reads = &.{ .window(.@"repo.hasChanges"), .window(.@"filter.hidesEveryFile") } },
         .is(.filterHidesEveryFile, .window(.@"filter.hidesEveryFile")),
         .is(.filterOptionOn, .window(.@"filter.optionOn")),
@@ -895,16 +893,6 @@ pub const machine: uim.Machine = .{
         } },
         // The dialog that creates a branch was opened from the cherry-pick dialog.
         .{ .name = .picksOntoNewBranch, .reads = &.{.param(.picksCommit)} },
-        .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForEditMessage, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForAutosquash, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForRestack, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForRebase, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForPull, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForCheckout, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForRevert, .reads = &.{.param(.stashFor)} },
-        .{ .name = .stashesForCherryPick, .reads = &.{.param(.stashFor)} },
         // A pull that rebases over changes asks to stash them first, as a rebase does.
         .{ .name = .pullRebasesOverChanges, .reads = &.{
             .window(.@"repo.pullRebases"),
@@ -1428,9 +1416,9 @@ pub const machine: uim.Machine = .{
             .otherwise = .to(.ConfirmCommitLargeFilesDialog),
             .otherwise_params = .of(.{ .commitKind = .fixup }),
         },
-        .{ .name = .@"CommitAnyway.Route", .cases = &.{
-            .{ .when = .largeFilesOfAmend, .do = .to(.@"Op.AmendCommit") },
-            .{ .when = .largeFilesOfFixup, .do = .to(.@"Op.CommitFixup") },
+        .{ .name = .@"CommitAnyway.Route", .on = .param(.commitKind), .cases = &.{
+            .{ .is = .amend, .do = .to(.@"Op.AmendCommit") },
+            .{ .is = .fixup, .do = .to(.@"Op.CommitFixup") },
         }, .otherwise = .to(.@"Op.Commit") },
         // The dialog that creates a branch: opened from the cherry-pick dialog, it makes the branch
         // and picks that dialog's commit onto it, as GitHub Desktop's
@@ -1541,17 +1529,9 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.Merge") },
         // What the stash is made before, as the dialog that asked was opened for (ADR 0210). Where
         // the branch has a stash, it asks first to overwrite it (ADR 0247).
-        .{ .name = .@"StashBeforeRebase.Route", .cases = &.{
+        .{ .name = .@"StashBeforeRebase.Route", .on = .param(.stashFor), .cases = &([_]uim.def.Case{
             .{ .when = .branchHasStash, .do = .to(.ConfirmOverwriteStashDialog) },
-            .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
-            .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
-            .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
-            .{ .when = .stashesForAutosquash, .do = .to(.@"Op.StashAndAutosquash") },
-            .{ .when = .stashesForRestack, .do = .to(.@"Op.StashAndRestack") },
-            .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
-            .{ .when = .stashesForRevert, .do = .to(.@"Op.StashAndRevert") },
-            .{ .when = .stashesForCherryPick, .do = .to(.@"Op.StashAndCherryPick") },
-        }, .otherwise = .to(.@"Op.StashAndRebase") },
+        } ++ stash_and), .otherwise = .to(.@"Op.StashAndRebase") },
         // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
         .{ .name = .@"StashAll.Route", .cases = &.{
             .{
@@ -1562,18 +1542,11 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.StashAll") },
         // The stash that overwrites the branch's, made for what the dialog that asked was opened for
         // (ADR 0247).
-        .{ .name = .@"OverwriteStash.Route", .cases = &.{
-            .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
-            .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
-            .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
-            .{ .when = .stashesForAutosquash, .do = .to(.@"Op.StashAndAutosquash") },
-            .{ .when = .stashesForRestack, .do = .to(.@"Op.StashAndRestack") },
-            .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
-            .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
-            .{ .when = .stashesForRevert, .do = .to(.@"Op.StashAndRevert") },
-            .{ .when = .stashesForCherryPick, .do = .to(.@"Op.StashAndCherryPick") },
-            .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
-        }, .otherwise = .to(.@"Op.StashAll") },
+        .{ .name = .@"OverwriteStash.Route", .on = .param(.stashFor), .cases = &(stash_and ++ [_]uim.def.Case{
+            .{ .is = .rebase, .do = .to(.@"Op.StashAndRebase") },
+            .{ .is = .rebaseOntoCompared, .do = .to(.@"Op.StashAndRebase") },
+            .{ .is = .checkout, .do = .to(.@"Op.StashAndCheckout") },
+        }), .otherwise = .to(.@"Op.StashAll") },
         // A rewrite or a pull that stashed stops at a conflict, once the top view closed. Where its restore
         // left the conflicts, every dialog closes and the changes show them with their banner, as
         // after a Restore
@@ -1696,14 +1669,14 @@ pub const machine: uim.Machine = .{
         // The warning of a force push confirmed: the question to stash takes its place, with what
         // it was opened for, else the rewrite it warned of runs. HEAD's message is amended over
         // the changes, which stay.
-        .{ .name = .@"RewriteConfirmed.Route", .cases = &.{
+        .{ .name = .@"RewriteConfirmed.Route", .on = .param(.stashFor), .cases = &.{
             .{ .when = .editsHeadMessage, .do = .to(.@"Op.EditCommitMessage") },
             .{ .when = .changesOnBranch, .do = .replace(.StashBeforeRebaseDialog) },
-            .{ .when = .stashesForReorder, .do = .to(.@"Op.ReorderCommits") },
-            .{ .when = .stashesForSquash, .do = .to(.@"Op.SquashCommits") },
-            .{ .when = .stashesForEditMessage, .do = .to(.@"Op.EditCommitMessage") },
-            .{ .when = .stashesForAutosquash, .do = .to(.@"Op.Autosquash") },
-            .{ .when = .stashesForRestack, .do = .to(.@"Op.Restack") },
+            .{ .is = .reorder, .do = .to(.@"Op.ReorderCommits") },
+            .{ .is = .squash, .do = .to(.@"Op.SquashCommits") },
+            .{ .is = .editMessage, .do = .to(.@"Op.EditCommitMessage") },
+            .{ .is = .autosquash, .do = .to(.@"Op.Autosquash") },
+            .{ .is = .restack, .do = .to(.@"Op.Restack") },
         }, .otherwise = .to(.@"Op.Rebase") },
         // After a continue or a skip: the conflicts dialog shows the next stop where something is
         // left to resolve or skip; otherwise everything closes, as when the operation is over or
@@ -1711,34 +1684,34 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Stopped.Route", .cases = &.{
             .{ .when = .stoppedAtConflict, .do = .replace(.ConflictsDialog) },
         }, .otherwise = .home },
-        // Settings › Prompts › discardingChanges: confirm first, or run straight away.
-        .{ .name = .@"Prompt.DiscardChanges", .cases = &.{
-            .{ .when = .promptsDiscardingChanges, .do = .to(.ConfirmDiscardChangesDialog) },
-        }, .otherwise = .to(.@"Op.DiscardChanges") },
-        // Settings › Prompts › discardingStash: confirm first, or run straight away.
-        .{ .name = .@"Prompt.DiscardStash", .cases = &.{
-            .{ .when = .promptsDiscardingStash, .do = .to(.ConfirmDiscardStashDialog) },
-        }, .otherwise = .to(.@"Op.DiscardStash") },
-        // Settings › Prompts › checkingOutCommit: confirm first, or run straight away.
-        .{ .name = .@"Prompt.CheckoutCommit", .cases = &.{
-            .{ .when = .promptsCheckingOutCommit, .do = .to(.ConfirmCheckoutCommitDialog) },
-        }, .otherwise = .to(.@"Op.CheckoutCommit") },
-        // Settings › Prompts › forcePushing: confirm first, or run straight away.
-        .{ .name = .@"Prompt.ForcePush", .cases = &.{
-            .{ .when = .promptsForcePushing, .do = .to(.ConfirmForcePushDialog) },
-        }, .otherwise = .to(.@"Op.ForcePush") },
-        // Settings › Prompts › undoCommit: confirm first, or run straight away.
-        .{ .name = .@"Prompt.UndoCommit", .cases = &.{
-            .{ .when = .promptsUndoCommit, .do = .to(.ConfirmUndoCommitDialog) },
-        }, .otherwise = .to(.@"Op.UndoCommit") },
-        // Settings › Prompts › removingWorktrees: confirm first, or run straight away.
-        .{ .name = .@"Prompt.RemoveWorktree", .cases = &.{
-            .{ .when = .promptsRemovingWorktrees, .do = .to(.ConfirmRemoveWorktreeDialog) },
-        }, .otherwise = .to(.@"Op.RemoveWorktree") },
-        // Settings › Prompts › removingRepositories: confirm first, or run straight away.
-        .{ .name = .@"Prompt.RemoveRepository", .cases = &.{
-            .{ .when = .promptsRemovingRepositories, .do = .to(.RemoveRepositoryDialog) },
-        }, .otherwise = .to(.@"Op.RemoveRepository") },
+        // Settings › Prompts: confirm first, or run straight away (`prompt`).
+        prompt(
+            .@"Prompt.DiscardChanges",
+            .promptsDiscardingChanges,
+            .ConfirmDiscardChangesDialog,
+            .@"Op.DiscardChanges",
+        ),
+        prompt(.@"Prompt.DiscardStash", .promptsDiscardingStash, .ConfirmDiscardStashDialog, .@"Op.DiscardStash"),
+        prompt(
+            .@"Prompt.CheckoutCommit",
+            .promptsCheckingOutCommit,
+            .ConfirmCheckoutCommitDialog,
+            .@"Op.CheckoutCommit",
+        ),
+        prompt(.@"Prompt.ForcePush", .promptsForcePushing, .ConfirmForcePushDialog, .@"Op.ForcePush"),
+        prompt(.@"Prompt.UndoCommit", .promptsUndoCommit, .ConfirmUndoCommitDialog, .@"Op.UndoCommit"),
+        prompt(
+            .@"Prompt.RemoveWorktree",
+            .promptsRemovingWorktrees,
+            .ConfirmRemoveWorktreeDialog,
+            .@"Op.RemoveWorktree",
+        ),
+        prompt(
+            .@"Prompt.RemoveRepository",
+            .promptsRemovingRepositories,
+            .RemoveRepositoryDialog,
+            .@"Op.RemoveRepository",
+        ),
     },
     // What a call acts on: a repository, or git's global config. The calls of one subject that
     // change it run one at a time; an operation with `reads` changes nothing of its subject, and
@@ -2083,6 +2056,34 @@ const trail_places = [_]struct { place: uim.def.Name, show: uim.def.Name }{
     .{ .place = .refs, .show = .@"Op.ShowRefs" },
     .{ .place = .branch, .show = .@"Op.ShowBranch" },
 };
+
+/// The stash made first and what runs after it, by what the question to stash was opened for: the
+/// cases `StashBeforeRebase.Route` and `OverwriteStash.Route` share. A rebase is each one's own.
+const stash_and = [_]uim.def.Case{
+    .{ .is = .reorder, .do = .to(.@"Op.StashAndReorder") },
+    .{ .is = .squash, .do = .to(.@"Op.StashAndSquash") },
+    .{ .is = .editMessage, .do = .to(.@"Op.StashAndEditMessage") },
+    .{ .is = .autosquash, .do = .to(.@"Op.StashAndAutosquash") },
+    .{ .is = .restack, .do = .to(.@"Op.StashAndRestack") },
+    .{ .is = .pull, .do = .to(.@"Op.StashAndPull") },
+    .{ .is = .pullMerge, .do = .to(.@"Op.StashAndPull") },
+    .{ .is = .revert, .do = .to(.@"Op.StashAndRevert") },
+    .{ .is = .cherryPick, .do = .to(.@"Op.StashAndCherryPick") },
+};
+
+/// A route of Settings › Prompts: where the prompt `prompts` is on, `dialog` confirms first; else
+/// `op` runs straight away.
+fn prompt(
+    comptime name: uim.def.Name,
+    comptime prompts: uim.def.Name,
+    comptime dialog: uim.def.Name,
+    comptime op: uim.def.Name,
+) uim.def.Route {
+    comptime {
+        const cases = [_]uim.def.Case{.{ .when = prompts, .do = .to(dialog) }};
+        return .{ .name = name, .cases = &cases, .otherwise = .to(op) };
+    }
+}
 
 /// The way along the trail Back or Forward goes.
 const TrailWay = enum { back, forward };

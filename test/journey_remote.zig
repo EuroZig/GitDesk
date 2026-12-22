@@ -635,11 +635,11 @@ test "Undo is offered for the most recent local commit, however it was made" {
 test "Undo is hidden for the first commit of a branch while something waits, which its branch would leave" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const file: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
+    const file = journey.app_js_conflicted;
     const waits = [_]struct { ?t.Operation, []const t.Conflict }{
-        .{ .merge, &.{file} },
+        .{ .merge, file },
         .{ .cherryPick, &.{} },
-        .{ .conflictsLeft, &.{file} },
+        .{ .conflictsLeft, file },
     };
     for (waits) |w| {
         j.notify(.{ .status = j.status(.{
@@ -655,7 +655,7 @@ test "Undo is hidden for the first commit of a branch while something waits, whi
     j.notify(.{ .status = j.status(.{
         .ahead = 1,
         .operation = .merge,
-        .conflicts = &.{file},
+        .conflicts = file,
         .commits = &.{ outside, pushed_head },
         .totalCommits = 3,
     }) });
@@ -678,11 +678,11 @@ test "Undo is hidden for a commit with a tag, which would keep it" {
 test "Undo is hidden while a rebase waits at a conflict" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const file: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
+    const file = journey.app_js_conflicted;
     j.notify(.{ .status = j.status(.{
         .ahead = 1,
         .operation = .rebase,
-        .conflicts = &.{file},
+        .conflicts = file,
         .commits = &.{ outside, pushed_head },
         .totalCommits = 3,
     }) });

@@ -22,7 +22,7 @@ const tree: t.FileTree = .{
     .entries = &.{ .{ .path = "app.js" }, .{ .path = "notes.md" } },
 };
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400 };
+const ada = journey.authoredAt(journey.ada, journey.ada.time, 0);
 
 /// The milestone 1.0, which holds the first issue.
 const milestone_id = "99999999-0000-0000-0000-000000000000";

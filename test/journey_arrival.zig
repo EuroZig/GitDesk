@@ -280,9 +280,7 @@ test "a URL the app can't read is the app's error" {
 }
 
 test "Install Command Line Tool… links the tool and says where it is" {
-    var given: journey.App.Given = .every(journey.started);
-    given.command_line_tool = .{ .tool = "/Applications/GitDesk.app/Contents/Helpers/gitdesk", .link = "/x/gitdesk" };
-    const j = try Journey.start(.{ .given = given });
+    const j = try Journey.start(.{ .given = journey.with_command_line_tool });
     defer j.destroy();
     j.send(.@"commandLineTool.install", {});
     const asked = try j.step(.@"Op.InstallCommandLineTool", .@"CommandLineTool.Install");

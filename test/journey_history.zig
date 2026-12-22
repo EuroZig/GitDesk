@@ -448,15 +448,7 @@ test "on a branch without a commit, the menu of a file of a compared commit says
         .{ .canDeleteBranch = .unborn }, .{ .onBranchWithCommit = .unborn },
         .{ .canRebaseBranch = .unborn },
     };
-    const shown = try j.shown();
-    for (reasons) |reason| {
-        for (shown.withheld) |entry| {
-            if (std.meta.eql(entry.reason, reason)) break;
-        } else {
-            std.debug.print("no item is withheld for {any}\n", .{reason});
-            return error.TestExpectedWithheld;
-        }
-    }
+    try j.expectWithheld(&reasons);
 }
 
 test "the menu of a commit opens for a commit the history lists, and closes as it goes" {
@@ -667,7 +659,7 @@ test "comparing a branch, picking a strategy and merging it" {
 
     // A commit of the comparison shows its details and its files, as one of the history does.
     j.send(.@"commit.select", .{ .shas = &.{"f1"} });
-    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    const files: t.LoadedDiff = .{ .files = journey.app_js_modified };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
     model = try j.topModel(.HistoryView);
     try expectEqualStrings("Commit f1", model.commit.?.summary);
@@ -1584,7 +1576,7 @@ test "the menu of the gutter of a commit's diff is offered over the diff of one 
 }
 
 /// The journeys' status while main has no upstream: no rewrite warns of a force push.
-const main_unpublished: []const []const u8 = &.{"feature-x"};
+const main_unpublished = journey.main_unpublished;
 
 /// Settings › Prompts › Force pushing is off: no rewrite warns of a force push, for the journeys
 /// of what follows it.
@@ -3268,7 +3260,7 @@ test "the items of the menu bar act on the commit selected, and Reorder on the c
 }
 
 /// Who wrote the commits of `authored`: 2026-11-17 13:03 UTC, at +0100.
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
+const ada = journey.authoredAt(journey.ada, 1794920580, 60);
 
 /// A time, as a runtime has it in milliseconds, a week after Ada wrote her commits: a row says the
 /// date of a commit written before it.
@@ -3542,7 +3534,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
     j.send(.dismiss, {});
 
     j.send(.@"commit.select", .{ .shas = &.{"f1"} });
-    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    const files: t.LoadedDiff = .{ .files = journey.app_js_modified };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
     try expectEqualStrings("Commit f1", (try j.topModel(.HistoryView)).commit.?.summary);
     // A file of the one commit picked shows its diff.
@@ -3796,7 +3788,7 @@ test "the branch shown is checked out by the menu bar over the menu of a file of
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     try showFeature(j);
     j.send(.@"commit.select", .{ .shas = &.{"f2"} });
-    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
+    const files = journey.app_js_modified;
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{ .changes = no_changes }));
     j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
     try j.expectStack(&.{ .HistoryView, .CommittedFileContextMenu });

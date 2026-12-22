@@ -17,8 +17,8 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
 const expectError = std.testing.expectError;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400 };
-const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794839500 };
+const ada = journey.authoredAt(journey.ada, journey.ada.time, 0);
+const grace = journey.grace;
 
 const parent_id = "d1000000-0000-4000-8000-000000000001";
 const sub_id = "d2000000-0000-4000-8000-000000000002";

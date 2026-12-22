@@ -502,14 +502,8 @@ const states = [_]journey.Over{
 
 /// The area Refs over `over`, its refs read, with the menu of a tag open where `menu` says.
 fn shownOver(over: journey.Over, menu: bool) !*Journey {
-    // The app ships the command line tool.
-    var given: journey.App.Given = .every(journey.started);
-    given.command_line_tool = .{
-        .tool = "/Applications/GitDesk.app/Contents/Helpers/gitdesk",
-        .link = "/x/gitdesk",
-    };
     const j = try Journey.start(.{
-        .given = given,
+        .given = journey.with_command_line_tool,
         .settings = .{ .showRefs = true },
         .aliases = &.{.{ .repository = journey.demo, .alias = "Demo app" }},
     });

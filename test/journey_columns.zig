@@ -13,7 +13,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
 const gitdesk_texts = journey.M.texts.en;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+const ada = journey.ada;
 
 /// The issues of the board: two in ready, one in review, one in a state only it names, one open
 /// that names none, in the backlog, and one done.

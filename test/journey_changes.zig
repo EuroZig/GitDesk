@@ -228,10 +228,9 @@ test "a diff warns over its rows of a bidirectional control and of the line endi
     // The diff of a commit's file and of the stash's warn as a change's does.
     var commit = two_hunks;
     commit.hiddenBidi = true;
-    const app_js: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = app_js } }, j.status(.{}));
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = commit }, j.status(.{}));
     warnings = (try j.modelOf(.HistoryView)).diff.lines.warnings;
@@ -240,7 +239,7 @@ test "a diff warns over its rows of a bidirectional control and of the line endi
 
     const status = j.status(.{ .stashes = journey.main_stash });
     j.notify(.{ .status = status });
-    try j.showStash(app_js);
+    try j.showStash(journey.app_js_modified);
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = commit }, status);
     warnings = (try j.modelOf(.StashView)).diff.lines.warnings;
@@ -1695,7 +1694,7 @@ test "a file with no marker left is resolved: continuing and committing are offe
         .{ .path = "app.js", .head = .modified, .incoming = .modified, .marked = 0 },
     };
     const marked: []const t.Conflict = &.{.{ .path = "app.js", .head = .added, .incoming = .added, .marked = 2 }};
-    const binary: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
+    const binary = journey.app_js_conflicted;
     const gone: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .deleted }};
     const changed: []const t.Change = &.{.{ .path = "app.js", .kind = .modified }};
     j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = by_hand, .changes = changed }) });
@@ -2252,13 +2251,12 @@ test "a reset made outside GitDesk ends amend mode, and an edit of the message k
 test "a conflict that waits ends amend mode, and amending doesn't start while one waits" {
     const j = try amendingHead(amended);
     defer j.destroy();
-    const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
     const conflicted = j.status(.{
         .ahead = 1,
         .commits = &.{amended},
         .totalCommits = 1,
         .operation = .merge,
-        .conflicts = conflicts,
+        .conflicts = journey.app_js_conflicted,
     });
     // HEAD is still the commit amended, and a merge waits with a conflict.
     j.notify(.{ .status = conflicted });
@@ -3684,7 +3682,7 @@ fn expectNames(people: []const t.CoAuthor, names: []const []const u8) !void {
     for (people, names) |who, name| try expectEqualStrings(name, who.name);
 }
 
-const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794839500 };
+const grace = journey.grace;
 
 /// The issues of a journey of co-authors: Ada's, the person committing, assigned to Bob by his
 /// e-mail alone, and commented on by Grace.

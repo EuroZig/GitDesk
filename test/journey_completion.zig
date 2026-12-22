@@ -12,9 +12,14 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+const ada = journey.ada;
 
-const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@users.noreply.github.com", .time = 1794839500 };
+/// Grace as her forge knows her, by the address it gives in place of hers.
+const grace: t.Author = .{
+    .name = journey.grace.name,
+    .email = "grace@users.noreply.github.com",
+    .time = journey.grace.time,
+};
 
 /// An issue on the default mirror's forge as 40, one on a mirror that is not the default as 7, and
 /// one on no forge. The first is Ada's, assigned to Bob, known by his e-mail alone, and to Ada by
@@ -208,7 +213,7 @@ const head_files: []const t.TreeEntry = &.{
 /// The area Issues shown, which reads HEAD's files beside the issues, `head_files`.
 fn showIssues(j: *Journey) !void {
     j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = "b2", .entries = head_files } });
+    try j.readHeadFiles(head_files);
 }
 
 test "the commit form completes the changed files alone, once the area Issues read HEAD's too" {

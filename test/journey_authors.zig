@@ -18,8 +18,8 @@ const read: t.Authors = .{ .authors = &.{
     .{ .name = "linus", .email = "Linus@example.com", .commits = 1 },
 } };
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1700000000 };
-const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1700000000 };
+const ada = journey.authoredAt(journey.ada, 1700000000, 0);
+const grace = journey.authoredAt(journey.grace, 1700000000, 0);
 const edsger: t.Author = .{ .name = "Edsger Dijkstra", .email = "edsger@example.com", .time = 1700000000 };
 
 /// Three issues: one of Ada's, assigned to Grace by her address in capitals and commented on by

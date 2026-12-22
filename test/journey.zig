@@ -115,6 +115,25 @@ pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .head 
 /// The files of a stash or of commits that modify `app.js`.
 pub const app_js_modified: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
 
+/// Two authors of commits and of issues.
+pub const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+pub const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794839500 };
+
+/// `author` as writing at `time`, in the zone `offset`, in minutes east of UTC.
+pub fn authoredAt(author: t.Author, time: i64, offset: i16) t.Author {
+    return .{ .name = author.name, .email = author.email, .time = time, .offset = offset };
+}
+
+/// The published branches of a status while main is not on the remote.
+pub const main_unpublished: []const []const u8 = &.{"feature-x"};
+
+/// What the app core is created with where the app ships the command line tool.
+pub const with_command_line_tool: App.Given = blk: {
+    var given: App.Given = .every(started);
+    given.command_line_tool = .{ .tool = "/Applications/GitDesk.app/Contents/Helpers/gitdesk", .link = "/x/gitdesk" };
+    break :blk given;
+};
+
 /// The lines of `app.js`'s one hunk: a, then "let b = 1;" replaced by "let b = 3;", then d. Its
 /// rows, from 1: the header, a, -let b = 1;, +let b = 3;, d.
 pub const app_js_lines: []const t.DiffLine = &.{
@@ -1370,6 +1389,19 @@ pub const Journey = struct {
     pub fn withheld(j: *const Journey, action: M.Action) !?Rt.Withheld {
         for ((try j.shown()).withheld) |entry| if (entry.action == action) return entry;
         return null;
+    }
+
+    /// Each of `reasons` withholds an item of the view on top.
+    pub fn expectWithheld(j: *const Journey, reasons: []const M.Reason) !void {
+        const view = try j.shown();
+        for (reasons) |reason| {
+            for (view.withheld) |entry| {
+                if (std.meta.eql(entry.reason, reason)) break;
+            } else {
+                std.debug.print("no item is withheld for {any}\n", .{reason});
+                return error.TestExpectedWithheld;
+            }
+        }
     }
 
     /// The words of why the view shown withholds `action`; an error while it is offered or absent.

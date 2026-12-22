@@ -214,7 +214,7 @@ test "another worktree opened shows no comparison, no commit and no filter of th
     j.send(.dismiss, {});
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    const files: t.LoadedDiff = .{ .files = journey.app_js_modified };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{ .worktrees = &worktrees }));
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const compared: t.Compared = .{ .ahead = &.{}, .behind = j.status(.{}).commits[0..1] };

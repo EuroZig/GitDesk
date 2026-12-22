@@ -346,8 +346,7 @@ test "the history pairs the lines of a commit's file" {
     j.notify(.{ .status = j.status(.{ .commits = commits }) });
     j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
-    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .modified }};
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = files } }, j.status(.{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{
         .commits = commits,
     }));
     j.send(.@"commitFile.select", .{ .path = "app.js" });

@@ -14,7 +14,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualDeep = std.testing.expectEqualDeep;
 const gitdesk_texts = journey.M.texts.en;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+const ada = journey.ada;
 
 const parent_id = "b1000000-0000-4000-8000-000000000001";
 const sub_id = "b2000000-0000-4000-8000-000000000002";

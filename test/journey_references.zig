@@ -13,7 +13,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400 };
+const ada = journey.authoredAt(journey.ada, journey.ada.time, 0);
 
 const words_id = "f0400000-0000-4000-8000-000000000040";
 const refers_id = "c1000000-0000-4000-8000-000000000001";

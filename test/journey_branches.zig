@@ -176,8 +176,7 @@ test "a branch created from the cherry-pick dialog starts at the current branch,
     j.edit(.{ .CreateBranchDialog = .{ .name = "other" } });
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.Branch" = {} });
-    const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
-    const stopped = j.status(.{ .branch = "other", .operation = .cherryPick, .conflicts = conflicts });
+    const stopped = j.status(.{ .branch = "other", .operation = .cherryPick, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.CreateBranchAndCherryPick", .{ .name = .@"Git.Failed", .cause = "conflict" }, stopped);
     try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
 }
@@ -549,9 +548,9 @@ test "a rebase continued to the next commit's conflict is done, and the dialog s
     // docs/adr/index.md#0187
     const j = try Journey.start(.{});
     defer j.destroy();
-    const first: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
     const second: t.Conflict = .{ .path = "README.md", .head = .modified, .incoming = .modified };
-    j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{first} }) });
+    const first = journey.app_js_conflicted;
+    j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = first }) });
     j.send(.@"conflicts.view", {});
     j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
@@ -587,8 +586,8 @@ test "a rebase continued to the next commit's conflict is done, and the dialog s
 test "a continue git refuses at its own step, over a file conflicted again, shows the conflict it left" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const conflicted: t.Conflict = .{ .path = "app.js", .head = .modified, .incoming = .modified };
-    j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{conflicted} }) });
+    const conflicted = journey.app_js_conflicted;
+    j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = conflicted }) });
     j.send(.@"conflicts.view", {});
     j.send(.@"conflict.useIncoming", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
@@ -603,7 +602,7 @@ test "a continue git refuses at its own step, over a file conflicted again, show
     try j.failWith(
         .@"Op.ContinueOperation",
         .{ .name = .@"Git.Failed", .cause = "error: could not commit: a file is conflicted" },
-        j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{conflicted} }),
+        j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = conflicted }),
     );
     try j.expectSteps(&.{ .@"Git.ResolveFile", .@"Git.Status", .@"Git.Continue", .@"Git.Status" });
     const failure = (try j.shown()).@"error".?;
@@ -1166,8 +1165,7 @@ test "a base deleted while the warning about the force push is open fails the re
     try expectInvalidBase(j, "Branch feature-x no longer exists");
 }
 
-/// The status of `demo` while its branch, main, is not on the remote.
-const main_unpublished: []const []const u8 = &.{"feature-x"};
+const main_unpublished = journey.main_unpublished;
 
 /// Opens the rebase dialog over the changes of the journeys' start, while main is not published,
 /// picks `feature-x` and submits it: the question of the stash opens over the dialog.
@@ -2168,19 +2166,6 @@ test "Stashed Changes is there with stashes made outside alone, and none is the 
     try expect(try j.can(.@"stash.restore"));
 }
 
-/// Each of `reasons` withholds an item of the view on top.
-fn expectWithheld(j: *Journey, reasons: []const journey.M.Reason) !void {
-    const shown = try j.shown();
-    for (reasons) |reason| {
-        for (shown.withheld) |entry| {
-            if (std.meta.eql(entry.reason, reason)) break;
-        } else {
-            std.debug.print("no item is withheld for {any}\n", .{reason});
-            return error.TestExpectedWithheld;
-        }
-    }
-}
-
 test "off a branch with a commit, the menu of a file of a stash says why the branch's items wait" {
     // A stash made on a detached HEAD, which every state below lists
     // (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
@@ -2236,7 +2221,7 @@ test "off a branch with a commit, the menu of a file of a stash says why the bra
         j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
         try j.expectStack(&.{ .StashView, .StashFileContextMenu });
         // The items of the current branch say why, as the menu bar's do.
-        try expectWithheld(j, case.reasons);
+        try j.expectWithheld(case.reasons);
     }
 }
 

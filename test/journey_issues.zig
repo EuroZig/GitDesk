@@ -17,8 +17,8 @@ const expectEqualDeep = std.testing.expectEqualDeep;
 const plain = @import("gitdesk_machine").words.plain;
 const shows = journey.showsSection;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
-const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794843000, .offset = -300 };
+const ada = journey.ada;
+const grace = journey.authoredAt(journey.grace, 1794843000, -300);
 /// Grace as she wrote her issues of the example, in the second Ada wrote hers.
 const grace_writing: t.Author = .{ .name = grace.name, .email = grace.email, .time = ada.time, .offset = grace.offset };
 

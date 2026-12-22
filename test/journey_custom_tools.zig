@@ -169,8 +169,7 @@ test "a conflicted file opens in the merge tool the person added, with its comma
         .mergeTool = .{ .id = own.id, .name = own.name },
     } });
     defer j.destroy();
-    const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
-    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = conflicts }) });
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted }) });
     j.send(.@"conflicts.view", {});
     j.send(.@"conflict.openInMergeTool", .{ .path = "app.js" });
     const call = try j.params(.@"Op.OpenInMergeTool");

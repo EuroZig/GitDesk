@@ -10,7 +10,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+const ada = journey.ada;
 const linked_id = "2c41cac0-0000-4000-8000-000000000001";
 
 const mirrored_id = "f0400000-0000-4000-8000-000000000040";

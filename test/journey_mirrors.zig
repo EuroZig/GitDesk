@@ -17,7 +17,7 @@ const gitdesk_texts = M.texts.en;
 const gitdesk_app = @import("gitdesk_app");
 const refusals = @import("gitdesk_machine").refusals;
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+const ada = journey.ada;
 
 /// Two mirrors, codeberg the default, and three issues: two with an id on codeberg, one of them with
 /// one on github too, and one on neither.

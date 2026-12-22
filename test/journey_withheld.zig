@@ -475,8 +475,7 @@ test "the items of the current branch follow what HEAD is on, as GitHub Desktop'
 test "Stash All Changes and the stashes before a rewrite leave conflicted files alone" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
-    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = conflicts }) });
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted }) });
     try expectEqualStrings("Resolve 1 conflicted file first", try why(j, .@"changes.stashAll"));
     // Resolved, the merge still waits.
     j.notify(.{ .status = j.status(.{ .operation = .merge }) });
@@ -484,6 +483,7 @@ test "Stash All Changes and the stashes before a rewrite leave conflicted files 
 
     // The conflicts a restore of the stash left: a pull that rebases is not preceded by a stash,
     // which git refuses over them; git's refusal of the pull says why.
+    const conflicts = journey.app_js_conflicted;
     const left: Over = .{ .operation = .conflictsLeft, .conflicts = conflicts, .pullRebases = true, .behind = 1 };
     j.notify(.{ .status = j.status(left) });
     try expectEqualStrings("Resolve 1 conflicted file first", try why(j, .@"changes.stashAll"));
@@ -496,7 +496,7 @@ test "the menu of a file of a stash says why Pull is withheld while the branch i
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1, .stashes = journey.main_stash }) });
-    try j.showStash(&.{.{ .path = "app.js", .kind = .modified }});
+    try j.showStash(journey.app_js_modified);
     j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
     try j.expectStack(&.{ .StashView, .StashFileContextMenu });
     try expectEqualStrings("The remote has no commits to pull: push yours instead", try why(j, .@"remote.pull"));

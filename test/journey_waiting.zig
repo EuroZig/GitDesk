@@ -16,15 +16,13 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 
 const why = Journey.why;
 
-const conflicts: []const t.Conflict = &.{.{ .path = "app.js", .head = .modified, .incoming = .modified }};
-
 /// The status of `feature-x`, not the default branch, while `operation` waits with nothing
 /// conflicted, or with the conflicted files a restore of the stash left.
 fn waiting(operation: ?t.Operation) Over {
     return .{
         .branch = "feature-x",
         .operation = operation,
-        .conflicts = if (operation == .conflictsLeft) conflicts else &.{},
+        .conflicts = if (operation == .conflictsLeft) journey.app_js_conflicted else &.{},
     };
 }
 

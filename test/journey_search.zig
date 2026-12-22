@@ -184,7 +184,7 @@ test "a file's history lists the commits that changed it, each with the file's d
     // Without a text, it reads nothing: the history lists its commits again.
     j.send(.@"history.search", .{ .search = "" });
     j.send(.@"commit.select", .{ .shas = &.{"c70"} });
-    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    const files: t.LoadedDiff = .{ .files = journey.app_js_modified };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.longStatus());
     try expect(!try j.can(.@"file.history")); // no file of the commit is selected
     j.send(.@"commitFile.select", .{ .path = "app.js" });
@@ -261,7 +261,7 @@ test "a search is read again from the branch's new tip after a pull moves it, an
     try j.expectRunning(&.{});
 }
 
-const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+const ada = journey.ada;
 
 /// The commits of Ada a search found, `first` on, each with the sha "a<number>".
 fn byAda(j: *Journey, first: u32, count: u32) []const t.CommitInfo {

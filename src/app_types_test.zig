@@ -50,6 +50,7 @@ test "the types of the app core hold no IO" {
         @import("app/shared.zig"),
         @import("app/stash.zig"),
         @import("app/status.zig"),
+        @import("app/branches.zig"),
         @import("app/status_index.zig"),
         @import("app/steps.zig"),
         @import("app/steps/commands.zig"),

@@ -84,6 +84,7 @@ const Selection = selections.Selection;
 pub const namesTwice = selections.namesTwice;
 const line_picks = @import("app/picks.zig");
 const taken_status = @import("app/status.zig");
+const local_branches = @import("app/branches.zig");
 const notices = @import("app/notices.zig");
 pub const Failure = notices.Failure;
 const FetchedRemote = notices.FetchedRemote;
@@ -1430,19 +1431,22 @@ pub const Window = struct {
     pub const recountTagsWaiting = taken_status.recountTagsWaiting;
     pub const tagsWaiting = taken_status.tagsWaiting;
     pub const pinnedBranches = taken_status.pinnedBranches;
-    pub const branchTip = taken_status.branchTip;
-    pub const parentOf = taken_status.parentOf;
-    pub const canStackOn = taken_status.canStackOn;
-    pub const restackLine = taken_status.restackLine;
-    pub const restackWithheld = taken_status.restackWithheld;
-    pub const restackRewritesUpstream = taken_status.restackRewritesUpstream;
-    pub const isStale = taken_status.isStale;
-    pub const reviewedBranches = taken_status.reviewedBranches;
-    pub const reviewPicks = taken_status.reviewPicks;
-    pub const toggleReviewPick = taken_status.toggleReviewPick;
-    pub const reviewPicked = taken_status.reviewPicked;
-    pub const pickMergedForReview = taken_status.pickMergedForReview;
     pub const takeStatus = taken_status.takeStatus;
+
+    // ---- the local branches, their stacks and their review (app/branches.zig) ----
+
+    pub const branchTip = local_branches.branchTip;
+    pub const parentOf = local_branches.parentOf;
+    pub const canStackOn = local_branches.canStackOn;
+    pub const restackLine = local_branches.restackLine;
+    pub const restackWithheld = local_branches.restackWithheld;
+    pub const restackRewritesUpstream = local_branches.restackRewritesUpstream;
+    pub const isStale = local_branches.isStale;
+    pub const reviewedBranches = local_branches.reviewedBranches;
+    pub const reviewPicks = local_branches.reviewPicks;
+    pub const toggleReviewPick = local_branches.toggleReviewPick;
+    pub const reviewPicked = local_branches.reviewPicked;
+    pub const pickMergedForReview = local_branches.pickMergedForReview;
 
     /// Makes `path` the current repository, with the worktree `worktree` open in it, or its own
     /// folder for null. What the model holds of the working tree open before is forgotten.

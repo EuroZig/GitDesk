@@ -60,11 +60,11 @@ Beside these documents:
   file each in `src/app/` for the rest: what every window shares, the drafts among it
   (`Shared`, `shared.zig`), `App`, which the runtime calls (`windows.zig`), the window's
   history, area Issues, the graph of the issues, area Files, the links of a commit's message, the
-  references of a text and a message, selection, lines picked, status, notice, form hooks and
-  draft (`history.zig`, `issues.zig`, `issue_graph.zig`, `files.zig`, `links.zig`,
-  `references.zig`, `message.zig`, `selection.zig`,
-  `picks.zig`,
-  `status.zig`, `notices.zig`, `form_hooks.zig`, `drafts.zig`), a request from outside GitDesk
+  references of a text and a message, selection, lines picked, status, the local branches with
+  their stacks and their review, notice, form hooks and draft (`history.zig`, `issues.zig`,
+  `issue_graph.zig`, `files.zig`, `links.zig`, `references.zig`, `message.zig`,
+  `selection.zig`, `picks.zig`, `status.zig`, `branches.zig`, `notices.zig`, `form_hooks.zig`,
+  `drafts.zig`), a request from outside GitDesk
   and its steps (`outside.zig`, `arrival.zig`),
   and the request builders, the steps of each operation, view models and forms
 - [src/markdown/](../src/markdown/): Markdown read into a document of blocks and styled runs, the

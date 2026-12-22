@@ -460,6 +460,35 @@ test "an author shows the issues they wrote alone, with the state, a label and t
     try j.expectIssueRows(&.{ parent_id, sub_id, blocker_id });
 }
 
+test "one address in two cases is one author, who filters to all their issues" {
+    // Ada wrote the blocker with her address in capitals.
+    var shouting = ada;
+    shouting.email = "Ada@Example.com";
+    const issues = try std.testing.allocator.dupe(t.Issue, example.issues);
+    defer std.testing.allocator.free(issues);
+    issues[3].author = shouting;
+    var read = example;
+    read.issues = issues;
+    const j = try Journey.showingIssues(read);
+    defer j.destroy();
+    // One Ada, by the address of her newest issue.
+    try expectAuthors(j, &.{ ada.email, grace.email }, null);
+    j.send(.@"issues.author", .{ .issueAuthor = 0 });
+    try expectAuthors(j, &.{ ada.email, grace.email }, 0);
+    try j.expectIssueRows(&.{ parent_id, blocker_id });
+
+    // A refresh that reads her newest issue in capitals keeps her checked, and her issues shown.
+    const capitals = try j.arena.allocator().dupe(t.Issue, issues);
+    capitals[0].author = shouting;
+    capitals[3].author = ada;
+    read.issues = capitals;
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = read });
+    try expectAuthors(j, &.{ shouting.email, grace.email }, 0);
+    try j.expectIssueRows(&.{ parent_id, blocker_id });
+}
+
 test "a read that moves an author's place keeps them, named by their newest issue, and one with none filters nothing" {
     const j = try Journey.showingIssues(example);
     defer j.destroy();

@@ -1201,7 +1201,8 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
     }
 }
 
-/// A person who wrote issues: their e-mail address, which tells one from another, and their name.
+/// A person who wrote issues: their e-mail address, which tells one from another whatever the case
+/// of its letters, and their name.
 const Person = struct {
     name: []const u8,
     email: []const u8,
@@ -1213,18 +1214,19 @@ const Person = struct {
     }
 };
 
-/// The people who wrote the issues of `read`, each e-mail address once, by the name the newest of
-/// their issues gives, in the order of their names whatever the case of their letters, then of
-/// their addresses: `issues.author` names one by its place here.
+/// The people who wrote the issues of `read`, each e-mail address once whatever the case of its
+/// letters, by the name and the address the newest of their issues gives, in the order of their
+/// names whatever the case of their letters, then of their addresses: `issues.author` names one by
+/// its place here.
 fn authorsOf(a: Allocator, read: t.Issues) []const Person {
-    var people: std.StringArrayHashMapUnmanaged([]const u8) = .empty;
-    // The issues are read newest first: the first name of an address is the newest.
+    // Keyed by the address in lower case; the issues are read newest first, so the first person
+    // of an address is the newest.
+    var people: std.StringArrayHashMapUnmanaged(Person) = .empty;
     for (read.issues) |issue| {
-        const entry = must(people.getOrPut(a, issue.author.email));
-        if (!entry.found_existing) entry.value_ptr.* = issue.author.name;
+        const entry = must(people.getOrPut(a, must(std.ascii.allocLowerString(a, issue.author.email))));
+        if (!entry.found_existing) entry.value_ptr.* = .{ .name = issue.author.name, .email = issue.author.email };
     }
-    const out = must(a.alloc(Person, people.count()));
-    for (out, people.keys(), people.values()) |*person, email, name| person.* = .{ .name = name, .email = email };
+    const out = must(a.dupe(Person, people.values()));
     std.mem.sort(Person, out, {}, Person.before);
     return out;
 }
@@ -1794,11 +1796,12 @@ fn shownLabel(app: *const Window) ?u32 {
     return null;
 }
 
-/// The e-mail address of the person the list is filtered by, where one of the issues read is theirs.
+/// The e-mail address of the person the list is filtered by, where one of the issues read is
+/// theirs, whatever the case of its letters.
 fn shownAuthor(app: *const Window) ?[]const u8 {
     const email = app.issues_area.author.get() orelse return null;
     const read = app.issues.get() orelse return null;
-    for (read.issues) |issue| if (eql(issue.author.email, email)) return email;
+    for (read.issues) |issue| if (std.ascii.eqlIgnoreCase(issue.author.email, email)) return email;
     return null;
 }
 
@@ -1821,7 +1824,7 @@ const Filter = struct {
     /// The id of the milestone shown.
     milestone: ?[]const u8,
     label: ?u32,
-    /// The e-mail address of the person the list is filtered by.
+    /// The e-mail address of the person the list is filtered by, whatever the case of its letters.
     author: ?[]const u8,
     search: ?[]const u8,
 
@@ -1843,7 +1846,7 @@ const Filter = struct {
         if (issue.state != filter.state) return false;
         if (filter.milestone) |id| if (!core.optionalEql(issue.milestone, id)) return false;
         if (filter.label) |label| if (std.mem.findScalar(u32, issue.labels, label) == null) return false;
-        if (filter.author) |email| if (!eql(issue.author.email, email)) return false;
+        if (filter.author) |email| if (!std.ascii.eqlIgnoreCase(issue.author.email, email)) return false;
         if (filter.search) |text| if (!matches(issue, text)) return false;
         return true;
     }
@@ -2122,7 +2125,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     for (authors, people) |*item, person| item.* = .{
         .name = person.name,
         .email = person.email,
-        .selected = core.optionalEql(author, person.email),
+        .selected = if (author) |email| std.ascii.eqlIgnoreCase(email, person.email) else false,
     };
     out.authors = authors;
     const index = indexOf(a, read);

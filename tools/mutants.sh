@@ -5,7 +5,8 @@
 #     tools/mutants.sh probe <out> <messages> <n>...
 #
 # For each place <n> of `tools/mutate.zig`: plants the fault, runs the stage, appends what it
-# found to <out>, and takes the fault back. Run it in a worktree of its own: it changes src/.
+# found to <out>, and takes the fault back. Run it in a worktree of its own: it changes src/, and
+# refuses to start where src/ holds changes that aren't committed.
 #
 # `fast` runs `zig build test-fast` and appends a line: `FAST <n> passed`, `FAST <n> failed`
 # with the first line that says so, `FAST <n> compile-error` with the compiler's, or
@@ -69,6 +70,11 @@ probe() {
     echo "END $n" >>"$out"
 }
 
+# Each fault is taken back by checking src/ out, which would throw away work that stands there.
+git diff --quiet HEAD -- src || {
+    echo "src/ has changes that aren't committed: commit them, or run in a worktree of its own" >&2
+    exit 1
+}
 trap 'git checkout -q -- src' EXIT
 for n in "$@"; do
     # Each fault builds anew, and the cache keeps every build: past 8 GB it is emptied.

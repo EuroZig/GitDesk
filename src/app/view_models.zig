@@ -582,6 +582,7 @@ fn commitsKey(app: *const Window) u64 {
         app.history.commits.key,
         app.history.comparing,
         app.showsOther(),
+        app.searching(),
         app.drawsGraph(),
         app.selection.commits.get(),
         app.st().remote,

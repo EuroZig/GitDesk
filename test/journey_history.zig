@@ -230,6 +230,26 @@ test "the rowsKey of the history's commits stays while its rows do, and changes 
     }
 }
 
+test "the rowsKey of the history's commits changes as a search starts and ends, also without the graph" {
+    const j = try Journey.start(.{ .history = .{ .graph = false, .order = .date } });
+    defer j.destroy();
+    j.notify(.{ .status = j.longStatus() });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"c70"} });
+    const all = try commitsKey(j);
+    try expect((try j.modelOf(.HistoryView)).commits.?.items[0].rewritable);
+    // One person's commits, of a repository with that one author: the search finds the commits
+    // loaded, which no drop rewrites.
+    j.send(.@"history.author", .{ .author = "grace@example.com" });
+    try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = j.commits(70, 21), .total = 70 } });
+    try expect(!(try j.modelOf(.HistoryView)).commits.?.items[0].rewritable);
+    const found = try commitsKey(j);
+    try expect(found != all);
+    j.send(.@"history.author.clear", {});
+    try expect((try j.modelOf(.HistoryView)).commits.?.items[0].rewritable);
+    try expect(try commitsKey(j) != found);
+}
+
 test "a page that was asked for before the history started over is not added" {
     const j = try Journey.inLongHistory();
     defer j.destroy();

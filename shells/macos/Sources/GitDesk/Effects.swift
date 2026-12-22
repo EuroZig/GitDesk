@@ -337,8 +337,8 @@ enum SavePanel {
 }
 
 /// The file or the folder a call reads: the platform's open panel, with the title and the button
-/// the core words, where one file of the type the request names can be picked, a patch of the
-/// extension patch, diff or mbox, or one folder alone, opened as `beginPanel` opens it. A UI script
+/// the core words, where one patch of the extension patch, diff or mbox can be picked, or one
+/// folder alone, opened as `beginPanel` opens it. A UI script
 /// answers it in place of a person, the first opened first (`answer`).
 @MainActor
 enum FilePicker {
@@ -353,8 +353,7 @@ enum FilePicker {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        let extensions = request.kind == GD_SavedFile_zip ? ["zip"] : ["patch", "diff", "mbox"]
-        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = ["patch", "diff", "mbox"].compactMap { UTType(filenameExtension: $0) }
         open.begin(panel, says: panel.title ?? "", picked)
     }
 

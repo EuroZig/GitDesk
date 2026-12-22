@@ -48,7 +48,9 @@ Beside these documents:
   [src/machine/operations/](../src/machine/operations/);
   [src/machine/conditions.zig](../src/machine/conditions.zig) the functions of its conditions
   and [src/machine/kept.zig](../src/machine/kept.zig) what a call keeps, each a function of the
-  machine compiled, which the library hands in (`holds_of`, `keeps_of`); and
+  machine compiled, which the library hands in (`holds_of`, `keeps_of`);
+  [src/machine/running.zig](../src/machine/running.zig) which effects a stop kills and which
+  may ask, which the executors and the fake git both follow; and
   [src/types.zig](../src/types.zig) its types, which names those of a file each by role in
   [src/types/](../src/types/): what git's status says, the settings, the fields of the forms,
   the params and payloads, diffs, the requests and results of the effects, the live state and the

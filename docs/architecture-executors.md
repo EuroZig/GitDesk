@@ -972,7 +972,7 @@ Why: [ADR 0042](adr/index.md#0042).
   writes the repository, the saved state or a file to
   its end, shielded from the cancel of its task (`Io.swapCancelProtection`), so that a merge, a
   rebase, a cherry-pick, a revert, a reset, a commit, a stash, a checkout or a rewrite of the
-  history never stops halfway (`executors.stoppingOf`,
+  history never stops halfway (`running.stoppingOf` of the machine,
   [ADR 0200](adr/index.md#0200)). A pull
   kills its fetch, stops between the fetch and the merge, leaving what a fetch leaves, and runs
   its merge or rebase to its end once git begins it. Git runs in a process group of its own, on

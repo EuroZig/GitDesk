@@ -2143,6 +2143,10 @@ fn keeping(comptime ops: []const uim.def.Operation) []const uim.def.Operation {
 /// its refusal, and the refusal an error is (src/machine/refusals.zig).
 pub const refusals = @import("machine/refusals.zig").Of(M);
 
+/// How the work of each effect runs, which the executors and the fake git both follow: what becomes
+/// of it told to stop, and whether its command may ask (src/machine/running.zig).
+pub const running = @import("machine/running.zig").Of(M);
+
 /// The functions of the machine's conditions (`machine.conditions`), each taking the variables
 /// its condition reads, in their order (src/machine/conditions.zig): what the machine's
 /// `holds_of` gives for `M`. A condition that is one `bool` it reads (`.is`) has none.

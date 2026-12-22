@@ -279,7 +279,7 @@ from the calls the simulator hands it.
   that talks to a remote with `Cancelled`, and runs the others, as the executors do: a read
   before it runs, and a transfer once it left what one killed halfway leaves, which `left`
   draws as for a call the simulator cancels, and nothing where a cause that lasts fails it
-  before it reaches the remote (`killedWhenStopped`, held to `stoppingOf` by a test,
+  before it reaches the remote (`running.stoppingOf` of the machine, which the executors follow,
   [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). Its git
   asks only for a request that says its call can ask (`mayAsk`), as the executors give such a
   command the helper: in one session in three, by the seed (`World.asks`), a command that

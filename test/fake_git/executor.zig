@@ -11,6 +11,7 @@ const M = gitdesk_app.M;
 const t = gitdesk_app.t;
 const eql = gitdesk_app.eql;
 const optionalEql = gitdesk_app.optionalEql;
+const running = @import("gitdesk_machine").running;
 const repo_file = @import("repository.zig");
 const World = repo_file.World;
 const S = repo_file.S;
@@ -102,12 +103,12 @@ pub fn changing(world: *World, effect: M.Effect, call: u64, subject: ?M.Subject)
 pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
     const request = @field(job.request.effect.?, @tagName(effect));
     world.changes += 1;
-    // Told to stop, a read or a command that talks to a remote is killed, as the executors kill it;
-    // a command that writes runs to its end
+    // Told to stop, a read or a command that talks to a remote is killed, as the executors kill it
+    // (`running.stoppingOf`); a command that writes runs to its end
     // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md). A transfer may
     // be killed halfway, and leaves what one the simulator cancels leaves (`leaveWork`).
     const call = job.request.call.id;
-    if (job.told_to_stop and killedWhenStopped(effect)) {
+    if (job.told_to_stop and comptime running.stoppingOf(effect) == .killed) {
         const cause = @tagName(effect) ++ " was told to stop";
         if (comptime transfers(effect)) try leaveKilled(world, a, effect, job, cause);
         // The answer's git is killed with the command that waited for it.
@@ -161,49 +162,6 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
         ),
         error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
         else => |other| other,
-    };
-}
-
-/// Whether the executor of `effect` kills its git when it is told to stop, by a cancel, a close or
-/// a quit: a read, and a command that talks to a remote. The others run to their end. The
-/// executors say the same (`stoppingOf` of src/exec/executors.zig), which fake_git_test.zig holds.
-pub fn killedWhenStopped(effect: M.Effect) bool {
-    return switch (effect) {
-        .@"State.Read",
-        .@"Git.Version",
-        .@"Git.Identity",
-        .@"Git.Status",
-        .@"Git.TopLevel",
-        .@"Git.Locate",
-        .@"Git.Diff",
-        .@"Git.Log",
-        .@"Git.Compare",
-        .@"Git.MergeTree",
-        .@"Git.Reflog",
-        .@"Git.Refs",
-        .@"Git.Files",
-        .@"Git.FileContent",
-        .@"Git.Blame",
-        .@"Git.Authors",
-        .@"Git.AuthorWeeks",
-        .@"Git.RepositorySettings",
-        .@"Git.SigningKeys",
-        .@"Git.Issues",
-        .@"Git.IssueCommits",
-        .@"Git.NamingCommits",
-        .@"Git.Clone",
-        .@"Git.Fetch",
-        .@"Git.Push",
-        .@"Git.Pull",
-        .@"Git.SubmoduleUpdate",
-        .@"Git.SubmoduleAdd",
-        .@"Git.SyncIssues",
-        .@"Git.Answer",
-        .@"Git.CompareTools",
-        .@"Git.DiffTool",
-        .@"Git.MergeTool",
-        => true,
-        else => false,
     };
 }
 
@@ -375,11 +333,7 @@ pub fn question(
         }
         return null;
     }
-    const may_ask = switch (effect) {
-        .@"Git.BranchDelete" => request.deleteRemote and request.mayAsk,
-        else => request.mayAsk,
-    };
-    if (!may_ask) return null;
+    if (!running.mayAsk(effect, request)) return null;
     const drawn = drawFor(world, call, 0) ^ std.hash.Wyhash.hash(world.seed, @tagName(effect));
     const kind: Aim = aim orelse if (!world.asks) return null else switch (drawn % 5) {
         0 => return null,

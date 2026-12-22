@@ -3071,16 +3071,3 @@ test "a restack checks the branch out again by the name the fake keeps, not the 
     @memset(&back, 'x');
     try expectEqualStrings("main", (try f.status()).branch);
 }
-
-test "the fake kills, when it is told to stop, what the executors kill" {
-    // Of the fake against the executors' table, with no command run.
-    const executors = @import("gitdesk_core").exec;
-    const executor = @import("fake_git/executor.zig");
-    inline for (comptime std.enums.values(M.Effect)) |effect| {
-        const killed = comptime executors.stoppingOf(effect) == .killed;
-        std.testing.expectEqual(killed, executor.killedWhenStopped(effect)) catch |e| {
-            std.debug.print("{t}\n", .{effect});
-            return e;
-        };
-    }
-}

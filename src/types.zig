@@ -321,6 +321,7 @@ pub const SaveDiffSettingsParams = diff.SaveDiffSettingsParams;
 pub const Compared = effects.Compared;
 pub const Mergeability = effects.Mergeability;
 pub const Subject = effects.Subject;
+pub const Stopping = effects.Stopping;
 pub const Progress = effects.Progress;
 pub const IssuesSyncProgress = effects.IssuesSyncProgress;
 pub const IssuesSyncPhase = effects.IssuesSyncPhase;

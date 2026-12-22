@@ -252,7 +252,7 @@ pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
 /// and neither has one whose branch the remote lost since the last fetch.
 ///
 /// Told to stop, it runs to its end, the deletion on the remote too: killed after its switch or
-/// after the remote's branch went, it would leave a deletion half done (`executors.stoppingOf`).
+/// after the remote's branch went, it would leave a deletion half done (`running.stoppingOf` of the machine).
 pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     try work.inSubject();
     const r = &work.run;

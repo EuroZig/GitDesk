@@ -54,6 +54,18 @@ pub const Subject = struct {
     globalConfig: bool = false,
 };
 
+/// What becomes of the work of an effect whose job is told to stop, by a cancel, a close or a quit
+/// (docs/adr/index.md#0200), as `running.stoppingOf` of the machine gives it for each effect.
+pub const Stopping = enum {
+    /// Its git is killed: a read, which leaves nothing half done, and a command that talks to a
+    /// remote, which may wait for it for long. A pull kills its fetch only, and shields its merge
+    /// or rebase.
+    killed,
+    /// It runs to its end, shielded from the cancel of its task: a command that writes the
+    /// repository, the saved state or a file, killed halfway, would leave it between two states.
+    shielded,
+};
+
 pub const Progress = struct {
     phase: ?[]const u8 = null,
     percent: ?f64 = null,

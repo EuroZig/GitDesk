@@ -9,7 +9,7 @@
 //! (docs/adr/index.md#0081). git
 //! runs with `GIT_OPTIONAL_LOCKS=0`, and a read takes no lock of the repository. Told to stop, by
 //! a cancel, the close of its call's window or a quit, an executor kills a read and a command that
-//! talks to a remote, and runs a command that writes to its end (`stoppingOf`).
+//! talks to a remote, and runs a command that writes to its end (`running.stoppingOf`).
 //!
 //! An effect that acts on a repository runs in the working tree of the
 //! call's subject; `Git.Status`, `Git.TopLevel`, `Git.Locate`, `Git.Init` and `Git.Clone`
@@ -76,6 +76,7 @@ pub const t = shared.t;
 pub const Host = shared.Host;
 pub const Job = shared.Job;
 const Work = work_file.Work;
+const running = @import("gitdesk_machine").running;
 
 /// The effects that have an executor. Every other one is the shell's.
 pub const routed = [_]M.Effect{
@@ -271,7 +272,7 @@ pub const Executors = struct {
 
     /// The executor of `effect`. Told to stop, by a cancel, a close or a quit, it kills the git of an
     /// effect that only reads or talks to a remote, and runs one that writes to its end, shielded
-    /// from the cancel of its task (`stoppingOf`). An error that is none of the machine's and no
+    /// from the cancel of its task (`running.stoppingOf`). An error that is none of the machine's and no
     /// cancel fails it as `Internal`, with words for its cause (`disk.unexpected`): no name of an
     /// error reaches the host.
     pub fn run(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
@@ -296,8 +297,8 @@ pub const Executors = struct {
             // Nothing waits where git asks nothing.
             .@"Git.GiveUp" => if (x.asking) |asking| asking.giveUp(job.id),
             else => {
-                if (comptime M.ResultOf(effect) == t.RemoteEnd) if (x.asking) |asking| if (mayAsk(effect, request))
-                    return x.runAsking(effect, asking, job, request);
+                if (comptime M.ResultOf(effect) == t.RemoteEnd) if (x.asking) |asking|
+                    if (running.mayAsk(effect, request)) return x.runAsking(effect, asking, job, request);
                 return x.runHere(effect, job, request);
             },
         }
@@ -358,10 +359,10 @@ pub const Executors = struct {
     }
 };
 
-/// Performs `effect` with `work`, as its job told to stop has it (`stoppingOf`): its git killed,
-/// or shielded from the cancel of its task until it ends.
+/// Performs `effect` with `work`, as its job told to stop has it (`running.stoppingOf`): its git
+/// killed, or shielded from the cancel of its task until it ends.
 fn performStopping(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect)) anyerror!M.ResultOf(effect) {
-    const stopping = comptime stoppingOf(effect);
+    const stopping = comptime running.stoppingOf(effect);
     if (stopping == .killed) work.run.stop = .{ .ctx = work.job, .ask = Work.isCancelled };
     const was: Io.CancelProtection =
         if (stopping == .shielded) work.io.swapCancelProtection(.blocked) else .unblocked;
@@ -371,16 +372,6 @@ fn performStopping(comptime effect: M.Effect, work: *Work, request: M.RequestOf(
     return perform(effect, work, request);
 }
 
-/// Whether the command of `effect` with `request` may ask: one that talks to a remote, and a
-/// deletion of a branch that deletes it on its remote, where the request says its call can ask
-/// (`mayAsk`). Any other gets no helper, and git asks nothing.
-fn mayAsk(comptime effect: M.Effect, request: M.RequestOf(effect)) bool {
-    return switch (effect) {
-        .@"Git.BranchDelete" => request.deleteRemote and request.mayAsk,
-        else => request.mayAsk,
-    };
-}
-
 /// Whether the answers the command of `effect` goes through with serve the next command of its
 /// call: a fetch, a pull and a push, which the sync of the issues follows with the same remote
 /// (`askpass.zig`).
@@ -388,65 +379,6 @@ fn carriesAnswers(comptime effect: M.Effect) bool {
     return switch (effect) {
         .@"Git.Fetch", .@"Git.Pull", .@"Git.Push" => true,
         else => false,
-    };
-}
-
-/// What becomes of the work of an effect whose job is told to stop, by a cancel, a close or a quit
-/// (docs/adr/index.md#0200).
-pub const Stopping = enum {
-    /// Its git is killed: a read, which leaves nothing half done, and a command that talks to a
-    /// remote, which may wait for it for long. A pull kills its fetch only, and shields its merge
-    /// or rebase (`remote.pull`).
-    killed,
-    /// It runs to its end, shielded from the cancel of its task: a command that writes the
-    /// repository, the saved state or a file, killed halfway, would leave it between two states.
-    shielded,
-};
-
-pub fn stoppingOf(comptime effect: M.Effect) Stopping {
-    return switch (effect) {
-        .@"State.Read",
-        .@"Git.Version",
-        .@"Git.Identity",
-        .@"Git.SigningKeys",
-        .@"Git.Status",
-        .@"Git.TopLevel",
-        .@"Git.Locate",
-        .@"Git.Diff",
-        .@"Git.Log",
-        .@"Git.Compare",
-        // It writes the objects of its merge alone, each whole or not at all.
-        .@"Git.MergeTree",
-        .@"Git.Reflog",
-        .@"Git.Refs",
-        .@"Git.Files",
-        .@"Git.FileContent",
-        .@"Git.Blame",
-        .@"Git.Authors",
-        .@"Git.AuthorWeeks",
-        .@"Git.RepositorySettings",
-        .@"Git.Issues",
-        .@"Git.IssueCommits",
-        .@"Git.NamingCommits",
-        .@"Git.Clone",
-        .@"Git.Fetch",
-        .@"Git.Push",
-        .@"Git.Pull",
-        // They clone and fetch as a fetch does, and git checks out a commit whole or not at all;
-        // an add killed leaves no submodule staged, and a folder half cloned.
-        .@"Git.SubmoduleUpdate",
-        .@"Git.SubmoduleAdd",
-        // The library writes each change of its refs in one transaction, which a kill leaves whole.
-        .@"Git.SyncIssues",
-        // The answer the command of a fetch, a pull, a push or a clone goes on with.
-        .@"Git.Answer",
-        // The tools are read; a diff tool is started beside GitDesk, after a read; a merge tool is
-        // waited for, and git, ended, has the file as it was (`tools.zig`).
-        .@"Git.CompareTools",
-        .@"Git.DiffTool",
-        .@"Git.MergeTool",
-        => .killed,
-        else => .shielded,
     };
 }
 

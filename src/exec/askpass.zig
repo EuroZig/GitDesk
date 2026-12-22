@@ -9,7 +9,7 @@
 //! the helper asks while git waits for the answer. The command lives on with git waiting, until
 //! `Git.Answer` hands the answer to the helper and waits for the next end, or `Git.GiveUp` refuses
 //! it: the helper exits with 1, and git ends. A command of a call that is cancelled refuses its
-//! questions and kills its git where its effect is killed (`executors.stoppingOf`), and the
+//! questions and kills its git where its effect is killed (`running.stoppingOf` of the machine), and the
 //! executors give up every command when they are destroyed.
 //!
 //! git asks for a username and then for a password, in two questions: the first ends the effect

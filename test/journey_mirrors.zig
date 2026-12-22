@@ -487,33 +487,10 @@ test "Edit Mirrors is not offered before the issues are read" {
     try expect(try j.can(.@"issues.mirrors.open"));
 }
 
-/// The app's actions, which the dialog takes as every view does, and the app become active again,
-/// which reads the status under it.
-const of_the_app = [_]M.Action{
-    .@"window.close",
-    .@"app.quit",
-    .@"app.settings.open",
-    .@"app.about.open",
-    .@"window.new",
-    .@"help.open",
-    .@"app.error.dismiss",
-    .@"app.keyboardShortcuts.open",
-    .@"app.log.open",
-    .@"app.openRequest",
-    .@"app.openFolder",
-    .@"app.activated",
-};
-
-test "the dialog Edit Mirrors takes the app's actions" {
-    inline for (of_the_app) |action| {
+test "the dialog Edit Mirrors takes the app's actions, and the app become active again" {
+    inline for (journey.app_actions ++ [_]M.Action{.@"app.activated"}) |action| {
         const j = try opened(example);
         defer j.destroy();
-        try expect(try j.can(action));
-        j.send(action, switch (action) {
-            .@"help.open" => .{ .topic = .userGuides },
-            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
-            .@"app.openFolder" => .{ .path = journey.demo },
-            else => {},
-        });
+        try j.sendAppAction(action);
     }
 }

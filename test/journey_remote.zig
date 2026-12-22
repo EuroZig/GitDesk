@@ -1906,36 +1906,13 @@ test "Push Branch is withheld without a remote, while one is busy and off a bran
     try expect(try j.can(.@"branch.push.open"));
 }
 
-/// The app's actions, which the dialog Push Branch takes as every view does, and the app become
-/// active again, which reads the status under it.
-const of_the_app = [_]journey.M.Action{
-    .@"window.close",
-    .@"app.quit",
-    .@"app.settings.open",
-    .@"app.about.open",
-    .@"window.new",
-    .@"help.open",
-    .@"app.error.dismiss",
-    .@"app.keyboardShortcuts.open",
-    .@"app.log.open",
-    .@"app.openRequest",
-    .@"app.openFolder",
-    .@"app.activated",
-};
-
-test "the dialog Push Branch takes the app's actions" {
-    inline for (of_the_app) |action| {
+test "the dialog Push Branch takes the app's actions, and the app become active again" {
+    inline for (journey.app_actions ++ [_]journey.M.Action{.@"app.activated"}) |action| {
         const j = try Journey.start(.{});
         defer j.destroy();
         j.notify(.{ .status = j.status(two_remotes) });
         j.send(.@"branch.push.open", {});
         try j.expectView(.PushBranchDialog);
-        try expect(try j.can(action));
-        j.send(action, switch (action) {
-            .@"help.open" => .{ .topic = .userGuides },
-            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
-            .@"app.openFolder" => .{ .path = journey.demo },
-            else => {},
-        });
+        try j.sendAppAction(action);
     }
 }

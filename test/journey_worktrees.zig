@@ -562,22 +562,6 @@ test "a linked worktree is renamed by its menu to a folder beside it, the main o
     try expectEqualStrings(renamed, (try j.modelOf(.ChangesView)).chrome.sidebar.worktrees[1].path);
 }
 
-/// The app's actions, which every view takes.
-const of_the_app = [_]journey.M.Action{
-    .@"window.close",
-    .@"app.quit",
-    .@"app.settings.open",
-    .@"app.about.open",
-    .@"window.new",
-    .@"help.open",
-    .@"app.error.dismiss",
-    .@"app.keyboardShortcuts.open",
-    .@"app.log.open",
-    .@"app.openRequest",
-    .@"app.openFolder",
-    .@"app.activated",
-};
-
 test "the dialog Rename Worktree is cancelled, and takes the app's actions" {
     const j = try withWorktrees();
     defer j.destroy();
@@ -586,19 +570,13 @@ test "the dialog Rename Worktree is cancelled, and takes the app's actions" {
     j.send(.@"dialog.cancel", {});
     try j.expectStack(&.{.ChangesView});
     try expectEqual(0, j.unresolved());
-    inline for (of_the_app) |action| {
+    inline for (journey.app_actions ++ [_]journey.M.Action{.@"app.activated"}) |action| {
         const k = try withWorktrees();
         defer k.destroy();
         k.send(.@"worktree.contextMenu", .{ .worktree = review });
         k.send(.@"worktree.rename.open", {});
         try k.expectStack(&.{ .ChangesView, .RenameWorktreeDialog });
-        try expect(try k.can(action));
-        k.send(action, switch (action) {
-            .@"help.open" => .{ .topic = .userGuides },
-            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
-            .@"app.openFolder" => .{ .path = journey.demo },
-            else => {},
-        });
+        try k.sendAppAction(action);
     }
 }
 

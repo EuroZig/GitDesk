@@ -1494,37 +1494,15 @@ test "a read of the sizes that fails ends the commit with its error, and leaves 
     try expectEqualStrings("Update", j.app.forms.get(.CommitMessageForm).?.summary.?);
 }
 
-/// The app's actions, which every view takes.
-const of_the_app = [_]M.Action{
-    .@"window.close",
-    .@"app.quit",
-    .@"app.settings.open",
-    .@"app.about.open",
-    .@"window.new",
-    .@"help.open",
-    .@"app.error.dismiss",
-    .@"app.keyboardShortcuts.open",
-    .@"app.log.open",
-    .@"app.openRequest",
-    .@"app.openFolder",
-    .@"app.activated",
-};
-
 test "the question on files over 100 MiB takes the app's actions" {
-    inline for (of_the_app) |action| {
+    inline for (journey.app_actions ++ [_]M.Action{.@"app.activated"}) |action| {
         const j = try Journey.start(.{});
         defer j.destroy();
         j.edit(.{ .CommitMessageForm = .{ .summary = "Add the footage" } });
         j.send(.@"commit.submit", {});
         try largeFiles(j, .@"Op.Commit", &.{"app.js"});
         try j.expectStack(&.{ .ChangesView, .ConfirmCommitLargeFilesDialog });
-        try expect(try j.can(action));
-        j.send(action, switch (action) {
-            .@"help.open" => .{ .topic = .userGuides },
-            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
-            .@"app.openFolder" => .{ .path = journey.demo },
-            else => {},
-        });
+        try j.sendAppAction(action);
     }
 }
 

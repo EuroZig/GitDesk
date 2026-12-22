@@ -4367,24 +4367,8 @@ test "the menu of an entry of the reflog withholds Reset while a merge waits, an
     try expectEqual(.waiting, (try j.withheld(.@"reflog.reset")).?.reason.canResetToEntry);
 }
 
-/// The app's actions, which every view takes, the menu of an entry of the reflog among them.
-const of_the_app = [_]M.Action{
-    .@"window.close",
-    .@"app.quit",
-    .@"app.settings.open",
-    .@"app.about.open",
-    .@"window.new",
-    .@"help.open",
-    .@"app.error.dismiss",
-    .@"app.keyboardShortcuts.open",
-    .@"app.log.open",
-    .@"app.openRequest",
-    .@"app.openFolder",
-    .dismiss,
-};
-
 test "the menu of an entry of the reflog takes the app's actions, and is dismissed" {
-    inline for (of_the_app) |action| {
+    inline for (journey.app_actions ++ [_]M.Action{.dismiss}) |action| {
         const j = try Journey.start(.{});
         defer j.destroy();
         j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
@@ -4392,13 +4376,7 @@ test "the menu of an entry of the reflog takes the app's actions, and is dismiss
         try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
         j.send(.@"reflog.entry.contextMenu", .{ .sha = "lost" });
         try j.expectStack(&.{ .ReflogView, .ReflogEntryContextMenu });
-        try expect(try j.can(action));
-        j.send(action, switch (action) {
-            .@"help.open" => .{ .topic = .userGuides },
-            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
-            .@"app.openFolder" => .{ .path = journey.demo },
-            else => {},
-        });
+        try j.sendAppAction(action);
         if (action == .dismiss) try j.expectStack(&.{.ReflogView});
     }
 }

@@ -90,6 +90,15 @@ pub const State = struct {
     filter: t.Filter,
 };
 
+/// The app's actions, which every view takes: the close of the window, and those of the machine's
+/// `app`, as it lists them. `Journey.sendAppAction` sends each.
+pub const app_actions = blk: {
+    var list: [M.definition.app.len + 1]M.Action = undefined;
+    list[0] = .@"window.close";
+    for (M.definition.app, list[1..]) |action, *out| out.* = @field(M.Action, @tagName(action.name));
+    break :blk list;
+};
+
 /// The repository the journeys start in.
 pub const demo = "/r/demo";
 /// The URL of `demo`'s origin.
@@ -496,14 +505,7 @@ pub const Journey = struct {
                 }
                 entry.value_ptr.* = next;
             };
-            const sidebar = if (mainModel(w, t.ChangesModel)) |model|
-                model.chrome.sidebar
-            else if (history) |model|
-                model.chrome.sidebar
-            else if (mainModel(w, t.StashModel)) |model|
-                model.chrome.sidebar
-            else
-                continue;
+            const sidebar = (chromeOfWindow(w) orelse continue).sidebar;
             var arena: std.heap.ArenaAllocator = .init(j.gpa);
             const copy = uim.typed.clone(arena.allocator(), sidebar);
             const next: SidebarShown = .{ .arena = arena, .sidebar = copy };
@@ -533,6 +535,25 @@ pub const Journey = struct {
             inline else => |model| if (comptime @TypeOf(model) == Model) return model,
         };
         return null;
+    }
+
+    /// The toolbar's frame of the view of `w` nearest its bottom that has one: that of its area.
+    fn chromeOfWindow(w: *const Rt.OpenWindow) ?t.Chrome {
+        for (w.stack) |*open| if (chromeOf(open.view_model)) |chrome_of| return chrome_of;
+        return null;
+    }
+
+    /// The toolbar's frame of the view model `view_model`, a union of the models of the views,
+    /// where its model has one.
+    fn chromeOf(view_model: anytype) ?t.Chrome {
+        switch (view_model) {
+            inline else => |model| {
+                const Model = @TypeOf(model);
+                if (comptime @typeInfo(Model) == .@"struct" and @hasField(Model, "chrome") and
+                    @FieldType(Model, "chrome") == t.Chrome) return model.chrome;
+                return null;
+            },
+        }
     }
 
     /// The view of `w` nearest its top that shows the rows of a diff, and the diff.
@@ -699,6 +720,27 @@ pub const Journey = struct {
     pub fn sendIn(j: *Journey, window: ?u64, comptime action: M.Action, payload: M.PayloadOf(action)) void {
         j.ev = j.eventOf(j.rt.send(window, action, payload, null));
         j.collect();
+    }
+
+    /// Sends `action`, one of `app_actions` or another the view on top takes with no payload, with
+    /// a payload that names a page of the help and the demo: it fails where the view doesn't offer
+    /// it or the machine rejects it.
+    pub fn sendAppAction(j: *Journey, comptime action: M.Action) !void {
+        if (!try j.can(action)) {
+            std.debug.print("{t} is not offered over {t}\n", .{ action, (try j.top()).view });
+            return error.TestExpectedOffered;
+        }
+        j.send(action, switch (action) {
+            .@"help.open" => .{ .topic = .userGuides },
+            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ demo },
+            .@"app.openFolder" => .{ .path = demo },
+            else => {},
+        });
+        if (j.ev == .rejected) {
+            const r = j.ev.rejected;
+            std.debug.print("{t} was rejected: {t} ({s})\n", .{ action, r.reason, r.detail });
+            return error.TestOfferedRejected;
+        }
     }
 
     /// A range of `list`, as a shell reads one (`Runtime.slice`).
@@ -1260,18 +1302,7 @@ pub const Journey = struct {
 
     /// The toolbar's frame of the main view on top: that of an area.
     pub fn chrome(j: *const Journey) !t.Chrome {
-        return switch ((try j.top()).view_model) {
-            inline .ChangesView,
-            .HistoryView,
-            .IssuesView,
-            .StashView,
-            .ReflogView,
-            .FilesView,
-            .AuthorsView,
-            .RefsView,
-            => |model| model.chrome,
-            else => error.TestExpectedMainView,
-        };
+        return chromeOf((try j.top()).view_model) orelse error.TestExpectedMainView;
     }
 
     /// The rows the list `list` has, from the first, read whole as a shell reads them.

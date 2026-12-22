@@ -257,6 +257,50 @@ test "each language has English's areas, each a table of the area's type, and no
     }
 }
 
+/// The longest a reason an action is withheld may be: a tooltip's length
+/// (docs/ux/macos-conventions.md).
+const max_reason = 75;
+
+// A reason with places, a number or an operation's name, is measured without what is filled in:
+// each `{…}` of the format counts nothing. The length is in code points, not in bytes, as German
+// has umlauts.
+test "no reason an action is withheld is longer than a tooltip may be, in any language" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A line per reason that is too long, so that the failure names them all.
+    var long: std.ArrayList(u8) = .empty;
+    inline for (comptime std.enums.values(Language)) |language| {
+        const reasons = in(language).areas.withheld;
+        inline for (@typeInfo(@TypeOf(reasons)).@"struct".field_names) |name| {
+            const reason = @field(reasons, name);
+            const forms: []const []const u8 = if (@TypeOf(reason) == Plural)
+                &.{ reason.one, reason.other }
+            else
+                &.{reason};
+            for (forms) |form| {
+                const length = try lengthUnfilled(form);
+                if (length > max_reason) {
+                    try long.print(a, "{t} {s}: {d} characters\n", .{ language, name, length });
+                }
+            }
+        }
+    }
+    try std.testing.expectEqualStrings("", long.items);
+}
+
+/// The code points of `format` outside its places.
+fn lengthUnfilled(format_text: []const u8) !usize {
+    var length: usize = 0;
+    var rest = format_text;
+    while (std.mem.findScalar(u8, rest, '{')) |open| {
+        length += try std.unicode.utf8CountCodepoints(rest[0..open]);
+        const close = std.mem.findScalarPos(u8, rest, open, '}').?;
+        rest = rest[close + 1 ..];
+    }
+    return length + try std.unicode.utf8CountCodepoints(rest);
+}
+
 test "a count is grouped by the language's separator of thousands, and a plural's form picked by its rule" {
     const a = std.testing.allocator;
     const english = say(a, .english, .changed_files, .{ .count = count(1234) });

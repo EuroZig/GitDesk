@@ -22,7 +22,7 @@ pub fn de(comptime Area: type) Area {
         .no_remote_to_fetch = "Das Repository hat kein Remote zum Abrufen",
         .no_remote_to_pull = "Das Repository hat kein Remote zum Pullen",
         .detached_pull = "HEAD ist losgelöst: Checke einen Branch aus, um in ihn zu pullen",
-        .unborn_pull = "Der Branch hat noch keine Commits: Committe darauf und veröffentliche ihn zuerst",
+        .unborn_pull = "Der Branch hat noch keine Commits: Committe und veröffentliche ihn zuerst",
         .unpublished_pull = "Der Branch ist nicht veröffentlicht: Veröffentliche ihn zuerst",
         .up_to_date_pull = "Der Branch ist auf dem neuesten Stand: Es gibt nichts zu pullen",
         .ahead_pull = "Das Remote hat keine Commits zum Pullen: Pushe stattdessen deine",
@@ -33,23 +33,21 @@ pub fn de(comptime Area: type) Area {
         .no_remote_to_push_to = "Das Repository hat kein Remote zum Pushen",
 
         .no_changes_to_stash = "Es gibt keine Änderungen zum Stashen",
-        .stash_needs_branch = "Änderungen werden auf einem Branch mit einem Commit gestasht: Checke zuerst einen aus",
-        .nothing_included_in_patch = "Keine Änderungen sind aufgenommen: Markiere die Dateien, die der Patch " ++
-            "enthalten soll",
+        .stash_needs_branch = "Stashen geht nur auf einem Branch mit Commit: Checke zuerst einen aus",
+        .nothing_included_in_patch = "Nichts ist aufgenommen: Markiere die Dateien, die der Patch enthalten soll",
         .none_checked = "Keine Datei ist markiert: Markiere die Dateien zum Stashen",
         .all_checked = "Jede Datei ist markiert: „Alle Änderungen stashen“ stasht sie",
 
-        .unborn_new_branch = "Der Branch hat noch keine Commits: Ein neuer Branch beginnt bei einem Commit",
+        .unborn_new_branch = "Der Branch hat noch keine Commits: Ein neuer Branch braucht einen Commit",
         .select_reflog_entry = "Wähle einen Eintrag des Reflogs aus",
 
         .issue_closed = "Das Issue ist geschlossen",
         .open_sub_issues = "Ein Unter-Issue ist offen: Schließe zuerst die Unter-Issues",
         .issue_open = "Das Issue ist offen",
         .parent_closed = "Sein übergeordnetes Issue ist geschlossen: Öffne es zuerst wieder",
-        .no_remote_to_sync = "Das Repository hat kein Remote, mit dem die Issues synchronisiert werden können",
+        .no_remote_to_sync = "Das Repository hat kein Remote zum Synchronisieren der Issues",
         .issues_unread = "Die Issues sind noch nicht gelesen",
-        .workflow_overridden = "Die Git-Konfiguration setzt issue.workflowStates, was .gitissuez überschreibt: " ++
-            "Bearbeite die Spalten dort",
+        .workflow_overridden = "Die Git-Konfiguration setzt issue.workflowStates: Ändere die Spalten dort",
 
         .detached_rename = "HEAD ist losgelöst: Checke einen Branch aus, um ihn umzubenennen",
         .default_published = "Der Standard-Branch ist veröffentlicht und kann nicht umbenannt werden",
@@ -59,8 +57,7 @@ pub fn de(comptime Area: type) Area {
         .main_worktree_unrenamable = "Der Haupt-Worktree kann nicht umbenannt werden",
         .listed_worktree_unrenamable = "GitDesk führt diesen Worktree als eigenes Repository",
 
-        .stacked_on_none = "Der Branch ist auf keinen anderen gestapelt: Wähle zuerst seinen übergeordneten " ++
-            "unter „Übergeordneter Branch“",
+        .stacked_on_none = "Der Branch ist nicht gestapelt: Wähle einen unter „Übergeordneter Branch“",
         .stack_in_worktree = "Ein Branch des Stapels ist in einem anderen Worktree ausgecheckt",
         .stack_up_to_date = "Jeder Branch des Stapels ist schon auf seinem übergeordneten",
 
@@ -68,12 +65,10 @@ pub fn de(comptime Area: type) Area {
         .detached_merge = "HEAD ist losgelöst: Checke einen Branch aus, um in ihn zu mergen",
 
         .nothing_waits = "Nichts wartet darauf, fortgesetzt zu werden",
-        .last_conflict_ends = "Nichts wartet darauf, fortgesetzt zu werden: Die letzte Datei mit Konflikten zu " ++
-            "lösen, beendet dies",
-        .changes_at_edit_stop = "Committe oder verwirf deine Änderungen an verfolgten Dateien, um den Rebase " ++
-            "fortzusetzen",
-        .commit_not_applied_skip = "Keine der Änderungen des Commits ist angewendet: Überspringe ihn stattdessen",
-        .patch_not_applied_skip = "Keine der Änderungen des Patches ist angewendet: Überspringe ihn stattdessen",
+        .last_conflict_ends = "Nichts ist fortzusetzen: Das Lösen des letzten Konflikts beendet dies",
+        .changes_at_edit_stop = "Committe oder verwirf Änderungen an verfolgten Dateien vor dem Fortsetzen",
+        .commit_not_applied_skip = "Keine Änderung des Commits ist angewendet: Überspringe ihn stattdessen",
+        .patch_not_applied_skip = "Keine Änderung des Patches ist angewendet: Überspringe ihn stattdessen",
 
         .choose_compared = "Wähle zuerst einen Branch zum Vergleichen",
         .nothing_behind = "Der aktuelle Branch hat jeden Commit des verglichenen Branches",
@@ -88,14 +83,13 @@ pub fn de(comptime Area: type) Area {
         .show_everyones_to_change = "Blende die Commits aller ein, um die Commits des Verlaufs zu ändern",
         .select_one_commit = "Wähle einen Commit aus",
         .select_to_reorder = "Wähle die Commits zum Verschieben aus",
-        .select_to_squash = "Wähle zwei oder mehr Commits zum Squashen aus und öffne dann das Menü von einem",
+        .select_to_squash = "Wähle zwei oder mehr Commits zum Squashen aus und öffne das Menü von einem",
         .merge_before_squash = "Ein Merge-Commit ist im Weg: Squashe Commits nach dem letzten Merge",
         .amend_latest_only = "Nur der neueste Commit des Branches kann geändert werden",
         .head_checked_out = "Der neueste Commit des Branches ist schon ausgecheckt",
         .reset_pushed = "Das Remote hat diesen Commit: Setze auf einen zurück, der nicht gepusht ist",
         .merge_before_reorder = "Ein Merge-Commit ist im Weg: Verschiebe Commits nach dem letzten Merge",
-        .merge_before_edit = "Ein Merge-Commit ist im Weg: Bearbeite die Nachricht eines Commits nach dem " ++
-            "letzten Merge",
+        .merge_before_edit = "Ein Merge-Commit ist im Weg: Bearbeite Nachrichten nach dem letzten Merge",
         .untagged_commit = "Der Commit hat kein Tag",
         .merge_has_no_patch = "Ein Merge-Commit hat keinen Patch zum Sichern",
         .finish_amending = "Schließe zuerst das Ändern des letzten Commits ab",

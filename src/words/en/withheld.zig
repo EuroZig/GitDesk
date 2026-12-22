@@ -171,8 +171,7 @@ pub const en: @This() = .{
     .parent_closed = "Its parent is closed: reopen the parent first",
     .no_remote_to_sync = "The repository has no remote to sync the issues with",
     .issues_unread = "The issues are not read yet",
-    .workflow_overridden = "git's config sets issue.workflowStates, which overrides .gitissuez: " ++
-        "edit the columns there",
+    .workflow_overridden = "git's config sets issue.workflowStates: edit the columns there",
 
     .detached_rename = "HEAD is detached: check out a branch to rename it",
     .default_published = "The default branch is published and can't be renamed",
@@ -214,7 +213,7 @@ pub const en: @This() = .{
     .head_checked_out = "The latest commit of the branch is checked out already",
     .reset_pushed = "The remote has this commit: reset to one that is not pushed",
     .merge_before_reorder = "A merge commit is in the way: reorder commits after the last merge",
-    .merge_before_edit = "A merge commit is in the way: edit the message of a commit after the last merge",
+    .merge_before_edit = "A merge commit is in the way: edit a message after the last merge",
     .untagged_commit = "The commit has no tag",
     .merge_has_no_patch = "A merge commit has no patch to save",
     .finish_amending = "Finish amending the last commit first",

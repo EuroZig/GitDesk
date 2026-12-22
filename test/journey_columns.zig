@@ -277,10 +277,7 @@ test "Edit Columns is not offered where git's config sets the workflow states" {
     j.send(.@"area.select", .{ .area = .issues });
     try expect(!try j.can(.@"issues.columns.open"));
     const withheld = (try j.withheld(.@"issues.columns.open")).?;
-    try expectEqualStrings(
-        "git's config sets issue.workflowStates, which overrides .gitissuez: edit the columns there",
-        withheld.why,
-    );
+    try expectEqualStrings("git's config sets issue.workflowStates: edit the columns there", withheld.why);
 }
 
 test "Cancel writes nothing, and the dialog opens again with the states as they are" {

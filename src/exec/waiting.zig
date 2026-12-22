@@ -461,12 +461,10 @@ fn readUnmarked(by_path: ByPath, text: []const u8) void {
     };
 }
 
-/// What `git grep` with `how` prints of the files at `paths`: it exits with 1 where it lists none.
+/// What `git grep` with `how` prints of the files at `paths`, in as many commands as hold them
+/// (`Run.overPaths`): it exits with 1 where it lists none.
 fn grep(r: *Run, how: []const []const u8, paths: []const []const u8) git.Error![]const u8 {
-    const args = try std.mem.concat(r.arena, []const u8, &.{ &grep_args, how, &.{"--"}, paths });
-    const output = try r.exec(args);
-    if (output.code > 1) return r.failed(args, output);
-    return output.stdout;
+    return r.overPaths(try std.mem.concat(r.arena, []const u8, &.{ &grep_args, how, &.{"--"} }), paths, 1);
 }
 
 // ---- tests ----

@@ -681,17 +681,16 @@ pub fn resetHard(work: *Work) !void {
     } else try untrack(work, null);
 }
 
-/// Deletes the files git doesn't track: those at `paths`, or all of them.
+/// Deletes the files git doesn't track: those at `paths`, or all of them. git clean reads no file
+/// of paths, so they are named in as many commands as hold them (`Run.overPaths`), and none of
+/// no path.
 pub fn clean(work: *Work, paths: ?[]const []const u8) !void {
     try work.inSubject();
     const files = paths orelse {
         _ = try work.run.out(&.{ "clean", "--force", "-d", "--quiet" });
         return;
     };
-    var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(work.arena, &.{ literal, "clean", "--force", "-d", "--quiet", "--" });
-    try args.appendSlice(work.arena, files);
-    _ = try work.run.out(args.items);
+    _ = try work.run.overPaths(&.{ literal, "clean", "--force", "-d", "--quiet", "--" }, files, 0);
 }
 
 /// The files at `paths` as the last commit has them; a submodule among them checks out the commit

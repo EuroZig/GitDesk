@@ -776,6 +776,47 @@ pub const Run = struct {
         return output.stdout;
     }
 
+    /// The bytes the arguments of one command of `overPaths` take, their ends counted: so few that
+    /// the command line keeps within what each system takes, Windows' 32767 characters the least.
+    pub const command_line_bytes = 16 * 1024;
+
+    /// Runs `git <args> <paths>` for a command that reads no file of paths: as many times as name
+    /// every path of `paths` with a command line of `command_line_bytes` at most, or of one path
+    /// where that alone is longer. Returns what they print, one after the other; none runs where
+    /// `paths` is empty. One that exits with a code above `highest_success` fails as `out` does.
+    pub fn overPaths(
+        r: *Run,
+        args: []const []const u8,
+        paths: []const []const u8,
+        highest_success: u8,
+    ) Error![]const u8 {
+        var room: usize = command_line_bytes -| (r.git.program.len + 1);
+        for (args) |arg| room -|= arg.len + 1;
+        var printed: std.ArrayList(u8) = .empty;
+        var rest = paths;
+        while (rest.len != 0) {
+            const count = pathsWithin(room, rest);
+            const command = try std.mem.concat(r.arena, []const u8, &.{ args, rest[0..count] });
+            const output = try r.exec(command);
+            if (output.code > highest_success) return r.failed(command, output);
+            if (count == rest.len and printed.items.len == 0) return output.stdout;
+            try printed.appendSlice(r.arena, output.stdout);
+            rest = rest[count..];
+        }
+        return printed.items;
+    }
+
+    /// How many paths at the start of `paths` take `room` bytes at most with their ends: one at
+    /// least, where `paths` has one.
+    fn pathsWithin(room: usize, paths: []const []const u8) usize {
+        var taken: usize = 0;
+        for (paths, 0..) |path, count| {
+            taken += path.len + 1;
+            if (taken > room) return @max(count, 1);
+        }
+        return paths.len;
+    }
+
     /// Like `out`, without the line end git adds.
     pub fn line(r: *Run, args: []const []const u8) Error![]const u8 {
         return std.mem.trimEnd(u8, try r.out(args), "\r\n");
@@ -1045,6 +1086,19 @@ fn decimal(text: []const u8) ?u32 {
     if (text.len == 0) return null;
     for (text) |c| if (!std.ascii.isDigit(c)) return null;
     return std.fmt.parseInt(u32, text, 10) catch null;
+}
+
+test "a command over paths takes those its room holds, and one that alone is longer" {
+    const expectEqual = std.testing.expectEqual;
+    const paths: []const []const u8 = &.{ "ab", "cd", "efgh", "i" };
+    try expectEqual(4, Run.pathsWithin(100, paths));
+    try expectEqual(4, Run.pathsWithin(13, paths));
+    try expectEqual(3, Run.pathsWithin(12, paths));
+    try expectEqual(2, Run.pathsWithin(6, paths));
+    try expectEqual(1, Run.pathsWithin(5, paths));
+    try expectEqual(1, Run.pathsWithin(0, paths));
+    try expectEqual(1, Run.pathsWithin(3, paths[2..]));
+    try expectEqual(0, Run.pathsWithin(10, &.{}));
 }
 
 test "the version of git is its first three numbers, whatever follows them" {

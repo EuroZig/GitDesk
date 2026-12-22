@@ -335,7 +335,8 @@ Why: [ADR 0042](adr/index.md#0042).
   are text (`-L`), and those have 0. A file a side deleted, one git takes as binary, by its
   content or its attributes, and one the working tree lacks have none. The paths are the
   commands' arguments, so a read with many conflicted files reads each once, and runs two git
-  commands at most; one with none runs neither. A marker longer than seven, which the attribute
+  commands, or each in as many as keep a command line within its length (`Run.overPaths`); one
+  with none runs neither. A marker longer than seven, which the attribute
   `conflict-marker-size` asks for, is not counted.
   `tip` says what HEAD is on, as `git status` says it: `detached` where it names the branch
   `(detached)`, a commit, a tag or a rebase that waits checked out, with `branch` empty;

@@ -302,10 +302,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.ShowBranch" => {
             const shown = core.BranchOf.shownBy(app, call.action);
             // `prepare` refused a branch the status doesn't hold, in the same message.
-            Always.at(.branch_shown_is_in_the_status, if (shown.remote) |remote|
-                app.remoteBranchOf(remote, shown.branch) != null
-            else
-                forms.contains(app.st().branches, shown.branch));
+            Always.at(.branch_shown_is_in_the_status, shown.inStatus(app));
             app.showBranch(shown);
         },
         // The milestone shown is the one asked for, before the issues arrive.

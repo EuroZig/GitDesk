@@ -154,8 +154,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // that couldn't be opened is the one its dialog names, and its folder is not there to move
         // (docs/adr/index.md#0223).
         .@"Op.RemoveRepository" => remove: {
-            const repository = p.repository orelse app.current.get() orelse
-                return invalid(op, said(app, .no_repository_cause));
+            const repository = p.repository orelse app.current.get() orelse return noRepository(op, app);
             break :remove .{
                 .repository = dupe(a, repository),
                 .moveToTrash = switch (call.action) {
@@ -166,11 +165,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The repository open (ADR 0172).
         .@"Op.SetRepositoryAlias" => .{
-            .repository = dupe(a, app.current.get() orelse return invalid(op, said(app, .no_repository_cause))),
+            .repository = dupe(a, app.current.get() orelse return noRepository(op, app)),
             .alias = text(a, app.formValues(.CreateAliasDialog).alias),
         },
         .@"Op.RemoveAlias" => .{
-            .repository = dupe(a, app.current.get() orelse return invalid(op, said(app, .no_repository_cause))),
+            .repository = dupe(a, app.current.get() orelse return noRepository(op, app)),
         },
         // A repository opens with the worktree it had open
         // (docs/adr/index.md#0115).
@@ -180,7 +179,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The worktree opens in place of the current repository's folder; its own folder is no other.
         .@"Op.SwitchWorktree" => worktree: {
-            const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
+            const repository = app.current.get() orelse return noRepository(op, app);
             const own = core.eql(p.worktree, repository);
             break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
         },
@@ -197,7 +196,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The folder of the name typed beside the worktree's; the window's repository keeps it open
         // there where the window shows it.
         .@"Op.RenameWorktree" => renamed: {
-            const current = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
+            const current = app.current.get() orelse return noRepository(op, app);
             const name = app.formValues(.RenameWorktreeDialog).name orelse "";
             const shown = if (app.worktree.get()) |open| core.eql(open, p.worktree) else false;
             break :renamed .{
@@ -411,9 +410,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.LoadCompare" => .{ .branch = switch (call.action) {
             .@"compare.branch.select" => picked: {
                 const branch = p.branch orelse return invalid(op, "no branch is picked");
-                const s = app.st();
-                if (!forms.contains(s.branches, branch) or core.eql(branch, s.branch))
-                    return invalid(op, "no other branch has the name typed");
+                if (!otherBranch(app, branch)) return invalid(op, "no other branch has the name typed");
                 break :picked dupe(a, branch);
             },
             .@"compare.clear" => null,
@@ -424,9 +421,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const branch = switch (call.action) {
                 .@"dialog.branch.select" => |picked| picked.branch,
             };
-            const s = app.st();
-            if (!forms.contains(s.branches, branch) or core.eql(branch, s.branch))
-                return invalid(op, "no other branch has the name picked");
+            if (!otherBranch(app, branch)) return invalid(op, "no other branch has the name picked");
             break :preview .{ .branch = dupe(a, branch) };
         },
         // The layout it names, or hidden white space the other way round.
@@ -716,11 +711,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // (docs/adr/index.md#0215).
         .@"Op.ShowBranch" => page: {
             const shown = core.BranchOf.shownBy(app, call.action);
-            const known = if (shown.remote) |remote|
-                app.remoteBranchOf(remote, shown.branch) != null
-            else
-                forms.contains(app.st().branches, shown.branch);
-            if (!known) return invalid(op, "the repository has no such branch");
+            if (!shown.inStatus(app)) return invalid(op, "the repository has no such branch");
             break :page .{
                 .from = shown.ref(a),
                 .offset = 0,
@@ -833,6 +824,17 @@ fn authorHistoryPage(
 /// The text `id`, with no values, in the language of `app`.
 fn said(app: *const Window, id: PlainId) []const u8 {
     return plain(app.shared.language, id);
+}
+
+/// The window has no repository open for the call to act on.
+fn noRepository(comptime op: M.Operation, app: *const Window) Rt.Prepared(op) {
+    return invalid(op, said(app, .no_repository_cause));
+}
+
+/// Whether `branch` is a local branch the status holds other than the one checked out.
+fn otherBranch(app: *const Window, branch: []const u8) bool {
+    const s = app.st();
+    return forms.contains(s.branches, branch) and !core.eql(branch, s.branch);
 }
 
 /// The dialog under the call holds no branch: its form is not valid, as its field says.
@@ -1246,7 +1248,7 @@ fn archiveExport(a: Allocator, app: *const Window, p: t.ExportParams) Rt.Prepare
         .{ dupe(a, sha), texts.shortSha(sha) }
     else
         return invalid(op, "nothing to export is named");
-    const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
+    const repository = app.current.get() orelse return noRepository(op, app);
     return .{ .request = .{ .rev = rev, .save = .{
         .name = texts.savedName(a, forms.lastPart(repository), what, .zip),
         .kind = .zip,
@@ -1260,7 +1262,7 @@ fn archiveExport(a: Allocator, app: *const Window, p: t.ExportParams) Rt.Prepare
 /// proposed is named by the short SHA of the one, or of the oldest and the newest.
 fn patchExport(a: Allocator, app: *const Window, sha: []const u8) Rt.Prepared(.@"Op.SavePatch") {
     const op = .@"Op.SavePatch";
-    const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
+    const repository = app.current.get() orelse return noRepository(op, app);
     const picked = app.selection.commits.get() orelse &.{};
     var shas: std.ArrayList([]const u8) = .empty;
     if (forms.contains(picked, sha)) {
@@ -1595,7 +1597,7 @@ fn included(a: Allocator, app: *const Window, whole: bool) struct {
 /// is named by the repository's folder: "gitdesk-changes.patch".
 fn changesPatch(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CreatePatch") {
     const op = .@"Op.CreatePatch";
-    const repository = app.current.get() orelse return invalid(op, said(app, .no_repository_cause));
+    const repository = app.current.get() orelse return noRepository(op, app);
     const taken = included(a, app, false);
     if (taken.paths.len + taken.lines.len == 0) return invalid(op, "no change is included");
     return .{ .request = .{ .paths = taken.paths, .lines = taken.lines, .save = .{

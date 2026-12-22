@@ -284,12 +284,11 @@ pub fn commitsRequest(
         },
         else => selectedIssue(app),
     } orelse return invalid(op, "no issue is selected");
-    const commits = app.st().commits;
-    if (commits.len == 0) return invalid(op, "the branch has no commit");
+    const head = app.headSha() orelse return invalid(op, "the branch has no commit");
     const searched = links.searchedBy(a, issue);
     return .{ .request = uim.typed.clone(a, t.IssueCommitsRequest{
         .issue = issue.id,
-        .from = commits[0].sha,
+        .from = head,
         .fixedBy = issue.fixedBy,
         .prefix = searched.prefix,
         .numbers = searched.numbers,
@@ -1951,7 +1950,7 @@ fn namingOf(a: Allocator, app: *const Window) []const issue_graph.Naming {
         var ids: std.ArrayList([]const u8) = .empty;
         for ([_][]const u8{ commit.summary, commit.description orelse "" }) |text| {
             for (links.parts(a, text, context)) |part| if (part.link) |link| switch (link) {
-                .issue => |issue| forms.appendOnce(a, &ids, issue.id),
+                .issue => |issue| forms.appendOnce([]const u8, a, &ids, issue.id),
                 .web => {},
             };
         }
@@ -1979,21 +1978,18 @@ fn namingRequest(a: Allocator, app: *const Window) ?t.NamingCommitsRequest {
     const area = &app.issues_area;
     if (area.layout != .graph or !area.show_commits) return null;
     const read = app.issues.get() orelse return null;
-    const commits = app.st().commits;
-    if (commits.len == 0) return null;
+    const head = app.headSha() orelse return null;
     const filter: Filter = .of(app);
     var prefixes: std.ArrayList([]const u8) = .empty;
     var numbers: std.ArrayList(u64) = .empty;
     for (read.issues) |issue| if (filter.shows(issue)) {
         const searched = links.searchedBy(a, issue);
-        forms.appendOnce(a, &prefixes, searched.prefix);
-        for (searched.numbers) |number| {
-            if (std.mem.findScalar(u64, numbers.items, number) == null) must(numbers.append(a, number));
-        }
+        forms.appendOnce([]const u8, a, &prefixes, searched.prefix);
+        for (searched.numbers) |number| forms.appendOnce(u64, a, &numbers, number);
     };
     if (prefixes.items.len == 0) return null;
     return uim.typed.clone(a, t.NamingCommitsRequest{
-        .from = commits[0].sha,
+        .from = head,
         .prefixes = prefixes.items,
         .numbers = numbers.items,
     });
@@ -2106,11 +2102,8 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     out.thenBy = criterionItems(a, if (order.then) |then| then.criterion else null, order.first.criterion);
     if (area.layout == .board) out.reorderRefused = reorderRefusal(app.words(), order);
     const read = app.issues.get() orelse {
-        for (running) |*r| if (r.call(.@"Op.ShowIssues") != null or r.call(.@"Op.ReadIssues") != null or
-            r.call(.@"Op.ReadArrivedIssues") != null)
-        {
-            out.rowsLabel = plain(app.shared.language, .loading);
-        };
+        if (core.runs(running, .@"Op.ShowIssues") or core.runs(running, .@"Op.ReadIssues") or
+            core.runs(running, .@"Op.ReadArrivedIssues")) out.rowsLabel = plain(app.shared.language, .loading);
         return out;
     };
     const labels = must(a.alloc(t.LabelItem, read.labels.len));
@@ -2464,10 +2457,7 @@ fn details(
     }
     const searched = app.formValues(.IssueForm);
     var blocks: std.ArrayList(t.IssueLink) = .empty;
-    for (read.issues) |other| for (other.blockedBy) |id| if (eql(id, issue.id)) {
-        must(blocks.append(a, linkOf(other)));
-        break;
-    };
+    for (read.issues) |other| if (forms.contains(other.blockedBy, issue.id)) must(blocks.append(a, linkOf(other)));
     var blocked_by: std.ArrayList(t.IssueLink) = .empty;
     for (issue.blockedBy) |id| if (index.get(id)) |at| must(blocked_by.append(a, linkOf(read.issues[at])));
     const known = referencesKnown(a, app);

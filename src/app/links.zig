@@ -11,6 +11,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
+const forms = @import("forms.zig");
 const t = core.t;
 const must = uim.must;
 const Window = core.Window;
@@ -274,14 +275,11 @@ pub const Searched = struct { prefix: []const u8, numbers: []const u64 };
 /// `a`.
 pub fn searchedBy(a: Allocator, issue: t.Issue) Searched {
     var numbers: std.ArrayList(u64) = .empty;
-    const add = struct {
-        fn add(arena: Allocator, list: *std.ArrayList(u64), number: u64) void {
-            if (std.mem.findScalar(u64, list.items, number) == null) must(list.append(arena, number));
-        }
-    }.add;
-    if (issue.number) |number| add(a, &numbers, number);
-    for (issue.forgeIds) |forge_id| add(a, &numbers, forge_id.number);
-    for (issue.providerIds) |provider_id| if (numbered(provider_id)) |own| add(a, &numbers, own.number);
+    if (issue.number) |number| forms.appendOnce(u64, a, &numbers, number);
+    for (issue.forgeIds) |forge_id| forms.appendOnce(u64, a, &numbers, forge_id.number);
+    for (issue.providerIds) |provider_id| {
+        if (numbered(provider_id)) |own| forms.appendOnce(u64, a, &numbers, own.number);
+    }
     return .{ .prefix = issue.id[0..@min(issue.id.len, shortest_issue_id)], .numbers = numbers.items };
 }
 
@@ -352,12 +350,8 @@ pub fn endsWithClosingWord(text: []const u8) bool {
 /// is not on github.com. GitHub Desktop links the issues of the repository a fork is of, which it
 /// asks GitHub's API for, and finds its remote by the name `upstream`.
 fn repositoryPage(a: Allocator, remotes: []const t.RemoteInfo) ?[]const u8 {
-    for (remotes) |remote| if (std.mem.eql(u8, remote.name, "upstream")) {
-        if (pageOf(a, remote.url orelse break)) |page| return page;
-    };
-    for (remotes) |remote| if (std.mem.eql(u8, remote.name, "origin")) return pageOf(a, remote.url orelse return null);
-    if (remotes.len == 0) return null;
-    return pageOf(a, remotes[0].url orelse return null);
+    if (forms.remoteOf(remotes, "upstream")) |upstream| if (upstream.url) |url| if (pageOf(a, url)) |page| return page;
+    return pageOf(a, (forms.defaultRemoteOf(remotes) orelse return null).url orelse return null);
 }
 
 /// The page on github.com of the repository at `url`, as GitHub Desktop's `parseRemote` reads a

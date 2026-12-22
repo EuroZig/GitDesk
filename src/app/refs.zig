@@ -119,9 +119,7 @@ pub fn refsModel(a: Allocator, app: *const Window, chrome: t.Chrome, running: []
         .count = app.words().no_refs,
     };
     const read = area.read.get() orelse {
-        for (running) |*r| if (r.call(.@"Op.ShowRefs") != null) {
-            out.count = words.plain(app.shared.language, .loading);
-        };
+        if (core.runs(running, .@"Op.ShowRefs")) out.count = words.plain(app.shared.language, .loading);
         return out;
     };
     const shown = area.shown.get() orelse &.{};

@@ -109,7 +109,9 @@ pub fn namedBy(a: Allocator, issue: t.Issue, known: Known, naming: []const Namin
     return .{ .issues = issues.items, .commits = commits.items, .people = people.items };
 }
 
-const once = core.forms.appendOnce;
+fn once(a: Allocator, list: *std.ArrayList([]const u8), item: []const u8) void {
+    core.forms.appendOnce([]const u8, a, list, item);
+}
 
 /// The graph of `shown`, `named` what each names, by the rules of this file's comment.
 pub fn grid(a: Allocator, shown: []const t.Issue, named: []const Named, show: Show) t.IssueGraph {

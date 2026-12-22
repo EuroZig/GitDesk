@@ -383,11 +383,7 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     // The branch the history shows: deleted, pruned or gone otherwise, History is selected;
     // checked out, a local one's history is HEAD's (ADR 0215).
     if (app.shownBranch()) |shown| {
-        const gone = if (shown.remote) |remote|
-            app.remoteBranchOf(remote, shown.branch) == null
-        else
-            !forms.contains(s.branches, shown.branch);
-        if (gone) {
+        if (!shown.inStatus(app)) {
             app.showHistory();
         } else if (shown.remote == null and eql(shown.branch, s.branch)) {
             app.history.branch_commits.clear();

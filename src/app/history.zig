@@ -9,6 +9,7 @@ const Always = uim.Always;
 const core = @import("../app.zig");
 const Held = @import("held.zig").Held;
 const CommitList = @import("commit_list.zig").CommitList;
+const forms = @import("forms.zig");
 const M = core.M;
 const t = core.t;
 const must = uim.must;
@@ -161,6 +162,13 @@ pub const BranchOf = struct {
             .@"window.back" => app.trailBranch(.back),
             .@"window.forward" => app.trailBranch(.forward),
         };
+    }
+
+    /// Whether the status the window holds lists it: among its local branches, or among the
+    /// branches of its remote.
+    pub fn inStatus(b: BranchOf, app: *const Window) bool {
+        if (b.remote) |remote| return app.remoteBranchOf(remote, b.branch) != null;
+        return forms.contains(app.st().branches, b.branch);
     }
 
     /// What a local branch's full ref has before its name.
@@ -449,8 +457,7 @@ pub fn shownRef(app: *const Window, a: Allocator) ?[]const u8 {
 
 /// Whether the commit `sha` is loaded or of the comparison shown, and is HEAD.
 pub fn commitIsHead(app: *const Window, sha: []const u8) bool {
-    const commits = app.st().commits;
-    if (commits.len == 0 or !eql(commits[0].sha, sha)) return false;
+    if (!eql(app.headSha() orelse return false, sha)) return false;
     return app.commitOf(sha) != null;
 }
 

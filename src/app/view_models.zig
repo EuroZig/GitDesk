@@ -338,7 +338,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
         .pinnedBranches = pinnedRows(a, app, branch_shown),
         .branches = branchTree(a, app, branch_shown),
         .remoteBranches = remoteTree(a, app, branch_shown),
-        .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
+        .worktrees = if (more) worktrees(a, app) else &.{},
         .submodules = submodules(a, app),
         .milestones = if (milestones_listed) Window.milestoneItems(a, app, shown == .issues) else &.{},
         .sections = sections,
@@ -800,7 +800,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
             in,
             on_branch,
             if (s.operation == .rebase) s.rebasedBranch else null,
-            if (s.commits.len != 0) s.commits[0].sha else null,
+            app.headSha(),
         ),
         .files = files,
         .filesLabel = texts.shownFiles(a, in, shown.len, s.changes.len),
@@ -916,7 +916,7 @@ fn historyTitle(a: Allocator, app: *const Window) []const u8 {
     if (shownName(a, app)) |shown| return shown;
     const s = app.st();
     if (s.tip != .detached) return s.branch;
-    return texts.checkedOut(a, app.shared.language, null, if (s.commits.len != 0) s.commits[0].sha else null);
+    return texts.checkedOut(a, app.shared.language, null, app.headSha());
 }
 
 /// The commits moved by the keyboard, where they would go and the hint that says what is moved,
@@ -1066,9 +1066,7 @@ fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.Ref
         .placeholder = app.words().no_reflog_entry_selected,
     };
     const read = app.reflog.get() orelse {
-        for (running) |*r| if (r.call(.@"Op.ShowReflog") != null) {
-            out.count = words.plain(app.shared.language, .loading);
-        };
+        if (core.runs(running, .@"Op.ShowReflog")) out.count = words.plain(app.shared.language, .loading);
         return out;
     };
     const selected = app.selectedReflogEntry();
@@ -1292,9 +1290,10 @@ fn branches(a: Allocator, app: *const Window, except: []const u8) []const t.Bran
     return out.items;
 }
 
-/// The worktrees of the current repository as the sidebar shows them, the main one first.
-fn worktrees(a: Allocator, app: *const Window) ?[]const t.WorktreeItem {
-    const open = app.workTree() orelse return null;
+/// The worktrees of the current repository as the sidebar shows them, the main one first; of a
+/// window with a working tree.
+fn worktrees(a: Allocator, app: *const Window) []const t.WorktreeItem {
+    const open = app.workTree().?;
     const listed_ones = app.st().worktrees;
     const out = must(a.alloc(t.WorktreeItem, listed_ones.len));
     for (out, listed_ones) |*item, worktree| {

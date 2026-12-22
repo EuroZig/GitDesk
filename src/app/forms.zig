@@ -340,9 +340,8 @@ pub fn cloneName(source: []const u8) ?[]const u8 {
 /// The URL of the default remote of the status `s`, the one `remoteName` names, as the saved state
 /// keeps it for Clone Again (`savedUrl`); null where the status names none, or it has no URL.
 pub fn defaultRemoteUrl(a: Allocator, s: t.Status) ?[]const u8 {
-    const name = s.remoteName orelse return null;
-    for (s.remotes) |remote| if (std.mem.eql(u8, remote.name, name)) return savedUrl(a, remote.url orelse return null);
-    return null;
+    const remote = remoteOf(s.remotes, s.remoteName orelse return null) orelse return null;
+    return savedUrl(a, remote.url orelse return null);
 }
 
 /// The URL `url` as the saved state keeps it, without a password: a URL of the web without the
@@ -1227,14 +1226,19 @@ pub fn remoteOf(remotes: []const t.RemoteInfo, name: []const u8) ?t.RemoteInfo {
     return null;
 }
 
+/// The default remote among `remotes`, as GitHub Desktop's `findDefaultRemote` names it: `origin`,
+/// else the first there is; null where there is none.
+pub fn defaultRemoteOf(remotes: []const t.RemoteInfo) ?t.RemoteInfo {
+    return remoteOf(remotes, "origin") orelse if (remotes.len != 0) remotes[0] else null;
+}
+
 /// The remote Push Branch proposes for the local branch `branch`: the remote of its upstream, the
 /// one its config names; else the one a publish of it uses, as the status names the current
 /// branch's (`Status.remoteName`): `origin`, else the first there is. Null without a remote.
 pub fn pushRemoteOf(s: t.Status, branch: []const u8) ?[]const u8 {
     for (s.remotes) |remote| if (contains(remote.trackedBy, branch)) return remote.name;
     if (std.mem.eql(u8, branch, s.branch)) if (s.remoteName) |name| if (remoteOf(s.remotes, name) != null) return name;
-    if (remoteOf(s.remotes, "origin")) |origin| return origin.name;
-    return if (s.remotes.len != 0) s.remotes[0].name else null;
+    return if (defaultRemoteOf(s.remotes)) |remote| remote.name else null;
 }
 
 /// The branch on `remote` Push Branch proposes to push the local branch `branch` to: the branch of
@@ -1431,9 +1435,10 @@ pub fn contains(list: []const []const u8, item: []const u8) bool {
     return false;
 }
 
-/// `item` appended to `list` where it holds it not.
-pub fn appendOnce(a: Allocator, list: *std.ArrayList([]const u8), item: []const u8) void {
-    if (!contains(list.items, item)) must(list.append(a, item));
+/// `item` appended to `list` where it holds it not: a text by its bytes, another item by its value.
+pub fn appendOnce(comptime T: type, a: Allocator, list: *std.ArrayList(T), item: T) void {
+    const held = if (T == []const u8) contains(list.items, item) else std.mem.findScalar(T, list.items, item) != null;
+    if (!held) must(list.append(a, item));
 }
 
 // ---- the rules of an issue (docs/adr/0286-issues-are-an-area-of-the-window.md) ----

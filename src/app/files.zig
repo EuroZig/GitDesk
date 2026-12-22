@@ -136,10 +136,10 @@ fn trailRequest(a: Allocator, app: *const Window, way: Window.TrailWay) t.FilesS
     return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = path, .blame = blame });
 }
 
-/// Whether the window knows the commit `sha`: the history lists or loaded it, or the area shows it.
+/// Whether the window knows the commit `sha`: the history read it, or the area shows it.
 fn commitKnown(app: *const Window, sha: []const u8) bool {
     if (app.files.at.get()) |shown| if (eql(shown, sha)) return true;
-    return summaryOf(app, sha) != null;
+    return app.commitOf(sha) != null;
 }
 
 /// Whether HEAD's tree, as the window read it last, holds a file at `path`.
@@ -170,19 +170,12 @@ pub fn showStarts(app: *Window, request: t.FilesShown) void {
             var arena: std.heap.ArenaAllocator = .init(app.gpa);
             defer arena.deinit();
             area.at.set(app.gpa, request.rev);
-            const summary = summaryOf(app, request.rev);
+            const summary = if (app.commitOf(request.rev)) |commit| commit.summary else null;
             area.at_title.set(app.gpa, texts.filesAt(arena.allocator(), app.shared.language, request.rev, summary));
         }
         area.forgetTree();
     }
     if (request.path) |path| selectTreeFile(app, path);
-}
-
-/// The summary of the commit `sha`, as the history lists or loaded it.
-fn summaryOf(app: *const Window, sha: []const u8) ?[]const u8 {
-    for (app.listedCommits()) |commit| if (eql(commit.sha, sha)) return commit.summary;
-    for (app.loadedCommits()) |commit| if (eql(commit.sha, sha)) return commit.summary;
-    return null;
 }
 
 /// `prepare` of `Op.ShowFile`: a file the tree read holds, of the commit it named, with its blame
@@ -276,9 +269,7 @@ pub fn treeAgain(app: *const Window) ?t.FilesRequest {
 
 /// Whether `read`, a tree of HEAD, is of another commit than HEAD is now; false where none was read.
 fn moved(app: *const Window, read: ?t.FileTree) bool {
-    const commits = app.st().commits;
-    const now: ?[]const u8 = if (commits.len != 0) commits[0].sha else null;
-    return !core.optionalEql((read orelse return false).commit, now);
+    return !core.optionalEql((read orelse return false).commit, app.headSha());
 }
 
 /// Whether the window wants HEAD's files, which the task `ReadHeadFiles` reads: it holds none, or
@@ -340,7 +331,7 @@ pub fn filesModel(
         .blame = area.blame_shown,
         .blameItem = if (area.blame_shown) app.words().hide_blame else app.words().show_blame,
     };
-    const reading = runs(running, .@"Op.ShowFiles");
+    const reading = core.runs(running, .@"Op.ShowFiles");
     const read = area.tree.get() orelse {
         if (reading) out.count = words.plain(app.shared.language, .loading);
         return out;
@@ -350,15 +341,9 @@ pub fn filesModel(
     out.rows = @intCast(rows.len);
     out.rowsKey = area.rows_key;
     out.selectedRow = area.selected_row;
-    const showing = reading or runs(running, .@"Op.ShowFile");
-    out.file = fileArea(app, showing, showing or runs(running, .@"Op.ShowBlame"));
+    const showing = reading or core.runs(running, .@"Op.ShowFile");
+    out.file = fileArea(app, showing, showing or core.runs(running, .@"Op.ShowBlame"));
     return out;
-}
-
-/// Whether a call of `op` runs.
-fn runs(running: []const core.Running, comptime op: M.Operation) bool {
-    for (running) |*r| if (r.call(op) != null) return true;
-    return false;
 }
 
 /// The detail: the file selected with its lines, or why none show; `reading` while a call reads

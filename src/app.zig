@@ -102,6 +102,12 @@ pub const OpError = Rt.OpError;
 /// A request in flight, as the runtime hands it to `state` and `viewModel`.
 pub const Running = Rt.Running;
 
+/// Whether a call of `op` is among those in flight, `running`.
+pub fn runs(running: []const Running, comptime op: M.Operation) bool {
+    for (running) |*r| if (r.call(op) != null) return true;
+    return false;
+}
+
 /// The branch the dialog of a merge or of a rebase picked last, and what a merge of it into HEAD
 /// would do: null while `Op.PreviewMerge` reads it.
 const MergePreview = struct {
@@ -522,6 +528,12 @@ pub const Window = struct {
     /// The status of the current repository, or an empty one.
     pub fn st(app: *const Window) t.Status {
         return app.status.get() orelse empty_status;
+    }
+
+    /// The commit HEAD is at, as the status says; none where it has none.
+    pub fn headSha(app: *const Window) ?[]const u8 {
+        const commits = app.st().commits;
+        return if (commits.len != 0) commits[0].sha else null;
     }
 
     pub fn repositoryList(app: *const Window) []const []const u8 {

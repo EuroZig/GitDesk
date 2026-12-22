@@ -63,21 +63,15 @@ pub const AuthorsArea = struct {
 /// The authors read take the place of those read before, and the list is joined again.
 pub fn takeAuthors(app: *Window, read: t.Authors) void {
     app.authors.read.set(app.gpa, read);
-    app.authors.read_at.setMaybe(app.gpa, headNow(app));
+    app.authors.read_at.setMaybe(app.gpa, app.headSha());
     joinAuthors(app);
-}
-
-/// The commit HEAD is at, as the status says; none where it has none.
-fn headNow(app: *const Window) ?[]const u8 {
-    const commits = app.st().commits;
-    return if (commits.len != 0) commits[0].sha else null;
 }
 
 /// Whether the authors are read again after a call's status, as the history is: where they were
 /// read, and HEAD moved since.
 pub fn authorsMoved(app: *const Window) bool {
     if (app.authors.read.get() == null) return false;
-    return !core.optionalEql(app.authors.read_at.get(), headNow(app));
+    return !core.optionalEql(app.authors.read_at.get(), app.headSha());
 }
 
 /// The list is joined again of the authors read and the issues read, where the authors were read:
@@ -358,9 +352,7 @@ pub fn authorsModel(a: Allocator, app: *const Window, chrome: t.Chrome, running:
         .placeholder = app.words().no_author_selected,
     };
     const people = area.people.get() orelse {
-        for (running) |*r| if (r.call(.@"Op.ShowAuthors") != null) {
-            out.count = words.plain(app.shared.language, .loading);
-        };
+        if (core.runs(running, .@"Op.ShowAuthors")) out.count = words.plain(app.shared.language, .loading);
         return out;
     };
     const shown = area.shown.get() orelse &.{};
@@ -397,9 +389,7 @@ fn page(a: Allocator, app: *const Window, place: u32, running: []const core.Runn
     }
     const of = area.weeks_of.get() orelse "";
     if (!std.ascii.eqlIgnoreCase(of, person.email)) {
-        const reading = for (running) |*r| {
-            if (r.call(.@"Op.SelectAuthor") != null or r.call(.@"Op.ShowAuthors") != null) break true;
-        } else false;
+        const reading = core.runs(running, .@"Op.SelectAuthor") or core.runs(running, .@"Op.ShowAuthors");
         out.chart = if (reading) .loading else .unread;
         return out;
     }

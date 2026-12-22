@@ -1155,10 +1155,9 @@ func setUpRows(_ table: NSTableView, in scroll: NSScrollView,
 }
 
 /// Puts `header` over `scroll`, the list, in `pane`, under its safe area, each as wide as the pane
-/// and the list taking the room left. Returns their column.
+/// and the list taking the room left.
 @MainActor
-@discardableResult
-func placeList(_ scroll: NSScrollView, under header: [NSView], in pane: NSView) -> NSStackView {
+func placeList(_ scroll: NSScrollView, under header: [NSView], in pane: NSView) {
     scroll.automaticallyAdjustsContentInsets = false
     scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
     let stack = column(header + [scroll], spacing: 0)
@@ -1174,7 +1173,6 @@ func placeList(_ scroll: NSScrollView, under header: [NSView], in pane: NSView) 
         stack.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
         stack.bottomAnchor.constraint(equalTo: pane.bottomAnchor),
     ])
-    return stack
 }
 
 /// The image of the SF Symbol `name` at `size` points and `weight`: by default the small chevron or

@@ -351,6 +351,17 @@ final class DiffLines: NSView {
         split && side == .new ? newStarts : oldStarts
     }
 
+    /// The length in UTF-16 units of line `index` of `side`'s text, its line feed left out.
+    private func length(ofLine index: Int, _ side: DiffSide) -> Int {
+        DiffLines.length(ofLine: index, in: starts(side))
+    }
+
+    /// The length in UTF-16 units of line `index` of a text whose lines start at `starts`, its line
+    /// feed left out.
+    private static func length(ofLine index: Int, in starts: [Int]) -> Int {
+        starts[index + 1] - starts[index] - 1
+    }
+
     /// The line `side` shows in the row at `index`, nil past the rows and on a side without one;
     /// with `end`, the row after the last hunk too.
     private func line(_ index: Int, _ side: DiffSide, end withEnd: Bool = false) -> Line? {
@@ -393,9 +404,9 @@ final class DiffLines: NSView {
         for (index, shownLine) in shownLines.enumerated() {
             guard let shownLine else { continue }
             if shownLine.kind == GD_DiffRowKind_hunk {
-                let length = starts[index + 1] - starts[index] - 1
                 styled.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
-                                    range: NSRange(location: starts[index], length: length))
+                                    range: NSRange(location: starts[index],
+                                                   length: DiffLines.length(ofLine: index, in: starts)))
             }
             for part in next.syntax(shownLine) {
                 styled.addAttribute(.foregroundColor, value: DiffSyntax.color(part.scope),
@@ -489,8 +500,7 @@ final class DiffLines: NSView {
                 if moved {
                     return (shownLine.row, forward ? 0 : shownLine.length)
                 }
-                let length = shownStarts[index + 1] - shownStarts[index] - 1
-                let units = min(max(0, location - shownStarts[index]), length)
+                let units = min(max(0, location - shownStarts[index]), length(ofLine: index, side))
                 return (shownLine.row, made(side).bytes(shownLine, upTo: units))
             }
             index += forward ? 1 : -1
@@ -571,20 +581,23 @@ final class DiffLines: NSView {
         showSelection()
     }
 
+    /// The index of the row of the diff at `point` of the text of `side`, nil past its lines: above
+    /// them, below them, and on the row after the last hunk.
+    private func row(at point: NSPoint, _ side: DiffSide) -> Int? {
+        let index = Int(floor(point.y / DiffLines.rowHeight))
+        return index >= 0 && index < lines(side).count ? index : nil
+    }
+
     /// Whether a press at `point` of the text of `side` selects text: on a row of the diff but
     /// the row after the last hunk, while the event offers it.
     func selectsText(at point: NSPoint, _ side: DiffSide) -> Bool {
-        let index = Int(floor(point.y / DiffLines.rowHeight))
-        return shown?.can(GD_ACTION_diff_text_select) == true && index >= 0 && index < lines(side).count
+        shown?.can(GD_ACTION_diff_text_select) == true && row(at: point, side) != nil
     }
 
     /// A right click at `point` of the text of `side`: whether it asks for the menu of the text,
     /// of that side, on a row of the diff but the row after the last hunk.
     func asksTextMenu(_ point: NSPoint, _ side: DiffSide) -> Bool {
-        let index = Int(floor(point.y / DiffLines.rowHeight))
-        guard shown?.can(GD_ACTION_diff_text_contextMenu) == true, index >= 0, index < lines(side).count else {
-            return false
-        }
+        guard shown?.can(GD_ACTION_diff_text_contextMenu) == true, row(at: point, side) != nil else { return false }
         textSide = side
         core?.send(gd_DiffTextSide(side: split ? DiffLines.cSide(side) : nil), gd_send_diff_text_contextMenu)
         return true
@@ -639,7 +652,7 @@ final class DiffLines: NSView {
                 DiffLines.draw(sign.0, at: NSPoint(x: DiffLines.pad, y: baseline), font: DiffLines.font, color: sign.1)
             }
             if shownLine.noNewline, index < lines(side).count {
-                let x = text.lineEnd(starts(side)[index], length: starts(side)[index + 1] - starts(side)[index] - 1)
+                let x = text.lineEnd(starts(side)[index], length: length(ofLine: index, side))
                 DiffLines.draw("⏎̸", at: NSPoint(x: x + DiffLines.sign, y: baseline), font: DiffLines.font,
                                color: .secondaryLabelColor)
             }
@@ -1030,7 +1043,7 @@ final class DiffLines: NSView {
                                             to: nil)
         }
         let shownStarts = starts(side)
-        let length = index + 1 < shownStarts.count ? shownStarts[index + 1] - shownStarts[index] - 1 : 0
+        let length = index + 1 < shownStarts.count ? DiffLines.length(ofLine: index, in: shownStarts) : 0
         let x = column < length ? text.characterX(shownStarts[index] + column) + 1
             : text.lineEnd(shownStarts[index], length: length) + 2
         // The gutter stands over the leading edge of the clip view.
@@ -1084,7 +1097,7 @@ final class DiffLines: NSView {
         let text = view(side).text
         guard line(index, side) != nil, let storage = text.textStorage else { return nil }
         let shownStarts = starts(side)
-        guard column >= 0, column < shownStarts[index + 1] - shownStarts[index] - 1,
+        guard column >= 0, column < length(ofLine: index, side),
               let color = storage.attribute(.foregroundColor, at: shownStarts[index] + column,
                                             effectiveRange: nil) as? NSColor
         else { return nil }
@@ -1098,9 +1111,8 @@ final class DiffLines: NSView {
     /// tinted otherwise, or none; nil where the line has no such character.
     func textMark(row index: Int, side: DiffSide, column: Int) -> String? {
         guard line(index, side) != nil, let storage = view(side).text.textStorage else { return nil }
-        let shownStarts = starts(side)
-        guard column >= 0, column < shownStarts[index + 1] - shownStarts[index] - 1 else { return nil }
-        let at = storage.attributes(at: shownStarts[index] + column, effectiveRange: nil)
+        guard column >= 0, column < length(ofLine: index, side) else { return nil }
+        let at = storage.attributes(at: starts(side)[index] + column, effectiveRange: nil)
         let struck = (at[.strikethroughStyle] as? Int ?? 0) != 0
         let tint = at[.backgroundColor] as? NSColor
         if struck && tint == DiffLines.removedPart { return "removed" }

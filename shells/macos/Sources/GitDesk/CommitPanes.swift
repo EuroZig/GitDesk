@@ -66,19 +66,16 @@ final class CommitPanes {
 
     /// Makes the table a list of rows 44 points tall, of one column, `column` its identifier and
     /// `identifier` the table's, whose rows `owner` gives and whose selection it is told of; and
-    /// puts `header` over them in the list pane, under its safe area. Returns their column.
-    @discardableResult
+    /// puts `header` over them in the list pane, under its safe area.
     func showList(of owner: some NSTableViewDataSource & NSTableViewDelegate, column rowsColumn: String,
-                  identifier: String, header: [NSView]) -> NSStackView {
+                  identifier: String, header: [NSView]) {
         setUpRows(table, in: scroll, of: owner, column: rowsColumn, identifier: identifier)
-        return placeList(scroll, under: header, in: listPane)
+        placeList(scroll, under: header, in: listPane)
     }
 
     /// Puts the notice and `details`, the details of the row selected, with `under` under them,
-    /// over the line and the files and the diff in the detail pane, under its safe area. Returns
-    /// their column.
-    @discardableResult
-    func showDetail(_ details: NSView, under: [NSView] = []) -> NSStackView {
+    /// over the line and the files and the diff in the detail pane, under its safe area.
+    func showDetail(_ details: NSView, under: [NSView] = []) {
         let stack = column([notice.view, details] + under + [detailsLine, bottom], spacing: 0)
         for part in [notice.view, details, detailsLine, bottom] {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -98,7 +95,6 @@ final class CommitPanes {
             stack.bottomAnchor.constraint(lessThanOrEqualTo: detailPane.bottomAnchor),
             fills,
         ])
-        return stack
     }
 
     /// Shows the files and the diff under the details, or hides them, the detail then as tall as

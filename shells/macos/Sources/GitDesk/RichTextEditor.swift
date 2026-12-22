@@ -250,7 +250,9 @@ final class RichTextView: NSTextView {
         if resigned { MainMenu.italicTakesKey(false) }
         return resigned
     }
-    private var string16: NSString { string as NSString }
+
+    /// The text as UTF-16, as `NSRange`s count it.
+    var string16: NSString { string as NSString }
 
     // ---- what is at the caret ----
 

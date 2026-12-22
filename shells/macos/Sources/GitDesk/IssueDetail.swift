@@ -485,11 +485,9 @@ final class IssueDetailView {
                     if let picked, let move = issue.workflowStates[picked].sentMove { move.send(core) }
                 })
         }
-        if !workflow.isEmpty {
-            let state = row(workflow, spacing: 4)
-            state.alignment = .firstBaseline
-            meta.append(state)
-        }
+        let state = row(workflow, spacing: 4)
+        state.alignment = .firstBaseline
+        meta.append(state)
         let author = small(issue.author, weight: .semibold, id: "issue.author")
         let date = small(issue.date, id: "issue.date")
         meta.append(row([symbol("person", size: 11), author], spacing: 4))

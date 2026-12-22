@@ -491,22 +491,20 @@ extension TableCellView {
 // ---- the text around a table ----
 
 extension RichTextView {
-    private var text16: NSString { string as NSString }
-
     private func char(_ at: Int) -> String? {
-        at >= 0 && at < text16.length ? text16.substring(with: NSRange(location: at, length: 1)) : nil
+        at >= 0 && at < string16.length ? string16.substring(with: NSRange(location: at, length: 1)) : nil
     }
 
     /// The table whose character is at `at`.
     func table(at: Int) -> TableAttachment? {
-        guard at >= 0, at < text16.length else { return nil }
+        guard at >= 0, at < string16.length else { return nil }
         return textStorage?.attribute(.attachment, at: at, effectiveRange: nil) as? TableAttachment
     }
 
     /// The characters of the caret's line.
     private func caretLine() -> NSRange {
-        guard let manager = layoutManager, text16.length > 0 else { return NSRange(location: 0, length: 0) }
-        let at = min(selectedRange().location, text16.length - 1)
+        guard let manager = layoutManager, string16.length > 0 else { return NSRange(location: 0, length: 0) }
+        let at = min(selectedRange().location, string16.length - 1)
         var glyphs = NSRange()
         _ = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: at), effectiveRange: &glyphs)
         return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
@@ -531,7 +529,7 @@ extension RichTextView {
         case #selector(NSResponder.moveDown(_:)):
             guard empty else { return false }
             if table(at: at) != nil || table(at: at - 1) != nil {
-                setSelectedRange(NSRange(location: min((table(at: at) != nil ? at : at - 1) + 2, text16.length),
+                setSelectedRange(NSRange(location: min((table(at: at) != nil ? at : at - 1) + 2, string16.length),
                                          length: 0))
                 return true
             }
@@ -543,7 +541,7 @@ extension RichTextView {
                 setSelectedRange(NSRange(location: max((table(at: at) != nil ? at : at - 1) - 1, 0), length: 0))
                 return true
             }
-            let start = at == text16.length && char(at - 1) == "\n" ? at : caretLine().location
+            let start = at == string16.length && char(at - 1) == "\n" ? at : caretLine().location
             let above = char(start - 1) == "\n" && table(at: start - 2) != nil ? start - 2 : start - 1
             guard let found = table(at: above) else { return false }
             enter(found, row: found.grid.cells.count - 1, x: caretX(), top: false)
@@ -589,7 +587,7 @@ extension RichTextView {
         guard shouldChangeText(in: range, replacementString: "") else { return true }
         textStorage?.replaceCharacters(in: range, with: "")
         didChangeText()
-        setSelectedRange(NSRange(location: min(at, text16.length), length: 0))
+        setSelectedRange(NSRange(location: min(at, string16.length), length: 0))
         return true
     }
 
@@ -623,15 +621,15 @@ extension RichTextView {
         case .before:
             location = at > 0 ? at - 1 : at
         case .after:
-            if at + 2 > text16.length {
-                let end = NSRange(location: text16.length, length: 0)
+            if at + 2 > string16.length {
+                let end = NSRange(location: string16.length, length: 0)
                 if shouldChangeText(in: end, replacementString: "\n") {
                     textStorage?.replaceCharacters(in: end, with: NSAttributedString(
                         string: "\n", attributes: RichText.typing(table.style.next, [:], first: false)))
                     didChangeText()
                 }
             }
-            location = min(at + 2, text16.length)
+            location = min(at + 2, string16.length)
         case .up(let x):
             let point = convert(NSPoint(x: x, y: 0), from: nil)
             location = at == 0 ? 0
@@ -639,7 +637,7 @@ extension RichTextView {
         case .down(let x):
             let point = convert(NSPoint(x: x, y: 0), from: nil)
             location = max(characterIndexForInsertion(at: NSPoint(x: point.x, y: rect.maxY + 6)),
-                           min(at + 2, text16.length))
+                           min(at + 2, string16.length))
         }
         setSelectedRange(NSRange(location: location, length: 0))
     }
@@ -693,7 +691,7 @@ extension RichTextView {
         let range = rangeForUserTextChange
         let made = RichText.attributed(blocks)
         guard range.location != NSNotFound, let at = putOnLines(made, in: range) else { return false }
-        setSelectedRange(NSRange(location: min(at + made.length, text16.length), length: 0))
+        setSelectedRange(NSRange(location: min(at + made.length, string16.length), length: 0))
         return true
     }
 
@@ -702,10 +700,10 @@ extension RichTextView {
     /// undo takes back. Where `made` starts in the text, nil where it was not put.
     private func putOnLines(_ made: NSAttributedString, in range: NSRange) -> Int? {
         guard let storage = textStorage else { return nil }
-        let paragraph = text16.paragraphRange(for: NSRange(location: range.location, length: 0))
+        let paragraph = string16.paragraphRange(for: NSRange(location: range.location, length: 0))
         var contentEnd = 0
-        text16.getParagraphStart(nil, end: nil, contentsEnd: &contentEnd, for: NSRange(location: range.location,
-                                                                                         length: 0))
+        string16.getParagraphStart(nil, end: nil, contentsEnd: &contentEnd, for: NSRange(location: range.location,
+                                                                                           length: 0))
         let put = NSMutableAttributedString(attributedString: made)
         let after = range.location > paragraph.location
         if after { put.insert(NSAttributedString(string: "\n"), at: 0) }

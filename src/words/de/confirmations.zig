@@ -37,14 +37,12 @@ pub fn de(comptime Area: type) Area {
             "Seine Änderungen gehen verloren.",
         .discard_named_stash_message = "Möchtest du den Stash „{[message]s}“ wirklich verwerfen? " ++
             "Seine Änderungen gehen verloren.",
-        .discard = "Verwerfen",
 
         .overwrite_stash = "Stash überschreiben?",
         .overwrite_stash_message = "Möchtest du wirklich fortfahren? Der Stash von {[branch]s} wird mit deinen " ++
             "aktuellen Änderungen überschrieben.",
         .overwrite = "Überschreiben",
 
-        .check_out_commit = "Commit auschecken",
         .check_out_commit_message = "Wenn du {[commit]s} auscheckst, bist du auf keinem Branch. Commits, die du " ++
             "dort machst, gehören zu keinem Branch, bis du einen erstellst.",
 
@@ -57,7 +55,6 @@ pub fn de(comptime Area: type) Area {
         .undo_commit_message = "Den Commit „{[summary]s}“ widerrufen? Seine Änderungen bleiben in deinen " ++
             "Dateien, und seine Zusammenfassung kommt zurück in die Commit-Nachricht.",
         .undo_last_commit_message = "Den letzten Commit widerrufen? Seine Änderungen bleiben in deinen Dateien.",
-        .undo = "Widerrufen",
 
         .remove_worktree = "Worktree entfernen",
         .remove_worktree_message = "Möchtest du den Worktree unter {[path]s} wirklich entfernen? Sein Ordner wird " ++
@@ -76,7 +73,6 @@ pub fn de(comptime Area: type) Area {
                 "Repository entfernt, und auf dem Remote wird nichts gelöscht. Die Branches {[branches]s}, die es " ++
                 "verfolgen, haben danach keinen Upstream.",
         },
-        .remove = "Entfernen",
 
         .commit_hidden_changes = "Ausgeblendete Änderungen committen",
         .commit_hidden_message = .{
@@ -155,7 +151,6 @@ pub fn de(comptime Area: type) Area {
             "erneut.",
         .publish_rejected_message = "Das Remote hat schon einen Branch {[branch]s}, mit Commits, die dieser nicht " ++
             "hat. Rufe sie ab, oder benenne diesen Branch um und veröffentliche ihn unter einem anderen Namen.",
-        .fetch = "Abrufen",
 
         .abort = "Abbrechen",
         .nothing_to_abort = "Nichts wartet darauf, abgebrochen zu werden.",

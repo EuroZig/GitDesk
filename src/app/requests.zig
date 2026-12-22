@@ -1284,7 +1284,7 @@ fn patchExport(a: Allocator, app: *const Window, sha: []const u8) Rt.Prepared(.@
         .name = texts.savedName(a, forms.lastPart(repository), what, .patch),
         .kind = .patch,
         .title = app.words().save_as_patch,
-        .prompt = app.words().save_button,
+        .prompt = app.words().save,
     } } };
 }
 
@@ -1601,7 +1601,7 @@ fn changesPatch(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CreatePatch"
         .name = texts.savedName(a, forms.lastPart(repository), "changes", .patch),
         .kind = .patch,
         .title = app.words().create_patch,
-        .prompt = app.words().save_button,
+        .prompt = app.words().save,
     } } };
 }
 

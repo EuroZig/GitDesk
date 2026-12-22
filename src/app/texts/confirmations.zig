@@ -5,6 +5,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const core = @import("../../app.zig");
+const M = core.M;
 const t = core.t;
 const words = @import("gitdesk_machine").words;
 const say = words.say;
@@ -123,6 +124,7 @@ fn titled(title: []const u8, message: []const u8, destructive: bool) t.Confirmat
 /// What a dialog that asks before it acts says, and how its primary button looks.
 pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmation {
     const in = language;
+    const machine = M.texts.of(language);
     return switch (asked) {
         .discardFile => |path| titled(plain(in, .discard_changes), if (path) |file|
             say(a, in, .discard_file_message, .{ .path = file })
@@ -154,7 +156,7 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
                 .branch => |branch| say(a, in, .discard_branch_stash_message, .{ .branch = branch }),
                 .message => |message| say(a, in, .discard_named_stash_message, .{ .message = message }),
             },
-            .primary = plain(in, .discard),
+            .primary = machine.discard,
             .destructive = true,
         },
         // As GitHub Desktop's `overwrite-stashed-changes-dialog.tsx`, with the branch named (ADR 0247).
@@ -165,7 +167,7 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
             .destructive = true,
         },
         .checkoutCommit => |commit| titled(
-            plain(in, .check_out_commit),
+            machine.checkout_commit,
             say(a, in, .check_out_commit_message, .{ .commit = commit }),
             false,
         ),
@@ -183,13 +185,13 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
                 say(a, in, .undo_commit_message, .{ .summary = said })
             else
                 plain(in, .undo_last_commit_message),
-            .primary = plain(in, .undo),
+            .primary = machine.undo,
             .destructive = false,
         },
         .removeWorktree => |path| .{
             .title = plain(in, .remove_worktree),
             .message = say(a, in, .remove_worktree_message, .{ .path = path }),
-            .primary = plain(in, .remove),
+            .primary = machine.remove,
             .destructive = true,
         },
         // git takes it out of the working tree, the index and .gitmodules; its repository stays in
@@ -197,7 +199,7 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
         .removeSubmodule => |path| .{
             .title = plain(in, .remove_submodule),
             .message = say(a, in, .remove_submodule_message, .{ .path = path }),
-            .primary = plain(in, .remove),
+            .primary = machine.remove,
             .destructive = true,
         },
         // git deletes what it knows of the remote's branches, and the upstreams on it.
@@ -211,7 +213,7 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
                     .remote = remote.remote,
                     .branches = listed(a, in, remote.trackedBy),
                 }),
-            .primary = plain(in, .remove),
+            .primary = machine.remove,
             .destructive = true,
         },
         .commitHidden => |commit| .{
@@ -284,21 +286,21 @@ pub fn confirmation(a: Allocator, language: Language, asked: Asked) t.Confirmati
                 say(a, in, .push_rejected_message, .{ .branch = rejected.branch })
             else
                 say(a, in, .publish_rejected_message, .{ .branch = rejected.branch }),
-            .primary = plain(in, .fetch),
+            .primary = machine.fetch,
             .destructive = false,
         },
         .abort => |operation| abort(a, in, operation),
         .removeRepository => |repository| .{
             .title = plain(in, .remove_repository),
             .message = say(a, in, .remove_repository_message, .{ .name = repository.name, .path = repository.path }),
-            .primary = plain(in, .remove),
+            .primary = machine.remove,
             .destructive = true,
         },
         // Nothing on the disk goes: the folder is not there, or holds no repository.
         .removeMissingRepository => |repository| .{
             .title = plain(in, .repository_not_found),
             .message = say(a, in, .remove_missing_message, .{ .name = repository.name, .path = repository.path }),
-            .primary = plain(in, .remove),
+            .primary = machine.remove,
             .destructive = false,
         },
         .deleteBranch => |branch| .{

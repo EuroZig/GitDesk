@@ -16,7 +16,6 @@ pub fn de(comptime Area: type) Area {
         .rebasing_branch = "Rebase von {[branch]s}",
         .branch_label = "Branch: {[branch]s}",
         .on_commit = "Auf {[sha]s}",
-        .detached_head = "Losgelöster HEAD",
 
         .committed = "Committet: {[summary]s}",
         .amending_commit = "Wird geändert: {[summary]s}",

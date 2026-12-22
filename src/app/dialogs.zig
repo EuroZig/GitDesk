@@ -339,7 +339,7 @@ pub fn formDialog(
         // (docs/adr/0300-branches-follow-a-workflow.md).
         .GitFlowSetupDialog => if (s.gitFlow != null) .{
             .title = plain(in, .edit_git_flow),
-            .primary = plain(in, .save),
+            .primary = app.words().save,
             .explanation = plain(in, .git_flow_kept),
         } else .{ .title = title, .primary = primary, .explanation = plain(in, .git_flow_kept) },
         // The kind's prefix before the name, and the branch it makes from its base.
@@ -463,7 +463,7 @@ pub fn formDialog(
             const creates: t.FormDialogModel = .{ .title = title, .primary = primary };
             const repository = app.current.get() orelse break :worded creates;
             if (app.aliasOf(repository) == null) break :worded creates;
-            break :worded .{ .title = plain(in, .edit_alias), .primary = plain(in, .save) };
+            break :worded .{ .title = plain(in, .edit_alias), .primary = app.words().save };
         },
         else => .{ .title = title, .primary = primary },
     };

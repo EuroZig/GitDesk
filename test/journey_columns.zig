@@ -91,7 +91,7 @@ test "Edit Columns opens with the states the settings name; a state added is wri
     defer j.destroy();
     const model = try dialog(j);
     try expectEqualStrings(gitdesk_texts.edit_columns, model.title);
-    try expectEqualStrings(gitdesk_texts.save_columns, model.primary);
+    try expectEqualStrings(gitdesk_texts.save, model.primary);
     // Those the settings name, not the one only an issue names.
     try expectNames(j, &.{ "backlog", "ready", "in-progress", "review" });
     try expect(model.removes);

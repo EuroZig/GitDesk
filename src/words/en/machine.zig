@@ -177,20 +177,18 @@ reorder_same_day_created: []const u8,
 reorder_same_day_updated: []const u8,
 reorder_same_priority: []const u8,
 // View › Edit Columns… and the board's button that opens the dialog Edit Columns, its title, and
-// the button that writes the workflow states it holds (`EditColumnsModel`), and what + and − under
-// its list do, their help.
+// what + and − under its list do, their help; its button that writes the workflow states it holds
+// is `save` (`EditColumnsModel`).
 edit_columns_item: []const u8,
 edit_columns: []const u8,
-save_columns: []const u8,
 add_column: []const u8,
 remove_column: []const u8,
-// Issue › Edit Mirrors… and the area's button that opens the dialog Edit Mirrors, its title, the
-// button that writes the mirrors it holds (`EditMirrorsModel`), what + and − under its list do,
-// their help, the headings of its columns, and the forges a row is asked for, as git-native-issuez's
-// terminal UI names them.
+// Issue › Edit Mirrors… and the area's button that opens the dialog Edit Mirrors, its title, what
+// + and − under its list do, their help, the headings of its columns, and the forges a row is asked
+// for, as git-native-issuez's terminal UI names them; its button that writes the mirrors it holds
+// is `save` (`EditMirrorsModel`).
 edit_mirrors_item: []const u8,
 edit_mirrors: []const u8,
-save_mirrors: []const u8,
 add_mirror: []const u8,
 remove_mirror: []const u8,
 mirror_name: []const u8,
@@ -231,7 +229,8 @@ sync_issues: []const u8,
 sync_issues_help: []const u8,
 // The detail's button that begins the edit of the title or of the description
 // (`issue.text.edit`) and the one that writes it (`issue.title.save`, `issue.description.save`),
-// and the choice of no milestone, no parent, no label and no blocker where one is picked.
+// which is also the button of the dialogs and the save panels that write what they hold, and the
+// choice of no milestone, no parent, no label and no blocker where one is picked.
 edit: []const u8,
 save: []const u8,
 none: []const u8,
@@ -555,14 +554,13 @@ cherry_pick_commit_ellipsis: []const u8,
 copy_sha: []const u8,
 copy_tag: []const u8,
 // What a commit's and a branch's menus write to a file: the files as a ZIP, the commits as a patch,
-// each in the save panel, which these title and whose button they word; the item that exports a
-// tag's files names it and is its model's.
+// each in the save panel, which these title and whose button they word, `export_button` and
+// `save`; the item that exports a tag's files names it and is its model's.
 export_as_zip_ellipsis: []const u8,
 save_as_patch_ellipsis: []const u8,
 export_as_zip: []const u8,
 save_as_patch: []const u8,
 export_button: []const u8,
-save_button: []const u8,
 
 // The stash view (`stash.restore`, `stash.discard`), and of its list the message of a stash
 // GitDesk made, the branch of one made on a detached HEAD, and the mark of the current branch's
@@ -844,12 +842,10 @@ pub const en: Machine = .{
     .reorder_same_priority = "Cards are reordered among those of the same priority",
     .edit_columns_item = "Edit Columns…",
     .edit_columns = "Edit Columns",
-    .save_columns = "Save",
     .add_column = "Add Column",
     .remove_column = "Remove Column",
     .edit_mirrors_item = "Edit Mirrors…",
     .edit_mirrors = "Edit Mirrors",
-    .save_mirrors = "Save",
     .add_mirror = "Add Mirror",
     .remove_mirror = "Remove Mirror",
     .mirror_name = "Name",
@@ -1061,7 +1057,6 @@ pub const en: Machine = .{
     .export_as_zip = "Export as ZIP",
     .save_as_patch = "Save as Patch",
     .export_button = "Export",
-    .save_button = "Save",
 
     .stashed_changes = "Stashed Changes",
     .detached_head = "Detached HEAD",

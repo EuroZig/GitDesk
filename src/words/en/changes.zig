@@ -13,11 +13,11 @@ commit_to: []const u8,
 commit_files: Plural,
 
 /// Which branch the changes are on: while a rebase waits, the branch it rebases, as GitHub
-/// Desktop's toolbar names it; the branch; on no branch, the commit HEAD is at, or none.
+/// Desktop's toolbar names it; the branch; on no branch, the commit HEAD is at, or none, the
+/// machine's `detached_head`.
 rebasing_branch: []const u8,
 branch_label: []const u8,
 on_commit: []const u8,
-detached_head: []const u8,
 
 /// The commit just made, and what amend mode amends, by its summary or not.
 committed: []const u8,
@@ -92,7 +92,6 @@ pub const en: @This() = .{
     .rebasing_branch = "Rebasing {[branch]s}",
     .branch_label = "Branch: {[branch]s}",
     .on_commit = "On {[sha]s}",
-    .detached_head = "Detached HEAD",
 
     .committed = "Committed: {[summary]s}",
     .amending_commit = "Amending: {[summary]s}",

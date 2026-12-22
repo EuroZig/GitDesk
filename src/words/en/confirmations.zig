@@ -31,11 +31,11 @@ discard_all_changes: []const u8,
 discard_all_message: Plural,
 
 /// Discarding a stash: the current branch's by the branch, another by its message
-/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md).
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md); its button is the machine's
+/// `discard`.
 discard_stash: []const u8,
 discard_branch_stash_message: []const u8,
 discard_named_stash_message: []const u8,
-discard: []const u8,
 
 /// Overwriting a branch's stash, as GitHub Desktop's `overwrite-stashed-changes-dialog.tsx`, with
 /// the branch named (ADR 0247).
@@ -43,8 +43,7 @@ overwrite_stash: []const u8,
 overwrite_stash_message: []const u8,
 overwrite: []const u8,
 
-/// Checking out a commit, by its name.
-check_out_commit: []const u8,
+/// Checking out a commit, by its name; its title and button are the machine's `checkout_commit`.
 check_out_commit_message: []const u8,
 
 /// A force push: GitHub Desktop's title, a whole question (`confirm-force-push.tsx`), and the
@@ -53,14 +52,14 @@ force_push_question: []const u8,
 force_push_message: []const u8,
 force_push: []const u8,
 
-/// Undoing the last commit, by its summary where it is known.
+/// Undoing the last commit, by its summary where it is known; its button is the machine's `undo`.
 undo_commit: []const u8,
 undo_commit_message: []const u8,
 undo_last_commit_message: []const u8,
-undo: []const u8,
 
 /// Removing a worktree by its path, a submodule by its path in the working tree, and a remote by
-/// its name, with the local branches that track it.
+/// its name, with the local branches that track it; their button, and that of removing a
+/// repository, is the machine's `remove`.
 remove_worktree: []const u8,
 remove_worktree_message: []const u8,
 remove_submodule: []const u8,
@@ -68,7 +67,6 @@ remove_submodule_message: []const u8,
 remove_remote: []const u8,
 remove_remote_message: []const u8,
 remove_tracked_remote_message: Plural,
-remove: []const u8,
 
 /// A commit of included files to a branch, some of which the filter hides.
 commit_hidden_changes: []const u8,
@@ -125,11 +123,10 @@ begin_amend: []const u8,
 
 /// A push the remote rejected; a rejected publish, where the remote kept a branch of the name,
 /// which a fetch brings as the remote's branch, not as the upstream of this one
-/// (docs/adr/index.md#0109).
+/// (docs/adr/index.md#0109); its button is the machine's `fetch`.
 newer_commits_on_remote: []const u8,
 push_rejected_message: []const u8,
 publish_rejected_message: []const u8,
-fetch: []const u8,
 
 /// Aborting the operation that waits, `operation`; patches are applied one by one, so the sentence
 /// of `git am` names when; and where nothing waits.
@@ -220,14 +217,12 @@ pub const en: @This() = .{
     .discard_branch_stash_message = "Are you sure you want to discard the stash of {[branch]s}? Its changes are lost.",
     .discard_named_stash_message = "Are you sure you want to discard the stash \u{201C}{[message]s}\u{201D}? " ++
         "Its changes are lost.",
-    .discard = "Discard",
 
     .overwrite_stash = "Overwrite Stash?",
     .overwrite_stash_message = "Are you sure you want to proceed? This will overwrite the stash of {[branch]s} " ++
         "with your current changes.",
     .overwrite = "Overwrite",
 
-    .check_out_commit = "Check Out Commit",
     .check_out_commit_message = "Checking out {[commit]s} leaves you on no branch. Commits you make there belong " ++
         "to no branch until you create one.",
 
@@ -240,7 +235,6 @@ pub const en: @This() = .{
     .undo_commit_message = "Undo the commit \u{201c}{[summary]s}\u{201d}? Its changes stay in your files, and its " ++
         "summary goes back into the commit message.",
     .undo_last_commit_message = "Undo the last commit? Its changes stay in your files.",
-    .undo = "Undo",
 
     .remove_worktree = "Remove Worktree",
     .remove_worktree_message = "Are you sure you want to remove the worktree at {[path]s}? Its folder is deleted, " ++
@@ -259,7 +253,6 @@ pub const en: @This() = .{
             "repository, and nothing on the remote is deleted. The branches {[branches]s}, which track it, are " ++
             "left with no upstream.",
     },
-    .remove = "Remove",
 
     .commit_hidden_changes = "Commit Hidden Changes",
     .commit_hidden_message = .{
@@ -336,7 +329,6 @@ pub const en: @This() = .{
     .push_rejected_message = "The remote has commits that {[branch]s} doesn't have. Fetch them, then push again.",
     .publish_rejected_message = "The remote already has a branch {[branch]s}, with commits this one doesn't have. " ++
         "Fetch them, or rename this branch and publish it under another name.",
-    .fetch = "Fetch",
 
     .abort = "Abort",
     .nothing_to_abort = "Nothing waits to be aborted.",

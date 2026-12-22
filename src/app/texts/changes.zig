@@ -38,7 +38,7 @@ pub fn branchLabel(
 ) []const u8 {
     if (rebased) |name| return say(a, language, .rebasing_branch, .{ .branch = name });
     if (branch) |name| return say(a, language, .branch_label, .{ .branch = name });
-    const sha = shortSha(head orelse return plain(language, .detached_head));
+    const sha = shortSha(head orelse return M.texts.of(language).detached_head);
     return say(a, language, .on_commit, .{ .sha = sha });
 }
 

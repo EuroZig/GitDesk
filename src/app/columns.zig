@@ -135,7 +135,7 @@ pub fn editColumnsModel(a: Allocator, app: *const Window) t.EditColumnsModel {
     };
     return .{
         .title = app.words().edit_columns,
-        .primary = app.words().save_columns,
+        .primary = app.words().save,
         .columns = items,
         .removes = rows.len > 1,
         .note = removedNote(a, app.shared.language, app.issues.get() orelse .{}, rows),

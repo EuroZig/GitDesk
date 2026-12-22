@@ -114,7 +114,7 @@ test "Edit Mirrors opens from the area with the mirrors of .gitissuez, and how m
     defer j.destroy();
     const model = try dialog(j);
     try expectEqualStrings(gitdesk_texts.edit_mirrors, model.title);
-    try expectEqualStrings(gitdesk_texts.save_mirrors, model.primary);
+    try expectEqualStrings(gitdesk_texts.save, model.primary);
     try expectNames(j, &.{ "codeberg", "github" });
     const codeberg = model.mirrors[0];
     try expect(!codeberg.added);

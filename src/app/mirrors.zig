@@ -238,7 +238,7 @@ pub fn editMirrorsModel(a: Allocator, app: *const Window) t.EditMirrorsModel {
     }));
     return .{
         .title = words.edit_mirrors,
-        .primary = words.save_mirrors,
+        .primary = words.save,
         .mirrors = items,
         .forges = forges,
         .picksDefault = rows.len > 1,

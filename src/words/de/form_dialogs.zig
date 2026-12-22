@@ -10,7 +10,6 @@ pub fn de(comptime Area: type) Area {
         .clone_a_repository = "Repository klonen",
         .clone = "Klonen",
         .repository_settings = "Repository-Einstellungen",
-        .save = "Sichern",
         .create_alias = "Alias erstellen",
         .add_worktree = "Worktree hinzufügen",
         .create_worktree = "Worktree erstellen",

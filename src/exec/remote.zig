@@ -374,13 +374,10 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
 /// `! [remote rejected] refs/heads/main -> refs/heads/main (pre-receive hook declined)`.
 fn refusals(a: std.mem.Allocator, porcelain: []const u8) ![]const u8 {
     var said: std.ArrayList(u8) = .empty;
-    var lines = std.mem.tokenizeAny(u8, porcelain, "\r\n");
-    while (lines.next()) |line| {
-        if (!std.mem.startsWith(u8, line, "!\t")) continue;
-        var fields = std.mem.splitScalar(u8, line, '\t');
-        _ = fields.next();
-        const refs = fields.next() orelse continue;
-        const summary = fields.next() orelse continue;
+    var refused = Refusal.iterate(porcelain);
+    while (refused.next()) |refusal| {
+        const refs = refusal.refs;
+        const summary = refusal.summary;
         const colon = std.mem.findScalar(u8, refs, ':') orelse refs.len;
         const to = if (colon < refs.len) refs[colon + 1 ..] else refs;
         const paren = std.mem.find(u8, summary, " (") orelse summary.len;
@@ -389,6 +386,36 @@ fn refusals(a: std.mem.Allocator, porcelain: []const u8) ![]const u8 {
     }
     return said.items;
 }
+
+/// A ref `git push --porcelain` says was refused, on a line of `!`, a tab, its refs, a tab and its
+/// summary: `!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)`.
+const Refusal = struct {
+    /// The local ref and the remote's, a colon between them.
+    refs: []const u8,
+    /// Why, as `[rejected] (fetch first)` or `[remote rejected] (pre-receive hook declined)`.
+    summary: []const u8,
+
+    /// The refusals of `porcelain`, the output of `git push --porcelain`, in its order.
+    const Iterator = struct {
+        lines: std.mem.TokenIterator(u8, .any),
+
+        fn next(it: *Iterator) ?Refusal {
+            while (it.lines.next()) |line| {
+                if (!std.mem.startsWith(u8, line, "!\t")) continue;
+                var fields = std.mem.splitScalar(u8, line, '\t');
+                _ = fields.next();
+                const refs = fields.next() orelse continue;
+                const summary = fields.next() orelse continue;
+                return .{ .refs = refs, .summary = summary };
+            }
+            return null;
+        }
+    };
+
+    fn iterate(porcelain: []const u8) Iterator {
+        return .{ .lines = std.mem.tokenizeAny(u8, porcelain, "\r\n") };
+    }
+};
 
 test "a ref the remote refused is said as git says it to a person" {
     const a = std.testing.allocator;
@@ -411,15 +438,10 @@ test "a ref the remote refused is said as git says it to a person" {
 /// (`[remote rejected]`) or a tag the remote has already (`already exists`), is not: the push fails
 /// as one of the remote, with git's words, as GitHub Desktop shows it (docs/decisions.md).
 fn rejected(porcelain: []const u8) bool {
-    var lines = std.mem.tokenizeAny(u8, porcelain, "\r\n");
-    while (lines.next()) |line| {
-        if (!std.mem.startsWith(u8, line, "!\t")) continue;
-        var fields = std.mem.splitScalar(u8, line, '\t');
-        _ = fields.next();
-        _ = fields.next();
-        const summary = fields.next() orelse continue;
+    var refused = Refusal.iterate(porcelain);
+    while (refused.next()) |refusal| {
         inline for (.{ "fetch first", "non-fast-forward", "stale info" }) |reason| {
-            if (std.mem.eql(u8, summary, "[rejected] (" ++ reason ++ ")")) return true;
+            if (std.mem.eql(u8, refusal.summary, "[rejected] (" ++ reason ++ ")")) return true;
         }
     }
     return false;

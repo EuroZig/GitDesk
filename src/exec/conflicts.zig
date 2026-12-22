@@ -103,21 +103,14 @@ pub const Stages = struct {
 
 /// The stages the index holds of the file `path` while it is conflicted; none of a file that is not.
 pub fn stagesOf(r: *git.Run, path: []const u8) !Stages {
-    // `<mode> <object> <stage>\t<path>`, each ended by a NUL.
-    const unmerged = try r.out(&.{ literal, "ls-files", "--unmerged", "-z", "--", path });
+    const unmerged = try r.out(&(what_waits.unmerged_args ++ [_][]const u8{ "--", path }));
     var stages: Stages = .{};
-    var entries = std.mem.splitScalar(u8, unmerged, 0);
+    var entries = what_waits.Unmerged.iterate(unmerged);
     while (entries.next()) |entry| {
-        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
-        if (tab == 0 or !std.mem.eql(u8, entry[tab + 1 ..], path)) continue;
-        if (std.mem.startsWith(u8, entry, "120000 ")) stages.special = .link;
-        if (std.mem.startsWith(u8, entry, "160000 ")) stages.special = .submodule;
-        switch (entry[tab - 1]) {
-            '1' => stages.held[1] = true,
-            '2' => stages.held[2] = true,
-            '3' => stages.held[3] = true,
-            else => {},
-        }
+        if (!std.mem.eql(u8, entry.path, path)) continue;
+        if (std.mem.eql(u8, entry.mode, "120000")) stages.special = .link;
+        if (std.mem.eql(u8, entry.mode, "160000")) stages.special = .submodule;
+        stages.held[entry.stage] = true;
     }
     return stages;
 }

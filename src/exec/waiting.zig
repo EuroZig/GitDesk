@@ -372,6 +372,43 @@ pub fn hasMarkers(c: t.Conflict) bool {
 /// sorted by path.
 pub const unmerged_args = [_][]const u8{ git.literal, "ls-files", "--unmerged", "-z" };
 
+/// An entry of the output of `git ls-files --unmerged -z`: a stage the index holds of a
+/// conflicted file.
+pub const Unmerged = struct {
+    /// Its mode, as git writes it: `100644`, `120000` for a symbolic link, `160000` for a submodule.
+    mode: []const u8,
+    /// 1 the base, 2 the head side (git's ours), 3 the incoming side (git's theirs).
+    stage: u2,
+    path: []const u8,
+
+    /// The entries of `text`, the output of `git ls-files --unmerged -z`, an entry per NUL: its
+    /// mode, its object and its stage, each before a space but the last, which a tab ends, then
+    /// its path. One that is not so is left out.
+    pub const Iterator = struct {
+        entries: std.mem.SplitIterator(u8, .scalar),
+
+        pub fn next(it: *Iterator) ?Unmerged {
+            while (it.entries.next()) |entry| {
+                const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
+                if (tab == 0 or tab + 1 == entry.len) continue;
+                const stage: u2 = switch (entry[tab - 1]) {
+                    '1' => 1,
+                    '2' => 2,
+                    '3' => 3,
+                    else => continue,
+                };
+                const space = std.mem.findScalar(u8, entry[0..tab], ' ') orelse tab;
+                return .{ .mode = entry[0..space], .stage = stage, .path = entry[tab + 1 ..] };
+            }
+            return null;
+        }
+    };
+
+    pub fn iterate(text: []const u8) Iterator {
+        return .{ .entries = std.mem.splitScalar(u8, text, 0) };
+    }
+};
+
 /// Reads the output of `git ls-files --unmerged -z`: the conflicted files both sides have, stage 2
 /// and stage 3, once each, as conflicts both sides modified, which is all `markedIn` asks of them.
 fn parseBothSides(a: Allocator, text: []const u8) Allocator.Error![]const t.Conflict {
@@ -381,20 +418,17 @@ fn parseBothSides(a: Allocator, text: []const u8) Allocator.Error![]const t.Conf
     var path: []const u8 = "";
     var head = false;
     var incoming = false;
-    var entries = std.mem.splitScalar(u8, text, 0);
+    var entries = Unmerged.iterate(text);
     while (entries.next()) |entry| {
-        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
-        if (tab == 0 or tab + 1 == entry.len) continue;
-        const of = entry[tab + 1 ..];
-        if (!std.mem.eql(u8, of, path)) {
-            path = of;
+        if (!std.mem.eql(u8, entry.path, path)) {
+            path = entry.path;
             head = false;
             incoming = false;
         }
         const was = head and incoming;
-        switch (entry[tab - 1]) {
-            '2' => head = true,
-            '3' => incoming = true,
+        switch (entry.stage) {
+            2 => head = true,
+            3 => incoming = true,
             else => {},
         }
         if (!was and head and incoming) try both.append(a, .{ .path = path, .head = .modified, .incoming = .modified });
@@ -529,6 +563,21 @@ test "the conflicts of a file are its lines that begin one; a text file without 
     try expectEqual(null, conflicts[3].marked);
     try expect(!hasMarkers(.{ .path = "gone.txt", .head = .deleted, .incoming = .modified }));
     try expect(!hasMarkers(.{ .path = "added.txt", .head = .added, .incoming = .deleted }));
+}
+
+test "an unmerged entry is its mode, its stage and its whole path, and one that is not so is left out" {
+    const object = "0123456789012345678901234567890123456789";
+    var entries = Unmerged.iterate("160000 " ++ object ++ " 2\tlibs/a\tb\x00\tno mode\x00" ++
+        "100644 " ++ object ++ " 0\tstaged\x00120000 " ++ object ++ " 3\tlink\x00");
+    const first = entries.next().?;
+    try expectEqualStrings("160000", first.mode);
+    try expectEqual(2, first.stage);
+    try expectEqualStrings("libs/a\tb", first.path);
+    const last = entries.next().?;
+    try expectEqualStrings("120000", last.mode);
+    try expectEqual(3, last.stage);
+    try expectEqualStrings("link", last.path);
+    try expect(entries.next() == null);
 }
 
 test "the conflicted files both sides have are listed once each, and those a side deleted not" {

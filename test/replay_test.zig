@@ -302,6 +302,15 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         try replay.report(&same.writer);
         try expectSays(same.written(), "\n  recorded and replayed on build 0000000: the app " ++
             "decided by something the log does not hold, which is a fault\n");
+
+        // Of a log that names no build, it says so.
+        replay.recorded_on = null;
+        try expectEqual(.unnamed, replay.builds());
+        var unnamed: Io.Writer.Allocating = .init(gpa);
+        defer unnamed.deinit();
+        try replay.report(&unnamed.writer);
+        try expectSays(unnamed.written(), "\n  the log names no build it was recorded on, replayed on 0000000: " ++
+            "a change of the code since, or a fault\n");
     }
 
     // A log that names no build, as the log of a build made outside a repository: it replays, and

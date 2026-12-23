@@ -193,18 +193,9 @@ pub const Replay = struct {
             try w.print("differs: message {d}, in {s}; the replay stopped there\n  {s}\n", .{
                 d.index, gitdesk_build.partWords(d.part), d.line,
             });
-            const stands = replay.builds();
-            switch (stands) {
-                .same, .same_commit => try w.print("  recorded and replayed on build {s}", .{replay.recorded_on.?}),
-                .other => try w.print("  recorded on build {s}, replayed on {s}", .{
-                    replay.recorded_on.?, replayed_on,
-                }),
-                .unnamed => try w.print("  the log names no build it was recorded on, replayed on {s}", .{
-                    replayed_on,
-                }),
-            }
-            try w.print(": {s}", .{stands.verdict()});
-            if (stands == .other) try w.print("; replay it on {s}", .{replay.recorded_on.?});
+            try w.writeAll("  ");
+            try gitdesk_build.stands(w, replay.recorded_on, replay.replayed_on);
+            if (replay.builds() == .other) try w.print("; replay it on {s}", .{replay.recorded_on.?});
             try w.writeAll("\n");
         }
         if (replay.unread) |u| {

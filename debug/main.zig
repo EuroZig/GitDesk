@@ -104,10 +104,10 @@ fn startApp(process: std.process.Init, program: []const u8, logs: []const u8) []
     const arena = process.arena.allocator();
     Io.Dir.cwd().createDirPath(process.io, logs) catch |err| fail("can't make the folder {s}: {t}\n", .{ logs, err });
     const seconds: u64 = @intCast(Io.Clock.real.now(process.io).toSeconds());
-    const day = (std.time.epoch.EpochSeconds{ .secs = seconds }).getEpochDay();
-    const year = day.calculateYearDay();
+    const epoch: std.time.epoch.EpochSeconds = .{ .secs = seconds };
+    const year = epoch.getEpochDay().calculateYearDay();
     const month = year.calculateMonthDay();
-    const time = (std.time.epoch.EpochSeconds{ .secs = seconds }).getDaySeconds();
+    const time = epoch.getDaySeconds();
     const log = must(std.fmt.allocPrint(arena, "{s}/{d}-{d:0>2}-{d:0>2}T{d:0>2}{d:0>2}{d:0>2}Z.log", .{
         logs,
         year.year,

@@ -22,9 +22,8 @@ const must = uim.must;
 pub const Open = union(enum) { message: usize, node: usize };
 
 /// The pane of a step of a log of the compiled machine `M`, replayed on the build `Build` names:
-/// its name, `build`, null where it names none, `Builds.of`, which says how the build a log was
-/// recorded on stands to it, and the words of a check that differs, `name`, `partWords` and
-/// `Builds.verdict`.
+/// its name, `build`, null where it names none, and the words of a check that differs, `partWords`
+/// and `stands`, which says how the build a log was recorded on stands to it.
 pub fn Step(comptime M: type, comptime Build: type) type {
     return struct {
         const Follow = uim.Follow(M);
@@ -275,24 +274,11 @@ pub fn Step(comptime M: type, comptime Build: type) type {
             if (part == .sources and step.runs.len == 0)
                 dvui.labelNoFmt(@src(), "This replay turned no run on or off", .{}, .{});
             const recorded = if (follow.reader) |r| r.build else null;
-            const replayed = Build.name(Build.build);
-            const builds = Build.Builds.of(recorded, Build.build);
-            const verdict = builds.verdict();
-            switch (builds) {
-                .same, .same_commit => dvui.label(@src(), "Recorded and replayed on build {s}: {s}", .{
-                    recorded.?,
-                    verdict,
-                }, .{}),
-                .other => dvui.label(@src(), "Recorded on build {s}, replayed on {s}: {s}", .{
-                    recorded.?,
-                    replayed,
-                    verdict,
-                }, .{}),
-                .unnamed => dvui.label(@src(), "The log names no build it was recorded on, replayed on {s}: {s}", .{
-                    replayed,
-                    verdict,
-                }, .{}),
-            }
+            var said: std.Io.Writer.Allocating = .init(dvui.currentWindow().arena());
+            Build.stands(&said.writer, recorded, Build.build) catch @panic("out of memory");
+            const sentence = said.written();
+            sentence[0] = std.ascii.toUpper(sentence[0]);
+            dvui.labelNoFmt(@src(), sentence, .{}, .{});
         }
 
         /// An effect: its call, its request and how it ended. Returns the message of its result

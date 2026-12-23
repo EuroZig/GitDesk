@@ -13,7 +13,8 @@
 //! the simulator keeps, name the build, and the replay and the debug window say by `Builds`
 //! whether a message whose check differs was led otherwise by a change between two builds or by
 //! a fault, each in the words the file holds beside it: the verdict, the name of a build that
-//! names none and the part of the check that differs.
+//! names none, the sentence of the two builds with the verdict, and the part of the check that
+//! differs.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -67,6 +68,21 @@ const builds =
     \\/// The build `named` names, as a report words it: "one that names none" where it is null.
     \\pub fn name(named: ?[]const u8) []const u8 {
     \\    return named orelse "one that names none";
+    \\}
+    \\
+    \\/// Where a message whose check differs was recorded and replayed, by the builds `recorded` and
+    \\/// `replayed`, each null where it names none, and what they say of it, `Builds.verdict`: a
+    \\/// sentence that starts in lower case.
+    \\pub fn stands(w: *std.Io.Writer, recorded: ?[]const u8, replayed: ?[]const u8) std.Io.Writer.Error!void {
+    \\    const builds: Builds = .of(recorded, replayed);
+    \\    switch (builds) {
+    \\        .same, .same_commit => try w.print("recorded and replayed on build {s}", .{recorded.?}),
+    \\        .other => try w.print("recorded on build {s}, replayed on {s}", .{ recorded.?, name(replayed) }),
+    \\        .unnamed => try w.print("the log names no build it was recorded on, replayed on {s}", .{
+    \\            name(replayed),
+    \\        }),
+    \\    }
+    \\    try w.print(": {s}", .{builds.verdict()});
     \\}
     \\
     \\/// The part of a message's check that differs, `uim.message_log.Part`, in words.

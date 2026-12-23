@@ -2,7 +2,9 @@
 //! `syntax_limit`, tokenised on a thread each through the runs of lines a hunk shows of it, for a
 //! time at most, and each line of a hunk given the spans of its line of the file, as GitHub
 //! Desktop picks the side (`getLineFilters` of `app/src/ui/diff/syntax-highlighting/index.ts`)
-//! (docs/adr/0288-the-diff-is-coloured-by-its-language.md, decision 1).
+//! (docs/adr/0288-the-diff-is-coloured-by-its-language.md, decision 1). How much of a file is
+//! read and where the tokeniser starts are
+//! docs/adr/0305-a-hunk-far-into-a-file-is-coloured-from-near-it.md.
 //!
 //! A run whose first line lies within `sync_reach` lines of where the tokeniser is, the top of
 //! the file first, is tokenised on from there; one further is tokenised anew from `sync_lines`
@@ -358,7 +360,7 @@ fn appendLines(a: Allocator, out: *std.ArrayList(u8), count: usize, line: []cons
     }
 }
 
-test "a changed line far past the first MiB is coloured, the tokeniser starting anew near it" {
+test "a changed line far past sync_reach is coloured, the tokeniser starting anew near it" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

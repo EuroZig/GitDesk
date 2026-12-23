@@ -10,7 +10,9 @@ const Io = std.Io;
 /// The cause of a file the disk refused to write: the file, then why (`why` of `.write`).
 pub const not_written = "{s} can't be written, as {s}";
 
-/// The most bytes an executor reads of a file of the working tree or the git folder.
+/// The most bytes read of a file of the working tree that is read whole to be written back
+/// (`.gitattributes`, `.gitignore`, a file that lines are appended to), and of the files of the
+/// git folder that tell of an operation that waits.
 pub const read_limit: Io.Limit = .limited(16 * 1024 * 1024);
 
 /// The bytes of the file at `path`, at most `limit`, in `arena`; null where it is missing or

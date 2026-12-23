@@ -554,4 +554,6 @@ test {
     _ = ssh_keys;
     _ = @import("lfs_patterns.zig");
     _ = lfs;
+    _ = submodules;
+    _ = @import("diff_syntax.zig");
 }

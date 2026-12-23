@@ -110,7 +110,7 @@
 //   textline <id> <n> <text>  until line n, from 1, of a text view is these words; a line broken
 //                        within a paragraph or a cell is a line
 //   linedrag <id> <from> <to>  a mouse drag over a text view from the start of one line, from 1,
-//                        to the end of another
+//                        to the end of another, lines as `textline` counts them
 //   copytext <text>      puts the plain text on the clipboard, as another app copies it, with \n
 //                        for a line break
 //   send <action>        sends an action of the view shown, without a payload, by its name
@@ -245,7 +245,8 @@
 //                        or none
 //   textcolumn <id> <line>:<n> <column>  until the character n of the line, from 0, of the text view
 //                        with this identifier starts this many columns of its font after the line's
-//                        start, as it is laid out: after a tab, at the next tab stop
+//                        start, as it is laid out: after a tab, at the next tab stop; lines as
+//                        `textline` counts them
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
 //   windowwidth <points>  until the main window is this wide once laid out
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
@@ -543,9 +544,15 @@ final class UIScript {
         return window === key || !windows.open.values.contains { $0.window === window }
     }
 
-    /// The action called `name`: the id whose name the header gives as `name`.
+    /// The action called `name`: the id whose name the header gives as `name`, of the ids from 0
+    /// up to the first the header names none of.
     private func action(named name: String) -> gd_action_id? {
-        (0 ..< 1024).lazy.map { gd_action_id(rawValue: $0) }.first { text(gd_action_name($0)) == name }
+        var id = gd_action_id(rawValue: 0)
+        while let words = gd_action_name(id) {
+            if String(cString: words) == name { return id }
+            id = gd_action_id(rawValue: id.rawValue + 1)
+        }
+        return nil
     }
 
     /// The window's view with its title bar and toolbar, or its content view.
@@ -1139,18 +1146,32 @@ final class UIScript {
         return points
     }
 
+    /// What ends a line of a text view: a line feed, or a line separator, which breaks a line within
+    /// a paragraph or a cell.
+    private static let lineBreaks = CharacterSet(charactersIn: "\n\u{2028}")
+
+    /// The characters of the line `index` of `string`, from 0, without the break that ends it; nil
+    /// where the string has fewer lines.
+    private static func line(_ index: Int, of string: NSString) -> NSRange? {
+        guard index >= 0 else { return nil }
+        var start = 0
+        for _ in 0 ..< index {
+            let next = string.rangeOfCharacter(from: lineBreaks, options: [],
+                                               range: NSRange(location: start, length: string.length - start))
+            if next.location == NSNotFound { return nil }
+            start = NSMaxRange(next)
+        }
+        let rest = NSRange(location: start, length: string.length - start)
+        let end = string.rangeOfCharacter(from: lineBreaks, options: [], range: rest).location
+        return NSRange(location: start, length: (end == NSNotFound ? string.length : end) - start)
+    }
+
     /// Where the line `number` of `view`, from 1, starts, or with `end` just past its end, in the
     /// window; nil where the view doesn't show it.
     private func linePoint(_ view: NSTextView, _ number: Int, end: Bool) -> NSPoint? {
-        guard let manager = view.layoutManager, number >= 1 else { return nil }
+        guard let manager = view.layoutManager else { return nil }
         let string = view.string as NSString
-        var start = 0
-        for _ in 1 ..< number {
-            let next = string.range(of: "\n", range: NSRange(location: start, length: string.length - start))
-            if next.location == NSNotFound { return nil }
-            start = next.location + 1
-        }
-        guard start < string.length else { return nil }
+        guard let start = Self.line(number - 1, of: string)?.location, start < string.length else { return nil }
         let fragment = manager.lineFragmentUsedRect(forGlyphAt: manager.glyphIndexForCharacter(at: start),
                                                     effectiveRange: nil)
         let origin = view.textContainerOrigin
@@ -1160,15 +1181,92 @@ final class UIScript {
     }
 
     /// Posts mouse events of `types` to `window`, at `points` in turn: the first event at the first
-    /// point, the last at the last; each a click of `clicks`.
-    private func post(_ types: [NSEvent.EventType], at points: [NSPoint], in window: NSWindow, clicks: Int = 1) {
+    /// point, the last at the last; each a click of `clicks`, with the modifiers `flags` held. It
+    /// keeps the time of the click for `tooSoonAfterClick`.
+    private func post(_ types: [NSEvent.EventType], at points: [NSPoint], in window: NSWindow, clicks: Int = 1,
+                      flags: NSEvent.ModifierFlags = []) {
+        lastClick = Self.now
         for (index, type) in types.enumerated() {
             guard let event = NSEvent.mouseEvent(
-                with: type, location: points[min(index, points.count - 1)], modifierFlags: [],
+                with: type, location: points[min(index, points.count - 1)], modifierFlags: flags,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: clicks, pressure: 1)
             else { fail("no event") }
             NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    /// Whether the click before came within the time in which the system counts clicks together,
+    /// and half of it again: a table counts a click within about that time as one more of the same
+    /// clicks, whatever the event says, and takes the third for no double click, and the second on
+    /// another row for no click that selects it.
+    private var tooSoonAfterClick: Bool { Self.now - lastClick <= 1.5 * NSEvent.doubleClickInterval }
+
+    /// Why a click on `view` at `points` of its window, called `name`, is to wait, or nil. A sheet
+    /// that is still closing takes the clicks of its window, as may a popover the app closed, by a
+    /// click under it or for the core, while it closes. The click lands on the view: one that still
+    /// covers it, such as the screen it replaces, or a view under it while it is not laid out yet
+    /// takes it otherwise. A table takes the clicks of its rows' views. Where `paced`, the click
+    /// comes once `tooSoonAfterClick` no longer holds: the first of a double click, and a left click
+    /// on a row of a table.
+    private func clickWaits(on view: NSView, at points: [NSPoint], in window: NSWindow, _ name: String,
+                            paced: Bool) -> String? {
+        if window.attachedSheet != nil { return "\(name) is under a sheet" }
+        if shell?.popoverClosing == true { return "a popover is still closing" }
+        for at in points {
+            guard let hit = frameView(of: window)?.hitTest(at) else { return "no view is under \(name)" }
+            if !hit.isDescendant(of: view), !(hit is NSTableView && view.isDescendant(of: hit)) {
+                return "\(name) is covered by \(hit.accessibilityIdentifier()) \(type(of: hit))"
+            }
+        }
+        if paced, tooSoonAfterClick { return "\(name) is clicked a moment after another click" }
+        return nil
+    }
+
+    /// Whether `view` is in a table, whose rows take a left click as `clickWaits` paces it.
+    private static func inTable(_ view: NSView) -> Bool {
+        sequence(first: view, next: \.superview).contains { $0 is NSTableView }
+    }
+
+    /// The first word of `rest` and the words after it, or nil where it has no words after the first.
+    private static func two(_ rest: String) -> (String, String)? {
+        let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+        return parts.count == 2 ? (parts[0], parts[1]) : nil
+    }
+
+    /// The diff's text with the identifier `argument`, where it shows the row `row`.
+    private func diffRow(_ argument: String, _ row: Int) -> DiffLines? {
+        guard let lines = find(argument) as? DiffLines, row >= 0, row < lines.rowCount else { return nil }
+        return lines
+    }
+
+    /// Where the script keeps a menu it opened, while it tracks.
+    private enum OpenedMenu {
+        case menuBar, popup
+    }
+
+    /// The menu the script keeps `as`, which `track` sets.
+    private func kept(_ opened: OpenedMenu) -> NSMenu? {
+        switch opened {
+        case .menuBar: menuBarMenu
+        case .popup: popupMenu
+        }
+    }
+
+    private func keep(_ menu: NSMenu?, as opened: OpenedMenu) {
+        switch opened {
+        case .menuBar: menuBarMenu = menu
+        case .popup: popupMenu = menu
+        }
+    }
+
+    /// Pops up `menu` by `open`, on the next turn of the run loop, as the open menu kept `as` while
+    /// it tracks: until `open` returns, with a choice or a close.
+    private func track(_ menu: NSMenu, as opened: OpenedMenu, _ open: @escaping @MainActor @Sendable () -> Void) {
+        keep(menu, as: opened)
+        RunLoop.performOnMain {
+            open()
+            if self.kept(opened) === menu { self.keep(nil, as: opened) }
         }
     }
 
@@ -1345,6 +1443,10 @@ final class UIScript {
             if !view.visibleRect.contains(view.convert(at, from: nil)) {
                 return retry("the link \"\(rest)\" of \(argument) is not shown")
             }
+            if let why = clickWaits(on: view, at: [at], in: window, "the link \"\(rest)\" of \(argument)",
+                                    paced: Self.inTable(view)) {
+                return retry(why)
+            }
             post([.leftMouseDown, .leftMouseUp], at: [at], in: window)
         case "chips":
             guard let text = find(argument) as? NSTextView else { return retry("no text view \(argument)") }
@@ -1352,14 +1454,13 @@ final class UIScript {
             let words = chips.map(\.chip.run.text).joined(separator: " ")
             if words != rest { return retry("\(argument) has the chips \"\(words)\", not \"\(rest)\"") }
         case "chiphelp":
-            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { fail("chiphelp needs a chip's words and a text") }
+            guard let (words, help) = Self.two(rest) else { fail("chiphelp needs a chip's words and a text") }
             guard let text = find(argument) as? NSTextView else { return retry("no text view \(argument)") }
-            guard let chip = UIScript.chips(of: text).first(where: { $0.chip.run.text == parts[0] })?.chip else {
-                return retry("\(argument) has no chip \"\(parts[0])\"")
+            guard let chip = UIScript.chips(of: text).first(where: { $0.chip.run.text == words })?.chip else {
+                return retry("\(argument) has no chip \"\(words)\"")
             }
-            if !chip.help.contains(parts[1]) {
-                return retry("the chip \"\(parts[0])\" has the help \"\(chip.help)\", not \"\(parts[1])\"")
+            if !chip.help.contains(help) {
+                return retry("the chip \"\(words)\" has the help \"\(chip.help)\", not \"\(help)\"")
             }
         case "drawn":
             guard let view = find(argument), let window = view.window else { return retry("no \(argument) shown") }
@@ -1399,15 +1500,16 @@ final class UIScript {
             if children != Int(rest) { return retry("\(argument) has \(children) accessibility children, not \(rest)") }
         case "axchild":
             // The label of an accessibility child of a view, by its place: `axchild author.chart 3 Week of …`.
-            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let place = Int(parts[0]) else { fail("axchild needs a place and a text") }
+            guard let (first, wanted) = Self.two(rest), let place = Int(first) else {
+                fail("axchild needs a place and a text")
+            }
             let children = find(argument)?.accessibilityChildren() ?? []
             guard children.indices.contains(place), let child = children[place] as? NSAccessibilityElement else {
                 return retry("\(argument) has no accessibility child \(place)")
             }
             let said = child.accessibilityLabel() ?? ""
-            if !said.contains(parts[1]) {
-                return retry("child \(place) of \(argument) has the label \"\(said)\", not \"\(parts[1])\"")
+            if !said.contains(wanted) {
+                return retry("child \(place) of \(argument) has the label \"\(said)\", not \"\(wanted)\"")
             }
         case "axhas":
             let children = find(argument)?.accessibilityChildren() ?? []
@@ -1577,17 +1679,23 @@ final class UIScript {
             guard let action = item.action else { fail("\(argument) does nothing") }
             NSApp.sendAction(action, to: item.target, from: item)
         case "menubartitle":
-            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else {
+                return retry("the menu bar has no \(argument)")
+            }
             _ = validate(item)
             if item.isHidden || !item.title.contains(rest) {
                 return retry("\(argument) says \"\(item.title)\"\(item.isHidden ? ", hidden" : ""), not \"\(rest)\"")
             }
         case "menubardisabled":
-            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
-            if item.isHidden { fail("\(argument) is hidden") }
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else {
+                return retry("the menu bar has no \(argument)")
+            }
+            if item.isHidden { return retry("\(argument) is hidden") }
             if validate(item) { return retry("\(argument) is enabled") }
         case "menubarhelp":
-            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else {
+                return retry("the menu bar has no \(argument)")
+            }
             if validate(item) { return retry("\(argument) is enabled") }
             let help = item.toolTip ?? ""
             if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
@@ -1647,11 +1755,7 @@ final class UIScript {
                 return retry("no pop-up button \(argument)")
             }
             if !popup.isEnabled { return retry("\(argument) is disabled") }
-            popupMenu = open
-            RunLoop.performOnMain {
-                popup.performClick(nil)
-                if self.popupMenu === open { self.popupMenu = nil }
-            }
+            track(open, as: .popup) { popup.performClick(nil) }
         case "menubarmenu":
             // A copy of the menu, or of a submenu of one, as one without the menu bar over it can
             // pop up; its items keep their actions and targets, and are enabled as the menu bar's are.
@@ -1663,7 +1767,6 @@ final class UIScript {
             }
             guard let menu = named(NSApp.mainMenu), let open = menu.copy() as? NSMenu
             else { fail("the menu bar has no menu \(title)") }
-            menuBarMenu = open
             // In the key window, the settings or About too, else the main one; with no window, at
             // the top left of the screen's visible frame.
             // A window that closes is the key one for a moment after it left the screen, and a menu
@@ -1673,10 +1776,7 @@ final class UIScript {
             let screen = NSScreen.main?.visibleFrame ?? .zero
             let at = view.map { NSPoint(x: 40, y: $0.bounds.height - 8) }
                 ?? NSPoint(x: screen.minX + 40, y: screen.maxY - 8)
-            RunLoop.performOnMain {
-                open.popUp(positioning: nil, at: at, in: view)
-                if self.menuBarMenu === open { self.menuBarMenu = nil }
-            }
+            track(open, as: .menuBar) { open.popUp(positioning: nil, at: at, in: view) }
         default:
             return nil
         }
@@ -1770,35 +1870,15 @@ final class UIScript {
             // A table may count a row before it has made the row's view.
             guard let view = find(argument), let window = view.window else { return retry("no view \(argument)") }
             if (view as? NSControl)?.isEnabled == false { return retry("\(argument) is disabled") }
-            // A sheet that is still closing takes the clicks of its window.
-            if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
-            // So may a popover the app closed, by a click under it or for the core, while it closes.
-            if shell?.popoverClosing == true { return retry("a popover is still closing") }
             let at = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-            // The click lands on the view: one that still covers it, such as the screen it replaces,
-            // or a view under it while it is not laid out yet takes it otherwise. A table takes the
-            // clicks of its rows' views.
-            guard let hit = frameView(of: window)?.hitTest(at) else { return retry("no view is under \(argument)") }
-            if !hit.isDescendant(of: view), !(hit is NSTableView && view.isDescendant(of: hit)) {
-                return retry("\(argument) is covered by \(hit.accessibilityIdentifier()) \(type(of: hit))")
-            }
-            let clicks: [(NSEvent.EventType, Int)] = switch command[0] {
-            case "click", "doubleclick": [(.leftMouseDown, 1), (.leftMouseUp, 1)]
-            case "secondclick": [(.leftMouseDown, 2), (.leftMouseUp, 2)]
-            default: [(.rightMouseDown, 1), (.rightMouseUp, 1)]
-            }
             // The second click of a double click comes once the core answered the first (`settled`),
             // as a hand's comes a moment after it: what the first sent is drawn by then.
-            // The first, and a click on a row of a table, comes once the time in which the system
-            // counts clicks together has passed since the click before it, and half of it again: a
-            // table counts a click within about that time as one more of the same clicks, whatever
-            // the event says, and takes the third for no double click, and the second on another
-            // row for no click that selects it.
-            let inTable = sequence(first: view, next: \.superview).contains { $0 is NSTableView }
-            if command[0] == "doubleclick" || command[0] == "click" && inTable {
-                if Self.now - lastClick <= 1.5 * NSEvent.doubleClickInterval {
-                    return retry("\(argument) is clicked a moment after another click")
-                }
+            let paced = command[0] == "doubleclick" || command[0] == "click" && Self.inTable(view)
+            if let why = clickWaits(on: view, at: [at], in: window, argument, paced: paced) { return retry(why) }
+            let (types, count): ([NSEvent.EventType], Int) = switch command[0] {
+            case "click", "doubleclick": ([.leftMouseDown, .leftMouseUp], 1)
+            case "secondclick": ([.leftMouseDown, .leftMouseUp], 2)
+            default: ([.rightMouseDown, .rightMouseUp], 1)
             }
             // The flags of an event of AppKit are those of the window server's.
             guard let flags = Keyboard.modifiers(command[0] == "click" ? rest.split(separator: "+") : []) else {
@@ -1806,31 +1886,20 @@ final class UIScript {
             }
             let held = NSEvent.ModifierFlags(rawValue: UInt(flags.rawValue))
             if command[0] == "doubleclick" { commands.insert(["secondclick", argument], at: 1) }
-            lastClick = Self.now
-            for (type, count) in clicks {
-                guard let event = NSEvent.mouseEvent(
-                    with: type, location: at, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)
-                else { fail("no event") }
-                NSApp.postEvent(event, atStart: false)
-            }
+            post(types, at: [at], in: window, clicks: count, flags: held)
         case "clickbelow":
             // A click on no row: in the middle of the part of the table in view under its last row.
             guard let table = find(argument) as? NSTableView, let window = table.window else {
                 return retry("no table \(argument)")
             }
-            if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
             let shown = table.visibleRect
             let top = table.numberOfRows > 0 ? table.rect(ofRow: table.numberOfRows - 1).maxY : shown.minY
             if shown.maxY - top < 4 { return retry("\(argument) shows no space under its last row") }
-            if Self.now - lastClick <= 1.5 * NSEvent.doubleClickInterval {
-                return retry("\(argument) is clicked a moment after another click")
-            }
             let at = table.convert(NSPoint(x: shown.midX, y: (max(top, shown.minY) + shown.maxY) / 2), to: nil)
-            guard let hit = frameView(of: window)?.hitTest(at), hit.isDescendant(of: table) else {
-                return retry("the space under the rows of \(argument) is covered")
+            if let why = clickWaits(on: table, at: [at], in: window, "the space under the rows of \(argument)",
+                                    paced: true) {
+                return retry(why)
             }
-            lastClick = Self.now
             post([.leftMouseDown, .leftMouseUp], at: [at], in: window)
         case "type":
             // The caret after the text, as typing leaves it.
@@ -1961,7 +2030,6 @@ final class UIScript {
             guard let lines = find(argument) as? DiffLines, let window = lines.window, let first = rows.first else {
                 return retry("no diff \(argument)")
             }
-            if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
             let inText = command[0].hasPrefix("text") || command[0] == "righttext"
             // The rows between on the side the drag starts on, and the last on the side it ends on.
             var over = [first]
@@ -1973,6 +2041,11 @@ final class UIScript {
             }
             guard let points = points(over, of: lines, inText: inText) else {
                 return retry("\(argument) does not show the row \(rest)")
+            }
+            // A double click comes as `doubleclick`'s does.
+            if let why = clickWaits(on: lines, at: points, in: window, "the row \(rest) of \(argument)",
+                                    paced: command[0] == "textword") {
+                return retry(why)
             }
             switch command[0] {
             case "gutter", "text": post([.leftMouseDown, .leftMouseUp], at: points, in: window)
@@ -1987,12 +2060,11 @@ final class UIScript {
         case "textline":
             // The line of a text view whose number, from 1, starts `rest`, is the words after it; a
             // line broken within a paragraph or a cell is a line.
-            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard let number = parts.first.flatMap({ Int($0) }) else { fail("textline needs a line's number") }
+            let (first, wanted) = Self.two(rest) ?? (rest, "")
+            guard let number = Int(first) else { fail("textline needs a line's number") }
             guard let view = find(argument) as? NSTextView else { return retry("no text \(argument)") }
-            let shownLines = view.string.components(separatedBy: CharacterSet(charactersIn: "\n\u{2028}"))
-            let wanted = parts.count > 1 ? parts[1] : ""
-            let line = number >= 1 && number <= shownLines.count ? shownLines[number - 1] : nil
+            let string = view.string as NSString
+            let line = Self.line(number - 1, of: string).map(string.substring(with:))
             if line != wanted {
                 return retry("line \(number) of \(argument) is \"\(line ?? "none")\", not \"\(wanted)\"")
             }
@@ -2006,15 +2078,11 @@ final class UIScript {
             guard let view = find(argument) as? NSTextView, let layout = view.layoutManager,
                   let container = view.textContainer, let storage = view.textStorage
             else { return retry("no text \(argument)") }
-            let string = storage.string as NSString
-            var start = 0
-            for _ in 0 ..< place[0] {
-                let found = string.range(of: "\n", range: NSRange(location: start, length: string.length - start))
-                guard found.location != NSNotFound else { return retry("\(argument) has no line \(place[0])") }
-                start = NSMaxRange(found)
+            guard let line = Self.line(place[0], of: storage.string as NSString) else {
+                return retry("\(argument) has no line \(place[0])")
             }
-            let location = start + place[1]
-            guard location < string.length, string.character(at: location) != 0x0A,
+            let location = line.location + place[1]
+            guard place[1] >= 0, place[1] < line.length,
                   let font = storage.attribute(.font, at: location, effectiveRange: nil) as? NSFont
             else { return retry("\(argument) shows no character \(parts[0])") }
             let glyph = layout.glyphIndexForCharacter(at: location)
@@ -2051,9 +2119,12 @@ final class UIScript {
             if command[0] == "textclick" {
                 guard let window = view.window else { return retry("\(argument) is in no window") }
                 let drawn = view.firstRect(forCharacterRange: found, actualRange: nil)
-                post([.leftMouseDown, .leftMouseUp], at: [window.convertPoint(fromScreen: NSPoint(x: drawn.midX,
-                                                                                                  y: drawn.midY))],
-                     in: window)
+                let at = window.convertPoint(fromScreen: NSPoint(x: drawn.midX, y: drawn.midY))
+                if let why = clickWaits(on: view, at: [at], in: window, "\"\(rest)\" of \(argument)",
+                                        paced: Self.inTable(view)) {
+                    return retry(why)
+                }
+                post([.leftMouseDown, .leftMouseUp], at: [at], in: window)
                 break
             }
             view.window?.makeFirstResponder(view)
@@ -2061,20 +2132,19 @@ final class UIScript {
         case "richstyle":
             // The styles of the first place of a text in the rich text editor: of each character,
             // bold, italic, strike, code, link or plain, none of them; of its paragraph, its block.
-            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { fail("richstyle needs styles and a text") }
+            guard let (styles, written) = Self.two(rest) else { fail("richstyle needs styles and a text") }
             guard let text = find(argument) as? NSTextView else { return retry("no text \(argument)") }
-            let wanted = parts[1].replacingOccurrences(of: "\\n", with: "\n")
+            let wanted = written.replacingOccurrences(of: "\\n", with: "\n")
             // A cell's is `intable`.
             guard let (view, found) = UIScript.place(of: wanted, in: text), let storage = view.textStorage else {
-                return retry("\(argument) shows no \"\(parts[1])\"")
+                return retry("\(argument) shows no \"\(written)\"")
             }
             var has = UIScript.richStyles(storage, found)
             if view is TableCellView { has.insert("intable") }
-            let missing = parts[0].split(separator: ",").map(String.init).filter { !has.contains($0) }
+            let missing = styles.split(separator: ",").map(String.init).filter { !has.contains($0) }
             if !missing.isEmpty {
                 let shown = has.sorted().joined(separator: ",")
-                return retry("\"\(parts[1])\" is \(shown), not \(missing.joined(separator: ","))")
+                return retry("\"\(written)\" is \(shown), not \(missing.joined(separator: ","))")
             }
         case "linedrag":
             // A drag over a text view from the start of one line to the end of another, from 1.
@@ -2085,6 +2155,10 @@ final class UIScript {
             }
             guard let from = linePoint(view, numbers[0], end: false), let to = linePoint(view, numbers[1], end: true)
             else { return retry("\(argument) does not show the lines \(rest)") }
+            if let why = clickWaits(on: view, at: [from, to], in: window, "the lines \(rest) of \(argument)",
+                                    paced: Self.inTable(view)) {
+                return retry(why)
+            }
             post([.leftMouseDown, .leftMouseDragged, .leftMouseUp], at: [from, to], in: window)
         case "textselected", "textunselected":
             guard let lines = find(argument) as? DiffLines, let (row, side, _) = UIScript.sideOf(Substring(rest)) else {
@@ -2135,21 +2209,16 @@ final class UIScript {
             guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
                 fail("mark needs a row and a state")
             }
-            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
-                return retry("\(argument) shows no row \(row)")
-            }
+            guard let lines = diffRow(argument, row) else { return retry("\(argument) shows no row \(row)") }
             let name = lines.markState(row: row, side: side)
             if name != parts[1] { return retry("row \(row) of \(argument) is \(name), not \(parts[1])") }
         case "markhelp":
-            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let (row, side, _) = UIScript.sideOf(Substring(parts[0])) else {
+            guard let (place, wanted) = Self.two(rest), let (row, side, _) = UIScript.sideOf(Substring(place)) else {
                 fail("markhelp needs a row and a text")
             }
-            guard let lines = find(argument) as? DiffLines, row < lines.rowCount else {
-                return retry("\(argument) shows no row \(row)")
-            }
+            guard let lines = diffRow(argument, row) else { return retry("\(argument) shows no row \(row)") }
             let help = lines.markHelp(row: row, side: side) ?? ""
-            if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
+            if !help.contains(wanted) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
         case "textcolor":
             let parts = rest.split(separator: " ").map(String.init)
             guard parts.count == 2, let (row, side, column) = UIScript.sideOf(Substring(parts[0])) else {
@@ -2164,8 +2233,7 @@ final class UIScript {
             } else {
                 fail("the colour is #rrggbb, text or one of \(UIScript.scopes.joined(separator: " ")), not \(parts[1])")
             }
-            guard let lines = find(argument) as? DiffLines, row < lines.rowCount,
-                  let (color, appearance) = lines.textColor(row: row, side: side, column: column)
+            guard let (color, appearance) = diffRow(argument, row)?.textColor(row: row, side: side, column: column)
             else { return retry("\(argument) shows no character \(parts[0])") }
             let drawn = UIScript.hex(color, in: appearance)
             let meant = wanted.map { UIScript.hex($0, in: appearance) } ?? parts[1].lowercased()
@@ -2178,8 +2246,7 @@ final class UIScript {
             guard ["removed", "linebreak", "added", "none"].contains(parts[1]) else {
                 fail("the mark is removed, linebreak, added or none, not \(parts[1])")
             }
-            guard let lines = find(argument) as? DiffLines, row < lines.rowCount,
-                  let mark = lines.textMark(row: row, side: side, column: column)
+            guard let mark = diffRow(argument, row)?.textMark(row: row, side: side, column: column)
             else { return retry("\(argument) shows no character \(parts[0])") }
             if mark != parts[1] { return retry("\(parts[0]) of \(argument) is marked \(mark), not \(parts[1])") }
         default:
@@ -2672,11 +2739,9 @@ final class UIScript {
         if menu() != nil, Self.now - since < 2 {
             return after(0.05) { self.barOpen(copy, at: point, since: since) }
         }
-        menuBarMenu = copy
-        RunLoop.performOnMain {
+        track(copy, as: .menuBar) {
             self.barOpening = false
             copy.popUp(positioning: nil, at: point, in: nil)
-            if self.menuBarMenu === copy { self.menuBarMenu = nil }
         }
     }
 }

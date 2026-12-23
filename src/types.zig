@@ -525,7 +525,7 @@ pub const IssueCommitsRequest = issues.IssueCommitsRequest;
 pub const IssueCommits = issues.IssueCommits;
 pub const NamingCommitsRequest = issues.NamingCommitsRequest;
 pub const NamingCommits = issues.NamingCommits;
-pub const IssueCommitShown = effects.IssueCommitShown;
+pub const CommitShown = effects.CommitShown;
 
 pub const Document = documents.Document;
 pub const Block = documents.Block;

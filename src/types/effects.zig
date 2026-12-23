@@ -763,10 +763,11 @@ pub const HistoryPage = struct {
     }
 };
 
-/// A commit related to the issue selected, which the history shows selected
-/// (docs/adr/0286-issues-are-an-area-of-the-window.md): the first page of a search of HEAD's
+/// A commit the detail of an issue or the graph of the issues lists, a commit's message names,
+/// the blame of the file the area Files shows names, or a tag of the area Refs points at, which
+/// the history of the branch checked out shows selected: the first page of a search of HEAD's
 /// history by its sha, where the commits loaded of HEAD's history don't hold it, then its diff.
-pub const IssueCommitShown = struct {
+pub const CommitShown = struct {
     page: ?HistoryPage = null,
     diff: diff.DiffRequest,
 };

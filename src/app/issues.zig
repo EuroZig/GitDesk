@@ -364,7 +364,7 @@ pub fn commitShown(
         .limit = t.page_size,
         .search = sha,
     };
-    return .{ .request = uim.typed.clone(a, t.IssueCommitShown{
+    return .{ .request = uim.typed.clone(a, t.CommitShown{
         .page = page,
         .diff = app.diffRequest(.{ .plain = .{ .commits = .{ .shas = &.{sha} } } }),
     }) };
@@ -419,7 +419,7 @@ pub fn shownBy(app: *const Window, action: M.CallAction(.@"Op.ShowCommit")) []co
 /// The history of the branch checked out shows the commit `sha` selected, as a click on its row
 /// selects it, with no comparison, no branch of the sidebar and no move of commits; searched by
 /// `shown.page` where the commits loaded don't hold it, which lists it once its page arrives.
-pub fn showCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void {
+pub fn showCommit(app: *Window, sha: []const u8, shown: t.CommitShown) void {
     app.endMove();
     app.clearComparison();
     // History is shown of every file: a file's history ends, as another branch shown ends it.

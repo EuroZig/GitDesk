@@ -123,18 +123,17 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.NamingCommits"},
     },
-    // A commit the detail of an issue or the graph of the issues lists, the blame of the file the
-    // area Files shows names, or
-    // a tag of the area Refs points at,
+    // A commit the detail of an issue or the graph of the issues lists, a commit's message names,
+    // the blame of the file the area Files shows names, or a tag of the area Refs points at,
     // selected in the history of the branch checked out, with its diff: where the commits loaded
-    // don't hold it, the history is searched by its sha, which lists it. One neither names selects
-    // nothing, and says nothing.
+    // don't hold it, the history is searched by its sha, which lists it. One none of them names
+    // selects nothing, and says nothing.
     .{
         .name = .@"Op.ShowCommit",
         .then = .to(.HistoryView),
         .errors = errors.invalid_input_stays,
         .mode = .concurrent,
-        .request = t.IssueCommitShown,
+        .request = t.CommitShown,
         .subject = true,
         .reads = true,
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },

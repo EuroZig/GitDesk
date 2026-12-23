@@ -52,19 +52,13 @@ pub fn parts(a: Allocator, text: []const u8, context: links.Context, k: referenc
 
 /// `text`, which follows `before`, cut at each person, commit and file it names, onto `out`.
 fn cut(a: Allocator, out: *std.ArrayList(Part), text: []const u8, before: ?u8, k: references.Known) void {
-    var plain: usize = 0;
-    var at: usize = 0;
-    while (at < text.len) {
-        const found = references.messageAt(text, at, if (at > 0) text[at - 1] else before, k) orelse {
-            at += 1;
-            continue;
-        };
-        if (at > plain) must(out.append(a, .{ .text = text[plain..at] }));
-        must(out.append(a, .{ .text = text[at..found.end], .reference = found.kind, .refersTo = found.to }));
-        at = found.end;
-        plain = at;
+    const Finder = references.Finder(references.messageAt);
+    var spans: links.Spans(Finder) = .{ .text = text, .finder = .{ .k = k, .before = before } };
+    while (spans.next()) |span| {
+        if (span.plain.len > 0) must(out.append(a, .{ .text = span.plain }));
+        const found = span.found orelse continue;
+        must(out.append(a, .{ .text = span.text, .reference = found.kind, .refersTo = found.to }));
     }
-    if (text.len > plain) must(out.append(a, .{ .text = text[plain..] }));
 }
 
 /// The parts of `text` as the details draw them: an address's help is the address, an issue's its
@@ -101,7 +95,7 @@ fn summaryOf(k: references.Known, sha: []const u8) ?[]const u8 {
 /// window read them last (`FilesArea.head`, which the area Issues and the area Files read) and the
 /// changes of the status. Allocated in `a`.
 pub fn known(a: Allocator, app: *const Window, context: links.Context) references.Known {
-    const read = if (app.shared.shows(.issues)) app.issues.get() else null;
+    const read = links.issuesShown(app);
     return .{
         .issues = context.issues,
         .logins = if (read) |issues| issues.logins else &.{},

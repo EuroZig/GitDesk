@@ -267,8 +267,12 @@ pub fn shownDiffOf(app: *const Window, of: FileOf) ?t.LoadedDiff {
 /// The changed file selected, which the menu bar's items of a file are given in the changes;
 /// null while none is (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 pub fn selectedChangedFile(app: *const Window) ?[]const u8 {
-    if (app.selection.file_of != .working) return null;
-    return app.selection.file.get();
+    return fileSelectedOf(app, .working);
+}
+
+/// The file selected, where it is of `of`; null while none is.
+fn fileSelectedOf(app: *const Window, of: FileOf) ?[]const u8 {
+    return if (app.selection.file_of == of) app.selection.file.get() else null;
 }
 
 /// The changed files the items of the menu of `path` that act on every file are given: the files
@@ -413,15 +417,13 @@ pub fn squashedSelected(app: *const Window, onto: ?[]const u8) t.CommitsDrop {
 /// given there; null while none is
 /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 pub fn selectedCommitFile(app: *const Window) ?[]const u8 {
-    if (app.selection.file_of != .commit) return null;
-    return app.selection.file.get();
+    return fileSelectedOf(app, .commit);
 }
 
 /// The file of the stash selected, which Restore File of the menu bar is given there; null while
 /// none is (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 pub fn selectedStashFile(app: *const Window) ?[]const u8 {
-    if (app.selection.file_of != .stash) return null;
-    return app.selection.file.get();
+    return fileSelectedOf(app, .stash);
 }
 
 /// The kind of the file whose diff is shown, which says the view that shows it; null while

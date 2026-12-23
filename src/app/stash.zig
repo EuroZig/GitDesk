@@ -31,6 +31,11 @@ pub const StashArea = struct {
 pub fn selectStash(app: *Window, sha: []const u8) void {
     if (app.stash_area.selected.get()) |was| if (eql(was, sha)) return;
     app.stash_area.selected.set(app.gpa, sha);
+    unselectStashFile(app);
+}
+
+/// A file of a stash selected is so no more.
+fn unselectStashFile(app: *Window) void {
     if (app.selection.file_of == .stash) app.clearFileSelection();
 }
 
@@ -62,7 +67,7 @@ pub fn followStash(app: *Window) void {
     } else {
         app.stash_area.selected.set(app.gpa, s.stashes[0].sha);
     }
-    if (app.selection.file_of == .stash) app.clearFileSelection();
+    unselectStashFile(app);
 }
 
 /// The files of the stash selected, where they are read; null while they are not.

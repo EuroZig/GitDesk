@@ -22,6 +22,7 @@ const eql = core.eql;
 const startsWith = core.startsWith;
 /// The model of the window that holds the status.
 const Window = core.Window;
+const Shared = core.Shared;
 
 /// The status after a command couldn't be read, as `cause` says: the status shown is from
 /// before it, which a notice says until a status is taken
@@ -79,10 +80,7 @@ fn withTagsWaiting(app: *Window, status: t.Status) t.Status {
     var counted = status;
     const repository = app.current.get() orelse return counted;
     const waiting = app.shared.tagsWaiting(repository);
-    const left = kept(app.gpa, waiting, status.goneTags);
-    defer app.gpa.free(left);
-    if (left.len != waiting.len) app.shared.setTagsWaiting(repository, left);
-    counted.unpushedTags = @intCast(left.len);
+    counted.unpushedTags = @intCast(dropGone(app, repository, waiting, status.goneTags, Shared.setTagsWaiting));
     return counted;
 }
 
@@ -92,17 +90,23 @@ fn withTagsWaiting(app: *Window, status: t.Status) t.Status {
 fn dropGonePins(app: *Window, status: t.Status) void {
     if (status.gonePinned.len == 0) return;
     const repository = app.current.get() orelse return;
-    const pinned = app.shared.pinnedOf(repository);
-    const left = kept(app.gpa, pinned, status.gonePinned);
-    defer app.gpa.free(left);
-    if (left.len != pinned.len) app.shared.setPinned(repository, left);
+    _ = dropGone(app, repository, app.shared.pinnedOf(repository), status.gonePinned, Shared.setPinned);
 }
 
-/// The names of `list` that `gone` names not, in their order, in `gpa`; they point into `list`.
-fn kept(gpa: Allocator, list: []const []const u8, gone: []const []const u8) []const []const u8 {
+/// The names of `list`, of `repository`, that `gone` names not, in their order, handed to `set`
+/// where `gone` names any of them; how many are left.
+fn dropGone(
+    app: *Window,
+    repository: []const u8,
+    list: []const []const u8,
+    gone: []const []const u8,
+    comptime set: fn (*Shared, []const u8, []const []const u8) void,
+) usize {
     var left: std.ArrayList([]const u8) = .empty;
-    for (list) |name| if (!forms.contains(gone, name)) must(left.append(gpa, name));
-    return must(left.toOwnedSlice(gpa));
+    defer left.deinit(app.gpa);
+    for (list) |name| if (!forms.contains(gone, name)) must(left.append(app.gpa, name));
+    if (left.items.len != list.len) set(app.shared, repository, left.items);
+    return left.items.len;
 }
 
 /// The counts against its HEAD of the status held, by the tips of its branches, for a read of

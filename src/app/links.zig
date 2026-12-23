@@ -48,31 +48,66 @@ const shortest_issue_id = 7;
 /// before one of the page. Allocated in `a`, the text pointing into `text`.
 pub fn parts(a: Allocator, text: []const u8, context: Context) []const Part {
     var out: std.ArrayList(Part) = .empty;
-    // Where the text that is not a link starts.
-    var plain: usize = 0;
-    var at: usize = 0;
-    while (at < text.len) {
-        // The character before, of the text that is not a link: none right after a link.
-        const before: ?u8 = if (at > plain) text[at - 1] else null;
-        const found = switch (text[at]) {
-            '#' => defaultIssue(text, at, before, context.issues) orelse
-                if (context.page) |page| hostedIssue(a, text, at, page) else null,
-            '@' => if (context.page != null) person(a, text, at, before) else null,
-            'h' => address(a, text, at, before, context.page),
-            else => null,
-        } orelse forgeIssue(text, at, before, context.issues) orelse localIssue(text, at, before, context.issues);
-        const link = found orelse {
-            at += 1;
-            continue;
-        };
-        if (at > plain) must(out.append(a, .{ .text = text[plain..at] }));
-        must(out.append(a, link.part));
-        at = link.end;
-        plain = at;
+    var spans: Spans(LinkFinder) = .{ .text = text, .finder = .{ .a = a, .context = context } };
+    while (spans.next()) |span| {
+        if (span.plain.len > 0) must(out.append(a, .{ .text = span.plain }));
+        if (span.found) |link| must(out.append(a, link.part));
     }
-    if (text.len > plain) must(out.append(a, .{ .text = text[plain..] }));
     return out.items;
 }
+
+/// `text` cut into spans, scanned from its start, by what `finder` finds in it:
+/// `finder.find(text, at, plain)` finds a thing at `at`, the text that is no thing starting at
+/// `plain`, or none; a thing found ends at its `end`, where the scan goes on.
+pub fn Spans(comptime Finder: type) type {
+    return struct {
+        text: []const u8,
+        finder: Finder,
+        /// Where the text that is no thing starts; null once the tail was given.
+        plain: ?usize = 0,
+
+        /// A thing `finder` finds.
+        const Thing = @typeInfo(@typeInfo(@TypeOf(Finder.find)).@"fn".return_type.?).optional.child;
+
+        /// The text that is no thing before a thing found, and the thing with its text; the tail of
+        /// the text last, with no thing.
+        pub const Span = struct { plain: []const u8, found: ?Thing = null, text: []const u8 = "" };
+
+        /// The next span of the text; null after its tail.
+        pub fn next(spans: *@This()) ?Span {
+            const plain = spans.plain orelse return null;
+            const text = spans.text;
+            for (plain..text.len) |at| {
+                if (spans.finder.find(text, at, plain)) |found| {
+                    spans.plain = found.end;
+                    return .{ .plain = text[plain..at], .found = found, .text = text[at..found.end] };
+                }
+            }
+            spans.plain = null;
+            return .{ .plain = text[plain..] };
+        }
+    };
+}
+
+/// What finds the links of `parts` in a text.
+const LinkFinder = struct {
+    a: Allocator,
+    context: Context,
+
+    pub fn find(f: LinkFinder, text: []const u8, at: usize, plain: usize) ?Found {
+        const a = f.a;
+        const issues = f.context.issues;
+        // The character before, of the text that is not a link: none right after a link.
+        const before: ?u8 = if (at > plain) text[at - 1] else null;
+        return switch (text[at]) {
+            '#' => defaultIssue(text, at, before, issues) orelse
+                if (f.context.page) |page| hostedIssue(a, text, at, page) else null,
+            '@' => if (f.context.page != null) person(a, text, at, before) else null,
+            'h' => address(a, text, at, before, f.context.page),
+            else => null,
+        } orelse forgeIssue(text, at, before, issues) orelse localIssue(text, at, before, issues);
+    }
+};
 
 /// A link found at a place of a text, and where the text after it starts.
 const Found = struct { part: Part, end: usize };
@@ -412,11 +447,17 @@ fn split(path: []const u8) ?Remote {
 /// What the links of the window's commits are found against: the page of its repository on
 /// github.com, and the issues read of its working tree, none while View hides the Issues.
 pub fn linkContext(a: Allocator, app: *const Window) Context {
-    const read = if (app.shared.shows(.issues)) app.issues.get() else null;
+    const read = issuesShown(app);
     return .{
         .page = repositoryPage(a, app.st().remotes),
         .issues = if (read) |issues| issues.issues else &.{},
     };
+}
+
+/// The issues read of the window's working tree, which its texts name; null while View hides the
+/// Issues, or none are read.
+pub fn issuesShown(app: *const Window) ?t.Issues {
+    return if (app.shared.shows(.issues)) app.issues.get() else null;
 }
 
 // ---- tests ----

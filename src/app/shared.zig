@@ -168,8 +168,7 @@ pub const Shared = struct {
 
     /// The tags of the repository `repository` of the list that wait for its next push.
     pub fn tagsWaiting(shared: *const Shared, repository: []const u8) []const []const u8 {
-        for (shared.tags_to_push.get() orelse &.{}) |held| if (eql(held.repository, repository)) return held.tags;
-        return &.{};
+        return if (ofRepository(t.RepositoryTags, &shared.tags_to_push, repository)) |held| held.tags else &.{};
     }
 
     /// The tags of `repository` that wait for its next push are `tags` from now on, a copy of them.
@@ -181,9 +180,10 @@ pub const Shared = struct {
 
     /// The branches of the repository `repository` of the list pinned to the top of the sidebar.
     pub fn pinnedOf(shared: *const Shared, repository: []const u8) []const []const u8 {
-        const all = shared.pinned_branches.get() orelse &.{};
-        for (all) |held| if (eql(held.repository, repository)) return held.branches;
-        return &.{};
+        return if (ofRepository(t.RepositoryBranches, &shared.pinned_branches, repository)) |held|
+            held.branches
+        else
+            &.{};
     }
 
     /// The branches of `repository` pinned are `branches` from now on, a copy of them.
@@ -199,8 +199,7 @@ pub const Shared = struct {
     /// The URL of the default remote of the repository `repository` of the list, as the saved
     /// state keeps it; null where it keeps none.
     pub fn remoteUrlOf(shared: *const Shared, repository: []const u8) ?[]const u8 {
-        for (shared.remote_urls.get() orelse &.{}) |held| if (eql(held.repository, repository)) return held.url;
-        return null;
+        return if (ofRepository(t.RepositoryUrl, &shared.remote_urls, repository)) |held| held.url else null;
     }
 
     /// The URL of the default remote of `repository` is `url` from now on, a copy of it; none of
@@ -237,7 +236,7 @@ pub const Shared = struct {
     /// How many columns a tab of a diff and of a file's lines is wide: as the pane Appearance applied
     /// it, at once, before it is saved (docs/decisions.md).
     pub fn tabSize(shared: *const Shared) u8 {
-        const waiting: t.AppSettingsFields = shared.pending.get() orelse .{};
+        const waiting = shared.waitingFields();
         return (waiting.tabSize orelse shared.settings.tabSize).columns();
     }
 
@@ -245,13 +244,23 @@ pub const Shared = struct {
     /// person's time zone, and whether a time is said by its date and time, as the pane Appearance
     /// applied it, at once (docs/decisions.md).
     pub fn clock(shared: *const Shared) texts.Clock {
-        const waiting: t.AppSettingsFields = shared.pending.get() orelse .{};
         return .{
             .language = shared.language,
             .now = shared.now,
             .utc_offset = shared.utc_offset,
-            .absolute = waiting.absoluteDates orelse shared.settings.absoluteDates,
+            .absolute = shared.waitingFields().absoluteDates orelse shared.settings.absoluteDates,
         };
+    }
+
+    /// The fields of the settings that wait to be saved, each null that doesn't wait.
+    fn waitingFields(shared: *const Shared) t.AppSettingsFields {
+        return shared.pending.get() orelse .{};
+    }
+
+    /// The name and the e-mail address of git's global config, as it was read at start and the
+    /// settings wrote it; empty before.
+    fn heldIdentity(shared: *const Shared) t.Identity {
+        return shared.identity.get() orelse .{ .name = "", .email = "" };
     }
 
     /// What was found installed as the settings opened, none where a read failed or none ran, and
@@ -267,7 +276,7 @@ pub const Shared = struct {
     /// The fields of the settings as they were saved: the settings the core keeps, the identity and
     /// the signing of git's global config, and the branch a new repository starts on (ADR 0119).
     pub fn savedFields(shared: *const Shared) t.AppSettingsFields {
-        const identity: t.Identity = shared.identity.get() orelse .{ .name = "", .email = "" };
+        const identity = shared.heldIdentity();
         const signing = shared.globalSigning();
         var fields: t.AppSettingsFields = .{
             .editor = forms.choiceOf(shared.settings.editor),
@@ -589,7 +598,7 @@ pub const Shared = struct {
     fn newCustomTool(shared: *const Shared, a: Allocator, list: []const t.CustomTool) t.CustomTool {
         // The ids the settings name, saved and applied.
         var named: std.ArrayList([]const u8) = .empty;
-        const waiting = shared.pending.get() orelse t.AppSettingsFields{};
+        const waiting = shared.waitingFields();
         inline for ([_]forms.ProgramKind{ .diffTool, .mergeTool }) |kind| {
             if (@field(shared.settings, @tagName(kind))) |program| must(named.append(a, program.id));
             if (@field(waiting, @tagName(kind))) |choice| switch (choice) {
@@ -607,7 +616,7 @@ pub const Shared = struct {
     /// and nothing else of it waits: a field left as it was writes nothing.
     pub fn apply(shared: *Shared, comptime field: t.SettingsField, value: anytype) void {
         const name = @tagName(field);
-        var waiting = shared.pending.get() orelse t.AppSettingsFields{};
+        var waiting = shared.waitingFields();
         const saved = @field(shared.savedFields(), name).?;
         if (@field(waiting, name) == null and uim.typed.eql(value, saved)) return;
         @field(waiting, name) = value;
@@ -658,7 +667,7 @@ pub const Shared = struct {
     /// sign with is written as `user.signingKey` and then `gpg.format`: its kind is taken as the
     /// second is written.
     pub fn configWritten(shared: *Shared, written: t.ConfigValue) void {
-        const was: t.Identity = shared.identity.get() orelse .{ .name = "", .email = "" };
+        const was = shared.heldIdentity();
         var signing: t.Signing = shared.globalSigning();
         switch (written.key) {
             .userName => return shared.identity.set(shared.gpa, .{ .name = written.value, .email = was.email }),
@@ -809,6 +818,12 @@ pub const Shared = struct {
         shared.log.deinit(shared.gpa);
     }
 };
+
+/// What `held` keeps of the repository `repository` of the list; null where it keeps nothing.
+fn ofRepository(comptime Item: type, held: *const Held([]const Item), repository: []const u8) ?Item {
+    for (held.get() orelse &.{}) |item| if (eql(item.repository, repository)) return item;
+    return null;
+}
 
 /// The commit templates `settings` save, in `language`: the starter where they save none.
 fn templatesOf(language: t.Language, settings: t.StateSettings) []const t.CommitTemplate {

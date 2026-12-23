@@ -170,8 +170,8 @@ pub fn showsPlace(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op))
         .@"Op.ShowIssues" => move(app, issuesPlace(app, app.issues_area.selected.get()), .shown),
         // The issue is selected once the call is done.
         .@"Op.SelectIssue" => move(app, issuesPlace(app, call.request.issue), .selected),
-        .@"Op.ShowAuthors" => move(app, .{ .kind = .authors, .author = app.authors.selected.get() }, .shown),
-        .@"Op.SelectAuthor" => move(app, .{ .kind = .authors, .author = app.authors.selected.get() }, .selected),
+        .@"Op.ShowAuthors" => move(app, authorsPlace(app), .shown),
+        .@"Op.SelectAuthor" => move(app, authorsPlace(app), .selected),
         else => {},
     }
 }
@@ -187,6 +187,10 @@ fn filesPlace(app: *const Window, path: ?[]const u8) Place {
 
 fn issuesPlace(app: *const Window, issue: ?[]const u8) Place {
     return .{ .kind = .issues, .issue = issue, .milestone = app.issues_area.milestone.get() };
+}
+
+fn authorsPlace(app: *const Window) Place {
+    return .{ .kind = .authors, .author = app.authors.selected.get() };
 }
 
 /// The trail stands at `place`: the places ahead are cut, and it is added after the place it stood

@@ -58,11 +58,10 @@ pub fn mirrorRowsEditable(app: *const Window, call: Rt.Call(op)) Rt.Prepared(op)
     const rows = rowsOf(app);
     switch (call.action) {
         .@"issues.mirrors.add" => {},
-        .@"issues.mirrors.remove" => |choice| if (choice.mirror >= rows.len)
-            return invalid(op, "the list has no such row"),
-        .@"issues.mirrors.default" => |choice| {
+        .@"issues.mirrors.remove", .@"issues.mirrors.default" => |choice| {
             if (choice.mirror >= rows.len) return invalid(op, "the list has no such row");
-            if (rows[choice.mirror].isDefault) return invalid(op, "the row is the default already");
+            if (call.action == .@"issues.mirrors.default" and rows[choice.mirror].isDefault)
+                return invalid(op, "the row is the default already");
         },
     }
     return .{ .request = {} };
@@ -242,15 +241,20 @@ pub fn editMirrorsModel(a: Allocator, app: *const Window) t.EditMirrorsModel {
         .mirrors = items,
         .forges = forges,
         .picksDefault = rows.len > 1,
-        .note = removedNote(a, app.shared.language, read, rows),
+        .note = removedNote(a, language, read, rows),
     };
 }
 
 /// How many of `issues` have an id on the forge of the mirror `name`.
 fn idsOn(issues: []const t.Issue, name: []const u8) u32 {
+    return withIds(issues, name, eql);
+}
+
+/// How many of `issues` have an id on the forge of a mirror whose name `on(of, name)` holds for.
+fn withIds(issues: []const t.Issue, of: anytype, comptime on: fn (@TypeOf(of), []const u8) bool) u32 {
     var count: u32 = 0;
     for (issues) |issue| {
-        for (issue.forgeIds) |id| if (eql(id.mirror, name)) {
+        for (issue.forgeIds) |id| if (on(of, id.mirror)) {
             count += 1;
             break;
         };
@@ -263,13 +267,7 @@ fn idsOn(issues: []const t.Issue, name: []const u8) u32 {
 /// have.
 fn removedNote(a: Allocator, language: t.Language, read: t.Issues, rows: []const t.MirrorRow) ?[]const u8 {
     var removed: std.ArrayList([]const u8) = .empty;
-    var count: u32 = 0;
-    for (read.issues) |issue| {
-        for (issue.forgeIds) |id| if (!isRow(rows, id.mirror)) {
-            count += 1;
-            break;
-        };
-    }
+    const count = withIds(read.issues, rows, isNoRow);
     if (count == 0) return null;
     for (read.mirrors) |mirror| {
         if (!isRow(rows, mirror.name) and idsOn(read.issues, mirror.name) != 0) must(removed.append(a, mirror.name));
@@ -281,4 +279,9 @@ fn removedNote(a: Allocator, language: t.Language, read: t.Issues, rows: []const
 fn isRow(rows: []const t.MirrorRow, name: []const u8) bool {
     for (rows) |row| if (eql(row.name, name)) return true;
     return false;
+}
+
+/// No row of `rows` is named `name`.
+fn isNoRow(rows: []const t.MirrorRow, name: []const u8) bool {
+    return !isRow(rows, name);
 }

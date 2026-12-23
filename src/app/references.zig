@@ -86,22 +86,25 @@ fn runsNamed(a: Allocator, runs: []const t.Run, k: Known) []const t.Run {
 pub const Found = struct { kind: t.ReferenceKind, to: []const u8, end: usize };
 
 /// `run` cut at each reference its text holds, each piece with its styles, onto `out`.
-fn cut(a: Allocator, out: *std.ArrayList(t.Run), run: t.Run, before_run: ?u8, k: Known) void {
-    const text = run.text;
-    var plain: usize = 0;
-    var at: usize = 0;
-    while (at < text.len) {
-        const before: ?u8 = if (at > 0) text[at - 1] else before_run;
-        const found = referenceAt(text, at, before, k) orelse {
-            at += 1;
-            continue;
-        };
-        if (at > plain) must(out.append(a, piece(run, text[plain..at], .none, "")));
-        must(out.append(a, piece(run, text[at..found.end], found.kind, found.to)));
-        at = found.end;
-        plain = at;
+fn cut(a: Allocator, out: *std.ArrayList(t.Run), run: t.Run, before: ?u8, k: Known) void {
+    var spans: links.Spans(Finder(referenceAt)) = .{ .text = run.text, .finder = .{ .k = k, .before = before } };
+    while (spans.next()) |span| {
+        if (span.plain.len > 0 or run.text.len == 0) must(out.append(a, piece(run, span.plain, .none, "")));
+        if (span.found) |found| must(out.append(a, piece(run, span.text, found.kind, found.to)));
     }
-    if (text.len > plain or text.len == 0) must(out.append(a, piece(run, text[plain..], .none, "")));
+}
+
+/// What finds the references of a text that follows `before` by `at`, `referenceAt` or
+/// `messageAt`, for `links.Spans`.
+pub fn Finder(comptime at: fn ([]const u8, usize, ?u8, Known) ?Found) type {
+    return struct {
+        k: Known,
+        before: ?u8,
+
+        pub fn find(f: @This(), text: []const u8, i: usize, _: usize) ?Found {
+            return at(text, i, if (i > 0) text[i - 1] else f.before, f.k);
+        }
+    };
 }
 
 /// `run`'s styles with the text `text`, which refers to `to` as `kind` says.

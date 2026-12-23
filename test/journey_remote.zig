@@ -1186,29 +1186,28 @@ test "a remote's branch is checked out and its name copied from its row's menu" 
     try expectSwitch(j, .@"Op.CheckoutBranch", "topic", "topic");
 }
 
-test "the menu of a remote's branch offers nothing that takes a local branch" {
+test "the menu of a remote's branch leaves what takes a local branch to the view under it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .remoteBranches = with_topic }) });
     j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "feature-x" });
     try j.expectView(.RemoteBranchContextMenu);
-    try expect(!try j.can(.@"branch.new.open"));
+    // The menu withholds none of them for a reason of its own.
+    const local: []const journey.M.Action = &.{
+        .@"branch.new.open", .@"branch.rename.open", .@"branch.delete.open", .@"branch.push.open",
+    };
+    for (local) |a| try expectEqual(null, try j.withheld(a));
+    // The published default branch checked out is renamed by no item, as GitHub Desktop's is not.
     try expect(!try j.can(.@"branch.rename.open"));
-    try expect(!try j.can(.@"branch.delete.open"));
-    try expect(!try j.can(.@"branch.checkout"));
-    // Sent all the same, they are refused.
     j.send(.@"branch.rename.open", {});
     try j.expectRejected(.not_available);
-    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
-    try j.expectRejected(.not_available);
-    // Closed, the menu leaves them offered again; the published default branch is renamed by no
-    // item of the menu bar, as GitHub Desktop's is not.
     j.send(.dismiss, {});
     try j.expectView(.ChangesView);
-    try expect(try j.withheld(.@"branch.rename.open") != null);
-    try expect(try j.can(.@"branch.checkout"));
-    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .changes = no_changes, .remoteBranches = with_topic }) });
-    try expect(try j.can(.@"branch.rename.open"));
+    // New Branch… closes the menu and starts a branch at the one checked out.
+    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "feature-x" });
+    try expect(try j.can(.@"branch.new.open"));
+    j.send(.@"branch.new.open", {});
+    try j.expectView(.CreateBranchDialog);
 }
 
 test "the menu bar checks out the remote's branch shown, and the dialog over changes names the local one" {

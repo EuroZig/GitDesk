@@ -19,7 +19,6 @@ const Name = @TypeOf(gitdesk.machine.conditions[0].name);
 /// its reasons, which the dimmed control's help says
 /// (docs/adr/0230-the-ui-machine-and-its-format.md).
 const needs_no_reason = [_]struct { Name, []const u8 }{
-    .{ .actsOnLocalBranch, "fails over a remote's branch's menu, which leaves the item out" },
     .{ .amending, "Cancel Amend is hidden while no amend is under way" },
     .{ .branchIsNotDefault, "Update from {default} names the default branch it is dimmed on" },
     .{ .branchNotPinned, "the menu of a branch has Unpin in the place of Pin" },

@@ -391,16 +391,8 @@ test "Check Out of the branch the history shows acts from the stash, Files, the 
     }
 }
 
-/// Over a remote's branch's menu, which names no local branch, Push Branch… can't hold: it is
-/// neither offered there nor withheld, as Rename Branch… is not.
-fn absentOverRemoteBranch(j: *Journey) !void {
-    try expect(!try j.can(.@"branch.push.open"));
-    try expectEqual(null, try j.withheld(.@"branch.push.open"));
-}
-
-/// Push Branch… opens its dialog where it is offered: everywhere but over a remote's branch's menu.
-fn pushBranch(j: *Journey, view: M.View) !void {
-    if (view == .RemoteBranchContextMenu) return absentOverRemoteBranch(j);
+/// Push Branch… opens its dialog.
+fn pushBranch(j: *Journey, _: M.View) !void {
     try sendAndCancel(j, .@"branch.push.open", {});
 }
 
@@ -411,10 +403,8 @@ test "Push Branch opens from every view of a repository" {
 }
 
 /// Push Branch is withheld for `reason` in the view on top, but over a local branch's menu, which
-/// names a branch with a commit, for a reason of HEAD's, and over a remote's branch's menu, where it
-/// is absent.
+/// names a branch with a commit, for a reason of HEAD's.
 fn pushBranchWithheld(j: *Journey, view: M.View, reason: t.PushBranchWithheld) !void {
-    if (view == .RemoteBranchContextMenu) return absentOverRemoteBranch(j);
     const of_head = reason == .rebasing or reason == .detached or reason == .unborn;
     if (view == .BranchContextMenu and of_head) return expect(try j.can(.@"branch.push.open"));
     const held = (try j.withheld(.@"branch.push.open")) orelse {

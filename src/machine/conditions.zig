@@ -193,7 +193,7 @@ pub fn Of(comptime M: type) type {
 
         /// Push Branch… needs a remote, no call of the remote that runs, as Push, and a local branch
         /// with a commit: a row's menu names one, and the Branch menu the current branch, which
-        /// HEAD is on with a commit. Over the menu of a remote's branch it acts on no local branch.
+        /// HEAD is on with a commit.
         pub fn canPushBranch(
             view: View,
             remoteStatus: t.RemoteStatus,
@@ -203,7 +203,6 @@ pub fn Of(comptime M: type) type {
         ) uim.Holds(t.PushBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (remoteUnusable(t.PushBranchWithheld, remoteStatus)) |why| return .{ .no = why };
-            if (view == .RemoteBranchContextMenu) return .{ .no = .detached };
             if (view == .BranchContextMenu) return .yes;
             if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.PushBranchWithheld, off) };
             return .yes;
@@ -223,13 +222,8 @@ pub fn Of(comptime M: type) type {
             return open and remoteStatus == .unpublishedBranch;
         }
 
-        pub fn actsOnLocalBranch(view: View, open: bool) bool {
-            return open and view != .RemoteBranchContextMenu;
-        }
-
-        // What takes a local branch, the one of a row's menu, else the current one: over the menu of a
-        // remote's branch it holds for no value, so it can't hold there, and its item is absent with
-        // no reason. A row's menu names a branch with a commit, which `tip` doesn't say.
+        // What takes a local branch, the one of a row's menu, else the current one. A row's menu
+        // names a branch with a commit, which `tip` doesn't say.
 
         /// New Branch… needs a commit to start the branch at, and no rebase that waits, as GitHub
         /// Desktop's `create-branch` item.
@@ -240,7 +234,6 @@ pub fn Of(comptime M: type) type {
             open: bool,
         ) uim.Holds(t.CreateBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            if (view == .RemoteBranchContextMenu) return .{ .no = .unborn };
             if (operation == .rebase) return .{ .no = .rebasing };
             if (tip == .unborn) return .{ .no = .unborn };
             return .yes;
@@ -258,7 +251,6 @@ pub fn Of(comptime M: type) type {
             open: bool,
         ) uim.Holds(t.RenameBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            if (view == .RemoteBranchContextMenu) return .{ .no = .detached };
             if (view == .BranchContextMenu) return .yes;
             if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.RenameBranchWithheld, off) };
             if (actsOnDefaultBranch and published) return .{ .no = .defaultPublished };
@@ -275,7 +267,7 @@ pub fn Of(comptime M: type) type {
             open: bool,
         ) uim.Holds(t.DeleteBranchWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
-            if (actsOnDefaultBranch or view == .RemoteBranchContextMenu) return .{ .no = .defaultBranch };
+            if (actsOnDefaultBranch) return .{ .no = .defaultBranch };
             if (view == .BranchContextMenu) return .yes;
             if (offBranch(tip, operation)) |off| return .{ .no = offReason(t.DeleteBranchWithheld, off) };
             return .yes;

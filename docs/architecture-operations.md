@@ -603,11 +603,12 @@ none crosses as JSON text.
   by `refs/remotes/<remote>/<name>`; a remote's branch is never checked out, so its history is
   always its own, and one gone from the status leaves History selected. A double click sends
   `remoteBranch.checkout`, and a right click `remoteBranch.contextMenu`, which opens
-  `RemoteBranchContextMenu` (`Window.menu_remote_branch`), whose items are the global
-  `branch.checkoutSelected` and `branch.copyName`, which copies `origin/feature`. While it is
-  open, the global actions that take a local branch, `branch.checkout`, `branch.new.open`,
-  `branch.rename.open` and `branch.delete.open`, are not offered (`actsOnLocalBranch`): its
-  `branch` is the remote's name of the branch, which no local branch need have. A checkout of a
+  `RemoteBranchContextMenu` (`Window.menu_remote_branch`), whose items are its own
+  `branch.checkoutSelected` and `branch.copyName`, which copies `origin/feature`. It takes no
+  global action, as its `branch` is the remote's name of the branch, which no local branch need
+  have: those that take a local branch, as `branch.push.open`, `branch.new.open`,
+  `branch.rename.open` and `branch.delete.open`, are taken by the view under it, once it closed,
+  and act on the branch checked out. A checkout of a
   remote's branch goes through `Checkout.Route` with `CheckoutParams` (`branch`, `remote`): the
   app core checks out the local branch the status says tracks it, else asks `Git.Switch` for a
   `SwitchRequest` with `track`, which makes a branch of the remote's name from it, tracking it,

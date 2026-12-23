@@ -435,7 +435,7 @@ enum Menus {
                      in: shown) { core.send(remote, gd_send_remote_remove_open) }
         } else if shown.view == GD_VIEW_RemoteBranchContextMenu {
             // Checking out the local branch that tracks it, or one made for it; copying its name, the
-            // remote's before it. The global actions act on the branch of the menu while it is open.
+            // remote's before it. The menu's actions act on its branch.
             open.add(text(GD_TEXT_check_out), id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected,
                      in: shown) {
                 core.send(gd_send_branch_checkoutSelected)

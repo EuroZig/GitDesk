@@ -1574,7 +1574,7 @@ pub const Journey = struct {
     };
 
     /// Opens `view` from the changes, the repository as `over` holds it: the menus of its last
-    /// branch, of origin's `main`, of `demo` among the worktrees and of its first submodule, of the
+    /// branch, of origin, of `demo` among the worktrees and of its first submodule, of the
     /// commit `b2` and of its `app.js`. The gutter's menu picks lines of a change, which nothing
     /// does while an operation waits: then it is the menu of the gutter of `b2`'s diff.
     pub fn openView(j: *Journey, view: M.View, over: Over) !void {
@@ -1603,7 +1603,6 @@ pub const Journey = struct {
             .RemoteActionMenu => j.send(.@"remoteMenu.toggle", {}),
             .RepositoryListFoldout => j.send(.@"repositoryList.toggle", {}),
             .BranchContextMenu => j.send(.@"branch.contextMenu", .{ .branch = over.branches[over.branches.len - 1] }),
-            .RemoteBranchContextMenu => j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "main" }),
             .RemoteContextMenu => j.send(.@"remote.contextMenu", .{ .remote = "origin" }),
             .WorktreeContextMenu => j.send(.@"worktree.contextMenu", .{ .worktree = demo }),
             .SubmoduleContextMenu => {
@@ -1722,14 +1721,15 @@ pub fn expectRowNames(want: []const []const u8, rows: anytype) !void {
     for (want, rows) |w, row| try std.testing.expectEqualStrings(w, row.name);
 }
 
-/// The views a tour opens, each from the changes, in the order it opens them.
+/// The views a tour opens, each from the changes, in the order it opens them: those that take the
+/// global actions. The menu of a remote's branch takes none, and passes them to the view under it.
 const toured = [_]M.View{
-    .ChangesView,          .ChangesFilterPopover,    .ChangedFileContextMenu, .DiffTextContextMenu,
-    .DiffSettingsPopover,  .DiffGutterContextMenu,   .RemoteActionMenu,       .RepositoryListFoldout,
-    .BranchContextMenu,    .RemoteBranchContextMenu, .RemoteContextMenu,      .WorktreeContextMenu,
-    .SubmoduleContextMenu, .HistoryView,             .CommitContextMenu,      .CommittedFileContextMenu,
-    .StashView,            .StashFileContextMenu,    .ReflogView,             .FilesView,
-    .TreeFileContextMenu,  .IssuesView,              .AuthorsView,            .RefsView,
+    .ChangesView,          .ChangesFilterPopover,  .ChangedFileContextMenu,   .DiffTextContextMenu,
+    .DiffSettingsPopover,  .DiffGutterContextMenu, .RemoteActionMenu,         .RepositoryListFoldout,
+    .BranchContextMenu,    .RemoteContextMenu,     .WorktreeContextMenu,      .SubmoduleContextMenu,
+    .HistoryView,          .CommitContextMenu,     .CommittedFileContextMenu, .StashView,
+    .StashFileContextMenu, .ReflogView,            .FilesView,                .TreeFileContextMenu,
+    .IssuesView,           .AuthorsView,           .RefsView,
 };
 
 /// The files of HEAD the area Files lists on a tour.

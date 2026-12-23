@@ -332,9 +332,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .tipUnborn, .reads = &.{.window(.@"repo.tip")} },
         .{ .name = .remoteDiverged, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
         .{ .name = .branchUnpublished, .reads = &.{ .window(.@"repo.remoteStatus"), .window(.repositoryOpen) } },
-        // What takes a local branch, the one of a row's menu, else the current one, is not offered
-        // over a remote's branch's menu, whose branch is the remote's name of it.
-        .{ .name = .actsOnLocalBranch, .reads = &.{ .view, .window(.repositoryOpen) } },
         .{ .name = .canCreateBranch, .reads = &.{
             .view,
             .window(.@"repo.tip"),
@@ -1096,7 +1093,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"branch.checkout",
             .do = .to(.@"Checkout.Route"),
-            .when = .actsOnLocalBranch,
+            .when = .repositoryOpen,
             .payload = t.Branch,
         },
         .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .selectedNotCheckedOut },

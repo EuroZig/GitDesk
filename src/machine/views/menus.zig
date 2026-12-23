@@ -94,16 +94,17 @@ pub const views: []const uim.def.View = &.{
             dismiss,
         },
     },
-    // Right-click on a row of a remote's branch (params: remote, branch). Its items are global:
-    // Check Out (`branch.checkoutSelected`) and Copy Branch Name (`branch.copyName`), which act
-    // on its branch while it is open (ADR 0215).
+    // Right-click on a row of a remote's branch (params: remote, branch): Check Out and Copy Branch
+    // Name, which act on its branch while it is open (ADR 0215). It takes no global action, as
+    // those of a local branch have none of it to act on.
     .{
         .name = .RemoteBranchContextMenu,
         .kind = .menu,
-        .global = true,
         .requires = over_repository,
         .params = t.RemoteBranch,
         .actions = &.{
+            .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .selectedNotCheckedOut },
+            .{ .name = .@"branch.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
             dismiss,
         },
     },

@@ -54,6 +54,11 @@ notice_restack: []const u8,
 notice_pull: []const u8,
 notice_revert_commit: []const u8,
 notice_cherry_pick: []const u8,
+notice_read_issues_commits: []const u8,
+notice_read_authors: []const u8,
+notice_read_authors_commits: []const u8,
+notice_check_conflicts: []const u8,
+/// What a notice says of an operation without effects, whose call couldn't be made.
 notice_something_went_wrong: []const u8,
 /// What the notice says where a fetch or a push went through and the sync of the issues after it
 /// failed, and where a commit went through and the close of the issue its message closes failed.
@@ -416,6 +421,10 @@ pub const en: @This() = .{
     .notice_pull = "Couldn't pull",
     .notice_revert_commit = "Couldn't revert the commit",
     .notice_cherry_pick = "Couldn't cherry-pick",
+    .notice_read_issues_commits = "Couldn't read the commits of the issues",
+    .notice_read_authors = "Couldn't read the authors",
+    .notice_read_authors_commits = "Couldn't read the author's commits",
+    .notice_check_conflicts = "Couldn't check for conflicts",
     .notice_something_went_wrong = "Something went wrong",
     .issues_not_synced = "The issues were not synced",
     .issue_not_closed = "Couldn't close the issue #{[id]s}",

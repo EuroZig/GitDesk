@@ -28,9 +28,56 @@ pub fn gitTooOld(a: Allocator, language: Language, found: t.GitVersion, needed: 
     return say(a, language, .git_too_old, .{ .program = found.program, .found = found.version, .needed = needed });
 }
 
-/// What a notice says: that a request of `op` failed, and why if `cause`
-/// says it. The text is allocated in `a`.
-pub fn notice(a: Allocator, language: Language, op: M.Operation, cause: []const u8) []const u8 {
+/// The operations whose failure can set a notice, by their names among `M.Operation`'s: those the
+/// machine runs concurrently, as it runs each one a task starts, and those that restore a stash,
+/// whose restore may leave conflicts (ADR 0248); never the one a quit runs first.
+pub const Noticed = Noticing.Enum;
+
+const Noticing = struct {
+    const names = blk: {
+        @setEvalBranchQuota(1_000_000);
+        var found: []const []const u8 = &.{};
+        for (std.enums.values(M.Operation)) |op| if (sets(op)) {
+            found = found ++ .{@tagName(op)};
+        };
+        const done = found[0..found.len].*;
+        break :blk done;
+    };
+
+    const Enum = blk: {
+        var values: [names.len]u16 = undefined;
+        for (&values, 0..) |*value, i| value.* = i;
+        break :blk @Enum(u16, .exhaustive, &names, &values);
+    };
+
+    fn sets(comptime op: M.Operation) bool {
+        if (op == M.at_quit) return false;
+        if (core.restoresStash(op)) return true;
+        const def = M.definition.operations[@backingInt(op)];
+        if (def.mode == .concurrent) return true;
+        for (M.definition.tasks) |task| {
+            if (std.mem.eql(u8, @tagName(task.op), @tagName(op))) return true;
+        }
+        return false;
+    }
+};
+
+/// `op` as one of the operations whose failure can set a notice, null for another.
+pub fn noticed(comptime op: M.Operation) ?Noticed {
+    if (comptime !@hasField(Noticed, @tagName(op))) return null;
+    return @field(Noticed, @tagName(op));
+}
+
+/// The operation `op` is.
+pub fn operationOf(op: Noticed) M.Operation {
+    return switch (op) {
+        inline else => |known| @field(M.Operation, @tagName(known)),
+    };
+}
+
+/// What a notice says: that a request of `op` failed, and why if `cause` says it. The text is
+/// allocated in `a`.
+pub fn notice(a: Allocator, language: Language, op: Noticed, cause: []const u8) []const u8 {
     const what: words.PlainId = switch (op) {
         .@"Op.LoadDiff", .@"Op.ReadDiffLeft" => .notice_load_diff,
         .@"Op.RefreshStatus" => .notice_read_changes,
@@ -40,18 +87,24 @@ pub fn notice(a: Allocator, language: Language, op: M.Operation, cause: []const 
         .@"Op.ShowFileHistory" => .notice_show_file_history,
         .@"Op.ShowAuthorHistory" => .notice_show_persons_commits,
         .@"Op.LoadCompare" => .notice_compare_branches,
-        .@"Op.ShowIssues" => .notice_read_issues,
+        // A read of the issues, of HEAD's files and of the commits that name the issues ends
+        // quietly where git fails it, and sets a notice only where its call couldn't be made.
+        .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => .notice_read_issues,
         .@"Op.ShowReflog" => .notice_read_reflog,
         .@"Op.ShowRefs" => .notice_read_refs,
         .@"Op.ShowStash", .@"Op.SelectStash" => .notice_read_stash,
         .@"Op.ReadIssueCommits" => .notice_read_issue_commits,
+        .@"Op.ReadNamingCommits" => .notice_read_issues_commits,
         .@"Op.ShowCommit" => .notice_show_commit,
-        .@"Op.ShowFiles" => .notice_read_files,
+        .@"Op.ShowFiles", .@"Op.ReadHeadFiles" => .notice_read_files,
         .@"Op.ShowFile" => .notice_read_file,
         .@"Op.ShowBlame" => .notice_read_blame,
-        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => .notice_fetch,
+        .@"Op.ShowAuthors" => .notice_read_authors,
+        .@"Op.SelectAuthor" => .notice_read_authors_commits,
+        .@"Op.Fetch" => .notice_fetch,
+        .@"Op.PreviewMerge" => .notice_check_conflicts,
         // A change of the settings, which applies at once (ADR 0260).
-        .@"Op.SaveSettings" => .notice_save_settings,
+        .@"Op.SaveSettings", .@"Op.CompareImages" => .notice_save_settings,
         // A command that failed, whose restore of the stash left conflicts (ADR 0248).
         .@"Op.StashAndCheckout" => .notice_switch_branch,
         .@"Op.StashAndRebase" => .notice_rebase,
@@ -63,7 +116,48 @@ pub fn notice(a: Allocator, language: Language, op: M.Operation, cause: []const 
         .@"Op.StashAndPull" => .notice_pull,
         .@"Op.StashAndRevert" => .notice_revert_commit,
         .@"Op.StashAndCherryPick" => .notice_cherry_pick,
-        else => .notice_something_went_wrong,
+        // An operation without effects ends in the message that starts it: it fails only where its
+        // call couldn't be made, as its input is invalid or what it acts on is gone.
+        .@"Op.ApplySetting",
+        .@"Op.ShowSettingsPane",
+        .@"Op.ToggleSidebarSection",
+        .@"Op.SelectTemplate",
+        .@"Op.SelectCustomTool",
+        .@"Op.EditTemplates",
+        .@"Op.SelectGroup",
+        .@"Op.EditGroups",
+        .@"Op.PickCommitTemplate",
+        .@"Op.ToggleDontShowAgain",
+        .@"Op.ToggleReviewPick",
+        .@"Op.BeginAmend",
+        .@"Op.StopAmend",
+        .@"Op.ShowCompareTab",
+        .@"Op.ShowDescription",
+        .@"Op.SelectDiffText",
+        .@"Op.UpdatePartialSelection",
+        .@"Op.SelectChangedFiles",
+        .@"Op.FilterChanges",
+        .@"Op.FilterRepositories",
+        .@"Op.FilterCompareBranches",
+        .@"Op.Complete",
+        .@"Op.EditCoAuthors",
+        .@"Op.SetCommitOption",
+        .@"Op.SetMergeStrategy",
+        .@"Op.BeginReorder",
+        .@"Op.MoveReorderPlace",
+        .@"Op.StopReorder",
+        .@"Op.ShowChanges",
+        .@"Op.ShowHistory",
+        .@"Op.CompareToBranch",
+        .@"Op.SelectIssue",
+        .@"Op.FilterIssues",
+        .@"Op.FilterAuthors",
+        .@"Op.FilterRefs",
+        .@"Op.EditColumns",
+        .@"Op.EditNewIssue",
+        .@"Op.EditMirrorRows",
+        .@"Op.EditIssueText",
+        => .notice_something_went_wrong,
     };
     return because(a, language, plain(language, what), cause);
 }
@@ -249,18 +343,9 @@ pub fn errorTitle(language: Language, op: M.FailedInto(.ErrorDialog)) []const u8
     });
 }
 
-/// Whether a shell fails an effect with `err` because of the platform, which
-/// `shellFailure` words.
-pub fn byPlatform(err: M.Error) bool {
-    return switch (err) {
-        .@"Shell.Unsupported", .@"Path.Missing", .@"Shell.Refused", .@"Program.Missing" => true,
-        else => false,
-    };
-}
-
-/// Why the effect `request` asked for failed with `err`, one that
-/// `byPlatform` names: what couldn't be done and why, then what the
-/// platform said, if `said` is not empty. `program` is the name of the editor or the terminal the
+/// Why the effect `request` asked for failed with `err`, where a shell failed it because of the
+/// platform: what couldn't be done and why, then what the platform said, if `said` is not empty;
+/// null for an error of another cause. `program` is the name of the editor or the terminal the
 /// request names, where the model knows it. The text is allocated in `a`.
 pub fn shellFailure(
     a: Allocator,
@@ -269,7 +354,7 @@ pub fn shellFailure(
     request: M.Request,
     program: ?[]const u8,
     said: []const u8,
-) []const u8 {
+) ?[]const u8 {
     const why = switch (err) {
         // The shell named the case and fails it, or the effect needs no case and this shell
         // doesn't run it yet (docs/adr/index.md#0175).
@@ -279,7 +364,7 @@ pub fn shellFailure(
         // The program the settings name is gone, and nothing opens in its place
         // (docs/adr/index.md#0207).
         .@"Program.Missing" => programMissing(a, language, request, program),
-        else => unreachable,
+        else => return null,
     };
     const what = switch (request) {
         .@"External.Open" => |open| switch (open) {
@@ -323,12 +408,14 @@ fn programMissing(a: Allocator, language: Language, request: M.Request, program:
     };
 }
 
-/// Whether `err` is a failure whose cause lasts, which `lastingFailure` words
+/// `err` as a failure whose cause lasts, which `lastingFailure` words, null for another
 /// (docs/adr/index.md#0165).
-pub fn lasts(err: M.Error) bool {
+pub fn lasts(err: M.Error) ?Lasting.Error {
     return switch (err) {
-        .@"Git.Missing", .@"Repository.Locked", .@"Repository.Missing", .@"Remote.Failed", .@"Lfs.Missing" => true,
-        else => false,
+        inline else => |name| if (@hasField(Lasting.Error, @tagName(name)))
+            @field(Lasting.Error, @tagName(name))
+        else
+            null,
     };
 }
 
@@ -343,6 +430,15 @@ pub const Lasting = struct {
     /// The branch a push or a deletion on the remote is of.
     branch: ?[]const u8 = null,
 
+    /// The errors whose cause lasts, by their names among `M.Error`'s.
+    pub const Error = enum {
+        @"Git.Missing",
+        @"Repository.Locked",
+        @"Repository.Missing",
+        @"Remote.Failed",
+        @"Lfs.Missing",
+    };
+
     pub const Remote = union(enum) { name: []const u8, url: []const u8 };
 
     /// A command that talks to a remote, which `Remote.Failed` is known by.
@@ -353,9 +449,15 @@ pub const Lasting = struct {
 /// the same happens until then; then what git said, if `said` is not empty. `Remote.Failed` says
 /// which command failed, with the remote and the branch it was of, and git's words as its cause:
 /// why it failed is git's to say. The text is allocated in `a`.
-pub fn lastingFailure(a: Allocator, language: Language, err: M.Error, about: Lasting, said: []const u8) []const u8 {
-    if (err == .@"Remote.Failed") return remoteFailure(a, language, about, said);
+pub fn lastingFailure(
+    a: Allocator,
+    language: Language,
+    err: Lasting.Error,
+    about: Lasting,
+    said: []const u8,
+) []const u8 {
     const why = switch (err) {
+        .@"Remote.Failed" => return remoteFailure(a, language, about, said),
         .@"Git.Missing" => plain(language, .git_missing),
         .@"Repository.Locked" => if (about.repository) |path|
             say(a, language, .repository_locked_at, .{ .path = path })
@@ -369,7 +471,6 @@ pub fn lastingFailure(a: Allocator, language: Language, err: M.Error, about: Las
             say(a, language, .repository_gone_at, .{ .path = path })
         else
             plain(language, .repository_gone),
-        else => unreachable,
     };
     return sentences(a, language, why, said);
 }
@@ -563,10 +664,7 @@ fn doingId(op: M.Operation, waits_for: M.Effect, waiting: ?t.Operation) words.Pl
         .@"Op.PublishBranch" => .doing_publishing_branch,
         .@"Op.CheckoutBranch" => .doing_switching_branches,
         // A switch that failed restores the changes it stashed (ADR 0218).
-        .@"Op.StashAndCheckout" => if (waits_for == .@"Git.StashPop")
-            .doing_restoring_stashed
-        else
-            .doing_switching_branches,
+        .@"Op.StashAndCheckout" => stashed orelse .doing_switching_branches,
         .@"Op.Merge" => .doing_merging,
         .@"Op.Rebase" => .doing_rebasing,
         .@"Op.StashAndRebase" => stashed orelse .doing_rebasing,
@@ -743,7 +841,34 @@ test "a notice says what failed in the app's words, and why if it is known" {
     const expectEqualStrings = std.testing.expectEqualStrings;
     try expectEqualStrings("Couldn't load the diff: unreadable", notice(a, .english, .@"Op.LoadDiff", "unreadable"));
     try expectEqualStrings("Couldn't fetch", notice(a, .english, .@"Op.Fetch", ""));
+    try expectEqualStrings("Couldn't read the authors", notice(a, .english, .@"Op.ShowAuthors", ""));
     try expectEqualStrings("Something went wrong: no", notice(a, .english, .@"Op.SetCommitOption", "no"));
+}
+
+test "a notice is of a concurrent call, a task's, or a restore of a stash, and never of the save at quit" {
+    const expectEqual = std.testing.expectEqual;
+    try expectEqual(Noticed.@"Op.Fetch", comptime noticed(.@"Op.Fetch").?);
+    try expectEqual(Noticed.@"Op.StashAndPull", comptime noticed(.@"Op.StashAndPull").?);
+    try expectEqual(Noticed.@"Op.ShowAuthors", comptime noticed(.@"Op.ShowAuthors").?);
+    try expectEqual(null, comptime noticed(.@"Op.Commit"));
+    try expectEqual(null, comptime noticed(.@"Op.SaveWindows"));
+    try expectEqual(M.Operation.@"Op.ShowAuthors", operationOf(.@"Op.ShowAuthors"));
+}
+
+test "a call that stashes first says so while it stashes and while it restores" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const en: Language = .english;
+    const checkout: M.Operation = .@"Op.StashAndCheckout";
+    try expectEqualStrings("Stashing the changes\u{2026}", doing(a, en, checkout, .@"Git.StashPush", null));
+    try expectEqualStrings("Switching branches\u{2026}", doing(a, en, checkout, .@"Git.Switch", null));
+}
+
+test "an error whose cause lasts is known by its name, and another is not" {
+    try std.testing.expectEqual(Lasting.Error.@"Lfs.Missing", lasts(.@"Lfs.Missing").?);
+    try std.testing.expectEqual(null, lasts(.@"Git.Failed"));
 }
 
 test "a failure of the platform says what couldn't be done, why, and what the platform said" {
@@ -755,23 +880,25 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
     const shown: M.Request = .{ .@"External.Open" = .{ .fileManager = "/r/demo/notes.txt" } };
     try expectEqualStrings(
         "Couldn't show /r/demo/notes.txt: it is not there any more.",
-        shellFailure(a, en, .@"Path.Missing", shown, null, ""),
+        shellFailure(a, en, .@"Path.Missing", shown, null, "").?,
     );
+    // An error of another cause is not the platform's.
+    try std.testing.expectEqual(null, shellFailure(a, en, .@"Git.Failed", shown, null, ""));
     const copy: M.Request = .{ .@"Clipboard.Copy" = .{ .text = "main" } };
     try expectEqualStrings(
         "Couldn't copy to the clipboard: the system didn't do it. The pasteboard is locked.",
-        shellFailure(a, en, .@"Shell.Refused", copy, null, "The pasteboard is locked."),
+        shellFailure(a, en, .@"Shell.Refused", copy, null, "The pasteboard is locked.").?,
     );
     const help: M.Request = .{ .@"External.Open" = .{ .web = "https://github.com/EuroZig/GitDesk" } };
     try expectEqualStrings(
         "Couldn't open https://github.com/EuroZig/GitDesk: this version of GitDesk can't do it.",
-        shellFailure(a, en, .@"Shell.Unsupported", help, null, ""),
+        shellFailure(a, en, .@"Shell.Unsupported", help, null, "").?,
     );
     // The editor or the terminal the settings name, by its name (ADR 0207).
     const zed: M.Request = .{ .@"External.Open" = .{ .editor = .{ .path = "/r/demo", .program = "dev.zed.Zed" } } };
     try expectEqualStrings(
         "Couldn't open /r/demo in Zed: Zed is not there any more. Choose another editor in the settings.",
-        shellFailure(a, en, .@"Program.Missing", zed, "Zed", ""),
+        shellFailure(a, en, .@"Program.Missing", zed, "Zed", "").?,
     );
     const config: M.Request = .{ .@"External.Open" = .{ .gitConfig = .{} } };
     try expectEqualStrings("Couldn't open git's config file: it is not there any more.", shellFailure(
@@ -781,7 +908,7 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
         config,
         null,
         "",
-    ));
+    ).?);
 }
 
 test "a git too old is named by its path and version, beside the version GitDesk needs" {
@@ -838,7 +965,7 @@ test "a command that talks to a remote and fails says which, and gives git's wor
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
     const en: Language = .english;
-    const failed: M.Error = .@"Remote.Failed";
+    const failed: Lasting.Error = .@"Remote.Failed";
     const origin: Lasting.Remote = .{ .name = "origin" };
     try expectEqualStrings(
         "Fetching from the remote origin failed. Git said: fatal: Could not resolve host",

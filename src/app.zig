@@ -1742,6 +1742,12 @@ pub fn isRepositoryOp(op: M.Operation) bool {
     };
 }
 
+/// The operations that stash the changes before a command, and restore them where it did nothing:
+/// those whose effects are both a stash and its restore.
+pub fn restoresStash(comptime op: M.Operation) bool {
+    return @hasField(M.Next(op), "Git.StashPush") and @hasField(M.Next(op), "Git.StashPop");
+}
+
 /// Whether the commits `list` start with those of `start`, by their shas.
 pub fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool {
     if (list.len < start.len) return false;

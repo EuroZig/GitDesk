@@ -235,12 +235,14 @@ pub const fetchRemote = remote.fetchRemote;
 
 pub const statusUnread = calls.statusUnread;
 pub const gitTooOld = calls.gitTooOld;
+pub const Noticed = calls.Noticed;
+pub const noticed = calls.noticed;
+pub const operationOf = calls.operationOf;
 pub const notice = calls.notice;
 pub const issuesNotSynced = calls.issuesNotSynced;
 pub const issueNotClosed = calls.issueNotClosed;
 pub const appErrorTitle = calls.appErrorTitle;
 pub const errorTitle = calls.errorTitle;
-pub const byPlatform = calls.byPlatform;
 pub const shellFailure = calls.shellFailure;
 pub const lasts = calls.lasts;
 pub const Lasting = calls.Lasting;

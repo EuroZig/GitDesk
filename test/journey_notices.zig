@@ -169,3 +169,21 @@ test "a notice goes with the working tree it was of" {
     try expectEqualStrings("/r/wt-2", j.app.workTree().?);
     try expectEqual(null, (try j.topModel(.ChangesView)).notice);
 }
+
+test "a read of the authors that fails says so by its operation, as a read of an author's commits does" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .authors });
+    try j.fail(.@"Op.ShowAuthors", .{ .name = .@"Git.Failed", .cause = "fatal: bad object" });
+    try expectEqualStrings("Couldn't read the authors: fatal: bad object", (try j.modelOf(.AuthorsView)).notice.?.text);
+    // Read again, they list, and an author's commits that can't be read say so.
+    j.send(.@"area.select", .{ .area = .authors });
+    try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = .{ .authors = &.{
+        .{ .name = "Ada Lovelace", .email = "ada@example.com", .commits = 5 },
+    } } });
+    try expectEqual(null, (try j.modelOf(.AuthorsView)).notice);
+    j.send(.@"author.select", .{ .authorId = 0 });
+    try j.fail(.@"Op.SelectAuthor", .{ .name = .@"Git.Failed", .cause = "fatal: bad revision" });
+    const text = (try j.modelOf(.AuthorsView)).notice.?.text;
+    try expectEqualStrings("Couldn't read the author's commits: fatal: bad revision", text);
+}

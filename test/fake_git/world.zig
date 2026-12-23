@@ -1268,7 +1268,7 @@ pub fn check(
         if (shown.@"error") |err| .{ .name = err.name, .cause = err.cause } else null,
         if (app.notice.get()) |failure| .{ .name = failure.err.name, .cause = failure.err.cause } else null,
     };
-    for (told) |maybe| if (maybe) |err| if (gitdesk_app.texts.lasts(err.name)) {
+    for (told) |maybe| if (maybe) |err| if (gitdesk_app.texts.lasts(err.name) != null) {
         if (!saysWhatLasts(app.shared.language, err.name, err.cause)) {
             if (err.name == .@"Remote.Failed")
                 try problems.add("{t} is said without git's words: {s}", .{ err.name, err.cause })

@@ -5,7 +5,6 @@
 
 const std = @import("std");
 const core = @import("../app.zig");
-const steps = @import("steps.zig");
 const folds = @import("steps/folds.zig");
 const texts = @import("texts.zig");
 const t = core.t;
@@ -79,15 +78,18 @@ pub fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: Op
         std.mem.findScalar(M.View, call.stack, .ConfirmOverwriteStashDialog) != null;
     if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
     if (op == .@"Op.Fetch" and fetchFailedAgain(app, call.task, err)) return;
+    // Another operation never runs concurrently, nor restores a stash (`texts.Noticed`).
+    const as = comptime texts.noticed(op);
+    const noticed = as orelse return;
     // The restore after a command that failed left conflicts: the changes show them with no
     // dialog, and a notice says why the command failed
     // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
-    if (comptime steps.restoresStash(op)) if (call.kept) |kept| {
-        if (kept.restoring and err.name == .@"Git.MergeConflict") setNotice(app, op, call.id, call.task, err);
+    if (comptime core.restoresStash(op)) if (call.kept) |kept| {
+        if (kept.restoring and err.name == .@"Git.MergeConflict") setNotice(app, noticed, call.id, call.task, err);
     };
     // No dialog shows the failure of a concurrent call.
     if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
-        setNotice(app, op, call.id, call.task, err);
+        setNotice(app, noticed, call.id, call.task, err);
 }
 
 /// A fetch of the working tree shown failed with `err`: whether it is one GitDesk started by
@@ -144,9 +146,9 @@ pub fn issuesSynced(app: *Window) void {
     if (app.notice.get()) |failure| if (failure.issues) app.notice.clear();
 }
 
-fn setNotice(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
+fn setNotice(app: *Window, op: texts.Noticed, call: u64, task: ?M.Task, err: OpError) void {
     const text = texts.notice(app.gpa, app.shared.language, op, err.cause);
-    tell(app, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
+    tell(app, .{ .op = texts.operationOf(op), .call = call, .task = task, .err = err, .text = text });
 }
 
 /// The notice says `failure`, whose text, of `app.gpa`, it takes and frees, and the log says it.

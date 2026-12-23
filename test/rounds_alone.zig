@@ -2476,7 +2476,6 @@ pub const points = [_]S.Point{
     .{ .failed = .@"Git.ResetKeep" },
     .{ .failed = .@"Git.FileContent" },
     .{ .failed = .@"Git.Blame" },
-    .{ .failed = .@"Git.Authors" },
     .{ .failed = .@"Git.StashFiles" },
     .{ .failed = .@"Git.StashRestoreFile" },
     .{ .failed = .@"Git.StashDrop" },

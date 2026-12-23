@@ -849,7 +849,7 @@ fn taken(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), result: 
     if (comptime op == .@"Op.RenameWorktree") if (kept.failure == null) {
         kept.failure = kept.moved_failing;
     };
-    if (comptime restoresStash(op)) if (restoresAfter(kept, result)) {
+    if (comptime core.restoresStash(op)) if (restoresAfter(kept, result)) {
         kept.restoring = true;
         kept.status_read = false;
         return .{ .@"Git.StashPop" = .{ .sha = kept.stashed.? } };
@@ -882,12 +882,6 @@ fn restoresAfter(kept: *const Kept, after: t.Status) bool {
     // A status names what waits wherever a file is conflicted or a patch is not applied
     // (`t.Operation`).
     return after.operation == null;
-}
-
-/// The operations that stash the changes before a command, and restore them where it did nothing:
-/// those whose effects are both a stash and its restore.
-pub fn restoresStash(comptime op: M.Operation) bool {
-    return @hasField(M.Next(op), "Git.StashPush") and @hasField(M.Next(op), "Git.StashPop");
 }
 
 /// The error a call of `op` fails with once git's version is `found`: `Git.TooOld`, with the git
@@ -1381,31 +1375,26 @@ fn stepFailed(
 ) M.Next(op) {
     const kept = call.kept;
     const asked = M.requestOf(op, call.step.?);
-    const err: OpError = if (texts.byPlatform(failed.name)) .{
+    const language = app.shared.language;
+    const err: OpError = if (texts.shellFailure(
+        call.keep,
+        language,
+        failed.name,
+        asked,
+        programName(app, asked),
+        failed.cause,
+    )) |cause| .{
         .name = failed.name,
-        .cause = texts.shellFailure(
-            call.keep,
-            app.shared.language,
-            failed.name,
-            asked,
-            programName(app, asked),
-            failed.cause,
-        ),
-    } else if (texts.lasts(failed.name)) .{
+        .cause = cause,
+    } else if (texts.lasts(failed.name)) |lasting| .{
         .name = failed.name,
-        .cause = texts.lastingFailure(
-            call.keep,
-            app.shared.language,
-            failed.name,
-            lastingOf(app, op, call),
-            failed.cause,
-        ),
+        .cause = texts.lastingFailure(call.keep, language, lasting, lastingOf(app, op, call), failed.cause),
     } else if (otherOwner(failed)) |folder| .{
         .name = failed.name,
-        .cause = otherOwnerCause(call.keep, app.shared.language, folder, failed.cause),
+        .cause = otherOwnerCause(call.keep, language, folder, failed.cause),
         // Kept by the call, as its cause is: it may fail with it after a step more.
         .data = .{ .@"Repository.OtherOwner" = .{ .path = keep(op, call, folder) } },
-    } else if (refusalWords(call.keep, app.shared.language, effect, failed)) |words| .{
+    } else if (refusalWords(call.keep, language, effect, failed)) |words| .{
         .name = failed.name,
         .cause = words,
     } else failed;
@@ -1478,7 +1467,7 @@ fn stepFailed(
             const shown = app.workTree() orelse "";
             if (eql(call.step.?.@"Git.Status".worktree, shown)) kept.status_unread = keep(op, call, err.cause);
             const fails = kept.failure orelse OpError{
-                .name = if (texts.lasts(err.name)) err.name else .@"Git.Failed",
+                .name = if (texts.lasts(err.name) != null) err.name else .@"Git.Failed",
                 .cause = texts.statusUnread(call.keep, app.shared.language, err.cause),
             };
             if (comptime op == .@"Op.RenameWorktree") if (unsavedWhereMoved(app, call)) |open| {

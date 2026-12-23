@@ -242,8 +242,7 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
             table.selectRowIndexes([0], byExtendingSelection: false)
             table.scrollRowToVisible(0)
         }
-        empty.stringValue = model.empty ?? ""
-        empty.isHidden = model.empty == nil
+        empty.show(model.empty)
         fit()
     }
 
@@ -383,14 +382,12 @@ final class MatchCell: NSTableCellView {
         // The mark keeps its place where a value has none, so the titles stand in one line; None
         // has no place for it.
         mark.isHidden = match == nil
-        mark.image = NSImage(systemSymbolName: match?.mark ?? "circle", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        mark.image = symbolImage(match?.mark ?? "circle", size: 11, weight: .regular)
         mark.alphaValue = match?.mark == nil ? 0 : 1
         mark.setAccessibilityElement(match?.markLabel != nil)
         mark.setAccessibilityLabel(match?.markLabel)
         mark.toolTip = match?.markLabel
-        shortId.isHidden = match?.code == nil
-        shortId.stringValue = match?.code ?? ""
+        shortId.show(match?.code)
         title.stringValue = match?.title ?? text(GD_TEXT_none)
         title.setAccessibilityIdentifier(id)
         let missing = match?.missing

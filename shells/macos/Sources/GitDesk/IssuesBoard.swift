@@ -684,8 +684,7 @@ final class BoardColumnView: NSView {
         done.isHidden = !column.done
         count.stringValue = String(column.count)
         count.setAccessibilityIdentifier("\(id).count")
-        empty.stringValue = column.empty ?? ""
-        empty.isHidden = column.empty == nil
+        empty.show(column.empty)
         empty.setAccessibilityIdentifier("\(id).empty")
         document.setAccessibilityIdentifier("\(id).cards")
         line.setAccessibilityIdentifier("\(id).drop")
@@ -811,14 +810,11 @@ final class BoardCardView: IssueCardView {
         title.stringValue = shown.title
         title.setAccessibilityIdentifier("\(id).title")
         shortId.stringValue = shown.shortId
-        forgeIds.stringValue = shown.forgeIds ?? ""
-        forgeIds.isHidden = shown.forgeIds == nil
+        forgeIds.show(shown.forgeIds)
         forgeIds.setAccessibilityIdentifier("\(id).forgeIds")
-        progress.stringValue = shown.progress ?? ""
-        progress.isHidden = shown.progress == nil
+        progress.show(shown.progress)
         progress.setAccessibilityIdentifier("\(id).progress")
-        assignees.stringValue = shown.assigned ?? ""
-        assignees.isHidden = shown.assigned == nil
+        assignees.show(shown.assigned)
         assignees.setAccessibilityIdentifier("\(id).assignees")
         if shown.labels != entry?.labels || shown.blocked != entry?.blocked {
             IssueMarks.show(shown.labels, blocked: shown.blocked, in: marks, id: id, emphasized: false)

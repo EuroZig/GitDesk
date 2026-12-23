@@ -18,8 +18,8 @@ final class DiffPane {
     /// The symbol over the placeholder: of several documents while several files are selected, as
     /// GitHub Desktop draws several files over its words, and of a document searched otherwise.
     private let emptyImage = NSImageView()
-    private static let noFile = DiffPane.emptySymbol("doc.text.magnifyingglass")
-    private static let severalFiles = DiffPane.emptySymbol("doc.on.doc")
+    private static let noFile = symbolImage("doc.text.magnifyingglass", size: 32, weight: .light)
+    private static let severalFiles = symbolImage("doc.on.doc", size: 32, weight: .light)
     /// The window's notice, between the path and the text, which it pushes down; the changes show
     /// it here, as the find bar takes its own room over the text.
     private let noticeBar: NoticeBar?
@@ -128,11 +128,6 @@ final class DiffPane {
         let over = several == nil ? DiffPane.noFile : DiffPane.severalFiles
         if emptyImage.image !== over { emptyImage.image = over }
         empty.isHidden = diff != nil || image != nil
-    }
-
-    private static func emptySymbol(_ name: String) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 32, weight: .light))
     }
 }
 

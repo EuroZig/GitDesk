@@ -96,9 +96,7 @@ final class DiffImages: NSView {
         if together, let way, let oldImage, let newImage {
             overlaid.show(previous: oldImage, current: newImage, way: way, split: slider.doubleValue)
         }
-        let change = optional(diff.has_sizeChange, diff.sizeChange).map { text($0) }
-        sizeChange.isHidden = change == nil
-        sizeChange.stringValue = change ?? ""
+        sizeChange.show(optional(diff.has_sizeChange, diff.sizeChange).map { text($0) })
         sizeChange.textColor = switch diff.sizeChanged {
         case GD_SizeChange_grew: .systemGreen
         case GD_SizeChange_shrank: .systemRed
@@ -171,9 +169,7 @@ final class ImageSide: NSStackView {
         title.stringValue = text(side.title)
         picture.image = image
         picture.setAccessibilityLabel(text(side.title))
-        let words = optional(side.has_caption, side.caption).map { text($0) }
-        caption.isHidden = words == nil
-        caption.stringValue = words ?? ""
+        caption.show(optional(side.has_caption, side.caption).map { text($0) })
     }
 }
 

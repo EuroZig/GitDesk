@@ -192,9 +192,7 @@ final class CommitCell: NSTableCellView {
         graph.setAccessibilityIdentifier("graph:\(sha)")
         summary.stringValue = text(commit?.summary)
         summary.setAccessibilityIdentifier("commit:\(sha)")
-        let said = commit.flatMap { optional($0.has_byline, $0.byline) }
-        byline.stringValue = said ?? ""
-        byline.isHidden = said == nil
+        byline.show(commit.flatMap { optional($0.has_byline, $0.byline) })
         byline.setAccessibilityIdentifier("byline:\(sha)")
         avatar.show(commit.flatMap { optional($0.has_initials, $0.initials) })
         avatar.text.setAccessibilityIdentifier("initials:\(sha)")

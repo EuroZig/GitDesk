@@ -119,16 +119,11 @@ final class CommittedFileCell: NSTableCellView {
 /// says it alone. Each symbol is made once.
 @MainActor
 enum KindMark {
-    private static let new = symbol("plus.square.fill")
-    private static let deleted = symbol("minus.square.fill")
-    private static let changed = symbol("dot.square.fill")
-    private static let conflicted = symbol("exclamationmark.triangle.fill")
-    private static let resolved = symbol("checkmark.square.fill")
-
-    private static func symbol(_ name: String) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
-    }
+    private static let new = symbolImage("plus.square.fill", size: 13, weight: .regular)
+    private static let deleted = symbolImage("minus.square.fill", size: 13, weight: .regular)
+    private static let changed = symbolImage("dot.square.fill", size: 13, weight: .regular)
+    private static let conflicted = symbolImage("exclamationmark.triangle.fill", size: 13, weight: .regular)
+    private static let resolved = symbolImage("checkmark.square.fill", size: 13, weight: .regular)
 
     static func show(_ kind: gd_ChangeKind, in view: NSImageView) {
         let (image, color): (NSImage?, NSColor) = switch kind {

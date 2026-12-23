@@ -221,13 +221,9 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         fileHeader.isHidden = false
         lines.scroll.isHidden = false
         placeholderView.isHidden = true
-        let folderSaid = optional(file.has_folderShown, file.folderShown)
-        folder.stringValue = folderSaid ?? ""
-        folder.isHidden = folderSaid == nil
+        folder.show(optional(file.has_folderShown, file.folderShown))
         name.stringValue = text(file.name)
-        let note = optional(file.has_blameNote, file.blameNote)
-        blameNote.stringValue = note ?? ""
-        blameNote.isHidden = note == nil
+        blameNote.show(optional(file.has_blameNote, file.blameNote))
         blameToggle.title = text(model.blameItem)
         if let shown { blameToggle.enable(shown) }
         lines.gutter.blame = model.blame != 0

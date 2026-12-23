@@ -311,9 +311,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
         filesLabel.stringValue = text(model.filesLabel)
-        let branch = optional(model.has_branchLabel, model.branchLabel)
-        branchLabel.stringValue = branch ?? ""
-        branchLabel.isHidden = branch == nil
+        branchLabel.show(optional(model.has_branchLabel, model.branchLabel))
         filter.show(text(model.filter), in: shown)
         filterOptions.enable(shown)
         showOptions(on: model.filterOptionOn != 0)
@@ -385,14 +383,12 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         coAuthors.render(optional(model.has_coAuthors, model.coAuthors), in: shown)
         showCommitOptions(optional(model.commitOptions.has_label, model.commitOptions.label))
         let amends = optional(model.has_amending, model.amending)
-        amending.stringValue = amends ?? ""
-        amending.isHidden = amends == nil
+        amending.show(amends)
         cancelAmend.enable(shown)
         cancelAmend.isHidden = !shown.can(GD_ACTION_amend_stop)
         amendRow.isHidden = amends == nil && cancelAmend.isHidden
         let last = optional(model.has_lastCommit, model.lastCommit)
-        lastCommit.stringValue = last ?? ""
-        lastCommit.isHidden = last == nil
+        lastCommit.show(last)
         undo.isHidden = !shown.can(GD_ACTION_commit_undo)
         lastRow.isHidden = last == nil && undo.isHidden
     }

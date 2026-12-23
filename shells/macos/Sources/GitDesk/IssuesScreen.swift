@@ -98,8 +98,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         boardFilter.render(model, of: shown)
         let labelNames = listFilter.labelNames
         let none = optional(model.has_empty, model.empty)
-        empty.stringValue = none ?? ""
-        empty.isHidden = none == nil
+        empty.show(none)
 
         let given = model.has_rows != 0
             ? list(model.rows, model.rows_len).map { IssueEntry($0, labels: labelNames) } : []
@@ -864,11 +863,9 @@ final class IssueCell: NSTableCellView {
         title.stringValue = issue.title
         title.setAccessibilityIdentifier("\(id).title")
         shortId.stringValue = issue.shortId
-        forgeIds.stringValue = issue.forgeIds ?? ""
-        forgeIds.isHidden = issue.forgeIds == nil
+        forgeIds.show(issue.forgeIds)
         forgeIds.setAccessibilityIdentifier("\(id).forgeIds")
-        progress.stringValue = issue.progress ?? ""
-        progress.isHidden = issue.progress == nil
+        progress.show(issue.progress)
         progress.setAccessibilityIdentifier("\(id).progress")
         IssueMarks.show(issue.labels, blocked: issue.blocked, in: marks, id: id,
                         emphasized: backgroundStyle == .emphasized)

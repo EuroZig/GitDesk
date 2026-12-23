@@ -82,8 +82,7 @@ final class ReferenceChip: NSTextAttachment {
         case GD_ReferenceKind_path: "doc"
         default: "circle.and.line.horizontal"
         }
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size, weight: bold ? .semibold : .regular))
+        return symbolImage(name, size: size, weight: bold ? .semibold : .regular)
     }
 
     /// The chips of `text`, each with its range.

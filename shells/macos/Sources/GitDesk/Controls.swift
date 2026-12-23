@@ -862,6 +862,12 @@ extension NSTextField {
         cell?.wraps = false
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
+
+    /// Shows `text`, or hides the label where there is none.
+    func show(_ text: String?) {
+        stringValue = text ?? ""
+        isHidden = text == nil
+    }
 }
 
 /// The field of `table` being edited, whose delegate the field editor is; none while none is.
@@ -1371,10 +1377,11 @@ func placeNoMatch(_ label: NSTextField, identifier: String, over scroll: NSScrol
     ])
 }
 
-/// The image of the SF Symbol `name` at `size` points and `weight`: by default the small chevron or
-/// mark of a button.
-func symbolImage(_ name: String, size: CGFloat = 10, weight: NSFont.Weight = .semibold) -> NSImage? {
-    NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+/// The image of the SF Symbol `name` at `size` points and `weight`, which VoiceOver reads as
+/// `description` where there is one: by default the small chevron or mark of a button.
+func symbolImage(_ name: String, size: CGFloat = 10, weight: NSFont.Weight = .semibold,
+                 description: String? = nil) -> NSImage? {
+    NSImage(systemSymbolName: name, accessibilityDescription: description)?
         .withSymbolConfiguration(.init(pointSize: size, weight: weight))
 }
 
@@ -1492,8 +1499,7 @@ final class FileName: NSStackView {
     /// Shows `folder`, nil at the top of the working tree, and `name`, the row of `path`, with
     /// the identifier `prefix:path` on the name and `prefix.folder:path` on the folder.
     func show(folder shownFolder: String?, name shownName: String, path: String, prefix: String) {
-        folder.stringValue = shownFolder ?? ""
-        folder.isHidden = shownFolder == nil
+        folder.show(shownFolder)
         name.stringValue = shownName
         name.setAccessibilityIdentifier("\(prefix):\(path)")
         folder.setAccessibilityIdentifier("\(prefix).folder:\(path)")

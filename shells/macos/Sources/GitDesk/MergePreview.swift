@@ -59,8 +59,7 @@ final class PreviewMark: NSView {
         case GD_MergePreview_unrelated: ("xmark.circle.fill", .systemRed)
         default: ("checkmark.circle.fill", .systemGreen)
         }
-        image.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
+        image.image = symbolImage(name, size: 12, weight: .regular)
         image.contentTintColor = color
     }
 }

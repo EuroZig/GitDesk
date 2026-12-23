@@ -94,9 +94,7 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         count.stringValue = text(model.count)
         search.show(text(model.search), in: shown)
-        let said = optional(model.has_noMatch, model.noMatch)
-        noMatch.stringValue = said ?? ""
-        noMatch.isHidden = said == nil
+        noMatch.show(optional(model.has_noMatch, model.noMatch))
         if let read = authorRows.read(model.has_rows != 0 ? (model.rowsKey, model.rows) : nil) {
             rows = read
             selection.reload()
@@ -236,16 +234,13 @@ final class AuthorPageView {
         name.stringValue = text(page.name)
         email.stringValue = text(page.email)
         commits.stringValue = text(page.commits)
-        let worked = optional(page.has_issues, page.issues)
-        issues.stringValue = worked ?? ""
-        issues.isHidden = worked == nil
+        issues.show(optional(page.has_issues, page.issues))
         let weeks = page.chart.tag == GD_WeekChartArea_weeks ? page.chart.weeks?.pointee : nil
         // An author without a commit has an empty chart, whose summary says so in its place.
         let drawn = weeks.flatMap { $0.weeks_len != 0 ? $0 : nil }
         chart.show(drawn)
         chart.isHidden = drawn == nil
-        summary.stringValue = drawn.map { text($0.summary) } ?? ""
-        summary.isHidden = drawn == nil
+        summary.show(drawn.map { text($0.summary) })
         chartNote.stringValue = weeks.map { text($0.summary) } ?? text(gd_WeekChartArea_text(language, page.chart.tag))
         chartNote.isHidden = drawn != nil
     }

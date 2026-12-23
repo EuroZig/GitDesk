@@ -180,8 +180,7 @@ final class ExpandButton: NSButton {
         setAccessibilityIdentifier("\(id):\(hunk)")
         guard kind != self.kind else { return }
         self.kind = kind
-        image = NSImage(systemSymbolName: name, accessibilityDescription: help)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        image = symbolImage(name, description: help)
         ownHelp = help
     }
 }

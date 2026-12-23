@@ -172,10 +172,8 @@ final class CommitDetailsView {
         toggle.enable(shown)
         let name = optional(commit.has_authorName, commit.authorName)
         let address = optional(commit.has_authorEmail, commit.authorEmail)
-        author.stringValue = name ?? ""
-        author.isHidden = name == nil
-        email.stringValue = address ?? ""
-        email.isHidden = address == nil
+        author.show(name)
+        email.show(address)
         avatar.show(optional(commit.has_initials, commit.initials))
         authorItem.isHidden = name == nil && address == nil
         let when = optional(commit.has_date, commit.date)
@@ -196,8 +194,7 @@ final class CommitDetailsView {
         case GD_SignatureStanding_bad: ("xmark.seal.fill", .systemRed)
         default: ("exclamationmark.triangle.fill", .systemOrange)
         }
-        seal.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        seal.image = symbolImage(name, size: 11, weight: .regular)
         seal.contentTintColor = color
         signature.stringValue = text(line.text)
         signer.stringValue = text(line.detail)

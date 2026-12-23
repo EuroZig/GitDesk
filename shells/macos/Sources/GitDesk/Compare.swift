@@ -235,17 +235,13 @@ final class CompareBar: NSObject {
             // unavailable.
             button.isEnabled = tab == shows || button.stands.map(shown.can) == true
         }
-        let said = optional(compare.has_empty, compare.empty)
-        empty.stringValue = said ?? ""
-        empty.isHidden = said == nil
+        empty.show(optional(compare.has_empty, compare.empty))
 
         mergeBar.isHidden = !comparing
         merge.title = text(compare.mergeButton)
         merge.enable(shown)
         strategy.enable(shown)
-        let status = optional(compare.has_mergeStatus, compare.mergeStatus)
-        mergeStatus.stringValue = status ?? ""
-        mergeStatus.isHidden = status == nil
+        mergeStatus.show(optional(compare.has_mergeStatus, compare.mergeStatus))
         mergePreview.show(optional(compare.has_mergePreview, compare.mergePreview))
         return comparing
     }

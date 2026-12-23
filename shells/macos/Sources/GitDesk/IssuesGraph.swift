@@ -421,8 +421,7 @@ final class IssueGraph {
     func render(_ graph: IssueGraphEntry?, empty said: String?, of event: Shown) {
         self.event = event
         let nodes = graph?.layout.nodes.count ?? 0
-        empty.stringValue = nodes == 0 ? said ?? "" : ""
-        empty.isHidden = nodes != 0 || said == nil
+        empty.show(nodes == 0 ? said : nil)
         legend.isHidden = nodes == 0
         guard graph != drawn else { return }
         let before = drawn
@@ -815,18 +814,15 @@ final class GraphCardView: IssueCardView {
         shortId.font = person ? .systemFont(ofSize: NSFont.smallSystemFontSize)
             : .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         shortId.setAccessibilityIdentifier("\(id).shortId")
-        workflow.stringValue = card.workflow ?? ""
-        workflow.isHidden = card.workflow == nil
+        workflow.show(card.workflow)
         workflow.setAccessibilityIdentifier("\(id).workflow")
         blocked.isHidden = !(issue && card.blocked)
         blocked.text.setAccessibilityIdentifier("\(id).blocked")
-        progress.stringValue = card.progress ?? ""
-        progress.isHidden = card.progress == nil
+        progress.show(card.progress)
         progress.setAccessibilityIdentifier("\(id).progress")
         compactId.stringValue = card.shortId.isEmpty ? card.title : card.shortId
         compactId.setAccessibilityIdentifier("\(id).compact")
-        compactWorkflow.stringValue = card.workflow ?? ""
-        compactWorkflow.isHidden = card.workflow == nil
+        compactWorkflow.show(card.workflow)
         entry = card
         emphasize(emphasized)
         self.compact(compact)

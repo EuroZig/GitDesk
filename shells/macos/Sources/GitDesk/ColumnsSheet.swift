@@ -64,9 +64,7 @@ final class ColumnsSheet: DialogFrame {
             states.show(entries.map { .init(name: $0.name, refused: $0.refused) }, selection: .shells)
         }
         states.render(shown)
-        let firstRefused = entries.lazy.compactMap(\.refused).first
-        refusal.stringValue = firstRefused ?? ""
-        refusal.isHidden = firstRefused == nil
+        refusal.show(entries.lazy.compactMap(\.refused).first)
         let said = optional(model.has_note, model.note)
         noteText.stringValue = said ?? ""
         note.isHidden = said == nil

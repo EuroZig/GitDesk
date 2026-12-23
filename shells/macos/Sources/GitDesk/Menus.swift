@@ -354,7 +354,6 @@ enum Menus {
             }
             open.separate()
             open.add(SharedItems.diffExpand, in: shown, core: core)
-            open.trim()
         } else if shown.view == GD_VIEW_CommittedFileContextMenu || shown.view == GD_VIEW_TreeFileContextMenu {
             fileItems(open, shown: shown, core: core)
         } else if shown.view == GD_VIEW_StashFileContextMenu {
@@ -418,7 +417,6 @@ enum Menus {
             open.separate()
             open.add(text(GD_TEXT_delete_ellipsis), id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
                      in: shown) { core.send(gd_send_branch_delete_open) }
-            open.trim()
         } else if shown.view == GD_VIEW_RemoteContextMenu {
             // Fetching the remote, named as the core words it; renaming it and editing its URL;
             // removing it, each sent with the remote of the menu's params.
@@ -435,7 +433,6 @@ enum Menus {
             open.separate()
             open.add(text(GD_TEXT_remove_ellipsis), id: "menu.removeRemote", action: GD_ACTION_remote_remove_open,
                      in: shown) { core.send(remote, gd_send_remote_remove_open) }
-            open.trim()
         } else if shown.view == GD_VIEW_RemoteBranchContextMenu {
             // Checking out the local branch that tracks it, or one made for it; copying its name, the
             // remote's before it. The global actions act on the branch of the menu while it is open.
@@ -446,7 +443,6 @@ enum Menus {
             open.separate()
             open.add(text(GD_TEXT_copy_branch_name), id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
                      in: shown) { core.send(gd_send_branch_copyName) }
-            open.trim()
         } else if let model = gd_model_RemoteActionMenu(top)?.pointee {
             open.add(text(model.fetch.title), id: "menu.fetch", action: GD_ACTION_remote_fetch, in: shown,
                      subtitle: optional(model.fetch.has_description, model.fetch.description)) {
@@ -545,6 +541,8 @@ enum Menus {
             open.add(text(GD_TEXT_edit_templates_ellipsis), id: "commitTemplates.edit",
                      action: GD_ACTION_commitTemplates_edit, in: shown) { core.send(gd_send_commitTemplates_edit) }
         }
+        // No menu ends in a separator, where the core withholds the items of its last group.
+        open.trim()
         return open
     }
 
@@ -679,8 +677,6 @@ enum Menus {
         open.add(text(GD_TEXT_show_file_history), id: "menu.fileHistory", action: GD_ACTION_file_history, in: shown) {
             core.send(gd_send_file_history)
         }
-        // None of them is there for several changed files.
-        open.trim()
     }
 
     /// The items of a commit's menu, in three groups, as the guidelines have about three: those that
@@ -730,7 +726,6 @@ enum Menus {
                      in: shown.drawing(shown.main)) {
                 core.send(gd_send_history_author) { text in gd_AuthorChoice(author: text(email)) }
             }
-            open.trim()
         }
     }
 }

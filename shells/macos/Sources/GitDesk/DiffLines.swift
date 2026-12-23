@@ -109,23 +109,9 @@ final class DiffLines: NSView {
     /// The event whose rows are shown, and what the rows past its first were read from.
     private var shown: Shown?
     private var read: ListRange?
-    /// The line of the old side and of the new side in each row; in the unified layout the old
-    /// side has the rows, and in the split layout a hunk's header is on both sides. Nil where a
-    /// side has no line, or the row could not be read.
-    private var oldLines: [Line?] = []
-    private var newLines: [Line?] = []
-    /// The rows of the core read for the event being rendered, until their lines are made.
-    private var oldRows: [gd_DiffRow?] = []
-    private var newRows: [gd_DiffRow?] = []
     /// What the rows shown were made of (`DiffView.rowsKey`), and their layout: an event that says
     /// the same has the same rows, which are not read again.
     private var rowsShown: (rows: UInt64, layout: gd_Layout)?
-    /// Where each line of a side's text starts, as UTF-16 offsets, and after the last where the
-    /// text would go on; and what the lines were made of, which says whether they changed.
-    private var oldStarts: [Int] = [0]
-    private var newStarts: [Int] = [0]
-    private var oldMade = DiffText()
-    private var newMade = DiffText()
     /// The row after the last hunk, which a side's text has after the rows, where lines are
     /// hidden below it.
     private var end: Line?
@@ -202,14 +188,19 @@ final class DiffLines: NSView {
             addSubview(side.scroll)
             let clip = side.scroll.contentView
             clip.postsBoundsChangedNotifications = true
-            clip.postsFrameChangedNotifications = true
             NotificationCenter.default.addObserver(
                 self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: clip)
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: clip)
             side.scroll.findBarChanged = { [weak self, weak side] in
                 guard let self, let side else { return }
                 placeFindBars(changed: side)
+            }
+            side.scroll.tiled = { [weak self, weak side] in
+                guard let self, let side else { return }
+                resized(side)
+            }
+            side.text.widened = { [weak self, weak side] in
+                guard let self, let side else { return }
+                fit(side)
             }
         }
         new.scroll.isHidden = true
@@ -238,7 +229,7 @@ final class DiffLines: NSView {
 
     /// How many rows the diff has, the row after the last hunk too.
     var rowCount: Int {
-        oldLines.count + (end == nil ? 0 : 1)
+        old.lines.count + (end == nil ? 0 : 1)
     }
 
     /// Shows `diff`, which `shown` holds, of the file at `shownPath` of `commit`, if it is a commit's.
@@ -265,10 +256,9 @@ final class DiffLines: NSView {
         }
         // A text of the same lines is made again where its tabs are of another size.
         if retabbed {
-            oldMade = DiffText()
-            newMade = DiffText()
+            for side in [old, new] { side.made = DiffText() }
         }
-        readRows(diff)
+        let rows = readRows(diff)
         if restart {
             path = shownPath
             self.selectable = selectable
@@ -286,11 +276,9 @@ final class DiffLines: NSView {
             needsLayout = true
             layoutSubtreeIfNeeded()
         }
-        oldLines = showText(of: old, oldRows, starts: &oldStarts, made: &oldMade)
-        newLines = split ? showText(of: new, newRows, starts: &newStarts, made: &newMade) : []
+        showText(of: old, rows.old)
+        if split { showText(of: new, rows.new) } else { new.lines = [] }
         // What the text views and the gutters draw is the shell's own now: the range goes.
-        oldRows = []
-        newRows = []
         read = nil
         showSelection()
         if restart {
@@ -299,13 +287,13 @@ final class DiffLines: NSView {
         redraw()
     }
 
-    /// Reads the rows of `diff`: those of its event, or all of them at once where it carries only
-    /// the first.
-    private func readRows(_ diff: gd_DiffView?) {
+    /// Reads the rows of `diff` that each side shows: those of its event, or all of them at once
+    /// where it carries only the first, which stay readable while `read` holds their range.
+    private func readRows(_ diff: gd_DiffView?) -> (old: [gd_DiffRow?], new: [gd_DiffRow?]) {
         read = nil
-        oldRows = []
-        newRows = []
-        guard let diff else { return }
+        guard let diff else { return ([], []) }
+        var oldRows: [gd_DiffRow?] = []
+        var newRows: [gd_DiffRow?] = []
         if split {
             var pairs = list(diff.pairs.items, diff.pairs.items_len)
             let total = Int(diff.pairs.total)
@@ -337,32 +325,13 @@ final class DiffLines: NSView {
             if rows.count < total { rowsShown = nil }
             oldRows = rows.map { $0 }
         }
-    }
-
-    /// The lines of `side`'s text.
-    private func lines(_ side: DiffSide) -> [Line?] {
-        split && side == .new ? newLines : oldLines
-    }
-
-    private func starts(_ side: DiffSide) -> [Int] {
-        split && side == .new ? newStarts : oldStarts
-    }
-
-    /// The length in UTF-16 units of line `index` of `side`'s text, its line feed left out.
-    private func length(ofLine index: Int, _ side: DiffSide) -> Int {
-        DiffLines.length(ofLine: index, in: starts(side))
-    }
-
-    /// The length in UTF-16 units of line `index` of a text whose lines start at `starts`, its line
-    /// feed left out.
-    private static func length(ofLine index: Int, in starts: [Int]) -> Int {
-        starts[index + 1] - starts[index] - 1
+        return (oldRows, newRows)
     }
 
     /// The line `side` shows in the row at `index`, nil past the rows and on a side without one;
     /// with `end`, the row after the last hunk too.
     private func line(_ index: Int, _ side: DiffSide, end withEnd: Bool = false) -> Line? {
-        let shown = lines(side)
+        let shown = view(side).lines
         if index >= 0, index < shown.count { return shown[index] }
         return withEnd && index == shown.count ? end : nil
     }
@@ -370,29 +339,27 @@ final class DiffLines: NSView {
     // ---- the text ----
 
     /// Shows `rows` as the text of `side`, where they changed since the text was made: a line of
-    /// each row's text, and an empty one after them for the row after the last hunk. The lines of
-    /// the rows, as the shell keeps them.
-    private func showText(of side: DiffSideView, _ rows: [gd_DiffRow?], starts: inout [Int],
-                          made: inout DiffText) -> [Line?] {
+    /// each row's text, and an empty one after them for the row after the last hunk. The side
+    /// keeps the lines of the rows, as the shell keeps them.
+    private func showText(of side: DiffSideView, _ rows: [gd_DiffRow?]) {
         let lineCount = rows.count + (end == nil ? 0 : 1)
         side.height = CGFloat(lineCount) * DiffLines.rowHeight
         let (next, shownLines) = DiffText.read(rows, end: end != nil)
-        let holds = next.sameText(made)
-        made = next
-        guard !holds else {
-            fit(side)
-            return shownLines
-        }
+        let holds = next.sameText(side.made)
+        side.made = next
+        side.lines = shownLines
+        guard !holds else { return fit(side) }
         let texts = shownLines.map { $0.map(next.text) ?? "" } + (end == nil ? [] : [""])
         var at = 0
         var longest = 0
-        starts = texts.map { line in
+        var starts = texts.map { line in
             let length = line.utf16.count
             longest = max(longest, length)
             defer { at += length + 1 }
             return at
         }
         starts.append(at)
+        side.starts = starts
         // As wide as the longest line in characters of the font to begin with; as wide as the widest
         // line once it is laid out.
         side.text.widest = CGFloat(longest) * DiffLines.column
@@ -402,8 +369,7 @@ final class DiffLines: NSView {
             guard let shownLine else { continue }
             if shownLine.kind == GD_DiffRowKind_hunk {
                 styled.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
-                                    range: NSRange(location: starts[index],
-                                                   length: DiffLines.length(ofLine: index, in: starts)))
+                                    range: NSRange(location: starts[index], length: side.length(ofLine: index)))
             }
             for part in next.syntax(shownLine) {
                 styled.addAttribute(.foregroundColor, value: DiffSyntax.color(part.scope),
@@ -436,27 +402,17 @@ final class DiffLines: NSView {
         side.text.typingAttributes = attributes
         side.text.applying = false
         fit(side)
-        return shownLines
     }
 
     /// The text of each side keeps its lines, and draws their tabs at the tab size: it is laid out
     /// anew, and widens again as it is.
     private func showTabs() {
-        let style = DiffLines.paragraph(tabSize: tabSize)
         for side in [old, new] {
-            guard let storage = side.text.textStorage, storage.length > 0 else { continue }
             side.text.applying = true
-            storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
-            side.text.typingAttributes = DiffLines.attributes(tabSize: tabSize)
+            side.text.retab(tabSize)
             side.text.applying = false
-            side.text.widest = 0
             fit(side)
         }
-    }
-
-    /// The text of `side`, as its lines are made of.
-    private func made(_ side: DiffSide) -> DiffText {
-        split && side == .new ? newMade : oldMade
     }
 
     /// Makes the text of `side` as tall as its lines and as wide as the widest laid out, at least
@@ -466,39 +422,21 @@ final class DiffLines: NSView {
         side.text.fit(height: side.height, least: side.scroll.contentSize.width)
     }
 
-    /// The text of `text` was laid out further: it widens to the widest line laid out.
-    func laidOut(_ text: DiffTextView) {
-        guard let shownSide = [old, new].first(where: { $0.text === text }), text.widen() else { return }
-        fit(shownSide)
-    }
-
-    /// The index of the line of `side`'s text that holds the UTF-16 offset `location`.
-    private func lineIndex(_ location: Int, _ side: DiffSide) -> Int {
-        let shownStarts = starts(side)
-        var (low, high) = (0, max(0, shownStarts.count - 2))
-        while low < high {
-            let middle = (low + high + 1) / 2
-            if shownStarts[middle] <= location { low = middle } else { high = middle - 1 }
-        }
-        return low
-    }
-
     /// The place of the unified rows at the UTF-16 offset `location` of `side`'s text: its line's
     /// row and the byte of its text there, past the end of its text at its end. On a line without
     /// a row, a side's gap or the row after the last hunk, the start of the next line that has
     /// one, or with `forward` false the end of the line before.
     private func place(_ location: Int, _ side: DiffSide, forward: Bool) -> (row: UInt32, offset: UInt32)? {
-        let shownLines = lines(side)
-        let shownStarts = starts(side)
-        var index = lineIndex(location, side)
+        let shownSide = view(side)
+        var index = shownSide.lineIndex(location)
         var moved = false
-        while index >= 0, index < shownLines.count {
-            if let shownLine = shownLines[index] {
+        while index >= 0, index < shownSide.lines.count {
+            if let shownLine = shownSide.lines[index] {
                 if moved {
                     return (shownLine.row, forward ? 0 : shownLine.length)
                 }
-                let units = min(max(0, location - shownStarts[index]), length(ofLine: index, side))
-                return (shownLine.row, made(side).bytes(shownLine, upTo: units))
+                let units = min(max(0, location - shownSide.starts[index]), shownSide.length(ofLine: index))
+                return (shownLine.row, shownSide.made.bytes(shownLine, upTo: units))
             }
             index += forward ? 1 : -1
             moved = true
@@ -535,16 +473,15 @@ final class DiffLines: NSView {
     /// it reaches says to where the last says, and whether it holds a line of the side's own,
     /// more than a hunk's header. Nil where it reaches no line of the side.
     private func selection(on side: DiffSide) -> (range: NSRange, selection: Selection, ofSide: Bool)? {
-        let shownLines = lines(side)
-        let shownStarts = starts(side)
+        let shownSide = view(side)
+        let shownLines = shownSide.lines
         guard let first = shownLines.firstIndex(where: { $0?.selected != nil }),
               let last = shownLines.lastIndex(where: { $0?.selected != nil }),
               let from = shownLines[first], let to = shownLines[last],
               let fromPart = from.selected, let toPart = to.selected
         else { return nil }
-        let text = made(side)
-        let start = shownStarts[first] + text.units(from, upTo: fromPart.start)
-        let stop = shownStarts[last] + text.units(to, upTo: toPart.end)
+        let start = shownSide.starts[first] + shownSide.made.units(from, upTo: fromPart.start)
+        let stop = shownSide.starts[last] + shownSide.made.units(to, upTo: toPart.end)
         let ofSide = shownLines[first ... last].contains { $0?.selected != nil && $0?.kind != GD_DiffRowKind_hunk }
         let selection = Selection(side: split ? side : nil, start: (from.row, fromPart.start),
                                   end: (to.row, toPart.end))
@@ -582,7 +519,7 @@ final class DiffLines: NSView {
     /// them, below them, and on the row after the last hunk.
     private func row(at point: NSPoint, _ side: DiffSide) -> Int? {
         let index = Int(floor(point.y / DiffLines.rowHeight))
-        return index >= 0 && index < lines(side).count ? index : nil
+        return index >= 0 && index < view(side).lines.count ? index : nil
     }
 
     /// Whether a press at `point` of the text of `side` selects text: on a row of the diff but
@@ -626,6 +563,7 @@ final class DiffLines: NSView {
         let first = max(0, Int(floor(rect.minY / height)))
         let last = min(rowCount - 1, Int(ceil(rect.maxY / height)))
         guard first <= last else { return }
+        let shownSide = view(side)
         for index in first ... last {
             guard let shownLine = line(index, side, end: true) else { continue }
             let top = CGFloat(index) * height
@@ -648,8 +586,8 @@ final class DiffLines: NSView {
             if let sign {
                 DiffLines.draw(sign.0, at: NSPoint(x: DiffLines.pad, y: baseline), font: DiffLines.font, color: sign.1)
             }
-            if shownLine.noNewline, index < lines(side).count {
-                let x = text.lineEnd(starts(side)[index], length: length(ofLine: index, side))
+            if shownLine.noNewline, index < shownSide.lines.count {
+                let x = text.lineEnd(shownSide.starts[index], length: shownSide.length(ofLine: index))
                 DiffLines.draw("⏎̸", at: NSPoint(x: x + DiffLines.sign, y: baseline), font: DiffLines.font,
                                color: .secondaryLabelColor)
             }
@@ -869,9 +807,10 @@ final class DiffLines: NSView {
         placeControls()
     }
 
-    /// A side's clip view changed its size: its text is at least as wide, and the controls follow.
-    @objc private func resized() {
-        for side in [old, new] { fit(side) }
+    /// The scroll view of `side` laid out its parts again, as its size changed: its text is at
+    /// least as wide as it shows, and the controls follow.
+    private func resized(_ side: DiffSideView) {
+        fit(side)
         placeControls()
     }
 
@@ -912,7 +851,7 @@ final class DiffLines: NSView {
         let place = row(at: point)
         let gutter = view(place.side).gutter
         guard gutter.bounds.contains(gutter.convert(point, from: nil)), place.index >= 0,
-              place.index < lines(place.side).count
+              place.index < view(place.side).lines.count
         else { return nil }
         return place
     }
@@ -955,12 +894,12 @@ final class DiffLines: NSView {
     /// the side under it, or the other side's where that side has none; the first line above the
     /// rows and the last below them.
     func dragged(_ point: NSPoint, with event: NSEvent) {
-        guard var current = drag, !oldLines.isEmpty else { return }
+        guard var current = drag, !old.lines.isEmpty else { return }
         let place = row(at: point)
         view(place.side).text.autoscroll(with: event)
         if place.index < 0 {
             current.end = 1 ... 1
-        } else if place.index >= lines(place.side).count {
+        } else if place.index >= view(place.side).lines.count {
             current.end = lineCount ... lineCount
         } else {
             let other: DiffSide = place.side == .old ? .new : .old
@@ -1040,8 +979,8 @@ final class DiffLines: NSView {
             return shownSide.gutter.convert(NSPoint(x: 4, y: top(index, in: shownSide) + DiffLines.rowHeight / 2),
                                             to: nil)
         }
-        let shownStarts = starts(side)
-        let length = index + 1 < shownStarts.count ? DiffLines.length(ofLine: index, in: shownStarts) : 0
+        let shownStarts = shownSide.starts
+        let length = index + 1 < shownStarts.count ? shownSide.length(ofLine: index) : 0
         let x = column < length ? text.characterX(shownStarts[index] + column) + 1
             : text.lineEnd(shownStarts[index], length: length) + 2
         // The gutter stands over the leading edge of the clip view.
@@ -1092,11 +1031,11 @@ final class DiffLines: NSView {
     /// The colour the text of `side` is drawn in at the UTF-16 offset `column` of the line in the
     /// row at `index`, and the appearance it is drawn in; nil where the line has no such character.
     func textColor(row index: Int, side: DiffSide, column: Int) -> (NSColor, NSAppearance)? {
-        let text = view(side).text
+        let shownSide = view(side)
+        let text = shownSide.text
         guard line(index, side) != nil, let storage = text.textStorage else { return nil }
-        let shownStarts = starts(side)
-        guard column >= 0, column < length(ofLine: index, side),
-              let color = storage.attribute(.foregroundColor, at: shownStarts[index] + column,
+        guard column >= 0, column < shownSide.length(ofLine: index),
+              let color = storage.attribute(.foregroundColor, at: shownSide.starts[index] + column,
                                             effectiveRange: nil) as? NSColor
         else { return nil }
         return (color, text.effectiveAppearance)
@@ -1108,9 +1047,10 @@ final class DiffLines: NSView {
     /// character wide as every other, added, over its green, other where it is struck through or
     /// tinted otherwise, or none; nil where the line has no such character.
     func textMark(row index: Int, side: DiffSide, column: Int) -> String? {
-        guard line(index, side) != nil, let storage = view(side).text.textStorage else { return nil }
-        guard column >= 0, column < length(ofLine: index, side) else { return nil }
-        let at = storage.attributes(at: starts(side)[index] + column, effectiveRange: nil)
+        let shownSide = view(side)
+        guard line(index, side) != nil, let storage = shownSide.text.textStorage else { return nil }
+        guard column >= 0, column < shownSide.length(ofLine: index) else { return nil }
+        let at = storage.attributes(at: shownSide.starts[index] + column, effectiveRange: nil)
         let struck = (at[.strikethroughStyle] as? Int ?? 0) != 0
         let tint = at[.backgroundColor] as? NSColor
         if struck && tint == DiffLines.removedPart { return "removed" }

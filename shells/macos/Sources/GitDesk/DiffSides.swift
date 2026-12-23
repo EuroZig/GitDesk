@@ -4,7 +4,8 @@
 import AppKit
 import CGitDesk
 
-/// A side of the diff: its text view in a scroll view, with its gutter as the scroll view's ruler.
+/// A side of the diff: its text view in a scroll view, with its gutter as the scroll view's ruler,
+/// and the lines its text shows.
 @MainActor
 final class DiffSideView {
     let side: DiffSide
@@ -13,12 +14,35 @@ final class DiffSideView {
     let gutter: DiffGutter
     /// How tall its lines are.
     var height: CGFloat = 0
+    /// Its line in each row; in the unified layout the old side has the rows, and in the split
+    /// layout a hunk's header is on both sides. Nil where it has no line, or the row could not be
+    /// read.
+    var lines: [Line?] = []
+    /// Where each line of its text starts, as UTF-16 offsets, and after the last where the text
+    /// would go on; and what the lines were made of, which says whether they changed.
+    var starts: [Int] = [0]
+    var made = DiffText()
 
     init(_ side: DiffSide) {
         self.side = side
         text = DiffTextView(side)
         gutter = DiffGutter(scroll, side: side)
         scroll.hold(text, gutter: gutter)
+    }
+
+    /// The length in UTF-16 units of line `index` of its text, its line feed left out.
+    func length(ofLine index: Int) -> Int {
+        starts[index + 1] - starts[index] - 1
+    }
+
+    /// The index of the line of its text that holds the UTF-16 offset `location`.
+    func lineIndex(_ location: Int) -> Int {
+        var (low, high) = (0, max(0, starts.count - 2))
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if starts[middle] <= location { low = middle } else { high = middle - 1 }
+        }
+        return low
     }
 }
 
@@ -161,11 +185,26 @@ class RowTextView: NSTextView {
         return (storage, container)
     }
 
-    /// More of the text was laid out.
-    func laidOut() {}
+    /// It widened to the widest line laid out: what holds it sizes it again.
+    var widened: (() -> Void)?
+
+    /// More of the text was laid out: it widens where a line laid out is wider than it was.
+    func laidOut() {
+        if widen() { widened?() }
+    }
 
     /// How wide the widest line laid out is.
     var widest: CGFloat = 0
+
+    /// Draws the tabs of its text `tabSize` columns wide: its lines are laid out anew, and it widens
+    /// again as they are.
+    func retab(_ tabSize: Int) {
+        typingAttributes = DiffLines.attributes(tabSize: tabSize)
+        guard let textStorage, textStorage.length > 0 else { return }
+        textStorage.addAttribute(.paragraphStyle, value: DiffLines.paragraph(tabSize: tabSize),
+                                 range: NSRange(location: 0, length: textStorage.length))
+        widest = 0
+    }
 
     /// Makes the text `height` tall and as wide as the widest line laid out, at least `least`, as
     /// wide as its scroll view shows.
@@ -176,7 +215,7 @@ class RowTextView: NSTextView {
 
     /// The text was laid out further: the widest line laid out is its widest so far; true where it
     /// widened.
-    func widen() -> Bool {
+    private func widen() -> Bool {
         guard let layoutManager, let textContainer else { return false }
         let width = layoutManager.usedRect(for: textContainer).width
         guard width > widest else { return false }
@@ -226,10 +265,6 @@ final class DiffTextView: RowTextView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
-    }
-
-    override func laidOut() {
-        lines?.laidOut(self)
     }
 
     /// What is selected is sent once the selecting ends: a drag of the mouse sends where it let go,

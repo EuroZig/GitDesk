@@ -199,9 +199,9 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     /// The word the rows replace, its trigger with it, which ends at the caret of `editor`.
     private var word = ""
     private weak var editor: NSTextView?
-    /// The observer of the caret of `editor` while the list shows, and the length of its text and
-    /// its selection then.
-    private var watched: NSObjectProtocol?
+    /// Whether the list watches the caret of `editor`, while it shows, and the length of its text
+    /// and its selection then.
+    private var watching = false
     private var shownLength = 0
     private var shownSelection = NSRange()
     /// The list was closed by Escape, or by a caret moved without typing.
@@ -284,7 +284,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         let opened = !panel.isVisible || rows.first?.kind != self.rows.first?.kind
         self.rows = rows
         self.word = word
-        if self.editor !== editor || watched == nil { watch(editor) }
+        if self.editor !== editor || !watching { watch(editor) }
         self.editor = editor
         shownLength = (editor.string as NSString).length
         shownSelection = editor.selectedRange()
@@ -322,8 +322,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
     func close() {
         rows = []
-        if let watched { NotificationCenter.default.removeObserver(watched) }
-        watched = nil
+        unwatch()
         guard panel.isVisible else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
@@ -331,10 +330,15 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
     /// Watches the caret of `editor` while the list shows.
     private func watch(_ editor: NSTextView) {
-        if let watched { NotificationCenter.default.removeObserver(watched) }
-        watched = NotificationCenter.default.addObserver(
-            forName: NSTextView.didChangeSelectionNotification, object: editor, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.caretMoved() } }
+        unwatch()
+        NotificationCenter.default.addObserver(self, selector: #selector(caretMoved),
+                                               name: NSTextView.didChangeSelectionNotification, object: editor)
+        watching = true
+    }
+
+    private func unwatch() {
+        NotificationCenter.default.removeObserver(self, name: NSTextView.didChangeSelectionNotification, object: nil)
+        watching = false
     }
 
     /// A caret moved without typing, by a click or an arrow, closes the list: typing changes the
@@ -342,7 +346,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     /// that leaves the caret where it was, as the field's focus given back, moves none. A pill
     /// selected alone closes it here alone: the field reports the placeholder, whose values the
     /// core lists, or none.
-    private func caretMoved() {
+    @objc private func caretMoved() {
         guard panel.isVisible, let editor, (editor.string as NSString).length == shownLength,
               editor.selectedRange() != shownSelection else { return }
         close()

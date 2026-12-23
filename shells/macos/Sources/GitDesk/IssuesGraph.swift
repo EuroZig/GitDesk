@@ -730,8 +730,6 @@ final class GraphLines: NSView {
 /// run `clicked`, a second click `opened`.
 final class GraphCardView: IssueCardView {
     private static let inset: CGFloat = 10
-    var clicked: () -> Void = {}
-    var opened: () -> Void = {}
     private let title = IssueMarks.cardTitle()
     private static let avatarSize: CGFloat = 28
     private let avatar = Avatar(size: GraphCardView.avatarSize)
@@ -792,17 +790,8 @@ final class GraphCardView: IssueCardView {
         fatalError("not used")
     }
 
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { opened() } else { clicked() }
-    }
-
     override func isAccessibilitySelected() -> Bool {
         entry?.selected == true
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        clicked()
-        return true
     }
 
     func show(_ card: GraphCardEntry, compact: Bool, emphasized: Bool) {

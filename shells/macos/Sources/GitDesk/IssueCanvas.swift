@@ -103,8 +103,12 @@ extension Core {
 
 /// A card of the board or the graph. It takes the clicks on its texts, and is drawn as a row is: a
 /// rounded box of the control background framed by a separator, or selected, of the selection's
-/// colour, emphasized while its canvas has the focus in the key window.
+/// colour, emphasized while its canvas has the focus in the key window. A click and VoiceOver's
+/// press run `clicked`; the second click of a double click runs `opened` alone, as the first
+/// selected the card and opening selects it too.
 class IssueCardView: NSView {
+    var clicked: () -> Void = {}
+    var opened: () -> Void = {}
     /// Its canvas has the focus in the key window.
     private(set) var emphasized = false
 
@@ -124,6 +128,15 @@ class IssueCardView: NSView {
     /// The card takes the clicks on its texts.
     override func hitTest(_ point: NSPoint) -> NSView? {
         frame.contains(point) ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { opened() } else { clicked() }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        clicked()
+        return true
     }
 
     override func draw(_: NSRect) {

@@ -694,9 +694,6 @@ final class BoardCardView: IssueCardView {
     static let width = IssueBoard.columnWidth - 16
     private static let inset: CGFloat = 10
 
-    var clicked: () -> Void = {}
-    /// A double click, after the click that selected the card.
-    var opened: () -> Void = {}
     /// Its context menu, made as it opens.
     var menuOf: () -> NSMenu? = { nil }
     /// Where the button was pressed, until a drag starts or it is let go.
@@ -741,11 +738,11 @@ final class BoardCardView: IssueCardView {
     }
 
     /// A press selects the card, and a drag starts once the pointer moved three points from it, as
-    /// the guidelines' drag starts: selecting and dragging are one motion. A second press opens it.
+    /// the guidelines' drag starts: selecting and dragging are one motion. A second press opens it,
+    /// and a drag may start from it too.
     override func mouseDown(with event: NSEvent) {
         pressed = event.locationInWindow
-        clicked()
-        if event.clickCount == 2 { opened() }
+        super.mouseDown(with: event)
     }
 
     override func mouseDragged(with event: NSEvent) {

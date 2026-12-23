@@ -5583,6 +5583,13 @@ axselected card:$cards
 expect issue.title Draw the cards
 menubartitle menubar.issues.detail.toggle Hide Issue Details
 help issues.detail.toggle Hide Issue Details
+# A double click on the card selected keeps it selected and shows the detail again.
+click issues.detail.toggle
+gone issue.title
+doubleclick card:$cards
+axselected card:$cards
+axunselected card:$board
+expect issue.title Draw the cards
 # A narrow window: the sidebar gives way, the board keeps a column beside the detail.
 width 800
 wait card:$board

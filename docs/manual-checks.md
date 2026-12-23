@@ -78,8 +78,12 @@ in dark mode. What was done once says so.
   Settings while the window is open; the smoke test reads the bars' labels, not what VoiceOver
   says, and no tooltip
 - [ ] The board of the issues with VoiceOver: a column is read as a list by its name, a card by
-  its title and its state, the card selected as selected; and a trackpad's swipe over a column
-  scrolls its cards, and sideways the board
+  its title and its state, the card selected as selected; VO-Space on a card selects it, as a
+  click does; and a trackpad's swipe over a column scrolls its cards, and sideways the board. The
+  smoke test reads the labels, and runs no VoiceOver
+- [ ] A card of the board and one of the graph double-clicked with the trackpad, at the system's
+  speed of a double click: the card stays selected and the detail shows it, with no flicker of
+  another selection; a double click on a board card held and dragged still drags it
 - [ ] A card of the board dragged with the trackpad, in light and dark: the drag starts once the
   pointer moved a little and a click still selects; the image is the card not selected and
   translucent; a line shows between the cards where it lands, and none over its own place, a

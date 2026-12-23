@@ -431,9 +431,7 @@ pub fn resetIndex(work: *Work, paths: ?[]const []const u8) !void {
         _ = try r.out(&.{ "reset", "--quiet", "--", "." });
         return;
     };
-    const file = try work.pathspecFile(git.paths_file, "", files);
-    defer file.delete(work.io);
-    _ = try r.out(&.{ literal, "reset", "--quiet", file.option, "--pathspec-file-nul" });
+    _ = try work.outOverPaths(git.paths_file, &.{ literal, "reset", "--quiet" }, files);
 }
 
 /// Takes the files at `paths`, or every file, out of the index, and leaves them in the working
@@ -446,12 +444,8 @@ fn untrack(work: *Work, paths: ?[]const []const u8) !void {
         _ = try r.out(&.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "." });
         return;
     };
-    const file = try work.pathspecFile(git.paths_file, "", files);
-    defer file.delete(work.io);
-    _ = try r.out(&.{
-        literal,     "rm",                  "-r", "--cached", "--force", "--quiet", "--ignore-unmatch",
-        file.option, "--pathspec-file-nul",
-    });
+    const args = [_][]const u8{ literal, "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch" };
+    _ = try work.outOverPaths(git.paths_file, &args, files);
 }
 
 /// The files of `request.paths` over `request.over` bytes in the working tree that Git LFS doesn't
@@ -472,20 +466,17 @@ pub fn largeFiles(work: *Work, request: t.LargeFilesRequest) !t.Paths {
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &.{ "check-attr", "-z", "filter", "--" });
     try args.appendSlice(a, over.items);
-    // `<path> NUL filter NUL <value> NUL` for each path asked.
+    // `<path> NUL filter NUL <value> NUL` for each path asked, once each and in the order asked, as
+    // `git check-attr` answers with one attribute: each answer is read with the path asked at its
+    // place, and a path past the last answer is one Git LFS doesn't store.
     var fields = std.mem.splitScalar(u8, try work.run.out(args.items), 0);
-    var stored: std.ArrayList([]const u8) = .empty;
-    while (fields.next()) |path| {
-        _ = fields.next() orelse break;
-        const value = fields.next() orelse break;
-        if (std.mem.eql(u8, value, "lfs")) try stored.append(a, path);
-    }
     var large: std.ArrayList([]const u8) = .empty;
     for (over.items) |path| {
-        const in_lfs = for (stored.items) |s| {
-            if (std.mem.eql(u8, s, path)) break true;
-        } else false;
-        if (!in_lfs) try large.append(a, path);
+        // Its path and the attribute's name, then its value.
+        _ = fields.next();
+        _ = fields.next();
+        const value = fields.next() orelse "";
+        if (!std.mem.eql(u8, value, "lfs")) try large.append(a, path);
     }
     return .{ .paths = large.items };
 }
@@ -505,9 +496,7 @@ pub fn addPaths(work: *Work, paths: []const []const u8, paths_file: []const u8) 
         _ = try r.out(&.{ literal, "add", "--all", "--" });
         return;
     }
-    const file = try work.pathspecFile(paths_file, "", paths);
-    defer file.delete(work.io);
-    _ = try r.out(&.{ literal, "add", "--all", file.option, "--pathspec-file-nul" });
+    _ = try work.outOverPaths(paths_file, &.{ literal, "add", "--all" }, paths);
 }
 
 /// Applies the patch of picked lines `request` names: to the index, the lines a commit takes,
@@ -521,6 +510,7 @@ pub fn apply(work: *Work, request: t.Patch) !void {
     switch (request.action) {
         .stage => try stage(work, request.files, git.patch_file),
         .discard => {
+            if (request.files.len == 0) return work.run.fail(no_file, .{});
             const where = try writtenPatch(work, request.files, git.patch_file);
             defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
             _ = try work.run.out(&.{ "apply", "--reverse", "--whitespace=nowarn", "--", where });
@@ -533,23 +523,21 @@ pub fn apply(work: *Work, request: t.Patch) !void {
 /// git reads them: the paths are named to git in a file (`Work.pathspecFile`).
 pub fn stage(work: *Work, files: []const t.FilePatch, patch_file: []const u8) !void {
     const r = &work.run;
-    if (files.len == 0) return r.fail("the patch names no file", .{});
-    {
-        const paths = try work.arena.alloc([]const u8, files.len);
-        for (files, paths) |file, *path| path.* = file.path;
-        const file = try work.pathspecFile(patch_file, "", paths);
-        defer file.delete(work.io);
-        _ = try r.out(&.{ literal, "add", "--intent-to-add", file.option, "--pathspec-file-nul" });
-    }
+    if (files.len == 0) return r.fail(no_file, .{});
+    const paths = try work.arena.alloc([]const u8, files.len);
+    for (files, paths) |file, *path| path.* = file.path;
+    _ = try work.outOverPaths(patch_file, &.{ literal, "add", "--intent-to-add" }, paths);
     const where = try writtenPatch(work, files, patch_file);
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
     _ = try r.out(&.{ "apply", "--cached", "--whitespace=nowarn", "--", where });
 }
 
-/// The patch of `files` written to the file `name` of the git folder, whose path it returns, which
-/// the caller deletes.
+/// Why a patch of picked lines fails that names no file.
+const no_file = "the patch names no file";
+
+/// The patch of `files`, which are some, written to the file `name` of the git folder, whose path
+/// it returns, which the caller deletes.
 fn writtenPatch(work: *Work, files: []const t.FilePatch, name: []const u8) ![]const u8 {
-    if (files.len == 0) return work.run.fail("the patch names no file", .{});
     var text: std.Io.Writer.Allocating = .init(work.arena);
     for (files) |file| try writePatch(&text.writer, file);
     return work.writeInGitFolder(name, "the patch", text.written());
@@ -665,11 +653,8 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
         if (Io.Dir.cwd().statFile(work.io, on_disk, .{ .follow_symlinks = false })) |_| continue else |_| {}
         try lacking.append(a, path);
     }
-    if (lacking.items.len != 0) {
-        const file = try work.pathspecFile(git.paths_file, "", lacking.items);
-        defer file.delete(work.io);
-        _ = try r.out(&.{ literal, "checkout", "HEAD", file.option, "--pathspec-file-nul" });
-    }
+    if (lacking.items.len != 0)
+        _ = try work.outOverPaths(git.paths_file, &.{ literal, "checkout", "HEAD" }, lacking.items);
     _ = try r.out(&.{ "update-ref", "-m", "Reverting first commit", "-d", branch, sha });
     try untrack(work, null);
 }
@@ -705,11 +690,7 @@ pub fn clean(work: *Work, paths: ?[]const []const u8) !void {
 /// to git in a file (`Work.pathspecFile`).
 pub fn restoreFiles(work: *Work, paths: []const []const u8) !void {
     try work.inSubject();
-    {
-        const file = try work.pathspecFile(git.paths_file, "", paths);
-        defer file.delete(work.io);
-        _ = try work.run.out(&.{ literal, "checkout", "--quiet", "HEAD", file.option, "--pathspec-file-nul" });
-    }
+    _ = try work.outOverPaths(git.paths_file, &.{ literal, "checkout", "--quiet", "HEAD" }, paths);
     try submodules.reset(&work.run, paths);
 }
 

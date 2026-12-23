@@ -526,6 +526,7 @@ test {
     _ = refs;
     _ = branch_config;
     _ = waiting;
+    _ = @import("index_entries.zig");
     _ = history;
     _ = store;
     _ = repositories;

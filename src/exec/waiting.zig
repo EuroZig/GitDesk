@@ -12,6 +12,7 @@ const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
 const disk = @import("disk.zig");
 const refs_of = @import("refs.zig");
+const index_entries = @import("index_entries.zig");
 const t = gitdesk.types;
 const Run = git.Run;
 const cut = refs_of.cut;
@@ -57,6 +58,32 @@ pub const Waiting = enum {
             .cherry_pick, .picks_left => .cherryPick,
             .merge, .squash_merge => .merge,
             .revert, .reverts_left => .revert,
+        };
+    }
+
+    /// The command of git that continues or gives up what waits; a squash merge has none.
+    pub fn command(w: Waiting) ?[]const u8 {
+        return switch (w) {
+            .merge => "merge",
+            .rebase_merge, .rebase_edit, .rebase_apply => "rebase",
+            .am => "am",
+            .cherry_pick, .picks_left => "cherry-pick",
+            .revert, .reverts_left => "revert",
+            .squash_merge => null,
+        };
+    }
+
+    /// The file or folder of the git folder that git keeps for what waits, by its line of what
+    /// `operation_args` prints. Commits left to pick or revert have the head of the commit picked,
+    /// which is there while one stopped.
+    fn kept(w: Waiting) PathLine {
+        return switch (w) {
+            .rebase_merge, .rebase_edit => .rebase_merge,
+            .rebase_apply, .am => .rebase_apply,
+            .cherry_pick, .picks_left => .cherry_pick_head,
+            .merge => .merge_head,
+            .revert, .reverts_left => .revert_head,
+            .squash_merge => .squash_msg,
         };
     }
 };
@@ -147,15 +174,14 @@ pub const Found = struct {
     /// can't be read or doesn't say a step
     /// (docs/adr/index.md#0187).
     pub fn place(f: Found, r: *Run) (Allocator.Error || Io.Cancelable)!?Place {
-        // The place of each, by its line in `paths`, and the file inside a folder.
-        const line: PathLine, const inside: ?[]const u8 = switch (f.waiting) {
-            .rebase_merge, .rebase_edit => .{ .rebase_merge, "msgnum" },
-            .rebase_apply, .am => .{ .rebase_apply, "next" },
-            .cherry_pick, .picks_left => .{ .cherry_pick_head, null },
-            .revert, .reverts_left => .{ .revert_head, null },
+        // The file of the place: inside the folder git keeps, or the file itself.
+        const inside: ?[]const u8 = switch (f.waiting) {
+            .rebase_merge, .rebase_edit => "msgnum",
+            .rebase_apply, .am => "next",
+            .cherry_pick, .picks_left, .revert, .reverts_left => null,
             .merge, .squash_merge => return null,
         };
-        const path = try r.absolute(pathOf(f.paths, line) orelse return null);
+        const path = try r.absolute(pathOf(f.paths, f.waiting.kept()) orelse return null);
         const file = if (inside) |name| try std.fs.path.join(r.arena, &.{ path, name }) else path;
         const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
             // No commit is picked while commits are left after one committed by hand.
@@ -203,17 +229,10 @@ pub const Place = union(enum) {
 /// What waits to be continued; `text` is what `operation_args` printed, the
 /// paths of what git keeps for it.
 pub fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
-    const kept = [_]struct { Waiting, PathLine }{
-        .{ .rebase_merge, .rebase_merge },
-        .{ .rebase_apply, .rebase_apply },
-        .{ .cherry_pick, .cherry_pick_head },
-        .{ .merge, .merge_head },
-        .{ .revert, .revert_head },
-        .{ .squash_merge, .squash_msg },
-    };
-    for (kept) |of| {
-        const kind, const line = of;
-        const absolute = try r.absolute(pathOf(text, line) orelse return null);
+    // Each that a file or folder of its own tells, in the order they are looked for.
+    const told = [_]Waiting{ .rebase_merge, .rebase_apply, .cherry_pick, .merge, .revert, .squash_merge };
+    for (told) |kind| {
+        const absolute = try r.absolute(pathOf(text, kind.kept()) orelse return null);
         if (!try disk.exists(r.io, absolute)) continue;
         // git marks the folder of a `git am` as its own with the file `applying`.
         if (kind == .rebase_apply) {
@@ -311,12 +330,8 @@ pub fn onlyBranch(refs: []const u8) ?[]const u8 {
 /// `detached HEAD` for a rebase started on a detached HEAD, which names no branch. Null for that,
 /// for what is no rebase, and where it can't be read.
 pub fn rebasedBranch(r: *Run, paths: []const u8, w: Waiting) (Allocator.Error || Io.Cancelable)!?[]const u8 {
-    const line: PathLine = switch (w) {
-        .rebase_merge, .rebase_edit => .rebase_merge,
-        .rebase_apply => .rebase_apply,
-        else => return null,
-    };
-    const folder = try r.absolute(pathOf(paths, line) orelse return null);
+    if (w.operation() != .rebase) return null;
+    const folder = try r.absolute(pathOf(paths, w.kept()) orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "head-name" });
     const text = try disk.readFile(r.arena, r.io, file, .limited(4096)) orelse return null;
     return cut(std.mem.trim(u8, text, " \t\r\n"), "refs/heads/");
@@ -337,11 +352,9 @@ pub fn parseResolved(
     conflicted: []const t.Conflict,
 ) Allocator.Error![]const []const u8 {
     var paths: std.ArrayList([]const u8) = .empty;
-    var entries = std.mem.splitScalar(u8, text, 0);
+    var entries = index_entries.iterate(text);
     next: while (entries.next()) |entry| {
-        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
-        const path = entry[tab + 1 ..];
-        if (path.len == 0) continue;
+        const path = entry.path;
         if (paths.items.len != 0 and std.mem.eql(u8, paths.items[paths.items.len - 1], path)) continue;
         for (conflicted) |c| if (std.mem.eql(u8, c.path, path)) continue :next;
         try paths.append(a, path);
@@ -365,46 +378,8 @@ pub fn hasMarkers(c: t.Conflict) bool {
     return c.head != .deleted and c.incoming != .deleted;
 }
 
-/// The conflicted files and their stages, `<mode> <object> <stage>\t<path>` each ended by a NUL,
-/// sorted by path.
+/// The conflicted files and their stages, as `index_entries.iterate` reads them, sorted by path.
 pub const unmerged_args = [_][]const u8{ git.literal, "ls-files", "--unmerged", "-z" };
-
-/// An entry of the output of `git ls-files --unmerged -z`: a stage the index holds of a
-/// conflicted file.
-pub const Unmerged = struct {
-    /// Its mode, as git writes it: `100644`, `120000` for a symbolic link, `160000` for a submodule.
-    mode: []const u8,
-    /// 1 the base, 2 the head side (git's ours), 3 the incoming side (git's theirs).
-    stage: u2,
-    path: []const u8,
-
-    /// The entries of `text`, the output of `git ls-files --unmerged -z`, an entry per NUL: its
-    /// mode, its object and its stage, each before a space but the last, which a tab ends, then
-    /// its path. One that is not so is left out.
-    pub const Iterator = struct {
-        entries: std.mem.SplitIterator(u8, .scalar),
-
-        pub fn next(it: *Iterator) ?Unmerged {
-            while (it.entries.next()) |entry| {
-                const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
-                if (tab == 0 or tab + 1 == entry.len) continue;
-                const stage: u2 = switch (entry[tab - 1]) {
-                    '1' => 1,
-                    '2' => 2,
-                    '3' => 3,
-                    else => continue,
-                };
-                const space = std.mem.findScalar(u8, entry[0..tab], ' ') orelse tab;
-                return .{ .mode = entry[0..space], .stage = stage, .path = entry[tab + 1 ..] };
-            }
-            return null;
-        }
-    };
-
-    pub fn iterate(text: []const u8) Iterator {
-        return .{ .entries = std.mem.splitScalar(u8, text, 0) };
-    }
-};
 
 /// Reads the output of `git ls-files --unmerged -z`: the conflicted files both sides have, stage 2
 /// and stage 3, once each, as conflicts both sides modified, which is all `markedIn` asks of them.
@@ -415,7 +390,7 @@ fn parseBothSides(a: Allocator, text: []const u8) Allocator.Error![]const t.Conf
     var path: []const u8 = "";
     var head = false;
     var incoming = false;
-    var entries = Unmerged.iterate(text);
+    var entries = index_entries.iterate(text);
     while (entries.next()) |entry| {
         if (!std.mem.eql(u8, entry.path, path)) {
             path = entry.path;
@@ -562,21 +537,6 @@ test "the conflicts of a file are its lines that begin one; a text file without 
     try expect(!hasMarkers(.{ .path = "added.txt", .head = .added, .incoming = .deleted }));
 }
 
-test "an unmerged entry is its mode, its stage and its whole path, and one that is not so is left out" {
-    const object = "0123456789012345678901234567890123456789";
-    var entries = Unmerged.iterate("160000 " ++ object ++ " 2\tlibs/a\tb\x00\tno mode\x00" ++
-        "100644 " ++ object ++ " 0\tstaged\x00120000 " ++ object ++ " 3\tlink\x00");
-    const first = entries.next().?;
-    try expectEqualStrings("160000", first.mode);
-    try expectEqual(2, first.stage);
-    try expectEqualStrings("libs/a\tb", first.path);
-    const last = entries.next().?;
-    try expectEqualStrings("120000", last.mode);
-    try expectEqual(3, last.stage);
-    try expectEqualStrings("link", last.path);
-    try expect(entries.next() == null);
-}
-
 test "the conflicted files both sides have are listed once each, and those a side deleted not" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -623,4 +583,6 @@ test "a rebase stopped to edit where the last step it did is an edit" {
     try expect(!lastStepEdits(""));
     try expectEqual(t.Operation.rebase, Waiting.rebase_edit.operation());
     try expectEqual(t.Operation.am, Waiting.am.operation());
+    try expectEqualStrings("rebase", Waiting.rebase_edit.command().?);
+    try expectEqual(null, Waiting.squash_merge.command());
 }

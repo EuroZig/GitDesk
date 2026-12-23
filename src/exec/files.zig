@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const git = @import("git.zig");
 const history_of = @import("history.zig");
 const diff_syntax = @import("diff_syntax.zig");
+const Mode = @import("index_entries.zig").Mode;
 const Work = @import("work.zig").Work;
 const t = @import("shared.zig").t;
 const Run = git.Run;
@@ -84,15 +85,12 @@ pub fn kindOf(read: []const u8) t.FileContentKind {
     return .text;
 }
 
-/// The lines of a text, without their line ends; the text after the last line end is a line where
-/// it is not empty.
+/// The lines of a text, as `diff_syntax.Lines` reads them, which the spans of its colours are
+/// read by too: `content` pairs each line with its spans by its place.
 pub fn linesOf(a: Allocator, text: []const u8) Allocator.Error![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
-    var lines = std.mem.splitScalar(u8, text, '\n');
-    while (lines.next()) |line| {
-        if (lines.index == null and line.len == 0) break;
-        try out.append(a, std.mem.trimEnd(u8, line, "\r"));
-    }
+    var lines: diff_syntax.Lines = .of(text);
+    while (lines.next()) |line| try out.append(a, line);
     return out.items;
 }
 
@@ -106,14 +104,12 @@ fn parseTree(a: Allocator, text: []const u8) Allocator.Error![]const t.TreeEntry
         const path = record[tab + 1 ..];
         if (path.len == 0) continue;
         const mode = record[0 .. std.mem.findScalar(u8, record, ' ') orelse continue];
-        const kind: t.TreeEntryKind = if (std.mem.eql(u8, mode, "160000"))
-            .submodule
-        else if (std.mem.eql(u8, mode, "120000"))
-            .link
-        else if (std.mem.eql(u8, mode, "100755"))
-            .executable
-        else
-            .file;
+        const kind: t.TreeEntryKind = switch (Mode.of(mode)) {
+            .file => .file,
+            .executable => .executable,
+            .link => .link,
+            .submodule => .submodule,
+        };
         try out.append(a, .{ .path = path, .kind = kind });
     }
     return out.items;

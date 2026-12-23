@@ -9,6 +9,7 @@ const std = @import("std");
 const Io = std.Io;
 const git = @import("git.zig");
 const shared = @import("shared.zig");
+const index_entries = @import("index_entries.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 const Run = git.Run;
@@ -62,34 +63,27 @@ pub fn reset(r: *Run, paths: ?[]const []const u8) git.Error!void {
     if (args.items.len != named) _ = try r.talk(args.items);
 }
 
-/// The entries of the index, each its mode, its object, its stage, a tab and its path, ended by a
-/// NUL: those of mode 160000 are the submodules of the working tree, those within them left out.
+/// The entries of the index, as `index_entries.iterate` reads them: those of a gitlink are the
+/// submodules of the working tree, those within them left out.
 pub const gitlink_args = [_][]const u8{ "ls-files", "--stage", "-z" };
 
-/// Reads the index as `git ls-files --stage -z` prints it, an entry per NUL: its mode, its object
-/// and its stage, each before a space but the last, which a tab ends, then its path. Of the
-/// entries of mode 160000, the submodules, it keeps each path once: of stage 0 current, at the
-/// commit recorded, and of a stage of a conflict conflicted, at no commit, as `git submodule
-/// status` names it.
+/// Reads the index as `git ls-files --stage -z` prints it. Of the entries of a gitlink, the
+/// submodules, it keeps each path once: of stage 0 current, at the commit recorded, and of a stage
+/// of a conflict conflicted, at no commit, as `git submodule status` names it.
 pub fn parseGitlinks(a: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]t.SubmoduleInfo {
     const no_commit = comptime @as([64]u8, @splat('0'));
     var out: std.ArrayList(t.SubmoduleInfo) = .empty;
-    var entries = std.mem.splitScalar(u8, text, 0);
+    var entries = index_entries.iterate(text);
     while (entries.next()) |entry| {
-        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
-        const path = entry[tab + 1 ..];
-        var fields = std.mem.splitScalar(u8, entry[0..tab], ' ');
-        if (!std.mem.eql(u8, fields.first(), "160000")) continue;
-        const sha = fields.next() orelse continue;
-        const stage = fields.next() orelse continue;
-        if (path.len == 0 or sha.len == 0 or sha.len > no_commit.len) continue;
-        if (std.mem.eql(u8, stage, "0")) {
-            try out.append(a, .{ .path = path, .sha = sha, .state = .current });
+        if (entry.mode != .submodule or entry.object.len > no_commit.len) continue;
+        const path = entry.path;
+        if (entry.stage == 0) {
+            try out.append(a, .{ .path = path, .sha = entry.object, .state = .current });
             continue;
         }
         // The stages of a path follow each other.
         if (out.items.len != 0 and std.mem.eql(u8, out.items[out.items.len - 1].path, path)) continue;
-        try out.append(a, .{ .path = path, .sha = no_commit[0..sha.len], .state = .conflicted });
+        try out.append(a, .{ .path = path, .sha = no_commit[0..entry.object.len], .state = .conflicted });
     }
     return out.items;
 }

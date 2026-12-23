@@ -251,6 +251,20 @@ pub const Work = struct {
         return .{ .path = where, .option = try work.arena.print("--pathspec-from-file={s}", .{where}) };
     }
 
+    /// What git printed of `args` run over `paths`, which it reads from the pathspec file `name` of
+    /// the git folder (`pathspecFile`), deleted once git has run.
+    pub fn outOverPaths(
+        work: *Work,
+        name: []const u8,
+        args: []const []const u8,
+        paths: []const []const u8,
+    ) ![]const u8 {
+        const file = try work.pathspecFile(name, "", paths);
+        defer file.delete(work.io);
+        const named = [_][]const u8{ file.option, "--pathspec-file-nul" };
+        return work.run.out(try std.mem.concat(work.arena, []const u8, &.{ args, &named }));
+    }
+
     /// The program `name` in the first folder of git's search path that has one that runs; null
     /// where none has.
     pub fn onSearchPath(work: *Work, name: []const u8) !?[]const u8 {

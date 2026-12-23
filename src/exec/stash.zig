@@ -74,9 +74,7 @@ fn pushOf(work: *Work, paths: ?[]const []const u8) !t.Stashed {
     const older = ofBranch(try entries(r), branch);
     const made = if (paths) |some| try pushAlone(work, branch, some) else try pushMarked(r, branch, null);
     const sha = made orelse return .{ .made = null };
-    if (older) |entry| if (bySha(try entries(r), entry.sha)) |moved| {
-        _ = try r.out(&.{ "stash", "drop", "--quiet", moved.place });
-    };
+    if (older) |entry| try dropListed(r, entry.sha);
     return .{ .made = sha };
 }
 
@@ -86,10 +84,10 @@ fn pushOf(work: *Work, paths: ?[]const []const u8) !t.Stashed {
 pub fn pushMarked(r: *git.Run, branch: []const u8, from: ?[]const u8) !?[]const u8 {
     const before = try newest(r);
     const message = try messageOf(r.arena, branch);
-    const args = [_][]const u8{
-        "stash", "push", "--quiet", "--include-untracked", "-m", message, from orelse "", "--pathspec-file-nul",
-    };
-    _ = try r.out(if (from != null) &args else args[0 .. args.len - 2]);
+    const args = [_][]const u8{ "stash", "push", "--quiet", "--include-untracked", "-m", message };
+    if (from) |option| {
+        _ = try r.out(&(args ++ [_][]const u8{ option, "--pathspec-file-nul" }));
+    } else _ = try r.out(&args);
     const after = try newest(r) orelse return null;
     if (before) |was| if (std.mem.eql(u8, was, after)) return null;
     return after;
@@ -255,8 +253,17 @@ fn newest(r: *git.Run) !?[]const u8 {
 pub fn drop(work: *Work, sha: []const u8) !void {
     try work.inSubject();
     const r = &work.run;
-    const entry = try ofCommit(r, sha);
-    _ = try r.out(&.{ "stash", "drop", "--quiet", entry.place });
+    try dropAt(r, (try ofCommit(r, sha)).place);
+}
+
+/// Drops the stash at `place` on git's stack, `refs/stash@{<n>}` as `stash_entries.zig` names it.
+pub fn dropAt(r: *git.Run, place: []const u8) git.Error!void {
+    _ = try r.out(&.{ "stash", "drop", "--quiet", place });
+}
+
+/// Drops the stash whose commit is `sha` by its place on git's stack now; one that is gone is left.
+fn dropListed(r: *git.Run, sha: []const u8) !void {
+    if (bySha(try entries(r), sha)) |entry| try dropAt(r, entry.place);
 }
 
 /// Gives the stash of the branch `from`, renamed `to`, the new name: its commit is made again with
@@ -280,6 +287,5 @@ pub fn move(work: *Work, from: []const u8, to: []const u8) !void {
     try args.appendSlice(a, &.{ "-m", message, "--no-gpg-sign", tree });
     const made = try r.line(args.items);
     _ = try r.out(&.{ "stash", "store", "-m", message, made });
-    const old = bySha(try entries(r), entry.sha) orelse return;
-    _ = try r.out(&.{ "stash", "drop", "--quiet", old.place });
+    try dropListed(r, entry.sha);
 }

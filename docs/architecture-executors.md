@@ -166,7 +166,7 @@ Why: [ADR 0042](adr/index.md#0042).
 - **The files of `src/exec/` depend on each other one way,** which the map of `zam` shows
   (CLAUDE.md, "Commands"), in this order:
   - `git.zig`, `disk.zig`, `store.zig`, `patch.zig`, `refs.zig`, `branch_config.zig`,
-    `waiting.zig`, `history.zig` and `authors.zig`: running git, and other programs to their end
+    `index_entries.zig`, `waiting.zig`, `history.zig` and `authors.zig`: running git, and other programs to their end
     (`git.runProgram`), with what more than one command needs of it (a key of git's config of a scope unset, set or not,
     `Run.unsetConfig`; the lines a command printed, `Run.lines`; a command that cleans up after
     a failure, whose own failure is ignored and leaves the first's words, `Run.cleanUp`, and those
@@ -178,14 +178,17 @@ Why: [ADR 0042](adr/index.md#0042).
     git reads as a branch or a tag where a ref of the other kind has its name, `Run.refName`;
     texts sorted by their bytes, `git.sortTexts`; a remote's URL in its parts, its user, its host
     and its port, `git.urlOf`), the words of a disk's error and a path without its links
-    (`disk.realPath`), the saved state, a patch read into the machine's types, what the status
+    (`disk.realPath`), the saved state, a patch read into the machine's types, the entries of
+    git's index and their modes, which the conflicts, the files resolved, the submodules and a
+    tree's files are read by (`index_entries.iterate`, `index_entries.Mode`), what the status
     reads, each by what it reads, into the machine's types (the refs and the counts of the
     branches against HEAD, what git's config says of the branches, the parent each is stacked on
     and what it lacks of it among it, what waits and where it stands, the history and its
     count), and the authors of every branch and one author's commits by week;
   - `diff_syntax.zig`: where a side of a diff is read from and its reader (`Source`), and the
     colours of a diff's lines, its two sides read and tokenised, on the tokeniser
-    (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
+    (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds, and the lines of a
+    text, which the file viewer's texts and their colours are both read by (`diff_syntax.Lines`);
   - `images.zig`: the versions of an image a diff shows, its format by its extension, its bytes
     read from a side of the diff and its width and height from its header;
   - `shared.zig`: the machine's names and `Shared`, what the executors share, the grammars and
@@ -195,7 +198,8 @@ Why: [ADR 0042](adr/index.md#0042).
   - `lfs_patterns.zig` and `stash_entries.zig`: the patterns `.gitattributes` stores with Git
     LFS, and git's stack of stashes read into the entries that name a branch;
   - `work.zig`: `Work`, one effect on its way through its executor, with the files it writes in
-    the git folder for git to read, the paths of a command among them (`Work.pathspecFile`), the
+    the git folder for git to read, the paths of a command among them (`Work.pathspecFile`, and a
+    command run over them, `Work.outOverPaths`), the
     folders it makes (`Work.makeFolder`), and
     what a program other than git prints, run with git's environment (`Work.printed`);
   - the files of the commands, their effects each a function of a `Work` and its request:

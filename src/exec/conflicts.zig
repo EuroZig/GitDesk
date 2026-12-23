@@ -11,6 +11,7 @@
 const std = @import("std");
 const shared = @import("shared.zig");
 const what_waits = @import("waiting.zig");
+const index_entries = @import("index_entries.zig");
 const stash = @import("stash.zig");
 const git = @import("git.zig");
 const Work = @import("work.zig").Work;
@@ -38,7 +39,7 @@ pub fn popEntry(r: *git.Run, entry: t.StashEntry) !void {
     const popped = try r.exec(args);
     if (popped.code == 0) return;
     if (popped.code != 1 or popped.stderr.len != 0) return r.failed(args, popped);
-    _ = try r.out(&.{ "stash", "drop", "--quiet", entry.place });
+    try stash.dropAt(r, entry.place);
     const failure = r.failed(args, popped);
     r.cause = popped_with_conflicts;
     return failure;
@@ -105,26 +106,17 @@ pub const Stages = struct {
 pub fn stagesOf(r: *git.Run, path: []const u8) !Stages {
     const unmerged = try r.out(&(what_waits.unmerged_args ++ [_][]const u8{ "--", path }));
     var stages: Stages = .{};
-    var entries = what_waits.Unmerged.iterate(unmerged);
+    var entries = index_entries.iterate(unmerged);
     while (entries.next()) |entry| {
         if (!std.mem.eql(u8, entry.path, path)) continue;
-        if (std.mem.eql(u8, entry.mode, "120000")) stages.special = .link;
-        if (std.mem.eql(u8, entry.mode, "160000")) stages.special = .submodule;
+        switch (entry.mode) {
+            .link => stages.special = .link,
+            .submodule => stages.special = .submodule,
+            .file, .executable => {},
+        }
         stages.held[entry.stage] = true;
     }
     return stages;
-}
-
-/// The command of git that continues or gives up what waits; a squash merge has none.
-fn command(waiting: what_waits.Waiting) ?[]const u8 {
-    return switch (waiting) {
-        .merge => "merge",
-        .rebase_merge, .rebase_edit, .rebase_apply => "rebase",
-        .am => "am",
-        .cherry_pick, .picks_left => "cherry-pick",
-        .revert, .reverts_left => "revert",
-        .squash_merge => null,
-    };
 }
 
 /// Continues the merge, rebase, cherry-pick, revert or `git am` that waits, or commits
@@ -154,13 +146,13 @@ pub fn continueWaiting(work: *Work) !void {
         // at an `edit` step, git goes on from the commit that is there.
         .merge, .rebase_merge, .rebase_edit, .picks_left, .reverts_left => {},
         .cherry_pick, .revert => if (try nothingToCommit(r)) {
-            return goOn(r, found, &.{ command(waiting).?, "--skip" });
+            return goOn(r, found, &.{ waiting.command().?, "--skip" });
         },
         .am => if (try nothingToCommit(r)) return r.fail(not_applied, .{"git am"}),
         .rebase_apply => if (try nothingToCommit(r)) return r.fail(not_applied, .{"the rebase"}),
         .squash_merge => return commitSquash(r),
     }
-    return goOn(r, found, &.{ command(waiting).?, "--continue" });
+    return goOn(r, found, &.{ waiting.command().?, "--continue" });
 }
 
 /// Commits the squash merge that waits, with git's message for it (docs/adr/index.md#0100).
@@ -214,7 +206,7 @@ pub fn skipPatch(work: *Work) !void {
     };
     if (!try nothingToCommit(r))
         return r.fail("the patch {s} stopped at is applied, or a change was added: a skip would drop it", .{what});
-    return goOn(r, found, &.{ command(found.waiting).?, "--skip" });
+    return goOn(r, found, &.{ found.waiting.command().?, "--skip" });
 }
 
 /// Why a skip fails where nothing waits at a patch.
@@ -233,7 +225,7 @@ pub fn abortWaiting(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
     const waiting = try what_waits.waiting(r) orelse return r.fail("nothing is in progress", .{});
-    if (command(waiting)) |name| {
+    if (waiting.command()) |name| {
         _ = try r.out(&.{ name, "--abort" });
         return;
     }

@@ -299,10 +299,9 @@ fn tokenise(
 ) !void {
     const count = side.texts.len;
     if (count == 0) return;
-    var lines = std.mem.splitScalar(u8, content, '\n');
-    const first_line = std.mem.trimEnd(u8, lines.first(), "\r");
-    lines.reset();
-    const grammar = try colouring.languages.acquireFile(path, first_line) orelse return;
+    var lines: Lines = .of(content);
+    var top = lines;
+    const grammar = try colouring.languages.acquireFile(path, top.next() orelse "") orelse return;
     defer colouring.languages.release(grammar);
     const deadline = Io.Clock.Timestamp.now(io, .awake).addDuration(.{ .raw = colouring.budget, .clock = .awake });
     var tokens: syntax.Lines = .init(colouring.gpa, grammar, .{ .io = io, .at = deadline });
@@ -319,9 +318,7 @@ fn tokenise(
             tokens.restart();
         }
         while (i <= want) : (i += 1) {
-            const line = std.mem.trimEnd(u8, lines.next() orelse return, "\r");
-            // The text after the last line break is no line where the file ends with one.
-            if (lines.index == null and line.len == 0) return;
+            const line = lines.next() orelse return;
             spans.clearRetainingCapacity();
             try tokens.next(line, &spans);
             if (i < want) continue;
@@ -338,7 +335,7 @@ fn tokenise(
 /// anew for the run whose first line is numbered `first`, past `sync_reach` lines ahead: the
 /// first of the `sync_lines` above it that is blank, else the first of them. Returns the number
 /// of the line `lines` gives next.
-fn skipToStart(lines: *std.mem.SplitIterator(u8, .scalar), from: usize, first: usize) usize {
+fn skipToStart(lines: *Lines, from: usize, first: usize) usize {
     var i = from;
     const top = first - sync_lines;
     while (i < top) : (i += 1) _ = lines.next() orelse return i;
@@ -351,6 +348,26 @@ fn skipToStart(lines: *std.mem.SplitIterator(u8, .scalar), from: usize, first: u
     while (i < blank) : (i += 1) _ = lines.next();
     return i;
 }
+
+/// The lines of a text, in their order, without their line ends: it is split at each `\n`, a `\r`
+/// before it is trimmed, and the text after the last `\n` is a line where it is not empty. The
+/// file viewer reads its lines and their colours by it, which it pairs by their place
+/// (`files.content`). It holds where it is in the text alone, so a copy reads on from there, and a
+/// line passed over costs no more than a look for its end.
+pub const Lines = struct {
+    split: std.mem.SplitIterator(u8, .scalar),
+
+    pub fn of(text: []const u8) Lines {
+        return .{ .split = std.mem.splitScalar(u8, text, '\n') };
+    }
+
+    /// The next line; null past the last.
+    pub fn next(lines: *Lines) ?[]const u8 {
+        const line = lines.split.next() orelse return null;
+        if (lines.split.index == null and line.len == 0) return null;
+        return std.mem.trimEnd(u8, line, "\r");
+    }
+};
 
 const testing = std.testing;
 const grammars = @import("gitdesk_grammars");
@@ -480,12 +497,26 @@ test "the tokeniser starts anew at the first blank line of the window above a ru
     try appendLines(a, &content, 50, "x");
     try content.appendSlice(a, "\n");
     try appendLines(a, &content, 2 * sync_lines, "x");
-    var lines = std.mem.splitScalar(u8, content.items, '\n');
+    var lines: Lines = .of(content.items);
     try testing.expectEqual(top + 30, skipToStart(&lines, 0, first));
     try testing.expectEqualStrings(" \t", lines.next().?);
     // A window with no blank line: its top.
     try testing.expectEqual(top + 100, skipToStart(&lines, top + 31, first + 100));
     try testing.expectEqualStrings("x", lines.next().?);
+}
+
+test "a text's lines lose their line ends, and the text after the last break is a line unless empty" {
+    var lines: Lines = .of("a\r\n\nb\n\r");
+    try testing.expectEqualStrings("a", lines.next().?);
+    try testing.expectEqualStrings("", lines.next().?);
+    try testing.expectEqualStrings("b", lines.next().?);
+    try testing.expectEqualStrings("", lines.next().?);
+    try testing.expectEqual(null, lines.next());
+    var ended: Lines = .of("a\n");
+    try testing.expectEqualStrings("a", ended.next().?);
+    try testing.expectEqual(null, ended.next());
+    var empty: Lines = .of("");
+    try testing.expectEqual(null, empty.next());
 }
 
 test "the budget is spent on the runs in their order, and a run not reached has no colours" {

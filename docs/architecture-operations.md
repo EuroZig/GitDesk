@@ -307,8 +307,9 @@ none crosses as JSON text.
   and "Committed: …" are offered from the status alone, for HEAD where it is the most recent
   local commit, however it was made (`Window.canUndoCommit`, as GitHub Desktop offers it:
   [decisions](decisions.md)).
-  `Op.RemoveRepository` reads the status of the repository its request names as current
-  afterwards, so that one is shown with its status at once; without one left, it reads none.
+  `Op.RemoveRepository` of another repository than the current one forgets it, and then reads
+  the status of the current one, so that one is shown with its status at once; a removal of the
+  current one reads none, and the window shows none.
   With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
   first, and a folder that stays fails the call before anything is forgotten (ADR 0122).
   `Op.LoadRepositorySettings` keeps what it read for the repository settings, whose form opens

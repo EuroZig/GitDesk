@@ -455,11 +455,11 @@ fn ownFolderLast(candidates: []const t.OpenRepository, repository: []const u8) v
     }
 }
 
-/// The repositories a removal reads. The current one removed, the one the request names opens in
-/// its place, with the worktree it has open, else the next of the others that opens; the saved
-/// state forgets the one removed once it is known which opens. Another one removed leaves the
-/// current one, which the saved state names at once
-/// (docs/adr/index.md#0138).
+/// The repository a removal reads. Another one removed leaves the current one, with the worktree
+/// it has open, which the saved state names already: the one removed is forgotten among the
+/// commands, and the status of the current one is read after them. The current one removed, or
+/// one removed while none is current, reads none: the saved state forgets it as the last the call
+/// does, and the window shows none (docs/adr/index.md#0138).
 fn removing(app: *const Window, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
     const op = .@"Op.RemoveRepository";
     const r = call.request;
@@ -612,10 +612,9 @@ fn succeeded(
     // The saved state forgot the repository removed: so does the model (ADR 0138).
     if (comptime op == .@"Op.RemoveRepository" and effect == .@"State.Forget") {
         folds.forgotten(app, call);
-        if (kept.held) |held| return taken(app, op, call, held);
         if (kept.status_read) return end(op, call);
         // Another than the window's was forgotten, among the commands: the window's own is
-        // forgotten with the status of what opens held, or as the last the call does.
+        // forgotten as the last the call does.
         Always.at(.removal_of_another_keeps_the_own_saved, kept.saved != null);
     }
     // The saved state names what the call opens: the model takes the status held for it (ADR 0138).
@@ -702,8 +701,9 @@ fn succeeded(
         // The worktree git said it failed to move is at its new folder: the call opens it there as
         // after a move that went through, and fails with git's error once the status is taken.
         if (readWhereMoved(op, call)) kept.failure = null;
-        // What a call opens, the saved state names first, unless it does already.
-        if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
+        // What a call opens, the saved state names first, unless it does already. A removal reads
+        // the status of the current repository alone, which the saved state names (`removing`).
+        if (comptime core.isRepositoryOp(op) and op != .@"Op.RemoveRepository") if (kept.failure == null) {
             if (opening(op, call, result)) |open| if (!names(kept.saved, open) and !folds.madeKnown(app, op, open)) {
                 kept.held = uim.typed.clone(call.keep, result);
                 return saveOf(op, call, uim.typed.clone(call.keep, open));
@@ -928,13 +928,9 @@ fn looksAmongCandidates(comptime op: M.Operation) bool {
     };
 }
 
-/// The step that makes the saved state name `open` as the current working tree: a removal saves it
-/// as it forgets the repository removed, a relocation keeps the repository there, and another
-/// operation opens it.
+/// The step that makes the saved state name `open` as the current working tree: a relocation keeps
+/// the repository there, and another operation opens it.
 fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepository) M.Next(op) {
-    if (comptime op == .@"Op.RemoveRepository") {
-        return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
-    }
     if (comptime op == .@"Op.RelocateRepository") {
         const r = call.request;
         return .{ .@"State.Relocate" = .{ .repository = r.repository, .to = open.repository, .url = open.url } };
@@ -1436,14 +1432,11 @@ fn stepFailed(
     // Nor could it be made to name the worktree moved, whose status was unread.
     if (unreadWhereMoved(op, call, effect)) |fails| return .{ .fail = fails };
     if (effect == .@"Git.Status") {
-        // A repository that is gone stays in the list; the next one that opens is the current one.
-        // So it is at the start, and once the current one was removed and none is current yet.
-        // A switch to a repository whose worktree is gone opens its own folder.
-        // A removal of the current one looks on past any failure: the one removed is gone already.
-        const removes_current = op == .@"Op.RemoveRepository" and kept.saved == null;
-        const looks_for_one = op == .@"Op.OpenWindow" or removes_current or
+        // A repository that is gone stays in the list. The window's start, and a switch to a
+        // repository whose worktree is gone, read its own folder next.
+        const looks_for_one = op == .@"Op.OpenWindow" or
             (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
-        const skips = removes_current or switch (err.name) {
+        const skips = switch (err.name) {
             .@"Git.Failed", .@"Repository.Missing", .@"Repository.Locked", .@"Repository.OtherOwner" => true,
             else => false,
         };

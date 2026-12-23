@@ -110,8 +110,7 @@ pub fn touchAll(app: *Window, form: M.Form) void {
 pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.WindowRef) Rt.Checked(form) {
     const values = app.formValues(form);
     const known = facts(app);
-    var checked = forms.validate(a, form, known, values);
-    forms.quietUntouched(app.shared.language, form, &checked, app.touched.get(form));
+    var checked = forms.validateTouched(a, form, known, values, app.touched.get(form));
     forms.quietBringsNothing(form, known, &checked);
     // A list of the workflow states as it opened saves nothing: Save is not offered, and nothing
     // shows.

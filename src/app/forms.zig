@@ -251,25 +251,44 @@ pub fn programOf(found: Found, settings: t.StateSettings, kind: ProgramKind, id:
 /// The values of `form`, checked against `facts`: an error and a hint per
 /// field, allocated in `a`.
 pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: M.FieldsOf(form)) Rt.Checked(form) {
-    var out: Rt.Checked(form) = .{ .fields = values };
-    check(a, form, facts, values, &out.errors, &out.hints);
-    return out;
+    var unchanged: M.FlagsOf(form) = .{};
+    return checkedOf(a, form, facts, values, &unchanged);
 }
 
-/// Each field of `checked` that is empty and not `touched` says nothing of its error yet: it is
-/// quiet, which keeps the form from being valid and shows nothing. A field that holds something
-/// shows its error, set by the user or by the core
-/// (docs/adr/index.md#0101), but the error that the name is unchanged, which says only that it
-/// still holds what the dialog opened with: a rename that opens with the name it renames says so
-/// once it is edited. The errors are in `language`.
-pub fn quietUntouched(language: Language, comptime form: M.Form, checked: *Rt.Checked(form), touched: Touched) void {
-    const unchanged = plain(language, .enter_new_name);
+/// The values of `form`, checked against `facts` as `validate` checks them, with each field that
+/// is not `touched` quiet where it holds nothing or its error is that the name is unchanged: it
+/// says nothing of its error yet, which keeps the form from being valid and shows nothing. A
+/// field that holds something shows its error, set by the user or by the core
+/// (docs/adr/index.md#0101), but that one, which says only that it still holds what the dialog
+/// opened with: a rename that opens with the name it renames says so once it is edited.
+pub fn validateTouched(
+    a: Allocator,
+    comptime form: M.Form,
+    facts: Facts,
+    values: M.FieldsOf(form),
+    touched: Touched,
+) Rt.Checked(form) {
+    var unchanged: M.FlagsOf(form) = .{};
+    var checked = checkedOf(a, form, facts, values, &unchanged);
     inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
-        const said = @field(checked.errors, name);
-        const quiet = holdsNothing(@field(checked.fields, name)) or
-            (if (said) |text| std.mem.eql(u8, text, unchanged) else false);
+        const quiet = holdsNothing(@field(checked.fields, name)) or @field(unchanged, name);
         if (!touched.isSet(i) and quiet) checked.quieten(@field(M.FieldOf(form), name));
     }
+    return checked;
+}
+
+/// The values of `form` checked against `facts`, with each field whose error is that the name is
+/// unchanged marked in `unchanged`.
+fn checkedOf(
+    a: Allocator,
+    comptime form: M.Form,
+    facts: Facts,
+    values: M.FieldsOf(form),
+    unchanged: *M.FlagsOf(form),
+) Rt.Checked(form) {
+    var out: Rt.Checked(form) = .{ .fields = values };
+    check(a, form, facts, values, &out.errors, &out.hints, unchanged);
+    return out;
 }
 
 /// A field holds nothing: it is null, a text of white space only, or an empty secret.
@@ -466,7 +485,8 @@ fn isParts(path: []const u8, parts: []const []const u8) bool {
 // ---- the rules ----
 
 /// Writes what is wrong with the values `v` of `form` to `errors`, and what
-/// the user should know about them to `hints`.
+/// the user should know about them to `hints`; and marks in `unchanged` a field whose error is that
+/// the name is the one it renames.
 fn check(
     a: Allocator,
     comptime form: M.Form,
@@ -474,6 +494,7 @@ fn check(
     v: M.FieldsOf(form),
     errors: anytype,
     hints: anytype,
+    unchanged: *M.FlagsOf(form),
 ) void {
     const in = facts.language;
     switch (form) {
@@ -561,16 +582,16 @@ fn check(
             } else true;
             if (none_free) hints.branch = plain(in, .every_branch_checked_out);
         },
-        .CreateBranchDialog => refName(a, facts, v, errors, hints, .{
+        .CreateBranchDialog => refName(a, facts, v, errors, hints, &unchanged.name, .{
             .exists = .branch_exists,
             .hint = .will_be_created_as,
         }),
-        .RenameBranchDialog => refName(a, facts, v, errors, hints, .{
+        .RenameBranchDialog => refName(a, facts, v, errors, hints, &unchanged.name, .{
             .exists = .branch_exists,
             .hint = .will_be_renamed_as,
             .rename = true,
         }),
-        .CreateTagDialog => refName(a, facts, v, errors, hints, .{
+        .CreateTagDialog => refName(a, facts, v, errors, hints, &unchanged.name, .{
             .exists = .tag_exists,
             .hint = .will_be_created_as,
             .tag = true,
@@ -613,7 +634,7 @@ fn check(
             }
         },
         .AddRemoteDialog => {
-            remoteName(a, facts, v.name, &errors.name, &hints.name, .will_be_added_as);
+            remoteName(a, facts, v.name, &errors.name, &hints.name, &unchanged.name, .will_be_added_as);
             errors.url = required(in, v.url);
         },
         // git adds a submodule at a path within the working tree, where none is yet.
@@ -629,8 +650,10 @@ fn check(
                 };
             }
         },
-        .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, .will_be_renamed_as),
-        .RenameWorktreeDialog => worktreeName(a, facts, v.name, &errors.name, &hints.name),
+        .RenameRemoteDialog => {
+            remoteName(a, facts, v.name, &errors.name, &hints.name, &unchanged.name, .will_be_renamed_as);
+        },
+        .RenameWorktreeDialog => worktreeName(a, facts, v.name, &errors.name, &hints.name, &unchanged.name),
         // A remote of the repository, and the name of a branch on it, taken as git takes a
         // branch's name, which the remote may not have yet.
         .PushBranchDialog => {
@@ -1141,12 +1164,15 @@ const RefRule = struct { exists: words.Id, hint: words.Id, tag: bool = false, re
 /// The errors or the hints of a form whose fields are `t.NameFields`.
 const NameNotes = uim.compile.Notes(t.NameFields);
 
+/// The error and the hint of the name of a branch or a tag, as `rule` says; a rename to the name of
+/// the current branch sets `unchanged`.
 fn refName(
     a: Allocator,
     facts: Facts,
     v: t.NameFields,
     errors: *NameNotes,
     hints: *NameNotes,
+    unchanged: *bool,
     comptime rule: RefRule,
 ) void {
     const in = facts.language;
@@ -1156,6 +1182,7 @@ fn refName(
         errors.name = plain(in, .required);
     } else if (rule.rename and std.mem.eql(u8, clean, facts.branch)) {
         errors.name = plain(in, .enter_new_name);
+        unchanged.* = true;
     } else if (contains(if (rule.tag) facts.tags else facts.branches, clean)) {
         errors.name = say(a, in, rule.exists, .{ .name = clean });
     } else if (!std.mem.eql(u8, clean, raw)) {
@@ -1165,13 +1192,14 @@ fn refName(
 
 /// The error and the hint of the name of a remote that is added or renamed, as `hint` says: it is
 /// required, it is taken as git takes a branch's name, and it names no other remote; renamed, it is
-/// new.
+/// new, else `unchanged` is set.
 fn remoteName(
     a: Allocator,
     facts: Facts,
     raw: ?[]const u8,
     error_: *?[]const u8,
     hint: *?[]const u8,
+    unchanged: *bool,
     comptime cleaned: words.Id,
 ) void {
     const in = facts.language;
@@ -1181,6 +1209,7 @@ fn remoteName(
         error_.* = plain(in, .required);
     } else if (if (facts.editedRemote) |was| std.mem.eql(u8, clean, was) else false) {
         error_.* = plain(in, .enter_new_name);
+        unchanged.* = true;
     } else if (remoteOf(facts.remotes, clean) != null) {
         error_.* = say(a, in, .remote_exists, .{ .name = clean });
     } else if (!std.mem.eql(u8, clean, typed)) {
@@ -1191,8 +1220,15 @@ fn remoteName(
 /// The new name of the worktree a rename moves: it is required, the name of one folder, and
 /// another than the one it has; and no worktree of the repository and no repository the list holds
 /// is at the folder of that name beside it, which git would move the worktree into. The hint says
-/// where it moves.
-fn worktreeName(a: Allocator, facts: Facts, raw: ?[]const u8, error_: *?[]const u8, hint: *?[]const u8) void {
+/// where it moves. A name the worktree has already sets `unchanged`.
+fn worktreeName(
+    a: Allocator,
+    facts: Facts,
+    raw: ?[]const u8,
+    error_: *?[]const u8,
+    hint: *?[]const u8,
+    unchanged: *bool,
+) void {
     const in = facts.language;
     const name = trimmed(raw);
     const was = facts.renamedWorktree orelse "";
@@ -1203,6 +1239,7 @@ fn worktreeName(a: Allocator, facts: Facts, raw: ?[]const u8, error_: *?[]const 
         error_.* = plain(in, .one_folder_name);
     } else if (std.mem.eql(u8, name, lastPart(was))) {
         error_.* = plain(in, .enter_new_name);
+        unchanged.* = true;
     } else {
         const at = renamedTo(a, was, name);
         for (facts.worktrees) |worktree| if (std.mem.eql(u8, worktree.path, at)) {
@@ -1977,17 +2014,16 @@ test "an empty field that is not touched is quiet: it says nothing, and keeps th
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var fresh = validate(a, .AddWorktreeDialog, no_facts, .{ .name = "", .path = "", .branch = "main" });
     var touched: Touched = .empty;
     touched.set(1); // the path
-    quietUntouched(.english, .AddWorktreeDialog, &fresh, touched);
+    const values: M.FieldsOf(.AddWorktreeDialog) = .{ .name = "", .path = "", .branch = "main" };
+    const fresh = validateTouched(a, .AddWorktreeDialog, no_facts, values, touched);
     try std.testing.expectEqual(null, fresh.errors.name);
     try std.testing.expectEqual(.quiet, fresh.state(.name));
     try std.testing.expectEqualStrings("Required", fresh.errors.path.?);
     try std.testing.expect(!fresh.valid());
     // A field that holds something shows its error, touched or not, but that it is unchanged.
-    var preset = validate(a, .AppSettingsDialog, no_facts, .{ .name = "Ada", .email = "ada" });
-    quietUntouched(.english, .AppSettingsDialog, &preset, .empty);
+    const preset = validateTouched(a, .AppSettingsDialog, no_facts, .{ .name = "Ada", .email = "ada" }, .empty);
     try std.testing.expectEqualStrings("Not an email address", preset.errors.email.?);
     try std.testing.expectEqual(.valid, preset.state(.name));
 }
@@ -2000,20 +2036,26 @@ test "no form says a name is not changed before it is edited, and every one says
     var facts = no_facts;
     facts.editedRemote = facts.branch;
     var said: std.EnumSet(M.Form) = .empty;
-    const unchanged = plain(.english, .enter_new_name);
     inline for (@typeInfo(M.Form).@"enum".field_names) |name| {
         const form = @field(M.Form, name);
         var values = uim.typed.blank(M.FieldsOf(form));
         inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names) |field| {
             if (@TypeOf(@field(values, field)) == ?[]const u8) @field(values, field) = facts.branch;
         }
-        var opened = validate(a, form, facts, values);
-        quietUntouched(.english, form, &opened, .empty);
-        const edited = validate(a, form, facts, values);
+        const opened = validateTouched(a, form, facts, values, .empty);
+        var unchanged: M.FlagsOf(form) = .{};
+        const edited = checkedOf(a, form, facts, values, &unchanged);
         inline for (@typeInfo(M.FieldOf(form)).@"enum".field_names) |field| {
-            if (@field(opened.errors, field)) |text| try std.testing.expect(!std.mem.eql(u8, text, unchanged));
-            if (@field(edited.errors, field)) |text| {
-                if (std.mem.eql(u8, text, unchanged)) said.insert(form);
+            // The error of each field marked unchanged is that one, which the field opens without.
+            const marked = @field(unchanged, field);
+            const says = if (@field(edited.errors, field)) |text|
+                std.mem.eql(u8, text, plain(.english, .enter_new_name))
+            else
+                false;
+            try std.testing.expectEqual(says, marked);
+            if (marked) {
+                try std.testing.expectEqual(.quiet, opened.state(@field(M.FieldOf(form), field)));
+                said.insert(form);
             }
         }
     }

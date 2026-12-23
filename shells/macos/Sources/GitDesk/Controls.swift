@@ -462,6 +462,16 @@ extension NSButton {
         image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
         imagePosition = .imageOnly
     }
+
+    /// Draws the button as the prominent one of a bar of glass: large, tinted, its title semibold,
+    /// and as wide as the bar leaves it.
+    func primaryGlass() {
+        bezelStyle = .glass
+        tintProminence = .primary
+        controlSize = .large
+        font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        setContentHuggingPriority(.init(1), for: .horizontal)
+    }
 }
 
 /// A pull-down button of the picks of the model, those in effect checked
@@ -633,12 +643,10 @@ final class NoticeBar: NSView {
         super.init(frame: .zero)
         text.setAccessibilityIdentifier(identifier)
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        Fill(NSColor.systemRed.withAlphaComponent(0.12), radius: Metrics.radius).pin(to: self)
         let warning = symbol("exclamationmark.triangle.fill", size: 13, color: .systemRed)
         let stack = row([warning, text], spacing: 8)
         stack.alignment = .centerY
-        stack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
-        stack.pin(to: self)
+        tint(NSColor.systemRed.withAlphaComponent(0.12), holding: stack)
         isHidden = true
     }
 
@@ -704,6 +712,14 @@ extension NSView {
             topAnchor.constraint(equalTo: parent.topAnchor),
             bottomAnchor.constraint(equalTo: parent.bottomAnchor),
         ])
+    }
+
+    /// Makes the view a box of a warning: tinted with `fill` in a rectangle with rounded corners,
+    /// `content` filling it 10 points in from its edges.
+    func tint(_ fill: NSColor, holding content: NSStackView) {
+        Fill(fill, radius: Metrics.radius).pin(to: self)
+        content.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        content.pin(to: self)
     }
 
     func width(_ points: CGFloat) {
@@ -1211,13 +1227,7 @@ func placeholderPane(icon: SidebarIcon, label: NSTextField, identifier: String, 
     let image = NSImageView()
     image.image = icon.image(.default)
     image.image?.size = NSSize(width: 44, height: 44)
-    image.contentTintColor = .tertiaryLabelColor
-    label.textColor = .secondaryLabelColor
-    label.alignment = .center
-    label.setAccessibilityIdentifier(identifier)
-    let middle = column([image, label] + (under.map { [$0] } ?? []), spacing: 12)
-    middle.alignment = .centerX
-    if under != nil { middle.setCustomSpacing(16, after: label) }
+    let middle = placeholderColumn(image, label, identifier: identifier, under: under)
     let pane = NSView()
     middle.translatesAutoresizingMaskIntoConstraints = false
     pane.addSubview(middle)
@@ -1227,6 +1237,34 @@ func placeholderPane(icon: SidebarIcon, label: NSTextField, identifier: String, 
         middle.widthAnchor.constraint(lessThanOrEqualTo: pane.widthAnchor, constant: -40),
     ])
     return pane
+}
+
+/// What a pane shows while it has nothing to show: `image`, tinted tertiary, over `label`, in
+/// secondary text, centred, which has `identifier`, with `under` under them where given, 16
+/// points under the label.
+@MainActor
+func placeholderColumn(_ image: NSImageView, _ label: NSTextField, identifier: String,
+                       under: NSView? = nil) -> NSStackView {
+    image.contentTintColor = .tertiaryLabelColor
+    label.textColor = .secondaryLabelColor
+    label.alignment = .center
+    label.setAccessibilityIdentifier(identifier)
+    let middle = column([image, label] + (under.map { [$0] } ?? []), spacing: 12)
+    middle.alignment = .centerX
+    if under != nil { middle.setCustomSpacing(16, after: label) }
+    return middle
+}
+
+extension NSScrollView {
+    /// Makes the scroll view borderless and without a background of its own, with the scrollers
+    /// of `horizontal` and `vertical`, which show while it scrolls.
+    func borderless(horizontal: Bool = false, vertical: Bool = false) {
+        hasHorizontalScroller = horizontal
+        hasVerticalScroller = vertical
+        autohidesScrollers = true
+        borderType = .noBorder
+        drawsBackground = false
+    }
 }
 
 /// Makes `table` a list of rows 44 points tall, of one column, `column` its identifier and
@@ -1596,62 +1634,61 @@ final class Avatar: NSView {
     }
 }
 
-/// Panes side by side with a thin divider the user drags. Each pane keeps its minimum width; the
-/// first panes keep theirs as the window resizes, and the last takes the change. The dividers
-/// start where the user left them, else where `positions` says, once the view is first laid out
+/// Two panes side by side with a thin divider the user drags. Each pane keeps its minimum width;
+/// the first keeps its own as the window resizes, and the second takes the change. The divider
+/// starts where the user left it, else at `position`, once the view is first laid out
 /// (docs/adr/index.md#0154).
 final class SplitView: NSSplitView {
-    private var positions: [CGFloat]
-    private let panes: [NSView]
-    /// The width of each pane when it was last hidden, which it has again when it shows.
-    private var widths: [CGFloat]
-    /// Where the user defaults keep the dividers of this split view. None while a UI script
-    /// drives the app: a session starts at the same widths every time.
+    /// Where the divider is put at the first layout, nil once it is.
+    private var position: CGFloat?
+    private let first: NSView
+    private let second: NSView
+    /// The first pane's width when it was last hidden, which it has again when it shows.
+    private var firstWidth: CGFloat
+    /// Where the user defaults keep the divider of this split view. None while a UI script drives
+    /// the app: a session starts at the same widths every time.
     private let key: String?
 
-    init(_ name: String, _ panes: [NSView], minimums: [CGFloat], positions: [CGFloat]) {
+    init(_ name: String, _ first: NSView, _ second: NSView, minimums: (first: CGFloat, second: CGFloat),
+         position: CGFloat) {
         key = UIScript.drives ? nil : "dividers." + name
-        var start = positions
-        if let key, let kept = UserDefaults.standard.array(forKey: key) as? [Double], kept.count == positions.count {
-            start = kept.map { CGFloat($0) }
+        var start = position
+        if let key, let kept = UserDefaults.standard.array(forKey: key) as? [Double], kept.count == 1 {
+            start = CGFloat(kept[0])
         }
-        self.positions = start
-        self.panes = panes
-        widths = start
+        self.position = start
+        self.first = first
+        self.second = second
+        firstWidth = start
         super.init(frame: .zero)
         isVertical = true
         dividerStyle = .thin
-        for (index, pane) in panes.enumerated() {
-            addArrangedSubview(pane)
-            pane.widthAnchor.constraint(greaterThanOrEqualToConstant: minimums[index]).isActive = true
-        }
+        addArrangedSubview(first)
+        addArrangedSubview(second)
+        first.widthAnchor.constraint(greaterThanOrEqualToConstant: minimums.first).isActive = true
+        second.widthAnchor.constraint(greaterThanOrEqualToConstant: minimums.second).isActive = true
         hold()
     }
 
-    /// The panes before the last keep their width as the window resizes.
+    /// The first pane keeps its width as the window resizes.
     private func hold() {
-        for index in arrangedSubviews.indices {
-            setHoldingPriority(.init(index == arrangedSubviews.count - 1 ? 250 : 260), forSubviewAt: index)
+        for (index, pane) in arrangedSubviews.enumerated() {
+            setHoldingPriority(.init(pane === second ? 250 : 260), forSubviewAt: index)
         }
     }
 
-    /// Hides or shows the pane at `index`, one of the panes before the last: a hidden pane leaves
-    /// the split view with its divider, and comes back as wide as it was.
-    func hide(_ index: Int, _ hidden: Bool) {
-        let pane = panes[index]
-        guard arrangedSubviews.contains(pane) == hidden else { return }
+    /// Hides or shows the first pane: hidden, it leaves the split view with the divider, and comes
+    /// back as wide as it was.
+    func hideFirst(_ hidden: Bool) {
+        guard arrangedSubviews.contains(first) == hidden else { return }
         if hidden {
-            if pane.frame.width > 0 { widths[index] = pane.frame.width }
-            removeArrangedSubview(pane)
-            pane.removeFromSuperview()
+            if first.frame.width > 0 { firstWidth = first.frame.width }
+            removeArrangedSubview(first)
+            first.removeFromSuperview()
         } else {
-            let at = panes[..<index].filter { arrangedSubviews.contains($0) }.count
-            insertArrangedSubview(pane, at: at)
+            insertArrangedSubview(first, at: 0)
             layoutSubtreeIfNeeded()
-            if at < arrangedSubviews.count - 1 {
-                setPosition((at > 0 ? arrangedSubviews[at - 1].frame.maxX + dividerThickness : 0) + widths[index],
-                            ofDividerAt: at)
-            }
+            setPosition(firstWidth, ofDividerAt: 0)
         }
         hold()
     }
@@ -1661,21 +1698,18 @@ final class SplitView: NSSplitView {
         fatalError("not used")
     }
 
-    /// A drag of a divider ends here: the dividers are kept as the user left them, while every
-    /// pane shows.
+    /// A drag of the divider ends here: the divider is kept as the user left it, while both panes
+    /// show.
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
-        guard let key, arrangedSubviews.count == panes.count else { return }
-        UserDefaults.standard.set(panes.dropLast().map { Double($0.frame.maxX) }, forKey: key)
+        guard let key, arrangedSubviews.count == 2 else { return }
+        UserDefaults.standard.set([Double(first.frame.maxX)], forKey: key)
     }
 
     override func layout() {
         super.layout()
-        guard !positions.isEmpty, bounds.width > 0 else { return }
-        let start = positions
-        positions = []
-        for (index, position) in start.enumerated() where index < arrangedSubviews.count - 1 {
-            setPosition(position, ofDividerAt: index)
-        }
+        guard let start = position, bounds.width > 0 else { return }
+        position = nil
+        if arrangedSubviews.count == 2 { setPosition(start, ofDividerAt: 0) }
     }
 }

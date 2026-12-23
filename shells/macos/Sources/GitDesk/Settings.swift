@@ -412,7 +412,7 @@ final class PlaceholderValueList: NSObject {
         }
         values.typed = { [unowned self] in typed($0, $1) }
         // The edit ended applies the value, as a field of a pane left does.
-        values.ended = { core.send(gd_SettingsApply(field: GD_SettingsField_templateValue), gd_send_settings_apply) }
+        values.ended = { core.apply(GD_SettingsField_templateValue) }
         values.picked = { [unowned self] place in
             if place >= 0, place != selected { select(place) }
         }

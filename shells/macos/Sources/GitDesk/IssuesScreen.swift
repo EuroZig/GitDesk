@@ -96,12 +96,12 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         layout = model.layout
         listFilter.render(model, of: shown)
         boardFilter.render(model, of: shown)
-        let labelNames = listFilter.labelNames
+        let labels = labelNames(model)
         let none = optional(model.has_empty, model.empty)
         empty.show(none)
 
         let given = model.has_rows != 0
-            ? list(model.rows, model.rows_len).map { IssueEntry($0, labels: labelNames) } : []
+            ? list(model.rows, model.rows_len).map { IssueEntry($0, labels: labels) } : []
         let givenRepository = shown.sidebarRepository
         tree.applying = true
         var reload = given != tree.rows
@@ -119,7 +119,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         select()
         tree.applying = false
         outline.isEnabled = shown.can(GD_ACTION_issue_select)
-        board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labelNames) },
+        board.render(list(model.columns, model.columns_len).map { IssueColumn($0, labels: labels) },
                      reorderRefused: optional(model.has_reorderRefused, model.reorderRefused), of: shown)
         graph.render(optional(model.has_graph, model.graph).map(IssueGraphEntry.init), empty: none, of: shown)
         detail.render(model, of: shown)
@@ -236,7 +236,7 @@ final class IssuesFilter: NSObject {
     /// All Labels, then the labels the issues have.
     private let labelMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     /// The names of the labels the pop-up lists after All Labels, as the model lists them.
-    private(set) var labelNames: [String] = []
+    private var listedLabels: [String] = []
     /// All Authors, then the people who wrote the issues, each by name, the e-mail address under it.
     private let authorMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     /// The names and addresses of the authors the pop-up lists after All Authors, as the model lists them.
@@ -409,8 +409,7 @@ final class IssuesFilter: NSObject {
         search.show(text(model.search), in: shown)
         state.selectedSegment = Self.states.firstIndex(of: model.state) ?? 0
         state.enable(GD_ACTION_issues_state, in: shown)
-        let labels = list(model.labels, model.labels_len)
-        showLabels(labels.map { text($0.name) }, picked: labels.firstIndex { $0.selected != 0 })
+        showLabels(labelNames(model), picked: list(model.labels, model.labels_len).firstIndex { $0.selected != 0 })
         labelMenu.enable(GD_ACTION_issues_label, in: shown)
         let authors = list(model.authors, model.authors_len)
         showAuthors(authors.map { Author(name: text($0.name), email: text($0.email)) },
@@ -457,8 +456,8 @@ final class IssuesFilter: NSObject {
 
     /// The pop-up lists All Labels and `names`, the one at `picked` shown, All Labels for none.
     private func showLabels(_ names: [String], picked: Int?) {
-        if names != labelNames || labelMenu.numberOfItems == 0 {
-            labelNames = names
+        if names != listedLabels || labelMenu.numberOfItems == 0 {
+            listedLabels = names
             // Items made one by one: a pop-up given titles keeps one item of a title.
             labelMenu.removeAllItems()
             for (index, name) in ([text(GD_TEXT_all_labels)] + names).enumerated() {
@@ -722,6 +721,11 @@ final class IssueSortButton: NSPopUpButton {
 /// repository, as a row, a card or a detail lists an issue's labels; an index past them names none.
 func labelNames<Index: BinaryInteger>(_ indexes: UnsafePointer<Index>?, _ count: Int, in names: [String]) -> [String] {
     list(indexes, count).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
+}
+
+/// The names of the labels of the repository, as `model` lists them, which its issues' labels index.
+func labelNames(_ model: gd_IssuesModel) -> [String] {
+    list(model.labels, model.labels_len).map { text($0.name) }
 }
 
 /// A row of `gd_IssueRow`, read out of the event, its labels by their names.

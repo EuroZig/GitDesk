@@ -308,11 +308,7 @@ final class IssueBoard {
 
     init(core: Core) {
         self.core = core
-        view.hasHorizontalScroller = true
-        view.hasVerticalScroller = false
-        view.autohidesScrollers = true
-        view.borderType = .noBorder
-        view.drawsBackground = false
+        view.borderless(horizontal: true)
         view.verticalScrollElasticity = .none
         view.documentView = document
         view.setAccessibilityIdentifier("issues.board")
@@ -376,13 +372,7 @@ final class IssueBoard {
 
     /// The board scrolls sideways while a drag is near its leading or trailing edge.
     private func sideways(_ info: NSDraggingInfo) {
-        let at = document.convert(info.draggingLocation, from: nil)
-        let visible = document.visibleRect
-        if at.x - visible.minX < Self.edge {
-            document.scrollToVisible(NSRect(x: visible.minX - Self.step, y: visible.minY, width: 1, height: 1))
-        } else if visible.maxX - at.x < Self.edge {
-            document.scrollToVisible(NSRect(x: visible.maxX + Self.step - 1, y: visible.minY, width: 1, height: 1))
-        }
+        document.scroll(near: info.draggingLocation, along: .horizontal, edge: Self.edge, step: Self.step)
     }
 
     /// The context menu of the card of the issue `id`: none while the board moves no card.
@@ -533,10 +523,7 @@ final class BoardColumnView: NSView {
         cards.alignment = .centerX
         cards.pin(to: document)
         scroll.documentView = document
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .noBorder
-        scroll.drawsBackground = false
+        scroll.borderless(vertical: true)
         scroll.horizontalScrollElasticity = .none
         let clip = scroll.contentView
         NSLayoutConstraint.activate([
@@ -657,13 +644,7 @@ final class BoardColumnView: NSView {
     /// The column scrolls its cards while a drag at `point` of the window is within `edge` of its
     /// top or bottom, by `step` each time.
     func scroll(near point: NSPoint, edge: CGFloat, step: CGFloat) {
-        let at = document.convert(point, from: nil)
-        let visible = document.visibleRect
-        if at.y - visible.minY < edge {
-            document.scrollToVisible(NSRect(x: visible.minX, y: visible.minY - step, width: 1, height: 1))
-        } else if visible.maxY - at.y < edge {
-            document.scrollToVisible(NSRect(x: visible.minX, y: visible.maxY + step - 1, width: 1, height: 1))
-        }
+        document.scroll(near: point, along: .vertical, edge: edge, step: step)
     }
 
     /// Shows `column` with the views of its cards. Done work has a checkmark before its name; a
@@ -1056,5 +1037,26 @@ final class LaidOutSplitView: NSSplitView {
     override func layout() {
         super.layout()
         laidOut()
+    }
+}
+
+private extension NSView {
+    /// Scrolls by `step` while a drag at `point` of the window is within `edge` of the start or the
+    /// end of what shows of the view along `axis`: its leading or trailing side, or its top or bottom.
+    func scroll(near point: NSPoint, along axis: NSLayoutConstraint.Orientation, edge: CGFloat, step: CGFloat) {
+        let at = convert(point, from: nil)
+        let visible = visibleRect
+        let across = axis == .horizontal
+        let (place, start, end) = across ? (at.x, visible.minX, visible.maxX) : (at.y, visible.minY, visible.maxY)
+        let to: CGFloat
+        if place - start < edge {
+            to = start - step
+        } else if end - place < edge {
+            to = end + step - 1
+        } else {
+            return
+        }
+        scrollToVisible(across ? NSRect(x: to, y: visible.minY, width: 1, height: 1)
+            : NSRect(x: visible.minX, y: to, width: 1, height: 1))
     }
 }

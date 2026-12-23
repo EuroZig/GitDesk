@@ -201,11 +201,7 @@ final class CompareBar: NSObject {
         empty.alignment = .center
         empty.textColor = .secondaryLabelColor
         empty.setAccessibilityIdentifier("compare.empty")
-        merge.bezelStyle = .glass
-        merge.tintProminence = .primary
-        merge.controlSize = .large
-        merge.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        merge.setContentHuggingPriority(.init(1), for: .horizontal)
+        merge.primaryGlass()
         strategy.bezelStyle = .glass
         strategy.controlSize = .large
         strategy.image = symbolImage("chevron.down", size: 11)

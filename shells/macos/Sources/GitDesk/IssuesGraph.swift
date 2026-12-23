@@ -152,11 +152,9 @@ struct GraphGeometry {
     private let columnGapStarts: [CGFloat]
     private let rowStarts: [CGFloat]
     private let rowGapStarts: [CGFloat]
-    private let layout: GraphLayout
     let size: CGSize
 
     init(_ layout: GraphLayout) {
-        self.layout = layout
         func lay(_ count: Int, _ gaps: [Int], cell: CGFloat, extra: Int?) -> ([CGFloat], [CGFloat], CGFloat) {
             var (starts, gapStarts) = ([CGFloat](), [CGFloat]())
             var at = Self.inset
@@ -192,15 +190,13 @@ struct GraphGeometry {
 
     /// Where a place is across or down: a cell's side or middle, or a track, the tracks centred in
     /// their gap's own width.
-    private static func at(_ place: GraphLayout.Place, starts: [CGFloat], gapStarts: [CGFloat], gaps: [Int],
+    private static func at(_ place: GraphLayout.Place, starts: [CGFloat], gapStarts: [CGFloat],
                            cell: CGFloat) -> CGFloat
     {
         let index = place.index
         if place.on == GD_IssueGraphOn_gap {
             guard gapStarts.indices.contains(index) else { return 0 }
-            let tracks = Self.tracks(gaps, index)
-            let first = (size(of: tracks) - CGFloat(max(tracks - 1, 0)) * track) / 2
-            return gapStarts[index] + first + CGFloat(place.track) * track
+            return gapStarts[index] + gap / 2 + CGFloat(place.track) * track
         }
         guard starts.indices.contains(index) else { return 0 }
         switch place.on {
@@ -211,10 +207,8 @@ struct GraphGeometry {
     }
 
     func point(_ point: GraphLayout.Point) -> CGPoint {
-        CGPoint(x: Self.at(point.x, starts: columnStarts, gapStarts: columnGapStarts, gaps: layout.columnGaps,
-                           cell: Self.cell.width),
-                y: Self.at(point.y, starts: rowStarts, gapStarts: rowGapStarts, gaps: layout.rowGaps,
-                           cell: Self.cell.height))
+        CGPoint(x: Self.at(point.x, starts: columnStarts, gapStarts: columnGapStarts, cell: Self.cell.width),
+                y: Self.at(point.y, starts: rowStarts, gapStarts: rowGapStarts, cell: Self.cell.height))
     }
 
     /// The cell of the node at `column` and `row`.
@@ -373,11 +367,7 @@ final class IssueGraph {
 
     init(core: Core) {
         self.core = core
-        scroll.hasHorizontalScroller = true
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .noBorder
-        scroll.drawsBackground = false
+        scroll.borderless(horizontal: true, vertical: true)
         scroll.allowsMagnification = true
         scroll.minMagnification = 0.25
         scroll.maxMagnification = 2

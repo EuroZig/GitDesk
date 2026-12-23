@@ -188,11 +188,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         details.text.setAccessibilityLabel(text(GD_TEXT_commit_description))
         summary.field.controlSize = .large
         summary.field.font = .systemFont(ofSize: NSFont.systemFontSize)
-        commit.bezelStyle = .glass
-        commit.tintProminence = .primary
-        commit.controlSize = .large
-        commit.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        commit.setContentHuggingPriority(.init(1), for: .horizontal)
+        commit.primaryGlass()
         commitOptions.bezelStyle = .glass
         commitOptions.controlSize = .large
         commitOptions.image = NSImage(systemSymbolName: "ellipsis.circle",
@@ -217,7 +213,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         for said in [summaryError, summaryHint, descriptionError, descriptionHint] { said.isHidden = true }
 
         // The banner: a tinted box under the header, with what waits and the button to the conflicts.
-        let bannerFill = Fill(NSColor.systemOrange.withAlphaComponent(0.14), radius: Metrics.radius)
         let warning = symbol("exclamationmark.triangle.fill", size: 13, color: .systemOrange)
         // The text takes the width the box leaves it, and the box is as high as its text and button:
         // each is said, so that one text has one height.
@@ -232,9 +227,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         bannerWords.setHuggingPriority(.required, for: .vertical)
         bannerWords.bottomAnchor.constraint(equalTo: bannerStack.bottomAnchor, constant: -10).isActive = true
-        bannerStack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
-        bannerFill.pin(to: bannerBox)
-        bannerStack.pin(to: bannerBox)
+        bannerBox.tint(NSColor.systemOrange.withAlphaComponent(0.14), holding: bannerStack)
 
         // The list: the header and the files, which run under the commit form, a bar of glass.
         let left = listPane

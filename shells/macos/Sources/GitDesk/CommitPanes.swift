@@ -42,7 +42,7 @@ final class CommitPanes {
         filesLabel = headerLabel("\(name).filesLabel")
         files = CommittedFileList(identifier: "\(name).files", prefix: filePrefix, select: select)
         diff = DiffPane(core: core)
-        bottom = SplitView("\(name).files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
+        bottom = SplitView("\(name).files", filesColumn, diff.view, minimums: (180, 320), position: 260)
 
         // The files, under their count, which lines up with the names of the files.
         files.files.scroll.automaticallyAdjustsContentInsets = false
@@ -110,7 +110,7 @@ final class CommitPanes {
                 diff area: gd_DiffArea, commit: String? = nil, of shown: Shown) {
         filesLabel.stringValue = label ?? ""
         files.render(given ?? list(nil, 0), of: shown, canSelect: canSelect)
-        bottom.hide(0, given == nil && label == nil)
+        bottom.hideFirst(given == nil && label == nil)
         diff.render(area, of: shown, commit: commit)
     }
 

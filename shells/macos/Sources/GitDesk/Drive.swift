@@ -265,11 +265,12 @@ enum DrivePicture {
         return nil
     }
 
-    /// A title of the menu bar, and where it is drawn.
+    /// A title of the menu bar, where it is drawn, and its name and font as drawn.
     struct Title {
         let menu: NSMenu
         let frame: CGRect
-        let bold: Bool
+        let name: String
+        let font: NSFont
     }
 
     private static let barFont = NSFont.menuBarFont(ofSize: 0)
@@ -282,17 +283,13 @@ enum DrivePicture {
         for (index, item) in (NSApp.mainMenu?.items ?? []).enumerated() where !item.isHidden {
             guard let menu = item.submenu else { continue }
             let name = index == 0 ? ProcessInfo.processInfo.processName : menu.title
-            let width = (name as NSString).size(withAttributes: [.font: index == 0 ? barBoldFont : barFont]).width
+            let font = index == 0 ? barBoldFont : barFont
+            let width = (name as NSString).size(withAttributes: [.font: font]).width
             titles.append(Title(menu: menu, frame: CGRect(x: x, y: 0, width: width + 20, height: barHeight),
-                                bold: index == 0))
+                                name: name, font: font))
             x += width + 20
         }
         return titles
-    }
-
-    /// The name of a title as drawn.
-    private static func name(_ title: Title) -> String {
-        title.bold ? ProcessInfo.processInfo.processName : title.menu.title
     }
 
     /// The picture: the app's windows where they are, back to front, over a plain grey, the menu bar
@@ -331,9 +328,8 @@ enum DrivePicture {
             NSColor(white: dark ? 0.16 : 0.93, alpha: 1).setFill()
             NSRect(x: 0, y: frame.height - barHeight, width: frame.width, height: barHeight).fill()
             for title in titles() {
-                let font = title.bold ? barBoldFont : barFont
-                let text = name(title) as NSString
-                let size = text.size(withAttributes: [.font: font])
+                let text = title.name as NSString
+                let size = text.size(withAttributes: [.font: title.font])
                 let box = NSRect(x: title.frame.minX, y: frame.height - barHeight, width: title.frame.width,
                                  height: barHeight)
                 if let open, open.title == title.menu.title {
@@ -342,7 +338,7 @@ enum DrivePicture {
                 }
                 let color: NSColor = open?.title == title.menu.title ? .white : .labelColor
                 text.draw(at: NSPoint(x: box.minX + 10, y: box.midY - size.height / 2),
-                          withAttributes: [.font: font, .foregroundColor: color])
+                          withAttributes: [.font: title.font, .foregroundColor: color])
             }
         }
     }

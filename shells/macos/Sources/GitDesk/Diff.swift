@@ -37,14 +37,9 @@ final class DiffPane {
         lines.core = core
         images.core = core
         header = paneHeader([symbol("doc.text"), path], spacing: 6)
-        placeholder.textColor = .secondaryLabelColor
-        placeholder.alignment = .center
-        placeholder.setAccessibilityIdentifier("diff.placeholder")
         emptyImage.image = DiffPane.noFile
-        emptyImage.contentTintColor = .tertiaryLabelColor
         emptyImage.keepsWidth()
-        empty = column([emptyImage, placeholder], spacing: 12)
-        empty.alignment = .centerX
+        empty = placeholderColumn(emptyImage, placeholder, identifier: "diff.placeholder")
         for part in [header, warnings, lines, images, empty] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(part)
@@ -142,9 +137,7 @@ final class DiffWarnings: NSView {
 
     init() {
         super.init(frame: .zero)
-        Fill(NSColor.systemYellow.withAlphaComponent(0.14), radius: Metrics.radius).pin(to: self)
-        lines.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
-        lines.pin(to: self)
+        tint(NSColor.systemYellow.withAlphaComponent(0.14), holding: lines)
         isHidden = true
     }
 

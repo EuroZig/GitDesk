@@ -72,6 +72,29 @@ final class IssueDetailView {
             guard let id else { return }
             core.send(gd_send_issue_blocker_toggle) { text in gd_BlockerToggle(blocker: text(id)) }
         })
+    /// Each of those fields: its button, the picker it opens and the action the button stands for,
+    /// the field's name, what its picker lists of an issue, and the text of its search field of the
+    /// form.
+    private struct Found {
+        let button: PopoverButton
+        let picker: IssuePicker
+        let action: gd_action_id
+        let title: String
+        let lists: (gd_IssueDetails) -> IssuePicker.Model
+        let search: (gd_IssueFields) -> String?
+    }
+
+    private lazy var found = [
+        Found(button: refButton, picker: refPicker, action: GD_ACTION_issue_ref_toggle,
+              title: text(GD_TEXT_issue_refs), lists: { .init($0.refPicker) },
+              search: { optional($0.has_refsSearch, $0.refsSearch) }),
+        Found(button: parentButton, picker: parentPicker, action: GD_ACTION_issue_parent,
+              title: text(GD_TEXT_parent_issue), lists: { .init($0.parentPicker) },
+              search: { optional($0.has_parentSearch, $0.parentSearch) }),
+        Found(button: blockerButton, picker: blockerPicker, action: GD_ACTION_issue_blocker_toggle,
+              title: text(GD_TEXT_blocked_by), lists: { .init($0.blockerPicker) },
+              search: { optional($0.has_blockedBySearch, $0.blockedBySearch) }),
+    ]
 
     // The title and the description edited, and the comment: fields made once, which keep what is
     // typed into them as the page is drawn again.
@@ -192,10 +215,7 @@ final class IssueDetailView {
         document.addSubview(page)
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
-        scroll.borderType = .noBorder
+        scroll.borderless(vertical: true)
         NSLayoutConstraint.activate([
             page.topAnchor.constraint(equalTo: document.topAnchor),
             page.leadingAnchor.constraint(equalTo: document.leadingAnchor),
@@ -227,15 +247,14 @@ final class IssueDetailView {
             placeholderView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        for (button, title) in [(refButton, text(GD_TEXT_issue_refs)), (parentButton, text(GD_TEXT_parent_issue)),
-                                (blockerButton, text(GD_TEXT_blocked_by))] {
-            button.setAccessibilityLabel(title)
-            button.ownHelp = title
+        for field in found {
+            field.button.setAccessibilityLabel(field.title)
+            field.button.ownHelp = field.title
+            // Positioned on the pane, which stays as a pick lays the page out again.
+            field.button.opens = { [unowned self, unowned button = field.button, unowned picker = field.picker] in
+                openPicker(picker, button)
+            }
         }
-        // Positioned on the pane, which stays as a pick lays the page out again.
-        refButton.opens = { [unowned self] in openPicker(refPicker, refButton) }
-        parentButton.opens = { [unowned self] in openPicker(parentPicker, parentButton) }
-        blockerButton.opens = { [unowned self] in openPicker(blockerPicker, blockerButton) }
         keys()
     }
 
@@ -299,7 +318,7 @@ final class IssueDetailView {
         // New Issue… under "No issues yet", where the model offers it.
         newIssue.isHidden = model.offersNewIssue == 0
         newIssue.enable(shown)
-        let labels = list(model.labels, model.labels_len).map { text($0.name) }
+        let labels = labelNames(model)
         let details = optional(model.has_issue, model.issue).map { Details($0, labels: labels) }
         let was = drawn
         if details != drawn {
@@ -330,9 +349,7 @@ final class IssueDetailView {
             }
         }
         for (picker, action) in pickers { picker.enable(action, in: shown) }
-        refButton.enable(GD_ACTION_issue_ref_toggle, in: shown)
-        parentButton.enable(GD_ACTION_issue_parent, in: shown)
-        blockerButton.enable(GD_ACTION_issue_blocker_toggle, in: shown)
+        for field in found { field.button.enable(field.action, in: shown) }
         guard let details, let issue = optional(model.has_issue, model.issue) else { return completing.show(nil) }
         showForm(of: shown, details)
         completing.show(optional(model.has_completion, model.completion))
@@ -364,12 +381,12 @@ final class IssueDetailView {
         titleError.isHidden = error.isEmpty
         fit(descriptionText.text, in: descriptionText.box, lines: 5 ... 20)
         fit(commentText.text, in: commentText.box, lines: 3 ... 10)
-        for button in [editTitle, editDescription, cancelTitle, cancelDescription, saveDescription, comment] {
-            button.enable(shown)
-        }
         // A title the form says is wrong is not saved: the core withholds Save, with the error as its
         // reason, which shows under the field too.
-        saveTitle.enable(shown)
+        for button in [editTitle, editDescription, cancelTitle, cancelDescription, saveDescription, comment,
+                       saveTitle] {
+            button.enable(shown)
+        }
         // The one button of the issue's state, as the core words it and names what it sends.
         let closes = details.stateAction == GD_IssueStateAction_close
         closeIssue.title = details.stateTitle
@@ -391,19 +408,12 @@ final class IssueDetailView {
     private func showPickers(_ issue: gd_IssueDetails, of shown: Shown, redrawn: Bool) {
         let fields = gd_form_IssueForm(shown.window)?.pointee
         let current = shown.form.map(core.includesEdits) ?? true
-        refPicker.show(.init(issue.refPicker),
-                       search: fields.flatMap { optional($0.has_refsSearch, $0.refsSearch) } ?? "", current: current)
-        parentPicker.show(.init(issue.parentPicker), search: fields.flatMap { optional($0.has_parentSearch,
-                                                                                       $0.parentSearch) } ?? "",
-                          current: current)
-        blockerPicker.show(.init(issue.blockerPicker), search: fields.flatMap { optional($0.has_blockedBySearch,
-                                                                                         $0.blockedBySearch) } ?? "",
-                           current: current)
+        for field in found {
+            field.picker.show(field.lists(issue), search: fields.flatMap(field.search) ?? "", current: current)
+        }
         guard redrawn else { return }
         view.layoutSubtreeIfNeeded()
-        if refPicker.isOpen { openPicker(refPicker, refButton) }
-        if parentPicker.isOpen { openPicker(parentPicker, parentButton) }
-        if blockerPicker.isOpen { openPicker(blockerPicker, blockerButton) }
+        for field in found where field.picker.isOpen { openPicker(field.picker, field.button) }
     }
 
     /// Opens `picker`, or shows it again, below the rows of the field whose button is `button`, its

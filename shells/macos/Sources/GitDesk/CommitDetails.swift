@@ -122,7 +122,9 @@ final class CommitDetailsView {
         case GD_ReferenceKind_person:
             core.send(gd_send_history_author) { text in gd_AuthorChoice(author: text(part.refersTo)) }
         case GD_ReferenceKind_commit: core.send(part.refersTo, gd_send_commit_link_commit)
-        default: core.send(part.refersTo, gd_send_commit_link_path)
+        case GD_ReferenceKind_path: core.send(part.refersTo, gd_send_commit_link_path)
+        // Text, and a kind this shell doesn't know, send nothing.
+        default: return
         }
     }
 

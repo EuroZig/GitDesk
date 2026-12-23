@@ -180,6 +180,12 @@ final class CoAuthorsField: NSObject, NSTokenFieldDelegate {
         core.send(gd_send_commit_coAuthors_take)
     }
 
+    /// What is typed taken, and the field's text sent empty, as the field leaves it.
+    private func takeAndClear() {
+        take()
+        send(typed: "")
+    }
+
     // ---- the token field's delegate ----
 
     func tokenField(_: NSTokenField, displayStringForRepresentedObject object: Any) -> String? {
@@ -195,10 +201,7 @@ final class CoAuthorsField: NSObject, NSTokenFieldDelegate {
     /// its own: the core's co-authors are the tokens.
     func tokenField(_: NSTokenField, shouldAdd tokens: [Any], at _: Int) -> [Any] {
         guard !applying else { return tokens }
-        if tokens.contains(where: { $0 is String }) {
-            take()
-            send(typed: "")
-        }
+        if tokens.contains(where: { $0 is String }) { takeAndClear() }
         return tokens.filter { $0 is CoAuthorToken }
     }
 
@@ -232,10 +235,7 @@ final class CoAuthorsField: NSObject, NSTokenFieldDelegate {
     func controlTextDidEndEditing(_: Notification) {
         list.close()
         dismissedAt = nil
-        if !typed.isEmpty {
-            take()
-            send(typed: "")
-        }
+        if !typed.isEmpty { takeAndClear() }
         applying = true
         defer { applying = false }
         if tokensShown().map({ $0?.email }) != people.map(\.email) { field.objectValue = people }

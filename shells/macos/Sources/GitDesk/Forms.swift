@@ -140,7 +140,7 @@ enum FormFields {
             // A field of the settings applies once it is left or Return is pressed (ADR 0260), and
             // so does one that sends `applying` in place of a setting.
             if let setting = applies {
-                input.ended = { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+                input.ended = { core.apply(setting) }
             } else if let applying {
                 input.ended = applying
             }
@@ -162,9 +162,7 @@ enum FormFields {
                     beginPanel(panel, over: window) { url in
                         guard let url else { return }
                         core.edit(id, url.path, edit)
-                        if let setting = applies {
-                            core.send(gd_SettingsApply(field: setting), gd_send_settings_apply)
-                        }
+                        if let setting = applies { core.apply(setting) }
                     }
                 }
                 button.controlSize = .large
@@ -232,7 +230,7 @@ enum FormFields {
             let box = CheckBox(title: GitDesk.text(label(language, field)), identifier: "field:\(name)")
             box.toggled = {
                 core.edit(id, $0 ? 1 : 0, edit)
-                if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+                if let setting = applies { core.apply(setting) }
                 applying?()
             }
             let error = errorLabel(identifier: "field:\(name).error")
@@ -264,7 +262,7 @@ enum FormFields {
             }
             // A text of the settings applies once it is left (ADR 0260).
             if let setting = applies {
-                input.ended = { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+                input.ended = { core.apply(setting) }
             }
             input.text.font = monospaced
                 ? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -332,7 +330,7 @@ enum FormFields {
             let picked: (Int) -> Void = { index in
                 guard index >= 0, index < cases.count else { return }
                 core.edit(id, cases[index], edit)
-                if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+                if let setting = applies { core.apply(setting) }
             }
             let control: NSView
             let select: (Int?) -> Void
@@ -372,22 +370,13 @@ enum FormFields {
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, names: @escaping (Shown) -> [String],
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
-            let popup = PopupButton(titles: [], identifier: "field:\(name)")
-            popup.controlSize = .large
-            popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
-            var drawn: [String] = []
-            popup.picked = { index in
-                guard index >= 0, index < drawn.count else { return }
-                core.edit(id, drawn[index], edit)
-            }
-            return row(name, field, control: popup, show: { shown, current in
+            let listed = ListedPopup<String>(identifier: "field:\(name)") { core.edit(id, $0, edit) }
+            listed.popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+            return row(name, field, control: listed.popup, show: { shown, current in
                 let given = names(shown)
-                if given != drawn || popup.numberOfItems != given.count {
-                    drawn = given
-                    popup.fill(given.map { (title: $0, subtitle: nil, identifier: "field:\(name):\($0)") })
-                }
+                listed.show(given.map { .init(choice: $0, title: $0, identifier: "field:\(name):\($0)") })
                 guard current else { return }
-                popup.selectItem(at: self.held(shown, has, value).flatMap { drawn.firstIndex(of: $0) } ?? -1)
+                listed.select(self.held(shown, has, value).flatMap { given.firstIndex(of: $0) })
             })
         }
 
@@ -422,22 +411,13 @@ enum FormFields {
         /// one checked shown. `edit` sends the one picked, or nil for None.
         func one(_ name: String, _ field: Field, picks: @escaping (Shown) -> [Pick],
                  edit: @escaping (Pick?) -> Void) -> Row {
-            let popup = PopupButton(titles: [], identifier: "field:\(name)")
-            popup.controlSize = .large
-            var drawn: [Pick] = []
-            popup.picked = { index in
-                guard index >= 0, index <= drawn.count else { return }
-                edit(index == 0 ? nil : drawn[index - 1])
-            }
-            return fills(popup, row(name, field, control: popup, show: { shown, current in
+            let listed = ListedPopup<Pick?>(identifier: "field:\(name)", picked: edit)
+            return fills(listed.popup, row(name, field, control: listed.popup, show: { shown, current in
                 let given = picks(shown)
-                if given != drawn || popup.numberOfItems == 0 {
-                    drawn = given
-                    popup.fill([(title: GitDesk.text(GD_TEXT_none), subtitle: nil, identifier: "field:\(name).none")]
-                        + given.map { (title: $0.title, subtitle: nil, identifier: "field:\(name):\($0.id)") })
-                }
+                listed.show([.init(choice: nil, title: GitDesk.text(GD_TEXT_none), identifier: "field:\(name).none")]
+                    + given.map { .init(choice: $0, title: $0.title, identifier: "field:\(name):\($0.id)") })
                 guard current else { return }
-                popup.selectItem(at: (given.firstIndex(where: \.checked) ?? -1) + 1)
+                listed.select((given.firstIndex(where: \.checked) ?? -1) + 1)
             }))
         }
 
@@ -483,38 +463,26 @@ enum FormFields {
                      edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_ProgramChoice>?) -> UInt64)
             -> Row {
             let (id, core) = (self.id, self.core)
-            let popup = PopupButton(titles: [], identifier: "field:\(name)")
-            popup.controlSize = .large
-            popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
-            // What each item stands for, the default (nil) or a program by its id, and what it shows.
-            var choices: [String?] = []
-            var drawn: [[String?]] = []
-            popup.picked = { index in
-                guard index >= 0, index < choices.count else { return }
-                let program = choices[index]
+            // Each item stands for the default (nil) or a program by its id.
+            let listed = ListedPopup<String?>(identifier: "field:\(name)") { program in
                 CText.lend { text in
                     let choice = gd_ProgramChoice(
                         tag: program == nil ? GD_ProgramChoice_default : GD_ProgramChoice_program,
                         program: program.map { text($0) })
                     core.edit(id, Optional(text.array([choice])), edit)
                 }
-                if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+                if let setting = applies { core.apply(setting) }
             }
-            return row(name, field, control: popup, show: { shown, current in
-                let listed = items(shown)
-                let programs: [String?] = listed.map {
-                    $0.choice.tag == GD_ProgramChoice_program ? GitDesk.text($0.choice.program) : nil
-                }
-                let items = listed.map { (name: GitDesk.text($0.name), mark: optional($0.has_mark, $0.mark)) }
-                let described = zip(programs, items).map { [$0, $1.name, $1.mark] }
-                if described != drawn {
-                    drawn = described
-                    choices = programs
-                    popup.fill(items.map { ($0.name, $0.mark, nil) })
-                }
-                if let editable { popup.isEnabled = editable(shown) }
+            listed.popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+            return row(name, field, control: listed.popup, show: { shown, current in
+                let given = items(shown)
+                listed.show(given.map {
+                    .init(choice: $0.choice.tag == GD_ProgramChoice_program ? GitDesk.text($0.choice.program) : nil,
+                          title: GitDesk.text($0.name), subtitle: optional($0.has_mark, $0.mark))
+                })
+                if let editable { listed.popup.isEnabled = editable(shown) }
                 guard current else { return }
-                popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
+                listed.select(given.firstIndex { $0.chosen != 0 })
             })
         }
 
@@ -530,19 +498,13 @@ enum FormFields {
                     edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_SshKeyChoice>?) -> UInt64)
             -> Row {
             let (id, core) = (self.id, self.core)
-            let popup = PopupButton(titles: [], identifier: "field:\(name)")
-            popup.controlSize = .large
-            // What each item stands for, its tag and its key's file, and what it shows.
-            var choices: [(tag: gd_SshKeyChoice_tag, key: String?)] = []
-            var drawn: [[String?]] = []
-            popup.picked = { index in
-                guard index >= 0, index < choices.count else { return }
-                let picked = choices[index]
+            let listed = ListedPopup<SshKeyPick>(identifier: "field:\(name)") { picked in
                 CText.lend { text in
                     let choice = gd_SshKeyChoice(tag: picked.tag, key: picked.key.map { text($0) })
                     core.edit(id, Optional(text.array([choice])), edit)
                 }
             }
+            let popup = listed.popup
             let detail = { (part: String, words: String) -> (label: NSTextField, value: NSTextField) in
                 let label = NSTextField(labelWithString: words)
                 label.textColor = .secondaryLabelColor
@@ -567,15 +529,11 @@ enum FormFields {
             grid.rowAlignment = .firstBaseline
             let control = column([popup, grid], spacing: 10)
             return fills(popup, row(name, field, control: control, named: popup, show: { shown, current in
-                let listed = items(shown)
-                let described: [[String?]] = listed.map {
-                    [$0.choice.key.map { GitDesk.text($0) }, GitDesk.text($0.name), optional($0.has_mark, $0.mark)]
-                }
-                if described != drawn {
-                    drawn = described
-                    choices = listed.map { ($0.choice.tag, $0.choice.key.map { GitDesk.text($0) }) }
-                    popup.fill(listed.map { (GitDesk.text($0.name), optional($0.has_mark, $0.mark), nil) })
-                }
+                let given = items(shown)
+                listed.show(given.map {
+                    .init(choice: SshKeyPick(tag: $0.choice.tag, key: $0.choice.key.map { GitDesk.text($0) }),
+                          title: GitDesk.text($0.name), subtitle: optional($0.has_mark, $0.mark))
+                })
                 if let shownConnection = connection(shown) {
                     host.value.stringValue = GitDesk.text(shownConnection.host)
                     key.value.stringValue = GitDesk.text(shownConnection.key)
@@ -584,9 +542,15 @@ enum FormFields {
                     grid.row(at: 2).isHidden = offered == nil
                 }
                 guard current else { return }
-                popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
+                listed.select(given.firstIndex { $0.chosen != 0 })
             }))
         }
+    }
+
+    /// What an item of the popup of SSH keys stands for: its choice's tag and its key's file.
+    private struct SshKeyPick: Equatable {
+        let tag: gd_SshKeyChoice_tag
+        let key: String?
     }
 
     /// The items the model of the form on top lists at `items`, `count` of them, while `has` says it
@@ -1281,6 +1245,51 @@ final class PopupButton: NSPopUpButton {
 
     @objc private func chose() {
         picked(indexOfSelectedItem)
+    }
+}
+
+/// A popup of a form of the choices the model lists, each an item with its title, its subtitle
+/// under it and its identifier where it has them: its items made again where what it lists
+/// changes, and the choice of the item picked handed to `picked`.
+@MainActor
+final class ListedPopup<Choice: Equatable> {
+    struct Item: Equatable {
+        let choice: Choice
+        let title: String
+        var subtitle: String?
+        var identifier: String?
+    }
+
+    let popup: PopupButton
+    /// The items as listed, nil until they first are.
+    private var drawn: [Item]?
+
+    init(identifier: String, picked: @escaping (Choice) -> Void) {
+        popup = PopupButton(titles: [], identifier: identifier)
+        popup.controlSize = .large
+        popup.picked = { [weak self] index in
+            guard let drawn = self?.drawn, drawn.indices.contains(index) else { return }
+            picked(drawn[index].choice)
+        }
+    }
+
+    /// Lists `items`, made again where they differ from those listed.
+    func show(_ items: [Item]) {
+        guard items != drawn else { return }
+        drawn = items
+        popup.fill(items.map { ($0.title, $0.subtitle, $0.identifier) })
+    }
+
+    /// Selects the item at `index`, none where it is nil.
+    func select(_ index: Int?) {
+        popup.selectItem(at: index ?? -1)
+    }
+}
+
+extension Core {
+    /// Applies the setting of the field `setting` as the settings' form holds it.
+    func apply(_ setting: gd_SettingsField) {
+        send(gd_SettingsApply(field: setting), gd_send_settings_apply)
     }
 }
 

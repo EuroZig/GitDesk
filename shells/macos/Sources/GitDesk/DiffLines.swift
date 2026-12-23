@@ -132,8 +132,6 @@ final class DiffLines: NSView {
     private var lineCount: UInt32 = 0
     /// How many columns a tab of the text is wide, as the diff says.
     private var tabSize = 0
-    /// Whether the event offers to grow a hunk; each header says which controls it has.
-    private var canExpand = false
     /// The layout shown: unified, split, or Words, whose rows are those of `diffWords`.
     private var shownLayout = GD_Layout_unified
     private var split: Bool {
@@ -252,7 +250,6 @@ final class DiffLines: NSView {
         let restart = shownPath != path || layout != shownLayout || selectable != self.selectable
         end = diff.flatMap { optional($0.has_end, $0.end) }.map { Line($0, at: 0, length: 0) }
         lineCount = diff?.lines.total ?? 0
-        canExpand = shown.can(GD_ACTION_diff_expand)
         shownLayout = layout
         let tabs = diff.map { Int($0.tabSize) } ?? tabSize
         let retabbed = tabs != tabSize
@@ -774,7 +771,8 @@ final class DiffLines: NSView {
         let check = selectable ? DiffLines.check : 0
         let middle = check + (split ? DiffLines.number : 2 * DiffLines.number) / 2
         for index in rows(in: old.gutter.bounds, of: old).map(Array.init) ?? [] {
-            guard let shownLine = line(index, .old, end: true), shownLine.kind == GD_DiffRowKind_hunk else { continue }
+            guard let shown, let shownLine = line(index, .old, end: true), shownLine.kind == GD_DiffRowKind_hunk
+            else { continue }
             // As GitHub Desktop has them: the one that grows the hunk above down before the one that
             // grows this one up.
             let controls: [ExpandButton.Kind] = switch shownLine.expansion {
@@ -788,7 +786,7 @@ final class DiffLines: NSView {
             for (i, kind) in controls.enumerated() {
                 let button = old.gutter.control(used, target: self, action: #selector(expandClicked(_:)))
                 used += 1
-                button.show(kind, row: shownLine, enabled: canExpand)
+                button.show(kind, row: shownLine, in: shown)
                 button.frame = NSRect(x: start + CGFloat(i) * 22, y: top(index, in: old), width: 22,
                                       height: DiffLines.rowHeight)
             }

@@ -165,12 +165,13 @@ final class ExpandButton: NSButton {
         fatalError("not used")
     }
 
-    /// Shows the control of `kind` on the header `row`, enabled where the event offers to expand:
-    /// one that grows a hunk up names the row's hunk, one that grows a hunk down the hunk above.
-    func show(_ kind: Kind, row: Line, enabled: Bool) {
+    /// Shows the control of `kind` on the header `row`, enabled where `shown` offers to expand, and
+    /// why it doesn't as its help: one that grows a hunk up names the row's hunk, one that grows a
+    /// hunk down the hunk above.
+    func show(_ kind: Kind, row: Line, in shown: Shown) {
         hunk = kind == .down ? row.above : row.hunk
         direction = kind == .down ? GD_Direction_down : GD_Direction_up
-        isEnabled = enabled
+        defer { enable(GD_ACTION_diff_expand, in: shown) }
         let (name, help, id) = switch kind {
         case .up: ("arrow.up.to.line", text(GD_TEXT_expand_up), "expand.up")
         case .down: ("arrow.down.to.line", text(GD_TEXT_expand_down), "expand.down")
@@ -181,6 +182,6 @@ final class ExpandButton: NSButton {
         self.kind = kind
         image = NSImage(systemSymbolName: name, accessibilityDescription: help)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-        toolTip = help
+        ownHelp = help
     }
 }

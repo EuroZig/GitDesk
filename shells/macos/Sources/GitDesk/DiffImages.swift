@@ -78,7 +78,7 @@ final class DiffImages: NSView {
         decoded = kept
         let way = optional(diff.has_compare, diff.compare)
         compare.isHidden = way == nil
-        compare.isEnabled = shown.can(GD_ACTION_diff_image_compare)
+        compare.enable(GD_ACTION_diff_image_compare, in: shown)
         if let way, let segment = Self.compares.firstIndex(of: way) {
             compare.selectedSegment = segment
         }

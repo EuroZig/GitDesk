@@ -1,14 +1,15 @@
 // A list renamed in place and reordered (docs/ux/macos-conventions.md, "A list renamed in place
 // and reordered"): a bordered table of one column without a header, a row a name edited where it
-// stands, + and − joined under it, and a row moved by a drag, its menu or ⌥⌘↑ and ⌥⌘↓. The sheet
-// Edit Columns and the values of a placeholder in the settings are drawn by it; what each sends,
-// and what a row is called by its identifiers, are its owner's.
+// stands, + and − joined under it (`EditedList`), and a row moved by a drag, its menu or ⌥⌘↑ and
+// ⌥⌘↓. The sheet Edit Columns and the values of a placeholder in the settings are drawn by it; what
+// each sends, and what a row is called by its identifiers, are its owner's. Tab in a name goes on
+// to what follows the list, Shift-Tab back to the list.
 
 import AppKit
 import CGitDesk
 
 @MainActor
-final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// A row: its name, and its refusal, which a red exclamation mark at its trailing end shows.
     struct Row: Equatable {
         var name: String
@@ -46,22 +47,17 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     static let rowHeight: CGFloat = 24
 
+    /// The table and + and −, which add a row whose name is edited.
+    private let list: EditedList<Row>
     /// The table in its bordered scroll view, + and − joined under it.
-    let view: NSStackView
-    let table = EditedTable()
-    let scroll = NSScrollView()
+    var view: NSStackView { list.view }
+    var table: EditedTable { list.table }
+    var scroll: NSScrollView { list.scroll }
     private let kind: Kind
-    private let add: ActionButton
-    private let remove: ActionButton
     private var rows: [Row] = []
     private var shown: Shown?
     /// The selection of the table is being set from an event, not by the person.
     private var applying = false
-    /// What a change sent waits for of an event: the row to select, and whether its name is then
-    /// edited.
-    private var pending: PendingRow<Row>?
-    /// The name of the row being edited before its first change, which Escape gives back.
-    private var before: String?
 
     // ---- what the owner sends ----
 
@@ -82,21 +78,24 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     init(kind: Kind) {
         self.kind = kind
-        add = ActionButton("", identifier: "\(kind.one).add", stands: kind.add.action) {}
-        remove = ActionButton("", identifier: "\(kind.one).remove", stands: kind.remove.action) {}
-        let buttons = listButtons(add: add, adding: kind.add.words, remove: remove, removing: kind.remove.words)
-        view = column([scroll, buttons], spacing: 0)
-        for part in [scroll, buttons] { part.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true }
+        list = EditedList(one: kind.one, add: (kind.add.action, kind.add.words),
+                          remove: (kind.remove.action, kind.remove.words))
         super.init()
-        add.run = { [unowned self] in addRow() }
-        remove.run = { [unowned self] in removeRow(table.selectedRow) }
+        list.rows = { [unowned self] in rows }
+        list.added = { [unowned self] in added() }
+        list.removed = { [unowned self] in removed($0) }
+        list.removes = { [unowned self] in removes() }
+        list.held = { [unowned self] in
+            let place = table.row(for: $0)
+            return rows.indices.contains(place) ? rows[place].name : nil
+        }
+        list.typed = { [unowned self] in type($0, $0.stringValue) }
+        list.ended = { [unowned self] in ended() }
         let nameColumn = NSTableColumn(identifier: .init("name"))
         nameColumn.resizingMask = .autoresizingMask
         table.addTableColumn(nameColumn)
         table.headerView = nil
-        table.style = .plain
         table.rowHeight = Self.rowHeight
-        table.allowsEmptySelection = true
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier(kind.list)
@@ -107,18 +106,13 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.moved = { [unowned self] up in moveRow(table.selectedRow, up: up) }
         table.menuOf = { [unowned self] in menu(of: $0) }
         table.tabbed = { [unowned self] in editSelected() }
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .bezelBorder
         scroll.height(kind.shownRows * Self.rowHeight + 2)
     }
 
     /// Enables + and − as `shown` offers them.
     func render(_ shown: Shown) {
         self.shown = shown
-        add.enable(shown)
-        enableRemove()
+        list.render(shown)
     }
 
     /// Shows the rows `given`: the row being edited keeps its field, the others are drawn again
@@ -149,48 +143,18 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             }
             applying = false
         }
-        if let wait = pending, wait.isReady(rows) {
-            pending = nil
-            table.window?.makeFirstResponder(table)
-            if case .shells = selection { table.selectRowIndexes([wait.row], byExtendingSelection: false) }
-            table.scrollRowToVisible(wait.row)
-            if wait.edits { table.editColumn(0, row: wait.row, with: nil, select: true) }
-        }
-    }
-
-    /// − is enabled while the event offers it, a row can be removed and one is selected.
-    private func enableRemove() {
-        guard let shown else { return }
-        remove.enable(shown, and: removes() && table.selectedRow >= 0)
+        if case .shells = selection { list.arrived() } else { list.arrived(selects: false) }
     }
 
     /// The row selected is edited; false where none is.
     func editSelected() -> Bool {
         let place = table.selectedRow
         guard rows.indices.contains(place) else { return false }
-        table.scrollRowToVisible(place)
-        table.editColumn(0, row: place, with: nil, select: true)
+        list.edit(0, of: place)
         return true
     }
 
     // ---- what the person does ----
-
-    /// + adds a row last, after the field being edited is applied, which is selected and its name
-    /// edited once the event has it.
-    private func addRow() {
-        table.window?.makeFirstResponder(table)
-        pending = .added(to: rows.count)
-        added()
-    }
-
-    /// − removes the row `place`, the list keeping the focus; the next is selected, else the one
-    /// before.
-    private func removeRow(_ place: Int) {
-        guard rows.indices.contains(place), removes() else { return }
-        table.window?.makeFirstResponder(table)
-        pending = .removed(place, of: rows.count)
-        removed(place)
-    }
 
     /// Moves the row `place` one up or down, as Move Up and Move Down do.
     private func moveRow(_ place: Int, up: Bool) {
@@ -209,56 +173,19 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private func move(_ place: Int, before: Int) {
         guard shown?.can(kind.move) == true, rows.indices.contains(place),
               before >= 0, before <= rows.count, before != place, before != place + 1 else { return }
-        // A name being edited is sent first.
-        table.window?.makeFirstResponder(table)
         let lands = before > place ? before - 1 : before
-        let name = rows[place].name
-        pending = PendingRow(row: lands, edits: false) { $0.indices.contains(lands) && $0[lands].name == name }
-        moves(place, before < rows.count ? before : nil)
+        // A name being edited is sent first, and the row waited for by the name it then has.
+        list.change(waiting: PendingRow(row: lands, edits: false) { [name = rows[place].name] in
+            $0.indices.contains(lands) && $0[lands].name == name
+        }) { moves(place, before < rows.count ? before : nil) }
     }
 
-    /// The name of the row of `field` is sent as typed, where it changed. Its first change keeps
-    /// what it held, for Escape.
+    /// The name of the row of `field` is sent as typed, where it changed.
     private func type(_ field: NSTextField, _ name: String) {
         let place = table.row(for: field)
         guard rows.indices.contains(place), rows[place].name != name else { return }
-        if before == nil { before = rows[place].name }
         rows[place].name = name
         typed(place, name)
-    }
-
-    func controlTextDidChange(_ notification: Notification) {
-        guard let field = notification.object as? NSTextField else { return }
-        type(field, field.stringValue)
-    }
-
-    func controlTextDidEndEditing(_ notification: Notification) {
-        if let field = notification.object as? NSTextField { type(field, field.stringValue) }
-        before = nil
-        ended()
-    }
-
-    /// In a name: Escape gives back the name it had before it was edited, and Return ends the edit,
-    /// each back to the list; Tab ends it and goes on to what follows the list, Shift-Tab back to
-    /// the list.
-    func control(_ control: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard let field = control as? NSTextField else { return false }
-        switch selector {
-        case #selector(NSResponder.cancelOperation(_:)):
-            if let before, field.stringValue != before {
-                field.stringValue = before
-                type(field, before)
-            }
-            table.window?.makeFirstResponder(table)
-        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertBacktab(_:)):
-            table.window?.makeFirstResponder(table)
-        case #selector(NSResponder.insertTab(_:)):
-            table.window?.makeFirstResponder(table)
-            table.window?.selectKeyView(following: table)
-        default:
-            return false
-        }
-        return true
     }
 
     // ---- the table ----
@@ -272,7 +199,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         let cell = table.makeView(withIdentifier: id, owner: nil) as? NameCell ?? {
             let made = NameCell()
             made.identifier = id
-            made.name.delegate = self
+            made.name.delegate = list
             return made
         }()
         cell.show(rows[row], place: row, of: kind, keepsName: false)
@@ -280,7 +207,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     func tableViewSelectionDidChange(_: Notification) {
-        enableRemove()
+        list.enableRemove()
         if !applying { picked(table.selectedRow) }
     }
 
@@ -337,7 +264,7 @@ final class ReorderedList: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         if removes() {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(MenuRun.item(title: kind.remove.words, id: "\(one).menu.remove") { [unowned self] in
-                removeRow(place)
+                list.removeRow(place)
             })
         }
         return menu.items.isEmpty ? nil : CardMenu.tracked(menu)

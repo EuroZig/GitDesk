@@ -268,16 +268,14 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             ending()
             core.send(kind.remove.send)
         }
-        let buttons = listButtons(add: add, adding: kind.add.words, remove: remove, removing: kind.remove.words)
-        view = column([scroll, buttons], spacing: 0)
+        view = borderedList(table, in: scroll, add: add, adding: kind.add.words,
+                            remove: remove, removing: kind.remove.words)
         super.init()
         let nameColumn = NSTableColumn(identifier: .init("name"))
         nameColumn.resizingMask = .autoresizingMask
         table.addTableColumn(nameColumn)
         table.headerView = nil
-        table.style = .plain
         table.rowSizeStyle = .default
-        table.allowsEmptySelection = true
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("settings.\(kind.one)s")
@@ -286,12 +284,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             table.registerForDraggedTypes([drop.type])
             table.draggingDestinationFeedbackStyle = .regular
         }
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .bezelBorder
         scroll.height(height - 22)
-        for part in view.subviews { part.widthAnchor.constraint(equalToConstant: NameList.width).isActive = true }
         view.width(NameList.width)
     }
 

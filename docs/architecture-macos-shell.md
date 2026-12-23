@@ -109,9 +109,12 @@ Why: [ADR 0045](adr/index.md#0045).
     `DiffGutter.swift` (a side's gutter, on `RowGutter`, the gutter it shares with a file's lines)
   - the dialogs and menus: `Sheets.swift` (the dialogs), `MergePreview.swift` (what git foresees
     of a merge or a rebase, as the symbol before the line that says it), `ColumnsSheet.swift`
-    (the sheet Edit Columns of the board), `ReorderedList.swift` (a list renamed in place and reordered: the
+    (the sheet Edit Columns of the board), `EditedList.swift` (a table in a bordered box with +
+    and − under it, which the lists of the settings share, and `EditedList`, one whose rows are
+    edited in place: the row a change waits for, and Escape, Return and Tab in a field),
+    `ReorderedList.swift` (a list renamed in place and reordered, on `EditedList`: the
     states of Edit Columns and the values of a placeholder in the settings, each its owner's sends
-    and identifiers), `MirrorsSheet.swift` (the sheet Edit Mirrors), `Forms.swift` (the fields of
+    and identifiers), `MirrorsSheet.swift` (the sheet Edit Mirrors, on `EditedList`), `Forms.swift` (the fields of
     a form),
     `Menus.swift` (the menus and the menu bar), `Controls.swift` (small controls the views
     share) and `Placeholders.swift` (a placeholder of a text drawn as a pill)

@@ -49,7 +49,7 @@ private struct ForgeEntry: Equatable {
     let title: String
 }
 
-final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegate {
     /// The height of a row's line of fields, and of the line of its forge's pop-up and of its refusal.
     fileprivate static let lineHeight: CGFloat = 24
     fileprivate static let forgeHeight: CGFloat = 26
@@ -57,10 +57,11 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     /// How many rows of one line the table shows without scrolling.
     private static let shownRows: CGFloat = 5
 
-    private let table = EditedTable()
-    private let scroll = NSScrollView()
-    private let add: ActionButton
-    private let remove: ActionButton
+    /// The table and + and −, which add a row whose address is edited.
+    private let mirrors = EditedList<MirrorEntry>(
+        one: "mirrors", add: (GD_ACTION_issues_mirrors_add, text(GD_TEXT_add_mirror)),
+        remove: (GD_ACTION_issues_mirrors_remove, text(GD_TEXT_remove_mirror)))
+    private var table: EditedTable { mirrors.table }
     /// The core's note on the mirrors removed whose forges issues have ids on, after a symbol of
     /// warning.
     private let noteText = label(size: NSFont.smallSystemFontSize)
@@ -68,24 +69,21 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     private let defaultColumn = NSTableColumn(identifier: .init(MirrorCell.Part.default.rawValue))
     private var entries: [MirrorEntry] = []
     private var forges: [ForgeEntry] = []
-    /// What a change sent waits for of an event: the row to select, and whether its address is then
-    /// edited.
-    private var pending: PendingRow<MirrorEntry>?
-    /// The text of the field being edited as its editing began, which Escape gives back.
-    private var before: String?
     private var shown: Shown?
 
     init(core: Core) {
-        add = ActionButton("", identifier: "mirrors.add", stands: GD_ACTION_issues_mirrors_add) {}
-        remove = ActionButton("", identifier: "mirrors.remove", stands: GD_ACTION_issues_mirrors_remove) {}
         note = warningRow(noteText, identifier: "mirrors.note", within: DialogFrame.wideInner)
-        let buttons = listButtons(add: add, adding: text(GD_TEXT_add_mirror),
-                                  remove: remove, removing: text(GD_TEXT_remove_mirror))
-        let list = column([scroll, buttons], spacing: 0)
-        for part in [scroll, buttons] { part.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
-        super.init(core: core, body: [list, note], width: DialogFrame.wide, editedTable: table)
-        add.run = { [unowned self] in addRow() }
-        remove.run = { [unowned self] in removeRow(table.selectedRow) }
+        super.init(core: core, body: [mirrors.view, note], width: DialogFrame.wide, editedTable: mirrors.table)
+        mirrors.rows = { [unowned self] in entries }
+        mirrors.added = { core.send(gd_send_issues_mirrors_add) }
+        mirrors.removed = { core.send(gd_MirrorChoice(mirror: UInt32($0)), gd_send_issues_mirrors_remove) }
+        mirrors.held = { [unowned self] in held($0) }
+        mirrors.typed = { [unowned self] in typed($0) }
+        mirrors.neighbour = { [unowned self] field, forward in
+            guard let at = place(of: field), let next = neighbour(of: at.part, in: at.row, forward: forward),
+                  let column = self.column(of: next.part) else { return nil }
+            return (next.row, column)
+        }
         // Name, Address, Alias and Default, the address taking what the others leave.
         let columns: [(NSTableColumn, String, CGFloat)] = [
             (NSTableColumn(identifier: .init(MirrorCell.Part.name.rawValue)), text(GD_TEXT_mirror_name), 120),
@@ -101,22 +99,17 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
             table.addTableColumn(tableColumn)
         }
         defaultColumn.headerCell.alignment = .center
+        mirrors.editsAdded = column(of: .address) ?? 0
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.style = .plain
         table.usesAlternatingRowBackgroundColors = true
         table.allowsColumnReordering = false
-        table.allowsEmptySelection = true
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("mirrors.list")
         table.setAccessibilityLabel(text(gd_EditMirrorsDialog_label(language, GD_EditMirrorsDialog_mirrors)))
         table.tabbed = { [unowned self] in editSelected() }
-        scroll.documentView = table
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .bezelBorder
         let header = table.headerView?.frame.height ?? 0
-        scroll.height(Self.shownRows * Self.lineHeight + header + 2)
+        mirrors.scroll.height(Self.shownRows * Self.lineHeight + header + 2)
         window.initialFirstResponder = table
     }
 
@@ -139,8 +132,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         }
         // The radio buttons of the default while one is picked of several.
         defaultColumn.isHidden = model.picksDefault == 0
-        add.enable(shown)
-        enableRemove()
+        mirrors.render(shown)
         let said = optional(model.has_note, model.note)
         noteText.stringValue = said ?? ""
         note.isHidden = said == nil
@@ -160,7 +152,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
                 for column in table.tableColumns.indices {
                     guard let cell = table.view(atColumn: column, row: place, makeIfNecessary: false) as? MirrorCell
                     else { continue }
-                    cell.show(entries[place], place: place, forges: forges, keepsText: cell.holds(edited))
+                    cell.show(entries[place], place: place, forges: forges, keepsText: edited === cell.field)
                 }
             }
             // A row whose height changed is scrolled into view, so its forge and its refusal are seen.
@@ -178,37 +170,10 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
             }
         }
         // The list has the focus after a change of its rows, the address of a row added edited.
-        if let wait = pending, wait.isReady(entries) {
-            pending = nil
-            window.makeFirstResponder(table)
-            table.selectRowIndexes([wait.row], byExtendingSelection: false)
-            table.scrollRowToVisible(wait.row)
-            if wait.edits { edit(.address, of: wait.row) }
-        }
-    }
-
-    /// − is enabled while the event offers it and a row is selected.
-    private func enableRemove() {
-        guard let shown else { return }
-        remove.enable(shown, and: table.selectedRow >= 0)
+        mirrors.arrived()
     }
 
     // ---- what the person does ----
-
-    /// + adds a row last, which is selected and its address edited once the event has it.
-    private func addRow() {
-        window.makeFirstResponder(table)
-        pending = .added(to: entries.count)
-        core.send(gd_send_issues_mirrors_add)
-    }
-
-    /// − removes the row `place`, and the next is selected, else the one before.
-    private func removeRow(_ place: Int) {
-        guard entries.indices.contains(place) else { return }
-        window.makeFirstResponder(table)
-        pending = .removed(place, of: entries.count)
-        core.send(gd_MirrorChoice(mirror: UInt32(place)), gd_send_issues_mirrors_remove)
-    }
 
     /// The radio button of the row `place` makes it the default.
     private func pickDefault(_ place: Int) {
@@ -238,6 +203,17 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         send()
     }
 
+    /// The text the table holds for the part of the row edited in `field`.
+    private func held(_ field: NSTextField) -> String? {
+        guard let at = place(of: field) else { return nil }
+        switch at.part {
+        case .name: return entries[at.row].name
+        case .address: return entries[at.row].address
+        case .alias: return entries[at.row].alias
+        case .default: return nil
+        }
+    }
+
     /// Sends the list as the table holds it.
     private func send() {
         core.edit(GD_FORM_EditMirrorsDialog,
@@ -254,52 +230,8 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         return (place, part)
     }
 
-    func controlTextDidBeginEditing(_ notification: Notification) {
-        before = (notification.object as? NSTextField)?.stringValue
-    }
-
-    func controlTextDidChange(_ notification: Notification) {
-        guard let field = notification.object as? NSTextField else { return }
-        typed(field)
-    }
-
-    func controlTextDidEndEditing(_ notification: Notification) {
-        before = nil
-        guard let field = notification.object as? NSTextField else { return }
-        typed(field)
-    }
-
-    /// In a field: Escape gives back the text it had as its editing began, and Return ends the
-    /// edit, each back to the list; Tab goes on to the next field of the row, then of the next row,
-    /// and from the last to what follows the list; Shift-Tab back, from the first to the list.
-    func control(_ control: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard let field = control as? NSTextField else { return false }
-        switch selector {
-        case #selector(NSResponder.cancelOperation(_:)):
-            if let before {
-                field.stringValue = before
-                typed(field)
-            }
-            window.makeFirstResponder(table)
-        case #selector(NSResponder.insertNewline(_:)):
-            window.makeFirstResponder(table)
-        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
-            let forward = selector == #selector(NSResponder.insertTab(_:))
-            window.makeFirstResponder(table)
-            if let at = place(of: field), let next = neighbour(of: at.part, in: at.row, forward: forward) {
-                table.selectRowIndexes([next.row], byExtendingSelection: false)
-                edit(next.part, of: next.row)
-            } else if forward {
-                window.selectKeyView(following: table)
-            }
-        default:
-            return false
-        }
-        return true
-    }
-
-    /// The field after the part `part` of the row `place`, or before it, in the order Tab goes;
-    /// nil past the last or before the first.
+    /// The field after the part `part` of the row `place`, or before it, in the order Tab goes
+    /// through the fields of a row, then of the next row; nil past the last or before the first.
     private func neighbour(of part: MirrorCell.Part, in place: Int,
                            forward: Bool) -> (row: Int, part: MirrorCell.Part)? {
         let parts = entries.indices.flatMap { row in entries[row].editable.map { (row: row, part: $0) } }
@@ -308,20 +240,17 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         return parts.indices.contains(next) ? parts[next] : nil
     }
 
-    /// Edits the part `part` of the row `place`, its text selected.
-    private func edit(_ part: MirrorCell.Part, of place: Int) {
-        guard let column = table.tableColumns.firstIndex(where: { $0.identifier.rawValue == part.rawValue }) else {
-            return
-        }
-        table.scrollRowToVisible(place)
-        table.editColumn(column, row: place, with: nil, select: true)
+    /// The column of the part `part`.
+    private func column(of part: MirrorCell.Part) -> Int? {
+        table.tableColumns.firstIndex { $0.identifier.rawValue == part.rawValue }
     }
 
     /// Tab from the list edits the first field of the row selected.
     private func editSelected() -> Bool {
         let place = table.selectedRow
-        guard entries.indices.contains(place), let first = entries[place].editable.first else { return false }
-        edit(first, of: place)
+        guard entries.indices.contains(place), let first = entries[place].editable.first,
+              let column = self.column(of: first) else { return false }
+        mirrors.edit(column, of: place)
         return true
     }
 
@@ -347,7 +276,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
         let cell = table.makeView(withIdentifier: id, owner: nil) as? MirrorCell ?? {
             let made = MirrorCell(MirrorCell.Part(rawValue: id.rawValue) ?? .name)
             made.identifier = id
-            made.field.delegate = self
+            made.field.delegate = mirrors
             made.picked = { [unowned self, unowned made, unowned table] in pickDefault(table.row(for: made)) }
             made.forgePicked = { [unowned self, unowned made, unowned table] in
                 pickForge(table.row(for: made), $0)
@@ -359,7 +288,7 @@ final class MirrorsSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegat
     }
 
     func tableViewSelectionDidChange(_: Notification) {
-        enableRemove()
+        mirrors.enableRemove()
     }
 }
 
@@ -451,11 +380,6 @@ private final class MirrorCell: NSTableCellView {
             warning.contentTintColor = emphasized ? selected : .systemRed
             forgeLabel.textColor = emphasized ? selected : .secondaryLabelColor
         }
-    }
-
-    /// Whether `edited`, the field being edited, is this cell's.
-    func holds(_ edited: NSTextField?) -> Bool {
-        edited != nil && edited === field && part != .default
     }
 
     /// Shows the part of `entry`, the row at `place`, whose forge's pop-up offers `forges`; its

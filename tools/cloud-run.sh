@@ -4,7 +4,7 @@
 #   tools/cloud-run.sh [-t type] [-l location] [-d dir] [-o out] [-m minutes] [-k name] command ...
 #   tools/cloud-run.sh -x name
 #
-#   -t  the server type (cx23: 2 shared cores; ccx63: 48 dedicated ones). `hcloud server-type list`
+#   -t  the server type (ccx53: 32 dedicated cores). `hcloud server-type list`
 #   -l  the location (fsn1)
 #   -d  the folder that is copied to the server, without .git, .zig-cache and zig-out (.)
 #   -o  the local folder that gets what the command left in `out/` on the server, and in
@@ -18,7 +18,7 @@
 #
 # Without -k the server is made for the one command and deleted on every way out. With -k it
 # stays, with its build cache, for the next command of the same name, which starts at once and
-# compiles only what changed: `-k suite -t ccx33` for the suites of a day of work, and `-x suite`
+# compiles only what changed: `-k suite` for the suites of a day of work, and `-x suite`
 # at its end. Each way the script lists the servers there are as it ends, and fails where that
 # list or a deletion fails, as a server may then still be billed. Each is named
 # gitdesk-sim-<name or time> and labelled purpose=gitdesk-sim, in the project of the context, and
@@ -41,7 +41,7 @@ git_sha256=f689162364c10de79ef89aa8dbf48731eb057e34edbbd20aca510ce0154681a3
 # The version of the setup below: a kept server set up by another one is not used.
 setup=2
 
-type=cx23
+type=ccx53
 location=fsn1
 dir=.
 out=cloud-out
@@ -67,7 +67,10 @@ if [ -z "$drop" ] && [ $# -eq 0 ]; then
     exit 64
 fi
 
-for tool in hcloud rsync ssh ssh-keygen zig; do
+# -x needs hcloud alone.
+tools="hcloud rsync ssh ssh-keygen zig"
+[ -n "$drop" ] && tools=hcloud
+for tool in $tools; do
     command -v "$tool" >/dev/null || { echo "cloud-run: $tool is not installed" >&2; exit 69; }
 done
 
@@ -137,10 +140,11 @@ for option in "${ssh_options[@]}"; do
 done
 
 # Labels the server with the time of its use and the time until which its command may run, by
-# which `tools/cloud-watch.sh` deletes one that nothing has used for two hours.
+# which `tools/cloud-watch.sh` deletes one that nothing has used for two hours. It says hcloud's
+# error and fails where the labels were not set.
 stamp() {
     now=$(date +%s)
-    hcloud server add-label --overwrite "$name" "used=$now" "until=$((now + $1 * 60))" >/dev/null 2>&1
+    hcloud server add-label --overwrite "$name" "used=$now" "until=$((now + $1 * 60))" >/dev/null
 }
 
 # A run whose command passed ends with 1 where its server was not deleted or the servers could
@@ -150,7 +154,8 @@ cleanup() {
     trap - EXIT INT TERM HUP
     billed=no
     if [ -n "$keep" ]; then
-        stamp 0
+        # Where this fails the server keeps its later `until`, and stays the longer.
+        stamp 0 || echo "cloud-run: $name was not labelled as used now" >&2
     else
         echo "cloud-run: deleting $name" >&2
         if hcloud server delete "$name" >/dev/null 2>&1 || hcloud server delete "$name" >&2; then
@@ -188,7 +193,9 @@ else
     [ "$made" = yes ] && rm -f "$known"
 fi
 ip=$(hcloud server ip "$name") || exit 1
-stamp "$minutes"
+# Without its labels a kept server keeps those of its last use, by which the reap may delete it
+# while the command runs.
+stamp "$minutes" || { echo "cloud-run: $name could not be labelled for its command" >&2; exit 1; }
 
 reached=no
 for _ in $(seq 1 40); do

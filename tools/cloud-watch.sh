@@ -25,9 +25,16 @@ plist=$HOME/Library/LaunchAgents/$label.plist
 log=$HOME/Library/Logs/GitDesk/cloud-watch.log
 here=$(cd "$(dirname "$0")" && pwd)
 
-# Each server as a line: its name, `go` or `stay`, and the seconds until it goes.
+# Each server as a line: its name, `go` or `stay`, and the seconds until it goes. It says why and
+# fails where hcloud is missing or the servers can't be listed, as without a network or with a
+# token that expired.
 servers() {
-    hcloud server list -l purpose=gitdesk-sim -o json | python3 -I -c '
+    command -v hcloud >/dev/null || { echo "cloud-watch: hcloud is not installed" >&2; return 69; }
+    if ! listed=$(hcloud server list -l purpose=gitdesk-sim -o json); then
+        echo "cloud-watch: the servers there are could not be listed" >&2
+        return 1
+    fi
+    printf '%s' "$listed" | python3 -I -c '
 import datetime, json, sys, time
 idle = int(sys.argv[1])
 now = time.time()
@@ -43,21 +50,24 @@ for server in json.load(sys.stdin) or []:
 
 case ${1:-} in
 reap)
-    command -v hcloud >/dev/null || { echo "cloud-watch: hcloud is not installed" >&2; exit 69; }
-    servers | while read -r name what left; do
+    lines=$(servers) || exit $?
+    failed=0
+    while read -r name what left; do
         [ "$what" = go ] || continue
         echo "$(date '+%Y-%m-%d %H:%M:%S') deleting $name, unused for more than $idle seconds"
-        hcloud server delete "$name" >/dev/null || echo "cloud-watch: $name was not deleted" >&2
-    done
+        hcloud server delete "$name" >/dev/null || { echo "cloud-watch: $name was not deleted" >&2; failed=1; }
+    done <<<"$lines"
+    exit "$failed"
     ;;
 list)
-    servers | while read -r name what left; do
+    lines=$(servers) || exit $?
+    while read -r name what left; do
         if [ "$what" = go ]; then
             echo "$name: unused for more than $idle seconds, goes at the next reap"
-        else
+        elif [ -n "$name" ]; then
             echo "$name: goes in $((left / 60)) minutes unless it is used"
         fi
-    done
+    done <<<"$lines"
     ;;
 install)
     context=$(hcloud context active) || exit 1

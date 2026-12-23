@@ -144,8 +144,8 @@ The fast tests, a suite, the smoke test and an end-to-end test of one feature ar
 where no slot is free, so run it in the background and wait for its notification. Where three
 or more sub-agents build at once, each runs its fast tests on a kept rented server instead,
 from its worktree, and its brief says so:
-`tools/cloud-run.sh -k dev -t ccx53 -m 60 -o <scratch>/cloud-<name> zig build test-fast --summary all`.
-`-t ccx53` is needed, and `--fork` has no effect there: the server gets the worktree alone.
+`tools/cloud-run.sh -k dev -m 60 -o <scratch>/cloud-<name> zig build test-fast --summary all`.
+`--fork` has no effect there: the server gets the worktree alone.
 The tests against git, the smoke parts and the Swift shell stay on this Mac, in their slots.
 The main session deletes the server with `tools/cloud-run.sh -x dev` when the last of them
 has landed. Never wait

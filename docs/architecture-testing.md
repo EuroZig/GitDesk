@@ -603,9 +603,9 @@ history of the round that failed, and the run's log. The day is run again in a c
 commit the summary names, with `-Dseeds`. The job files no issue.
 
 The full suite, `zig build test`, runs at a milestone's end on a server rented at Hetzner
-Cloud, started from a Mac: `tools/cloud-run.sh -t ccx53 zig build test`, some 45 minutes on its
-32 cores with the server's setup, within the hour Hetzner bills a server by. The binary of
-`test-sim`, the exploration at the suite's budget with the journeys and the sessions through a
+Cloud, started from a Mac: `tools/cloud-run.sh zig build test`, some 45 minutes on the
+32 cores of its default type, a ccx53, with the server's setup, within the hour Hetzner bills a
+server by. The binary of `test-sim`, the exploration at the suite's budget with the journeys and the sessions through a
 host, is built `ReleaseSafe` whatever `-Doptimize` says, and takes the longest: 13 minutes of
 compiling and 30 of running, the exploration of its 32 seeds 1740 s of them, with 39942 s of CPU
 and 9966 MiB at the peak; every other test of the suite is built in Debug. Under

@@ -28,7 +28,7 @@ hold for you; what follows is what a brief would otherwise repeat.
   exploration, in half a minute once it has a slot. Where the brief says other agents build
   side by side, run them on the kept rented server instead, from your worktree, in the
   background, as CLAUDE.md's "Commands" writes the line of `tools/cloud-run.sh -k dev`.
-  `-t ccx53` is needed, and `--fork` has no effect there. Never delete that server.
+  `--fork` has no effect there. Never delete that server.
 - Run no full suite (`zig build test`) and not the whole smoke test (`zig build smoke`): they
   are the main session's runs at the milestone's end. Where the step changes what the shell
   draws or reports, run an end-to-end test of that feature alone, its parts of

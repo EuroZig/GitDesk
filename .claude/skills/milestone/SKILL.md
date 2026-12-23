@@ -30,7 +30,7 @@ in: every test against git and the fake git, and the whole exploration, which na
 points no round and no journey reached.
 
 ```bash
-tools/cloud-run.sh -k dev -t ccx53 -m 120 -o <scratch>/pre \
+tools/cloud-run.sh -k dev -m 120 -o <scratch>/pre \
   zig build test-git test-sim --color off --summary all > <scratch>/pre.log 2>&1; echo "exit $?"
 ```
 
@@ -90,14 +90,13 @@ server after it.
 ## The full suite
 
 ```bash
-tools/cloud-run.sh -t ccx53 -m 240 -o <scratch>/full \
+tools/cloud-run.sh -m 240 -o <scratch>/full \
   zig build test --color off --summary all > <scratch>/full.log 2>&1; echo "full suite exit $?"
 ```
 
 - It is run in the background, and its notification waited for. The script copies the
   checkout as it is, rents the server, runs the command there and deletes the server on
-  every way out; its last line says whether a server is left. `-t ccx53` is needed: the
-  script's default has two cores.
+  every way out; its last line says whether a server is left.
 - `<scratch>/full.log` holds the run. `Build Summary` is its result, and a test that failed
   starts with `error:`; the simulation's says its seed, its round and the history made
   shorter. `<scratch>/full/histories/` holds the histories of the rounds that failed, which

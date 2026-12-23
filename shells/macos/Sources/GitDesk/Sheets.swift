@@ -703,10 +703,12 @@ final class ConflictsSheet: DialogFrame {
     private let skip: ActionButton
     /// The line under the rows, which says the files can be resolved elsewhere, while the model has it.
     private let elsewhere: NSTextField
-    /// The rows of the event drawn: each conflicted file's path, what its conflict is, how many
-    /// conflicts its markers mark and the words of its choices, then each resolved file's path and
-    /// what it is.
+    /// The rows of the event drawn: each conflicted file's path, folder and name, what its conflict
+    /// is, how many conflicts its markers mark and the words of its choices and its merge tool, then
+    /// each resolved file's path, folder and name, what it is and the words of its undo.
     private var rows: [[String?]] = []
+    /// The buttons of the rows drawn, in their order.
+    private var buttons: [ActionButton] = []
 
     init(core: Core) {
         commandLine = ActionButton(text(GD_TEXT_open_in_command_line_ellipsis), identifier: "conflicts.commandLine",
@@ -746,24 +748,24 @@ final class ConflictsSheet: DialogFrame {
         let conflicts = list(model.conflicts, model.conflicts_len)
         let resolved = list(model.resolved, model.resolved_len)
         let drawn = conflicts.map { file -> [String?] in
-            [text(file.path), text(file.conflict), optional(file.has_marked, file.marked), text(file.useHead),
-             optional(file.has_useIncoming, file.useIncoming)]
-        } + resolved.map { file -> [String?] in [text(file.path), text(file.resolution)] }
+            [text(file.path), optional(file.has_folder, file.folder), text(file.name), text(file.conflict),
+             optional(file.has_marked, file.marked), text(file.useHead),
+             optional(file.has_useIncoming, file.useIncoming), optional(file.has_openInMergeTool, file.openInMergeTool)]
+        } + resolved.map { file -> [String?] in
+            [text(file.path), optional(file.has_folder, file.folder), text(file.name), text(file.resolution),
+             file.undo != 0 ? text(GD_TEXT_undo) : nil]
+        }
         if drawn != rows {
             rows = drawn
             files.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            for file in conflicts {
-                let drawn = fileRow(file)
-                files.addArrangedSubview(drawn)
-                drawn.widthAnchor.constraint(equalTo: files.widthAnchor).isActive = true
-            }
-            for file in resolved { files.addArrangedSubview(resolvedRow(file)) }
-        }
-        for case let file as NSStackView in files.arrangedSubviews {
-            for case let part as NSStackView in file.arrangedSubviews {
-                for case let button as ActionButton in part.arrangedSubviews { button.enable(shown) }
+            let made = conflicts.map(fileRow) + resolved.map(resolvedRow)
+            buttons = made.flatMap(\.1)
+            for (view, _) in made {
+                files.addArrangedSubview(view)
+                view.widthAnchor.constraint(equalTo: files.widthAnchor).isActive = true
             }
         }
+        for button in buttons { button.enable(shown) }
         commandLine.enable(shown)
         let aborting = optional(model.has_abortButton, model.abortButton)
         abort.title = aborting ?? ""
@@ -785,8 +787,8 @@ final class ConflictsSheet: DialogFrame {
     /// A conflicted file: its folder and its name, at the trailing end of their line how many
     /// conflicts its markers mark where the model counts them, what each side did to it, and under
     /// them the sides to take, one where the row offers one, and the apps it opens in: the merge tool
-    /// where the row offers it, and the editor.
-    private func fileRow(_ file: gd_ConflictedFile) -> NSView {
+    /// where the row offers it, and the editor; and its buttons.
+    private func fileRow(_ file: gd_ConflictedFile) -> (NSView, [ActionButton]) {
         let path = text(file.path)
         let name = FileName(weight: .medium)
         name.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: path, prefix: "conflict")
@@ -847,12 +849,12 @@ final class ConflictsSheet: DialogFrame {
                           spacing: 8, insets: 12)
         // The first line is as wide as the row, so the count is at its trailing end.
         title.widthAnchor.constraint(equalTo: file.widthAnchor, constant: -24).isActive = true
-        return file
+        return (file, sides + others)
     }
 
     /// A resolved file: its folder and its name, what it is, and the button that undoes its
-    /// resolution where the model offers it.
-    private func resolvedRow(_ file: gd_ResolvedFile) -> NSView {
+    /// resolution where the model offers it; and its buttons.
+    private func resolvedRow(_ file: gd_ResolvedFile) -> (NSView, [ActionButton]) {
         let path = text(file.path)
         let name = FileName(weight: .medium)
         name.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: path, prefix: "resolved")
@@ -860,14 +862,14 @@ final class ConflictsSheet: DialogFrame {
         resolution.textColor = .secondaryLabelColor
         resolution.setAccessibilityIdentifier("resolved.state:\(path)")
         let title = row([symbol("checkmark.circle.fill", size: 12, color: .systemGreen), name], spacing: 6)
-        guard file.undo != 0 else { return column([title, resolution], spacing: 8, insets: 12) }
+        guard file.undo != 0 else { return (column([title, resolution], spacing: 8, insets: 12), []) }
         let core = self.core
         let undo = ActionButton(text(GD_TEXT_undo), identifier: "resolved.undo:\(path)",
                                 stands: GD_ACTION_conflict_undo) {
             core.send(path, gd_send_conflict_undo)
         }
         undo.controlSize = .small
-        return column([title, resolution, row([undo], spacing: 6)], spacing: 8, insets: 12)
+        return (column([title, resolution, row([undo], spacing: 6)], spacing: 8, insets: 12), [undo])
     }
 }
 

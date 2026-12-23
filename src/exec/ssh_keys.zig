@@ -66,7 +66,7 @@ pub fn set(work: *Work, request: t.SshKeyRequest) !void {
 }
 
 /// The `core.sshCommand` GitDesk writes to connect with the key of the file `file` alone.
-pub fn commandOf(a: Allocator, file: []const u8) ![]const u8 {
+fn commandOf(a: Allocator, file: []const u8) ![]const u8 {
     return std.mem.concat(a, u8, &.{ command_start, try git.shellQuoted(a, file), command_end });
 }
 
@@ -74,7 +74,7 @@ const command_start = "ssh -i ";
 const command_end = " -o IdentitiesOnly=yes";
 
 /// The key's file of `command`, where it is a `core.sshCommand` GitDesk wrote; null where not.
-pub fn keyOf(a: Allocator, command: []const u8) !?[]const u8 {
+fn keyOf(a: Allocator, command: []const u8) !?[]const u8 {
     if (!std.mem.startsWith(u8, command, command_start) or !std.mem.endsWith(u8, command, command_end)) return null;
     const middle = command[command_start.len .. command.len - command_end.len];
     if (middle.len < 2 or middle[0] != '\'' or middle[middle.len - 1] != '\'') return null;
@@ -85,7 +85,7 @@ pub fn keyOf(a: Allocator, command: []const u8) !?[]const u8 {
 }
 
 /// Where git connects for a remote over SSH, as its URL names it.
-pub const Target = struct {
+const Target = struct {
     user: ?[]const u8 = null,
     host: []const u8,
     port: ?[]const u8 = null,
@@ -94,7 +94,7 @@ pub const Target = struct {
 /// The user, the host and the port git hands ssh for the remote at `url`: of `ssh://`,
 /// `git+ssh://` and `ssh+git://`, and of scp's `[user@]host:path`. Null for any other, HTTPS, a
 /// path and `file://` among them, and for a host or a user that starts with `-`, which git refuses.
-pub fn targetOf(url: []const u8) ?Target {
+fn targetOf(url: []const u8) ?Target {
     const parts = git.urlOf(url) orelse return null;
     if (parts.scheme) |name| {
         const ssh = std.mem.eql(u8, name, "ssh") or std.mem.eql(u8, name, "git+ssh") or

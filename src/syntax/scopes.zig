@@ -47,7 +47,7 @@ pub const Case = enum {
 /// The names GitHub's themes colour by, and the case of each. A scope begins with a name where
 /// its parts, split at the dots, begin with the name's: `constant.numeric` with `constant`, and
 /// `constants` not. The first name a scope begins with gives its case.
-pub const table = [_]struct { []const u8, Case }{
+const table = [_]struct { []const u8, Case }{
     .{ "comment", .comment },
     .{ "keyword.operator", .operator },
     .{ "keyword", .keyword },

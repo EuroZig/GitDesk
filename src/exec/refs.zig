@@ -57,6 +57,8 @@ pub fn localDefault(branches: []const []const u8, current: ?[]const u8) []const 
     return current orelse if (branches.len != 0) branches[0] else "main";
 }
 
+/// `branches`, `tips` and `committed` are of one length, as `parseRefs` appends to the three
+/// together.
 pub const Refs = struct {
     branches: []const []const u8 = &.{},
     /// The sha of the tip of each of `branches`, in its order: empty where git printed none.
@@ -99,8 +101,7 @@ pub fn countBranches(
     };
     var out: std.ArrayList(t.BranchCount) = .empty;
     var asked: std.ArrayList(usize) = .empty;
-    for (refs.branches, 0..) |branch, i| {
-        const tip = if (i < refs.tips.len) refs.tips[i] else "";
+    for (refs.branches, refs.tips) |branch, tip| {
         if (tip.len == 0) continue;
         if (current) |name| if (std.mem.eql(u8, name, branch)) continue;
         const none: t.AheadBehind = .{ .ahead = 0, .behind = 0 };
@@ -178,20 +179,19 @@ pub fn branchTipsOf(
     merged: []const u8,
 ) Allocator.Error![]const t.BranchTip {
     var default_tip: []const u8 = "";
-    for (refs.branches, 0..) |branch, i| if (std.mem.eql(u8, branch, default) and i < refs.tips.len) {
-        default_tip = refs.tips[i];
+    for (refs.branches, refs.tips) |branch, tip| if (std.mem.eql(u8, branch, default)) {
+        default_tip = tip;
     };
     var listed: std.StringHashMapUnmanaged(void) = .empty;
     var lines = std.mem.tokenizeAny(u8, merged, "\r\n");
     while (lines.next()) |line| try listed.put(a, cut(line, "refs/heads/") orelse continue, {});
     var out: std.ArrayList(t.BranchTip) = .empty;
-    for (refs.branches, 0..) |branch, i| {
-        const tip = if (i < refs.tips.len) refs.tips[i] else "";
+    for (refs.branches, refs.tips, refs.committed) |branch, tip, committed| {
         if (tip.len == 0) continue;
         const at_default = std.mem.eql(u8, branch, default) or std.mem.eql(u8, tip, default_tip);
         try out.append(a, .{
             .branch = branch,
-            .committed = if (i < refs.committed.len) refs.committed[i] else 0,
+            .committed = committed,
             .merged = listed.contains(branch) and !at_default,
         });
     }

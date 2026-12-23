@@ -29,11 +29,9 @@ pub const convert = @import("convert.zig");
 pub const Entry = @import("grammar.zig").Entry;
 pub const Table = @import("files.zig").Table;
 pub const Languages = @import("grammar.zig").Languages;
-pub const Grammar = @import("grammar.zig").Grammar;
 pub const badRegex = @import("grammar.zig").badRegex;
 pub const Lines = @import("tokenizer.zig").Lines;
 pub const Span = @import("tokenizer.zig").Span;
-pub const Deadline = @import("tokenizer.zig").Deadline;
 
 test {
     _ = scopes;

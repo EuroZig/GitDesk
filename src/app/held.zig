@@ -12,7 +12,6 @@ const Always = uim.Always;
 pub fn Held(comptime T: type) type {
     return struct {
         const Self = @This();
-        pub const Value = T;
 
         arena: ?ArenaAllocator = null,
         value: ?T = null,

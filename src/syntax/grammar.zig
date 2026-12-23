@@ -25,7 +25,7 @@ pub const Entry = struct {
 
 /// The grammars the tokeniser has, by their scope names, each block read, and unpacked, where it
 /// is first needed. The threads that tokenise share it.
-pub const Blocks = struct {
+const Blocks = struct {
     gpa: Allocator,
     io: Io,
     entries: []const Entry,
@@ -92,7 +92,7 @@ pub fn badRegex(arena: Allocator, b: Block) !?[]const u8 {
 
 /// A raw flate stream unpacked to the `len` bytes it holds. Fails as `BadGrammar` where it holds
 /// other than `len` bytes.
-pub fn unpack(gpa: Allocator, packed_bytes: []const u8, len: u32) ![]u8 {
+fn unpack(gpa: Allocator, packed_bytes: []const u8, len: u32) ![]u8 {
     const out = try gpa.alloc(u8, len);
     errdefer gpa.free(out);
     var in: Io.Reader = .fixed(packed_bytes);
@@ -208,7 +208,6 @@ const RuleState = struct {
 /// time (`Languages.acquire`).
 pub const Grammar = struct {
     blocks: *Blocks,
-    gpa: Allocator,
     arena_state: std.heap.ArenaAllocator,
     /// The scope name of its language.
     scope: []const u8,
@@ -229,19 +228,20 @@ pub const Grammar = struct {
         const gpa = blocks.gpa;
         const g = try gpa.create(Grammar);
         errdefer gpa.destroy(g);
-        g.* = .{ .blocks = blocks, .gpa = gpa, .arena_state = .init(gpa), .scope = top.scope };
+        g.* = .{ .blocks = blocks, .arena_state = .init(gpa), .scope = top.scope };
         errdefer g.arena_state.deinit();
         _ = try g.addPart(top);
         return g;
     }
 
     fn destroy(g: *Grammar) void {
+        const gpa = g.blocks.gpa;
         for (g.parts.items) |part| for (part.rules) |held| {
-            if (held.list) |l| l.deinit(g.gpa);
-            if (held.while_list) |l| l.deinit(g.gpa);
+            if (held.list) |l| l.deinit(gpa);
+            if (held.while_list) |l| l.deinit(gpa);
         };
         g.arena_state.deinit();
-        g.gpa.destroy(g);
+        gpa.destroy(g);
     }
 
     fn arena(g: *Grammar) Allocator {
@@ -393,7 +393,7 @@ pub const Grammar = struct {
             const end = try g.endSource(ref);
             if (end.has_back_references) {
                 const index = if (view.flags.apply_end_last) l.items.items.len - 1 else 0;
-                try l.setSource(g.gpa, index, end_rule orelse "");
+                try l.setSource(g.blocks.gpa, index, end_rule orelse "");
             }
         }
         return g.compiled(l, allow_a, allow_g);
@@ -431,7 +431,7 @@ pub const Grammar = struct {
             g.state(ref).while_list = l;
         }
         const l = g.state(ref).while_list.?;
-        if (w.has_back_references) try l.setSource(g.gpa, 0, end_rule orelse "");
+        if (w.has_back_references) try l.setSource(g.blocks.gpa, 0, end_rule orelse "");
         return g.compiled(l, allow_a, allow_g);
     }
 
@@ -442,6 +442,6 @@ pub const Grammar = struct {
         const io = g.blocks.io;
         const start = Io.Clock.Timestamp.now(io, .awake);
         defer g.compiling.nanoseconds += start.untilNow(io).raw.nanoseconds;
-        return l.compile(g.gpa, allow_a, allow_g);
+        return l.compile(g.blocks.gpa, allow_a, allow_g);
     }
 };

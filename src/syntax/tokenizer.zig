@@ -211,11 +211,6 @@ pub const Lines = struct {
             }
             try spans.append(l.gpa, .{ .start = start, .end = end, .scope = scope });
         }
-        // The line holds the scope of the stack where no token was produced.
-        if (l.tokens.items.len == 0 and len > 0) if (l.stack.?.content_scope) |case| {
-            const scope = case.spanOf(line) orelse return;
-            try spans.append(l.gpa, .{ .start = 0, .end = @intCast(len), .scope = scope });
-        };
     }
 
     /// The case a rule's name gives, its captures filled in by a match.
@@ -285,7 +280,7 @@ pub const Lines = struct {
                 return stack;
             };
             const caps = m.captures;
-            const has_advanced = caps.len > 0 and caps[0].end > pos;
+            const has_advanced = caps[0].end > pos;
 
             if (m.target.eql(Ref.end)) {
                 const popped_view = g.rule(stack.rule);
@@ -382,19 +377,13 @@ pub const Lines = struct {
                 stack = w.parent.?;
                 break;
             };
-            if (!m.target.eql(Ref.@"while")) {
-                stack = w.parent.?;
-                break;
-            }
-            if (m.captures.len > 0) {
-                try l.produce(w.content_scope, m.captures[0].start);
-                try l.handleCaptures(line, is_first, w, w.rule.part, g.rule(w.rule).endCaptures(), m.captures);
-                try l.produce(w.content_scope, m.captures[0].end);
-                anchor = m.captures[0].end;
-                if (m.captures[0].end > pos) {
-                    pos = m.captures[0].end;
-                    is_first = false;
-                }
+            try l.produce(w.content_scope, m.captures[0].start);
+            try l.handleCaptures(line, is_first, w, w.rule.part, g.rule(w.rule).endCaptures(), m.captures);
+            try l.produce(w.content_scope, m.captures[0].end);
+            anchor = m.captures[0].end;
+            if (m.captures[0].end > pos) {
+                pos = m.captures[0].end;
+                is_first = false;
             }
         }
         return .{ .stack = stack, .pos = pos, .anchor = anchor, .is_first = is_first };

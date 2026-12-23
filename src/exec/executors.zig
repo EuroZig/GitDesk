@@ -74,7 +74,7 @@ const lfs = @import("lfs.zig");
 pub const M = shared.M;
 pub const t = shared.t;
 pub const Host = shared.Host;
-pub const Job = shared.Job;
+const Job = shared.Job;
 const Work = work_file.Work;
 const running = @import("gitdesk_machine").running;
 

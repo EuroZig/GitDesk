@@ -67,7 +67,6 @@ const commit_history = @import("app/history.zig");
 const area_issues = @import("app/issues.zig");
 const edit_columns = @import("app/columns.zig");
 const edit_mirrors = @import("app/mirrors.zig");
-const message_links = @import("app/links.zig");
 const commit_message = @import("app/message.zig");
 const area_reflog = @import("app/reflog.zig");
 const area_stash = @import("app/stash.zig");
@@ -1890,7 +1889,7 @@ test {
     _ = @import("app/held.zig");
     _ = @import("app/edited.zig");
     _ = @import("app/fuzzy.zig");
-    _ = message_links;
+    _ = @import("app/links.zig");
     _ = commit_message;
     _ = @import("app/path_index.zig");
     _ = @import("app/status_index.zig");

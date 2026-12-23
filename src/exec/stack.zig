@@ -43,9 +43,9 @@ pub fn setParent(work: *Work, request: t.BranchParentPick) !void {
     const a = work.arena;
     const branch_ref = try a.print("refs/heads/{s}", .{request.branch});
     const parent_ref = try a.print("refs/heads/{s}", .{parent});
-    // Both are branches of the repository, as `git branch` would say.
-    _ = try work.run.out(&.{ "rev-parse", "--verify", "--quiet", branch_ref });
-    _ = try work.run.out(&.{ "rev-parse", "--verify", "--quiet", parent_ref });
+    // Both are branches of the repository.
+    if (!try work.run.hasRef(branch_ref)) return work.run.fail("the repository has no branch {s}", .{request.branch});
+    if (!try work.run.hasRef(parent_ref)) return work.run.fail("the repository has no branch {s}", .{parent});
     const kept = for (try read(work)) |s| {
         if (std.mem.eql(u8, s.branch, request.branch)) break s.base;
     } else null;

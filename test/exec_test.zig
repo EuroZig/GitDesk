@@ -10830,9 +10830,16 @@ test "stacked branches: Parent Branch keeps the base where it is in the branch's
     const status = try s.status(repo);
     try expectEqualStrings("other", (try tipIn(status, "feature/ui")).parent.?);
     try expectEqual(1, (try tipIn(status, "feature/ui")).behindParent);
-    // A branch the repository lacks fails, and writes nothing.
-    _ = try s.expectFailure(.@"Git.SetParent", repo, .{ .branch = "feature/ui", .parent = "nowhere" });
+    // A branch the repository lacks fails, says so, and writes nothing.
+    try expectEqualStrings(
+        "the repository has no branch nowhere",
+        try s.expectFailure(.@"Git.SetParent", repo, .{ .branch = "feature/ui", .parent = "nowhere" }),
+    );
     try expectEqualStrings("other", (try configValue(s, "work", "branch.feature/ui.gitdeskParent")).?);
+    try expectEqualStrings(
+        "the repository has no branch gone",
+        try s.expectFailure(.@"Git.SetParent", repo, .{ .branch = "gone", .parent = "other" }),
+    );
 }
 
 test "stacked branches: a key of a branch's own in git's config goes with it as git renames, copies and deletes it" {
@@ -11052,6 +11059,10 @@ test "stacked branches: a restack stopped at a conflict and aborted leaves every
     try expectEqualStrings(c_commit, try s.revParse("work", "c"));
     try expectEqualStrings(b_base, (try configValue(s, "work", "branch.b.gitdeskBase")).?);
     try expectEqualStrings(c_base, (try configValue(s, "work", "branch.c.gitdeskBase")).?);
+    // A parent that is gone fails before anything is rebased, and says so.
+    const gone: t.RestackRequest = .{ .steps = &.{.{ .branch = "b", .parent = "gone" }}, .back = "main" };
+    try expectEqualStrings("the branch gone has no commit", try s.expectFailure(.@"Git.Restack", repo, gone));
+    try expectEqualStrings(b_commit, try s.revParse("work", "b"));
 }
 
 // ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
@@ -11096,9 +11107,10 @@ test "git-flow: Set Up writes git-flow's keys and makes develop, the status read
     });
     try expectEqualStrings("develop", (try configValue(s, "work", "gitflow.branch.feature/login.base")).?);
     try expectEqualStrings("develop", (try configValue(s, "work", "branch.feature/login.gitdeskParent")).?);
-    // A production branch the repository lacks fails.
+    // A production branch the repository lacks fails, and says so.
     const missing: t.GitFlow = .{ .production = "nowhere", .development = "dev", .prefixes = .{} };
-    _ = try s.expectFailure(.@"Git.SetUpGitFlow", repo, missing);
+    const cause = try s.expectFailure(.@"Git.SetUpGitFlow", repo, missing);
+    try expectEqualStrings("the repository has no branch nowhere", cause);
 }
 
 test "git-flow: Finish fast-forwards a feature of one commit, merges another, deletes it; Rename keeps a base" {

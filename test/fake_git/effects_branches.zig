@@ -245,12 +245,12 @@ pub fn perform(
         // is in the branch's history, else the commit the two last shared (ADR 0299).
         .@"Git.SetParent" => {
             const repo = try world.subjectRepo(subject);
-            const tip = refIn(repo.git.branches.items, request.branch) orelse
-                return world.fail("fatal: Needed a single revision", .{});
             const parent = request.parent orelse
                 return repo_file.keepParent(world, repo.git, request.branch, null, "");
+            const tip = refIn(repo.git.branches.items, request.branch) orelse
+                return world.refuse("the repository has no branch {s}", .{request.branch});
             const parent_tip = refIn(repo.git.branches.items, parent) orelse
-                return world.fail("fatal: Needed a single revision", .{});
+                return world.refuse("the repository has no branch {s}", .{parent});
             if (repo_file.stackedOf(repo.git, request.branch)) |s| {
                 if (s.base.len != 0 and try world.isAncestor(a, s.base, tip)) {
                     return repo_file.keepParent(world, repo.git, request.branch, parent, s.base);
@@ -267,7 +267,7 @@ pub fn perform(
             if (request.steps.len == 0) return world.refuse("no branch to restack is named", .{});
             const branches = repo.git.branches.items;
             const onto = refIn(branches, request.steps[0].parent) orelse
-                return world.fail("fatal: Needed a single revision", .{});
+                return world.refuse("the branch {s} has no commit", .{request.steps[0].parent});
             const last = request.steps[request.steps.len - 1].branch;
             const last_tip = refIn(branches, last) orelse
                 return world.fail("fatal: invalid upstream 'refs/heads/{s}'", .{last});
@@ -321,7 +321,7 @@ pub fn perform(
         .@"Git.SetUpGitFlow" => {
             const repo = try world.subjectRepo(subject);
             const production = refIn(repo.git.branches.items, request.production) orelse
-                return world.fail("fatal: Needed a single revision", .{});
+                return world.refuse("the repository has no branch {s}", .{request.production});
             if (refIn(repo.git.branches.items, request.development) == null) {
                 try setRef(world.w(), &repo.git.branches, try world.keep(request.development), production);
             }

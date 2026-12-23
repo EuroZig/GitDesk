@@ -144,7 +144,7 @@ pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
         .folder, .file => {},
         .branch => {
             const name = try std.mem.concat(work.arena, u8, &.{ "refs/heads/", ref });
-            found.branch = try work.run.succeeds(&.{ "rev-parse", "--verify", "--quiet", name });
+            found.branch = try work.run.hasRef(name);
         },
         .commit => {
             const sha = try work.run.commitOf(ref) orelse return found;

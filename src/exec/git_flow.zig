@@ -17,7 +17,7 @@ pub fn setUp(work: *Work, flow: t.GitFlow) !void {
     const a = work.arena;
     const production = try a.print("refs/heads/{s}", .{flow.production});
     const development = try a.print("refs/heads/{s}", .{flow.development});
-    _ = try r.out(&.{ "rev-parse", "--verify", "--quiet", production });
+    if (!try r.hasRef(production)) return r.fail("the repository has no branch {s}", .{flow.production});
     if (!try r.hasRef(development)) {
         _ = try r.out(&.{ "branch", "--no-track", "--end-of-options", flow.development, flow.production });
     }

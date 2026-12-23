@@ -6,7 +6,7 @@ const t = @import("../../types.zig");
 const dialogs = @import("dialogs.zig");
 const activated = dialogs.activated;
 const cancel = dialogs.cancel;
-const dont_show_again = dialogs.dont_show_again;
+const confirm = dialogs.confirm;
 
 pub const views: []const uim.def.View = &.{
     // Generic error from an operation: it holds the error that opened it, which words it.
@@ -42,192 +42,40 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // Confirm discarding the changes of a file, of lines or of a hunk.
-    .{
-        .name = .ConfirmDiscardChangesDialog,
-        .kind = .dialog,
-        .params = t.DiscardParams,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmDiscardChangesDialog, t.DiscardParams, .@"Op.DiscardChanges", .dont_show_again),
     // Branch › Discard All Changes…
-    .{
-        .name = .ConfirmDiscardAllChangesDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmDiscardAllChangesDialog, null, .@"Op.DiscardChanges", .none),
     // Confirm dropping the stash.
-    .{
-        .name = .ConfirmDiscardStashDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardStash") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmDiscardStashDialog, null, .@"Op.DiscardStash", .dont_show_again),
     // A branch has one stash: stashing where it has one asks first, and overwrites it (params:
     // what the stash is made for, the branch a switch goes to, a drag's drop), as GitHub Desktop
     // does (ADR 0247).
-    .{
-        .name = .ConfirmOverwriteStashDialog,
-        .kind = .dialog,
-        .params = t.OverwriteStashParams,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"OverwriteStash.Route") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmOverwriteStashDialog, t.OverwriteStashParams, .@"OverwriteStash.Route", .none),
     // Checking out a commit detaches HEAD.
-    .{
-        .name = .ConfirmCheckoutCommitDialog,
-        .kind = .dialog,
-        .params = t.Commit,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CheckoutCommit") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmCheckoutCommitDialog, t.Commit, .@"Op.CheckoutCommit", .dont_show_again),
     // Are you sure you want to force push?
-    .{
-        .name = .ConfirmForcePushDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ForcePush") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmForcePushDialog, null, .@"Op.ForcePush", .dont_show_again),
     // Confirm undoing the last commit.
-    .{
-        .name = .ConfirmUndoCommitDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.UndoCommit") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmUndoCommitDialog, null, .@"Op.UndoCommit", .dont_show_again),
     // Confirm removing a linked worktree.
-    .{
-        .name = .ConfirmRemoveWorktreeDialog,
-        .kind = .dialog,
-        .params = t.Worktree,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveWorktree") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmRemoveWorktreeDialog, t.Worktree, .@"Op.RemoveWorktree", .dont_show_again),
     // Confirm removing the submodule of the menu it was opened from, as Tower's Delete Submodule
     // asks.
-    .{
-        .name = .ConfirmRemoveSubmoduleDialog,
-        .kind = .dialog,
-        .params = t.Submodule,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveSubmodule") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmRemoveSubmoduleDialog, t.Submodule, .@"Op.RemoveSubmodule", .none),
     // Remove the remote of the menu it was opened from, which names the local branches that track
     // it: they are left without an upstream.
-    .{
-        .name = .ConfirmRemoveRemoteDialog,
-        .kind = .dialog,
-        .params = t.Remote,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveRemote") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmRemoveRemoteDialog, t.Remote, .@"Op.RemoveRemote", .none),
     // Some included changes are hidden by the filter.
-    .{
-        .name = .ConfirmCommitFilteredChangesDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.Commit") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmCommitFilteredChangesDialog, null, .@"Op.Commit", .dont_show_again),
     // A commit takes files over 100 MiB that Git LFS doesn't store, which the error it holds names:
     // Commit Anyway makes the commit it asked before, and Cancel leaves the form as it was, as
     // GitHub Desktop's `OversizedFiles` asks (docs/decisions.md).
-    .{
-        .name = .ConfirmCommitLargeFilesDialog,
-        .kind = .dialog,
-        .params = t.LargeFilesParams,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"CommitAnyway.Route") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmCommitLargeFilesDialog, t.LargeFilesParams, .@"CommitAnyway.Route", .none),
     // Reset the branch to the (unpushed) commit of the menu it was opened from.
-    .{
-        .name = .ConfirmResetToCommitDialog,
-        .kind = .dialog,
-        .params = t.Commit,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ResetToCommit") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmResetToCommitDialog, t.Commit, .@"Op.ResetToCommit", .none),
     // Reset the current branch, or a detached HEAD, to the commit of an entry of the reflog, which
     // keeps the changes of the working tree (docs/decisions.md).
-    .{
-        .name = .ConfirmResetToEntryDialog,
-        .kind = .dialog,
-        .params = t.Commit,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ResetToEntry") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmResetToEntryDialog, t.Commit, .@"Op.ResetToEntry", .none),
     // Delete a local tag.
-    .{
-        .name = .ConfirmDeleteTagDialog,
-        .kind = .dialog,
-        .params = t.DeleteTagParams,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.DeleteTag") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmDeleteTagDialog, t.DeleteTagParams, .@"Op.DeleteTag", .none),
 };

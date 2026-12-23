@@ -26,6 +26,53 @@ pub const dont_show_again: uim.def.Action = .{
     .do = .to(.@"Op.ToggleDontShowAgain"),
 };
 
+/// A dialog of the form of its name, over params of the type `params` where it has any: Submit
+/// runs `op` where the form is valid, Cancel closes it.
+pub fn formDialog(comptime name: uim.def.Name, comptime params: ?type, comptime op: uim.def.Name) uim.def.View {
+    comptime {
+        const actions = [_]uim.def.Action{
+            .{ .name = .@"dialog.submit", .do = .to(op), .valid_form = true },
+            cancel,
+            activated,
+        };
+        return .{
+            .name = name,
+            .kind = .dialog,
+            .form = name,
+            .params = params,
+            .view_model = t.FormDialogModel,
+            .actions = &actions,
+        };
+    }
+}
+
+/// Whether a confirmation has the box `dont_show_again`.
+pub const Box = enum { dont_show_again, none };
+
+/// A confirmation, over params of the type `params` where it has any: Submit runs `op`, Cancel
+/// closes it, and `box` says whether it has the box "Do not show this message again".
+pub fn confirm(
+    comptime name: uim.def.Name,
+    comptime params: ?type,
+    comptime op: uim.def.Name,
+    comptime box: Box,
+) uim.def.View {
+    comptime {
+        const submit: uim.def.Action = .{ .name = .@"dialog.submit", .do = .to(op) };
+        const actions: []const uim.def.Action = switch (box) {
+            .dont_show_again => &.{ submit, dont_show_again, cancel, activated },
+            .none => &.{ submit, cancel, activated },
+        };
+        return .{
+            .name = name,
+            .kind = .dialog,
+            .params = params,
+            .view_model = t.ConfirmModel,
+            .actions = actions,
+        };
+    }
+}
+
 /// A branch picked in the dialog of a merge or of a rebase: the edit of its field sends it, and git
 /// works out whether a merge of it would conflict (`Op.PreviewMerge`,
 /// docs/adr/0298-an-edit-of-a-field-sends-an-action.md).
@@ -39,17 +86,7 @@ const preview: uim.def.Action = .{
 pub const views: []const uim.def.View = &.{
     // Give the repository open a display alias in the list. The field starts with the alias it
     // has (ADR 0172).
-    .{
-        .name = .CreateAliasDialog,
-        .kind = .dialog,
-        .form = .CreateAliasDialog,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.CreateAliasDialog, null, .@"Op.SetRepositoryAlias"),
     // The sheet New Issue: a title, a description, its labels, the branches and tags it is about,
     // picked of the repository's, its milestone, parent and the issues that block it. The issue
     // made is selected
@@ -116,46 +153,13 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // Worktree name, local path, branch name.
-    .{
-        .name = .AddWorktreeDialog,
-        .kind = .dialog,
-        .form = .AddWorktreeDialog,
-        .params = t.MaybeBranch,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddWorktree"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.AddWorktreeDialog, t.MaybeBranch, .@"Op.AddWorktree"),
     // The name of a linked worktree, which opens as the last part of its folder: the folder moves
     // to that name beside where it is (params: worktree).
-    .{
-        .name = .RenameWorktreeDialog,
-        .kind = .dialog,
-        .form = .RenameWorktreeDialog,
-        .params = t.Worktree,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameWorktree"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.RenameWorktreeDialog, t.Worktree, .@"Op.RenameWorktree"),
     // New branch from the current branch (or from a commit). The core sanitizes the name. Opened
     // from the cherry-pick dialog, it picks that dialog's commit onto the branch it makes.
-    .{
-        .name = .CreateBranchDialog,
-        .kind = .dialog,
-        .form = .CreateBranchDialog,
-        .params = t.NewBranchParams,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"CreateBranch.Route"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.CreateBranchDialog, t.NewBranchParams, .@"CreateBranch.Route"),
     // Uncommitted changes: leave them on the current branch (stash) or bring them along. It
     // names the local branch that is checked out (params: branch, and the remote of a remote's).
     .{
@@ -174,124 +178,28 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // Rename the branch (warns that the remote branch is not renamed).
-    .{
-        .name = .RenameBranchDialog,
-        .kind = .dialog,
-        .form = .RenameBranchDialog,
-        .params = t.MaybeBranch,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameBranch"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.RenameBranchDialog, t.MaybeBranch, .@"Op.RenameBranch"),
     // Push Branch: the branch of the menu, else the current one, to the remote and the branch on
     // it the form picks, by force with lease where its box is checked, as Tower's dialog pushes it
     // (docs/decisions.md).
-    .{
-        .name = .PushBranchDialog,
-        .kind = .dialog,
-        .form = .PushBranchDialog,
-        .params = t.MaybeBranch,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.PushBranch"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.PushBranchDialog, t.MaybeBranch, .@"Op.PushBranch"),
     // Add a remote: its name, proposed as origin where the repository has none, and its URL.
-    .{
-        .name = .AddRemoteDialog,
-        .kind = .dialog,
-        .form = .AddRemoteDialog,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddRemote"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.AddRemoteDialog, null, .@"Op.AddRemote"),
     // Set Up Git-Flow and Edit Git-Flow: git-flow's branches and prefixes, as `git flow init`
     // asks for them (docs/adr/0300-branches-follow-a-workflow.md).
-    .{
-        .name = .GitFlowSetupDialog,
-        .kind = .dialog,
-        .form = .GitFlowSetupDialog,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetUpGitFlow"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.GitFlowSetupDialog, null, .@"Op.SetUpGitFlow"),
     // Start Feature and the others: the name of the branch after the prefix of its kind.
-    .{
-        .name = .GitFlowStartDialog,
-        .kind = .dialog,
-        .form = .GitFlowStartDialog,
-        .params = t.GitFlowStart,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.StartGitFlowBranch"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.GitFlowStartDialog, t.GitFlowStart, .@"Op.StartGitFlowBranch"),
     // Finish Feature and the others: the branch of the menu, else the one checked out, merged into
     // its base, and deleted where the box says so.
-    .{
-        .name = .GitFlowFinishDialog,
-        .kind = .dialog,
-        .form = .GitFlowFinishDialog,
-        .params = t.MaybeBranch,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.FinishGitFlowBranch"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.GitFlowFinishDialog, t.MaybeBranch, .@"Op.FinishGitFlowBranch"),
     // Add a submodule: the URL of the repository it clones, and its path in the working tree, as
     // Tower's Add Submodule asks (docs/decisions.md).
-    .{
-        .name = .AddSubmoduleDialog,
-        .kind = .dialog,
-        .form = .AddSubmoduleDialog,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddSubmodule"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.AddSubmoduleDialog, null, .@"Op.AddSubmodule"),
     // Rename the remote of the menu it was opened from, with its branches and the upstreams on it.
-    .{
-        .name = .RenameRemoteDialog,
-        .kind = .dialog,
-        .form = .RenameRemoteDialog,
-        .params = t.Remote,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameRemote"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.RenameRemoteDialog, t.Remote, .@"Op.RenameRemote"),
     // Edit the URL of the remote of the menu it was opened from, which the field opens with.
-    .{
-        .name = .EditRemoteUrlDialog,
-        .kind = .dialog,
-        .form = .EditRemoteUrlDialog,
-        .params = t.Remote,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.EditRemoteUrl"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.EditRemoteUrlDialog, t.Remote, .@"Op.EditRemoteUrl"),
     // Delete the branch, optionally on the remote too.
     .{
         .name = .DeleteBranchDialog,
@@ -352,47 +260,15 @@ pub const views: []const uim.def.View = &.{
     // drop). Cancelling goes back to what asked for it: a move by the keyboard goes on, to a place
     // that may write nothing the upstream holds. Its box turns Settings › Prompts › Force pushing
     // off as it is confirmed, whatever follows.
-    .{
-        .name = .ConfirmRebaseForcePushDialog,
-        .kind = .dialog,
-        .params = t.StashBeforeRebaseParams,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.BeginRewrite") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmRebaseForcePushDialog, t.StashBeforeRebaseParams, .@"Op.BeginRewrite", .dont_show_again),
     // A rebase, a reorder, a squash or a pull that rebases over changes of the working tree, or
     // a pull whose merge they are in the way of, stashes them first, and restores them after it
     // (params: what it was opened for, and a drag's drop). Cancelling
     // goes back to what asked for it; a move by the keyboard ends
     // (docs/adr/index.md#0210).
-    .{
-        .name = .StashBeforeRebaseDialog,
-        .kind = .dialog,
-        .params = t.StashBeforeRebaseParams,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"StashBeforeRebase.Route") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.StashBeforeRebaseDialog, t.StashBeforeRebaseParams, .@"StashBeforeRebase.Route", .none),
     // Tag the commit of the menu it was opened from.
-    .{
-        .name = .CreateTagDialog,
-        .kind = .dialog,
-        .form = .CreateTagDialog,
-        .params = t.Commit,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateTag"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.CreateTagDialog, t.Commit, .@"Op.CreateTag"),
     // Pick the target branch for the commit of the menu it was opened from.
     .{
         .name = .CherryPickDialog,
@@ -411,56 +287,15 @@ pub const views: []const uim.def.View = &.{
     // The message of the commit a squash makes, which opens with GitHub Desktop's from the
     // commits squashed (params: the commits a drag dropped and the one it dropped them on, or the
     // commits selected and the one Squash N Commits… squashes them into).
-    .{
-        .name = .SquashDialog,
-        .kind = .dialog,
-        .form = .SquashDialog,
-        .params = t.CommitsDrop,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Squash.Route"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.SquashDialog, t.CommitsDrop, .@"Squash.Route"),
     // The message of the commit of the menu it was opened from, which it opens with (params: the
     // commit): the commit and those after it are written again.
-    .{
-        .name = .EditCommitMessageDialog,
-        .kind = .dialog,
-        .form = .EditCommitMessageDialog,
-        .params = t.Commit,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"EditMessage.Route"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    formDialog(.EditCommitMessageDialog, t.Commit, .@"EditMessage.Route"),
     // Amending a pushed commit will require force push. Its box turns Settings › Prompts › Force
     // pushing off as it is confirmed.
-    .{
-        .name = .AmendRequiresForcePushDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ConfirmAmend") },
-            dont_show_again,
-            cancel,
-            activated,
-        },
-    },
+    confirm(.AmendRequiresForcePushDialog, null, .@"Op.ConfirmAmend", .dont_show_again),
     // Remote has newer commits; offer to fetch.
-    .{
-        .name = .PushRejectedDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.Fetch") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.PushRejectedDialog, null, .@"Op.Fetch", .none),
     // Resolve conflicts before Merge/Rebase/Cherry-pick/Revert/Applying Patches, or those a
     // command left that is over, such as a stash pop. Closing leaves them as they are (banner).
     .{
@@ -492,14 +327,5 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // Confirm aborting the merge/rebase/cherry-pick/revert/patches.
-    .{
-        .name = .ConfirmAbortOperationDialog,
-        .kind = .dialog,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AbortOperation") },
-            cancel,
-            activated,
-        },
-    },
+    confirm(.ConfirmAbortOperationDialog, null, .@"Op.AbortOperation", .none),
 };

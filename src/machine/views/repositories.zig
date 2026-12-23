@@ -68,18 +68,7 @@ pub const views: []const uim.def.View = &.{
     },
     // Remote URL, .gitignore editor, local/global git config; opened to give the repository a
     // remote, it publishes the branch once the URL is saved (params: publishBranch).
-    .{
-        .name = .RepositorySettingsDialog,
-        .kind = .dialog,
-        .form = .RepositorySettingsDialog,
-        .params = t.RepositorySettingsParams,
-        .view_model = t.FormDialogModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveRepositorySettings"), .valid_form = true },
-            cancel,
-            activated,
-        },
-    },
+    dialogs.formDialog(.RepositorySettingsDialog, t.RepositorySettingsParams, .@"Op.SaveRepositorySettings"),
     // Remove the repository open from GitDesk, optionally move the folder to Trash.
     .{
         .name = .RemoveRepositoryDialog,
@@ -100,15 +89,5 @@ pub const views: []const uim.def.View = &.{
     // repository, asks whether to remove it from GitDesk (params: repository). Remove forgets
     // it, Cancel keeps it (docs/adr/index.md#0223). One that another window opened since is
     // not forgotten: Remove brings its window forward (`RemoveMissing.Route`).
-    .{
-        .name = .RemoveMissingRepositoryDialog,
-        .kind = .dialog,
-        .params = t.Repository,
-        .view_model = t.ConfirmModel,
-        .actions = &.{
-            .{ .name = .@"dialog.submit", .do = .to(.@"RemoveMissing.Route") },
-            cancel,
-            activated,
-        },
-    },
+    dialogs.confirm(.RemoveMissingRepositoryDialog, t.Repository, .@"RemoveMissing.Route", .none),
 };

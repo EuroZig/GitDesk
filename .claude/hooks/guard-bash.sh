@@ -23,6 +23,9 @@ matches() {
     printf '%s' "$command" | grep -Eq -e "$1"
 }
 
+# The checkout the hook belongs to, which Claude Code names when it runs the hook.
+project=${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}
+
 # The command as one line, a `;` where a line ended.
 flat=$(printf '%s' "$command" | tr '\n' ';')
 
@@ -52,7 +55,7 @@ ends='([[:space:];&|)]|$)'
 # A step that takes a slot, wherever it stands among the arguments of `zig build`: an option may
 # come before it, and zig may be named by its path. `test-fast` is one: the agents that work side
 # by side each run it, and the slots keep them to two at a time.
-tests='(test|test-fast|test-sim|test-git|test-sim-daily|probe)'
+tests='(test|test-fast|test-sim|test-git|test-sim-daily|test-syntax|probe)'
 zig='([^[:space:]]*/)?zig +build( +[^;&|]*)? +'
 # A script by its path, or handed to a shell. `S=tools/x.sh` sets a variable and runs nothing.
 script='((ba|z|da)?sh +(-[^[:space:]]+ +)*)?([^[:space:]=]*/)?'
@@ -68,7 +71,7 @@ asked=$(printf '%s' "$bare" | sed -E \
 if printf '%s' "$asked" | grep -Eq -e "$suite|$smoke"; then
     deny "Run the tests and the smoke test in a slot: tools/slot.sh test zig build test-fast, \
 tools/slot.sh test zig build test, in ~/repos/uim \
-/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test, \
+$project/tools/slot.sh test zig build test, \
 tools/slot.sh test zig build test-sim or test-git, tools/slot.sh smoke zig build smoke, \
 tools/slot.sh smoke zig build drive. In the background, and wait for the notification."
 fi
@@ -113,8 +116,20 @@ if in_bare '(^|[^[:alnum:]_.-])g?awk( +[^;&|]*)? +-i +inplace'; then
     deny "Edit files with the Edit and Write tools, not with awk in the shell."
 fi
 
-if matches 'python3? .*(open\(.*["'"'"'][wa]|write_text|write_bytes|\.write\()'; then
-    deny "Edit files with the Edit and Write tools, not with python in the shell."
+# Python that writes: the code is quoted, or the body of a here-document, so it is read from the
+# command itself, on one line. The command runs python where its bare line names python, where a
+# command substitution may run it, and where a command may run what it is handed. Only a line of
+# the commands that run none of their text, such as a commit whose message speaks of python, is
+# let through.
+writes='python3?[[:space:];&|)].*(open\(.*["'"'"'][wa]|write_text|write_bytes|\.write\()'
+if printf '%s' "$flat" | grep -Eq -e "$writes"; then
+    inert='cd|echo|printf|cat|grep|head|tail|git (commit|tag|notes|issue|log|show)'
+    commands=$(printf '%s' "$bare" | sed -e 's/>&/>/g' | tr ';&|(){}' '\n\n\n\n\n\n\n' |
+        awk '$1 == "git" { print $1, $2; next } NF { print $1 }')
+    if in_bare "${word}python3?([[:space:];&|)]|$)" || matches '\$\(|`' ||
+        printf '%s\n' "$commands" | grep -Evxq -e "$inert"; then
+        deny "Edit files with the Edit and Write tools, not with python in the shell."
+    fi
 fi
 
 # A loop is one where a command starts: `echo while sleep` prints three words.

@@ -14,12 +14,13 @@ case $file in
 esac
 [ -f "$file" ] || exit 0
 
-long=$(awk 'length > 120 {
-    rest = $0
-    sub(/^[[:space:]]*(\/\/[\/!]?|#|[-*>]|[0-9]+\.)?[[:space:]]*/, "", rest)
-    if (rest ~ /^\|/ || $0 ~ /│|┌|└|├|─/) next
-    if (rest ~ /[[:space:]]/) printf "%s%d", (n++ ? ", " : ""), FNR
-}' "$file")
+# Perl reads the file as UTF-8 and counts characters, where the awk of macOS counts bytes.
+long=$(perl -CSD -Mutf8 -ne 'chomp;
+    next unless length > 120;
+    (my $rest = $_) =~ s/^\s*(\/\/[\/!]?|#|[-*>]|[0-9]+\.)?\s*//;
+    next if $rest =~ /^\|/ || /[│┌└├─]/;
+    push @long, $. if $rest =~ /\s/;
+    END { print join ", ", @long }' "$file")
 [ -n "$long" ] || exit 0
 
 jq -n --arg reason "Lines over 120 characters in $file: $long. Keep lines within 120." \

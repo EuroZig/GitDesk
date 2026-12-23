@@ -1,10 +1,13 @@
 #!/bin/sh
-# What .claude/hooks/guard-bash.sh refuses and what it lets through, a command each. Run it after
-# a change to the hook: it prints the commands the hook decided wrongly, and fails if there is one.
+# What .claude/hooks/guard-bash.sh refuses and what it lets through, a command each, and the lines
+# .claude/hooks/line-length.sh names. Run it after a change to either hook: it prints what a hook
+# decided wrongly, and fails if there is one.
 set -eu
 
 hook=$(dirname "$0")/guard-bash.sh
 wrong=0
+# The checkout, as Claude Code names it to the hook.
+project=${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}
 # The machine's power as the hook reads it: on the charger, but where a case says otherwise.
 export GITDESK_POWER="Now drawing from 'AC Power'"
 
@@ -57,7 +60,7 @@ expect refused 'tools/slot.sh test zig build smoke'
 expect refused 'tools/slot.sh test zig build smoke -- split'
 expect refused 'tools/slot.sh test shells/macos/smoke.sh'
 expect refused 'tools/slot.sh smoke zig build test'
-expect refused 'cd ~/repos/uim; /Users/brodo/repos/GitDesk/tools/slot.sh smoke zig build --summary all test'
+expect refused "cd ~/repos/uim; $project/tools/slot.sh smoke zig build --summary all test"
 expect refused 'tools/slot.sh smoke zig build test-git -Dtest-filter=stash'
 expect refused 'tools/slot.sh smoke zig build probe'
 expect refused 'tools/slot.sh smoke tools/mutants-run.sh a 40 1'
@@ -72,8 +75,8 @@ expect refused 'S=shells/macos/smoke.sh; "$S"; shells/macos/smoke.sh split'
 expect passed 'S=shells/macos/smoke.sh; grep -c part "$S"'
 expect passed 'wc -l tools/mutants-run.sh'
 expect passed 'tools/slot.sh test zig build test'
-expect passed 'cd ~/repos/uim; /Users/brodo/repos/GitDesk/tools/slot.sh test zig build test --summary all'
-expect passed '/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test'
+expect passed "cd ~/repos/uim; $project/tools/slot.sh test zig build test --summary all"
+expect passed "$project/tools/slot.sh test zig build test"
 expect refused 'zig build test-fast --fork=/Users/brodo/repos/uim'
 expect passed 'tools/slot.sh test zig build test-fast --fork=/Users/brodo/repos/uim'
 expect passed 'tools/cloud-run.sh -k dev -t ccx53 -m 60 -o /tmp/c zig build test-fast --summary all'
@@ -98,6 +101,9 @@ expect refused 'zig build test-fast'
 expect refused 'zig build test-fast --summary all 2>&1 | grep test'
 expect passed 'tools/slot.sh test zig build test-fast --summary all 2>&1 | grep test'
 expect refused 'tools/slot.sh smoke zig build test-fast'
+expect refused 'zig build test-syntax'
+expect passed 'tools/slot.sh test zig build test-syntax'
+expect refused 'tools/slot.sh smoke zig build test-syntax'
 expect passed 'zig build'
 expect passed 'zig build shell'
 expect passed 'zig build -Dfilter=test header'
@@ -149,7 +155,7 @@ expect refused 'cat <<EOF | sh
 zig build test
 EOF'
 
-# An edit of a file by sed, perl, awk or python.
+# An edit of a file by sed, perl, ruby, awk or python.
 expect refused 'sed -i s/a/b/ file'
 expect refused "sed -i '' -e 's/a/b/' file"
 expect refused "sed -E -i.bak 's/a/b/' file"
@@ -172,7 +178,25 @@ expect passed "perl -MList::Util -e 'print 1'"
 expect passed "perl -ne 'print if /i/' file"
 expect passed "awk '{ print \$1 }' file"
 expect passed 'grep -n "sed -i" CLAUDE.md'
+expect refused 'sh -c "python3 -c '"'"'open(\"f\", \"w\").write(\"x\")'"'"'"'
+expect refused 'python3 - <<'"'"'EOF'"'"'
+import pathlib
+pathlib.Path("f").write_text("x")
+EOF'
+expect refused 'cat <<EOF | python3
+open("f", "w").write("x")
+EOF'
+expect refused 'echo "$(python3 -c '"'"'open("f", "w").write("x")'"'"')"'
+expect refused 'ssh host "python3 -c '"'"'open(\"f\", \"w\").write(\"x\")'"'"'"'
+expect refused 'git commit -m "python3 calls write_text" && git -C ~/repos/uim rebase --exec "python3 x.py" main'
 expect passed 'python3 -c "print(1)"'
+expect passed 'git commit -m "the python script calls write_text"'
+expect passed 'git commit -F - <<EOF
+A subject
+
+python3 -c "open('"'"'f'"'"', '"'"'w'"'"')" is refused
+EOF'
+expect passed 'grep -n "python3 .*write_text" .claude/hooks/guard-bash.sh 2>&1 | head -3'
 expect passed "ruby -ropen-uri -e 'puts 1'"
 expect passed "ruby -ne 'print if /i/' file"
 
@@ -215,7 +239,7 @@ GITDESK_POWER="Now drawing from 'Battery Power'"
 expect refused 'tools/slot.sh test zig build test'
 expect refused 'tools/slot.sh test zig build test-sim'
 expect refused 'tools/slot.sh test zig build test-sim -Doptimize=ReleaseSafe > sim.log 2>&1; echo "exit $?"'
-expect refused 'cd ~/repos/uim && /Users/brodo/repos/GitDesk/tools/slot.sh test zig build test --summary all'
+expect refused "cd ~/repos/uim && $project/tools/slot.sh test zig build test --summary all"
 expect refused 'tools/slot.sh test zig build test-sim-daily -Dseeds=7,12'
 expect refused 'tools/slot.sh test zig build probe -Dprobe-messages=40'
 expect passed 'tools/slot.sh test zig build test-fast'
@@ -224,5 +248,35 @@ expect passed 'tools/slot.sh smoke zig build smoke -- test'
 expect passed 'git commit -m "The suite: tools/slot.sh test zig build test"'
 expect passed 'zig build'
 
+# The reason names the slot script of the checkout the hook runs for.
+reason=$(jq -n '{tool_input: {command: "zig build test"}}' | CLAUDE_PROJECT_DIR=/x/GitDesk "$hook")
+case $reason in
+*"/x/GitDesk/tools/slot.sh test zig build test"*) ;;
+*)
+    echo 'the reason of a suite outside a slot names no slot script of $CLAUDE_PROJECT_DIR'
+    wrong=$((wrong + 1))
+    ;;
+esac
+
+# line-length.sh counts characters: 120 of them with umlauts and marks pass, 121 are named.
+long=$(mktemp -d)
+trap 'rm -r "$long"' EXIT
+printf '%s\n' "$(printf 'ä “x” %.0s' $(seq 20))" >"$long/a.md"
+printf 'one line\n%s\n' "$(printf 'ä “x” %.0s' $(seq 20))." >"$long/b.md"
+named() {
+    jq -n --arg file "$1" '{tool_input: {file_path: $file}}' | "$(dirname "$0")/line-length.sh" | jq -r '.reason'
+}
+[ -z "$(named "$long/a.md")" ] || {
+    echo 'named, not passed: a line of 120 characters with umlauts and typographic marks'
+    wrong=$((wrong + 1))
+}
+case $(named "$long/b.md") in
+*": 2. Keep lines within 120.") ;;
+*)
+    echo 'passed, not named: line 2, of 121 characters'
+    wrong=$((wrong + 1))
+    ;;
+esac
+
 [ "$wrong" -eq 0 ] || exit 1
-echo "the hook decides every command as expected"
+echo "the hooks decide every command and line as expected"

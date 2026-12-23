@@ -73,11 +73,16 @@ fn linkAsAdministrator(work: *Work, asked: t.CommandLineTool) !void {
         else => 255,
     };
     if (code == 0) return;
-    // osascript says -128 where the person cancelled the dialog.
-    if (std.mem.find(u8, result.stderr, "-128") != null)
-        return work.run.fail("the administrator's password was not given", .{});
+    if (cancelled(result.stderr)) return work.run.fail("the administrator's password was not given", .{});
     const said = std.mem.trim(u8, result.stderr, " \t\r\n");
     return work.run.fail("the link {s} can't be made: {s}", .{ asked.link, said });
+}
+
+/// Whether osascript, which printed `stderr`, failed because the person cancelled the dialog: its
+/// error then ends with AppleScript's number for it, "User canceled. (-128)". What the shell
+/// script said, a path among it, comes before the number osascript ends with.
+fn cancelled(stderr: []const u8) bool {
+    return std.mem.endsWith(u8, std.mem.trimEnd(u8, stderr, " \t\r\n"), "(-128)");
 }
 
 /// `text` as a string of AppleScript, in quotes, its quotes and backslashes escaped.
@@ -107,4 +112,13 @@ test ours {
     try std.testing.expect(ours("/Applications/GitDesk.app/Contents/Helpers/gitdesk", "/elsewhere/gitdesk"));
     try std.testing.expect(ours("/x/gitdesk", "/x/gitdesk"));
     try std.testing.expect(!ours("/opt/other/bin/gitdesk", "/x/gitdesk"));
+}
+
+test cancelled {
+    try std.testing.expect(cancelled("0:208: execution error: User canceled. (-128)\n"));
+    try std.testing.expect(cancelled("0:208: execution error: Der Benutzer hat abgebrochen. (-128)"));
+    // A failure of the shell script whose words hold -128, as a path does, is no cancel.
+    try std.testing.expect(!cancelled("0:208: execution error: ln: /opt/-128/gitdesk: Permission denied (1)\n"));
+    try std.testing.expect(!cancelled("0:208: execution error: mkdir: /x(-128) (1)\n"));
+    try std.testing.expect(!cancelled(""));
 }

@@ -41,11 +41,13 @@ pub fn bringAlong(r: *Run, how: Update) git.Error!void {
 /// recorded, throwing away the changes of their working trees, after a discard, as GitHub Desktop's
 /// `resetSubmodulePaths` runs it: those of `paths`, or all of them, in one command. `paths` may be
 /// very many, so only those the index has as submodules are named to git, as arguments: few are. A
-/// path that is no submodule, and one not initialized, are left as they are, as git does.
+/// path that is no submodule, and one not initialized, are left as they are, as git does. git
+/// fetches a commit recorded that a submodule lacks from its remote (`test/exec_test.zig`,
+/// "discarding a submodule's change checks out the commit recorded in it").
 pub fn reset(r: *Run, paths: ?[]const []const u8) git.Error!void {
     if (!try hasSubmodules(r)) return;
     const some = paths orelse {
-        _ = try r.out(&.{ "submodule", "update", "--recursive", "--force" });
+        _ = try r.talk(&.{ "submodule", "update", "--recursive", "--force" });
         return;
     };
     var args: std.ArrayList([]const u8) = .empty;
@@ -57,7 +59,7 @@ pub fn reset(r: *Run, paths: ?[]const []const u8) git.Error!void {
         } else continue;
         try args.append(r.arena, submodule.path);
     }
-    if (args.items.len != named) _ = try r.out(args.items);
+    if (args.items.len != named) _ = try r.talk(args.items);
 }
 
 /// The entries of the index, each its mode, its object, its stage, a tab and its path, ended by a

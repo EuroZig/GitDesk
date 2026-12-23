@@ -10548,6 +10548,17 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     try expectEqualStrings(first, try s.revParse("work/libs/core", "HEAD"));
     try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
     try expectEqual(0, (try s.status(repo)).changes.len);
+
+    // The last commit records a commit the submodule lacks: git fetches it from the submodule's
+    // remote, which has it not, and the discard fails as the remote's, the file restored.
+    const missing = "1234567890123456789012345678901234567890";
+    _ = try s.git("work", &.{ "update-index", "--cacheinfo", "160000," ++ missing ++ ",libs/core" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Core nowhere" });
+    try s.write("work/a.txt", "changed again\n");
+    _ = try s.expectError(.@"Git.RestoreFiles", .@"Remote.Failed", repo, .{ .paths = &.{ "a.txt", "libs/core" } });
+    try expectEqualStrings("a\n", try s.read("work/a.txt"));
+    _ = try s.expectError(.@"Git.ResetHard", .@"Remote.Failed", repo, {});
+    try expectEqualStrings(first, try s.revParse("work/libs/core", "HEAD"));
 }
 
 // ---- Git LFS ----

@@ -604,8 +604,8 @@ Why: [ADR 0042](adr/index.md#0042).
     deletion of a branch of the remote, and the fetch of a pull, which the executor runs apart from its merge
     (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `branch.<name>.rebase`, else
     `pull.rebase`, asks for one, as the status says in `pullRebases`), and the update of the
-    submodules a clone (`--recurse-submodules`), a pull and a checkout of a branch or a commit
-    run after it, which may fetch their commits, and an update or an add of a submodule
+    submodules a clone (`--recurse-submodules`), a pull, a checkout of a branch or a commit and a
+    discard run after it, which may fetch their commits, and an update or an add of a submodule
     (`src/exec/submodules.zig`, [decisions](decisions.md)). A
     branch without a commit to push and a folder to clone into that holds something are refused
     before git is asked, with `Git.Failed`.

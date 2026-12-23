@@ -53,7 +53,8 @@ pub fn create(work: *Work, request: t.ChangesPatchRequest) !void {
 pub fn apply(work: *Work, path: []const u8) !void {
     try work.inSubject();
     const r = &work.run;
-    const text = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, .limited(git.Run.default_limit)) catch |e|
+    var first: [from_line_bytes]u8 = undefined;
+    const text = start(work.io, Io.Dir.cwd(), path, &first) catch |e|
         return r.fail("{s} can't be read, as {s}", .{ path, disk.why(e, .read) orelse return e });
     if (!ofCommits(text)) {
         _ = try r.out(&.{ "apply", "--whitespace=nowarn", "--", path });
@@ -72,8 +73,20 @@ pub fn apply(work: *Work, path: []const u8) !void {
     return failure;
 }
 
-/// The patch `text` is what `git format-patch` writes: a mail of each commit, whose first line is
-/// "From <sha> Mon Sep 17 00:00:00 2001".
+/// The bytes that hold the start of the first line of a patch of `git format-patch` up to the end of
+/// its sha: "From ", 64 digits of a SHA-256, and the space after them.
+const from_line_bytes = "From ".len + 64 + 1;
+
+/// The first bytes of the file at `path` in `dir`, as many as `buffer` holds, or all of it where it
+/// is shorter: git reads the file itself.
+fn start(io: Io, dir: Io.Dir, path: []const u8, buffer: []u8) ![]const u8 {
+    const file = try dir.openFile(io, path, .{});
+    defer file.close(io);
+    return buffer[0..try file.readPositionalAll(io, buffer, 0)];
+}
+
+/// The patch that starts with `text` is what `git format-patch` writes: a mail of each commit,
+/// whose first line is "From <sha> Mon Sep 17 00:00:00 2001".
 fn ofCommits(text: []const u8) bool {
     const from = "From ";
     if (!std.mem.startsWith(u8, text, from)) return false;
@@ -94,4 +107,20 @@ test "a patch of git format-patch is told by its first line" {
     try std.testing.expect(!ofCommits("From g123456789abcdef0123456789abcdef01234567 Mon\n"));
     try std.testing.expect(!ofCommits("From abc Mon\n"));
     try std.testing.expect(!ofCommits(""));
+}
+
+test "of a patch file only its first bytes are read, a format-patch's sha whole" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const mail = "From " ++ sha256 ++ " Mon Sep 17 00:00:00 2001\nFrom: A <a@b>\nSubject: [PATCH] One\n";
+    try tmp.dir.writeFile(io, .{ .sub_path = "mail.patch", .data = mail });
+    try tmp.dir.writeFile(io, .{ .sub_path = "short.patch", .data = "diff\n" });
+    var buffer: [from_line_bytes]u8 = undefined;
+    const read = try start(io, tmp.dir, "mail.patch", &buffer);
+    try std.testing.expectEqualStrings(mail[0..from_line_bytes], read);
+    try std.testing.expect(ofCommits(read));
+    try std.testing.expectEqualStrings("diff\n", try start(io, tmp.dir, "short.patch", &buffer));
+    try std.testing.expectError(error.FileNotFound, start(io, tmp.dir, "missing.patch", &buffer));
 }

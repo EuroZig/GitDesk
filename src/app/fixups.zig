@@ -49,31 +49,35 @@ fn targetOf(commits: []const t.CommitInfo, at: usize) ?usize {
     const named = fixup.names;
     if (named.len == 0) return null;
     const older = commits[at + 1 ..];
-    // A sha's start, as git looks a word with no space up as a commit; then a whole summary, then
-    // the start of one, each the oldest that holds.
-    const found: usize = found: {
-        if (named.len >= 4 and std.mem.findScalar(u8, named, ' ') == null) {
-            var i = older.len;
-            while (i > 0) {
-                i -= 1;
-                if (std.ascii.startsWithIgnoreCase(older[i].sha, named)) break :found i;
-            }
-        }
+    // Git looks a word with no space up as a commit.
+    const by_sha = named.len >= 4 and std.mem.findScalar(u8, named, ' ') == null;
+    const found: usize = found: for (std.enums.values(Naming)) |naming| {
+        if (naming == .sha_start and !by_sha) continue;
         var i = older.len;
         while (i > 0) {
             i -= 1;
-            if (std.mem.eql(u8, older[i].summary, named)) break :found i;
+            if (naming.holds(older[i], named)) break :found i;
         }
-        i = older.len;
-        while (i > 0) {
-            i -= 1;
-            if (std.mem.startsWith(u8, older[i].summary, named)) break :found i;
-        }
-        return null;
-    };
+    } else return null;
     const place = at + 1 + found;
     return targetOf(commits, place) orelse place;
 }
+
+/// How the summary of a `fixup!` names the commit it is folded into, in the order each is tried,
+/// the oldest commit that holds: the start of its sha, its whole summary, the start of its summary.
+const Naming = enum {
+    sha_start,
+    summary,
+    summary_start,
+
+    fn holds(naming: Naming, commit: t.CommitInfo, named: []const u8) bool {
+        return switch (naming) {
+            .sha_start => std.ascii.startsWithIgnoreCase(commit.sha, named),
+            .summary => std.mem.eql(u8, commit.summary, named),
+            .summary_start => std.mem.startsWith(u8, commit.summary, named),
+        };
+    }
+};
 
 /// The loaded commits of the current branch that an autosquash can write again, newest first.
 fn rewritable(app: *const Window) []const t.CommitInfo {

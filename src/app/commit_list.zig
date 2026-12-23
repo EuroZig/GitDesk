@@ -135,13 +135,14 @@ pub fn joined(gpa: Allocator, first: []const t.CommitInfo, rest: []const t.Commi
 
 test "the commits loaded after those read again are joined to them, but those they hold" {
     const gpa = std.testing.allocator;
-    const out = joined(gpa, &.{ named("a"), named("b") }, &.{ named("b"), named("c") });
+    const out = joined(gpa, &.{ testCommit("a"), testCommit("b") }, &.{ testCommit("b"), testCommit("c") });
     defer gpa.free(out);
     try std.testing.expectEqual(3, out.len);
     for ([_][]const u8{ "a", "b", "c" }, out) |sha, commit| try std.testing.expectEqualStrings(sha, commit.sha);
 }
 
-fn named(sha: []const u8) t.CommitInfo {
+/// A commit of the tests, named `sha`.
+pub fn testCommit(sha: []const u8) t.CommitInfo {
     return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
 }
 
@@ -151,7 +152,7 @@ test "a list finds each commit by its sha, at the place it holds it" {
     defer list.deinit(gpa);
     try std.testing.expect(list.agrees());
     try std.testing.expectEqual(null, list.placeOf("a"));
-    list.set(gpa, &.{ named("c"), named("b"), named("a") });
+    list.set(gpa, &.{ testCommit("c"), testCommit("b"), testCommit("a") });
     try std.testing.expect(list.agrees());
     try std.testing.expectEqual(2, list.placeOf("a"));
     try std.testing.expectEqual(1, list.placeOf("b"));
@@ -168,7 +169,7 @@ test "a list finds each commit by its sha, at the place it holds it" {
 }
 
 fn merge(sha: []const u8) t.CommitInfo {
-    var commit = named(sha);
+    var commit = testCommit(sha);
     commit.merge = true;
     return commit;
 }
@@ -178,13 +179,13 @@ test "a list counts its commits before the first merge" {
     var list: CommitList = .{};
     defer list.deinit(gpa);
     try std.testing.expectEqual(0, list.before_merge);
-    list.set(gpa, &.{ named("a"), named("b"), named("c") });
+    list.set(gpa, &.{ testCommit("a"), testCommit("b"), testCommit("c") });
     try std.testing.expectEqual(3, list.before_merge);
     try std.testing.expect(list.agrees());
-    list.set(gpa, &.{ named("a"), merge("m"), named("b"), merge("n") });
+    list.set(gpa, &.{ testCommit("a"), merge("m"), testCommit("b"), merge("n") });
     try std.testing.expectEqual(1, list.before_merge);
     try std.testing.expect(list.agrees());
-    list.set(gpa, &.{ merge("m"), named("a") });
+    list.set(gpa, &.{ merge("m"), testCommit("a") });
     try std.testing.expectEqual(0, list.before_merge);
     // Set from what it holds: the count is that of the copy.
     list.set(gpa, list.get().?[1..]);
@@ -192,7 +193,7 @@ test "a list counts its commits before the first merge" {
     try std.testing.expect(list.agrees());
     list.set(gpa, &.{});
     try std.testing.expectEqual(0, list.before_merge);
-    list.set(gpa, &.{named("a")});
+    list.set(gpa, &.{testCommit("a")});
     list.clear();
     try std.testing.expectEqual(0, list.before_merge);
     try std.testing.expect(list.agrees());
@@ -202,7 +203,7 @@ test "a count before the first merge that differs from the commits doesn't agree
     const gpa = std.testing.allocator;
     var list: CommitList = .{};
     defer list.deinit(gpa);
-    list.set(gpa, &.{ named("a"), merge("m") });
+    list.set(gpa, &.{ testCommit("a"), merge("m") });
     list.before_merge = 2;
     try std.testing.expect(!list.agrees());
     list.clear();
@@ -214,10 +215,10 @@ test "places that differ from the commits don't agree" {
     const gpa = std.testing.allocator;
     var list: CommitList = .{};
     defer list.deinit(gpa);
-    list.set(gpa, &.{ named("a"), named("b") });
+    list.set(gpa, &.{ testCommit("a"), testCommit("b") });
     list.places.putAssumeCapacity("b", 0);
     try std.testing.expect(!list.agrees());
-    list.set(gpa, &.{named("a")});
+    list.set(gpa, &.{testCommit("a")});
     must(list.places.put(gpa, "c", 0));
     try std.testing.expect(!list.agrees());
 }
@@ -227,14 +228,14 @@ test "a list's key is that of what it holds: the same commits again keep it, any
     var list: CommitList = .{};
     defer list.deinit(gpa);
     const none = list.key;
-    list.set(gpa, &.{ named("a"), named("b") });
+    list.set(gpa, &.{ testCommit("a"), testCommit("b") });
     const two = list.key;
     try std.testing.expect(two != none);
-    list.set(gpa, &.{ named("a"), named("b") });
+    list.set(gpa, &.{ testCommit("a"), testCommit("b") });
     try std.testing.expectEqual(two, list.key);
-    var tagged = named("b");
+    var tagged = testCommit("b");
     tagged.tags = &.{"v1"};
-    list.set(gpa, &.{ named("a"), tagged });
+    list.set(gpa, &.{ testCommit("a"), tagged });
     try std.testing.expect(list.key != two);
     list.set(gpa, &.{});
     try std.testing.expect(list.key != none);

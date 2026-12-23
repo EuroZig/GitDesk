@@ -86,13 +86,20 @@ pub const HistoryModel = struct {
         total: u32 = 0,
 
         fn deinit(search: *Search, gpa: Allocator) void {
+            search.clear();
+            search.found.deinit(gpa);
+            search.* = undefined;
+        }
+
+        /// No search is: none of a text, of a file or of a person, and nothing found.
+        fn clear(search: *Search) void {
             search.text.clear();
             search.file.clear();
             search.author.clear();
             search.from.clear();
-            search.found.deinit(gpa);
+            search.found.clear();
             search.paths.clear();
-            search.* = undefined;
+            search.total = 0;
         }
     };
 
@@ -306,7 +313,7 @@ fn nameIn(commits: []const t.CommitInfo, email: []const u8) ?[]const u8 {
 /// The e-mail address `typed` names a person by, without the white space around it; null for one
 /// that is empty or spans lines, which names nobody.
 pub fn authorAsked(typed: []const u8) ?[]const u8 {
-    const email = std.mem.trim(u8, typed, " \t\r\n");
+    const email = forms.trimmed(typed);
     if (email.len == 0 or std.mem.findAny(u8, email, "\r\n<>") != null) return null;
     return email;
 }
@@ -336,10 +343,7 @@ pub fn searchFrom(app: *const Window, a: Allocator) ?[]const u8 {
 
 /// What the history is searched by, of the text of the search field: the text without the white
 /// space around it; null for none, which ends the search.
-pub fn searchedBy(typed: []const u8) ?[]const u8 {
-    const text = std.mem.trim(u8, typed, " \t\r\n");
-    return if (text.len == 0) null else text;
-}
+pub const searchedBy = forms.idOf;
 
 /// The history is searched as `page` asks, by its text, of its file and by its author, from its
 /// `from`: the commits found so far are none, and those of a history without a commit, `from`
@@ -349,13 +353,11 @@ pub fn startSearch(app: *Window, page: t.HistoryPage) void {
     const from: ?[]const u8 = if (page.from.len != 0) page.from else null;
     const file = page.file;
     const search = &app.history.search;
+    search.clear();
     search.text.setMaybe(app.gpa, page.search);
     search.file.setMaybe(app.gpa, file);
     search.author.setMaybe(app.gpa, page.author);
     search.from.setMaybe(app.gpa, from);
-    search.found.clear();
-    search.paths.clear();
-    search.total = 0;
     if (from == null) {
         search.found.set(app.gpa, &.{});
         if (file != null) search.paths.set(app.gpa, &.{});
@@ -364,14 +366,7 @@ pub fn startSearch(app: *Window, page: t.HistoryPage) void {
 
 /// No search is, nor a file's history, nor one person's: the history lists its commits again.
 pub fn clearSearch(app: *Window) void {
-    const search = &app.history.search;
-    search.text.clear();
-    search.file.clear();
-    search.author.clear();
-    search.from.clear();
-    search.found.clear();
-    search.paths.clear();
-    search.total = 0;
+    app.history.search.clear();
 }
 
 /// The tags of the commit `sha`, where a list `commitOf` reads holds it; none otherwise.

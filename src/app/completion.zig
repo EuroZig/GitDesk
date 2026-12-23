@@ -436,10 +436,8 @@ fn peopleOffered(
     typed: []const u8,
 ) []const t.CoAuthor {
     if (std.mem.trim(u8, typed, " \t").len == 0) return &.{};
-    const found = persons(a, signatures, known_logins);
-    std.mem.sort(Person, found, {}, Person.before);
     var ranked: fuzzy.Ranked(t.CoAuthor) = .{};
-    for (found) |person| {
+    for (persons(a, signatures, known_logins)) |person| {
         if (person.names.items.len == 0) continue;
         const left_out = left_out: for (person.emails.items) |e| {
             if (std.ascii.eqlIgnoreCase(e, self)) break :left_out true;
@@ -482,11 +480,8 @@ fn listed(
     logins: []const t.Login,
     typed: []const u8,
 ) []const t.CompletionItem {
-    const found = persons(a, signatures, logins);
-    std.mem.sort(Person, found, {}, Person.before);
-
     var ranked: Ranked = .{};
-    for (found) |person| {
+    for (persons(a, signatures, logins)) |person| {
         const scored = scorePerson(person, typed);
         const score = scored.score orelse continue;
         const email = scored.email;
@@ -507,7 +502,8 @@ fn listed(
     return must(ranked.closest(a, most));
 }
 
-/// The people `signatures` name, in the order they are first named. Two signatures are one person
+/// The people `signatures` name, as `Person.before` orders them, those alike in the order they are
+/// first named. Two signatures are one person
 /// where they share a key: their e-mail; their name, its letters and digits alone whatever their
 /// case, as `git shortlog` takes one name for one person; the login a forge's noreply address holds,
 /// or their login of `logins`, each against the others' and against a name so read (`Jan Beelte`,
@@ -563,6 +559,7 @@ fn persons(a: Allocator, signatures: []const Signature, logins: []const t.Login)
     for (out.items) |*person| person.login = for (person.emails.items) |e| {
         if (loginOf(logins, e)) |l| break l;
     } else null;
+    std.mem.sort(Person, out.items, {}, Person.before);
     return out.items;
 }
 

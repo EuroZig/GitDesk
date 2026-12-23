@@ -337,11 +337,11 @@ pub fn formDialog(
         },
         // Set Up, or Edit where the repository is set up already
         // (docs/adr/0300-branches-follow-a-workflow.md).
-        .GitFlowSetupDialog => if (s.gitFlow != null) .{
-            .title = plain(in, .edit_git_flow),
-            .primary = app.words().save,
+        .GitFlowSetupDialog => .{
+            .title = if (s.gitFlow != null) plain(in, .edit_git_flow) else title,
+            .primary = if (s.gitFlow != null) app.words().save else primary,
             .explanation = plain(in, .git_flow_kept),
-        } else .{ .title = title, .primary = primary, .explanation = plain(in, .git_flow_kept) },
+        },
         // The kind's prefix before the name, and the branch it makes from its base.
         .GitFlowStartDialog => start: {
             const worded = texts.startGitFlow(a, in, params.kind);
@@ -616,38 +616,32 @@ pub fn branchPick(
                 .merge => .merge,
                 .squash => .squash,
             };
-            const branch = picked orelse break :merge .{
+            var model: t.BranchPickModel = .{
                 .title = texts.mergeInto(a, in, s.branch),
                 .primary = how.text(in),
                 .branches = others.items,
             };
+            const branch = picked orelse break :merge model;
             const counts = forms.countsOf(s.branchCounts, branch);
             const foreseen = foreseenOf(app, strategy, branch, counts);
-            break :merge .{
-                .title = texts.mergeInto(a, in, s.branch),
-                .primary = how.text(in),
-                .branches = others.items,
-                .status = foreseenText(a, in, foreseen, strategy, branch, s.branch) orelse
-                    texts.mergeStatus(a, in, how, branch, s.branch, counts),
-                .preview = if (foreseen) |f| f.preview else null,
-            };
+            model.status = foreseenText(a, in, foreseen, strategy, branch, s.branch) orelse
+                texts.mergeStatus(a, in, how, branch, s.branch, counts);
+            model.preview = if (foreseen) |f| f.preview else null;
+            break :merge model;
         },
         .RebaseDialog => rebase: {
-            const base = picked orelse break :rebase .{
+            var model: t.BranchPickModel = .{
                 .title = texts.rebaseTitle(a, in, s.branch),
                 .primary = plain(in, .start_rebase),
                 .branches = others.items,
             };
+            const base = picked orelse break :rebase model;
             const counts = forms.countsOf(s.branchCounts, base);
             const foreseen = foreseenOf(app, .rebase, base, counts);
-            break :rebase .{
-                .title = texts.rebaseTitle(a, in, s.branch),
-                .primary = plain(in, .start_rebase),
-                .branches = others.items,
-                .status = foreseenText(a, in, foreseen, .rebase, base, s.branch) orelse
-                    texts.rebaseStatus(a, in, s.branch, base, counts),
-                .preview = if (foreseen) |f| f.preview else null,
-            };
+            model.status = foreseenText(a, in, foreseen, .rebase, base, s.branch) orelse
+                texts.rebaseStatus(a, in, s.branch, base, counts);
+            model.preview = if (foreseen) |f| f.preview else null;
+            break :rebase model;
         },
         .CherryPickDialog => .{
             .title = plain(in, .cherry_pick_title),
@@ -752,14 +746,20 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
     if (forms.named(app.shared.settings, kind)) |kept| {
         for (found) |program| if (core.eql(program.id, kept.id)) return items.items;
         for (custom) |tool| if (core.eql(tool.id, kept.id) and forms.commandOf(tool, kind) != null) return items.items;
-        must(items.append(a, .{
-            .choice = .{ .program = kept.id },
-            .name = kept.name,
-            .mark = if (read) plain(app.shared.language, .program_not_found) else null,
-            .chosen = chosen(held, kept.id),
-        }));
+        must(items.append(a, notListed(app, held, kept.id, kept.name, read)));
     }
     return items.items;
+}
+
+/// The choice of the program or the key `id` the settings name, which is not among those listed,
+/// by `name`: marked "Not found" where the list was `read`, and chosen where the form holds it.
+fn notListed(app: *const Window, held: ?t.ProgramChoice, id: []const u8, name: []const u8, read: bool) t.ProgramItem {
+    return .{
+        .choice = .{ .program = id },
+        .name = name,
+        .mark = if (read) plain(app.shared.language, .program_not_found) else null,
+        .chosen = chosen(held, id),
+    };
 }
 
 /// The choices of the key that signs: "None", the keys found, each marked with its kind and what
@@ -780,12 +780,7 @@ fn keyItems(a: Allocator, app: *const Window, held: ?t.ProgramChoice, named: ?t.
     }));
     const kept = named orelse return items.items;
     for (found) |key| if (core.eql(key.key.id, kept.id)) return items.items;
-    must(items.append(a, .{
-        .choice = .{ .program = kept.id },
-        .name = texts.keyName(a, app.shared.language, kept),
-        .mark = if (read != null) plain(app.shared.language, .program_not_found) else null,
-        .chosen = chosen(held, kept.id),
-    }));
+    must(items.append(a, notListed(app, held, kept.id, texts.keyName(a, app.shared.language, kept), read != null)));
     return items.items;
 }
 
@@ -872,10 +867,9 @@ fn commitName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
 
 /// The commit `sha` of an entry of the reflog, by its name: its summary as the reflog read it.
 fn entryName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
-    const in = app.shared.language;
-    const read = app.reflog.get() orelse return texts.commitName(a, in, sha, null);
-    for (read.entries) |entry| {
-        if (core.eql(entry.commit.sha, sha)) return texts.commitName(a, in, sha, entry.commit.summary);
-    }
-    return texts.commitName(a, in, sha, null);
+    const entries = if (app.reflog.get()) |read| read.entries else &.{};
+    const summary: ?[]const u8 = for (entries) |entry| {
+        if (core.eql(entry.commit.sha, sha)) break entry.commit.summary;
+    } else null;
+    return texts.commitName(a, app.shared.language, sha, summary);
 }

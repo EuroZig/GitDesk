@@ -106,6 +106,22 @@ test "a held value is a copy, and may be set from itself" {
     try std.testing.expectEqual(3, held.changes);
 }
 
+test "a diff held is a copy of its colours too" {
+    const t = @import("gitdesk_machine").types;
+    const string: []const t.SyntaxSpan = &.{.{ .span = .{ .start = 4, .end = 7 }, .scope = .string }};
+    const hunks: []const t.DiffHunk = &.{
+        .{ .header = "@@ -1 +1 @@", .oldStart = 1, .oldLines = 1, .newStart = 1, .newLines = 1, .lines = &.{
+            .{ .kind = .added, .newLine = 1, .text = "x = \"b\";", .syntax = string },
+        } },
+    };
+    var held: Held(t.LoadedDiff) = .{};
+    held.set(std.testing.allocator, .{ .path = "a.ts", .hunks = hunks });
+    defer held.clear();
+    const copy = held.get().?.hunks[0].lines[0].syntax;
+    try std.testing.expectEqualSlices(t.SyntaxSpan, string, copy);
+    try std.testing.expect(copy.ptr != string.ptr);
+}
+
 test "a text held is none where it is empty" {
     const gpa = std.testing.allocator;
     var held: Held([]const u8) = .{};

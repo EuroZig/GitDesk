@@ -164,7 +164,7 @@ fn shown(a: Allocator, text: []const u8) []const u8 {
     const clean = withoutCredentials(a, oneLine(a, text));
     if (clean.len <= longest_value) return clean;
     var end: usize = longest_value;
-    while (end > 0 and (clean[end] & 0xC0) == 0x80) end -= 1;
+    while (end > 0 and core.insideCharacter(clean, end)) end -= 1;
     return must(a.print("{s}\u{2026}", .{clean[0..end]}));
 }
 

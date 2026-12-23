@@ -136,25 +136,30 @@ pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize
 /// run of changed lines each one.
 pub fn pairCount(hunks: []const t.DiffHunk) u32 {
     var n: usize = 0;
-    for (hunks) |hunk| n += hunkPairCount(hunk.lines);
+    for (hunks) |hunk| n += hunkRowCount(.split, hunk.lines);
     return @intCast(n);
 }
 
-/// How many rows of the split layout a hunk of `hunk_lines` is, its header counted.
-fn hunkPairCount(hunk_lines: []const t.DiffLine) usize {
+/// How many rows of `layout`, split or Words, a hunk of `hunk_lines` is, its header counted: one a
+/// line of context, and a run of changed lines as many as `RunCount` says of the layout.
+fn hunkRowCount(comptime layout: t.Layout, hunk_lines: []const t.DiffLine) usize {
     var n: usize = 1;
-    var removed: usize = 0;
-    var added: usize = 0;
-    for (hunk_lines) |line| switch (line.kind) {
-        .removed => removed += 1,
-        .added => added += 1,
-        .context => {
-            n += 1 + @max(removed, added);
-            removed = 0;
-            added = 0;
-        },
-    };
-    return n + @max(removed, added);
+    var i: usize = 0;
+    while (i < hunk_lines.len) {
+        if (!lines.isChange(hunk_lines[i])) {
+            n += 1;
+            i += 1;
+            continue;
+        }
+        const run: RunCount = .at(hunk_lines, i);
+        n += switch (layout) {
+            .split => run.pairs(),
+            .words => run.wordRowCount(hunk_lines),
+            .unified => @compileError("a hunk of the unified layout is a row of each line"),
+        };
+        i = run.end;
+    }
+    return n;
 }
 
 /// The rows `offset` to `offset + limit` of the split layout of `hunks`, or those there are, each
@@ -167,7 +172,7 @@ pub fn pairs(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usiz
     var first_line: usize = 0;
     for (hunks, 0..) |hunk, index| {
         if (out.items.len == limit) break;
-        const count = hunkPairCount(hunk.lines);
+        const count = hunkRowCount(.split, hunk.lines);
         defer at += count;
         defer row += 1 + hunk.lines.len;
         defer first_line += hunk.lines.len;
@@ -438,8 +443,7 @@ pub fn selectionProblem(
     for (places) |place| {
         const row = rowAt(a, hunks, place.row, words) orelse return "the diff has no such row";
         if (place.offset > row.text.len) return "the row's text is not as long";
-        if (place.offset < row.text.len and row.text[place.offset] & 0xC0 == 0x80)
-            return "the place is inside a character";
+        if (core.insideCharacter(row.text, place.offset)) return "the place is inside a character";
     }
     const s = selection.start;
     const e = selection.end;
@@ -654,19 +658,14 @@ const intraline_limit = 1024;
 /// in common and the end they have in common, the end not reaching into the start, at the starts
 /// of characters. Null for a part that is empty.
 fn changedParts(old: []const u8, new: []const u8) [2]?t.TextSpan {
-    const continues = struct {
-        fn at(text: []const u8, i: usize) bool {
-            return i < text.len and text[i] & 0xC0 == 0x80;
-        }
-    }.at;
     var prefix: usize = 0;
     while (prefix < @min(old.len, new.len) and old[prefix] == new[prefix]) prefix += 1;
-    while (prefix > 0 and (continues(old, prefix) or continues(new, prefix))) prefix -= 1;
+    while (prefix > 0 and (core.insideCharacter(old, prefix) or core.insideCharacter(new, prefix))) prefix -= 1;
     var suffix: usize = 0;
     const room = @min(old.len, new.len) - prefix;
     while (suffix < room and old[old.len - 1 - suffix] == new[new.len - 1 - suffix]) suffix += 1;
     // The bytes of the common end are the same in both texts.
-    while (suffix > 0 and continues(old, old.len - suffix)) suffix -= 1;
+    while (suffix > 0 and core.insideCharacter(old, old.len - suffix)) suffix -= 1;
     const span = struct {
         fn of(start: usize, end: usize) ?t.TextSpan {
             return if (end > start) .{ .start = @intCast(start), .end = @intCast(end) } else null;
@@ -694,25 +693,8 @@ const removed_line_break = "\u{23CE}";
 /// of context each one, and a run of changed lines as many as `RunCount.wordRowCount` says.
 pub fn wordCount(hunks: []const t.DiffHunk) u32 {
     var n: usize = 0;
-    for (hunks) |hunk| n += hunkWordCount(hunk.lines);
+    for (hunks) |hunk| n += hunkRowCount(.words, hunk.lines);
     return @intCast(n);
-}
-
-/// How many rows of the layout Words a hunk of `hunk_lines` is, its header counted.
-fn hunkWordCount(hunk_lines: []const t.DiffLine) usize {
-    var n: usize = 1;
-    var i: usize = 0;
-    while (i < hunk_lines.len) {
-        if (!lines.isChange(hunk_lines[i])) {
-            n += 1;
-            i += 1;
-            continue;
-        }
-        const run: RunCount = .at(hunk_lines, i);
-        n += run.wordRowCount(hunk_lines);
-        i = run.end;
-    }
-    return n;
 }
 
 /// The rows `offset` to `offset + limit` of the layout Words of `hunks`, or those there are, with
@@ -729,7 +711,7 @@ pub fn wordRows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: u
     var first_line: usize = 0;
     for (hunks, 0..) |hunk, index| {
         if (out.items.len == limit) break;
-        const count = hunkWordCount(hunk.lines);
+        const count = hunkRowCount(.words, hunk.lines);
         defer at += count;
         defer row += 1 + hunk.lines.len;
         defer first_line += hunk.lines.len;
@@ -1489,13 +1471,6 @@ test "a row carries its line's colours, in both layouts, and a hunk's header non
     try expectEqualSlices(t.SyntaxSpan, comment, split[1].right.?.syntax);
     try expectEqualSlices(t.SyntaxSpan, keyword, split[2].left.?.syntax);
     try expectEqualSlices(t.SyntaxSpan, string, split[2].right.?.syntax);
-    // A diff held is a copy of its colours too.
-    var held: @import("held.zig").Held(t.LoadedDiff) = .{};
-    held.set(std.testing.allocator, .{ .path = "a.ts", .hunks = hunks });
-    defer held.clear();
-    const copy = held.get().?.hunks[0].lines[2].syntax;
-    try expectEqualSlices(t.SyntaxSpan, string, copy);
-    try std.testing.expect(copy.ptr != string.ptr);
 }
 
 test "an expanded hunk shows more lines in the direction asked for" {

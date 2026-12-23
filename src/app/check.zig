@@ -59,7 +59,7 @@ fn walk(comptime name: []const u8, value: anytype) ?[]const u8 {
             // (docs/adr/0277-the-status-says-what-head-is-on.md).
             const off_branch = comptime @hasField(T, "tip") and @hasField(T, "branch") and
                 @typeInfo(@FieldType(T, "tip")) == .@"enum";
-            const detached = if (off_branch) std.mem.eql(u8, @tagName(value.tip), "detached") else false;
+            const detached = if (off_branch) value.tip == .detached else false;
             inline for (s.field_names) |field| {
                 if (comptime off_branch and std.mem.eql(u8, field, "branch")) {
                     if (detached and value.branch.len != 0) return "branch must be empty on no branch";

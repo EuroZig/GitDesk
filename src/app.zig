@@ -1017,6 +1017,8 @@ pub const Window = struct {
     pub fn windowState(app: *const Window, running: []const Running) t.WindowState {
         const s = app.st();
         const acts_on = app.menu_branch.get() orelse s.branch;
+        const diff_of = app.diffShownOf();
+        const diff_shown = diff_of != null;
         return .{
             .repositoryOpen = app.workTree() != null,
             .aliases = .{ .open = app.current.get(), .held = app.shared.aliases.get() orelse &.{} },
@@ -1073,20 +1075,20 @@ pub const Window = struct {
             .selection = .{
                 .commits = app.selectedCount(),
                 .commitsRewritable = app.selectedRewritable(),
-                .diffOf = app.diffShownOf(),
-                .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
-                .diffExpandedWhole = app.diffShownOf() != null and if (app.selection.asked.get()) |asked|
+                .diffOf = diff_of,
+                .diffCanExpand = diff_shown and app.selection.diff_can_expand,
+                .diffExpandedWhole = diff_shown and if (app.selection.asked.get()) |asked|
                     asked.extent == .wholeFile
                 else
                     false,
-                .diffTextSelected = app.diffShownOf() != null and if (app.diffText()) |text|
+                .diffTextSelected = diff_shown and if (app.diffText()) |text|
                     !diffs.isEmpty(text)
                 else
                     false,
                 .diffSelectable = app.selectableDiff() != null,
-                .diffOfOneCommit = app.diffShownOf() == .commit and
+                .diffOfOneCommit = diff_of == .commit and
                     if (app.selection.commits.get()) |shas| shas.len == 1 else false,
-                .imagesCompared = app.diffShownOf() != null and if (app.selection.diff.get()) |diff|
+                .imagesCompared = diff_shown and if (app.selection.diff.get()) |diff|
                     diff.oldImage != null and diff.newImage != null
                 else
                     false,
@@ -1319,9 +1321,7 @@ pub const Window = struct {
         const about = made_for orelse return false;
         if (comptime isRepositoryOp(op)) return false;
         if (about.globalConfig) return false;
-        const current = app.workTree();
-        const same = if (current) |c| (if (about.repository) |f| eql(c, f) else false) else about.repository == null;
-        return !same;
+        return !optionalEql(app.workTree(), about.repository);
     }
 
     /// Orders the steps of a call (app/steps.zig), and folds what each brought
@@ -1765,16 +1765,18 @@ pub fn eql(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
 }
 
+/// Whether the byte `i` of `text` is inside a character of UTF-8: one that continues it.
+pub fn insideCharacter(text: []const u8, i: usize) bool {
+    return i < text.len and text[i] & 0xC0 == 0x80;
+}
+
 /// The request of a call of `op` that fails at once with `Input.Invalid`, whose route is quiet,
 /// for `cause`.
 pub fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
 }
 
-/// A commit of the tests, named `sha`.
-pub fn testCommit(sha: []const u8) t.CommitInfo {
-    return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
-}
+pub const testCommit = @import("app/commit_list.zig").testCommit;
 
 /// An app core of the tests with the repository `/r` open, and a status listing `commits` of
 /// `total`.

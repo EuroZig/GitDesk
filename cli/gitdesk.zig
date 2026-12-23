@@ -25,7 +25,7 @@ const usage =
     \\  gitdesk clone <url>         show the Clone dialog with the URL filled in
     \\
     \\  -C <path>                   run the command in the repository of <path>
-    \\  --help                      print this
+    \\  -h, --help                  print this
     \\  --version                   print the version of the GitDesk the tool belongs to
     \\
 ;
@@ -80,8 +80,7 @@ fn parse(args: []const []const u8, refused: *Refused) ?Asked {
     }
     if (std.mem.startsWith(u8, command, "-")) return refuse(refused, "unknown option");
     // A path alone: its repository.
-    if (operands.len != 0) return refuse(refused, "unknown command");
-    if (at != null) return refuse(refused, "unknown command");
+    if (operands.len != 0 or at != null) return refuse(refused, "unknown command");
     return .{ .open = .{ .path = command } };
 }
 

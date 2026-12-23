@@ -3386,8 +3386,8 @@ test "the menu of a changed file names the extension it ignores, and only a file
 
 // ---- the filter of the changed files (docs/adr/index.md#0153) ----
 
-/// The paths of the files the changes view lists, joined by spaces.
-/// The files the changes view lists, wherever it is in the stack: under the filter's popover too.
+/// The paths of the files the changes view lists, joined by spaces, wherever the view is in the
+/// stack: under the filter's popover too.
 fn listed(j: *Journey) ![]const u8 {
     const files = (try j.modelOf(.ChangesView)).files.?;
     var out: std.ArrayList(u8) = .empty;

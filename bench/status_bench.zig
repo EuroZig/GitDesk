@@ -106,7 +106,8 @@ pub fn main(init: std.process.Init) !void {
         try out.print("{d:>8} | {d:>10.1}\n", .{ count, cost.* });
         try out.flush();
     }
-    try out.print("5 000 against 50: {d:.1} times\n\n", .{whole[2] / whole[0]});
+    const last = asked.len - 1;
+    try out.print("{d} against {d}: {d:.1} times\n\n", .{ asked[last], asked[0], whole[last] / whole[0] });
 
     try out.print("Each command alone, as the read runs it.\n", .{});
     const fixed = [_]struct { []const u8, []const []const u8 }{
@@ -124,12 +125,14 @@ pub fn main(init: std.process.Init) !void {
     };
     for (fixed) |command| try out.print("{s:>28} | {d:>8.1}\n", .{ command[0], try timeCommand(io, &r, command[1]) });
 
-    try out.print("\n{s:>28} | {s:>8} {s:>8} {s:>8}\n", .{ "commits", "50", "500", "5 000" });
-    var log_costs: [asked.len]f64 = undefined;
-    for (asked, &log_costs) |count, *cost| {
-        cost.* = try timeCommand(io, &r, try history.logArgs(a, "HEAD", .{ .limit = count }));
+    try out.print("\n{s:>28} |", .{"commits"});
+    for (asked) |count| try out.print(" {d:>8}", .{count});
+    try out.print("\n{s:>28} |", .{"log"});
+    for (asked) |count| {
+        const cost = try timeCommand(io, &r, try history.logArgs(a, "HEAD", .{ .limit = count }));
+        try out.print(" {d:>8.1}", .{cost});
     }
-    try out.print("{s:>28} | {d:>8.1} {d:>8.1} {d:>8.1}\n", .{ "log", log_costs[0], log_costs[1], log_costs[2] });
+    try out.print("\n", .{});
 
     // As many commits no branch of a remote has as git's walk finds where a remote lacks 9 000.
     if (commits_there > 9_000) {

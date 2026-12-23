@@ -2,7 +2,7 @@
 //! files. `zig build bench` runs it; `-Doptimize=ReleaseSafe` measures what it costs in the app
 //! as it ships (docs/adr/0242-the-core-asserts-what-must-hold-where-it-holds.md).
 //!
-//! It fills an app core with the commits loaded, one of them selected, and times `App.viewModel`
+//! It fills a window's model with the commits loaded, one of them selected, and times `Window.viewModel`
 //! of `HistoryView` and of `CommitContextMenu` on the selected commit, with the history alone and
 //! while it compares with a branch whose commits are none of those loaded, its tab "Behind" shown.
 //! It does so with 500, 5 000 and 50 000 commits. The selected commit is the oldest loaded, or the
@@ -18,7 +18,7 @@ const Io = std.Io;
 const uim = @import("uim");
 const core = @import("gitdesk_app");
 /// The model of a window, whose views it builds.
-const App = core.Window;
+const Window = core.Window;
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -59,10 +59,10 @@ fn changesOf(a: Allocator, count: usize) []const t.Change {
     return out;
 }
 
-/// An app core with `repository` open, its status listing `changes` and the first page of
-/// `loaded`, and every commit of `loaded` loaded.
-fn appWith(gpa: Allocator, loaded: []const t.CommitInfo, changes: []const t.Change) *App {
-    const app = App.alone(gpa);
+/// The model of a window with `repository` open, its status listing `changes` and the first page
+/// of `loaded`, and every commit of `loaded` loaded.
+fn appWith(gpa: Allocator, loaded: []const t.CommitInfo, changes: []const t.Change) *Window {
+    const app = Window.alone(gpa);
     app.setCurrent(repository, null);
     var status = core.empty_status;
     status.version = 1;
@@ -151,17 +151,17 @@ fn windowsCost(io: Io, gpa: Allocator, out: *Io.Writer, changes: usize) !void {
     try out.flush();
 }
 
-/// Nanoseconds per call of `App.viewModel` of `view` with `params`, over `calls` calls, each in an
+/// Nanoseconds per call of `Window.viewModel` of `view` with `params`, over `calls` calls, each in an
 /// arena of its own as an event's.
 fn timeView(
     comptime view: M.View,
     io: Io,
     gpa: Allocator,
-    app: *const App,
+    app: *const Window,
     params: M.ViewParamsOf(view),
     calls: usize,
 ) f64 {
-    const Context = struct { app: *const App, params: M.ViewParamsOf(view) };
+    const Context = struct { app: *const Window, params: M.ViewParamsOf(view) };
     const call = struct {
         fn of(a: Allocator, c: Context) M.ViewModelOf(view) {
             // The view holds no error.
@@ -188,7 +188,7 @@ pub fn main(init: std.process.Init) !void {
     const out = &file_writer.interface;
 
     try out.print(
-        \\GitDesk's view models ({t}), in µs per call of App.viewModel.
+        \\GitDesk's view models ({t}), in µs per call of Window.viewModel.
         \\history: HistoryView; menu: CommitContextMenu on the selected commit, the oldest listed.
         \\Comparing: the tab "Behind" of a branch with as many commits, none of them loaded.
         \\

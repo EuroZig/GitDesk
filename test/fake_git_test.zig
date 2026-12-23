@@ -1945,8 +1945,8 @@ test "a history with merges lists its commits by topology as git does, each with
     try expectEqual(.topology, read.order);
 }
 
-/// The patch of the first changed line of the diff of `path` in the working tree of `repo`, or of
-/// the fake's, to add to the index or to take back out of the working tree, as `action` says.
+/// The patch of the first changed line of `diff`, the diff of `path`, to add to the index or to
+/// take back out of the working tree, as `action` says.
 fn firstLine(a: Allocator, diff: t.LoadedDiff, path: []const u8, action: t.PatchAction) !t.Patch {
     return try linePatch(a, diff, path, 0, action) orelse error.TestNoLineChanged;
 }

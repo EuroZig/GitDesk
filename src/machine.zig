@@ -1380,8 +1380,8 @@ pub const machine: uim.Machine = .{
             .{ .is = .refs, .when = .showRefs, .do = .to(.@"Op.ShowRefs") },
         }, .otherwise = .to(.ChangesView) },
         // The place Back and Forward go to, by its kind (`trail_places`).
-        trailRoute(.back),
-        trailRoute(.forward),
+        trailRoute(.@"Back.Route", .window(.@"trail.back")),
+        trailRoute(.@"Forward.Route", .window(.@"trail.forward")),
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
             .{ .when = .amending, .do = .to(.@"Op.AmendCommit") },
@@ -1445,30 +1445,8 @@ pub const machine: uim.Machine = .{
         // push first, as `Rebase.Route` does; one over changes of the working tree asks to stash
         // them first, after that warning (docs/adr/index.md#0210), on a branch, which alone has a
         // stash (ADR 0247).
-        .{ .name = .@"Reorder.Route", .cases = &.{
-            .{
-                .when = .rewriteWarnsOfForcePush,
-                .do = .to(.ConfirmRebaseForcePushDialog),
-                .params = .of(.{ .stashFor = .reorder }),
-            },
-            .{
-                .when = .changesOnBranch,
-                .do = .to(.StashBeforeRebaseDialog),
-                .params = .of(.{ .stashFor = .reorder }),
-            },
-        }, .otherwise = .to(.@"Op.ReorderCommits") },
-        .{ .name = .@"Squash.Route", .cases = &.{
-            .{
-                .when = .rewriteWarnsOfForcePush,
-                .do = .to(.ConfirmRebaseForcePushDialog),
-                .params = .of(.{ .stashFor = .squash }),
-            },
-            .{
-                .when = .changesOnBranch,
-                .do = .to(.StashBeforeRebaseDialog),
-                .params = .of(.{ .stashFor = .squash }),
-            },
-        }, .otherwise = .to(.@"Op.SquashCommits") },
+        rewrite(.@"Reorder.Route", .rewriteWarnsOfForcePush, .reorder, .@"Op.ReorderCommits"),
+        rewrite(.@"Squash.Route", .rewriteWarnsOfForcePush, .squash, .@"Op.SquashCommits"),
         // The message of the commit of the dialog: as `Squash.Route` does, but HEAD's message is
         // amended over changes, which stay.
         .{ .name = .@"EditMessage.Route", .cases = &.{
@@ -1484,31 +1462,9 @@ pub const machine: uim.Machine = .{
             },
         }, .otherwise = .to(.@"Op.EditCommitMessage") },
         // Autosquash: as `Reorder.Route` does.
-        .{ .name = .@"Autosquash.Route", .cases = &.{
-            .{
-                .when = .autosquashWarnsOfForcePush,
-                .do = .to(.ConfirmRebaseForcePushDialog),
-                .params = .of(.{ .stashFor = .autosquash }),
-            },
-            .{
-                .when = .changesOnBranch,
-                .do = .to(.StashBeforeRebaseDialog),
-                .params = .of(.{ .stashFor = .autosquash }),
-            },
-        }, .otherwise = .to(.@"Op.Autosquash") },
+        rewrite(.@"Autosquash.Route", .autosquashWarnsOfForcePush, .autosquash, .@"Op.Autosquash"),
         // Restack: as `Rebase.Route` does (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
-        .{ .name = .@"Restack.Route", .cases = &.{
-            .{
-                .when = .restackWarnsOfForcePush,
-                .do = .to(.ConfirmRebaseForcePushDialog),
-                .params = .of(.{ .stashFor = .restack }),
-            },
-            .{
-                .when = .changesOnBranch,
-                .do = .to(.StashBeforeRebaseDialog),
-                .params = .of(.{ .stashFor = .restack }),
-            },
-        }, .otherwise = .to(.@"Op.Restack") },
+        rewrite(.@"Restack.Route", .restackWarnsOfForcePush, .restack, .@"Op.Restack"),
         // The comparison's button: a rebase warns of the force push first, as `Rebase.Route`
         // does, and one over changes asks to stash them after it (ADR 0210).
         .{ .name = .@"CompareMerge.Route", .cases = &.{
@@ -1650,18 +1606,7 @@ pub const machine: uim.Machine = .{
         // A rebase over changes of the working tree asks to stash them first, after that warning, so
         // the rebase is confirmed once for each: confirmed, the warning gives its place to the
         // question (docs/adr/index.md#0210).
-        .{ .name = .@"Rebase.Route", .cases = &.{
-            .{
-                .when = .rebaseWarnsOfForcePush,
-                .do = .to(.ConfirmRebaseForcePushDialog),
-                .params = .of(.{ .stashFor = .rebase }),
-            },
-            .{
-                .when = .changesOnBranch,
-                .do = .to(.StashBeforeRebaseDialog),
-                .params = .of(.{ .stashFor = .rebase }),
-            },
-        }, .otherwise = .to(.@"Op.Rebase") },
+        rewrite(.@"Rebase.Route", .rebaseWarnsOfForcePush, .rebase, .@"Op.Rebase"),
         // The warning of a force push confirmed: the question to stash takes its place, with what
         // it was opened for, else the rewrite it warned of runs. HEAD's message is amended over
         // the changes, which stay.
@@ -2081,30 +2026,33 @@ fn prompt(
     }
 }
 
-/// The way along the trail Back or Forward goes.
-const TrailWay = enum { back, forward };
-
-/// `Back.Route` or `Forward.Route`: by the place of the trail going `way`, the operation
+/// `Back.Route` or `Forward.Route`: by the place of the trail `on` reads, the operation
 /// `trail_places` names for it.
-fn trailRoute(comptime way: TrailWay) uim.def.Route {
+fn trailRoute(comptime name: uim.def.Name, comptime on: uim.def.Read) uim.def.Route {
     comptime {
         var cases: [trail_places.len]uim.def.Case = undefined;
         for (trail_places, &cases) |place, *case| case.* = .{ .is = place.place, .do = .to(place.show) };
         const done = cases;
-        return switch (way) {
-            .back => .{
-                .name = .@"Back.Route",
-                .on = .window(.@"trail.back"),
-                .cases = &done,
-                .otherwise = .to(.@"Op.ShowChanges"),
-            },
-            .forward => .{
-                .name = .@"Forward.Route",
-                .on = .window(.@"trail.forward"),
-                .cases = &done,
-                .otherwise = .to(.@"Op.ShowChanges"),
-            },
+        return .{ .name = name, .on = on, .cases = &done, .otherwise = .to(.@"Op.ShowChanges") };
+    }
+}
+
+/// A rewrite of the branch's commits: where it writes again a commit the upstream holds, `warns`
+/// holds and the warning of the force push comes first; over changes of the working tree, the
+/// question to stash them; each opened for `stash_for`. Else `op` runs.
+fn rewrite(
+    comptime name: uim.def.Name,
+    comptime warns: uim.def.Name,
+    comptime stash_for: @EnumLiteral(),
+    comptime op: uim.def.Name,
+) uim.def.Route {
+    comptime {
+        const params: uim.def.Constants = .of(.{ .stashFor = stash_for });
+        const cases = [_]uim.def.Case{
+            .{ .when = warns, .do = .to(.ConfirmRebaseForcePushDialog), .params = params },
+            .{ .when = .changesOnBranch, .do = .to(.StashBeforeRebaseDialog), .params = params },
         };
+        return .{ .name = name, .cases = &cases, .otherwise = .to(op) };
     }
 }
 

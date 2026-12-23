@@ -106,22 +106,8 @@ pub const operations: []const uim.def.Operation = &.{
     .{ .name = .@"Op.ToggleReviewPick", .then = .stay, .mode = .concurrent },
     // The branch of a row's menu pinned to the top of the sidebar, or not, in the saved state: no
     // command of git (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
-    .{
-        .name = .@"Op.PinBranch",
-        .effects = &.{.@"State.PinnedBranches"},
-        .then = .back,
-        .params = t.Branch,
-        .request = t.Branch,
-        .subject = true,
-    },
-    .{
-        .name = .@"Op.UnpinBranch",
-        .effects = &.{.@"State.PinnedBranches"},
-        .then = .back,
-        .params = t.Branch,
-        .request = t.Branch,
-        .subject = true,
-    },
+    pin(.@"Op.PinBranch"),
+    pin(.@"Op.UnpinBranch"),
     // The branch a branch is stacked on, or none, in git's config
     // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     .{
@@ -260,9 +246,7 @@ pub const operations: []const uim.def.Operation = &.{
         .name = .@"Op.CherryPick",
         .effects = head_moves.effects(&.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
-        .errors = &.{
-            .{ .name = .@"Form.Invalid", .do = .stay },
-            .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+        .errors = errors.merge_form ++ &[_]uim.def.ErrorRoute{
             .{ .name = .@"CherryPick.ChangesInTheWay", .do = .to(.@"PickInTheWay.Route"), .quiet = true },
         },
         .params = t.CherryPickParams,
@@ -301,3 +285,15 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
     },
 };
+
+/// The branch given pinned to the top of the sidebar, or not: Pin and Unpin.
+fn pin(comptime name: uim.def.Name) uim.def.Operation {
+    return .{
+        .name = name,
+        .effects = &.{.@"State.PinnedBranches"},
+        .then = .back,
+        .params = t.Branch,
+        .request = t.Branch,
+        .subject = true,
+    };
+}

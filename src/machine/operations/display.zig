@@ -2,8 +2,10 @@
 //! the issues, what writes them and what syncs them, the completion of a field, and the options
 //! of the diff, the history, the next commit (its templates too) and the merge.
 
+const std = @import("std");
 const uim = @import("uim");
 const t = @import("../../types.zig");
+const refusals = @import("../refusals.zig");
 const head_moves = @import("head_moves.zig");
 const errors = @import("errors.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
@@ -239,17 +241,7 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.EditMirrors",
         .then = .back,
-        .errors = &.{
-            .{ .name = .@"Form.Invalid", .do = .stay },
-            .{ .name = .@"Issue.MirrorUnnamed", .do = .stay, .quiet = true },
-            .{ .name = .@"Issue.MirrorNameInvalid", .do = .stay, .quiet = true },
-            .{ .name = .@"Issue.MirrorAliasInvalid", .do = .stay, .quiet = true },
-            .{ .name = .@"Issue.MirrorRepeated", .do = .stay, .quiet = true },
-            .{ .name = .@"Issue.MirrorAddressInvalid", .do = .stay, .quiet = true },
-            .{ .name = .@"Issue.MirrorForgeUnknown", .do = .stay, .quiet = true },
-            .{ .name = .@"Issue.MirrorRepositoryRepeated", .do = .stay, .quiet = true },
-            .{ .name = .@"Issue.MirrorDefaults", .do = .stay, .quiet = true },
-        },
+        .errors = &[_]uim.def.ErrorRoute{.{ .name = .@"Form.Invalid", .do = .stay }} ++ refused_rows,
         .request = t.MirrorsEdit,
         .subject = true,
         .effects = &.{ .@"Git.EditMirrors", .@"Git.Status", .@"Git.Diff", .@"Git.Issues" },
@@ -414,3 +406,18 @@ fn issueEdit(comptime name: uim.def.Name) uim.def.Operation {
         .effects = issue_edited,
     };
 }
+
+/// The errors of the executor's refusal of the mirrors, which the dialog Edit Mirrors says on the
+/// row it refuses: one per reason of the refusal, which stays, quiet. A reason added to
+/// `t.MirrorRefusal.Reason` is of a row, unless it is named here: `noWorkTree` refuses the whole
+/// list, and shows as the app's error, as it does for the workflow states.
+const refused_rows = rows: {
+    var routes: []const uim.def.ErrorRoute = &.{};
+    for (std.enums.values(t.MirrorRefusal.Reason)) |reason| switch (reason) {
+        .noWorkTree => {},
+        else => routes = routes ++ &[_]uim.def.ErrorRoute{
+            .{ .name = refusals.mirrorErrorName(reason), .do = .stay, .quiet = true },
+        },
+    };
+    break :rows routes;
+};

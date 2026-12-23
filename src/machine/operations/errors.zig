@@ -21,10 +21,9 @@ pub const conflict_opens_dialog: []const uim.def.ErrorRoute = &.{
 
 /// A call of a form that merges: a form the core refuses stays open, and a merge that stops at a
 /// conflict shows the conflicts in their dialog, in place of the top view.
-pub const merge_form: []const uim.def.ErrorRoute = &.{
+pub const merge_form: []const uim.def.ErrorRoute = &[_]uim.def.ErrorRoute{
     .{ .name = .@"Form.Invalid", .do = .stay },
-    .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
-};
+} ++ conflict_opens_dialog;
 
 /// A call whose restore of the changes conflicts closes the dialogs and shows the changes, whose
 /// banner opens the conflicts.

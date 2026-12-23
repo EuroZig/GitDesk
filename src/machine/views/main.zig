@@ -59,9 +59,11 @@ pub const expand_actions = [_]uim.def.Action{
     .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
 };
 
-/// What acts on the diff of the Changes, the History and the Reflog: it grows to the whole file and
-/// collapses again, its text, its settings, and the images it compares.
-const diff_actions = expand_actions ++ diff_text_actions ++ [_]uim.def.Action{
+/// What acts on the diff of the Changes, the History and the Reflog: it grows by the lines asked
+/// for, to the whole file and collapses again, its text, its settings, and the images it compares.
+const diff_actions = [_]uim.def.Action{
+    .{ .name = .@"diff.expand", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand, .payload = t.ExpandDiff },
+} ++ expand_actions ++ diff_text_actions ++ [_]uim.def.Action{
     .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
     compare_images,
 };
@@ -344,12 +346,6 @@ pub const views: []const uim.def.View = &.{
                 .when = .coAuthorsShown,
                 .payload = t.CoAuthorPlace,
             },
-            .{
-                .name = .@"diff.expand",
-                .do = .to(.@"Op.LoadDiff"),
-                .when = .diffCanExpand,
-                .payload = t.ExpandDiff,
-            },
             // Rows of the diff, the first being 1, or a hunk by its index
             // (docs/adr/index.md#0112).
             .{
@@ -407,12 +403,6 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"mergeStrategyMenu.open", .do = .to(.MergeStrategyMenu), .when = .comparing },
             .{ .name = .@"commit.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Shas },
             .{ .name = .@"commitFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
-            .{
-                .name = .@"diff.expand",
-                .do = .to(.@"Op.LoadDiff"),
-                .when = .diffCanExpand,
-                .payload = t.ExpandDiff,
-            },
             // Neither a commit's menu nor a drag while commits are moved by the keyboard (ADR 0184).
             .{
                 .name = .@"commit.contextMenu",
@@ -548,12 +538,6 @@ pub const views: []const uim.def.View = &.{
             // commit of the history is; a file of them shows its diff.
             .{ .name = .@"reflog.entry.select", .do = .to(.@"Op.LoadDiff"), .payload = t.ReflogChoice },
             .{ .name = .@"commitFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
-            .{
-                .name = .@"diff.expand",
-                .do = .to(.@"Op.LoadDiff"),
-                .when = .diffCanExpand,
-                .payload = t.ExpandDiff,
-            },
         } ++ diff_actions ++ [_]uim.def.Action{
             .{ .name = .@"reflog.entry.contextMenu", .do = .to(.ReflogEntryContextMenu), .payload = t.Commit },
             // The items of the menu of an entry, in the menu bar: they are given the commit of the

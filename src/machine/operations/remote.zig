@@ -100,22 +100,7 @@ pub const operations: []const uim.def.Operation = &.{
     push(.@"Op.Push"),
     // git push --force-with-lease. The remote refuses it when the lease is stale: it holds commits
     // the last fetch didn't see.
-    .{
-        .name = .@"Op.ForcePush",
-        .effects = &.{
-            .@"State.PromptOff", .@"Git.Push",         .@"Git.Answer",
-            .@"Git.GiveUp",      .@"State.TagsToPush", .@"Git.SyncIssues",
-            .@"Git.Status",      .@"Git.Log",          .@"Git.Refs",
-            .@"Git.Issues",
-        },
-        .asks = asked_by_git,
-        .then = .back,
-        .errors = errors.push_rejected,
-        .mode = .detached,
-        .cancellable = true,
-        .request = t.Branch,
-        .subject = true,
-    },
+    promptOff(push(.@"Op.ForcePush")),
     // git push -u for a new branch. The remote refuses it when it kept a branch of the name
     // with commits this one lacks (ADR 0109).
     push(.@"Op.PublishBranch"),
@@ -184,7 +169,7 @@ const fetched_without_issues: []const uim.def.Name = &.{
 };
 
 /// A push of the branch checked out, with the tags that wait, which syncs the issues with the
-/// remote: Push, and Publish Branch, which pushes it with `-u`.
+/// remote: Push, Publish Branch, which pushes it with `-u`, and Force Push.
 fn push(comptime name: uim.def.Name) uim.def.Operation {
     return .{
         .name = name,
@@ -200,4 +185,14 @@ fn push(comptime name: uim.def.Name) uim.def.Operation {
         .request = t.Branch,
         .subject = true,
     };
+}
+
+/// `op`, which first turns off the prompt that asked for it where its dialog says so.
+fn promptOff(comptime op: uim.def.Operation) uim.def.Operation {
+    comptime {
+        var out = op;
+        out.effects = &[_]uim.def.Name{.@"State.PromptOff"} ++ op.effects;
+        const done = out;
+        return done;
+    }
 }

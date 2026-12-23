@@ -2,10 +2,27 @@
 //! written: one per reason of its refusal (`t.MirrorRefusal`, `t.WorkflowRefusal`), whose cause is
 //! the name it is refused for, not words. The executor fails with them, and the app core words the
 //! refusal they carry in the session's language. `src/machine.zig` hands `Of` the compiled
-//! machine, so this file imports no machine.
+//! machine, so this file imports no machine; the operation that edits the mirrors routes the
+//! errors by their names, `mirrorErrorName`.
 
 const std = @import("std");
 const t = @import("../types.zig");
+
+/// The name of the error an edit of the mirrors refused for `reason` fails with, which the
+/// machine's declaration routes before the machine is compiled.
+pub fn mirrorErrorName(comptime reason: t.MirrorRefusal.Reason) @EnumLiteral() {
+    return switch (reason) {
+        .unnamed => .@"Issue.MirrorUnnamed",
+        .invalidName => .@"Issue.MirrorNameInvalid",
+        .invalidAlias => .@"Issue.MirrorAliasInvalid",
+        .repeated => .@"Issue.MirrorRepeated",
+        .invalidAddress => .@"Issue.MirrorAddressInvalid",
+        .unknownForge => .@"Issue.MirrorForgeUnknown",
+        .sameRepository => .@"Issue.MirrorRepositoryRepeated",
+        .defaults => .@"Issue.MirrorDefaults",
+        .noWorkTree => .@"Issue.NoWorkTree",
+    };
+}
 
 /// The errors of refusals, for the compiled machine `M`.
 pub fn Of(comptime M: type) type {
@@ -13,15 +30,7 @@ pub fn Of(comptime M: type) type {
         /// The error an edit of the mirrors refused for `reason` fails with.
         pub fn mirrorError(reason: t.MirrorRefusal.Reason) M.Error {
             return switch (reason) {
-                .unnamed => .@"Issue.MirrorUnnamed",
-                .invalidName => .@"Issue.MirrorNameInvalid",
-                .invalidAlias => .@"Issue.MirrorAliasInvalid",
-                .repeated => .@"Issue.MirrorRepeated",
-                .invalidAddress => .@"Issue.MirrorAddressInvalid",
-                .unknownForge => .@"Issue.MirrorForgeUnknown",
-                .sameRepository => .@"Issue.MirrorRepositoryRepeated",
-                .defaults => .@"Issue.MirrorDefaults",
-                .noWorkTree => .@"Issue.NoWorkTree",
+                inline else => |r| mirrorErrorName(r),
             };
         }
 

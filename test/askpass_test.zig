@@ -89,6 +89,20 @@ fn credentials(s: *Sandbox, username: []const u8, password: []const u8) !t.Answe
     return .{ .credentials = .{ .username = username, .password = .{ .text = try s.arena().dupe(u8, password) } } };
 }
 
+/// Makes the repository `work`, whose remote `origin` is `url`; its path.
+fn workWithOrigin(s: *Sandbox, url: []const u8) ![]const u8 {
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "remote", "add", "origin", url });
+    return repo;
+}
+
+/// `effect`, `Git.Fetch` or `Git.SyncIssues`, of `main` of `repo` by a call that can ask, as it
+/// ends.
+fn fetchAsked(s: *Sandbox, comptime effect: sandbox.M.Effect, repo: []const u8) !t.RemoteEnd {
+    const request: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+    return s.runAsked(effect, s.job(effect, repo, request));
+}
+
 /// No command waits for an answer in the executors.
 fn expectNoneWaits(s: *Sandbox) !void {
     const asking = s.executors.asking.?;
@@ -122,8 +136,7 @@ test "a credential helper of the person's that knows the answer leaves git askin
     const s = h.s;
     try s.writeScript("helper", remotes.knowing_helper);
     _ = try s.git("", &.{ "config", "--global", "credential.helper", try s.path("helper") });
-    const repo = try s.init("work");
-    _ = try s.git("work", &.{ "remote", "add", "origin", try h.remote.url(s) });
+    const repo = try workWithOrigin(s, try h.remote.url(s));
 
     // `call` fails where git asks.
     try s.call(.@"Git.Fetch", repo, .{ .branch = "main", .mayAsk = true });
@@ -188,20 +201,18 @@ test "a sync of the issues asks as a fetch does, goes on with the answer, and en
     try h.start();
     defer h.stop();
     const s = h.s;
-    const repo = try s.init("work");
-    _ = try s.git("work", &.{ "remote", "add", "origin", try h.remote.url(s) });
-    const request: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+    const repo = try workWithOrigin(s, try h.remote.url(s));
 
     // The library's fetch asks; with the answer it merges what the remote has, none, and pushes
     // nothing, having none to push.
-    const asked = (try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request))).prompt.?;
+    const asked = (try fetchAsked(s, .@"Git.SyncIssues", repo)).prompt.?;
     try expectEqualStrings(try h.host(), asked.credentials.host);
     const answered = try answer(s, try credentials(s, "ada", "secret"));
     try expectEqual(null, (try answered.ended).prompt);
     try expectNoneWaits(s);
 
     // Given up as it asks, its git ends, and nothing waits.
-    _ = (try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request))).prompt.?.credentials;
+    _ = (try fetchAsked(s, .@"Git.SyncIssues", repo)).prompt.?.credentials;
     try s.call(.@"Git.GiveUp", null, {});
     try expectNoneWaits(s);
 }
@@ -211,25 +222,23 @@ test "the answers a fetch went through with serve the sync of its call, and no o
     try h.start();
     defer h.stop();
     const s = h.s;
-    const repo = try s.init("work");
-    _ = try s.git("work", &.{ "remote", "add", "origin", try h.remote.url(s) });
-    const request: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
+    const repo = try workWithOrigin(s, try h.remote.url(s));
 
-    _ = (try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", repo, request))).prompt.?.credentials;
+    _ = (try fetchAsked(s, .@"Git.Fetch", repo)).prompt.?.credentials;
     const answered = try answer(s, try credentials(s, "ada", "secret"));
     try expectEqual(null, (try answered.ended).prompt);
     try expectEqualStrings(h.sha, try s.revParse("work", "origin/main"));
     // The sync that follows in the call asks the same questions, and they are answered.
-    const synced = try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request));
+    const synced = try fetchAsked(s, .@"Git.SyncIssues", repo);
     try expectEqual(null, synced.prompt);
     try expectNoneWaits(s);
     try expectEqual(null, s.executors.asking.?.carried);
     // The sync carries nothing on: the next command asks.
-    _ = (try s.runAsked(.@"Git.SyncIssues", s.job(.@"Git.SyncIssues", repo, request))).prompt.?.credentials;
+    _ = (try fetchAsked(s, .@"Git.SyncIssues", repo)).prompt.?.credentials;
     try s.call(.@"Git.GiveUp", null, {});
 
     // A fetch given up after an answer carries nothing.
-    _ = (try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", repo, request))).prompt.?.credentials;
+    _ = (try fetchAsked(s, .@"Git.Fetch", repo)).prompt.?.credentials;
     try s.call(.@"Git.GiveUp", null, {});
     try expectEqual(null, s.executors.asking.?.carried);
     try expectNoneWaits(s);
@@ -338,9 +347,7 @@ fn startSsh(s: *Sandbox) !struct { server: SshServer, repo: []const u8 } {
     errdefer server.stop();
     try s.askThroughHelper();
     _ = try s.git("", &.{ "config", "--global", "core.sshCommand", try server.sshCommand() });
-    const repo = try s.init("work");
-    _ = try s.git("work", &.{ "remote", "add", "origin", server.url });
-    return .{ .server = server, .repo = repo };
+    return .{ .server = server, .repo = try workWithOrigin(s, server.url) };
 }
 
 test "ssh asks whether to trust a new host, then for the passphrase, and the fetch ends with the answers" {
@@ -350,8 +357,7 @@ test "ssh asks whether to trust a new host, then for the passphrase, and the fet
     defer started.server.stop();
     const server = &started.server;
 
-    const fetch: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
-    const first = try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", started.repo, fetch));
+    const first = try fetchAsked(s, .@"Git.Fetch", started.repo);
     const host = first.prompt.?.host;
     // The host is the URL's, with its port.
     try expectEqualStrings(try s.arena().print("127.0.0.1:{d}", .{server.port}), host.host);
@@ -374,8 +380,7 @@ test "ssh asks again for a passphrase that is wrong, and a fetch given up ends" 
     const server = &started.server;
     try server.know();
 
-    const fetch: t.FetchRequest = .{ .branch = "main", .mayAsk = true };
-    const first = try s.runAsked(.@"Git.Fetch", s.job(.@"Git.Fetch", started.repo, fetch));
+    const first = try fetchAsked(s, .@"Git.Fetch", started.repo);
     try expectEqualStrings(try server.namedKey(), first.prompt.?.passphrase.key);
     const wrong = try answer(s, try secret(s, "wrong"));
     try expectEqualStrings(try server.namedKey(), (try wrong.ended).prompt.?.passphrase.key);

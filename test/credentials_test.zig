@@ -79,6 +79,11 @@ fn gitWithInput(s: *Sandbox, env: *const Env, args: []const []const u8, input: [
 
 const Output = sandbox.exec.git.Output;
 
+/// The value of `-c` that names the script `helper` of the sandbox as git's credential helper.
+fn helperOption(s: *Sandbox) ![]const u8 {
+    return s.arena().print("credential.helper={s}", .{try s.path("helper")});
+}
+
 /// Runs `git <args>` in the sandbox with `env`, nothing on its standard input.
 fn gitIn(s: *Sandbox, env: *const Env, args: []const []const u8) !Output {
     return s.gitOutputWith("", env, args);
@@ -93,7 +98,7 @@ test "git asks a credential helper that knows the answer, and starts no askpass 
     var env = try askingEnv(s, "askpass");
     defer env.deinit();
 
-    const helper = try s.arena().print("credential.helper={s}", .{try s.path("helper")});
+    const helper = try helperOption(s);
     const asking = "url=https://example.com/r.git\n\n";
     const out = try gitWithInput(s, &env, &.{ "-c", helper, "credential", "fill" }, asking);
     try expectEqual(0, out.code);
@@ -113,7 +118,7 @@ test "with no helper that knows the answer git asks the askpass program for the 
     defer env.deinit();
 
     // A helper that knows nothing: it is asked first.
-    const helper = try s.arena().print("credential.helper={s}", .{try s.path("helper")});
+    const helper = try helperOption(s);
     var out = try gitWithInput(s, &env, &.{ "-c", helper, "credential", "fill" }, "url=https://example.com/r.git\n\n");
     try expectEqual(0, out.code);
     try expectEqualStrings("protocol=https\nhost=example.com\nusername=ada\npassword=secret\n", out.stdout);
@@ -147,7 +152,7 @@ test "git tells the helpers to store credentials the remote took, and to erase t
     try writeScript(s, "helper", forgetful_helper);
     var env = try askingEnv(s, "askpass");
     defer env.deinit();
-    const helper = try s.arena().print("credential.helper={s}", .{try s.path("helper")});
+    const helper = try helperOption(s);
     const typed = "protocol=https\nhost=example.com\nusername=ada\npassword=secret\n";
 
     try expectEqual(0, (try gitWithInput(s, &env, &.{ "-c", helper, "credential", "approve" }, typed ++ "\n")).code);
@@ -196,7 +201,7 @@ fn listAsked(s: *Sandbox, remote: *HttpRemote, password: []const u8) !Output {
     try s.write("password", password);
     var env = try askingEnv(s, "askpass");
     defer env.deinit();
-    const helper = try s.arena().print("credential.helper={s}", .{try s.path("helper")});
+    const helper = try helperOption(s);
     var serving = try s.io.concurrent(HttpRemote.serve, .{ remote, s.io });
     defer serving.cancel(s.io) catch {};
     return gitIn(s, &env, &.{ "-c", helper, "-c", "http.lowSpeedTime=10", "ls-remote", try remote.url(s) });

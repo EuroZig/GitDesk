@@ -7542,13 +7542,7 @@ test "the repository settings show the key ssh resolves for origin, and write th
     // key with no private one beside it.
     const own = try s.path("home/.ssh/id_ed25519");
     const work = try s.path("home/.ssh/ada's work");
-    for ([_][]const u8{ own, work }) |file| {
-        try std.Io.Dir.cwd().createDirPath(s.io, try s.path("home/.ssh"));
-        const made = try std.process.run(s.arena(), s.io, .{
-            .argv = &.{ "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "ada@example.com", "-f", file },
-        });
-        if (!made.term.success()) return error.SkipZigTest;
-    }
+    for ([_][]const u8{ own, work }) |file| try @import("remotes_that_ask.zig").makeKey(s, file, "");
     try s.write("home/.ssh/lone.pub", try s.read("home/.ssh/id_ed25519.pub"));
     // No origin, and one over HTTPS: no connection over SSH.
     var read = try s.call(.@"Git.RepositorySettings", repo, {});
@@ -7625,10 +7619,7 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     // A key of SSH, made in the sandbox's home, with no passphrase: no gpg is needed.
     try s.write("home/.ssh/config", "");
     const key_file = try s.path("home/.ssh/id_ed25519");
-    const made = try std.process.run(s.arena(), s.io, .{
-        .argv = &.{ "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "ada@example.com", "-f", key_file },
-    });
-    if (!made.term.success()) return error.SkipZigTest;
+    try @import("remotes_that_ask.zig").makeKey(s, key_file, "");
     const public = try std.mem.concat(s.arena(), u8, &.{ key_file, ".pub" });
     const keys = (try s.call(.@"Git.SigningKeys", null, {})).keys;
     var listed: ?t.SigningKey = null;

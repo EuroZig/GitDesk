@@ -42,23 +42,13 @@ test "a key picked in the repository settings is the one key a fetch offers, the
     // A key the server lets in, which the agent holds, and one it doesn't.
     const held = try s.path("keys/held");
     const refused = try s.path("keys/refused");
-    const keygen = try sandbox.findProgram(s.arena(), s.io, s.git_environment.searchPath.?, "ssh-keygen") orelse
-        return error.SkipZigTest;
-    for ([_][]const u8{ held, refused }) |file| {
-        _ = try remotes.run(s, &.{ keygen, "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", file });
-    }
+    for ([_][]const u8{ held, refused }) |file| try remotes.makeKey(s, file, "");
     try s.write("authorized_keys", try std.mem.concat(s.arena(), u8, &.{
         try s.read("authorized_keys"),
         try s.read("keys/held.pub"),
     }));
     try agent.add(held);
-    try s.writeScript("askpass",
-        \\printf '%s\n' "$1" >> "$(dirname "$0")/asked"
-        \\case "$1" in
-        \\Enter\ passphrase*) echo 'pass phrase' ;;
-        \\*) exit 1 ;;
-        \\esac
-    );
+    try remotes.writeAskpass(s, "askpass", remotes.passphrase_case);
     const repo = try s.init("work");
     _ = try s.git("work", &.{ "remote", "add", "origin", server.url });
     const options = try remotes.sandboxOptions(s);
@@ -86,5 +76,5 @@ test "a key picked in the repository settings is the one key a fetch offers, the
     out = try fetch(s, &agent, try std.mem.concat(s.arena(), u8, &.{ with_passphrase, options }));
     try expectEqual(0, out.code);
     const question = try server.passphraseQuestion();
-    try expectEqualStrings(try s.arena().print("{s}\n", .{question}), try s.readOrEmpty("asked"));
+    try expectEqualStrings(try s.arena().print("{s}\n--\n", .{question}), try s.readOrEmpty("asked"));
 }

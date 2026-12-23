@@ -21,31 +21,17 @@ const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const remotes = @import("remotes_that_ask.zig");
 const Server = remotes.SshServer;
+const writeAskpass = remotes.writeAskpass;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
-
-/// Writes the script `name`: it writes each question to `asked`, followed by a line `--`, and
-/// answers with what `cases` says for the start of the question.
-fn writeAskpass(s: *Sandbox, name: []const u8, cases: []const u8) !void {
-    try s.writeScript(name, try s.arena().print(
-        \\printf '%s\n--\n' "$1" >> "$(dirname "$0")/asked"
-        \\case "$1" in
-        \\{s}
-        \\*) exit 1 ;;
-        \\esac
-    , .{cases}));
-}
 
 test "ssh asks the askpass program whether to trust a new host, then for the key's passphrase" {
     const s = try Sandbox.create();
     defer s.destroy();
     var server = try Server.start(s);
     defer server.stop();
-    try writeAskpass(s, "askpass",
-        \\The\ authenticity*) echo yes ;;
-        \\Enter\ passphrase*) echo 'pass phrase' ;;
-    );
+    try writeAskpass(s, "askpass", "The\\ authenticity*) echo yes ;;\n" ++ remotes.passphrase_case);
 
     const out = try server.list("askpass");
     errdefer std.debug.print("{s}\n", .{out.stderr});
@@ -70,9 +56,9 @@ test "ssh takes the fingerprint for yes, and a host refused fails the command" {
 
     // The fingerprint for yes.
     try writeAskpass(s, "by-fingerprint", try s.arena().print(
-        \\The\ authenticity*) echo '{s}' ;;
-        \\Enter\ passphrase*) echo 'pass phrase' ;;
-    , .{server.host_fingerprint}));
+        "The\\ authenticity*) echo '{s}' ;;\n" ++ remotes.passphrase_case,
+        .{server.host_fingerprint},
+    ));
     try expectEqual(0, (try server.list("by-fingerprint")).code);
     try expect(try s.exists("known_hosts"));
 

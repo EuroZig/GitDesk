@@ -99,6 +99,31 @@ fn runnerTask(shell: *Shell) ?u64 {
 /// them would offer other actions, and its checks would differ.
 const can = [_]h.gd_ShellCan{h.GD_ShellCan_chooseProgram};
 
+/// A core made as the recording shell makes it, which records its log, with the shell its events
+/// go to. The core holds pointers to the shell and to the recording, so it stays where `open`
+/// made it until `close`.
+const Session = struct {
+    shell: Shell,
+    recording: sandbox.Recording,
+    gd: *h.gd_core,
+
+    fn open(session: *Session, s: *Sandbox) !void {
+        session.shell = .{ .io = s.io, .seen = .{} };
+        errdefer session.shell.seen.deinit();
+        session.recording = .{ .gpa = gpa, .io = s.io };
+        errdefer session.recording.deinit();
+        const settings = try recorder.settingsOf(s, &can);
+        session.gd = h.gd_create(&settings, null) orelse return error.NoCore;
+        h.gd_record(session.gd, sandbox.Recording.onLine, &session.recording);
+    }
+
+    fn close(session: *Session) void {
+        h.gd_destroy(session.gd);
+        session.recording.deinit();
+        session.shell.seen.deinit();
+    }
+};
+
 /// The log of a session a shell recorded against a real repository: the onboarding, a
 /// repository, a message for a view that is gone, and a diff; and the revision it ended at.
 const Recorded = struct {
@@ -111,25 +136,22 @@ fn record(s: *Sandbox) !Recorded {
     try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
     try s.write("work/a.txt", "1\ntwo\n3\n");
 
-    var shell: Shell = .{ .io = s.io, .seen = .{} };
-    defer shell.seen.deinit();
-    var recording: sandbox.Recording = .{ .gpa = gpa, .io = s.io };
-    defer recording.deinit();
-    const settings = try recorder.settingsOf(s, &can);
-    const gd = h.gd_create(&settings, null) orelse return error.NoCore;
-    defer h.gd_destroy(gd);
-    h.gd_record(gd, sandbox.Recording.onLine, &recording);
-    const started = try recorder.start(&shell, gd, s, repo);
+    var session: Session = undefined;
+    try session.open(s);
+    defer session.close();
+    const shell = &session.shell;
+    const gd = session.gd;
+    const started = try recorder.start(shell, gd, s, repo);
     var seen = started.changes;
     // Stale: the event that answers it refuses it.
     const welcome = started.welcome;
-    try expect(try answering(&shell, h.gd_send_dialog_submit(gd, welcome.window, welcome.revision)) ==
+    try expect(try answering(shell, h.gd_send_dialog_submit(gd, welcome.window, welcome.revision)) ==
         h.GD_EVENT_REJECTED);
     const file: h.gd_Path = .{ .path = "a.txt" };
     seen = try shell.after(h.gd_send_changes_file_select(gd, seen.window, seen.revision, &file));
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     // Each line came before the event of its message.
-    return .{ .text = try recording.copy(), .revision = seen.revision };
+    return .{ .text = try session.recording.copy(), .revision = seen.revision };
 }
 
 test "a session a shell recorded replays on the app core to the view it ended on" {
@@ -342,29 +364,26 @@ test "a change from outside a session recorded replays without its watcher" {
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
 
-    var shell: Shell = .{ .io = s.io, .seen = .{} };
-    defer shell.seen.deinit();
-    var recording: sandbox.Recording = .{ .gpa = gpa, .io = s.io };
-    defer recording.deinit();
-    const settings = try recorder.settingsOf(s, &can);
-    const gd = h.gd_create(&settings, null) orelse return error.NoCore;
-    defer h.gd_destroy(gd);
-    h.gd_record(gd, sandbox.Recording.onLine, &recording);
+    var session: Session = undefined;
+    try session.open(s);
+    defer session.close();
+    const shell = &session.shell;
+    const recording = &session.recording;
 
-    var seen = (try recorder.start(&shell, gd, s, repo)).changes;
+    var seen = (try recorder.start(shell, session.gd, s, repo)).changes;
 
     // A file written in an editor: the run of `Folder.Watch` starts `ReadChanges`, the only task
     // a runner starts here, with no remote to fetch. The file is written again until it does, the
     // watch being on by then.
     var written: usize = 0;
-    while (runnerTask(&shell) == null) : (written += 1) {
+    while (runnerTask(shell) == null) : (written += 1) {
         if (written == 40) return error.TestNothingStarted;
         try s.write("work/b.txt", "b\n");
         try s.io.sleep(.fromMilliseconds(250), .awake);
     }
     try expect(recording.holds("ReadChanges"));
     // The read ends with nothing in flight, after the runner's message that started it.
-    seen = try shell.after(runnerTask(&shell).?);
+    seen = try shell.after(runnerTask(shell).?);
     const text = try recording.copy();
     defer gpa.free(text);
 

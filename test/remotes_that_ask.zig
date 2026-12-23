@@ -13,7 +13,9 @@
 //!   A test is skipped where there is no `sshd` or no `ssh-keygen`, or the `sshd` doesn't take the
 //!   config.
 //!
-//! Each is started and stopped by its test. Neither runs on Windows.
+//! Each is started and stopped by its test. Neither runs on Windows. Beside them are what the
+//! tests of asking share: the script that answers ssh's questions (`writeAskpass`), and the keys of
+//! ssh a test makes in the sandbox (`makeKey`), which the tests of keys and of signing make too.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -94,6 +96,39 @@ pub const HttpRemote = struct {
 /// The passphrase of the user's key.
 pub const passphrase = "pass phrase";
 
+/// The case of a script of `writeAskpass` that answers ssh's question for a passphrase with
+/// `passphrase`.
+pub const passphrase_case = "Enter\\ passphrase*) echo '" ++ passphrase ++ "' ;;";
+
+/// Writes the script `name` for `SSH_ASKPASS`: it writes each question to `asked`, followed by a
+/// line `--`, and answers with what `cases` says for the start of the question. Any other question
+/// it refuses, exiting with 1.
+pub fn writeAskpass(s: *Sandbox, name: []const u8, cases: []const u8) !void {
+    try s.writeScript(name, try s.arena().print(
+        \\printf '%s\n--\n' "$1" >> "$(dirname "$0")/asked"
+        \\case "$1" in
+        \\{s}
+        \\*) exit 1 ;;
+        \\esac
+    , .{cases}));
+}
+
+/// Makes a key of ssh's in the file `file` of the sandbox, a path of it or an absolute one, with
+/// the passphrase `with`, which may be empty, and the comment `ada@example.com`; its public key is
+/// `file` with `.pub`. The test is skipped where there is no `ssh-keygen`.
+pub fn makeKey(s: *Sandbox, file: []const u8, with: []const u8) !void {
+    const path = if (std.fs.path.isAbsolute(file)) file else try s.path(file);
+    if (std.fs.path.dirname(path)) |folder| try Io.Dir.cwd().createDirPath(s.io, folder);
+    _ = try run(s, &.{ try keygen(s), "-q", "-t", "ed25519", "-N", with, "-C", "ada@example.com", "-f", path });
+}
+
+/// The path of `ssh-keygen`; the test is skipped where there is none.
+fn keygen(s: *Sandbox) ![]const u8 {
+    const search = s.git_environment.searchPath orelse return error.SkipZigTest;
+    const name = if (builtin.os.tag == .windows) "ssh-keygen.exe" else "ssh-keygen";
+    return try sandbox.findProgram(s.arena(), s.io, search, name) orelse error.SkipZigTest;
+}
+
 /// A folder whose path is longer than the 100 characters ssh names of a key.
 const key_folder = "keys/a-folder-with-a-name-long-enough-that-the-path-of-the-key-in-it-is-longer-than-ssh-shows";
 
@@ -128,16 +163,14 @@ pub const SshServer = struct {
         const a = s.arena();
         const search = try a.print("{s}:/usr/sbin:/usr/local/sbin", .{s.git_environment.searchPath.?});
         const sshd = try sandbox.findProgram(a, s.io, search, "sshd") orelse return error.SkipZigTest;
-        const keygen = try sandbox.findProgram(a, s.io, search, "ssh-keygen") orelse return error.SkipZigTest;
 
-        try Io.Dir.cwd().createDirPath(s.io, try s.path(key_folder));
         const host_key = try s.path("host_key");
         const user_key = try s.path(key_folder ++ "/id_ed25519");
-        _ = try run(s, &.{ keygen, "-q", "-t", "ed25519", "-N", "", "-C", "host", "-f", host_key });
-        _ = try run(s, &.{ keygen, "-q", "-t", "ed25519", "-N", passphrase, "-C", "user", "-f", user_key });
+        try makeKey(s, host_key, "");
+        try makeKey(s, user_key, passphrase);
         try s.write("authorized_keys", try s.read(key_folder ++ "/id_ed25519.pub"));
-        // `256 SHA256:… host (ED25519)`
-        const listed = try run(s, &.{ keygen, "-l", "-f", try a.print("{s}.pub", .{host_key}) });
+        // `256 SHA256:… ada@example.com (ED25519)`
+        const listed = try run(s, &.{ try keygen(s), "-l", "-f", try a.print("{s}.pub", .{host_key}) });
         var fields = std.mem.tokenizeScalar(u8, listed.stdout, ' ');
         _ = fields.next();
         const fingerprint = fields.next().?;
@@ -168,9 +201,8 @@ pub const SshServer = struct {
             return error.SkipZigTest;
         }
 
-        var sshd_env: Env = .init(s.gpa);
+        var sshd_env = try pathEnv(s);
         defer sshd_env.deinit();
-        try sshd_env.put("PATH", s.git_environment.searchPath.?);
         // A port free a moment ago may be taken before `sshd` binds it, which it then says.
         var tries: usize = 0;
         const free, var child = while (true) : (tries += 1) {
@@ -348,9 +380,8 @@ pub const SshAgent = struct {
         const agent = try sandbox.findProgram(s.arena(), s.io, s.git_environment.searchPath.?, "ssh-agent") orelse
             return error.SkipZigTest;
         const socket = try s.path("agent.sock");
-        var env: Env = .init(s.gpa);
+        var env = try pathEnv(s);
         defer env.deinit();
-        try env.put("PATH", s.git_environment.searchPath.?);
         var child = try SshServer.spawnHeld(s, &env, &.{ agent, "-D", "-a", socket }, "agent.log");
         errdefer SshServer.endShell(s.io, &child);
         var wait: sandbox.Wait = .seconds(s.io, 10);
@@ -371,9 +402,8 @@ pub const SshAgent = struct {
     /// Adds the key of the file `file`, which has no passphrase.
     pub fn add(agent: *SshAgent, file: []const u8) !void {
         const s = agent.s;
-        var env: Env = .init(s.gpa);
+        var env = try pathEnv(s);
         defer env.deinit();
-        try env.put("PATH", s.git_environment.searchPath.?);
         try env.put("SSH_AUTH_SOCK", agent.socket);
         const program = try sandbox.findProgram(s.arena(), s.io, s.git_environment.searchPath.?, "ssh-add") orelse
             return error.SkipZigTest;
@@ -407,10 +437,17 @@ pub fn run(s: *Sandbox, argv: []const []const u8) !sandbox.exec.git.Output {
 /// Runs `argv` in the sandbox with nothing but `PATH`, and returns what it printed and its exit
 /// code.
 fn runWithPath(s: *Sandbox, argv: []const []const u8) !sandbox.exec.git.Output {
-    var env: Env = .init(s.gpa);
+    var env = try pathEnv(s);
     defer env.deinit();
-    try env.put("PATH", s.git_environment.searchPath.?);
     return s.runProgram(&env, argv, null);
+}
+
+/// An environment of `PATH` alone, the sandbox's search path. The caller owns it.
+fn pathEnv(s: *Sandbox) !Env {
+    var env: Env = .init(s.gpa);
+    errdefer env.deinit();
+    try env.put("PATH", s.git_environment.searchPath.?);
+    return env;
 }
 
 /// A port of the loopback no one listens on now.

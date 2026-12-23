@@ -4,6 +4,7 @@
 const std = @import("std");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const remotes = @import("remotes_that_ask.zig");
 const t = sandbox.t;
 const plainDiff = sandbox.plainDiff;
 const expect = std.testing.expect;
@@ -100,11 +101,8 @@ const Reads = struct {
 /// Has the repository `name` sign its commits with a key of ssh's, made in the sandbox; the test is
 /// skipped where the system has no `ssh-keygen`.
 fn signCommits(s: *Sandbox, name: []const u8) !void {
-    const search_path = s.git_environment.searchPath orelse return error.SkipZigTest;
-    const keygen = try sandbox.findProgram(s.arena(), s.io, search_path, "ssh-keygen") orelse
-        return error.SkipZigTest;
     const key = try s.path("signing-key");
-    _ = try s.runProgram(&s.harness_env, &.{ keygen, "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key }, null);
+    try remotes.makeKey(s, key, "");
     _ = try s.git(name, &.{ "config", "gpg.format", "ssh" });
     _ = try s.git(name, &.{ "config", "user.signingKey", try s.arena().print("{s}.pub", .{key}) });
     _ = try s.git(name, &.{ "config", "commit.gpgSign", "true" });

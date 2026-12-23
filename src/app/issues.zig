@@ -1010,26 +1010,17 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
             must(parents.append(a, .{ .issue = issue, .picked = core.optionalEql(parent, issue.id) }));
         blocker.* = .{ .issue = issue, .picked = holdsId(blocked_by, issue.id) };
     }
-    var blocked_links: std.ArrayList(t.IssueLink) = .empty;
     var blocked_titles: std.ArrayList([]const u8) = .empty;
-    for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place| {
-        must(blocked_links.append(a, linkOf(read.issues[place])));
+    for (blocked_by) |id| if (forms.issueIndex(read, forms.trimmed(id))) |place|
         must(blocked_titles.append(a, read.issues[place].title));
-    };
     const refs = pickedRefs(a, v);
-    const about = must(a.alloc(t.AboutRef, refs.len));
-    for (about, refs) |*ref, name| ref.* = .{ .name = name, .there = forms.refNamed(read.refs, name) != null };
     const parent_at = if (parent) |id| forms.issueIndex(read, id) else null;
-    const parent_link: ?t.IssueLink = if (parent_at) |at| linkOf(read.issues[at]) else null;
     const parent_title: []const []const u8 = if (parent_at) |at| core.oneOf(a, read.issues[at].title) else &.{};
     return .{
         .title = app.words().new_issue,
         .primary = app.words().create_issue,
         .labels = labels,
         .milestones = milestones,
-        .refs = texts.aboutRefs(a, app.shared.language, about),
-        .parent = parent_link,
-        .blockedBy = blocked_links.items,
         .refPicker = refPicker(a, app.shared.language, read.refs, refs, v.refsSearch),
         .parentPicker = picker(a, app.shared.language, parents.items, v.parentSearch, .one),
         .blockerPicker = picker(a, app.shared.language, blockers, v.blockedBySearch, .several),

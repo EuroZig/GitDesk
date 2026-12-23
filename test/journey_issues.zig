@@ -915,7 +915,8 @@ test "a parent and a blocker are found by typing some of a title or of an id, th
     var sheet = try j.modelOf(.NewIssueDialog);
     try expect(sheet.parentPicker.none and !sheet.blockerPicker.none);
     try expectEqual(null, sheet.parentPicker.empty);
-    try expectEqual(null, sheet.parent);
+    try expectEqual(0, (try pickedIds(j, sheet.parentPicker)).len);
+    try expectEqualStrings("None", sheet.parentHeld);
     // The characters of a title in their order: one that starts with them, then one that holds them
     // where a word starts, earlier, then later, then one that holds them apart.
     j.edit(.{ .NewIssueDialog = .{ .parentSearch = " rows " } });
@@ -945,8 +946,8 @@ test "a parent and a blocker are found by typing some of a title or of an id, th
     sheet = try j.modelOf(.NewIssueDialog);
     try expectEqualDeep(@as([]const []const u8, &.{sub_id}), try pickedIds(j, sheet.parentPicker));
     try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try pickedIds(j, sheet.blockerPicker));
-    try expectEqualStrings(sub_id, sheet.parent.?.id);
-    try expectEqualDeep(@as([]const []const u8, &.{blocker_id}), try linkIds(j, sheet.blockedBy));
+    try expectEqualStrings("Rows nest under their parents", sheet.parentHeld);
+    try expectEqualStrings("The library reads the issues", sheet.blockedByHeld);
     j.send(.@"dialog.cancel", {});
 
     // The detail finds them the same way, of what it can take, and another issue selected
@@ -1285,10 +1286,11 @@ test "a new issue is about the branches and tags its sheet picks of the reposito
     defer j.destroy();
     j.send(.@"issue.new.open", {});
     var sheet = try j.modelOf(.NewIssueDialog);
-    try expectEqual(0, sheet.refs.len);
+    const offered = try refNames(j, sheet.refPicker);
     try expectEqualDeep(@as([]const []const u8, &.{
         "feature-x", "main", "origin/feature-x", "origin/main", "v0.9", "v1.0",
-    }), (try refNames(j, sheet.refPicker))[0]);
+    }), offered[0]);
+    try expectEqual(0, offered[1].len);
     // A name the repository has none of, and a name with a comma, are refused.
     j.edit(.{ .NewIssueDialog = .{ .title = "Rows", .refs = &.{"nope"} } });
     try expectEqualStrings("No such branch or tag", (try j.form(.NewIssueDialog)).errors.refs.?);
@@ -1298,9 +1300,8 @@ test "a new issue is about the branches and tags its sheet picks of the reposito
     j.edit(.{ .NewIssueDialog = .{ .refs = &.{ "origin/main", "main", "origin/main" }, .refsSearch = "main" } });
     try expect((try j.form(.NewIssueDialog)).valid());
     sheet = try j.modelOf(.NewIssueDialog);
-    try expectEqual(2, sheet.refs.len);
-    try expectEqualStrings("origin/main", sheet.refs[0].name);
-    try expectEqual(null, sheet.refs[0].missing);
+    try expectEqualStrings("origin/main, main", sheet.refsHeld);
+    for (sheet.refPicker.matches) |match| if (match.picked) try expectEqual(null, match.missing);
     const names = try refNames(j, sheet.refPicker);
     try expectEqualDeep(@as([]const []const u8, &.{ "main", "origin/main" }), names[0]);
     try expectEqualDeep(@as([]const []const u8, &.{ "main", "origin/main" }), names[1]);

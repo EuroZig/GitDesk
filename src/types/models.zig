@@ -1623,13 +1623,6 @@ pub const NewIssueModel = struct {
     /// The open milestones, in the order of `Issues.milestones`, the one of the field `milestone`
     /// checked.
     milestones: []const MilestoneOption = &.{},
-    /// The branches and tags of the field `refs`, in its order, as the button that opens their
-    /// picker names them, each the repository has none of with the help that says so.
-    refs: []const AboutRefItem = &.{},
-    /// The issue of the field `parent`, and those of `blockedBy`, in the field's order, as the
-    /// buttons that open their pickers name them; one the issues read hold none of is left out.
-    parent: ?IssueLink = null,
-    blockedBy: []const IssueLink = &.{},
     /// The branches and tags it can be about that match the field `refsSearch`; the issues it can be
     /// a sub-issue of, the open ones under no issue that is done, which an open issue can't be
     /// under, that match `parentSearch`; and those that can block it, every one, that match

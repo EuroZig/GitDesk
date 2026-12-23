@@ -1737,7 +1737,8 @@ what its fields pick from: the labels the issues have, by their names (`labels`)
 milestones (`milestones`, each a `MilestoneOption`), the issues it can be a sub-issue of, the open
 ones under none that is done (`parentPicker`), and those that can block it, every one
 (`blockerPicker`), each an `IssuePicker` of the issues that match what is typed in its search
-field, as the detail's are; `parent` and `blockedBy` name the issues the form holds.
+field, as the detail's are, those the form holds checked; `parentHeld` and `blockedByHeld` name
+them for the buttons that open the pickers, by their titles.
 Its form, `NewIssueFields`, has *Title*, which is needed and one line, *Description*, *Labels*,
 those the issues have by their places in `labels`, which a read of the issues while the sheet is
 open keeps on their labels, *New Labels* by their names, with no comma or line break, *Milestone*

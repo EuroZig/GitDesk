@@ -798,11 +798,23 @@ identity() {
     git config --global user.email ada@example.com
 }
 
+# The identity of the onboarding, and a repository of no commit on main in the part's folder.
+empty_repo() {
+    identity
+    git init -q -b main .
+}
+
+# The bare repository $tmp/remote.git, origin, with the branches given pushed to it, which track it.
+bare_origin() {
+    git init -q --bare "$tmp/remote.git"
+    git remote add origin "$tmp/remote.git"
+    git push -q -u origin "$@"
+}
+
 # The repository the first session leaves: numbers.txt, with 200 spelled in the last commit, and
 # new.txt, of 400 lines, not tracked. The identity is that of the onboarding.
 numbers_repo() {
-    identity
-    git init -q -b main .
+    empty_repo
     seq 1 400 > numbers.txt
     git add numbers.txt
     git commit -q -m "Add numbers"
@@ -834,6 +846,12 @@ lines_repo() {
     git commit -qam "Remove five"
 }
 
+# lines.txt of lines_repo changed in one hunk of two runs: 4 replaced by "four", and 12 to 14 by
+# "twelve to fourteen".
+change_lines() {
+    { seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
+}
+
 # lines_repo, with more commits than a page of the history holds over a merge, $merge: the newest
 # is "Commit 60".
 history_repo() {
@@ -862,9 +880,7 @@ published_repo() {
     git checkout -q -b feature
     git add new.txt
     git commit -qm "Add new"
-    git init -q --bare "$tmp/remote.git"
-    git remote add origin "$tmp/remote.git"
-    git push -q -u origin main feature
+    bare_origin main feature
     # The remote's default branch, which a fetch in the app would have read.
     git remote set-head origin main > /dev/null
     echo more >> moved.txt
@@ -955,6 +971,15 @@ SCRIPT
 open_repo() {
     { onboarding "$@"; echo quit; } > "$tmp/script"
     session
+}
+
+# The hook $1 of git in the folder $tmp/hooks, which holds what runs it until $tmp/go is there, 30
+# seconds at most.
+holding_hook() {
+    mkdir "$tmp/hooks"
+    printf '#!/bin/sh\nfor i in $(seq 300); do [ -e %s ] && exit 0; sleep 0.1; done\n' "$tmp/go" \
+        > "$tmp/hooks/$1"
+    chmod +x "$tmp/hooks/$1"
 }
 
 # The saved state shows diffs side by side, or unified.
@@ -1052,6 +1077,75 @@ light_and_dark() {
     echo appearance dark
     echo "snapshot $2"
     echo appearance light
+}
+
+# The lines of a UI script that take a snapshot, $2, of the pop-up menu $1 that is open, light,
+# close it, and open it again for one dark, $2-dark, which they close and leave light.
+popup_light_and_dark() {
+    echo "snapshot $2"
+    echo closemenu
+    echo appearance dark
+    echo "popupmenu $1"
+    echo "snapshot $2-dark"
+    echo closemenu
+    echo appearance light
+}
+
+# The lines of a UI script that clear the clipboard, run the lines given but the last, and check
+# that the clipboard holds the text of the last, as `pasteboard` reads it. A script has it as
+# `$(copies "key cmd+c" '199\n200')`.
+copies() {
+    echo "run printf nothing | pbcopy"
+    printf '%s\n' "${@:1:$#-1}" "pasteboard ${!#}"
+}
+
+# copies, where the clipboard is the last whole: `$(copies_exactly "menubar menubar.branch.copyName" feature)`.
+copies_exactly() {
+    echo "run printf nothing | pbcopy"
+    printf '%s\n' "${@:1:$#-1}" "holds test \"\$(pbpaste)\" = ${!#}"
+}
+
+# The lines of a UI script that answer the Switch Branch dialog that shows with Bring my changes,
+# its second choice, and wait for it to close.
+switch_bringing_changes() {
+    cat <<'SCRIPT'
+expect dialog.title Switch Branch
+click choice:1
+click dialog.submit
+gone dialog.title
+SCRIPT
+}
+
+# The lines of a UI script that answer the warning that shows of the force push that $1, Amend or
+# Rebase, will require: its box ticked, which turns Settings › Prompts › Force pushing off, a
+# snapshot, $2, and Begin.
+force_push_warning() {
+    cat <<SCRIPT
+expect dialog.title $1 Will Require Force Push
+expect dialog.submit Begin $1
+expect dialog.dontShowAgain Do not show this message again
+state dialog.dontShowAgain off
+click dialog.dontShowAgain
+state dialog.dontShowAgain on
+snapshot $2
+click dialog.submit
+gone dialog.title
+holds grep -Eq '"forcePushing": ?false' $tmp/state/state.json
+SCRIPT
+}
+
+# The lines of a UI script that check the open issues in the workflow state $1, by their rank as
+# `git issue` sorts them, are those of the ids $2, in that order.
+ranked() {
+    local listed="git issue ls --sort rank -f oneline --workflow $1 | cut -d' ' -f1 | xargs"
+    printf '%s\n' "holds test \"\$($listed)\" = \"$2\""
+}
+
+# The lines of a UI script that select the issue $1, titled $2, in the area Issues.
+open_issue() {
+    echo select sidebar.issues
+    echo "select issue:$1"
+    echo "expect issue.title $2"
 }
 
 # A command that fails says which part it is of and what it is, as the script has it (the shell
@@ -1177,9 +1271,7 @@ textdrag diff.lines 3 4:99
 textselected diff.lines 3
 textselected diff.lines 4
 textunselected diff.lines 5
-run printf nothing | pbcopy
-key cmd+c
-pasteboard 199\n200
+$(copies "key cmd+c" '199\n200')
 # The menu of the text: Copy, Select All, and Expand Whole File, which shows the file whole; View
 # › Collapse Expanded Lines hides again what it showed.
 righttext diff.lines 6
@@ -1838,7 +1930,7 @@ open_repo
 # 0: the header, 1 to 3, -4 beside +four, 6 to 11, -12 beside +twelve to fourteen, -13, -14, 15
 # to 17.
 layout split
-{ seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
+change_lines
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 click file:lines.txt
@@ -1874,9 +1966,7 @@ textselected diff.lines 11r
 textselected diff.lines 14r
 textunselected diff.lines 11
 textunselected diff.lines 14
-run printf nothing | pbcopy
-key cmd+c
-pasteboard twelve to fourteen\n15
+$(copies "key cmd+c" 'twelve to fourteen\n15')
 snapshot $out/6c-split-text
 # Select All from the menu of the new side's text selects that side's lines: the copy has "four"
 # after 3, and no 4.
@@ -1886,9 +1976,7 @@ snapshot $out/6d-split-text-menu
 pick menu.selectAll
 textselected diff.lines 1r
 textunselected diff.lines 4
-run printf nothing | pbcopy
-key cmd+c
-pasteboard 3\nfour\n6
+$(copies "key cmd+c" '3\nfour\n6')
 click file:new.txt
 rows diff.lines 401
 wait diff.right
@@ -1990,8 +2078,7 @@ grep -q '"split"' "$tmp/state/state.json"
 # ---- the marks of a list of files ----
 part_file_marks() {
 begin file-marks
-identity
-git init -q -b main .
+empty_repo
 mkdir -p docs lib/beacon assets/photos patches/for-the-beacon-timing
 echo notes > docs/operations.md
 echo schedule > lib/beacon/schedule.rb
@@ -2034,8 +2121,7 @@ session
 # ---- several changed files selected ----
 part_several_files() {
 begin several-files
-identity
-git init -q -b main .
+empty_repo
 for name in apple banana cherry damson; do echo "$name" > "$name.txt"; done
 git add .
 git commit -q -m "Add the fruit"
@@ -2219,7 +2305,7 @@ open_repo
 # The diff of numbers.txt, 50 spelled, unified. Its rows, from 0: the header, 47 to 49, -50,
 # "+fifty and then some", 51 to 53, and the row after the hunk.
 sed -i '' 's/^50$/fifty and then some/' numbers.txt
-{ seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
+change_lines
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 3
 click file:numbers.txt
@@ -2230,16 +2316,12 @@ textdrag diff.lines 5:6 5:14
 textselection and then
 textselected diff.lines 5
 textunselected diff.lines 4
-run printf nothing | pbcopy
-key cmd+c
-pasteboard and then
+$(copies "key cmd+c" "and then")
 snapshot $out/16-text-part
 # A double click selects a word.
 textword diff.lines 3:1
 textselection 49
-run printf nothing | pbcopy
-key cmd+c
-pasteboard 49
+$(copies "key cmd+c" 49)
 # A drag from the middle of one line to the middle of another selects the characters between,
 # the lines between whole, and the copy has no sign.
 textdrag diff.lines 2:1 4:1
@@ -2249,9 +2331,7 @@ textselected diff.lines 3
 textselected diff.lines 4
 textunselected diff.lines 1
 textunselected diff.lines 5
-run printf nothing | pbcopy
-menubar menubar.edit.copy
-pasteboard 8\n49\n5
+$(copies "menubar menubar.edit.copy" '8\n49\n5')
 snapshot $out/16a-text-lines
 # A click puts the insertion point in the text, which selects nothing: Copy is disabled.
 text diff.lines 6:1
@@ -2274,9 +2354,7 @@ textdrag diff.lines 11r:2 11r:9
 textselection elve to
 textselected diff.lines 11r
 textunselected diff.lines 11
-run printf nothing | pbcopy
-key cmd+c
-pasteboard elve to
+$(copies "key cmd+c" "elve to")
 snapshot $out/16b-text-split-part
 # A drag that goes over to the other side stays in the side it starts in.
 textdrag diff.lines 4r:1 6:1
@@ -2284,9 +2362,7 @@ textselected diff.lines 4r
 textselected diff.lines 6r
 textunselected diff.lines 4
 textunselected diff.lines 6
-run printf nothing | pbcopy
-key cmd+c
-pasteboard our\n6
+$(copies "key cmd+c" 'our\n6')
 quit
 SCRIPT
 session
@@ -2301,7 +2377,7 @@ lines_repo
 open_repo
 # The diff of lines.txt, unified, in which "four" is twice. Its rows, from 0: the header, 1 to 3,
 # -4, +four, 6 to 11, -12, -13, -14, "+twelve to fourteen", 15 to 17, and the row after the hunk.
-{ seq 1 3; echo four; seq 6 11; echo "twelve to fourteen"; seq 15 30; } > lines.txt
+change_lines
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 wait file:lines.txt
@@ -2382,8 +2458,7 @@ test "$(git status --porcelain)" = "?? new.txt"
 # ---- the colours of a diff's language ----
 part_diff_colors() {
 begin diff-colors
-identity
-git init -q -b main .
+empty_repo
 # greet.py, whose third line says "Hi" in the first commit, "Hello" in the second, $said, and "Hi"
 # again in the working tree: a keyword, a string and a comment on a removed, an added and a line
 # of context, and the part that differs inside a string.
@@ -2487,8 +2562,7 @@ test "$(git status --porcelain)" = " M greet.py"
 # ---- a diff by words ----
 part_words() {
 begin words
-identity
-git init -q -b main .
+empty_repo
 printf 'the quick brown fox\njumps\nalpha beta\ngamma delta\none\n' > words.txt
 git add words.txt
 git commit -qm "Add words"
@@ -2530,20 +2604,14 @@ textdrag diff.lines 1:4 1:13
 textselection quickslow
 textselected diff.lines 1
 textunselected diff.lines 2
-run printf nothing | pbcopy
-key cmd+c
-pasteboard quickslow
+$(copies "key cmd+c" quickslow)
 # From one row to another, the rows between whole.
 textdrag diff.lines 1:14 3:5
 textselected diff.lines 2
-run printf nothing | pbcopy
-menubar menubar.edit.copy
-pasteboard brown fox\njumps\nalpha
+$(copies "menubar menubar.edit.copy" 'brown fox\njumps\nalpha')
 # The removed line break is copied as drawn.
 textdrag diff.lines 3:6 3:17
-run printf nothing | pbcopy
-key cmd+c
-pasteboard beta⏎ gamma
+$(copies "key cmd+c" "beta⏎ gamma")
 # The gutter's menu of the joined line names the three lines of its change.
 rightgutter diff.lines 3
 item menu.discardLines Discard 3 Lines
@@ -2579,8 +2647,7 @@ grep -q '"unified"' "$tmp/state/state.json"
 # ---- the diff of an image ----
 part_images() {
 begin images
-identity
-git init -q -b main .
+empty_repo
 # Icons of the system as PNGs of 128 pixels a side, and as a GIF of 48 by 64.
 icons=/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources
 icon() { sips -s format "$1" -z "$2" "$3" "$icons/$4.icns" --out "$5" > /dev/null; }
@@ -3204,9 +3271,7 @@ expect history.summary Spell a number
 select commit:$cited
 expect history.summary Fix #$ishort in numbers.txt
 linedrag history.description 1 1
-run printf nothing | pbcopy
-key cmd+c
-pasteboard Ada @ada-l changed numbers.txt in $short.
+$(copies "key cmd+c" "Ada @ada-l changed numbers.txt in $short.")
 width 760
 snapshot $out/history-references-2-narrow
 quit
@@ -3364,10 +3429,7 @@ help blame:3 Add the app
 $(light_and_dark $out/files-2-file $out/files-2a-file-dark)
 # A drag from the first line to the end of the second selects across them, beside their gutter;
 # Copy copies the two lines.
-run printf nothing | pbcopy
-linedrag files.lines 1 2
-key cmd+c
-pasteboard const one = 1;\nfunction two() {
+$(copies "linedrag files.lines 1 2" "key cmd+c" 'const one = 1;\nfunction two() {')
 snapshot $out/files-2b-selection
 # Edit › Find… opens the find bar over the lines, which finds as a person types.
 menubar menubar.edit.find
@@ -3489,8 +3551,7 @@ commit_by() {
 
 part_authors() {
 begin authors
-identity
-git init -q -b main .
+empty_repo
 # Commits of the weeks from Monday, 2026-01-05: Ada's in the first, second and fourth, none in the
 # third; Grace's in the second and third; Margaret's one in the third.
 commit_by "Ada Lovelace" ada@example.com 0 "Start the engine"
@@ -3897,10 +3958,7 @@ wait changes.filesLabel
 snapshot $out/8j-window-changes-branches-1100
 # A double click checks a branch out.
 doubleclick sidebar.refs/heads/feature/a
-expect dialog.title Switch Branch
-click choice:1
-click dialog.submit
-gone dialog.title
+$(switch_bringing_changes)
 wait sidebar.refs/heads/feature/a.current
 gone sidebar.refs/heads/main.current
 expect history.title feature/a
@@ -3918,10 +3976,7 @@ item menu.pinBranch Pin
 item menu.parentBranch Parent Branch
 menu 8
 pick menu.checkOut
-expect dialog.title Switch Branch
-click choice:1
-click dialog.submit
-gone dialog.title
+$(switch_bringing_changes)
 wait sidebar.refs/heads/main.current
 select sidebar.changes
 expect changes.branchLabel Branch: main
@@ -3936,10 +3991,7 @@ click sidebar.refs/heads/feature/b/c
 expect history.title feature/b/c
 menubartitle menubar.branch.checkoutSelected Check Out feature/b/c
 key cmd+shift+k
-expect dialog.title Switch Branch
-click choice:1
-click dialog.submit
-gone dialog.title
+$(switch_bringing_changes)
 wait sidebar.refs/heads/feature/b/c.current
 rowselected sidebar.refs/heads/feature/b/c
 gone sidebar.refs/heads/feature/b/c.background
@@ -3949,10 +4001,7 @@ expect history.title main
 wait sidebar.refs/heads/feature/b/c.background
 gone sidebar.refs/heads/main.background
 menubar menubar.branch.checkoutSelected
-expect dialog.title Switch Branch
-click choice:1
-click dialog.submit
-gone dialog.title
+$(switch_bringing_changes)
 wait sidebar.refs/heads/main.current
 rowselected sidebar.refs/heads/main
 gone sidebar.refs/heads/main.background
@@ -5028,9 +5077,7 @@ done
 git issue show "$writing" --raw --color never | grep -q "Written in the app."
 # A remote that has none of the issues: the line under the list says how many are not pushed, and
 # Sync Issues pushes them, which a second clone reads back.
-git init -q --bare "$tmp/remote.git"
-git remote add origin "$tmp/remote.git"
-git push -q -u origin main
+bare_origin main
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -5333,13 +5380,7 @@ item issues.author:ada@example.com Ada Lovelace
 item issues.author:ada@example.com ada@example.com
 item issues.author:ada@example.org ada@example.org
 item issues.author:grace@example.com grace@example.com
-snapshot $out/issue-authors-1-menu
-closemenu
-appearance dark
-popupmenu issues.author
-snapshot $out/issue-authors-1-menu-dark
-closemenu
-appearance light
+$(popup_light_and_dark issues.author "$out/issue-authors-1-menu")
 # An author picked lists their issues alone, and the count is theirs.
 choose issues.author Grace Hopper
 is issues.author Grace Hopper
@@ -5603,7 +5644,6 @@ session
 # which opens it again, each against the order of `git issue ls --sort rank`; a drop where it can't
 # land shows no line and moves nothing. Then Move to from a card's menu, and Move Up by its key.
 second="$(git issue create "Sketch the columns" | created)"
-order="git issue ls --sort rank -f oneline"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 width 1400
@@ -5611,7 +5651,7 @@ select sidebar.issues
 choose issues.layout Board
 wait card:$second
 is column:backlog.count 2
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second"
+$(ranked backlog "$board $second")
 # Its own place, a column only an issue names, and done work for a parent whose sub-issue is open
 # take no drop, and show no line.
 nocarddrop card:$second column:backlog 1
@@ -5627,11 +5667,11 @@ $(light_and_dark $out/issue-board-9-drag $out/issue-board-9-drag-dark)
 dragend
 gone column:backlog.drop
 carddrop card:$second column:backlog 0
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$second $board"
+$(ranked backlog "$second $board")
 carddrop card:$second column:review 0
 is column:review.count 1
-holds test "\$($order --workflow review | cut -d' ' -f1 | xargs)" = "$second"
-holds test "\$($order --workflow in-progress | cut -d' ' -f1 | xargs)" = "$parent"
+$(ranked review "$second")
+$(ranked in-progress "$parent")
 # To done work: the issue closes, and the filter of the open issues hides it.
 carddrop card:$second column:Done 0
 gone card:$second
@@ -5641,7 +5681,7 @@ wait card:$second
 # Back to a workflow state: it opens again, last there.
 carddrop card:$second column:backlog 0
 gone card:$second
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second"
+$(ranked backlog "$board $second")
 choose issues.state Open
 wait card:$second
 # A card's menu: Move to, its column checked; Move Up and Move Down within it.
@@ -5653,7 +5693,7 @@ unchecked issue.move.to.backlog
 menu 1
 snapshot $out/issue-board-10-card-menu
 pick issue.move.to.backlog
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second $cards"
+$(ranked backlog "$board $second $cards")
 is column:ready.count 0
 # The menu Issue, for the card selected: Move Up by its key.
 click card:$cards
@@ -5662,7 +5702,7 @@ menubarkey menubar.issue.move.up alt+cmd+up
 menubarkey menubar.issue.move.down alt+cmd+down
 menubardisabled menubar.issue.move.down
 key alt+cmd+up
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $cards $second"
+$(ranked backlog "$board $cards $second")
 axselected card:$cards
 menubarmenu Issue
 item menubar.issue.move.to
@@ -5670,7 +5710,7 @@ item menubar.issue.move.up Move Up
 snapshot $out/issue-board-11-issue-menu
 closemenu
 menubar menubar.issue.move.down
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second $cards"
+$(ranked backlog "$board $second $cards")
 quit
 SCRIPT
 session
@@ -5957,13 +5997,7 @@ checked issues.sort.then.none
 noitem issues.sort.then:created
 item issues.sort.then:priority Priority
 noitem issues.sort.then.natural
-snapshot $out/issue-order-1-menu
-closemenu
-appearance dark
-popupmenu issues.sort
-snapshot $out/issue-order-1-menu-dark
-closemenu
-appearance light
+$(popup_light_and_dark issues.sort "$out/issue-order-1-menu")
 # By priority, the highest first, the issue with none last; the list's own menu.
 popupmenu issues.sort
 pick issues.sort:priority
@@ -6049,7 +6083,6 @@ sort="$(git issue create -p low --rank c "Sort the cards" | created)"
 ring="$(git issue create -p high --rank d "Draw the ring" | created)"
 say="$(git issue create --rank e "Say why" | created)"
 read="$(git issue create -p high --rank b --workflow ready "Read the order" | created)"
-order="git issue ls --sort rank -f oneline"
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -6064,13 +6097,7 @@ checked issues.sort:rank
 item issues.sort.natural Top First
 checked issues.sort.natural
 checked issues.sort.then.none
-snapshot $out/issue-board-order-1-menu
-closemenu
-appearance dark
-popupmenu issues.sort
-snapshot $out/issue-board-order-1-menu-dark
-closemenu
-appearance light
+$(popup_light_and_dark issues.sort "$out/issue-board-order-1-menu")
 order column:backlog.cards card:$plan card:$sort card:$ring card:$say
 # By Manual first, a card lands at a gap of its column, and of another.
 cardover card:$say column:backlog 0
@@ -6134,11 +6161,11 @@ gone column:ready.drop
 dragend
 carddrop card:$ring column:backlog 0
 order column:backlog.cards card:$ring card:$plan card:$sort card:$say
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$ring $plan $sort $say"
+$(ranked backlog "$ring $plan $sort $say")
 axselected card:$ring
 key alt+cmd+down
 order column:backlog.cards card:$plan card:$ring card:$sort card:$say
-holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$plan $ring $sort $say"
+$(ranked backlog "$plan $ring $sort $say")
 menubardisabled menubar.issue.move.down
 rightclick card:$sort
 noitem issue.move.up
@@ -6147,7 +6174,7 @@ closemenu
 # Moved to another column, a card lands where the order puts it: the lowest priority last.
 carddrop card:$sort column:ready 0
 order column:ready.cards card:$read card:$sort
-holds test "\$($order --workflow ready | cut -d' ' -f1 | xargs)" = "$read $sort"
+$(ranked ready "$read $sort")
 # The list keeps its own order.
 choose issues.layout List
 wait issues.list
@@ -6201,13 +6228,7 @@ $(light_and_dark $out/issue-workflow-1-header $out/issue-workflow-1-header-dark)
 popupmenu issue.workflow.pick
 checked issue.workflow.pick:backlog
 unchecked issue.workflow.pick:in-progress
-snapshot $out/issue-workflow-2-open
-closemenu
-appearance dark
-popupmenu issue.workflow.pick
-snapshot $out/issue-workflow-2-open-dark
-closemenu
-appearance light
+$(popup_light_and_dark issue.workflow.pick "$out/issue-workflow-2-open")
 choose issue.workflow.pick in-progress
 expect issue.workflow in-progress
 holds git issue ls --workflow in-progress -f oneline | grep -q '^$parent '
@@ -6693,9 +6714,7 @@ branch=topic/a-branch-whose-name-is-long-to-compare
 git branch -q "$branch"
 # A remote fetched from, which the branch is ahead of: the remote's button says when it fetched
 # and counts the commit to push.
-git init -q --bare "$tmp/remote.git"
-git remote add origin "$tmp/remote.git"
-git push -q -u origin main
+bare_origin main
 git fetch -q
 git commit -q --allow-empty -m "Not pushed"
 cat > "$tmp/script" <<SCRIPT
@@ -7056,8 +7075,7 @@ grep -Eq '"pane": ?"git"' "$tmp/state/state.json"
 # ---- the settings' pane Appearance ----
 part_appearance() {
 begin appearance
-identity
-git init -q -b main .
+empty_repo
 # tabs.txt, of "a<tab>b", "<tab>c" and "<tab><tab>d", committed three hours ago, at $stamp, as $sha;
 # and "<tab>e" added to it.
 stamp="$(date -v-3H '+%Y-%m-%d %H:%M')"
@@ -7174,12 +7192,8 @@ menubartitle menubar.repository.showInFinder Show in Finder
 menubartitle menubar.repository.openInEditor Open in Editor
 menubartitle menubar.repository.copyName Copy Repository Name
 menubartitle menubar.repository.copyPath Copy Repository Path
-run printf nothing | pbcopy
-menubar menubar.repository.copyPath
-holds test "\$(pbpaste)" = $tmp/repo
-run printf nothing | pbcopy
-menubar menubar.repository.copyName
-holds test "\$(pbpaste)" = repo
+$(copies_exactly "menubar menubar.repository.copyPath" "$tmp/repo")
+$(copies_exactly "menubar menubar.repository.copyName" repo)
 menubartitle menubar.repository.create.open New Repository
 # Where the folder holds a repository GitDesk knows, the dialog that creates one offers to open
 # it, and opens it here.
@@ -7474,9 +7488,7 @@ git tag v0.1
 git tag v0.2
 head="$(git rev-parse HEAD)"
 # main is on a remote, which holds HEAD: amending it warns of the force push first.
-git init -q --bare "$tmp/remote.git"
-git remote add origin "$tmp/remote.git"
-git push -q -u origin main
+bare_origin main
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 menubartitle menubar.branch.updateFromDefault Update from main
@@ -7507,16 +7519,7 @@ gone dialog.title
 # amend mode is left.
 rightclick commit:$head
 pick menu.amend
-expect dialog.title Amend Will Require Force Push
-expect dialog.submit Begin Amend
-expect dialog.dontShowAgain Do not show this message again
-state dialog.dontShowAgain off
-click dialog.dontShowAgain
-state dialog.dontShowAgain on
-snapshot $out/14j-amend-force-push
-click dialog.submit
-gone dialog.title
-holds grep -Eq '"forcePushing": ?false' $tmp/state/state.json
+$(force_push_warning Amend "$out/14j-amend-force-push")
 expect commit.amending Amending: Tag twice
 expect amend.stop Cancel Amend
 expect commit.submit Amend last commit
@@ -8279,9 +8282,7 @@ open_repo
 # completes an issue within an item of the list.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-select sidebar.issues
-select issue:$issue
-expect issue.title Write the plan
+$(open_issue "$issue" "Write the plan")
 expect issue.description Make this word strong.
 textline issue.description 1 Plan
 richstyle issue.description heading1,boldfont Plan
@@ -8401,9 +8402,7 @@ test "$(grep -oF '[a link](https://example.com/a)' <<< "$raw" | wc -l | tr -d ' 
 # with the focus out of the comment field it had, so that ⌘I is New Issue…'s again.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-select sidebar.issues
-select issue:$other
-expect issue.title Spell every number
+$(open_issue "$other" "Spell every number")
 is issue.comment.field.placeholder Add a comment
 label issue.comment.field Comment
 disabled issue.comment
@@ -8500,9 +8499,7 @@ open_repo
 # four lines, each after a line feed.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-select sidebar.issues
-select issue:$issue
-expect issue.title Count in code
+$(open_issue "$issue" "Count in code")
 click issue.description.edit
 focused issue.description.field
 richstyle issue.description.field codeblock,mono two
@@ -8552,9 +8549,7 @@ open_repo
 # description edited to one without a table leaves no table view.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-select sidebar.issues
-select issue:$issue
-expect issue.title Count the fruit
+$(open_issue "$issue" "Count the fruit")
 wait issue.description.table:0
 wait issue.description.table:1
 richstyle issue.description cell,intable,boldfont Fruit
@@ -8616,9 +8611,7 @@ open_repo
 # A paragraph edited and saved leaves both tables as they were read, byte for byte.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-select sidebar.issues
-select issue:$issue
-expect issue.title Edit the fruit
+$(open_issue "$issue" "Edit the fruit")
 wait issue.description.table:1
 click issue.description.edit
 focused issue.description.field
@@ -8646,9 +8639,7 @@ holds_text "$raw" "$want" "the tables were not kept byte for byte"
 # paragraph after it. Each key's effect is waited for before the next key.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-select sidebar.issues
-select issue:$issue
-expect issue.title Edit the fruit
+$(open_issue "$issue" "Edit the fruit")
 wait issue.description.table:0.cell:2.1
 gridmark issue.description.table:0 fruit
 click issue.description.edit
@@ -8791,9 +8782,7 @@ cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
 select sidebar.history
 rows history.commits 3
-select sidebar.issues
-select issue:$issue
-expect issue.title Refer to what is known
+$(open_issue "$issue" "Refer to what is known")
 wait issue.description.table:0
 richstyle issue.description heading1 Follows
 richstyle issue.description paragraph,plain Ada changed
@@ -9594,9 +9583,7 @@ open_repo
 git checkout -q -b feature
 git add new.txt
 git commit -qm "Add new"
-git init -q --bare "$tmp/remote.git"
-git remote add origin "$tmp/remote.git"
-git push -q -u origin main feature
+bare_origin main feature
 git checkout -q main
 echo moved > moved.txt
 git add moved.txt
@@ -9636,16 +9623,7 @@ click branch:main
 wait dialog.submit
 snapshot $out/21-rebase
 click dialog.submit
-expect dialog.title Rebase Will Require Force Push
-expect dialog.submit Begin Rebase
-expect dialog.dontShowAgain Do not show this message again
-state dialog.dontShowAgain off
-click dialog.dontShowAgain
-state dialog.dontShowAgain on
-snapshot $out/22-force-push
-click dialog.submit
-gone dialog.title
-holds grep -Eq '"forcePushing": ?false' $tmp/state/state.json
+$(force_push_warning Rebase "$out/22-force-push")
 # The branch and its remote diverged: the badge counts both, and the menu offers a force push.
 wait toolbar.remote.badge
 snapshot $out/23-diverged
@@ -10336,9 +10314,7 @@ item menu.checkOut Check Out
 item menu.copyBranchName Copy Branch Name
 menu 3
 snapshot $out/26b-remote-branch-menu
-run printf nothing | pbcopy
-pick menu.copyBranchName
-holds test "\$(pbpaste)" = origin/topic/x
+$(copies_exactly "pick menu.copyBranchName" origin/topic/x)
 # Its commit dropped on a local branch's row is picked onto that branch, which git checks out
 # for it; a remote's branch takes no drop.
 click commit:$topic
@@ -10671,17 +10647,12 @@ item menu.copyPath Copy File Path
 item menu.copyRelativePath Copy Relative File Path
 pick menu.copyPath
 holds test "\$(pbpaste)" = $tmp/repo/docs/notes.txt
-run printf nothing | pbcopy
-rightclick file:docs/notes.txt
-pick menu.copyRelativePath
-holds test "\$(pbpaste)" = docs/notes.txt
+$(copies_exactly "rightclick file:docs/notes.txt" "pick menu.copyRelativePath" docs/notes.txt)
 click file:docs/notes.txt
 help diff.settings Change how diffs are shown
 # File and Branch act on the file selected: File › Copy Relative File Path copies its path.
 menubartitle menubar.changes.file.ignoreExtension Ignore All *.txt Files
-run printf nothing | pbcopy
-menubar menubar.file.copyRelativePath
-holds test "\$(pbpaste)" = docs/notes.txt
+$(copies_exactly "menubar menubar.file.copyRelativePath" docs/notes.txt)
 menubarmenu File
 item menubar.file.reveal Reveal File in Finder
 snapshot $out/31c-menubar-file
@@ -10699,9 +10670,7 @@ holds test "\$(pbpaste)" = main
 # Branch › Copy Branch Name, the item of the row's menu in the menu bar, copies the current
 # branch's.
 menubartitle menubar.branch.copyName Copy Branch Name
-run printf nothing | pbcopy
-menubar menubar.branch.copyName
-holds test "\$(pbpaste)" = feature
+$(copies_exactly "menubar menubar.branch.copyName" feature)
 # The shortcuts of the list of repositories and of the clone dialog.
 key cmd+t
 checked repository:$tmp/repo
@@ -10765,25 +10734,15 @@ rows history.files 1
 # The menu Commit acts on the commit selected, and names its tag; File on its file selected.
 menubartitle menubar.tag.delete Delete Tag v1
 menubarhelp menubar.commit.amend Only the latest commit of the branch can be amended
-run printf nothing | pbcopy
-menubar menubar.commit.copySha
-holds test "\$(pbpaste)" = $main
+$(copies_exactly "menubar menubar.commit.copySha" "$main")
 menubarmenu Commit
 item menubar.commit.copyTag Copy Tag
 snapshot $out/31f-menubar-commit
 closemenu
 click commitFile:moved.txt
-run printf nothing | pbcopy
-menubar menubar.file.copyRelativePath
-holds test "\$(pbpaste)" = moved.txt
-run printf nothing | pbcopy
-rightclick commitFile:moved.txt
-pick menu.copyPath
-holds test "\$(pbpaste)" = $tmp/repo/moved.txt
-run printf nothing | pbcopy
-rightclick commitFile:moved.txt
-pick menu.copyRelativePath
-holds test "\$(pbpaste)" = moved.txt
+$(copies_exactly "menubar menubar.file.copyRelativePath" moved.txt)
+$(copies_exactly "rightclick commitFile:moved.txt" "pick menu.copyPath" "$tmp/repo/moved.txt")
+$(copies_exactly "rightclick commitFile:moved.txt" "pick menu.copyRelativePath" moved.txt)
 # A merge that stops on two conflicts: continuing is withheld, and its help counts the files.
 select sidebar.changes
 run git -C $tmp/repo merge -q clash > /dev/null 2>&1 || true
@@ -11239,15 +11198,29 @@ open_repo
 # index is broken, while the app becomes active again. It shows between the file's path and the
 # diff, which it pushes down, and under the popover and the menu that are open as it comes, which
 # stay; it goes once a status is read. An error dialog whose cause is the notice's leaves it out.
+# The lines of a UI script that break the index and make the app active again, which shows the
+# notice; and those that put back the index kept as $tmp/index, which takes it away.
+broken_index() {
+    cat <<SCRIPT
+run sh -c 'echo broken > $tmp/repo/.git/index'
+activate
+expect changes.notice Couldn't read the changes
+SCRIPT
+}
+mended_index() {
+    cat <<SCRIPT
+run cp $tmp/index $tmp/repo/.git/index
+activate
+gone changes.notice
+SCRIPT
+}
 cat > "$tmp/script" <<SCRIPT
 appearance light
 rows changes.files 1
 click file:new.txt
 rows diff.lines 401
 run cp $tmp/repo/.git/index $tmp/index
-run sh -c 'echo broken > $tmp/repo/.git/index'
-activate
-expect changes.notice Couldn't read the changes
+$(broken_index)
 rows diff.lines 401
 $(light_and_dark $out/notice-changes $out/notice-changes-dark)
 # The find bar opens under the notice, over the text.
@@ -11257,17 +11230,13 @@ findbar diff.lines old
 snapshot $out/notice-find
 key escape
 findbar diff.lines none
-run cp $tmp/index $tmp/repo/.git/index
-activate
-gone changes.notice
+$(mended_index)
 # Side by side, the notice is over both sides, and the find bar of the new side under it.
 click diff.settings
 click layout:1
 wait diff.right
 closepopover
-run sh -c 'echo broken > $tmp/repo/.git/index'
-activate
-expect changes.notice Couldn't read the changes
+$(broken_index)
 snapshot $out/notice-split
 text diff.lines 1r
 key cmd+f
@@ -11275,25 +11244,17 @@ findbar diff.lines new
 snapshot $out/notice-split-find
 key escape
 findbar diff.lines none
-run cp $tmp/index $tmp/repo/.git/index
-activate
-gone changes.notice
+$(mended_index)
 click changes.filterOptions
 wait filter:2
-run sh -c 'echo broken > $tmp/repo/.git/index'
-activate
-expect changes.notice Couldn't read the changes
+$(broken_index)
 wait filter:2
 snapshot $out/notice-popover
-run cp $tmp/index $tmp/repo/.git/index
-activate
-gone changes.notice
+$(mended_index)
 closepopover
 rightclick file:new.txt
 item menu.discard
-run sh -c 'echo broken > $tmp/repo/.git/index'
-activate
-expect changes.notice Couldn't read the changes
+$(broken_index)
 item menu.discard
 snapshot $out/notice-menu
 closemenu
@@ -11306,9 +11267,7 @@ gone dialog.notice
 snapshot $out/notice-error-dialog
 click dialog.submit
 gone dialog.title
-run cp $tmp/index $tmp/repo/.git/index
-activate
-gone changes.notice
+$(mended_index)
 quit
 SCRIPT
 session
@@ -11946,10 +11905,7 @@ grep -q "$tmp/moved" "$tmp/state/state.json"
 # Deleted, it is cloned again from the URL kept into the folder it was in, with the clone's
 # progress over the window, which a hook holds until the snapshot is taken, and opened.
 rm -rf "$tmp/moved"
-mkdir "$tmp/hooks"
-printf '#!/bin/sh\nfor i in $(seq 300); do [ -e %s ] && exit 0; sleep 0.1; done\n' "$tmp/go" \
-    > "$tmp/hooks/post-checkout"
-chmod +x "$tmp/hooks/post-checkout"
+holding_hook post-checkout
 cat > "$tmp/script" <<SCRIPT
 wait missing.title
 expect missing.title Can't find “moved”
@@ -12156,13 +12112,17 @@ echo "\$host" >> "$tmp/ssh.ran"
 exec sh -c "git \${command#git-}"
 SSH
 chmod +x "$tmp/login-shell" "$tmp/ssh"
-cat > "$tmp/from-the-dock" <<SH
+# The app as from the Dock, $tmp/from-the-dock, with the login shell $1.
+from_the_dock() {
+    cat > "$tmp/from-the-dock" <<SH
 #!/bin/sh
 unset PWD
-export SHELL="$tmp/login-shell"
+export SHELL="$1"
 exec "$app" "\$@"
 SH
-chmod +x "$tmp/from-the-dock"
+    chmod +x "$tmp/from-the-dock"
+}
+from_the_dock "$tmp/login-shell"
 cat > "$tmp/script" <<SCRIPT
 wait changes.filesLabel
 menubar menubar.remote.fetch
@@ -12188,12 +12148,7 @@ cat > "$tmp/hung-shell" <<SH
 ZDOTDIR="$tmp/zdot" exec /bin/zsh "\$@"
 SH
 chmod +x "$tmp/hung-shell"
-cat > "$tmp/from-the-dock" <<SH
-#!/bin/sh
-unset PWD
-export SHELL="$tmp/hung-shell"
-exec "$app" "\$@"
-SH
+from_the_dock "$tmp/hung-shell"
 cat > "$tmp/script" <<SCRIPT
 wait changes.filesLabel
 quit
@@ -12250,10 +12205,7 @@ echo other > "$tmp/other/other.txt"
 # windows, and ⌘Q waits for both, as a quit stops a fetch but runs a write to its end
 # (docs/adr/0319-the-header-words-why-an-app-cant-start-and-a-quit-lists-its-work.md). The hook
 # is git's global config, which nothing but the commits runs.
-mkdir "$tmp/hooks"
-printf '#!/bin/sh\nfor i in $(seq 300); do [ -e %s ] && exit 0; sleep 0.1; done\n' "$tmp/go" \
-    > "$tmp/hooks/pre-commit"
-chmod +x "$tmp/hooks/pre-commit"
+holding_hook pre-commit
 git config --global core.hooksPath "$tmp/hooks"
 cat > "$tmp/script" <<SCRIPT
 wait changes.filesLabel

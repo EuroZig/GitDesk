@@ -510,7 +510,7 @@ final class DiffLines: NSView {
         }
     }
 
-    /// The mouse made a selection in the text of `side`: it shows the core's.
+    /// The mouse made a selection in a side's text: the texts show the core's.
     func tracked() {
         showSelection()
     }
@@ -599,7 +599,7 @@ final class DiffLines: NSView {
                                   attributes: [.font: font, .foregroundColor: color])
     }
 
-    /// The top of the row at `index` in `gutter`, which is level with its text.
+    /// The top of the row at `index` in the gutter of `side`, which is level with its text.
     private func top(_ index: Int, in side: DiffSideView) -> CGFloat {
         side.gutter.convert(NSPoint(x: 0, y: CGFloat(index) * DiffLines.rowHeight), from: side.text).y
     }

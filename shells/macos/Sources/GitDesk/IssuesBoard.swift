@@ -95,7 +95,7 @@ struct CardMove: Equatable {
         self.before = before
     }
 
-    /// The move a column of the detail's workflow states sends.
+    /// The move of a choice: a column of the detail's workflow states, or a card's Move Up or Down.
     init(_ choice: gd_IssueMoveChoice) {
         self.init(issue: text(choice.issue), column: Int(choice.column),
                   before: optional(choice.has_before, choice.before))

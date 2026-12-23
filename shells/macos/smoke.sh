@@ -569,8 +569,9 @@
 # The script drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of
 # each step in the folder it prints, by the same names whichever parts run: `snapshot <name>`
 # leaves the window as <name>.png and what is over it as <name>.sheet.png, <name>.menu.png and
-# the like. It leaves the logs of the sessions it records there too, session.log and asking.log
-# (`zig build replay -- <folder>/session.log` replays one). Copies land on the user's clipboard.
+# the like. It leaves the logs of the sessions it records there too, session.log, asking.log,
+# quit-at-start.log, drive.log and choose-panel.log (`zig build replay -- <folder>/session.log`
+# replays one). Copies land on the user's clipboard.
 #
 # Build first: `zig build shell`. Its argument is the program that serves a remote over HTTP
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
@@ -1996,7 +1997,7 @@ layout split
 # of numbers.txt, of 27 to 33, 57 to 63 and 72 to 78: the first's header grows it up; 23 lines
 # are hidden between it and the second, whose header grows the first down and the second up; 8
 # between the second and the third, whose header shows them all; and the row after the third
-# grows it down. A hunk is a header and 8 rows side by side, or 9 unified.
+# grows it down. A hunk is a header and 7 rows side by side, or 8 unified.
 sed -i '' -e 's/^30$/thirty/' -e 's/^60$/sixty/' -e 's/^75$/seventy-five/' numbers.txt
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
@@ -2839,9 +2840,8 @@ menubartitle menubar.view.toolbar Show Toolbar
 snapshot $out/8k-window-changes-1100-no-toolbar
 key alt+cmd+t
 menubartitle menubar.view.toolbar Hide Toolbar
-# The menus of the menu bar, looked at before a change of them: the app menu with Services and
-# the items that hide apps, Edit with Delete and Find, View with the toolbar's item, and Branch
-# with Update from main.
+# The menus of the menu bar: the app menu with Services and the items that hide apps, Edit with
+# Delete and Find, View with the toolbar's item, and Branch with Update from main.
 menubarmenu GitDesk
 item menubar.app.services Services
 item menubar.app.hide Hide GitDesk
@@ -10247,9 +10247,9 @@ open_repo
 # fetched, its history, its menu, and its commit dropped on a local branch, which picks it there;
 # then checkouts by a double click, of a branch a local one tracks and of one none does, which
 # makes one, and by the menu; and a local branch of the remote's name that tracks nothing, which
-# git refuses to make again. The changes wait in a stash meanwhile. Each row of a remote's branch
-# is scrolled to by its name (`reveal`) before it is checked or clicked, as the rows above it may
-# put it under the sidebar's edge, where the list makes no view of it.
+# git refuses to make again. The changes wait in a stash, as the part starts from no changes. Each
+# row of a remote's branch is scrolled to by its name (`reveal`) before it is checked or clicked,
+# as the rows above it may put it under the sidebar's edge, where the list makes no view of it.
 git stash push -q -u -m smoke-remote-branches
 git branch -q pick main
 git branch -q lonely main
@@ -10689,9 +10689,8 @@ menubarmenu Commit
 item menubar.commit.copySha Copy SHA
 snapshot $out/31e-menubar-commit-none
 closemenu
-# A commit's menu in its three groups, looked at before a change of them: what writes a branch
-# with the commit, what makes a branch or a tag of it, and copying; from a row near the top, so
-# the whole menu shows.
+# A commit's menu in its three groups: what writes a branch with the commit, what makes a branch
+# or a tag of it, and copying; from a row near the top, so the whole menu shows.
 rightclick commit:$up2
 item menu.copySha Copy SHA
 snapshot $out/30a-commit-menu

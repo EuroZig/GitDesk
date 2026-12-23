@@ -230,8 +230,7 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
 /// What a call changes in the model when it starts, at its first step. A call
 /// that waits for one of its subject starts once its turn comes, so the model
 /// may have changed since its request was made (ADR 0079). A call that only
-/// reads the repository waits for none and starts when it is made (ADR 0081):
-/// so does the one below.
+/// reads the repository waits for none and starts when it is made (ADR 0081).
 fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     // A call made from a confirmation whose box "Do not show this message again" is ticked turns
     // its prompt off first
@@ -1936,11 +1935,11 @@ fn takeStatus(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), s: 
             .repository = call.request.repository,
             .to = open.repository,
         });
-        // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
         if (comptime folds.handsOver(op)) {
             // What a clone, a create or an add made, its window takes once the call is done.
             if (comptime op != .@"Op.SwitchRepository") call.kept.opens = keep(op, call, open.repository);
             if (folds.madeKnown(app, op, open)) return if (!call.stopping) folds.openedAgain(app);
+            // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
             return if (call.stopping) folds.listed(app, open, true) else folds.handOver(app, open, s);
         }
         // A window that opens one the list doesn't hold, as a removal that ran before its start

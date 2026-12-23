@@ -568,11 +568,11 @@ pub const Selection = struct {
 pub const History = struct {
     comparing: bool,
     hasMore: bool,
-    /// The history lists the commits a search found: they are not reordered, which takes the
-    /// whole history.
+    /// The history lists the commits a search found, by a text, those that changed a file or those
+    /// of one person: they are not reordered, which takes the whole history.
     searching: bool = false,
     /// The history lists the commits that changed a file, which its button Show All Commits ends;
-    /// a search of them is `searching` too.
+    /// it is `searching` too.
     ofFile: bool = false,
     /// The history lists the commits of one person, which `history.author.clear` ends; it is
     /// `searching` too.

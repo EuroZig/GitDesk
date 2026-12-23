@@ -285,9 +285,10 @@ fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     return rows;
 }
 
-/// What the rows of `sidebar` are, as a number (`t.Sidebar.rowsKey`): all of it but its key and
-/// which area is selected. Rows that are the same have the same number; different rows have the
-/// same number only by a collision of a 64-bit hash.
+/// What the rows of `sidebar` are, as a number (`t.Sidebar.rowsKey`): all of it but its key, which
+/// area and which milestone is selected, and a milestone's `progress` and `help`, which say what
+/// its counts, name and `waitsFor` do. The branch row selected is in it. Rows that are the same
+/// have the same number; different rows have the same number only by a collision of a 64-bit hash.
 fn sidebarKey(rows: t.Sidebar) u64 {
     var h: std.hash.Wyhash = .init(0);
     uim.typed.hash(&h, rows.areas.len);

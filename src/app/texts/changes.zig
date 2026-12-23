@@ -59,21 +59,26 @@ pub fn ignoreExtension(a: Allocator, language: Language, extension: []const u8) 
     return say(a, language, .ignore_extension, .{ .extension = extension });
 }
 
-/// The items of a changed file's menu, and of the menu bar, that act on several changed files
-/// selected, `count` of them, in GitHub Desktop's words: "Discard 3 Selected Changes…", "Ignore
-/// 3 Selected Files (Add to .gitignore)", "Copy Paths" and "Copy Relative Paths".
+/// The item of a changed file's menu, and of the menu bar, that discards the `files` changed
+/// files selected, in GitHub Desktop's words: "Discard 3 Selected Changes…".
 pub fn discardSelected(a: Allocator, language: Language, files: usize) []const u8 {
     return say(a, language, .discard_selected_changes, .{ .count = count(files) });
 }
 
+/// The item of those menus that ignores the `files` changed files selected, in GitHub Desktop's
+/// words: "Ignore 3 Selected Files (Add to .gitignore)".
 pub fn ignoreSelected(a: Allocator, language: Language, files: usize) []const u8 {
     return say(a, language, .ignore_selected_files, .{ .count = count(files) });
 }
 
+/// The item of those menus that copies the paths of the files selected, in GitHub Desktop's
+/// words: "Copy Paths".
 pub fn copyPaths(language: Language) []const u8 {
     return plain(language, .copy_paths);
 }
 
+/// The item of those menus that copies their paths within the repository, in GitHub Desktop's
+/// words: "Copy Relative Paths".
 pub fn copyRelativePaths(language: Language) []const u8 {
     return plain(language, .copy_relative_paths);
 }

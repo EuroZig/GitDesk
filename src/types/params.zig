@@ -286,9 +286,9 @@ pub const FilterParams = struct {
 };
 
 /// An area of the repository open, a row of the sidebar, in the order of the rows: Issues is the
-/// third, which is always there, the stash's comes and goes under it, the Reflog follows, as Tower
-/// lists it under its others, then Files, Authors, and Refs is the last, each its key the next of
-/// the View menu. Its title is `text`
+/// third, the stash's comes and goes under it, the Reflog follows, as Tower lists it under its
+/// others, then Files, Authors, and Refs is the last, each its key the next of the View menu.
+/// Issues, the Reflog and Refs are listed while View shows them. Its title is `text`
 /// (docs/adr/index.md#0213, docs/adr/0286-issues-are-an-area-of-the-window.md, docs/decisions.md).
 pub const Area = enum {
     changes,

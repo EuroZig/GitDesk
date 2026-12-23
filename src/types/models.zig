@@ -294,12 +294,11 @@ pub const Sidebar = struct {
     /// its item there; empty while no repository is open (docs/decisions.md).
     sections: []const SidebarSectionItem = &.{},
     /// What the rows are, as a number: the same in two events of a window only where the
-    /// repository, each area and its badge, the sections shown, and every field of the rows of
-    /// `pinnedBranches`, `branches`,
-    /// `remoteBranches`, `worktrees`, `submodules` and `milestones` but which is selected are the same, so a
-    /// shell that holds the rows reads them again only where it differs. Which area or milestone
-    /// is selected is not in it: a shell reads the areas and the milestones, which are few, in
-    /// every event (`view_models.sidebarKey`).
+    /// repository, each area and its badge, the sections shown, every field of the rows of
+    /// `pinnedBranches`, `branches`, `remoteBranches`, `worktrees` and `submodules`, and every
+    /// field of `milestones` but `selected` are the same, so a shell that holds the rows reads them
+    /// again only where it differs. Which area or milestone is selected is not in it: a shell reads
+    /// the areas and the milestones, which are few, in every event (`view_models.sidebarKey`).
     rowsKey: u64,
 };
 
@@ -1859,8 +1858,8 @@ pub const MergeStrategyModel = struct {
     strategies: []const MergeStrategyItem,
 };
 
-/// The view model of a dialog with a form. The label of a field is the
-/// text `<Form>_<field>` of the machine.
+/// The view model of a dialog with a form. The label of a field is what `label` of the form's
+/// fields type says, which the header has as `gd_<Form>_label(field)`.
 pub const FormDialogModel = struct {
     notice: ?Notice = null,
     title: []const u8,

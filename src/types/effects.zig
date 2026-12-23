@@ -14,6 +14,7 @@ const CommitInfo = status.CommitInfo;
 const Counted = status.Counted;
 const RemoteBranch = params.RemoteBranch;
 const MergeStrategy = params.MergeStrategy;
+const FixupKind = params.FixupKind;
 const StateSettings = settings.StateSettings;
 const Signing = settings.Signing;
 const DiffHunk = diff.DiffHunk;
@@ -339,8 +340,8 @@ pub const ForgetRepository = struct {
 /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
 pub const OpenWindows = struct {
     windows: []const []const u8,
-    /// How the Issues of those windows are laid out, of those laid out as the board, with the
-    /// detail hidden or with the list in another order than its default.
+    /// How the Issues of those windows are laid out, of those not laid out as by default
+    /// (`WindowIssuesLayout.isDefault`).
     issuesLayouts: []const WindowIssuesLayout = &.{},
 };
 
@@ -1199,8 +1200,6 @@ pub const SquashRequest = struct {
     summary: []const u8,
     description: []const u8,
 };
-
-const FixupKind = params.FixupKind;
 
 /// The older commit a commit made of the changes is folded into, and how: its summary is the older
 /// commit's after `fixup! ` or `squash! `, as `git commit --fixup` and `--squash` write it.

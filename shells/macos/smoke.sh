@@ -199,7 +199,8 @@
 #                        and a tag given and the missing one taken away, none matching; New Issue's
 #                        field; each read back as the window opens again
 #   picker-place        a pick far down the list of a picker of several, by ↓ and Return: the row
-#                        it picked still selected and in sight, and one more picked under it
+#                        it picked still selected and in sight, and one more picked under it; opened
+#                        again, on the issue and on another, at its first row and the list's top
 #   issue-authors       the pop-up of the issues' authors: each address once by name, its address
 #                        under it, two of one name, light and dark; an author picked, by name and
 #                        by item, alone and with a label, and All Authors
@@ -5216,11 +5217,12 @@ numbers_repo
 # main, then x01 to x20, as git lists them: more rows than the list shows.
 for i in $(seq -w 1 20); do git branch "x$i"; done
 issue="$(git issue create -l todo "Draw the rows" | created)"
+other="$(git issue create -l todo "Draw the columns" | created)"
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
-rows issues.list 1
+rows issues.list 2
 select issue:$issue
 rowselected issue:$issue
 click issue.refs.pick
@@ -5251,6 +5253,25 @@ key escape
 gone issue.refs.search
 expect issue.ref:x15 x15
 expect issue.ref:x16 x16
+# Opened again, it stands at its first row, at the top of the list, so Return picks the closest.
+click issue.refs.pick
+focused issue.refs.search
+firstshown issue.refs.matches
+rowselected issue.refs.match:main
+# Down the list again, closed with no pick, and opened on another issue: there too it stands at
+# its first row.
+$(for _ in $(seq 1 15); do echo "key down"; done)
+rowselected issue.refs.match:x15
+key escape
+gone issue.refs.search
+select issue:$other
+rowselected issue:$other
+click issue.refs.pick
+focused issue.refs.search
+firstshown issue.refs.matches
+rowselected issue.refs.match:main
+key escape
+gone issue.refs.search
 quit
 SCRIPT
 session

@@ -105,6 +105,7 @@
 //   tableselected <id>   until the table's text is selected as one, as the text of a table is
 //   rowtext <id> <text>  scrolls to the first row of a table that shows this text, made where it
 //                        lies under the list's edge
+//   firstshown <id>      until the first row of a table is wholly in view
 //   lastshown <id>       until the last row of a table is in view
 //   textline <id> <n> <text>  until line n, from 1, of a text view is these words; a line broken
 //                        within a paragraph or a cell is a line
@@ -1869,6 +1870,14 @@ final class UIScript {
             }
             guard let row else { return retry("no row of \(argument) shows \"\(rest)\"") }
             table.scrollRowToVisible(row)
+        case "firstshown":
+            // Whether the first row of the table is wholly in view, as a list at its top shows it.
+            guard let table = find(argument) as? NSTableView, table.numberOfRows > 0 else {
+                return retry("no table \(argument) with rows")
+            }
+            if !table.visibleRect.contains(table.rect(ofRow: 0)) {
+                return retry("the first row of \(argument) is not wholly in view")
+            }
         case "lastshown":
             // Whether the last row of the table is in view, as a list that follows its newest row
             // shows it.

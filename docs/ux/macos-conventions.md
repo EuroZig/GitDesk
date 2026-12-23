@@ -1589,8 +1589,9 @@ a pop-up button's menu closes; a pick of Blocked by adds or takes away that issu
 stays open, its checkmarks what the core then holds, the row picked still selected and the list
 scrolled where it was, so the next pick goes on from there. While nothing matches, the list is one line,
 the core's sentence in secondary text, "No issue matches". Escape and a click outside close it;
-the text typed stays, the core's, and is selected when it opens again, so typing replaces it.
-While the core withholds the field's pick, the button is dimmed and opens nothing.
+the text typed stays, the core's, and is selected when it opens again, so typing replaces it, and
+the list opens at its top, its first row selected, on that issue as on another. While the core
+withholds the field's pick, the button is dimmed and opens nothing.
 
 Branches and tags are found in a popover of the same make, as several are picked: its search
 field has the core's placeholder "Search by name", and each row, after its checkmark, the symbol

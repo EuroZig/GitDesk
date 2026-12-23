@@ -193,7 +193,8 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
     /// as below it would cover the sheet's buttons. With `field`, the popover stands below the
     /// field's rows rather than the button, its arrow still at the button, so a row a pick adds
     /// stays in sight. Where the button may leave the window as a page is laid out again, which
-    /// would close the popover, it is positioned on `host`, a view that stays, at that place.
+    /// would close the popover, it is positioned on `host`, a view that stays, at that place. It
+    /// opens at the top of its list, its first row selected.
     func open(under anchor: NSView, below field: NSView? = nil, in host: NSView? = nil) {
         guard anchor.window != nil else { return }
         // One that is closing opens again, as one that is closed does.
@@ -210,6 +211,12 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
         popover.show(relativeTo: place, of: on, preferredEdge: above != on.isFlipped ? .maxY : .minY)
         guard opening else { return }
         IssuePicker.opened = popover
+        // It opens at the closest, on this issue as on another, so Return picks it: a pick keeps
+        // the row only while the popover stays open.
+        if table.numberOfRows > 0 {
+            table.selectRowIndexes([0], byExtendingSelection: false)
+            table.scrollRowToVisible(0)
+        }
         // The popover takes the keys, so Return and Escape are its own, not the window's under it.
         let window = popover.contentViewController?.view.window
         window?.makeKey()

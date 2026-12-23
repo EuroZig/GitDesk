@@ -43,11 +43,8 @@ fn expectSectionsIn(
     window: u64,
     expected: []const struct { ?[]const u8, []const []const u8 },
 ) !void {
-    for (j.windows()) |*w| if (w.id == window) {
-        const list = w.modelOf(.RepositoryListFoldout) orelse return error.TestExpectedView;
-        return expectSectionsOf(list.sections, expected);
-    };
-    return error.TestExpectedWindow;
+    const list = (try j.windowOf(window)).modelOf(.RepositoryListFoldout) orelse return error.TestExpectedView;
+    return expectSectionsOf(list.sections, expected);
 }
 
 fn expectSectionsOf(
@@ -223,7 +220,7 @@ test "Edit Groups… ends the list of repositories and opens the settings at the
     try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(.repositories, (try pane(j)).pane.?);
     // The list closed in the repository's window.
-    for (j.windows()) |w| if (w.id == repository) try expectEqual(1, w.stack.len);
+    try expectEqual(1, (try j.windowOf(repository)).stack.len);
 }
 
 test "a repository removed leaves its group, which stays" {

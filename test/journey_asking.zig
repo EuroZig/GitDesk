@@ -624,20 +624,12 @@ test "an AutoFetch gets no helper and fails with git's words as its notice; one 
     );
 }
 
-/// Closes the window the journey follows while its call runs: it waits for it, closing.
-fn close(j: *Journey) !void {
-    const id = j.window.?;
-    j.sendIn(id, .@"window.close", {});
-    for (j.windows()) |w| if (w.id == id) return expect(w.closing);
-    return error.TestExpectedWindow;
-}
-
 test "a window closed while git's question is open gives git up, and the window closes" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"remote.fetch", {});
     try asks(j, .@"Op.Fetch", .@"Git.Fetch", credentials);
-    try close(j);
+    _ = try j.close();
     // The question closed with the call's step, which gives git up, stopping.
     const id = try j.idOf(.@"Op.Fetch");
     try expect((try j.request(.@"Op.Fetch")).stopping);
@@ -652,7 +644,7 @@ test "a question of a command whose window closes while it runs is given up, and
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"remote.fetch", {});
-    try close(j);
+    _ = try j.close();
     try asks(j, .@"Op.Fetch", .@"Git.Fetch", credentials);
     _ = try j.step(.@"Op.Fetch", .@"Git.GiveUp");
     j.resolve(try j.idOf(.@"Op.Fetch"), .{ .result = .{ .@"Git.GiveUp" = {} } });

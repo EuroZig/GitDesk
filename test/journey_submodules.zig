@@ -217,7 +217,7 @@ test "a submodule's menu updates it, and opens one initialized in a window of it
     const second = j.window.?;
     try expect(second != first);
     try expectEqualStrings(journey.demo ++ "/libs/core", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
-    for (j.windows()) |w| if (w.id == first) try expectEqual(1, w.stack.len);
+    try expectEqual(1, (try j.windowOf(first)).stack.len);
 
     // A double click on it in the first window brings that window forward, and opens no other.
     j.sendIn(first, .@"submodule.select", rowOf("libs/core"));

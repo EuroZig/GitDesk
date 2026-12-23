@@ -40,6 +40,8 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     defer j.destroy();
     const repository = j.window.?;
     try j.openSettingsWith(tools, .{});
+    const settings_window = j.window.?;
+    try expect(settings_window != repository);
     try expect(try j.can(.@"customTools.open"));
     j.send(.@"customTools.open", {});
     try j.expectStack(&.{ .AppSettingsDialog, .CustomToolsDialog });
@@ -130,9 +132,6 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
 
     // Removed while chosen, it is not found, as a tool gone is; a new tool takes no id the
     // settings name.
-    const settings_window = for (j.windows()) |w| {
-        if (w.id != repository) break w.id;
-    } else return error.TestNoSettingsWindow;
     j.sendIn(settings_window, .@"customTools.open", {});
     j.send(.@"customTool.select", .{ .place = 0 });
     j.send(.@"customTool.remove", {});
@@ -153,9 +152,7 @@ test "the sheet Custom Tools adds, names and removes tools, and the pop-ups list
     j.sendIn(repository, .@"file.openInDiffTool", {});
     try expectEqual(0, j.unresolved());
     // The settings' window is in front; the error is the repository's.
-    const top = for (j.windows()) |w| {
-        if (w.id == repository) break w.stack[w.stack.len - 1];
-    } else return error.TestNoRepositoryWindow;
+    const top = (try j.windowOf(repository)).top().?;
     try expectEqualStrings(
         "Beyond Compare was not found: it is not among the custom tools",
         top.view_model.ErrorDialog.message,

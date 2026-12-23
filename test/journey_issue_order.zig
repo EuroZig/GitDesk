@@ -423,11 +423,7 @@ test "a window closed with its list in an order opens again in it" {
     defer j.destroy();
     const first = j.window.?;
     j.send(.@"issues.sort", .{ .criterion = .rank });
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
-    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
-    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
-    const other = j.window.?;
+    const other = try j.openSecondWindow("/r/other");
     j.sendIn(first, .@"window.close", {});
 
     // The next window of the repository sorts its list as the one closed did.

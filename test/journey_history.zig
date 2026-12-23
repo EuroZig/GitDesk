@@ -3655,10 +3655,7 @@ test "the branch asked for last is shown, and the checked-out one shows HEAD's h
 
 /// The history the window `id` of the last event shows on top.
 fn historyIn(j: *const Journey, id: u64) !t.HistoryModel {
-    for (j.windows()) |w| {
-        if (w.id == id) return w.stack[w.stack.len - 1].modelOf(.HistoryView) orelse error.TestExpectedView;
-    }
-    return error.TestExpectedWindow;
+    return (try j.windowOf(id)).top().?.modelOf(.HistoryView) orelse error.TestExpectedView;
 }
 
 test "a refresh of another window leaves a window's refresh to its end, which shows the branch it read" {
@@ -3666,11 +3663,7 @@ test "a refresh of another window leaves a window's refresh to its end, which sh
     defer j.destroy();
     const first = j.window.?;
     // /r/other opens in a window of its own; the first window shows feature-x.
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
-    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
-    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
-    const second = j.window.?;
+    const second = try j.openSecondWindow("/r/other");
     j.sendIn(first, .@"repositoryList.toggle", {});
     j.sendIn(first, .@"branch.show", .{ .branch = "feature-x" });
     try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "f2", "b2" }), .total = 70 } });

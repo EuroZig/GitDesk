@@ -58,10 +58,7 @@ test "a quit saves the windows open, the one acted in last last, and none once e
     const j = try Journey.start(.{});
     defer j.destroy();
     const first = j.window.?;
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
-    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
-    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    _ = try j.openSecondWindow("/r/other");
     try expectEqual(2, j.windows().len);
     // The first window is acted in last: it is saved last, as the one in front.
     j.sendIn(first, .@"repositoryList.toggle", {});

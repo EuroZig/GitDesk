@@ -603,6 +603,21 @@ pub const Journey = struct {
         return (j.last orelse return &.{}).windows;
     }
 
+    /// The window `id` of the last event, which the journey need not follow.
+    pub fn windowOf(j: *const Journey, id: u64) !*const Rt.OpenWindow {
+        for (j.windows()) |*w| if (w.id == id) return w;
+        return error.TestExpectedWindow;
+    }
+
+    /// Closes the window the journey follows while a call of it runs, and returns its id: it waits
+    /// for the call, closing.
+    pub fn close(j: *Journey) !u64 {
+        const id = j.window.?;
+        j.sendIn(id, .@"window.close", {});
+        try std.testing.expect((try j.windowOf(id)).closing);
+        return id;
+    }
+
     /// Ends the journey: the points it reached go to `reached`.
     pub fn destroy(j: *Journey) void {
         reached.add(&j.counter.reached);
@@ -932,6 +947,16 @@ pub const Journey = struct {
     pub fn switchTo(j: *Journey, path: []const u8, snapshot: t.Status) !void {
         j.send(.@"repositoryList.toggle", {});
         try j.switchToFromList(path, snapshot);
+    }
+
+    /// Opens the repository `path`, which keeps no issues, from the list in a window of its own,
+    /// which reads its status and its issues, and returns the new window's id.
+    pub fn openSecondWindow(j: *Journey, path: []const u8) !u64 {
+        j.send(.@"repositoryList.toggle", {});
+        j.send(.@"repository.openInNewWindow", .{ .repository = path });
+        try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = path }));
+        try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+        return j.window.?;
     }
 
     /// Picks the repository `path` from the list open, whose status is `snapshot` and which keeps

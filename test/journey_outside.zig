@@ -278,11 +278,7 @@ test "what runs by itself brings no window to the front, and shows no error of t
     const j = try Journey.start(.{});
     defer j.destroy();
     const first = j.window.?;
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
-    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
-    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
-    const second = j.window.?;
+    const second = try j.openSecondWindow("/r/other");
     try expect(second != first);
     const before = try fronts(j);
     const offline: journey.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "offline" };

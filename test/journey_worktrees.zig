@@ -422,7 +422,7 @@ test "a worktree another window came to show while its removal asked is not remo
     j.sendIn(first, .@"repositoryList.toggle", {});
     j.sendIn(first, .@"worktree.contextMenu", .{ .worktree = review });
     j.sendIn(first, .@"worktree.remove", {});
-    const asking = stackOf(j, first);
+    const asking = (try j.windowOf(first)).stack;
     try expectEqual(2, asking.len);
     try expectEqual(.ConfirmRemoveWorktreeDialog, asking[1].view);
     // Meanwhile the second window locates its repository at that worktree.
@@ -437,19 +437,13 @@ test "a worktree another window came to show while its removal asked is not remo
     // The removal is refused as it starts: git is asked for nothing, and the first window says why.
     j.sendIn(first, .@"dialog.submit", {});
     try expectEqual(0, j.unresolved());
-    const shown = stackOf(j, first);
-    try expectEqual(.ErrorDialog, shown[shown.len - 1].view);
+    const shown = (try j.windowOf(first)).top().?;
+    try expectEqual(.ErrorDialog, shown.view);
     try expectEqualStrings(
         "another window shows this worktree: close it or open another there first",
-        shown[shown.len - 1].view_model.ErrorDialog.message,
+        shown.view_model.ErrorDialog.message,
     );
     try expectEqualStrings(review, j.core.ofId(second).workTree().?);
-}
-
-/// The views the window `id` shows, from its main view up, as the last event lists them.
-fn stackOf(j: *const Journey, id: u64) []const Rt.OpenView {
-    for (j.windows()) |w| if (w.id == id) return w.stack;
-    return &.{};
 }
 
 test "a worktree is removed by its own menu, after another's menu and as the list changes" {

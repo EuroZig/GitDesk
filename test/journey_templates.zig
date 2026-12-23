@@ -327,7 +327,7 @@ test "Edit Templates… opens the settings at the pane Templates, and brings for
     try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(.templates, (try j.topModel(.AppSettingsDialog)).pane.?);
     // The menu closed in the repository's window.
-    for (j.windows()) |w| if (w.id == repository) try expectEqual(1, w.stack.len);
+    try expectEqual(1, (try j.windowOf(repository)).stack.len);
 
     // Open at another pane, the settings come forward at Templates.
     j.send(.@"settings.pane.select", .{ .pane = .prompts });

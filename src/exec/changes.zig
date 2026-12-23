@@ -689,7 +689,8 @@ pub fn resetHard(work: *Work) !void {
 
 /// Deletes the files git doesn't track: those at `paths`, or all of them. git clean reads no file
 /// of paths, so they are named in as many commands as hold them (`Run.overPaths`), and none of
-/// no path.
+/// no path. git deletes on past a file it can't, and so do the commands after its own: the clean
+/// then fails as the first that failed.
 pub fn clean(work: *Work, paths: ?[]const []const u8) !void {
     try work.inSubject();
     const files = paths orelse {

@@ -355,9 +355,9 @@ Why: [ADR 0042](adr/index.md#0042).
   are text (`-L`), and those have 0. A file a side deleted, one git takes as binary, by its
   content or its attributes, and one the working tree lacks have none. The paths are the
   commands' arguments, so a read with many conflicted files reads each once, and runs two git
-  commands, or each in as many as keep a command line within its length (`Run.overPaths`); one
-  with none runs neither. A marker longer than seven, which the attribute
-  `conflict-marker-size` asks for, is not counted.
+  commands, or each in as many as keep a command line within its length (`Run.overPaths`), all
+  of which run before the first that failed fails the read; one with none runs neither. A
+  marker longer than seven, which the attribute `conflict-marker-size` asks for, is not counted.
   `tip` says what HEAD is on, as `git status` says it: `detached` where it names the branch
   `(detached)`, a commit, a tag or a rebase that waits checked out, with `branch` empty;
   `unborn` where it names the commit `(initial)`, a branch without one; else `branch`
@@ -977,11 +977,14 @@ Why: [ADR 0042](adr/index.md#0042).
   ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
   last commit has is restored from it, and a new one deleted, as the status the model holds
-  says. A submodule restored, or every one where all changes go, checks out the commit
-  recorded, its own changes thrown away, with `git submodule update --recursive --force`, as
-  GitHub Desktop does ([decisions](decisions.md)). Lines and a hunk are a patch of the diff
-  shown that `Git.Apply` takes back out of the working tree with `git apply --reverse`, leaving
-  the index; rows that hold every changed line of a file discard the file (ADR 0113).
+  says. The new ones are named to `git clean` in as many commands as keep a command line within
+  its length (`Run.overPaths`): each runs, also after one that failed, as git deletes on past a
+  file it can't, and the discard then fails with what git said of the first. A submodule
+  restored, or every one where all changes go, checks out the commit recorded, its own changes
+  thrown away, with `git submodule update --recursive --force`, as GitHub Desktop does
+  ([decisions](decisions.md)). Lines and a hunk are a patch of the diff shown that `Git.Apply`
+  takes back out of the working tree with `git apply --reverse`, leaving the index; rows that
+  hold every changed line of a file discard the file (ADR 0113).
 
 ## Stopping, progress and what git asks
 

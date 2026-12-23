@@ -349,6 +349,32 @@ test "a discard deletes more new files than one command line holds, and one of n
     try expectChanges(&.{.{ .path = "kept.txt", .kind = .untracked }}, (try s.status(repo)).changes);
 }
 
+test "a discard of more new files than one command line holds goes on past one the disk keeps" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const a = s.arena();
+    // A file in a folder GitDesk may not write in, first, and paths after it for three commands.
+    try s.write("work/locked/stays.txt", "stays\n");
+    const name = try a.alloc(u8, 200);
+    @memset(name, 'f');
+    const paths = try a.alloc([]const u8, 3 * sandbox.exec.git.Run.command_line_bytes / name.len);
+    paths[0] = "locked/stays.txt";
+    for (paths[1..], 1..) |*path, i| {
+        path.* = try a.print("{s}{d}.txt", .{ name, i });
+        try s.write(try a.print("work/{s}", .{path.*}), "x\n");
+    }
+    try setMode(s, "work/locked", 0o500);
+    defer setMode(s, "work/locked", 0o755) catch {};
+
+    // git deletes on past the file it can't, and so do the commands after its own: the discard
+    // fails with what git said of it.
+    const cause = try s.expectFailure(.@"Git.Clean", repo, .{ .paths = paths });
+    try expect(std.mem.indexOf(u8, cause, "locked/stays.txt") != null);
+    try expectChanges(&.{.{ .path = "locked/stays.txt", .kind = .untracked }}, (try s.status(repo)).changes);
+}
+
 test "amending replaces the last commit, and undoing a commit brings its changes back" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -778,7 +778,9 @@ pub const Run = struct {
     /// Runs `git <args> <paths>` for a command that reads no file of paths: as many times as name
     /// every path of `paths` with a command line of `command_line_bytes` at most, or of one path
     /// where that alone is longer. Returns what they print, one after the other; none runs where
-    /// `paths` is empty. One that exits with a code above `highest_success` fails as `out` does.
+    /// `paths` is empty. Each runs, also after one that exits with a code above `highest_success`:
+    /// then all fail, once the last ran, as `out` does of the first such. A cancel, and a git that
+    /// can't be started, end them at once.
     pub fn overPaths(
         r: *Run,
         args: []const []const u8,
@@ -788,16 +790,18 @@ pub const Run = struct {
         var room: usize = command_line_bytes -| (r.git.program.len + 1);
         for (args) |arg| room -|= arg.len + 1;
         var printed: std.ArrayList(u8) = .empty;
+        // Of the first that failed, whose cause the later ones, which set none, leave.
+        var failure: ?Error = null;
         var rest = paths;
         while (rest.len != 0) {
             const count = pathsWithin(room, rest);
             const command = try std.mem.concat(r.arena, []const u8, &.{ args, rest[0..count] });
             const output = try r.exec(command);
-            if (output.code > highest_success) return r.failed(command, output);
-            if (count == rest.len and printed.items.len == 0) return output.stdout;
+            if (output.code > highest_success and failure == null) failure = r.failed(command, output);
             try printed.appendSlice(r.arena, output.stdout);
             rest = rest[count..];
         }
+        if (failure) |e| return e;
         return printed.items;
     }
 

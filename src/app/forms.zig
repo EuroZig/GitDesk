@@ -187,14 +187,10 @@ pub fn named(settings: t.StateSettings, kind: ProgramKind) ?t.Program {
     };
 }
 
-/// The choice the settings make with `program`: the default for none.
-pub fn choiceOf(program: ?t.Program) t.ProgramChoice {
-    return if (program) |p| .{ .program = p.id } else .default;
-}
-
-/// The choice of the key to sign with that names `key`: the default for none.
-pub fn keyChoiceOf(key: ?t.SigningKeyId) t.ProgramChoice {
-    return if (key) |k| .{ .program = k.id } else .default;
+/// The choice the settings make with `chosen`, a `?t.Program` or the `?t.SigningKeyId` of the key to
+/// sign with: its id, the default for none.
+pub fn choiceOf(chosen: anytype) t.ProgramChoice {
+    return if (chosen) |one| .{ .program = one.id } else .default;
 }
 
 /// The choice of the key to connect over SSH with that the repository settings open with, as
@@ -526,9 +522,13 @@ fn check(
         .CloneRepositoryDialog => {
             errors.source = required(in, v.source);
             errors.path = folderError(in, facts.home, v.path);
-            if (errors.source == null and cloneName(v.source.?) == null) errors.source = plain(in, .names_no_folder);
-            if (errors.source != null or errors.path != null) return;
-            const at = inFolder(a, facts.home, v.path, cloneName(v.source.?).?);
+            if (errors.source != null) return;
+            const name = cloneName(v.source.?) orelse {
+                errors.source = plain(in, .names_no_folder);
+                return;
+            };
+            if (errors.path != null) return;
+            const at = inFolder(a, facts.home, v.path, name);
             errors.path = taken(a, facts, at);
         },
         .RepositorySettingsDialog => {
@@ -664,12 +664,7 @@ fn check(
                 errors.remote = say(a, in, .remote_gone, .{ .remote = remote });
             }
             const typed = trimmed(v.branch);
-            const clean = sanitizeRef(a, typed);
-            if (clean.len == 0) {
-                errors.branch = plain(in, .required);
-            } else if (!std.mem.eql(u8, clean, typed)) {
-                hints.branch = say(a, in, .will_be_pushed_as, .{ .name = clean });
-            }
+            cleanName(a, in, typed, sanitizeRef(a, typed), null, &errors.branch, &hints.branch, .will_be_pushed_as);
         },
         .EditRemoteUrlDialog => errors.url = required(in, v.url),
         // A tool is named, as the pop-ups list it by its name; its commands say what git hands them
@@ -740,11 +735,7 @@ fn checkSettings(
     // `RefNameTextBox` of its Git preferences says.
     if (v.defaultBranch) |raw| {
         const clean = sanitizeRef(a, raw);
-        if (clean.len == 0) {
-            errors.defaultBranch = plain(in, .required);
-        } else if (!std.mem.eql(u8, clean, raw)) {
-            hints.defaultBranch = say(a, in, .will_be_saved_as, .{ .name = clean });
-        }
+        cleanName(a, in, raw, clean, null, &errors.defaultBranch, &hints.defaultBranch, .will_be_saved_as);
     }
     // A commit template is named, as the menu of the commit form lists it by its name
     // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
@@ -787,16 +778,17 @@ fn checkSettings(
 /// What the squash dialog opens with, as GitHub Desktop fills its: the summary of the commit
 /// squashed into, `onto`; then its description, and the summary and the description of each of
 /// the `others`, in their order, each trimmed, the empty ones left out and a blank line between
-/// them. A `Co-authored-by` line of any is taken out of where it stands, and each co-author once
-/// ends the description, where GitHub Desktop's dialog names them in its field of co-authors.
+/// them. The co-authors of the trailers of each (`coAuthored`) are taken out of it, and each
+/// co-author once, by their e-mail address, ends the description in a trailer as a commit writes
+/// it, where GitHub Desktop's dialog names them in its field of co-authors.
 pub fn squashMessage(a: Allocator, onto: t.CommitInfo, others: []const t.CommitInfo) t.SquashFields {
-    var coauthors: std.ArrayList([]const u8) = .empty;
+    var coauthors: std.ArrayList(t.CoAuthor) = .empty;
     var parts: std.ArrayList([]const u8) = .empty;
-    const own = withoutCoauthors(a, onto.description orelse "", &coauthors);
+    const own = withoutCoAuthors(a, onto.description orelse "", &coauthors);
     if (own.len != 0) must(parts.append(a, own));
     for (others) |commit| {
         const summary = trimmed(commit.summary);
-        const description = withoutCoauthors(a, commit.description orelse "", &coauthors);
+        const description = withoutCoAuthors(a, commit.description orelse "", &coauthors);
         const message = if (summary.len == 0)
             description
         else if (description.len == 0)
@@ -805,8 +797,23 @@ pub fn squashMessage(a: Allocator, onto: t.CommitInfo, others: []const t.CommitI
             must(a.print("{s}\n\n{s}", .{ summary, description }));
         if (message.len != 0) must(parts.append(a, message));
     }
-    if (coauthors.items.len != 0) must(parts.append(a, must(std.mem.join(a, "\n", coauthors.items))));
+    if (coauthors.items.len != 0) {
+        var trailers: std.ArrayList(u8) = .empty;
+        for (coauthors.items, 0..) |who, i| {
+            if (i != 0) must(trailers.append(a, '\n'));
+            must(trailers.print(a, co_authored_by_trailer ++ " {s} <{s}>", .{ who.name, who.email }));
+        }
+        must(parts.append(a, trailers.items));
+    }
     return .{ .summary = trimmed(onto.summary), .description = must(std.mem.join(a, "\n\n", parts.items)) };
+}
+
+/// `description` without the co-authors of its trailers (`coAuthored`), each of whom is added to
+/// `coauthors` unless it names them already.
+fn withoutCoAuthors(a: Allocator, description: []const u8, coauthors: *std.ArrayList(t.CoAuthor)) []const u8 {
+    const of = coAuthored(a, description);
+    for (of.coAuthors) |who| if (!namesCoAuthor(coauthors.items, who)) must(coauthors.append(a, who));
+    return of.description;
 }
 
 /// The co-author `text` names whole, a name and an e-mail address in angle brackets, as a trailer
@@ -876,15 +883,16 @@ fn coAuthorTrailer(line: []const u8) ?t.CoAuthor {
     return coAuthorOf(afterCoAuthoredBy(line) orelse return null);
 }
 
-/// The token of a trailer that names a co-author, as git writes it whatever its case.
+/// The token of a trailer that names a co-author, as git reads it whatever its case.
 const co_authored_by = "co-authored-by:";
+
+/// The token of a trailer that names a co-author as a commit writes it (`exec/changes.zig`).
+const co_authored_by_trailer = "Co-Authored-By:";
 
 /// What `line` holds after `Co-authored-by:` where it starts with it, whatever the case of its
 /// token; null where it starts otherwise.
 fn afterCoAuthoredBy(line: []const u8) ?[]const u8 {
-    const key = co_authored_by;
-    if (line.len < key.len or !std.ascii.eqlIgnoreCase(line[0..key.len], key)) return null;
-    return line[key.len..];
+    return if (std.ascii.startsWithIgnoreCase(line, co_authored_by)) line[co_authored_by.len..] else null;
 }
 
 /// Whether each line of `paragraph` is a trailer, `Token: value`, its token letters, digits and
@@ -940,7 +948,7 @@ pub fn placeholders(a: Allocator, text: []const u8) []const t.Placeholder {
     var from: usize = 0;
     while (placeholderFrom(text, from)) |one| {
         var placeholder = one;
-        placeholder.values = valuesOf(a, text[one.span.start + 2 .. one.span.end - 2]);
+        placeholder.values = valuesIn(a, text, one);
         must(found.append(a, placeholder));
         from = one.span.end;
     }
@@ -965,16 +973,21 @@ pub fn placeholderAt(text: []const u8, place: u32) ?t.Placeholder {
 
 /// The values of `placeholder`, one of `text`'s, as `placeholders` reads them.
 pub fn valuesIn(a: Allocator, text: []const u8, placeholder: t.Placeholder) []const []const u8 {
-    return valuesOf(a, text[placeholder.span.start + 2 .. placeholder.span.end - 2]);
+    return valuesOf(a, inner(text, placeholder));
 }
 
 /// The value of `placeholder`, one of `text`'s, at `place` among its values, as `placeholders`
 /// reads them; null where it has fewer.
 pub fn valueAt(text: []const u8, placeholder: t.Placeholder, place: u32) ?[]const u8 {
-    var values: Values = .of(text[placeholder.span.start + 2 .. placeholder.span.end - 2]);
+    var values: Values = .of(inner(text, placeholder));
     var at: u32 = 0;
     while (values.next()) |value| : (at += 1) if (at == place) return value;
     return null;
+}
+
+/// What is between the marks `<#` and `#>` of `placeholder`, one of `text`'s.
+fn inner(text: []const u8, placeholder: t.Placeholder) []const u8 {
+    return text[placeholder.span.start + 2 .. placeholder.span.end - 2];
 }
 
 /// The values of what is between the marks of a placeholder, names after its name, in their order,
@@ -1137,26 +1150,6 @@ pub fn newToolId(a: Allocator, tools: []const t.CustomTool, chosen: []const []co
     }
 }
 
-/// `description` trimmed and without its `Co-authored-by` lines, each of which is added to
-/// `coauthors` unless it names a co-author there already.
-fn withoutCoauthors(a: Allocator, description: []const u8, coauthors: *std.ArrayList([]const u8)) []const u8 {
-    var kept: std.ArrayList(u8) = .empty;
-    var lines = std.mem.splitScalar(u8, description, '\n');
-    while (lines.next()) |raw| {
-        const line = trimmed(raw);
-        const who = trimmed(afterCoAuthoredBy(line) orelse {
-            must(kept.appendSlice(a, std.mem.trimEnd(u8, raw, "\r")));
-            must(kept.append(a, '\n'));
-            continue;
-        });
-        const known = for (coauthors.items) |coauthor| {
-            if (std.ascii.eqlIgnoreCase(trimmed(coauthor[co_authored_by.len..]), who)) break true;
-        } else false;
-        if (who.len != 0 and !known) must(coauthors.append(a, line));
-    }
-    return trimmed(kept.items);
-}
-
 /// How the name of a branch or a tag is checked: the error of a name another has, `exists`, the
 /// hint of a name cleaned, `hint`, whether it is a tag's, and whether it renames the current branch.
 const RefRule = struct { exists: words.Id, hint: words.Id, tag: bool = false, rename: bool = false };
@@ -1178,15 +1171,35 @@ fn refName(
     const in = facts.language;
     const raw = v.name orelse "";
     const clean = sanitizeRef(a, raw);
+    unchanged.* = clean.len != 0 and rule.rename and std.mem.eql(u8, clean, facts.branch);
+    const conflict = if (unchanged.*)
+        plain(in, .enter_new_name)
+    else if (contains(if (rule.tag) facts.tags else facts.branches, clean))
+        say(a, in, rule.exists, .{ .name = clean })
+    else
+        null;
+    cleanName(a, in, raw, clean, conflict, &errors.name, &hints.name, rule.hint);
+}
+
+/// The error or the hint of a name `typed`, which is saved as `clean`, git's name of it: it is
+/// required where `clean` is empty, else its error is `conflict` where there is one, else the hint
+/// `cleaned` names `clean` where it is another than the one typed.
+fn cleanName(
+    a: Allocator,
+    in: Language,
+    typed: []const u8,
+    clean: []const u8,
+    conflict: ?[]const u8,
+    error_: *?[]const u8,
+    hint: *?[]const u8,
+    comptime cleaned: words.Id,
+) void {
     if (clean.len == 0) {
-        errors.name = plain(in, .required);
-    } else if (rule.rename and std.mem.eql(u8, clean, facts.branch)) {
-        errors.name = plain(in, .enter_new_name);
-        unchanged.* = true;
-    } else if (contains(if (rule.tag) facts.tags else facts.branches, clean)) {
-        errors.name = say(a, in, rule.exists, .{ .name = clean });
-    } else if (!std.mem.eql(u8, clean, raw)) {
-        hints.name = say(a, in, rule.hint, .{ .name = clean });
+        error_.* = plain(in, .required);
+    } else if (conflict) |why| {
+        error_.* = why;
+    } else if (!std.mem.eql(u8, clean, typed)) {
+        hint.* = say(a, in, cleaned, .{ .name = clean });
     }
 }
 
@@ -1205,16 +1218,14 @@ fn remoteName(
     const in = facts.language;
     const typed = trimmed(raw);
     const clean = sanitizeRef(a, typed);
-    if (clean.len == 0) {
-        error_.* = plain(in, .required);
-    } else if (if (facts.editedRemote) |was| std.mem.eql(u8, clean, was) else false) {
-        error_.* = plain(in, .enter_new_name);
-        unchanged.* = true;
-    } else if (remoteOf(facts.remotes, clean) != null) {
-        error_.* = say(a, in, .remote_exists, .{ .name = clean });
-    } else if (!std.mem.eql(u8, clean, typed)) {
-        hint.* = say(a, in, cleaned, .{ .name = clean });
-    }
+    unchanged.* = clean.len != 0 and if (facts.editedRemote) |was| std.mem.eql(u8, clean, was) else false;
+    const conflict = if (unchanged.*)
+        plain(in, .enter_new_name)
+    else if (remoteOf(facts.remotes, clean) != null)
+        say(a, in, .remote_exists, .{ .name = clean })
+    else
+        null;
+    cleanName(a, in, typed, clean, conflict, error_, hint, cleaned);
 }
 
 /// The new name of the worktree a rename moves: it is required, the name of one folder, and
@@ -1710,15 +1721,17 @@ test "a squash's message is GitHub Desktop's: the summary of the commit squashed
     try std.testing.expectEqualStrings("One\n\nTwo\n\nWhy", squashMessage(a, bare, undescribed).description.?);
     try std.testing.expectEqualStrings("", squashMessage(a, bare, &.{}).description.?);
 
-    // Each co-author once, at the end, whatever the case of the line that names them.
-    const by_ada = "Co-authored-by: Ada <ada@example.com>";
-    const paired = commitWith("Base", "Why\n\n" ++ by_ada);
+    // Each co-author of the trailers once by e-mail, at the end, whatever the case of the line that
+    // names them; a line that names one outside the trailers, and one that names no one whole, stay.
+    const paired = commitWith("Base", "Why\n\nCo-authored-by: Ada <ada@example.com>");
     const also: []const t.CommitInfo = &.{
         commitWith("One", "co-authored-by: ada <ADA@example.com>\n"),
-        commitWith("Two", "Co-Authored-By: Bo <bo@example.com>"),
+        commitWith("Two", "Co-authored-by: Cy <cy@example.com>\nwrote it\n\nco-authored-by: Bo <bo@example.com>"),
+        commitWith("Three", "Co-authored-by: Di"),
     };
     try std.testing.expectEqualStrings(
-        "Why\n\nOne\n\nTwo\n\n" ++ by_ada ++ "\nCo-Authored-By: Bo <bo@example.com>",
+        "Why\n\nOne\n\nTwo\n\nCo-authored-by: Cy <cy@example.com>\nwrote it\n\nThree\n\nCo-authored-by: Di\n\n" ++
+            "Co-Authored-By: Ada <ada@example.com>\nCo-Authored-By: Bo <bo@example.com>",
         squashMessage(a, paired, also).description.?,
     );
 }

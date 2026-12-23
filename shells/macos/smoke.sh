@@ -7703,7 +7703,7 @@ expect dialog.submit Squash 3 Commits
 expect field:summary Count to ten
 expect field:description So that the numbers start small.
 expect field:description Count to twenty
-expect field:description Co-authored-by: Bo <bo@example.com>
+expect field:description Co-Authored-By: Bo <bo@example.com>
 run test "\$(git -C $tmp/repo log -1 --format=%s)" = "Count to thirty"
 snapshot $out/14o-squash-message
 click dialog.cancel

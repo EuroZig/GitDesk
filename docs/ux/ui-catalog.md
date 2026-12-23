@@ -1519,8 +1519,8 @@ the model section 8.4 names.
   - Fields / widgets: Summary (required; a hint past 50 characters, as the commit form's) and
     Description, of several lines. They open with GitHub Desktop's message: the summary of the
     commit dropped on; its description, then the summary and the description of each commit
-    dropped, newest first, a blank line between, and the `Co-authored-by` lines of all of them,
-    each co-author once, at the end
+    dropped, newest first, a blank line between, and at the end a trailer
+    `Co-Authored-By: name <email>` for each co-author the trailers of them name, once by e-mail
   - Primary: Squash N Commits, which goes on to `StashBeforeRebaseDialog` over changes of the
     working tree, over this dialog, whose Cancel goes back to it; Cancel squashes nothing
 - `EditCommitMessageDialog`

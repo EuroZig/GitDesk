@@ -195,7 +195,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
                 .email = if (local) |who| who.email else if (shared.identity.get()) |who| who.email else "",
                 .signCommits = signing.commits,
                 .signTags = signing.tags,
-                .signingKey = forms.keyChoiceOf(signing.key),
+                .signingKey = forms.choiceOf(signing.key),
                 .allowedSigners = signing.allowedSigners orelse "",
                 .sshKey = forms.sshKeyChoiceOf(read),
             });
@@ -203,18 +203,21 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         // What a dialog that makes or adds a repository made is not made yet. The dialog that
         // creates one, opened by the one that adds one, starts where its params say, which
         // fill its fields of their names (`given`).
-        .AddLocalRepositoryDialog, .CloneRepositoryDialog => {
+        // A request from outside GitDesk that opened it fills it: the folder to add, the URL to
+        // clone (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .AddLocalRepositoryDialog => {
             app.made = false;
-            // A request from outside GitDesk that opened it fills it: the folder to add, the URL
-            // to clone (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
-            const asked: t.Arrival = if (view == .AddLocalRepositoryDialog) .addLocal else .clone;
-            if (shared.arrival.get()) |found| if (found.repository == null and found.shows == asked) {
-                const value = found.value orelse "";
-                if (view == .AddLocalRepositoryDialog) {
-                    app.forms.edit(.AddLocalRepositoryDialog, .{ .path = value });
-                } else app.forms.edit(.CloneRepositoryDialog, .{ .source = value });
+            if (arrived(shared, .addLocal)) |path| {
+                app.forms.edit(.AddLocalRepositoryDialog, .{ .path = path });
                 shared.arrival.clear();
-            };
+            }
+        },
+        .CloneRepositoryDialog => {
+            app.made = false;
+            if (arrived(shared, .clone)) |source| {
+                app.forms.edit(.CloneRepositoryDialog, .{ .source = source });
+                shared.arrival.clear();
+            }
         },
         // The license names this year, of the shell's time zone, as GitHub Desktop's names the
         // current year; the person may type another (ADR 0272).
@@ -235,7 +238,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         .SquashDialog => if (params.dropTarget) |target| if (target == .commit) {
             const onto = target.commit.sha;
             if (app.commitOf(onto)) |into| {
-                var arena: std.heap.ArenaAllocator = .init(app.gpa);
+                var arena: ArenaAllocator = .init(app.gpa);
                 defer arena.deinit();
                 const a = arena.allocator();
                 var others: std.ArrayList(t.CommitInfo) = .empty;
@@ -292,7 +295,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
             const kind = flow.kindOf(branch) orelse break :finish;
             app.git_flow_finish = kind;
             if (!kind.released()) break :finish;
-            var arena: std.heap.ArenaAllocator = .init(app.gpa);
+            var arena: ArenaAllocator = .init(app.gpa);
             defer arena.deinit();
             const version = flow.nameAfterPrefix(branch, kind);
             const name = must(std.mem.concat(arena.allocator(), u8, &.{ flow.prefixes.versionTag, version }));
@@ -340,6 +343,14 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
     app.consistent();
 }
 
+/// What the request from outside GitDesk that waits names, where it asks to be shown as `asked` and
+/// names no repository to open; null for none.
+fn arrived(shared: *const core.Shared, asked: t.Arrival) ?[]const u8 {
+    const found = shared.arrival.get() orelse return null;
+    if (found.repository != null or found.shows != asked) return null;
+    return found.value orelse "";
+}
+
 /// The folder of `form`, which makes a repository or a worktree, is the default folder of the
 /// person's home where its params named none, as GitHub Desktop's dialogs start from
 /// `getDefaultDir`; it stays empty where the shell names no home.
@@ -347,7 +358,7 @@ fn proposeFolder(app: *Window, comptime form: M.Form) void {
     const values = app.forms.get(form).?;
     if (forms.trimmed(values.path).len != 0) return;
     const home = app.shared.home.get() orelse return;
-    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    var arena: ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
     var fields: M.FieldsOf(form) = .{};
     fields.path = forms.inFolder(arena.allocator(), null, home, t.default_folder);

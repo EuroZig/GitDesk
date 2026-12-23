@@ -1738,7 +1738,7 @@ test "a squash asks for its message, which starts as GitHub Desktop's and is wha
     try expect(opened.valid());
     try expectEqualStrings("Add app.js", opened.fields.summary.?);
     try expectEqualStrings(
-        "The app\n\nWork\n\nMore work\n\nCo-authored-by: Bo <bo@example.com>",
+        "The app\n\nWork\n\nMore work\n\nCo-Authored-By: Bo <bo@example.com>",
         opened.fields.description.?,
     );
 

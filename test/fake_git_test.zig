@@ -14,6 +14,8 @@ const repo_file = @import("fake_git/repository.zig");
 const world_file = @import("fake_git/world.zig");
 const outside = @import("fake_git/outside.zig");
 const commands = @import("fake_git/commands.zig");
+const fake_issues = @import("fake_git/issues.zig");
+const linePatch = @import("fake_git_random_test.zig").linePatch;
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -111,6 +113,41 @@ fn bothWithOrigin(s: *Sandbox, f: *Fake, repo: []const u8) !void {
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     try s.call(.@"Git.SetRemote", repo, .{ .remote = "origin", .remoteUrl = try s.path("origin.git") });
     try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
+}
+
+/// Both repositories with an `origin` (`bothWithOrigin`) that `main` is pushed to.
+fn bothWithMainPushed(s: *Sandbox, f: *Fake, repo: []const u8) !void {
+    try bothWithOrigin(s, f, repo);
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
+}
+
+/// git's repository `work` and the fake, each with a commit `Add a` that adds `a.txt`, which
+/// holds `text` in git's. The caller destroys the fake.
+fn bothWithA(s: *Sandbox, text: []const u8) !struct { []const u8, *Fake } {
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", text, "Add a");
+    const f = try Fake.create();
+    errdefer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    return .{ repo, f };
+}
+
+/// The folder of the fake's linked worktree of `topic` (`bothWithTopicTree`).
+const fake_tree = "/fake/trees/topic";
+
+/// git's repository and the fake, each with `a.txt` added (`bothWithA`) and a linked worktree of
+/// a branch `topic` made from it: in git's `trees/topic`, in the fake's `fake_tree`. git's
+/// repository, the folder of its worktree, and the fake, which the caller destroys.
+fn bothWithTopicTree(s: *Sandbox) !struct { []const u8, []const u8, *Fake } {
+    const repo, const f = try bothWithA(s, "a\n");
+    errdefer f.destroy();
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    try f.world.makeBranch(f.repo, "topic");
+    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
+    return .{ repo, tree, f };
 }
 
 test "the fake locates a folder, a branch and a commit as Git.Locate does in exec_test.zig" {
@@ -325,12 +362,9 @@ const Both = struct {
     fn agreeOnSeries(b: *Both) !void {
         try b.agree();
         const a = b.s.arena();
-        try std.testing.expectEqualStrings(
-            try seriesState(a, try b.s.status(b.repo)),
-            try seriesState(a, try b.f.status()),
-        );
         const real = try b.s.status(b.repo);
         const faked = try b.f.status();
+        try std.testing.expectEqualStrings(try seriesState(a, real), try seriesState(a, faked));
         try std.testing.expectEqualStrings(real.patch orelse "-", faked.patch orelse "-");
     }
 
@@ -352,11 +386,7 @@ const Both = struct {
         for (st.resolved) |path| try w.print(" {s}", .{path});
         try w.writeAll("\nchanges:");
         const changes = try a.dupe(t.Change, st.changes);
-        std.mem.sort(t.Change, changes, {}, struct {
-            fn less(_: void, x: t.Change, y: t.Change) bool {
-                return std.mem.lessThan(u8, x.path, y.path);
-            }
-        }.less);
+        std.mem.sort(t.Change, changes, {}, repo_file.byPath(t.Change));
         for (changes) |c| try w.print(" {t} {s}", .{ c.kind, c.path });
         try w.writeAll("\ncommits:");
         // The newest three: commits of one second on two branches are listed in no order the
@@ -1264,9 +1294,7 @@ test "a stash is of its branch: a rename takes it along, another branch has none
 test "deleting a tag that is not there fails once the others are deleted" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "a\n");
     defer f.destroy();
 
     try s.call(.@"Git.Tag", repo, .{ .name = "v1", .sha = try revParse(s, "HEAD") });
@@ -1332,15 +1360,9 @@ test "the issues a repository keeps read the same, none and the example, with th
     const repo = try s.init("work");
     const f = try Fake.create();
     defer f.destroy();
-    const fake_issues = @import("fake_git/issues.zig");
 
     try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
-    try s.writeIssues(repo);
-    const store = try fake_issues.empty(f.arena(), 0x286);
-    var sim = try fake_issues.open(f.arena(), store);
-    try fake_issues.writeExample(@import("issuez").GitSim, f.arena(), &sim);
-    try sim.commit();
-    f.repo.git.issues = store;
+    try bothWithIssues(s, f, repo);
     const without_remote = try s.call(.@"Git.Issues", repo, {});
     const faked = try f.call(.@"Git.Issues", {});
     try expectSameIssues(without_remote, faked);
@@ -1385,13 +1407,7 @@ test "milestones that wait for others read the same: in their order, with those 
     const repo = try s.init("work");
     const f = try Fake.create();
     defer f.destroy();
-    const fake_issues = @import("fake_git/issues.zig");
-    try s.writeIssuesWith(repo, fake_issues.writeWaiting);
-    const store = try fake_issues.empty(f.arena(), 0x286);
-    var sim = try fake_issues.open(f.arena(), store);
-    try fake_issues.writeWaiting(@import("issuez").GitSim, f.arena(), &sim);
-    try sim.commit();
-    f.repo.git.issues = store;
+    try bothWithIssuesOf(s, f, repo, fake_issues.writeWaiting);
     const real = try s.call(.@"Git.Issues", repo, {});
     try expect(real.milestones[2].blocked);
     try expectSameIssues(real, try f.call(.@"Git.Issues", {}));
@@ -1431,7 +1447,6 @@ test "a sync of the issues pushes them the same, leaving none to push, and needs
     const repo = try s.init("work");
     const f = try Fake.create();
     defer f.destroy();
-    const fake_issues = @import("fake_git/issues.zig");
     try bothWithIssues(s, f, repo);
     const no_remote = "the repository has no remote";
     const said = try s.expectFailure(.@"Git.SyncIssues", repo, .{ .branch = "main" });
@@ -1458,13 +1473,18 @@ test "a sync of the issues pushes them the same, leaving none to push, and needs
 }
 
 /// Both repositories keep the issues of the fake's example, the fake's own with its ids drawn from
-/// `seed`.
+/// the seed 0x286.
 fn bothWithIssues(s: *Sandbox, f: *Fake, repo: []const u8) !void {
-    const fake_issues = @import("fake_git/issues.zig");
-    try s.writeIssues(repo);
+    try bothWithIssuesOf(s, f, repo, fake_issues.writeExample);
+}
+
+/// Both repositories keep the issues and milestones `writer` writes of the fake's
+/// (fake_git/issues.zig), the fake's own with its ids drawn from the seed 0x286.
+fn bothWithIssuesOf(s: *Sandbox, f: *Fake, repo: []const u8, comptime writer: anytype) !void {
+    try s.writeIssuesWith(repo, writer);
     const store = try fake_issues.empty(f.arena(), 0x286);
     var sim = try fake_issues.open(f.arena(), store);
-    try fake_issues.writeExample(@import("issuez").GitSim, f.arena(), &sim);
+    try writer(@import("issuez").GitSim, f.arena(), &sim);
     try sim.commit();
     f.repo.git.issues = store;
 }
@@ -1494,7 +1514,7 @@ test "a new issue is written the same, but for its id and when, and with no iden
     const f = try Fake.create();
     defer f.destroy();
     try bothWithIssues(s, f, repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const before_real = try s.call(.@"Git.Issues", repo, {});
     const before_fake = try f.call(.@"Git.Issues", {});
     var request: t.NewIssue = .{
@@ -1554,7 +1574,7 @@ test "a change of an issue is written the same: its title, description, labels, 
     const f = try Fake.create();
     defer f.destroy();
     try bothWithIssues(s, f, repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const real_next = milestoneNamed(try s.call(.@"Git.Issues", repo, {}), "1.0");
     const fake_next = milestoneNamed(try f.call(.@"Git.Issues", {}), "1.0");
     const changes = [_]t.IssueChange{
@@ -1602,7 +1622,7 @@ test "a comment, a close and a reopen are written the same, and a close of a par
     const f = try Fake.create();
     defer f.destroy();
     try bothWithIssues(s, f, repo);
-    const ids = @import("fake_git/issues.zig").example_ids;
+    const ids = fake_issues.example_ids;
     const changes = [_]t.IssueChange{ .{ .comment = "Seen.\n\nTwice." }, .{ .state = .closed } };
     for (changes) |each| {
         try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[3], .change = each });
@@ -1647,7 +1667,7 @@ test "the workflow states are written, their issues moved and an edit refused th
     _ = try s.expectError(.@"Git.EditWorkflowStates", overridden, repo, edit);
     try f.failsWith(.@"Git.EditWorkflowStates", overridden, edit);
     _ = try s.git("work", &.{ "config", "--unset", "issue.workflowStates" });
-    var sim = try @import("fake_git/issues.zig").open(f.arena(), f.repo.git.issues.?);
+    var sim = try fake_issues.open(f.arena(), f.repo.git.issues.?);
     try sim.configUnsetValue("issue.workflowStates", "backlog,ready,in-progress");
     try sim.commit();
     try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
@@ -1769,15 +1789,12 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
 test "a rebase, a reorder and a squash refuse a change of a tracked file, and nothing changes" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.commitFile("work", "c.txt", "c\n", "Add c");
     _ = try s.git("work", &.{ "branch", "topic", "HEAD~1" });
     try s.write("work/a.txt", "a, changed\n");
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
     try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
     try f.call(.@"Git.Branch", .{ .name = "topic" });
@@ -1817,8 +1834,8 @@ const add_c: Sandbox.Commit = .{ .file = "c.txt", .data = "c\n", .summary = "Add
 test "a merge is listed as one, a reorder or a squash that writes it again fails, and one after it doesn't" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     try s.diverge("work", "side", &.{add_b}, &.{add_c});
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
     try s.commitFile("work", "d.txt", "d\n", "Add d");
@@ -1826,9 +1843,6 @@ test "a merge is listed as one, a reorder or a squash that writes it again fails
     const real = [_][]const u8{ try revParse(s, "HEAD"), try revParse(s, "HEAD~1"), try revParse(s, "HEAD~2") };
     const real_c = try revParse(s, "HEAD~2^1");
 
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.world.makeBranch(f.repo, "side");
     try f.call(.@"Git.Switch", .{ .branch = "side" });
     try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
@@ -1872,8 +1886,8 @@ test "a history with merges lists its commits by topology as git does, each with
     // main: a, c, merge of side (b1, b2), d, merge of other (o); side and other branch off a and c.
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     try s.diverge("work", "side", &.{
         .{ .file = "b.txt", .data = "b\n", .summary = "Add b1" },
         .{ .file = "b.txt", .data = "bb\n", .summary = "Add b2" },
@@ -1883,9 +1897,6 @@ test "a history with merges lists its commits by topology as git does, each with
     try s.commitFile("work", "d.txt", "d\n", "Add d");
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge other", "other" });
 
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.world.makeBranch(f.repo, "side");
     try f.call(.@"Git.Switch", .{ .branch = "side" });
     try f.commit("Add b1", &.{.{ .path = "b.txt", .kind = .new }});
@@ -1936,26 +1947,8 @@ test "a history with merges lists its commits by topology as git does, each with
 
 /// The patch of the first changed line of the diff of `path` in the working tree of `repo`, or of
 /// the fake's, to add to the index or to take back out of the working tree, as `action` says.
-fn firstLine(
-    a: Allocator,
-    diff: t.LoadedDiff,
-    path: []const u8,
-    action: t.PatchAction,
-) !t.Patch {
-    const all = app_lines.flat(a, diff.hunks);
-    const picks = try a.alloc(bool, all.len);
-    @memset(picks, false);
-    for (all, picks) |line, *pick| if (line.kind != .context) {
-        pick.* = true;
-        break;
-    };
-    const hunks = switch (action) {
-        .stage => app_lines.stagePatch(a, diff.hunks, picks),
-        .discard => app_lines.discardPatch(a, diff.hunks, picks),
-    };
-    const files = try a.alloc(t.FilePatch, 1);
-    files[0] = .{ .path = path, .hunks = hunks };
-    return .{ .files = files, .action = action };
+fn firstLine(a: Allocator, diff: t.LoadedDiff, path: []const u8, action: t.PatchAction) !t.Patch {
+    return try linePatch(a, diff, path, 0, action) orelse error.TestNoLineChanged;
 }
 
 /// The lines of `diff` that are added or removed.
@@ -1970,13 +1963,10 @@ fn changedLines(a: Allocator, diff: t.LoadedDiff) usize {
 test "a commit of some lines of a file leaves the others a change, and a new file a modified one" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
+    const repo, const f = try bothWithA(s, "1\n2\n3\n");
+    defer f.destroy();
     try s.write("work/a.txt", "1\ntwo\n3\nfour\n");
     try s.write("work/n.txt", "x\ny\n");
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.change(&.{ .{ .path = "a.txt", .kind = .modified }, .{ .path = "n.txt", .kind = .new } });
 
     for ([_][]const u8{ "a.txt", "n.txt" }) |path| {
@@ -2000,12 +1990,9 @@ test "a commit of some lines of a file leaves the others a change, and a new fil
 test "a patch of lines the index already holds is refused" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
-    try s.write("work/a.txt", "1\ntwo\n3\n");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "1\n2\n3\n");
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try s.write("work/a.txt", "1\ntwo\n3\n");
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
     const of = plainDiff(.{ .working = .{ .path = "a.txt" } });
@@ -2020,12 +2007,9 @@ test "a patch of lines the index already holds is refused" {
 test "a discard of some lines of a file leaves it a change, and of the last one none" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
-    try s.write("work/a.txt", "1\ntwo\n3\n");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "1\n2\n3\n");
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try s.write("work/a.txt", "1\ntwo\n3\n");
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
     const of = plainDiff(.{ .working = .{ .path = "a.txt" } });
@@ -2157,8 +2141,8 @@ fn expectSameDiff(real: t.LoadedDiff, faked: t.LoadedDiff) !void {
 test "a diff too long to read has no lines, and one not in UTF-8 says so, of the working tree and of a commit" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     const long = repo_file.too_long_file;
     const latin = repo_file.not_utf8_file;
     // Longer than the executors read, as their test of it writes one.
@@ -2168,9 +2152,6 @@ test "a diff too long to read has no lines, and one not in UTF-8 says so, of the
     @memset(text[text.len / line.len * line.len ..], '\n');
     try s.write("work/" ++ long, text);
     try s.write("work/" ++ latin, "caf\xe9\nna\xefve\n");
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.change(&.{ .{ .path = long, .kind = .new }, .{ .path = latin, .kind = .new } });
 
     const paths = [_][]const u8{ long, latin };
@@ -2201,17 +2182,14 @@ test "a diff too long to read has no lines, and one not in UTF-8 says so, of the
 test "an add of no path adds every change, a new file and the rest of one partly added, and no ignored file" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
+    const repo, const f = try bothWithA(s, "1\n2\n3\n");
+    defer f.destroy();
     try s.commitFile("work", "b.txt", "b\n", "Add b");
     try s.write("work/a.txt", "1\ntwo\n3\nfour\n");
     try s.remove("work/b.txt");
     try s.write("work/n.txt", "n\n");
     try s.call(.@"File.Write", repo, .{ .path = ".gitignore", .text = "*.log\n" });
     try s.call(.@"File.Write", repo, .{ .path = "x.log", .text = "x\n" });
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
     try f.change(&.{
         .{ .path = "a.txt", .kind = .modified },
@@ -2243,12 +2221,9 @@ test "an add of no path adds every change, a new file and the rest of one partly
 test "another git's lock of the index fails what writes it, and a folder that is no repository fails all" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    try s.write("work/a.txt", "a, changed\n");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "a\n");
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try s.write("work/a.txt", "a, changed\n");
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
     try s.write("work/.git/index.lock", "");
@@ -2280,8 +2255,8 @@ test "an abort of a `git am` fails beside another git's lock of the index, but w
     // stopped at too.
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     try s.write("mail.mbox",
         \\From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
         \\From: Grace Hopper <grace@example.com>
@@ -2304,9 +2279,6 @@ test "an abort of a `git am` fails beside another git's lock of the index, but w
     );
     // The patch doesn't apply, and the am waits.
     try s.gitFails("work", &.{ "am", "--quiet", try s.path("mail.mbox") });
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try commands.stopNotApplied(&f.world, f.repo, .am, "Change absent.txt", &.{});
     const locked: M.Error = .@"Repository.Locked";
 
@@ -2337,16 +2309,8 @@ test "an abort of a `git am` fails beside another git's lock of the index, but w
 test "a repository's folder in the trash is gone, and its linked worktrees hold no repository" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "branch", "topic" });
-    const tree = try s.path("trees/topic");
-    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
-    const f = try Fake.create();
+    const repo, const tree, const f = try bothWithTopicTree(s);
     defer f.destroy();
-    try f.world.makeBranch(f.repo, "topic");
-    const fake_tree = "/fake/trees/topic";
-    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
 
     // The platform moves the folder to the trash: for git it is gone, as one deleted.
     try s.remove("work");
@@ -2366,13 +2330,11 @@ test "a repository's folder in the trash is gone, and its linked worktrees hold 
 test "a new repository and a clone are made in the folder of a repository in the trash, not added from it" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "remote.git" });
     const url = try s.path("remote.git");
     const cloned = try s.init("cloned");
-    const f = try Fake.create();
-    defer f.destroy();
     _ = try f.world.makeRemote("/fake/remote.git");
     const fake_cloned = (try f.world.addRepository("/fake/cloned")).path;
 
@@ -2416,16 +2378,8 @@ test "a new repository and a clone are made in the folder of a repository in the
 test "a linked worktree's folder in the trash is gone, and the main one lists it still" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "branch", "topic" });
-    const tree = try s.path("trees/topic");
-    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
-    const f = try Fake.create();
+    const repo, const tree, const f = try bothWithTopicTree(s);
     defer f.destroy();
-    try f.world.makeBranch(f.repo, "topic");
-    const fake_tree = "/fake/trees/topic";
-    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
 
     try s.remove("trees/topic");
     try f.call(.@"Folder.Trash", .{ .path = fake_tree });
@@ -2444,9 +2398,7 @@ test "a linked worktree's folder in the trash is gone, and the main one lists it
 test "the worktree that is open is not removed" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "a\n");
     defer f.destroy();
     _ = try s.expectFailure(.@"Git.WorktreeRemove", repo, .{ .worktree = repo });
     try f.fails(.@"Git.WorktreeRemove", .{ .worktree = f.path });
@@ -2455,17 +2407,9 @@ test "the worktree that is open is not removed" {
 test "a worktree takes a branch no worktree has checked out, the status lists it, and only a linked one is removed" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "branch", "topic" });
-    const tree = try s.path("trees/topic");
-    const f = try Fake.create();
+    const repo, const tree, const f = try bothWithTopicTree(s);
     defer f.destroy();
-    try f.world.makeBranch(f.repo, "topic");
-    const fake_tree = "/fake/trees/topic";
 
-    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
-    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
     // Read in the linked worktree, the status lists both, the main one first, with their branches.
     const real = try s.status(tree);
     const faked = try world_file.perform(&f.world, f.arena(), .@"Git.Status", fake_tree, sandbox.readIn(fake_tree));
@@ -2497,18 +2441,10 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
 test "a linked worktree is moved from the one it is in, and neither the main one nor into a folder there" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "branch", "topic" });
-    const tree = try s.path("trees/topic");
-    const moved = try s.path("trees/renamed");
-    const f = try Fake.create();
+    const repo, const tree, const f = try bothWithTopicTree(s);
     defer f.destroy();
-    try f.world.makeBranch(f.repo, "topic");
-    const fake_tree = "/fake/trees/topic";
+    const moved = try s.path("trees/renamed");
     const fake_moved = "/fake/trees/renamed";
-    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
-    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
 
     // The main one is not moved, nor a linked one into a folder that is there.
     _ = try s.expectFailure(.@"Git.WorktreeMove", repo, .{ .worktree = repo, .path = moved });
@@ -2539,20 +2475,11 @@ test "a linked worktree is moved from the one it is in, and neither the main one
 test "worktrees share commits, branches and the stash, and a branch another has checked out stays" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "branch", "topic" });
-    const tree = try s.path("trees/topic");
-    const f = try Fake.create();
+    const repo, const tree, const f = try bothWithTopicTree(s);
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try f.world.makeBranch(f.repo, "topic");
-    const fake_tree = "/fake/trees/topic";
-    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
-    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
     const inTree = struct {
         fn call(fk: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !M.ResultOf(effect) {
-            return world_file.perform(&fk.world, fk.arena(), effect, "/fake/trees/topic", request);
+            return world_file.perform(&fk.world, fk.arena(), effect, fake_tree, request);
         }
     }.call;
 
@@ -2596,16 +2523,13 @@ test "worktrees share commits, branches and the stash, and a branch another has 
 test "a branch's upstream names its remote, which fetch and push use, and origin removed leaves the other" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
     _ = try s.git("", &.{ "init", "--quiet", "--bare", "up.git" });
     _ = try s.git("work", &.{ "remote", "add", "origin", try s.path("origin.git") });
     _ = try s.git("work", &.{ "remote", "add", "upstream", try s.path("up.git") });
     _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "upstream", "main" });
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.call(.@"Git.SetRemote", .{ .remote = "origin", .remoteUrl = "/fake/origin.git" });
     try f.world.publishTo(f.repo, "upstream", "/fake/up.git", "main");
 
@@ -2664,18 +2588,13 @@ fn expectRemoteBranches(st: t.Status, names: []const []const u8, by: []const ?[]
 test "a remote's branch is made a local branch that tracks it, which a taken name or a gone branch refuses" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "a\n");
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try bothWithOrigin(s, f, repo);
+    try bothWithMainPushed(s, f, repo);
     // `topic` is published, and its local branch deleted: the remote's alone is left.
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
     try s.call(.@"Git.Branch", repo, .{ .name = "topic" });
     try s.call(.@"Git.Push", repo, .{ .branch = "topic", .kind = .plain });
     try s.call(.@"Git.BranchDelete", repo, .{ .branch = "topic", .deleteRemote = false });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
     try f.call(.@"Git.Branch", .{ .name = "topic" });
     try f.call(.@"Git.Push", .{ .branch = "topic", .kind = .plain });
     try f.call(.@"Git.BranchDelete", .{ .branch = "topic", .deleteRemote = false });
@@ -2704,14 +2623,9 @@ test "a remote's branch is made a local branch that tracks it, which a taken nam
 test "a branch that tracks a remote's branch of another name pushes to that branch" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "a\n");
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try bothWithOrigin(s, f, repo);
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
+    try bothWithMainPushed(s, f, repo);
 
     const made: t.SwitchRequest = .{ .branch = "feature", .track = .{ .remote = "origin", .branch = "main" } };
     try s.call(.@"Git.Switch", repo, made);
@@ -2731,15 +2645,10 @@ test "a branch that tracks a remote's branch of another name pushes to that bran
 test "a branch pushed by force elsewhere refuses a push, by force too, until a fetch saw it" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "a\n");
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
-    try bothWithOrigin(s, f, repo);
+    try bothWithMainPushed(s, f, repo);
     const origin = try s.path("origin.git");
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
 
     // Someone else writes the commit again and pushes it by force.
     _ = try s.git("", &.{ "clone", "--quiet", origin, "elsewhere" });
@@ -2772,13 +2681,10 @@ test "a branch pushed by force elsewhere refuses a push, by force too, until a f
 test "a comparison, a merge and a push of a branch take the branch where a tag has its name" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo, const f = try bothWithA(s, "a\n");
+    defer f.destroy();
     _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "side" });
     try s.diverge("work", "side", &.{add_b}, &.{add_c});
-    const f = try Fake.create();
-    defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     try f.call(.@"Git.Tag", .{ .name = "side", .sha = f.head(0) });
     try f.world.makeBranch(f.repo, "side");
     try f.call(.@"Git.Switch", .{ .branch = "side" });
@@ -2808,17 +2714,12 @@ test "a comparison, a merge and a push of a branch take the branch where a tag h
 test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes none" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    const f = try Fake.create();
+    const repo, const f = try bothWithA(s, "a\n");
     defer f.destroy();
-    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
     // 2026-11-17 13:03 UTC, the world's time, which a fetch of the fake is made at.
     f.world.now = 1_794_920_580 * std.time.ms_per_s;
 
-    try bothWithOrigin(s, f, repo);
-    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
-    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
+    try bothWithMainPushed(s, f, repo);
     try expectEqual(null, (try s.status(repo)).lastFetched);
     try expectEqual(null, (try f.status()).lastFetched);
 

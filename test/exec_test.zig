@@ -8893,14 +8893,21 @@ test "a worktree is added with a branch checked out, and removed with its change
     try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
 }
 
-test "a worktree is moved to a folder that is not there, with its changes, and git refuses a locked one" {
-    const s = try Sandbox.create();
-    defer s.destroy();
+/// A repository `work` with `a.txt` added, and a linked worktree `trees/topic` of a branch
+/// `topic` made from it: the repository, and the folder of the worktree.
+fn withTopicTree(s: *Sandbox) !struct { []const u8, []const u8 } {
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     _ = try s.git("work", &.{ "branch", "topic" });
     const tree = try s.path("trees/topic");
     try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    return .{ repo, tree };
+}
+
+test "a worktree is moved to a folder that is not there, with its changes, and git refuses a locked one" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo, const tree = try withTopicTree(s);
     try s.write("trees/topic/a.txt", "changed\n");
 
     // A folder that is there is refused before git is asked, which would move the worktree into it.
@@ -8936,11 +8943,7 @@ test "a worktree move git fails after it renamed the folder leaves the worktree 
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "Add a");
-    _ = try s.git("work", &.{ "branch", "topic" });
-    const tree = try s.path("trees/topic");
-    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    _, const tree = try withTopicTree(s);
     try setMode(s, "work/.git/worktrees/topic/gitdir", 0o400);
     try setMode(s, "work/.git/worktrees/topic", 0o500);
     defer setMode(s, "work/.git/worktrees/topic", 0o700) catch {};
@@ -10004,11 +10007,7 @@ test "a command that writes the index fails as Repository.Locked while another g
 test "a linked worktree's lock is in its own git folder, and locks that worktree alone" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", "a\n", "First");
-    _ = try s.git("work", &.{ "branch", "topic" });
-    const tree = try s.path("trees/topic");
-    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    const repo, const tree = try withTopicTree(s);
     try s.write("work/.git/worktrees/topic/index.lock", "");
     var allowed = message("Empty");
     allowed.allowEmpty = true;

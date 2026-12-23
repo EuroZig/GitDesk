@@ -47,7 +47,7 @@ const edited = repo_file.edited;
 const sameTree = repo_file.sameTree;
 const diffTrees = repo_file.diffTrees;
 const has = repo_file.has;
-const byPath = repo_file.byPath;
+const byPath = repo_file.byPath(t.ChangedFile);
 const pathsOf = repo_file.pathsOf;
 const hasChange = repo_file.hasChange;
 const Patch = repo_file.Patch;
@@ -677,12 +677,7 @@ pub fn popStash(world: *World, a: Allocator, repo: *Repo, place: usize, drops: b
         out.* = .{ .conflict = stages };
         stops = true;
     }
-    if (stops) {
-        repo.conflicts.clearRetainingCapacity();
-        repo.resolved.clearRetainingCapacity();
-        repo.stages.clearRetainingCapacity();
-        repo.applied.clearRetainingCapacity();
-    }
+    if (stops) repo.forgetConflicts();
     for (stash.files.items, popped) |file, out| {
         // A file git doesn't track comes back where nothing is in its way, though another is in
         // the way of one; the others where no change of the working tree would be overwritten.
@@ -1253,10 +1248,7 @@ pub fn push(
 /// as it did, at an `edit` step too, and so does a cherry-pick or a revert with commits left,
 /// whose sequencer git keeps; the commit that stopped is left out.
 pub fn resetIndex(repo: *Repo) void {
-    repo.conflicts.clearRetainingCapacity();
-    repo.resolved.clearRetainingCapacity();
-    repo.stages.clearRetainingCapacity();
-    repo.applied.clearRetainingCapacity();
+    repo.forgetConflicts();
     repo.staged.clearRetainingCapacity();
     repo.back.clearRetainingCapacity();
     repo.partly.clearRetainingCapacity();
@@ -1314,10 +1306,7 @@ pub fn over(repo: *Repo) void {
     }
     for (repo.applied.items) |path| unchange(repo, path);
     while (repo.staged.items.len != 0) unchange(repo, repo.staged.items[0]);
-    repo.resolved.clearRetainingCapacity();
-    repo.conflicts.clearRetainingCapacity();
-    repo.stages.clearRetainingCapacity();
-    repo.applied.clearRetainingCapacity();
+    repo.forgetConflicts();
     repo.partly.clearRetainingCapacity();
 }
 
@@ -1363,10 +1352,7 @@ pub fn stashChanges(world: *World, repo: *Repo, named: repo_file.Named) !void {
 /// changes that were never added stay.
 pub fn giveUp(repo: *Repo) void {
     for (repo.applied.items) |path| unchange(repo, path);
-    repo.conflicts.clearRetainingCapacity();
-    repo.resolved.clearRetainingCapacity();
-    repo.stages.clearRetainingCapacity();
-    repo.applied.clearRetainingCapacity();
+    repo.forgetConflicts();
     repo.staged.clearRetainingCapacity();
     repo.partly.clearRetainingCapacity();
 }

@@ -10,6 +10,7 @@
 //! rest), the executor fails an effect one touches (`lasting` of executor.zig), and a command that
 //! meets one at a stage of its own fails there (`indexFree` and `reachRemote` of repository.zig).
 
+const std = @import("std");
 const gitdesk_app = @import("gitdesk_app");
 const t = gitdesk_app.t;
 const repo_file = @import("repository.zig");
@@ -27,11 +28,24 @@ pub fn version(world: *const World) t.GitVersion {
     return .{ .program = git_program, .version = if (old) old_git_version else git_version };
 }
 
-/// How many causes that last there are, which `toggleCause` numbers.
-pub const causes = 8;
+/// The causes that last, numbered as `toggleCause` takes them: a seed's histories hold the numbers,
+/// so a cause is added at the end.
+const Cause = enum(u8) {
+    unreachable_host,
+    refuses,
+    locked,
+    disk_full,
+    git_missing,
+    git_too_old,
+    not_repository,
+    gone,
+};
 
-/// Where no cause that lasts is on, the one numbered `which` begins, the repository's of
-/// `repo`; where one is, it ends, and the folder that was gone comes back.
+/// How many causes that last there are.
+pub const causes = std.enums.values(Cause).len;
+
+/// Where no cause that lasts is on, the one numbered `which`, less than `causes`, begins, the
+/// repository's of `repo`; where one is, it ends, and the folder that was gone comes back.
 pub fn toggleCause(world: *World, repo: *Repo, which: u8) void {
     const on = world.remote_trouble != null or world.git_trouble != null or world.disk_full or
         repo.locked or repo.away != null;
@@ -43,14 +57,14 @@ pub fn toggleCause(world: *World, repo: *Repo, which: u8) void {
         repo.away = null;
         return;
     }
-    switch (which) {
-        0 => world.remote_trouble = .unreachable_host,
-        1 => world.remote_trouble = .refuses,
-        2 => repo.locked = true,
-        3 => world.disk_full = true,
-        4 => world.git_trouble = .missing,
-        5 => world.git_trouble = .too_old,
-        6 => repo.away = .not_repository,
-        else => repo.away = .gone,
+    switch (@as(Cause, @fromBackingInt(which))) {
+        .unreachable_host => world.remote_trouble = .unreachable_host,
+        .refuses => world.remote_trouble = .refuses,
+        .locked => repo.locked = true,
+        .disk_full => world.disk_full = true,
+        .git_missing => world.git_trouble = .missing,
+        .git_too_old => world.git_trouble = .too_old,
+        .not_repository => repo.away = .not_repository,
+        .gone => repo.away = .gone,
     }
 }

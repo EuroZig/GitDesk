@@ -642,8 +642,6 @@ fn underRoot(a: Allocator, root: []const u8, path: []const u8) ![]const u8 {
     return std.mem.concat(a, u8, &.{ "<root>", path[root.len..] });
 }
 
-/// The patch of the `n`-th changed line of `diff`, of the file at `path`, as the app core builds
-/// one from lines picked in the gutter.
 /// One changed file or two, by `step`, as a discard of the files selected names them; null where
 /// none is changed.
 fn changesOf(a: Allocator, view: *const View, step: Step) !?[]const []const u8 {
@@ -654,7 +652,10 @@ fn changesOf(a: Allocator, view: *const View, step: Step) !?[]const []const u8 {
     return try a.dupe([]const u8, &.{ first, second.? });
 }
 
-fn linePatch(a: Allocator, diff: t.LoadedDiff, path: []const u8, n: u8, action: t.PatchAction) !?t.Patch {
+/// The patch of the `n`-th changed line of `diff`, counted from 0 and around, of the file at
+/// `path`, as the app core builds one from lines picked in the gutter: to add to the index or to
+/// take back out of the working tree, as `action` says. Null where no line changed.
+pub fn linePatch(a: Allocator, diff: t.LoadedDiff, path: []const u8, n: u8, action: t.PatchAction) !?t.Patch {
     const all = app_lines.flat(a, diff.hunks);
     var changed: usize = 0;
     for (all) |line| changed += @intFromBool(line.kind != .context);
@@ -753,7 +754,7 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     // Each with what the head side and the incoming side did to it, and the conflicts its markers
     // mark.
     const conflicts = try a.dupe(t.Conflict, s.conflicts);
-    std.mem.sort(t.Conflict, conflicts, {}, conflictByPath);
+    std.mem.sort(t.Conflict, conflicts, {}, repo_file.byPath(t.Conflict));
     for (conflicts) |c| try w.print(" {s} ({t} by head, {t} incoming, {?d} marked)", .{
         c.path, c.head, c.incoming, c.marked,
     });
@@ -959,16 +960,8 @@ fn sorted(a: Allocator, list: []const []const u8) ![]const []const u8 {
 
 fn sortedChanges(a: Allocator, list: []const t.Change) ![]const t.Change {
     const copy = try a.dupe(t.Change, list);
-    std.mem.sort(t.Change, copy, {}, byPath);
+    std.mem.sort(t.Change, copy, {}, repo_file.byPath(t.Change));
     return copy;
-}
-
-fn byPath(_: void, x: t.Change, y: t.Change) bool {
-    return std.mem.lessThan(u8, x.path, y.path);
-}
-
-fn conflictByPath(_: void, x: t.Conflict, y: t.Conflict) bool {
-    return std.mem.lessThan(u8, x.path, y.path);
 }
 
 /// Where the two sides of a sequence part: the effect, what each said, and what each said before.

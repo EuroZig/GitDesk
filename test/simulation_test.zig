@@ -20,6 +20,8 @@ const world = @import("gitdesk_world.zig");
 const world_file = @import("fake_git/world.zig");
 const outside = @import("fake_git/outside.zig");
 const executor = @import("fake_git/executor.zig");
+const repo_file = @import("fake_git/repository.zig");
+const first_folder = repo_file.first_folder;
 const S = world.S;
 const fixed = @import("simulation_seeds.zig");
 const scripts = @import("scripts.zig");
@@ -300,10 +302,10 @@ test "a change from outside spares the worktree a switch is opening" {
     var other: world.World = try .init(std.testing.allocator, j.core, null);
     defer other.deinit();
     var unheld: std.Random.DefaultPrng = .init(removes);
-    try outside.changeOutside(&other, a, other.find("/r/gitdesk-ux-test").?, unheld.random());
+    try outside.changeOutside(&other, a, other.find(first_folder).?, unheld.random());
     try std.testing.expect(other.find("/r/wt-2") == null);
     var prng: std.Random.DefaultPrng = .init(removes);
-    try outside.changeOutside(git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(git, a, git.find(first_folder).?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
     try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
@@ -324,7 +326,7 @@ test "a change from outside spares the worktree a window shows, made in another 
     // A terminal in the main working tree, which another window shows, removes the newest
     // worktree while there are two: not the one this window shows.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
-    try outside.changeOutside(git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(git, a, git.find(first_folder).?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
 }
 
@@ -342,14 +344,13 @@ test "a change from outside spares the worktree a relocation is opening" {
     try std.testing.expect(git.opening("/r/wt-2"));
     // A terminal in the main working tree removes the newest worktree while there are two.
     var prng: std.Random.DefaultPrng = .init(seedDrawing(removes_newest_worktree));
-    try outside.changeOutside(git, a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try outside.changeOutside(git, a, git.find(first_folder).?, prng.random());
     try std.testing.expect(git.find("/r/wt-2") != null);
     try j.answer(.@"Op.RelocateRepository", .{ .@"State.Relocate" = {} });
     try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
 }
 
 test "a change from outside names the tags gone that wait for a repository located at a worktree" {
-    const repo_file = @import("fake_git/repository.zig");
     const j = try journey.Journey.begin();
     defer j.destroy();
     var fake: Fake = try .init(j);
@@ -374,14 +375,13 @@ test "a change from outside names the tags gone that wait for a repository locat
 }
 
 test "a fetch told to stop is killed at a stage the seed draws: before it fetched, or after" {
-    const repo_file = @import("fake_git/repository.zig");
     const j = try journey.Journey.start(.{});
     defer j.destroy();
     var fake: Fake = try .init(j);
     defer fake.deinit();
     const git = &fake.git;
     const a = fake.arena.allocator();
-    const repo = git.find("/r/gitdesk-ux-test").?;
+    const repo = git.find(first_folder).?;
     var prng: std.Random.DefaultPrng = .init(1);
     try outside.pushedElsewhere(git, outside.upstreamRemote(git, repo).?, "Pushed elsewhere", prng.random());
     const before = repo_file.trackingOf(repo.git, "main").?;
@@ -572,7 +572,7 @@ test "a window reopened where its model was owes no notice of a sync that failed
         .{ .send = .{
             .action = .@"repository.select",
             .window = .Repository,
-            .payload = .{ .Repository = .{ .repository = "/r/gitdesk-ux-test" } },
+            .payload = .{ .Repository = .{ .repository = first_folder } },
         } },
         .settle,
     } };
@@ -596,7 +596,7 @@ test "the columns written to .gitissuez leave the window no status from before t
         .settle,
         .{ .send = .{ .action = .@"repository.addLocal.open", .window = .Repository } },
         .{ .edit = .{
-            .fields = .{ .AddLocalRepositoryDialog = .{ .path = "/r/gitdesk-ux-test" } },
+            .fields = .{ .AddLocalRepositoryDialog = .{ .path = first_folder } },
             .window = .Repository,
         } },
         .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
@@ -651,7 +651,7 @@ test "a commit that asks before a file over 100 MiB leaves the window's status a
         .settle,
         .{ .send = .{ .action = .@"repository.addLocal.open", .window = .Repository } },
         .{ .edit = .{
-            .fields = .{ .AddLocalRepositoryDialog = .{ .path = "/r/gitdesk-ux-test" } },
+            .fields = .{ .AddLocalRepositoryDialog = .{ .path = first_folder } },
             .window = .Repository,
         } },
         .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
@@ -929,7 +929,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
 
     // What the journeys reach, beside the exploration.
     var by_journeys: S.PointSet = .{};
-    const journeys = try @import("journey.zig").reachAll(&by_journeys);
+    const journeys = try journey.reachAll(&by_journeys);
     var journeys_alone: usize = 0;
     for (found.coverage.missed) |p| journeys_alone += @intFromBool(by_journeys.has(p));
     std.debug.print("{d} journeys reach {d} points; {d} of them no round reached\n", .{

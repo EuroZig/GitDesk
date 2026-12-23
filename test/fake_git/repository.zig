@@ -534,11 +534,11 @@ pub const World = struct {
         var start: std.ArrayList(Entry) = .empty;
         for (committed_at_start) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
         const plain = try a.dupe(Entry, start.items);
-        std.mem.sort(Entry, plain, {}, entryByPath);
+        std.mem.sort(Entry, plain, {}, byPath(Entry));
         for (tracked_odd) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
         if (ignoring) try start.append(a, .{ .path = ".gitignore", .blob = try world.text("*.log\n") });
-        std.mem.sort(Entry, start.items, {}, entryByPath);
-        const first = try world.add("/r/gitdesk-ux-test", start.items);
+        std.mem.sort(Entry, start.items, {}, byPath(Entry));
+        const first = try world.add(first_folder, start.items);
         if (ignoring) first.ignored = "*.log\n";
         const kept = if (world.histories) |h| h.slot(ignoring, count).load(.acquire) else null;
         if (kept) |history| try world.takeHistory(first, history) else {
@@ -1215,6 +1215,15 @@ pub const Repo = struct {
     /// Where HEAD was, oldest first, as its reflog holds it: each command of the app that moved
     /// HEAD adds an entry (`headMoved` of commands.zig).
     reflog: std.ArrayList(Moved) = .empty,
+
+    /// No file is conflicted or resolved, git keeps no stages of one, and no file is set back as
+    /// one a command that stopped changed.
+    pub fn forgetConflicts(repo: *Repo) void {
+        repo.conflicts.clearRetainingCapacity();
+        repo.resolved.clearRetainingCapacity();
+        repo.stages.clearRetainingCapacity();
+        repo.applied.clearRetainingCapacity();
+    }
 };
 
 /// An entry of HEAD's reflog: the commit HEAD moved to, and what moved it there.
@@ -1494,7 +1503,10 @@ pub const committed_at_start = [_][]const u8{ "app.js", "README.md", "src/main.z
 
 /// Where a user could make or find a repository: one GitDesk knows, one it doesn't, a folder that
 /// holds none, and none. The top of a working tree is found only in a folder that holds one.
-pub const folders = [_][]const u8{ "/r/gitdesk-ux-test", unknown_folder, "/work/new", "" };
+pub const folders = [_][]const u8{ first_folder, unknown_folder, "/work/new", "" };
+
+/// The folder of the first repository of the ordinary state, which GitDesk knows.
+pub const first_folder = "/r/gitdesk-ux-test";
 
 /// The folder of a repository of the ordinary state that GitDesk doesn't know, without a remote.
 pub const unknown_folder = "/work/plain";
@@ -2945,8 +2957,8 @@ pub fn putAway(world: *World, repo: *Repo, changes: []const t.ChangedFile, named
         if (file.kind == .new and !world.inIndex(repo, file.path)) break i;
     } else stash.files.items.len;
     for (stash.files.items[0..tracked]) |file| if (file.kind == .new) try stash.added.append(a, file.path);
-    std.mem.sort(t.ChangedFile, stash.files.items[0..tracked], {}, byPath);
-    std.mem.sort(t.ChangedFile, stash.files.items[tracked..], {}, byPath);
+    std.mem.sort(t.ChangedFile, stash.files.items[0..tracked], {}, byPath(t.ChangedFile));
+    std.mem.sort(t.ChangedFile, stash.files.items[tracked..], {}, byPath(t.ChangedFile));
     // What each file holds: as the working tree has it, or, for one the working tree has no such
     // change of, as one of that kind no one wrote what it holds.
     for (stash.files.items) |file| if (file.kind != .deleted) {
@@ -3341,10 +3353,6 @@ pub fn blobIn(tree: []const Entry, path: []const u8) ?Blob {
     return null;
 }
 
-pub fn entryByPath(_: void, x: Entry, y: Entry) bool {
-    return std.mem.lessThan(u8, x.path, y.path);
-}
-
 /// `tree` with `edits` made, by path.
 pub fn edited(a: Allocator, tree: []const Entry, edits: []const Edit) ![]const Entry {
     var out: std.ArrayList(Entry) = .empty;
@@ -3357,7 +3365,7 @@ pub fn edited(a: Allocator, tree: []const Entry, edits: []const Edit) ![]const E
             if (found) |i| out.items[i].blob = b else try out.append(a, .{ .path = e.path, .blob = b });
         } else if (found) |i| _ = out.orderedRemove(i);
     }
-    std.mem.sortUnstable(Entry, out.items, {}, entryByPath);
+    std.mem.sortUnstable(Entry, out.items, {}, byPath(Entry));
     return out.items;
 }
 
@@ -3374,7 +3382,7 @@ pub fn diffTrees(a: Allocator, from: []const Entry, to: []const Entry) ![]const 
         if (b != entry.blob) try out.append(a, .{ .path = entry.path, .kind = .modified });
     } else try out.append(a, .{ .path = entry.path, .kind = .deleted });
     for (to) |entry| if (blobIn(from, entry.path) == null) try out.append(a, .{ .path = entry.path, .kind = .new });
-    std.mem.sortUnstable(t.ChangedFile, out.items, {}, byPath);
+    std.mem.sortUnstable(t.ChangedFile, out.items, {}, byPath(t.ChangedFile));
     return out.items;
 }
 
@@ -3399,8 +3407,13 @@ pub fn lessThan(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.lessThan(u8, x, y);
 }
 
-pub fn byPath(_: void, x: t.ChangedFile, y: t.ChangedFile) bool {
-    return std.mem.lessThan(u8, x.path, y.path);
+/// The order of `T`s by their paths, for a sort.
+pub fn byPath(comptime T: type) fn (void, T, T) bool {
+    return struct {
+        fn less(_: void, x: T, y: T) bool {
+            return std.mem.lessThan(u8, x.path, y.path);
+        }
+    }.less;
 }
 
 pub fn pathsOf(a: Allocator, changes: []const t.ChangedFile) ![]const []const u8 {
@@ -3575,10 +3588,7 @@ pub fn stopWith(world: *World, repo: *Repo, operation: t.Operation, head: []cons
         repo.operation = if (operation == .conflictsLeft) null else operation;
     }
     repo.editing = false;
-    repo.conflicts.clearRetainingCapacity();
-    repo.resolved.clearRetainingCapacity();
-    repo.stages.clearRetainingCapacity();
-    repo.applied.clearRetainingCapacity();
+    repo.forgetConflicts();
     for (try diffTrees(a, head, merged.tree)) |file| {
         if (conflictIn(merged.conflicts, file.path)) continue;
         const held = if (blobIn(merged.tree, file.path)) |b| try world.blobText(a, file.path, b) else null;

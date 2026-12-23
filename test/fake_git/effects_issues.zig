@@ -76,16 +76,8 @@ pub fn perform(
         .@"Git.CreateIssue" => {
             const repo = try world.subjectRepo(subject);
             const store = try commands.issuesAt(world, a, repo);
-            // What the library refuses is said in its words, which the executor fails with as its
-            // own, so that another git's lock of the index doesn't make it `Repository.Locked`.
-            const made = issues_file.create(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.IdentityUnknown => {
-                    try world.identified(repo);
-                    unreachable;
-                },
-                else => return world.refuse("{s}", .{issuez.errors.describe(e) orelse @errorName(e)}),
-            };
+            const made = issues_file.create(world.w(), store, request, issueWriter(world, repo)) catch |e|
+                return refused(world, repo, e);
             return .{ .id = try a.dupe(u8, made.id) };
         },
         .@"Git.EditIssue" => {
@@ -93,15 +85,10 @@ pub fn perform(
             const store = try commands.issuesAt(world, a, repo);
             const head = if (request.change == .closedByHead) tipOf(repo) else null;
             issues_file.edit(world.w(), store, request, issueWriter(world, repo), head) catch |e| switch (e) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.IdentityUnknown => {
-                    try world.identified(repo);
-                    unreachable;
-                },
                 error.VersionMismatch => return world.failAs(.@"Issue.Changed", "{s}", .{
                     issuez.errors.describe(e).?,
                 }),
-                else => return world.refuse("{s}", .{issuez.errors.describe(e) orelse @errorName(e)}),
+                else => return refused(world, repo, e),
             };
         },
         // The milestones a milestone waits for; or refused in the library's words, with nothing
@@ -109,14 +96,8 @@ pub fn perform(
         .@"Git.EditMilestone" => {
             const repo = try world.subjectRepo(subject);
             const store = try commands.issuesAt(world, a, repo);
-            issues_file.editMilestone(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.IdentityUnknown => {
-                    try world.identified(repo);
-                    unreachable;
-                },
-                else => return world.refuse("{s}", .{issuez.errors.describe(e) orelse @errorName(e)}),
-            };
+            issues_file.editMilestone(world.w(), store, request, issueWriter(world, repo)) catch |e|
+                return refused(world, repo, e);
         },
         // The workflow states written to the working tree's `.gitissuez`, a change of it git lists,
         // and the issues of a state renamed moved; or refused, with nothing written.
@@ -129,15 +110,8 @@ pub fn perform(
             if (issues_file.configOf(store)) |now| {
                 if (was == null or !eql(was.?, now)) try world.writeText(repo, issues_file.config_file, now);
             }
-            const refused = wrote catch |e| switch (e) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.IdentityUnknown => {
-                    try world.identified(repo);
-                    unreachable;
-                },
-                else => return world.refuse("{s}", .{issuez.errors.describe(e) orelse @errorName(e)}),
-            };
-            if (refused) |refusal| return world.failAs(refusals.workflowError(refusal.reason), "{s}", .{refusal.name});
+            const refusal = wrote catch |e| return refused(world, repo, e);
+            if (refusal) |r| return world.failAs(refusals.workflowError(r.reason), "{s}", .{r.name});
         },
         // The mirrors written to the working tree's `.gitissuez`, a change of it git lists, and this
         // clone's trust in them; or refused, with nothing written.
@@ -165,6 +139,17 @@ pub fn perform(
         },
         else => @compileError(@tagName(effect) ++ " is no effect of the issues"),
     }
+}
+
+/// What the library refused, `e`, as the fake fails with it: in the library's words, which the
+/// executor fails with as its own, so that another git's lock of the index doesn't make it
+/// `Repository.Locked`; and, where git's identity names no one, as git says it of a commit.
+fn refused(world: *World, repo: *Repo, e: anyerror) Error {
+    return switch (e) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.IdentityUnknown => if (world.identified(repo)) unreachable else |failed| failed,
+        else => world.refuse("{s}", .{issuez.errors.describe(e) orelse @errorName(e)}),
+    };
 }
 
 /// Who writes an issue of `repo`, now: whom git's identity names, or no one, with no name and no

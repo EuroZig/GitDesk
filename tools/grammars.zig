@@ -408,7 +408,6 @@ fn writeGrammars(arena: Allocator, io: Io, packages: Packages, out_path: []const
     const sections = try noticeSections(arena, notice);
 
     var converted: std.ArrayList(Converted) = .empty;
-    var window: [std.compress.flate.max_window_len]u8 = undefined;
     for (shipped) |g| {
         if (g.package == .tm_grammars) {
             const spdx = licenseOf(sections, g) orelse
@@ -425,9 +424,11 @@ fn writeGrammars(arena: Allocator, io: Io, packages: Packages, out_path: []const
         for (converted.items) |c| if (std.mem.eql(u8, c.scope, b.scope)) {
             fail("{s}: {s} is the scope name of {s} too", .{ path, b.scope, c.grammar.file });
         };
+        var packed_block: Io.Writer.Allocating = try .initCapacity(arena, bytes.len / 2 + 64);
+        try syntax.pack(&packed_block.writer, bytes);
         try out.writeFile(io, .{
             .sub_path = try std.fmt.allocPrint(arena, "{s}.flate", .{g.name()}),
-            .data = try pack(arena, &window, bytes),
+            .data = packed_block.written(),
         });
         try converted.append(arena, .{ .grammar = g, .scope = b.scope, .unpacked_len = @intCast(bytes.len) });
     }
@@ -463,16 +464,6 @@ fn writeGrammars(arena: Allocator, io: Io, packages: Packages, out_path: []const
     }
     try w.print("    .xml = \"{f}\",\n}};\n", .{std.zig.fmtString(table.xml)});
     try out.writeFile(io, .{ .sub_path = "grammars.zig", .data = source.written() });
-}
-
-/// A block packed as a raw flate stream, at the best compression.
-fn pack(arena: Allocator, window: *[std.compress.flate.max_window_len]u8, bytes: []const u8) ![]u8 {
-    var out: Io.Writer.Allocating = try .initCapacity(arena, bytes.len / 2 + 64);
-    const compress = try arena.create(std.compress.flate.Compress);
-    compress.* = try .init(&out.writer, window, .raw, .best);
-    try compress.writer.writeAll(bytes);
-    try compress.finish();
-    return out.written();
 }
 
 /// A section of tm-grammars' `NOTICE`: the grammars' files it names, and its text.

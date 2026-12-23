@@ -53,13 +53,17 @@ const Blocks = struct {
         if (bs.read.get(scope)) |b| return b;
         const entry = bs.entryOf(scope) orelse return null;
         try bs.read.ensureUnusedCapacity(bs.gpa, 1);
-        const bytes = if (entry.unpacked_len) |len| bytes: {
-            try bs.unpacked.ensureUnusedCapacity(bs.gpa, 1);
-            const bytes = try unpack(bs.gpa, entry.block, len);
-            bs.unpacked.appendAssumeCapacity(bytes);
-            break :bytes bytes;
-        } else entry.block;
+        const len = entry.unpacked_len orelse {
+            const b = try Block.init(entry.block);
+            bs.read.putAssumeCapacity(entry.scope, b);
+            return b;
+        };
+        try bs.unpacked.ensureUnusedCapacity(bs.gpa, 1);
+        // A block that doesn't read is not kept: each `get` of it fails again.
+        const bytes = try unpack(bs.gpa, entry.block, len);
+        errdefer bs.gpa.free(bytes);
         const b = try Block.init(bytes);
+        bs.unpacked.appendAssumeCapacity(bytes);
         bs.read.putAssumeCapacity(entry.scope, b);
         return b;
     }
@@ -90,6 +94,15 @@ pub fn badRegex(arena: Allocator, b: Block) !?[]const u8 {
     return null;
 }
 
+/// `bytes` packed onto `out` as a raw flate stream, at the best compression: a block as the build
+/// embeds it (`tools/grammars.zig`), which `unpack` reads.
+pub fn pack(out: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
+    var window: [std.compress.flate.max_window_len]u8 = undefined;
+    var compress: std.compress.flate.Compress = try .init(out, &window, .raw, .best);
+    try compress.writer.writeAll(bytes);
+    try compress.finish();
+}
+
 /// A raw flate stream unpacked to the `len` bytes it holds. Fails as `BadGrammar` where it holds
 /// other than `len` bytes.
 fn unpack(gpa: Allocator, packed_bytes: []const u8, len: u32) ![]u8 {
@@ -112,15 +125,25 @@ test "a packed block is unpacked to the length it names" {
     const text = "GDTM" ++ "a block, a block, a block, a block";
     var packed_buf: [256]u8 = undefined;
     var out: Io.Writer = .fixed(&packed_buf);
-    var window: [std.compress.flate.max_window_len]u8 = undefined;
-    var compress: std.compress.flate.Compress = try .init(&out, &window, .raw, .best);
-    try compress.writer.writeAll(text);
-    try compress.finish();
+    try pack(&out, text);
     const unpacked = try unpack(gpa, out.buffered(), text.len);
     defer gpa.free(unpacked);
     try std.testing.expectEqualStrings(text, unpacked);
     try std.testing.expectError(error.BadGrammar, unpack(gpa, out.buffered(), text.len - 1));
     try std.testing.expectError(error.BadGrammar, unpack(gpa, out.buffered(), text.len + 1));
+}
+
+test "a packed block that doesn't read is not kept, each time it is asked for" {
+    const gpa = std.testing.allocator;
+    const text = "GDTM" ++ "no block";
+    var packed_buf: [256]u8 = undefined;
+    var out: Io.Writer = .fixed(&packed_buf);
+    try pack(&out, text);
+    const entries = [_]Entry{.{ .scope = "source.a", .block = out.buffered(), .unpacked_len = text.len }};
+    var blocks: Blocks = .{ .gpa = gpa, .io = std.testing.io, .entries = &entries };
+    defer blocks.deinit();
+    for (0..2) |_| try std.testing.expectError(error.BadBlock, blocks.get("source.a"));
+    try std.testing.expectEqual(0, blocks.unpacked.items.len);
 }
 
 /// The grammars the tokeniser has, and the grammars of each language made to tokenise its

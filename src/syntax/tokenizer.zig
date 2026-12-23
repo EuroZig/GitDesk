@@ -32,6 +32,29 @@ const State = struct {
     name_scope: ?Case,
     content_scope: ?Case,
 
+    /// The state of `rule` open on `s`.
+    fn child(
+        s: *State,
+        rule: Ref,
+        enter_pos: i32,
+        anchor_pos: i32,
+        eol: bool,
+        name_scope: ?Case,
+        content_scope: ?Case,
+    ) State {
+        return .{
+            .parent = s,
+            .rule = rule,
+            .enter_pos = enter_pos,
+            .anchor_pos = anchor_pos,
+            .begin_captured_eol = eol,
+            .end_rule = null,
+            .name_scope = name_scope,
+            .content_scope = content_scope,
+        };
+    }
+
+    /// `child` in `arena`.
     fn push(
         s: *State,
         arena: Allocator,
@@ -39,21 +62,11 @@ const State = struct {
         enter_pos: i32,
         anchor_pos: i32,
         eol: bool,
-        end_rule: ?[]const u8,
         name_scope: ?Case,
         content_scope: ?Case,
     ) !*State {
         const n = try arena.create(State);
-        n.* = .{
-            .parent = s,
-            .rule = rule,
-            .enter_pos = enter_pos,
-            .anchor_pos = anchor_pos,
-            .begin_captured_eol = eol,
-            .end_rule = end_rule,
-            .name_scope = name_scope,
-            .content_scope = content_scope,
-        };
+        n.* = s.child(rule, enter_pos, anchor_pos, eol, name_scope, content_scope);
         return n;
     }
 
@@ -101,6 +114,31 @@ fn pushed(under: ?Case, scope: ?Case) ?Case {
 }
 
 const Token = struct { end: u32, scope: ?Case };
+
+/// Appends to `spans`, whose spans of `line` begin at `first`, the span a token of `case` from
+/// `start` to before `end` makes: none where its text and case make none or it lies past the
+/// line's end, which cuts it, and one with the span before where they meet in one scope.
+pub fn appendSpan(
+    gpa: Allocator,
+    spans: *std.ArrayList(Span),
+    first: usize,
+    line: []const u8,
+    start: u32,
+    end_in: u32,
+    case: Case,
+) !void {
+    const end = @min(end_in, @as(u32, @intCast(line.len)));
+    if (end <= start) return;
+    const scope = case.spanOf(line[start..end]) orelse return;
+    if (spans.items.len > first) {
+        const last = &spans.items[spans.items.len - 1];
+        if (last.end == start and last.scope == scope) {
+            last.end = end;
+            return;
+        }
+    }
+    try spans.append(gpa, .{ .start = start, .end = end, .scope = scope });
+}
 
 /// When the tokenising of a file is to stop, by the clock of `io`.
 pub const Deadline = struct { io: Io, at: Io.Clock.Timestamp };
@@ -168,7 +206,7 @@ pub const Lines = struct {
         text[line.len] = '\n';
         l.tokens.clearRetainingCapacity();
         l.last_end = 0;
-        l.stack = try l.tokenizeString(text, is_first, 0, start, true);
+        l.stack = try l.tokenizeString(l.states.allocator(), text, is_first, 0, start, true);
         try l.spansOf(line, spans);
     }
 
@@ -194,22 +232,10 @@ pub const Lines = struct {
     /// joined where they meet.
     fn spansOf(l: *Lines, line: []const u8, spans: *std.ArrayList(Span)) !void {
         const first = spans.items.len;
-        const len = line.len;
         var start: u32 = 0;
         for (l.tokens.items) |token| {
-            const end: u32 = @min(token.end, @as(u32, @intCast(len)));
             defer start = token.end;
-            if (end <= start) continue;
-            const case = token.scope orelse continue;
-            const scope = case.spanOf(line[start..end]) orelse continue;
-            if (spans.items.len > first) {
-                const last = &spans.items[spans.items.len - 1];
-                if (last.end == start and last.scope == scope) {
-                    last.end = end;
-                    continue;
-                }
-            }
-            try spans.append(l.gpa, .{ .start = start, .end = end, .scope = scope });
+            try appendSpan(l.gpa, spans, first, line, start, token.end, token.scope orelse continue);
         }
     }
 
@@ -245,8 +271,12 @@ pub const Lines = struct {
         return scanner.findNextMatch(l.line_arena.allocator(), line, text, @intCast(pos));
     }
 
+    /// The stack the rest of `line` from `pos_in` leaves open, its states pushed in `sa`: the
+    /// states of a line in `states`, which a stack kept from line to line points into; those of
+    /// a capture tokenised again, which is dropped, in `line_arena`.
     fn tokenizeString(
         l: *Lines,
+        sa: Allocator,
         line: []const u8,
         is_first_in: bool,
         pos_in: i32,
@@ -258,7 +288,6 @@ pub const Lines = struct {
         l.grammar.texts += 1;
         const text = l.grammar.texts;
         const g = l.grammar;
-        const sa = l.states.allocator();
         const line_len: i32 = @intCast(line.len);
         var is_first = is_first_in;
         var pos = pos_in;
@@ -305,10 +334,10 @@ pub const Lines = struct {
                 const before_push = stack;
                 const name_scope = pushed(stack.content_scope, try l.nameOf(view.name, line, caps));
                 const eol = caps[0].end == line_len;
-                stack = try stack.push(sa, matched, pos, anchor, eol, null, name_scope, name_scope);
 
                 switch (view.kind) {
                     .begin_end, .begin_while => {
+                        stack = try stack.push(sa, matched, pos, anchor, eol, name_scope, name_scope);
                         try l.handleCaptures(line, is_first, stack, matched.part, view.beginCaptures(), caps);
                         try l.produce(stack.content_scope, caps[0].end);
                         anchor = caps[0].end;
@@ -327,9 +356,10 @@ pub const Lines = struct {
                         }
                     },
                     .match => {
-                        try l.handleCaptures(line, is_first, stack, matched.part, view.beginCaptures(), caps);
-                        try l.produce(stack.content_scope, caps[0].end);
-                        stack = stack.parent.?;
+                        // Popped once its captures are tokenised: nothing that lasts points to it.
+                        var match_state = stack.child(matched, pos, anchor, eol, name_scope, name_scope);
+                        try l.handleCaptures(line, is_first, &match_state, matched.part, view.beginCaptures(), caps);
+                        try l.produce(match_state.content_scope, caps[0].end);
                         if (!has_advanced) {
                             // Neither advancing nor pushing or popping.
                             stack = stack.safePop();
@@ -404,7 +434,7 @@ pub const Lines = struct {
     ) anyerror!void {
         if (rules.len == 0) return;
         const g = l.grammar;
-        const sa = l.states.allocator();
+        const la = l.line_arena.allocator();
         const n = @min(rules.len, caps.len);
         var local: std.ArrayList(Local) = .empty;
         const max_end = caps[0].end;
@@ -429,15 +459,16 @@ pub const Lines = struct {
                 const name_scope = pushed(stack.content_scope, try l.nameOf(view.name, line, caps));
                 const content_scope = pushed(name_scope, try l.nameOf(view.content_name, line, caps));
                 const again: Ref = .{ .part = part, .rule = @intCast(retokenize) };
-                const clone = try stack.push(sa, again, cap.start, -1, false, null, name_scope, content_scope);
+                // The stack this leaves is dropped: what it pushes lasts for the line alone.
+                var clone = stack.child(again, cap.start, -1, false, name_scope, content_scope);
                 const within = line[0..@intCast(cap.end)];
-                _ = try l.tokenizeString(within, is_first and cap.start == 0, cap.start, clone, false);
+                _ = try l.tokenizeString(la, within, is_first and cap.start == 0, cap.start, &clone, false);
                 continue;
             }
 
             if (view.name != .none) {
                 const name = try l.nameOf(view.name, line, caps);
-                try local.append(l.line_arena.allocator(), .{ .scope = pushed(around, name), .end = cap.end });
+                try local.append(la, .{ .scope = pushed(around, name), .end = cap.end });
             }
         }
         while (local.pop()) |top| try l.produce(top.scope, top.end);

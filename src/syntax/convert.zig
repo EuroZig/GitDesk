@@ -130,10 +130,10 @@ const Converting = struct {
         } else {
             rule.content_name = content_name;
             const begin = string(obj, "begin") orelse "";
-            const both = obj.get("captures");
-            const begin_captures = try c.captures(obj.get("beginCaptures") orelse both, repository_in);
+            var both: ?[]const ?u32 = null;
+            const begin_captures = try c.capturesOr(obj, "beginCaptures", &both, repository_in);
             if (truthy(obj, "while")) |w| {
-                const while_captures = try c.captures(obj.get("whileCaptures") orelse both, repository_in);
+                const while_captures = try c.capturesOr(obj, "whileCaptures", &both, repository_in);
                 const found = if (obj.get("patterns")) |p| try c.patternsOf(p, repository_in) else Patterns{};
                 rule.kind = .{ .begin_while = .{
                     .begin = begin,
@@ -144,7 +144,7 @@ const Converting = struct {
                     .has_missing = found.has_missing,
                 } };
             } else {
-                const end_captures = try c.captures(obj.get("endCaptures") orelse both, repository_in);
+                const end_captures = try c.capturesOr(obj, "endCaptures", &both, repository_in);
                 const found = if (obj.get("patterns")) |p| try c.patternsOf(p, repository_in) else Patterns{};
                 rule.kind = .{ .begin_end = .{
                     .begin = begin,
@@ -160,6 +160,22 @@ const Converting = struct {
         c.rules.items[id] = rule;
         c.pending.unset(id);
         return id;
+    }
+
+    /// The captures of a begin rule's `key`, or where it has none those of its `captures`, which
+    /// `both` keeps once made: its begin and its end share them.
+    fn capturesOr(
+        c: *Converting,
+        obj: *const ObjectMap,
+        key: []const u8,
+        both: *?[]const ?u32,
+        repository: *const Repository,
+    ) ![]const ?u32 {
+        if (obj.get(key)) |own| return c.captures(own, repository);
+        if (both.*) |made| return made;
+        const made = try c.captures(obj.get("captures"), repository);
+        both.* = made;
+        return made;
     }
 
     /// `RuleFactory._compileCaptures`: by the number of the group, a capture rule or none.
@@ -325,4 +341,22 @@ test "a grammar's includes are resolved within it, and those of others kept" {
     try std.testing.expectEqual(@as(usize, 2), g.repository.len);
     try std.testing.expectEqualStrings("unused", g.repository[1].name);
     try std.testing.expectEqual(block.Name.none, g.rules[g.repository[1].rule].name);
+}
+
+test "a begin rule with captures alone has the same capture rules at its begin and its end" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const g = try grammarOf(arena.allocator(),
+        \\{ "scopeName": "source.a", "patterns": [
+        \\    { "begin": "\"", "end": "\"", "captures": { "0": { "name": "string.quoted" } } },
+        \\    { "begin": "<", "end": ">", "beginCaptures": { "0": { "name": "keyword.a" } },
+        \\      "captures": { "0": { "name": "keyword.b" } } } ] }
+    );
+    const root = g.rules[g.root].kind.include_only;
+    const both = g.rules[root.patterns[0]].kind.begin_end;
+    try std.testing.expectEqualSlices(?u32, both.begin_captures, both.end_captures);
+    const own = g.rules[root.patterns[1]].kind.begin_end;
+    try std.testing.expect(own.begin_captures[0].? != own.end_captures[0].?);
+    // The root, the two begin rules, and a capture rule for each name.
+    try std.testing.expectEqual(@as(usize, 6), g.rules.len);
 }

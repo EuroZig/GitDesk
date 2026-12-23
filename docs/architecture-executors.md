@@ -553,7 +553,9 @@ Why: [ADR 0042](adr/index.md#0042).
   left open (`Lines.restart`), from 200 lines above it (`sync_lines`), at the first blank line
   among them where there is one, as Vim's `syntax sync minlines` does. A run that starts inside a
   comment or a string opened further above has the colours of code until it ends
-  ([decisions](decisions.md)). The lines between are found in one pass over the text. A removed
+  ([decisions](decisions.md)). The lines between are found in one pass over the text. A side
+  keeps the text and the spans of the lines its hunks show alone, by their numbers in order: a
+  hunk far into a file takes memory by its lines, not by where it stands. A removed
   line takes the old file's spans, an added line the new file's, and a line of context the old
   file's, or the new one's where the diff only adds or hides white space, as GitHub Desktop picks
   them (`getLineFilters`), and only where its text is that line of the file. A side that is no
@@ -1296,8 +1298,9 @@ Why: [ADR 0042](adr/index.md#0042).
   - `convert.zig`: a grammar's JSON made a block, its rules compiled once each where the
     grammar's patterns first reach them, as `RuleFactory` compiles them, each include within the
     grammar resolved to its rule; an include of `$base` and one of another grammar by its scope
-    name, with or without an entry of its repository, stay rules of their own. A key given twice
-    is its last, as JavaScript reads it;
+    name, with or without an entry of its repository, stay rules of their own. A begin rule
+    with `captures` alone has one set of capture rules for its begin and its end. A key given
+    twice is its last, as JavaScript reads it;
   - `files.zig`: `Table`, a file's language as its grammar's scope name: by the file's whole
     name, else by the longest end of its name from a dot, else by its first line, `<?xml` or a
     `#!` whose interpreter it reads as linguist does, case aside, as GitHub Desktop knows a
@@ -1310,8 +1313,9 @@ Why: [ADR 0042](adr/index.md#0042).
     where packed, where first needed (`Blocks`), and the grammars made of them, each a
     language's block and the blocks its includes reach, one thread's at a time (`acquire`, or
     `acquireFile` with a file's path and first line by the table, and `release`) and kept with
-    their scanners while the app runs; and `badRegex`, the first regex of a block Oniguruma
-    doesn't compile. A rule's patterns leave out an include the tokeniser has nothing for, and
+    their scanners while the app runs; `badRegex`, the first regex of a block Oniguruma
+    doesn't compile; and `pack`, a block packed as the build embeds it. A packed block that
+    doesn't read is not kept. A rule's patterns leave out an include the tokeniser has nothing for, and
     a rule whose patterns are all such, as vscode-textmate leaves them out; the root of another
     grammar is taken to be there where its scope is known, so that its block is read only when
     a line reaches it. A rule reached again while its patterns are collected adds nothing more;
@@ -1319,7 +1323,9 @@ Why: [ADR 0042](adr/index.md#0042).
     kept from one to the next, each line's tokens made its spans, `start`, `end` and a
     `SyntaxScope`, joined where two of a case meet; past its deadline a line fails as
     `OutOfTime`. `restart` empties the stack, for a line in the middle of a file tokenised as
-    though it were its first, by the same deadline.
+    though it were its first, by the same deadline. The states of the rules a line opens are
+    kept until `restart`; those of a match and of a capture tokenised again last for the line
+    alone. `appendSpan`, a token's span, is the step the test against vscode-textmate takes too.
 
   Its tests, in `test-fast`, run on grammars of their own (`tests.zig`), and need no grammar
   the build fetches.

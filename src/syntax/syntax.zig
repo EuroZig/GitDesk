@@ -30,8 +30,10 @@ pub const Entry = @import("grammar.zig").Entry;
 pub const Table = @import("files.zig").Table;
 pub const Languages = @import("grammar.zig").Languages;
 pub const badRegex = @import("grammar.zig").badRegex;
+pub const pack = @import("grammar.zig").pack;
 pub const Lines = @import("tokenizer.zig").Lines;
 pub const Span = @import("tokenizer.zig").Span;
+pub const appendSpan = @import("tokenizer.zig").appendSpan;
 
 test {
     _ = scopes;

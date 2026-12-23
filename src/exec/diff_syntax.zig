@@ -120,33 +120,31 @@ pub fn colour(
     // diff only adds, so a diff of one kind of change reads one side.
     const context_side: Side = if (request.context_of_new or (any_added and !any_removed)) .new else .old;
 
-    // The lines of each side a hunk shows, by their numbers.
-    var last: [2]u32 = .{ 0, 0 };
+    // The lines of each side a hunk shows, by their numbers from 0, as many as the hunks show
+    // whatever their numbers.
+    var numbers: [2]std.ArrayList(u32) = .{ .empty, .empty };
     for (hunks) |hunk| for (hunk.lines) |line| {
         const at = placeOf(line, context_side) orelse continue;
-        last[@backingInt(at.side)] = @max(last[@backingInt(at.side)], at.line);
+        try numbers[@backingInt(at.side)].append(a, at.line - 1);
     };
     var sides: [2]Coloured = undefined;
-    for (&sides, last) |*side, count| side.* = try .init(a, count, false);
-    for (hunks) |hunk| for (hunk.lines) |line| {
-        const at = placeOf(line, context_side) orelse continue;
-        sides[@backingInt(at.side)].wanted[at.line - 1] = true;
-    };
+    for (&sides, &numbers) |*side, *list| side.* = try .init(a, ascendingApart(list.items), 0);
+    const any = [2]bool{ sides[0].texts.len != 0, sides[1].texts.len != 0 };
 
     // The old side on a thread of its own where both are coloured.
     const io = r.io;
-    var old_side = if (last[0] != 0 and last[1] != 0)
+    var old_side = if (any[0] and any[1])
         io.async(colourSide, .{ r.beside(), colouring, request.path, request.old, &sides[0] })
     else
         null;
     // Both are awaited before a cancel or a lack of memory returns: each uses the arena of the work.
     var stopped: ?error{ Canceled, OutOfMemory } = null;
-    if (last[1] != 0) colourSide(r.beside(), colouring, request.path, request.new, &sides[1]) catch |e| {
+    if (any[1]) colourSide(r.beside(), colouring, request.path, request.new, &sides[1]) catch |e| {
         stopped = e;
     };
     if (old_side) |*f| f.await(io) catch |e| {
         stopped = stopped orelse e;
-    } else if (last[0] != 0) colourSide(r.beside(), colouring, request.path, request.old, &sides[0]) catch |e| {
+    } else if (any[0]) colourSide(r.beside(), colouring, request.path, request.old, &sides[0]) catch |e| {
         stopped = e;
     };
     if (stopped) |e| return e;
@@ -158,35 +156,66 @@ pub fn colour(
         for (lines) |*line| {
             const at = placeOf(line.*, context_side) orelse continue;
             const side = sides[@backingInt(at.side)];
+            const k = side.indexOf(at.line - 1).?;
             // A line of the file other than the diff's, which changed since its patch was read,
             // has no colours.
-            const text = side.texts[at.line - 1] orelse continue;
+            const text = side.texts[k] orelse continue;
             if (!std.mem.eql(u8, text, std.mem.trimEnd(u8, line.text, "\r"))) continue;
-            line.syntax = side.spans[at.line - 1];
+            line.syntax = side.spans[k];
         }
         copy.lines = lines;
     }
     return out;
 }
 
-/// A side of a diff as it is coloured: for each of its lines up to the last a hunk shows, whether
-/// a hunk shows it, and of those that were reached, the line and its spans.
+/// `numbers` sorted, each once: the start of it, which it is rearranged into.
+fn ascendingApart(numbers: []u32) []const u32 {
+    std.mem.sortUnstable(u32, numbers, {}, std.sort.asc(u32));
+    var n: usize = 0;
+    for (numbers) |number| {
+        if (n > 0 and numbers[n - 1] == number) continue;
+        numbers[n] = number;
+        n += 1;
+    }
+    return numbers[0..n];
+}
+
+/// A side of a diff as it is coloured: the lines wanted, and of those that were reached, the
+/// line and its spans, by the place of each among those wanted. A side of a diff wants the lines
+/// its hunks show, wherever in the file they stand; the file viewer every line.
 const Coloured = struct {
-    wanted: []bool,
+    /// The numbers of the lines wanted, from 0, ascending and apart; null where each of the first
+    /// `texts.len` lines is.
+    numbers: ?[]const u32,
     texts: []?[]const u8,
     spans: [][]const t.SyntaxSpan,
 
-    /// `count` lines not reached yet, each wanted as `wanted` says, in `a`.
-    fn init(a: Allocator, count: usize, wanted: bool) !Coloured {
+    /// The lines numbered `numbers`, or where it is null the first `count`, not reached yet, in `a`.
+    fn init(a: Allocator, numbers: ?[]const u32, count: usize) !Coloured {
+        const n = if (numbers) |list| list.len else count;
         const side: Coloured = .{
-            .wanted = try a.alloc(bool, count),
-            .texts = try a.alloc(?[]const u8, count),
-            .spans = try a.alloc([]const t.SyntaxSpan, count),
+            .numbers = numbers,
+            .texts = try a.alloc(?[]const u8, n),
+            .spans = try a.alloc([]const t.SyntaxSpan, n),
         };
-        @memset(side.wanted, wanted);
         @memset(side.texts, null);
         @memset(side.spans, &.{});
         return side;
+    }
+
+    /// The number of the line wanted at place `k`.
+    fn numberOf(side: Coloured, k: usize) usize {
+        return if (side.numbers) |list| list[k] else k;
+    }
+
+    /// The place among those wanted of the line numbered `number`, or null where it is not wanted.
+    fn indexOf(side: Coloured, number: usize) ?usize {
+        const list = side.numbers orelse return if (number < side.texts.len) number else null;
+        return std.sort.binarySearch(u32, list, number, struct {
+            fn order(n: usize, item: u32) std.math.Order {
+                return std.math.order(n, item);
+            }
+        }.order);
     }
 };
 
@@ -214,7 +243,7 @@ pub fn colourText(
     count: usize,
 ) error{OutOfMemory}![]const []const t.SyntaxSpan {
     const a = r.arena;
-    var side: Coloured = try .init(a, count, true);
+    var side: Coloured = try .init(a, null, count);
     tokenise(r.io, a, colouring, path, content, &side) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
         else => {},
@@ -268,6 +297,8 @@ fn tokenise(
     content: []const u8,
     side: *Coloured,
 ) !void {
+    const count = side.texts.len;
+    if (count == 0) return;
     var lines = std.mem.splitScalar(u8, content, '\n');
     const first_line = std.mem.trimEnd(u8, lines.first(), "\r");
     lines.reset();
@@ -278,10 +309,11 @@ fn tokenise(
     defer tokens.deinit();
     var spans: std.ArrayList(syntax.Span) = .empty;
     defer spans.deinit(colouring.gpa);
-    // The number of the line `lines` gives next, from 0, and the next line wanted.
+    // The number of the line `lines` gives next, from 0, and the place of the next line wanted.
     var i: usize = 0;
-    var want = std.mem.findScalarPos(bool, side.wanted, 0, true) orelse return;
-    while (true) {
+    var k: usize = 0;
+    while (k < count) : (k += 1) {
+        const want = side.numberOf(k);
         if (want - i > sync_reach) {
             i = skipToStart(&lines, i, want);
             tokens.restart();
@@ -292,14 +324,13 @@ fn tokenise(
             if (lines.index == null and line.len == 0) return;
             spans.clearRetainingCapacity();
             try tokens.next(line, &spans);
-            if (!side.wanted[i]) continue;
+            if (i < want) continue;
             const kept = try arena.alloc(t.SyntaxSpan, spans.items.len);
-            for (spans.items, kept) |span, *k|
-                k.* = .{ .span = .{ .start = span.start, .end = span.end }, .scope = span.scope };
-            side.texts[i] = line;
-            side.spans[i] = kept;
+            for (spans.items, kept) |span, *to|
+                to.* = .{ .span = .{ .start = span.start, .end = span.end }, .scope = span.scope };
+            side.texts[k] = line;
+            side.spans[k] = kept;
         }
-        want = std.mem.findScalarPos(bool, side.wanted, i, true) orelse return;
     }
 }
 
@@ -324,14 +355,12 @@ fn skipToStart(lines: *std.mem.SplitIterator(u8, .scalar), from: usize, first: u
 const testing = std.testing;
 const grammars = @import("gitdesk_grammars");
 
-/// A side of `content`, a TypeScript file, coloured for the lines numbered `wanted`, from 0, in
-/// `arena`, for `budget` at most.
-fn colouredOf(arena: Allocator, budget: Io.Duration, content: []const u8, wanted: []const usize) !Coloured {
+/// A side of `content`, a TypeScript file, coloured for the lines numbered `wanted`, from 0,
+/// ascending, in `arena`, for `budget` at most.
+fn colouredOf(arena: Allocator, budget: Io.Duration, content: []const u8, wanted: []const u32) !Coloured {
     var languages: syntax.Languages = .init(testing.allocator, testing.io, &grammars.entries, grammars.table);
     defer languages.deinit();
-    const count = wanted[wanted.len - 1] + 1;
-    var side: Coloured = try .init(arena, count, false);
-    for (wanted) |i| side.wanted[i] = true;
+    var side: Coloured = try .init(arena, wanted, 0);
     const colouring: Colouring = .{ .gpa = testing.allocator, .languages = &languages, .budget = budget };
     tokenise(testing.io, arena, colouring, "a.ts", content, &side) catch |e| switch (e) {
         error.OutOfTime => {},
@@ -340,15 +369,20 @@ fn colouredOf(arena: Allocator, budget: Io.Duration, content: []const u8, wanted
     return side;
 }
 
+/// The text of the line numbered `i`, or null where it was not reached.
+fn textOf(side: Coloured, i: usize) ?[]const u8 {
+    return side.texts[side.indexOf(i).?];
+}
+
 /// Whether the line numbered `i` begins with a keyword.
 fn isCode(side: Coloured, i: usize) bool {
-    const spans = side.spans[i];
+    const spans = side.spans[side.indexOf(i).?];
     return spans.len > 0 and spans[0].scope == .keyword and spans[0].span.start == 0;
 }
 
 /// Whether the line numbered `i` is a comment whole.
 fn isComment(side: Coloured, i: usize) bool {
-    const spans = side.spans[i];
+    const spans = side.spans[side.indexOf(i).?];
     return spans.len == 1 and spans[0].scope == .comment;
 }
 
@@ -369,8 +403,38 @@ test "a changed line far past sync_reach is coloured, the tokeniser starting ane
     try content.appendSlice(a, "let x = 1;\n");
     try testing.expect(content.items.len > 2 * 1024 * 1024);
     const side = try colouredOf(a, .fromSeconds(60), content.items, &.{100_000});
-    try testing.expectEqualStrings("let x = 1;", side.texts[100_000].?);
+    try testing.expectEqualStrings("let x = 1;", textOf(side, 100_000).?);
     try testing.expect(isCode(side, 100_000));
+}
+
+test "a hunk far into a file takes memory by its lines, not by the number of its first" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var counting: std.testing.FailingAllocator = .init(arena.allocator(), .{});
+    var languages: syntax.Languages = .init(testing.allocator, testing.io, &grammars.entries, grammars.table);
+    defer languages.deinit();
+    // Neither side is a file: no command runs.
+    var no_git: git.Git = undefined;
+    var r: git.Run = .{ .git = &no_git, .io = testing.io, .arena = counting.allocator(), .cwd = "" };
+    const colouring: Colouring = .{ .gpa = testing.allocator, .languages = &languages, .budget = syntax_budget };
+    const lines = [_]t.DiffLine{
+        .{ .kind = .context, .oldLine = 999_999, .newLine = 999_999, .text = "let a = 1;" },
+        .{ .kind = .removed, .oldLine = 1_000_000, .text = "let x = 1;" },
+        .{ .kind = .added, .newLine = 1_000_000, .text = "let x = 2;" },
+    };
+    const hunks = [_]t.DiffHunk{.{
+        .header = "@@ -999999,2 +999999,2 @@",
+        .oldStart = 999_999,
+        .oldLines = 2,
+        .newStart = 999_999,
+        .newLines = 2,
+        .lines = &lines,
+    }};
+    const out = try colour(&r, colouring, .{ .path = "a.ts", .old = .none, .new = .none }, &hunks);
+    try testing.expectEqual(lines.len, out[0].lines.len);
+    // The hunks copied, and a place for each of its lines: a side by its line numbers would
+    // take some 33 MB.
+    try testing.expect(counting.allocated_bytes < 4096);
 }
 
 test "a run near the top, or near the run before, is tokenised on from there" {
@@ -431,8 +495,8 @@ test "the budget is spent on the runs in their order, and a run not reached has 
     var content: std.ArrayList(u8) = .empty;
     try appendLines(a, &content, 10_000, "let x = 1;");
     const none = try colouredOf(a, .zero, content.items, &.{ 5000, 9000 });
-    try testing.expectEqual(null, none.texts[5000]);
-    try testing.expectEqual(null, none.texts[9000]);
+    try testing.expectEqual(null, textOf(none, 5000));
+    try testing.expectEqual(null, textOf(none, 9000));
 }
 
 test "two runs far apart are each tokenised anew" {

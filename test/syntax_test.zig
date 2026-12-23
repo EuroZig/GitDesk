@@ -79,18 +79,9 @@ fn spansOf(gpa: Allocator, line: []const u8, tokens: []const u8, spans: *std.Arr
         const colon = std.mem.findScalar(u8, token, ':').?;
         const dash = std.mem.findScalar(u8, token[0..colon], '-').?;
         const start = try std.fmt.parseInt(u32, token[0..dash], 10);
-        const end = @min(try std.fmt.parseInt(u32, token[dash + 1 .. colon], 10), @as(u32, @intCast(line.len)));
-        if (end <= start) continue;
+        const end = try std.fmt.parseInt(u32, token[dash + 1 .. colon], 10);
         const case = syntax.scopes.ofNames(token[colon + 1 ..]) orelse continue;
-        const scope = case.spanOf(line[start..end]) orelse continue;
-        if (spans.items.len > 0) {
-            const last = &spans.items[spans.items.len - 1];
-            if (last.end == start and last.scope == scope) {
-                last.end = end;
-                continue;
-            }
-        }
-        try spans.append(gpa, .{ .start = start, .end = end, .scope = scope });
+        try syntax.appendSpan(gpa, spans, 0, line, start, end, case);
     }
 }
 

@@ -54,10 +54,7 @@ fn build(r: *Repo) !void {
     _ = try r.git(&.{ "push", "--quiet", "--set-upstream", "origin", "main" });
 
     // A colleague pushes to main and to a branch of their own.
-    const colleague_path = try r.under(".build-home/colleague");
-    _ = try r.git(&.{ "clone", "--quiet", bare, colleague_path });
-    var colleague = try r.other(".build-home/colleague");
-    colleague.clock = r.clock;
+    var colleague = try r.colleague(bare, ".build-home/colleague");
     try colleague.commitFiles(Person.aiko, 24 * 60, "Read the currency from the customer", &.{
         .{ .path = "invoice.go", .data = comptime go(invoice_currency) },
     });

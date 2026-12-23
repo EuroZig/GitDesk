@@ -56,15 +56,22 @@ pub fn answer(io: Io, stream: Io.net.Stream, root: []const u8, signed: []const u
     }
     var file_buffer: [std.fs.max_path_bytes]u8 = undefined;
     const file = try std.fmt.bufPrint(&file_buffer, "{s}{s}", .{ root, path });
-    var body_buffer: [1 << 16]u8 = undefined;
-    const body = Io.Dir.cwd().readFile(io, file, &body_buffer) catch {
-        try w.writeAll("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        try w.flush();
-        return .missing;
+    const opened = Io.Dir.cwd().openFile(io, file, .{}) catch |err| switch (err) {
+        error.FileNotFound => {
+            try w.writeAll("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            try w.flush();
+            return .missing;
+        },
+        else => return err,
     };
+    defer opened.close(io);
+    // The file is streamed, whatever its size: a pack of the served repository may be large.
+    var read_buffer: [4096]u8 = undefined;
+    var body = opened.reader(io, &read_buffer);
+    const size = try body.getSize();
     try w.print("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {d}\r\n" ++
-        "Connection: close\r\n\r\n", .{body.len});
-    try w.writeAll(body);
+        "Connection: close\r\n\r\n", .{size});
+    _ = try w.sendFileAll(&body, .unlimited);
     try w.flush();
     return .served;
 }

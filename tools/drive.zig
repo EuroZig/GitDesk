@@ -144,8 +144,7 @@ pub fn main(init: std.process.Init) !u8 {
             if (opened.readFileAlloc(io, "session", arena, .limited(4096))) |text| {
                 break .{ opened, std.mem.trimEnd(u8, text, "\n") };
             } else |_| {}
-            var closing = opened;
-            closing.close(io);
+            opened.close(io);
         } else |_| {}
         if (waited > wait_ready * 20) {
             return fail("{s} names no session after {d} s: start one with zig build drive -- <sample> {s}", .{
@@ -193,16 +192,16 @@ pub fn main(init: std.process.Init) !u8 {
     const took = started.untilNow(io, .awake).toMilliseconds();
     const said = std.mem.trimEnd(u8, answer, "\n");
 
-    var result: []const u8 = undefined;
-    const answered = std.mem.startsWith(u8, said, "ok ") or std.mem.startsWith(u8, said, "at ");
+    var result: []const u8 = said;
+    var answered = true;
     if (std.mem.startsWith(u8, said, "ok ")) {
         const picture = try std.fmt.allocPrint(arena, "{d:0>4}-{s}.png", .{ number, verb.name });
         try Io.Dir.copyFile(cwd, said[3..], dir, picture, io, .{});
         result = try std.fs.path.join(arena, &.{ root, picture });
-    } else if (answered) {
+    } else if (std.mem.startsWith(u8, said, "at ")) {
         result = said[3..];
     } else {
-        result = said;
+        answered = false;
     }
     const entry = try std.fmt.allocPrint(arena, "{s}{s}\t{d}.{d:0>3}\t{s}\t{s}\n", .{
         log,

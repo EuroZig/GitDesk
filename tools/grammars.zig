@@ -382,7 +382,15 @@ fn printPaths(arena: Allocator, io: Io, paths: []const []const u8) !void {
     var buffer: [4096]u8 = undefined;
     var out = Io.File.stdout().writer(io, &buffer);
     const w = &out.interface;
-    for (shipped) |g| try w.print("{s}/{s}\n", .{ paths[@backingInt(g.package)], try g.path(arena) });
+    for (shipped) |g| {
+        // In the order of the arguments, as `Packages.open` reads them.
+        const root = switch (g.package) {
+            .tm_grammars => paths[0],
+            .yaml => paths[1],
+            .taplo => paths[2],
+        };
+        try w.print("{s}/{s}\n", .{ root, try g.path(arena) });
+    }
     try w.flush();
 }
 

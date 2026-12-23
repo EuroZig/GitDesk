@@ -77,8 +77,6 @@ pub fn build(b: *std.Build) void {
     const machine = modules.machine;
     const layers = modules.layers;
     const app = modules.app;
-    const issuez = modules.issuez;
-    const issues = modules.issues;
     const machine_file = b.path("src/machine.zig");
 
     // The C header of the core's ABI, for the shells. It isn't checked in.
@@ -210,15 +208,10 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("test/mutant_probe_test.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_app", .module = app },
+            .imports = modules.imports(b, &.{
                 .{ .name = "gitdesk_markdown", .module = modules.markdown },
-                .{ .name = "issuez", .module = issuez },
-                .{ .name = "gitdesk_issues", .module = issues },
                 .{ .name = "probe_options", .module = probe_options.createModule() },
-            },
+            }),
         }),
     });
     b.step("probe", "Explore, and run sessions through a host, for a planted fault").dependOn(
@@ -362,18 +355,13 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .sanitize_thread = sanitize_thread,
         .pic = true,
-        .imports = &.{
-            .{ .name = "uim", .module = uim },
-            .{ .name = "gitdesk_machine", .module = machine },
-            .{ .name = "gitdesk_app", .module = app },
+        .imports = modules.imports(b, &.{
             .{ .name = "nightwatch", .module = nightwatch },
-            .{ .name = "issuez", .module = issuez },
-            .{ .name = "gitdesk_issues", .module = issues },
             .{ .name = "gitdesk_askpass", .module = askpass_module },
             .{ .name = "gitdesk_build", .module = build_name },
             .{ .name = "gitdesk_syntax", .module = syntax },
             .{ .name = "gitdesk_grammars", .module = grammars },
-        },
+        }),
     });
     // The installed static library, with the header: what the macOS shell links and reads.
     var install_static: *std.Build.Step = undefined;
@@ -501,10 +489,10 @@ pub fn build(b: *std.Build) void {
         addSmokeRunner(b, runner_dir, smoke_user);
     }
 
-    // GitDesk's layers, read from its source, the askpass helper's, the command line tool's and the
-    // library's, whose `.zig`
-    // files are copied beside the test and read as source, and checked by type on the module of the machine. The
-    // test reads the copy's folders too, by the path `sources` gives it.
+    // GitDesk's layers, read from its source, the library's, the askpass helper's, the debug
+    // window's and the command line tool's, whose `.zig` files are copied beside the test and read
+    // as source, and checked by type on the module of the machine. The test reads the copy's
+    // folders too, by the path `sources` gives it.
     const layers_dir = b.addWriteFiles();
     _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
@@ -635,20 +623,15 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .sanitize_thread = sanitize_thread,
-            .imports = &.{
-                .{ .name = "uim", .module = uim },
-                .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_app", .module = app },
+            .imports = modules.imports(b, &.{
                 .{ .name = "gitdesk_core", .module = core },
-                .{ .name = "issuez", .module = issuez },
-                .{ .name = "gitdesk_issues", .module = issues },
                 .{ .name = "gitdesk_h", .module = header_module },
                 .{ .name = "gitdesk_replay", .module = replay },
                 .{ .name = "askpass_paths", .module = askpass_paths.createModule() },
                 .{ .name = "gitdesk_askpass", .module = askpass_module },
                 .{ .name = "http_remote", .module = http_remote_module },
                 .{ .name = "filter_options", .module = git_filter_options.createModule() },
-            },
+            }),
         }),
         .filters = git_filters,
     });
@@ -675,6 +658,19 @@ const Modules = struct {
     url: *std.Build.Module,
     app: *std.Build.Module,
     build_name: *std.Build.Module,
+
+    /// What the core and the tests on the app core import: the library, the machine, the app core
+    /// and the issues, then `more`.
+    fn imports(m: Modules, b: *std.Build, more: []const std.Build.Module.Import) []const std.Build.Module.Import {
+        const shared = [_]std.Build.Module.Import{
+            .{ .name = "uim", .module = m.uim },
+            .{ .name = "gitdesk_machine", .module = m.machine },
+            .{ .name = "gitdesk_app", .module = m.app },
+            .{ .name = "issuez", .module = m.issuez },
+            .{ .name = "gitdesk_issues", .module = m.issues },
+        };
+        return std.mem.concat(b.allocator, std.Build.Module.Import, &.{ &shared, more }) catch @panic("OOM");
+    }
 };
 
 /// A shell the step `debug` starts: the step that builds it, and the path of its program from the
@@ -1231,16 +1227,11 @@ fn addSimulationTest(
             .target = modules.target,
             .optimize = optimize,
             .sanitize_thread = sanitize_thread,
-            .imports = &.{
-                .{ .name = "uim", .module = modules.uim },
-                .{ .name = "gitdesk_machine", .module = modules.machine },
-                .{ .name = "gitdesk_app", .module = modules.app },
+            .imports = modules.imports(b, &.{
                 .{ .name = "gitdesk_markdown", .module = modules.markdown },
                 .{ .name = "gitdesk_build", .module = modules.build_name },
-                .{ .name = "issuez", .module = modules.issuez },
-                .{ .name = "gitdesk_issues", .module = modules.issues },
                 .{ .name = "simulation_options", .module = simulation_options.createModule() },
-            },
+            }),
         }),
     });
 }

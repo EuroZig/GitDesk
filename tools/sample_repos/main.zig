@@ -100,6 +100,27 @@ pub const Repo = struct {
         try dir.deleteTree(r.io, sub);
     }
 
+    /// Builds a bare repository at `server` of the samples' folder from the commits `make`
+    /// makes in a working copy at `work`, on the clock of `r`.
+    pub fn serve(r: *Repo, server: []const u8, work: []const u8, make: *const fn (w: *Repo) anyerror!void) !void {
+        try r.deleteUnder(server);
+        _ = try r.git(&.{ "init", "--quiet", try r.under(work) });
+        var w = try r.other(work);
+        w.clock = r.clock;
+        try make(&w);
+        r.clock = w.clock;
+        _ = try r.git(&.{ "clone", "--quiet", "--bare", try r.under(work), try r.under(server) });
+    }
+
+    /// A colleague's clone of `bare` at `sub` of the samples' folder, on the clock of `r`: the
+    /// caller takes its clock back once the colleague has committed.
+    pub fn colleague(r: *Repo, bare: []const u8, sub: []const u8) !Repo {
+        _ = try r.git(&.{ "clone", "--quiet", bare, try r.under(sub) });
+        var c = try r.other(sub);
+        c.clock = r.clock;
+        return c;
+    }
+
     pub fn write(r: *Repo, sub: []const u8, data: []const u8) !void {
         var dir = try Io.Dir.cwd().openDir(r.io, r.path, .{});
         defer dir.close(r.io);
@@ -379,10 +400,11 @@ pub fn main(init: std.process.Init) !u8 {
     var env = Environ.Map.init(arena);
     try env.put("PATH", init.environ_map.get("PATH") orelse "/usr/local/bin:/usr/bin:/bin");
     try env.put("LC_ALL", "C");
+    // The samples' folder, git run in it: each sample's repository is `other` of it.
+    var folder: Repo = .{ .arena = arena, .io = io, .root = root, .path = root, .env = &env };
     if (building) {
         // The samples are no repository's files: in one, git would see them as its own.
-        var probe: Repo = .{ .arena = arena, .io = io, .root = root, .path = root, .env = &env };
-        if (try probe.tryGit(&.{ "rev-parse", "--show-toplevel" })) |top| {
+        if (try folder.tryGit(&.{ "rev-parse", "--show-toplevel" })) |top| {
             std.debug.print("gitdesk-sample-repos: {s} is in the repository {s}; name a folder outside it\n", .{
                 root,
                 top,
@@ -409,13 +431,7 @@ pub fn main(init: std.process.Init) !u8 {
         for (chosen) |sample| {
             try dir.deleteTree(io, sample.name);
             try dir.createDirPath(io, sample.name);
-            var repo: Repo = .{
-                .arena = arena,
-                .io = io,
-                .root = root,
-                .path = try std.fs.path.join(arena, &.{ root, sample.name }),
-                .env = &env,
-            };
+            var repo = try folder.other(sample.name);
             try sample.build(&repo);
             const tasks = try std.mem.concat(arena, u8, &.{ "tasks/", sample.name, ".md" });
             try dir.writeFile(io, .{ .sub_path = tasks, .data = sample.tasks });
@@ -429,13 +445,7 @@ pub fn main(init: std.process.Init) !u8 {
     var held: usize = 0;
     for (chosen) |sample| {
         try out.print("{s}\n", .{sample.name});
-        var repo: Repo = .{
-            .arena = arena,
-            .io = io,
-            .root = root,
-            .path = try std.fs.path.join(arena, &.{ root, sample.name }),
-            .env = &env,
-        };
+        var repo = try folder.other(sample.name);
         for (sample.checks, 1..) |check, number| {
             const holds = check.holds(&repo) catch |err| blk: {
                 try out.print("  {d} can't be checked: {t}\n", .{ number, err });

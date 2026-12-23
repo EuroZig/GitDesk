@@ -24,17 +24,15 @@ pub const sample: main.Sample = .{
 const photos_server = "server/meadow-photos.git";
 const release_subject = "Set the version to 1.2";
 
-fn build(r: *Repo) !void {
-    // The photographs' server.
-    try r.deleteUnder(photos_server);
-    const work = ".build-home/meadow-photos";
-    _ = try r.git(&.{ "init", "--quiet", try r.under(work) });
-    var photos = try r.other(work);
-    try photos.commitFiles(Person.aiko, 0, "Start the photographs of the guide", &.{
+fn photosCommits(w: *Repo) !void {
+    try w.commitFiles(Person.aiko, 0, "Start the photographs of the guide", &.{
         .{ .path = "README.md", .data = photos_readme },
         .{ .path = "credits.md", .data = photos_credits },
     });
-    _ = try r.git(&.{ "clone", "--quiet", "--bare", try r.under(work), try r.under(photos_server) });
+}
+
+fn build(r: *Repo) !void {
+    try r.serve(photos_server, ".build-home/meadow-photos", photosCommits);
 
     const day = 24 * 60;
     _ = try r.git(&.{ "init", "--quiet" });

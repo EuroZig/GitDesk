@@ -6,7 +6,8 @@
 #
 # For each place <n> of `tools/mutate.zig`: plants the fault, runs the stage, appends what it
 # found to <out>, and takes the fault back. Run it in a worktree of its own: it changes src/, and
-# refuses to start where src/ holds changes that aren't committed.
+# refuses to start where src/ holds changes that aren't committed. A place the mutator doesn't
+# have is noted as `none`; a mutator that doesn't compile, or is called wrong, stops the run.
 #
 # `fast` runs `zig build test-fast` and appends a line: `FAST <n> passed`, `FAST <n> failed`
 # with the first line that says so, `FAST <n> compile-error` with the compiler's, or
@@ -75,15 +76,30 @@ git diff --quiet HEAD -- src || {
     echo "src/ has changes that aren't committed: commit them, or run in a worktree of its own" >&2
     exit 1
 }
-trap 'git checkout -q -- src' EXIT
+# The mutator is built once, outside the cache that is emptied below: where it ran through
+# `zig run`, a mutator that doesn't compile would exit with 1, as one without the place does.
+mutator_dir=$(mktemp -d)
+trap 'git checkout -q -- src; rm -rf "$mutator_dir"' EXIT
+mutator=$mutator_dir/mutate
+zig build-exe tools/mutate.zig -femit-bin="$mutator" 2>>"$out" || {
+    echo "tools/mutate.zig doesn't compile" | tee -a "$out" >&2
+    exit 1
+}
 for n in "$@"; do
     # Each fault builds anew, and the cache keeps every build: past 8 GB it is emptied.
     [ "$(du -sk "$cache" 2>/dev/null | cut -f1)" -gt 8000000 ] 2>/dev/null && rm -rf "$cache"
     # A fault that can't be taken back would stand under the next: the run stops.
     git checkout -q -- src || { echo "src not restored before $n" | tee -a "$out" >&2; exit 1; }
-    if ! zig run tools/mutate.zig -- apply "$n" 2>>"$out"; then
+    "$mutator" apply "$n" 2>>"$out"
+    status=$?
+    if [ "$status" -eq 1 ]; then
+        # The mutator has no place <n>.
         if [ "$mode" = fast ]; then echo "FAST $n none" >>"$out"; else echo "MUTANT $n none" >>"$out"; fi
         continue
+    elif [ "$status" -ne 0 ]; then
+        # A wrong call: every place after would fail the same.
+        echo "tools/mutate.zig exited with $status at $n" | tee -a "$out" >&2
+        exit 1
     fi
     "$mode" "$n"
 done

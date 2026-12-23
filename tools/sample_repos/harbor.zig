@@ -31,17 +31,6 @@ const fix_subject = "Spell high water right";
 const identity_name = "Sam Okafor";
 const identity_email = "sam.okafor@harbour-office.example";
 
-/// Builds a bare repository at `server` from the commits `commits` makes in a working copy.
-fn serve(r: *Repo, server: []const u8, work: []const u8, commits: *const fn (w: *Repo) anyerror!void) !void {
-    try r.deleteUnder(server);
-    _ = try r.git(&.{ "init", "--quiet", try r.under(work) });
-    var w = try r.other(work);
-    w.clock = r.clock;
-    try commits(&w);
-    r.clock = w.clock;
-    _ = try r.git(&.{ "clone", "--quiet", "--bare", try r.under(work), try r.under(server) });
-}
-
 fn tideCommits(w: *Repo) !void {
     try w.commitFiles(Person.tomas, 0, "Add the tables for 2026", &.{
         .{ .path = "README.md", .data = data_readme },
@@ -64,8 +53,8 @@ fn unityCommits(w: *Repo) !void {
 }
 
 fn build(r: *Repo) !void {
-    try serve(r, unity_server, ".build-home/unity", unityCommits);
-    try serve(r, tide_server, ".build-home/tide-data", tideCommits);
+    try r.serve(unity_server, ".build-home/unity", unityCommits);
+    try r.serve(tide_server, ".build-home/tide-data", tideCommits);
 
     _ = try r.git(&.{ "init", "--quiet" });
     try r.commitFiles(Person.priya, 24 * 60, "Start harbor, a library of tide tables", &.{

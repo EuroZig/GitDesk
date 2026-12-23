@@ -54,10 +54,7 @@ fn build(r: *Repo) !void {
     _ = try r.git(&.{ "push", "--quiet", "--set-upstream", "origin", "main" });
 
     // A colleague's fix, sent as a patch.
-    const colleague_path = try r.under(".build-home/beacon-colleague");
-    _ = try r.git(&.{ "clone", "--quiet", bare, colleague_path });
-    var colleague = try r.other(".build-home/beacon-colleague");
-    colleague.clock = r.clock;
+    var colleague = try r.colleague(bare, ".build-home/beacon-colleague");
     try colleague.commitFiles(Person.priya, 24 * 60, fix_subject ++ "\n\n" ++ fix_body, &.{
         .{ .path = "lib/beacon/beam.rb", .data = beam_fixed },
     });

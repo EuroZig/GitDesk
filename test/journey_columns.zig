@@ -51,16 +51,9 @@ fn dialog(j: *Journey) !t.EditColumnsModel {
     return j.modelOf(.EditColumnsDialog);
 }
 
-/// The names of the rows of the dialog, in their order.
-fn names(j: *Journey) ![]const []const u8 {
-    const rows = (try dialog(j)).columns;
-    const out = try j.arena.allocator().alloc([]const u8, rows.len);
-    for (out, rows) |*name, row| name.* = row.name;
-    return out;
-}
-
+/// The rows of the dialog are named `expected`, in their order.
 fn expectNames(j: *Journey, expected: []const []const u8) !void {
-    try expectEqualDeep(expected, try names(j));
+    try journey.expectRowNames(expected, (try dialog(j)).columns);
 }
 
 /// The rows of the form as they are, with the row at `at` named `name`: what a shell sends as a

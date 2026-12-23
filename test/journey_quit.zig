@@ -296,11 +296,7 @@ test "a quit during a commit waits for git, and reads no status after it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
-    j.send(.@"commit.submit", {});
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
-    _ = try j.step(.@"Op.Commit", .@"Git.Commit");
+    _ = try j.commitToMessage();
     // The commit blocks the window, and the quit still gets through.
     try expectEqualStrings("Committing\u{2026}", (try j.busy()).?);
     try quit(j, &.{journey.demo});

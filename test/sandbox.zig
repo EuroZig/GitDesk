@@ -714,10 +714,7 @@ pub fn awaitFile(io: Io, path: []const u8) !void {
 }
 
 /// The strings `actual` are `expected`, in their order.
-pub fn expectEqualStringLists(expected: []const []const u8, actual: []const []const u8) !void {
-    try std.testing.expectEqual(expected.len, actual.len);
-    for (expected, actual) |want, got| try std.testing.expectEqualStrings(want, got);
-}
+pub const expectEqualStringLists = @import("journey.zig").expectStrings;
 
 /// What git or an executor said, `said`, holds `words`: the words of the case a test is about,
 /// and not of any failure.

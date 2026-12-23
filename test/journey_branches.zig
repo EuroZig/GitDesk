@@ -1409,18 +1409,26 @@ test "a rebase and its restore that both fail end with the rebase's error, and a
     try expect(!j.state().repo.hasStash);
 }
 
+/// What git says of a switch whose changes the branch would overwrite.
+const overwrite_refused = "error: Your local changes to the following files would be overwritten by checkout";
+
+/// The switch the dialog submitted stashes the changes, and git refuses it (`overwrite_refused`):
+/// the status it left holds no change, and the stash of main.
+fn switchRefused(j: *Journey) !void {
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
+    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = overwrite_refused }, j.status(.{
+        .changes = no_changes,
+        .stashes = journey.main_stash,
+    }));
+}
+
 test "a switch that fails restores the changes it stashed" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
-    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
-    const refused = "error: Your local changes to the following files would be overwritten by checkout";
-    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = refused }, j.status(.{
-        .changes = no_changes,
-        .stashes = journey.main_stash,
-    }));
+    try switchRefused(j);
     _ = try j.step(.@"Op.StashAndCheckout", .@"Git.StashPop");
     try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPop" = {} });
@@ -1437,12 +1445,7 @@ test "a switch that fails and whose restore conflicts shows the changes, a notic
     defer j.destroy();
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
-    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
-    const refused = "error: Your local changes to the following files would be overwritten by checkout";
-    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = refused }, j.status(.{
-        .changes = no_changes,
-        .stashes = journey.main_stash,
-    }));
+    try switchRefused(j);
     // The restore conflicts: the conflicts are left, and the stash is dropped, as GitHub Desktop
     // drops it.
     const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
@@ -1450,14 +1453,15 @@ test "a switch that fails and whose restore conflicts shows the changes, a notic
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
     const failure = (try j.shown()).@"error".?;
     try expectEqual(.@"Git.MergeConflict", failure.name);
-    try expectEqualStrings(refused ++ "\nCONFLICT in app.js", failure.cause);
+    try expectEqualStrings(overwrite_refused ++ "\nCONFLICT in app.js", failure.cause);
     // The switch dialog closes, and the changes show the conflicts with their banner, as after a
     // Restore; a notice says why the switch failed (ADR 0248).
     try j.expectStack(&.{.ChangesView});
     const changes = try j.topModel(.ChangesView);
     try expect(changes.banner != null);
     try expectEqual(.conflictsLeft, j.app.st().operation.?);
-    try expectEqualStrings("Couldn't switch branch: " ++ refused ++ "\nCONFLICT in app.js", changes.notice.?.text);
+    const said = "Couldn't switch branch: " ++ overwrite_refused ++ "\nCONFLICT in app.js";
+    try expectEqualStrings(said, changes.notice.?.text);
     try expectEqualStrings("main", j.app.st().branch);
     try expect(!j.state().repo.hasStash);
     j.send(.@"conflicts.view", {});
@@ -1473,12 +1477,7 @@ test "a switch over the branch's stash that fails and whose restore conflicts cl
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog, .ConfirmOverwriteStashDialog });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
-    const refused = "error: Your local changes to the following files would be overwritten by checkout";
-    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = refused }, j.status(.{
-        .changes = no_changes,
-        .stashes = journey.main_stash,
-    }));
+    try switchRefused(j);
     const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     // Both questions close, and the changes show the conflicts with their banner (ADR 0248).

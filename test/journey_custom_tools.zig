@@ -12,7 +12,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };
+const vscode = journey.vscode;
 const tools: t.CompareTools = .{ .diffTools = &.{vscode}, .mergeTools = &.{vscode} };
 
 /// The field `field` of the sheet changes to what `fields` holds, and applies it.

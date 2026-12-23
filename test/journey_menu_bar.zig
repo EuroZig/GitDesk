@@ -229,7 +229,7 @@ test "The items Waits For of a milestone's menu act from every view of a reposit
     try j.tour(behind, waitForMilestone);
 }
 
-const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };
+const vscode = journey.vscode;
 
 /// Open in Diff Tool, offered where a file of the changes or of the commits selected is: the menu
 /// of a changed file, of a commit's file and of the gutter of the changes' diff. The changes and

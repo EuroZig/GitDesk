@@ -431,11 +431,8 @@ test "a report of the refs that comes once the call read on is refused as stale"
     try j.answer(.@"Op.ShowAuthors", .{ .@"Git.Authors" = .{} });
     j.send(.@"area.select", .{ .area = .changes });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update notes" } });
-    j.send(.@"commit.submit", {});
+    _ = try j.commitToMessage();
     const id = try j.idOf(.@"Op.Commit");
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
     const after = j.status(.{ .changes = no_changes, .commits = committed_commits });
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = after });

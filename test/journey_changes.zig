@@ -21,21 +21,17 @@ fn diffOf(path: ?[]const u8) t.LoadedDiff {
 /// The newest Op.RefreshStatus reads `status`, then `diff` if it asks for the diff that is shown,
 /// then the issues, of which `demo` keeps none.
 fn refreshWith(j: *Journey, status: t.Status, diff: ?t.LoadedDiff) !void {
-    const id = try j.idOf(.@"Op.RefreshStatus");
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = status });
-    const asks = if (j.rt.request(id)) |r| r.waitsFor() == .@"Git.Diff" else false;
-    if (asks) try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = diff orelse return error.TestDiffAskedFor });
+    try j.answerDiffIfAsked(.@"Op.RefreshStatus", diff);
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
 }
 
 /// The newest Op.TrackWithLfs writes `.gitattributes`, reads `status`, then `diff` if it asks for
 /// the diff that is shown.
 fn trackedWith(j: *Journey, status: t.Status, diff: t.LoadedDiff) !void {
-    const id = try j.idOf(.@"Op.TrackWithLfs");
     try j.answer(.@"Op.TrackWithLfs", .{ .@"Git.LfsTrack" = {} });
     try j.answer(.@"Op.TrackWithLfs", .{ .@"Git.Status" = status });
-    const asks = if (j.rt.request(id)) |r| r.waitsFor() == .@"Git.Diff" else false;
-    if (asks) try j.answer(.@"Op.TrackWithLfs", .{ .@"Git.Diff" = diff });
+    try j.answerDiffIfAsked(.@"Op.TrackWithLfs", diff);
 }
 
 test "selecting a file highlights it at once and asks for its diff" {
@@ -1331,11 +1327,7 @@ test "a commit is made with each option of the menu, and git is told of those on
         j.send(.@"commitOptions.toggle", .{ .option = option });
     }
     try expectEqualStrings("3 options", (try j.topModel(.ChangesView)).commitOptions.label.?);
-    j.send(.@"commit.submit", {});
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
-    const message = try j.step(.@"Op.Commit", .@"Git.Commit");
+    const message = try j.commitToMessage();
     try expect(message.allowEmpty);
     try expectEqualSlices(t.CommitFlag, &.{ .bypassHooks, .signedOffBy }, message.options);
 }
@@ -2418,10 +2410,7 @@ test "a failed step is followed by the status it left, and then the operation fa
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", {});
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    _ = try j.commitToMessage();
     // A hook refuses the commit: the index is set back before the status is read, and holds
     // nothing of the commit.
     try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" });
@@ -2441,10 +2430,7 @@ test "an index that can't be set back after a failed commit ends the call with t
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", {});
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    _ = try j.commitToMessage();
     try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" });
     // Setting the index back fails too: the status is still read, and the error is the commit's.
     try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the index can't be written" });
@@ -3757,13 +3743,9 @@ test "the field Co-Authors offers the people the issues and the history name, an
     // The commit names each in a trailer, but those its description's trailers name already.
     const description = "Why\n\nCo-authored-by: Bo <bo@example.com>";
     j.edit(.{ .CommitMessageForm = .{ .summary = "Credit", .description = description } });
-    j.send(.@"commit.submit", {});
-    const request = try j.params(.@"Op.Commit");
-    try expectNames(request.coAuthors, &.{"Linus Torvalds"});
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
-    try expectNames((try j.step(.@"Op.Commit", .@"Git.Commit")).coAuthors, &.{"Linus Torvalds"});
+    const message = try j.commitToMessage();
+    try expectNames((try j.params(.@"Op.Commit")).coAuthors, &.{"Linus Torvalds"});
+    try expectNames(message.coAuthors, &.{"Linus Torvalds"});
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }));
     // They stay for the next commit, as GitHub Desktop keeps them, until the field is hidden.
     try expectNames((try coAuthorsOf(j)).?.people, &.{ "Bo Ek", "Linus Torvalds" });

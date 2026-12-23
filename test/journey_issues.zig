@@ -1924,11 +1924,8 @@ fn closing(j: *Journey, read: t.Issues, ids: []const []const u8) !t.Issues {
 /// command after `Git.Commit`.
 fn committed(j: *Journey, summary: []const u8, description: []const u8) !t.CommitRequest {
     j.edit(.{ .CommitMessageForm = .{ .summary = summary, .description = description } });
-    j.send(.@"commit.submit", {});
+    _ = try j.commitToMessage();
     const request = try j.params(.@"Op.Commit");
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
     return request;
 }

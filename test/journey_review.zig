@@ -34,11 +34,7 @@ fn marked(j: *Journey) t.Status {
     return j.status(.{ .branches = branches, .branchTips = tips, .worktrees = worktrees });
 }
 
-/// The row of `branch` among `rows`.
-fn rowOf(rows: []const t.BranchRow, branch: []const u8) !t.BranchRow {
-    for (rows) |row| if (row.branch) |name| if (std.mem.eql(u8, name, branch)) return row;
-    return error.TestExpectedRow;
-}
+const rowOf = journey.branchRow;
 
 test "a branch fully merged into the default one, and one without a commit for six months, are marked" {
     const j = try Journey.start(.{ .pinned_branches = &.{.{ .repository = journey.demo, .branches = &.{"old"} }} });

@@ -14,9 +14,7 @@ const branches: []const []const u8 = &.{ "main", "feature/api", "feature/ui" };
 
 /// The row of the local branch `name` in the sidebar of the changes.
 fn rowOf(j: *Journey, name: []const u8) !t.BranchRow {
-    const rows = (try j.modelOf(.ChangesView)).chrome.sidebar.branches;
-    for (rows) |row| if (row.branch) |branch| if (std.mem.eql(u8, branch, name)) return row;
-    return error.TestExpectedRow;
+    return journey.branchRow((try j.modelOf(.ChangesView)).chrome.sidebar.branches, name);
 }
 
 test "a branch based on the one checked out is stacked on it, one made from a commit on none" {

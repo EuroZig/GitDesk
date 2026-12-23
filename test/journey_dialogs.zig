@@ -2036,7 +2036,7 @@ test "a shell that lists no program offers the default, and the program the sett
 }
 
 const filemerge: t.Program = .{ .id = "filemerge", .name = "FileMerge" };
-const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };
+const vscode = journey.vscode;
 const tools: t.CompareTools = .{ .diffTools = &.{ filemerge, vscode }, .mergeTools = &.{ filemerge, vscode } };
 
 test "the settings list the diff and merge tools installed, none chosen at first" {

@@ -1003,10 +1003,7 @@ test "a commit and a refresh read the comparison again, and a call without one r
     // A commit from the changes view makes the current branch one ahead.
     j.send(.@"area.select", .{ .area = .changes });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
-    j.send(.@"commit.submit", {});
-    try j.noLargeFiles(.@"Op.Commit");
-    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
-    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    _ = try j.commitToMessage();
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{ .ahead = 1, .changes = &.{} }) });
     try expectEqualStrings("feature-x", (try j.step(.@"Op.Commit", .@"Git.Compare")).branch);
@@ -3552,8 +3549,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
 
 /// The row of the sidebar's branches whose branch is `branch`.
 fn branchRow(model: t.HistoryModel, branch: []const u8) !t.BranchRow {
-    for (model.chrome.sidebar.branches) |row| if (row.branch) |name| if (std.mem.eql(u8, name, branch)) return row;
-    return error.TestExpectedRow;
+    return journey.branchRow(model.chrome.sidebar.branches, branch);
 }
 
 /// The history of feature-x, which is not checked out, shown with its first page: the commits

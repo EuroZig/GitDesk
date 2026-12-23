@@ -71,16 +71,9 @@ fn rowsOf(j: *Journey) ![]t.MirrorRow {
     return j.arena.allocator().dupe(t.MirrorRow, rows);
 }
 
-/// The names of the rows of the dialog, in their order.
-fn names(j: *Journey) ![]const []const u8 {
-    const rows = (try dialog(j)).mirrors;
-    const out = try j.arena.allocator().alloc([]const u8, rows.len);
-    for (out, rows) |*name, row| name.* = row.name;
-    return out;
-}
-
+/// The rows of the dialog are named `expected`, in their order.
 fn expectNames(j: *Journey, expected: []const []const u8) !void {
-    try expectEqualDeep(expected, try names(j));
+    try journey.expectRowNames(expected, (try dialog(j)).mirrors);
 }
 
 /// The list edited as a shell sends a row edited in place: every row as the form holds it, and the

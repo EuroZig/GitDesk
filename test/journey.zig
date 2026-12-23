@@ -194,6 +194,9 @@ pub const started: i64 = 1796083200 * std.time.ms_per_s;
 pub const git_program = "/usr/bin/git";
 pub const new_git: t.Version = .{ .major = 2, .minor = 54, .patch = 0 };
 
+/// Visual Studio Code, a program the shell finds, as a diff or a merge tool.
+pub const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };
+
 /// The diff the changes view shows with its rows: the case `lines` of its diff area.
 pub fn linesOf(model: t.ChangesModel) !t.DiffView {
     return switch (model.diff) {
@@ -331,38 +334,84 @@ pub const Journey = struct {
     version: u64 = 0,
     /// Counts the points the journey reaches.
     counter: S.Counter,
-    /// The rows of the diff each window showed last, by the window's id (`checkRows`).
-    rows_shown: std.AutoHashMapUnmanaged(u64, RowsShown) = .empty,
-    /// The commits of the history each window showed last, by the window's id (`checkLists`).
-    commits_shown: std.AutoHashMapUnmanaged(u64, CommitsShown) = .empty,
-    /// The sidebar each window showed last, by the window's id (`checkLists`).
-    sidebars_shown: std.AutoHashMapUnmanaged(u64, SidebarShown) = .empty,
+    /// The rows of the diff each window showed last (`checkRows`).
+    rows_shown: Kept(RowsShown) = .{},
+    /// The commits of the history each window showed last (`checkLists`).
+    commits_shown: Kept(CommitsShown) = .{},
+    /// The sidebar each window showed last (`checkLists`).
+    sidebars_shown: Kept(SidebarShown) = .{},
     /// Set by a journey that shows `Internal` or `Result.Invalid` on purpose: else an event that
     /// shows one, as the error of a window or in its notice, ends the journey (`checkShown`).
     expects_internal: bool = false,
 
+    /// What each window showed last of `T`, by the window's id, each in an arena of its own: `T`'s
+    /// `since(next, before)` holds what a window shows to what it showed before.
+    fn Kept(comptime T: type) type {
+        return struct {
+            const Self = @This();
+            const Entry = struct { arena: std.heap.ArenaAllocator, shown: T };
+
+            windows: std.AutoHashMapUnmanaged(u64, Entry) = .empty,
+
+            /// Keeps `next`, made in `arena`, as what the window `id` showed last, once `since`
+            /// held it to what the window showed before; the arena of that is freed.
+            fn keep(kept: *Self, gpa: Allocator, id: u64, arena: std.heap.ArenaAllocator, next: T) void {
+                const entry = must(kept.windows.getOrPut(gpa, id));
+                if (entry.found_existing) {
+                    next.since(entry.value_ptr.shown);
+                    entry.value_ptr.arena.deinit();
+                }
+                entry.value_ptr.* = .{ .arena = arena, .shown = next };
+            }
+
+            fn deinit(kept: *Self, gpa: Allocator) void {
+                var each = kept.windows.valueIterator();
+                while (each.next()) |entry| entry.arena.deinit();
+                kept.windows.deinit(gpa);
+            }
+        };
+    }
+
     /// The rows of both lists of the diff a window showed, in a view, and their `rowsKey`.
     const RowsShown = struct {
-        arena: std.heap.ArenaAllocator,
         view: M.View,
         key: u64,
         lines: []const M.Item,
         pairs: []const M.Item,
         words: []const M.Item,
+
+        fn since(next: RowsShown, before: RowsShown) void {
+            if (before.view != next.view or before.key != next.key) return;
+            if (!uim.typed.eql(before.lines, next.lines) or !uim.typed.eql(before.pairs, next.pairs) or
+                !uim.typed.eql(before.words, next.words))
+            {
+                std.debug.panic("the rows of the diff of {t} changed, and its rowsKey did not", .{next.view});
+            }
+        }
     };
 
     /// The rows of the list `commits` a window's history showed, every one loaded, and their
     /// `rowsKey`.
     const CommitsShown = struct {
-        arena: std.heap.ArenaAllocator,
         key: u64,
         items: []const M.Item,
+
+        fn since(next: CommitsShown, before: CommitsShown) void {
+            if (before.key == next.key and !uim.typed.eql(before.items, next.items)) {
+                std.debug.panic("the commits of the history changed, and their rowsKey did not", .{});
+            }
+        }
     };
 
     /// The sidebar a window showed, with its `rowsKey`.
     const SidebarShown = struct {
-        arena: std.heap.ArenaAllocator,
         sidebar: t.Sidebar,
+
+        fn since(next: SidebarShown, before: SidebarShown) void {
+            if (before.sidebar.rowsKey == next.sidebar.rowsKey and !sameRows(before.sidebar, next.sidebar)) {
+                std.debug.panic("the rows of the sidebar changed, and its rowsKey did not", .{});
+            }
+        }
     };
 
     /// A session that has loaded its state: in `ChangesView` of `demo`, unless `options` say otherwise.
@@ -394,8 +443,7 @@ pub const Journey = struct {
         j.rt = Rt.create(gpa, .of(j.core));
         if (recording) |r| r.begin(r.ptr, j.rt, given);
         j.counter.listen(j.rt);
-        j.ev = j.eventOf(j.rt.start());
-        j.collect();
+        j.took(j.rt.start());
         return j;
     }
 
@@ -487,27 +535,13 @@ pub const Journey = struct {
             const pairs = uim.typed.clone(a, j.rt.slice(a, w.id, .diffPairs, 0, all, w.revision) orelse &.{});
             const words = uim.typed.clone(a, j.rt.slice(a, w.id, .diffWords, 0, all, w.revision) orelse &.{});
             // The arena moves into what is kept once nothing more is made in it.
-            const next: RowsShown = .{
-                .arena = arena,
+            j.rows_shown.keep(j.gpa, w.id, arena, .{
                 .view = view,
                 .key = diff.rowsKey,
                 .lines = lines,
                 .pairs = pairs,
                 .words = words,
-            };
-            const entry = must(j.rows_shown.getOrPut(j.gpa, w.id));
-            if (entry.found_existing) {
-                const before = entry.value_ptr;
-                if (before.view == view and before.key == diff.rowsKey) {
-                    if (!uim.typed.eql(before.lines, next.lines) or !uim.typed.eql(before.pairs, next.pairs) or
-                        !uim.typed.eql(before.words, next.words))
-                    {
-                        std.debug.panic("the rows of the diff of {t} changed, and its rowsKey did not", .{view});
-                    }
-                }
-                before.arena.deinit();
-            }
-            entry.value_ptr.* = next;
+            });
         }
     }
 
@@ -525,30 +559,12 @@ pub const Journey = struct {
                 const read = j.rt.slice(a, w.id, .commits, 0, std.math.maxInt(u32), w.revision) orelse &.{};
                 const items = uim.typed.clone(a, read);
                 // The arena moves into what is kept once nothing more is made in it.
-                const next: CommitsShown = .{ .arena = arena, .key = list.rowsKey, .items = items };
-                const entry = must(j.commits_shown.getOrPut(j.gpa, w.id));
-                if (entry.found_existing) {
-                    const before = entry.value_ptr;
-                    if (before.key == list.rowsKey and !uim.typed.eql(before.items, next.items)) {
-                        std.debug.panic("the commits of the history changed, and their rowsKey did not", .{});
-                    }
-                    before.arena.deinit();
-                }
-                entry.value_ptr.* = next;
+                j.commits_shown.keep(j.gpa, w.id, arena, .{ .key = list.rowsKey, .items = items });
             };
             const sidebar = (chromeOfWindow(w) orelse continue).sidebar;
             var arena: std.heap.ArenaAllocator = .init(j.gpa);
             const copy = uim.typed.clone(arena.allocator(), sidebar);
-            const next: SidebarShown = .{ .arena = arena, .sidebar = copy };
-            const entry = must(j.sidebars_shown.getOrPut(j.gpa, w.id));
-            if (entry.found_existing) {
-                const before = entry.value_ptr;
-                if (before.sidebar.rowsKey == sidebar.rowsKey and !sameRows(before.sidebar, sidebar)) {
-                    std.debug.panic("the rows of the sidebar changed, and its rowsKey did not", .{});
-                }
-                before.arena.deinit();
-            }
-            entry.value_ptr.* = next;
+            j.sidebars_shown.keep(j.gpa, w.id, arena, .{ .sidebar = copy });
         }
     }
 
@@ -639,14 +655,8 @@ pub const Journey = struct {
         j.core.destroy();
         j.asked.deinit(j.gpa);
         j.handed.deinit(j.gpa);
-        var kept = j.rows_shown.valueIterator();
-        while (kept.next()) |rows| rows.arena.deinit();
         j.rows_shown.deinit(j.gpa);
-        var histories = j.commits_shown.valueIterator();
-        while (histories.next()) |kept_commits| kept_commits.arena.deinit();
         j.commits_shown.deinit(j.gpa);
-        var sidebars = j.sidebars_shown.valueIterator();
-        while (sidebars.next()) |kept_sidebar| kept_sidebar.arena.deinit();
         j.sidebars_shown.deinit(j.gpa);
         j.arena.deinit();
         j.gpa.destroy(j);
@@ -751,21 +761,18 @@ pub const Journey = struct {
 
     /// Sends `action` with the payload of its type, `{}` for none.
     pub fn send(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action)) void {
-        j.ev = j.eventOf(j.rt.send(j.window, action, payload, null));
-        j.collect();
+        j.sendIn(j.window, action, payload);
     }
 
     /// Sends `action` for the view stack of `revision`, as a shell that acted on it.
     pub fn sendAt(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action), revision: u64) void {
-        j.ev = j.eventOf(j.rt.send(j.window, action, payload, revision));
-        j.collect();
+        j.took(j.rt.send(j.window, action, payload, revision));
     }
 
     /// Sends `action` in the window `window`, or to the app with none, as a shell of several
     /// windows does.
     pub fn sendIn(j: *Journey, window: ?u64, comptime action: M.Action, payload: M.PayloadOf(action)) void {
-        j.ev = j.eventOf(j.rt.send(window, action, payload, null));
-        j.collect();
+        j.took(j.rt.send(window, action, payload, null));
     }
 
     /// Sends `action`, one of `app_actions` or another the view on top takes with no payload, with
@@ -802,8 +809,7 @@ pub const Journey = struct {
     }
 
     pub fn edit(j: *Journey, fields: M.Fields) void {
-        j.ev = j.eventOf(j.rt.edit(j.window.?, fields, null));
-        j.collect();
+        j.took(j.rt.edit(j.window.?, fields, null));
     }
 
     /// An issue's text as a shell that edits its Markdown as plain text reports it: one opaque
@@ -889,8 +895,7 @@ pub const Journey = struct {
     }
 
     pub fn notify(j: *Journey, notification: M.Notification) void {
-        j.ev = j.eventOf(j.rt.notify(notification));
-        j.collect();
+        j.took(j.rt.notify(notification));
     }
 
     /// The run of the source that starts `task` starts it, as its runner does: an interval that
@@ -903,16 +908,14 @@ pub const Journey = struct {
 
     /// The run `run_id` starts `task`, whether it is on or not.
     pub fn postTaskOn(j: *Journey, run_id: u64, task: M.Task) void {
-        j.ev = j.eventOf(j.rt.postTask(run_id, task));
-        j.collect();
+        j.took(j.rt.postTask(run_id, task));
     }
 
     /// The run of the source that posts `notification` posts it, as its runner does.
     /// `error.SourceOff` while no run of the source is on.
     pub fn post(j: *Journey, notification: M.Notification) !void {
         const on = j.runOf(M.sourceOfKind(std.meta.activeTag(notification)).?) orelse return error.SourceOff;
-        j.ev = j.eventOf(j.rt.post(on.id, notification));
-        j.collect();
+        j.took(j.rt.post(on.id, notification));
     }
 
     /// The run of `source` that is on, if one is.
@@ -925,8 +928,7 @@ pub const Journey = struct {
 
     /// An executor reports progress for the last effect the call `id` asked for, under its step.
     pub fn progress(j: *Journey, id: u64, data: M.Progress) void {
-        j.ev = j.eventOf(j.rt.progress(id, j.stepOf(id), data));
-        j.collect();
+        j.took(j.rt.progress(id, j.stepOf(id), data));
     }
 
     /// The step of the last effect the call `id` asked for; 1 for a call that asked for none.
@@ -936,13 +938,18 @@ pub const Journey = struct {
 
     /// The user asks to cancel the call `id`.
     pub fn cancel(j: *Journey, id: u64) void {
-        j.ev = j.eventOf(j.rt.cancel(id));
-        j.collect();
+        j.took(j.rt.cancel(id));
     }
 
     /// Shows the top view again.
     pub fn refresh(j: *Journey) void {
-        j.ev = j.eventOf(j.rt.refresh());
+        j.took(j.rt.refresh());
+    }
+
+    /// The journey reads `ev`, what the runtime answered a message with (`eventOf`), and collects
+    /// the effects the calls it started ask for.
+    fn took(j: *Journey, ev: Rt.Event) void {
+        j.ev = j.eventOf(ev);
         j.collect();
     }
 
@@ -1107,8 +1114,7 @@ pub const Journey = struct {
 
     /// Resolves the effect at `at`, a step of the call `id`: one of a step the call has left comes late.
     pub fn resolveAt(j: *Journey, id: u64, at: u32, outcome: Rt.Outcome) void {
-        j.ev = j.eventOf(j.rt.resolve(id, at, outcome));
-        j.collect();
+        j.took(j.rt.resolve(id, at, outcome));
     }
 
     /// The area Issues shown, and HEAD's files it reads beside the issues read as none.
@@ -1142,7 +1148,7 @@ pub const Journey = struct {
 
     /// The rows of the list of issues shown are those of `ids`, in order.
     pub fn expectIssueRows(j: *Journey, ids: []const []const u8) !void {
-        try std.testing.expectEqualDeep(ids, try j.issueRows());
+        try expectStrings(ids, try j.issueRows());
     }
 
     /// An arrow key in the area Issues, `way`, which selects the issue `id`, whose commits the
@@ -1192,6 +1198,17 @@ pub const Journey = struct {
         try j.answer(op, .{ .@"Git.LargeFiles" = .{ .paths = &.{} } });
     }
 
+    /// The commit form is submitted, and the commit's steps run up to the commit itself: no file
+    /// it takes is too large, the index is set back, and its files are added. The request of the
+    /// `Git.Commit` it then waits for is returned.
+    pub fn commitToMessage(j: *Journey) !M.RequestOf(.@"Git.Commit") {
+        j.send(.@"commit.submit", {});
+        try j.noLargeFiles(.@"Op.Commit");
+        try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+        try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+        return j.step(.@"Op.Commit", .@"Git.Commit");
+    }
+
     /// The step the newest call of `op` waits for ends with `result`, and its report comes again
     /// once the call went on, as an executor's may: the second is refused as stale. The call must
     /// go on to a step after it.
@@ -1221,6 +1238,14 @@ pub const Journey = struct {
     /// The newest call of Op.LoadDiff reads `diff`, then the status of `demo`, unchanged.
     pub fn showDiff(j: *Journey, diff: t.LoadedDiff) !void {
         try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{}));
+    }
+
+    /// The newest call of `op`, where one is held and it waits for the diff that is shown, as a
+    /// call that read the status may, reads `diff`: `error.TestDiffAskedFor` where `diff` is null.
+    pub fn answerDiffIfAsked(j: *Journey, op: M.Operation, diff: ?t.LoadedDiff) !void {
+        if (!j.holds(op)) return;
+        const asks = if (j.rt.request(try j.idOf(op))) |r| r.waitsFor() == .@"Git.Diff" else false;
+        if (asks) try j.answer(op, .{ .@"Git.Diff" = diff orelse return error.TestDiffAskedFor });
     }
 
     /// The diff settings lay diffs out in `layout`, and are closed: the call saves it and reads
@@ -1539,10 +1564,10 @@ pub const Journey = struct {
                 // View showed or hid a part of the sidebar.
                 .@"State.Settings" => .{ .@"State.Settings" = {} },
                 .@"Git.StashEntryFiles" => .{ .@"Git.StashEntryFiles" = .{
-                    .sha = j.status(over).stashes[0].sha,
+                    .sha = over.stashes[0].sha,
                     .files = app_js_modified,
                 } },
-                .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = j.status(over).commits, .total = 2 } },
+                .@"Git.Log" => .{ .@"Git.Log" = .{ .commits = over.commits, .total = over.totalCommits } },
                 else => null,
             };
         }
@@ -1662,6 +1687,12 @@ pub fn areaRow(sidebar: t.Sidebar, area: t.Area) ?t.AreaItem {
     return null;
 }
 
+/// The row of the branch `branch` among `rows`, the sidebar's branches or its pinned ones.
+pub fn branchRow(rows: []const t.BranchRow, branch: []const u8) !t.BranchRow {
+    for (rows) |row| if (row.branch) |name| if (std.mem.eql(u8, name, branch)) return row;
+    return error.TestExpectedRow;
+}
+
 /// Whether `sidebar` has a row of `area`.
 pub fn listsArea(sidebar: t.Sidebar, area: t.Area) bool {
     return areaRow(sidebar, area) != null;
@@ -1683,6 +1714,12 @@ pub fn showsSection(sidebar: t.Sidebar, section: t.SidebarSection) !bool {
 pub fn expectStrings(want: []const []const u8, got: []const []const u8) !void {
     try std.testing.expectEqual(want.len, got.len);
     for (want, got) |w, g| try std.testing.expectEqualStrings(w, g);
+}
+
+/// That the rows `rows`, each of a `name`, are named `want`, in order.
+pub fn expectRowNames(want: []const []const u8, rows: anytype) !void {
+    try std.testing.expectEqual(want.len, rows.len);
+    for (want, rows) |w, row| try std.testing.expectEqualStrings(w, row.name);
 }
 
 /// The views a tour opens, each from the changes, in the order it opens them.

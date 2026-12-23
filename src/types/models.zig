@@ -1302,6 +1302,10 @@ pub const IssueCard = struct {
     /// criterion; and none, null, where it is sorted by Manual in neither, or bottom first. A drop
     /// in another gap of the column is refused (`IssuesModel.reorderRefused`).
     lands: ?IssueGaps = null,
+    /// The gaps of its column a drop of it in leaves it where it is, which moves nothing and is
+    /// refused not: the one above it and the one under it, also where the filter hides cards
+    /// between it and the card shown beside it.
+    stays: IssueGaps,
     /// Move Up and Move Down: the `issue.move` that puts it right above the card over it, and
     /// right under the card under it, in its column; null where that gap is not one it lands in.
     up: ?params.IssueMoveChoice = null,
@@ -1527,6 +1531,9 @@ pub const RefMatch = struct {
     name: []const u8,
     /// What the repository has of that name; null for a name picked it has none of.
     kind: ?RefKind = null,
+    /// The repository has no branch or tag of that name, a name picked: what its help says, as
+    /// `AboutRefItem.missing` does; null where `kind` names what it has.
+    missing: ?[]const u8 = null,
     /// The field holds it: the row is checked.
     picked: bool = false,
 };
@@ -1593,6 +1600,13 @@ pub const WorkflowOption = struct {
     /// dimmed, for the column it is in and one it lands not in, as a card of the board lands not
     /// (`IssueColumnItem.takesCards`, `IssueCard.staysOpen`, `IssueCard.staysDone`).
     move: ?params.IssueMoveChoice = null,
+    /// Of a card's target on the board (`IssueCard.targets`) with a move: the gaps of that column a
+    /// drop of the card lands at, before the card under the gap, as git-native-issuez's board lands
+    /// a card of another column: every gap where the board is sorted by Manual first; those around
+    /// the cards equal to it by the first criterion where it is sorted by Manual second. Null
+    /// where it lands where the order puts it, as a drop in any other gap does; and in the
+    /// detail's menu.
+    lands: ?IssueGaps = null,
 };
 
 /// The sheet New Issue, which `NewIssueFields` fills and `dialog.submit` writes

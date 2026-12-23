@@ -1122,7 +1122,7 @@ fn refPicker(
     var others: std.ArrayList(t.RefMatch) = .empty;
     for (picked, 0..) |name, i| {
         const place = forms.refNamed(known, name) orelse {
-            must(others.append(a, .{ .name = name, .picked = true }));
+            must(others.append(a, .{ .name = name, .missing = texts.refMissing(language), .picked = true }));
             continue;
         };
         if (holder[place] == null) holder[place] = i else must(others.append(a, .{
@@ -1429,6 +1429,18 @@ const Board = struct {
         if (group.end == cards.len) return .last;
         return .{ .after = board.read.issues[cards[group.end - 1]].id };
     }
+
+    /// `options`, the columns a card of the issue at `place` can be moved to, each that it moves to
+    /// with the gaps of `shown`, the cards each column's that the filter shows, it lands at there
+    /// (`WorkflowOption.lands`), as `moveRequest` lands it in another column.
+    fn landIn(board: Board, options: []t.WorkflowOption, shown: []const []const u32, place: u32) []t.WorkflowOption {
+        if (!board.sorting.order.byHand()) return options;
+        for (options, shown, 0..) |*option, cards, c| if (option.move != null) {
+            const group = board.groupIn(@intCast(c), cards, place) orelse continue;
+            option.lands = .{ .first = group.start, .last = group.end };
+        };
+        return options;
+    }
 };
 
 /// Cards of a column, from the place `start` to the place before `end`.
@@ -1566,7 +1578,8 @@ fn boardColumns(
     const states: u32 = @intCast(read.workflowStates.len);
     const selected = app.issues_area.selected.get();
     const items = must(a.alloc(t.IssueColumnItem, board.columns.len));
-    for (items, shownCards(a, board, .of(app)), 0..) |*item, shown, c| {
+    const columns = shownCards(a, board, .of(app));
+    for (items, columns, 0..) |*item, shown, c| {
         const done = c == states;
         const column_place: u32 = @intCast(c);
         const cards = must(a.alloc(t.IssueCard, shown.len));
@@ -1588,9 +1601,14 @@ fn boardColumns(
                 .staysOpen = read.issues[place].state == .open and family.open_under[place],
                 .staysDone = read.issues[place].state == .closed and family.closed_above[place],
                 .lands = if (group) |g| .{ .first = g.start, .last = g.end } else null,
+                .stays = .{ .first = @intCast(i), .last = @intCast(i + 1) },
                 .up = moves.up,
                 .down = moves.down,
-                .targets = columnOptions(a, app.words(), read, family, place, column_place),
+                .targets = board.landIn(
+                    columnOptions(a, app.words(), read, family, place, column_place),
+                    columns,
+                    place,
+                ),
             };
         }
         const hidden: ?[]const u8 = switch (app.issues_area.state) {
@@ -1738,7 +1756,7 @@ fn columnOptions(
     family: Kin,
     place: u32,
     in: ?u32,
-) []const t.WorkflowOption {
+) []t.WorkflowOption {
     const issue = read.issues[place];
     const stays_open = issue.state == .open and family.open_under[place];
     const stays_done = issue.state == .closed and family.closed_above[place];

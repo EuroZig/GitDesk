@@ -313,6 +313,13 @@ test "a card dropped into another column lands where the board's order puts it" 
     read.issues = all;
     const j = try byPriorityThenManual(read);
     defer j.destroy();
+    // A card lands at the gaps around those of its priority in another column, and where the order
+    // puts it in one that has none of them.
+    const late = (try j.issues()).columns[1].cards[0];
+    try expectEqualStrings(late_id, late.id);
+    try expectEqual(t.IssueGaps{ .first = 0, .last = 2 }, late.targets[0].lands.?);
+    try expectEqual(t.IssueGaps{ .first = 0, .last = 1 }, (try cardOf(j, early_id)).targets[1].lands.?);
+    try expectEqual(null, (try cardOf(j, parent_id)).targets[1].lands);
     // Among those of its priority, before the card it is dropped on.
     j.send(.@"issue.move", .{ .issue = early_id, .column = 1, .before = late_id });
     try expectEqualStrings(early_id, (try j.params(.@"Op.EditIssue")).issue);
@@ -328,6 +335,7 @@ test "a card dropped into another column lands where the board's order puts it" 
     // Sorted by Date Created alone, a card is reordered not, and goes last into another column.
     j.send(.@"issues.sort.then", .{ .criterion = null });
     j.send(.@"issues.sort", .{ .criterion = .created });
+    try expectEqual(null, (try cardOf(j, urgent_sub_id)).targets[1].lands);
     j.send(.@"issue.move", .{ .issue = urgent_sub_id, .column = 1, .before = late_id });
     try expectEqual(.last, try movedTo(j));
 }

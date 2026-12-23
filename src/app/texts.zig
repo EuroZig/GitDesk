@@ -180,6 +180,7 @@ pub const progress = issues.progress;
 pub const waitsFor = issues.waitsFor;
 pub const forgeIds = issues.forgeIds;
 pub const aboutRefs = issues.aboutRefs;
+pub const refMissing = issues.refMissing;
 pub const assignee = issues.assignee;
 pub const assignees = issues.assignees;
 pub const held = issues.held;

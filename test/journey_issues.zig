@@ -1232,6 +1232,9 @@ test "the branches and tags an issue is about are picked of the repository's, an
     try expectEqual(t.RefKind.remoteBranch, detail.refPicker.matches[3].kind.?);
     try expectEqual(t.RefKind.tag, detail.refPicker.matches[4].kind.?);
     try expectEqual(null, detail.refPicker.matches[6].kind);
+    // That one says the repository has none of it, as the detail's does; the others say nothing.
+    try expectEqualStrings(plain(.english, .about_ref_missing), detail.refPicker.matches[6].missing.?);
+    try expectEqual(null, detail.refPicker.matches[3].missing);
     try expectEqual(null, detail.refPicker.empty);
     // Some characters of a name narrow them, the closest first; none that matches says so.
     j.edit(.{ .IssueForm = .{ .refsSearch = " origin " } });

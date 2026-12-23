@@ -446,6 +446,28 @@ test "a move where the card can't land, or would land where it is, writes nothin
     try expectCards(j, &.{ &.{ blocker_id, sub_id }, &.{parent_id}, &.{review_id}, &.{} });
 }
 
+test "a card says the gaps a drop of it moves it not, and those of another column it lands at" {
+    const j = try boardOf(example);
+    defer j.destroy();
+    // Sorted by Manual first: the gaps beside a card move it not; another column takes it at
+    // every gap, the empty one at its one.
+    var backlog = (try j.issues()).columns[0];
+    const blocker = backlog.cards[0];
+    try expectEqual(t.IssueGaps{ .first = 0, .last = 1 }, blocker.stays);
+    try expectEqual(t.IssueGaps{ .first = 1, .last = 2 }, backlog.cards[1].stays);
+    try expectEqual(t.IssueGaps{ .first = 0, .last = 1 }, blocker.targets[1].lands.?);
+    try expectEqual(t.IssueGaps{ .first = 0, .last = 0 }, blocker.targets[3].lands.?);
+    // Its own column, and one it lands not in, have none.
+    try expectEqual(null, blocker.targets[0].lands);
+    try expectEqual(null, blocker.targets[2].lands);
+
+    // Where the filter hides the card under it, the gap under it moves it not all the same.
+    j.send(.@"issues.label", .{ .label = 0 });
+    backlog = (try j.issues()).columns[0];
+    try expectEqual(1, backlog.cards.len);
+    try expectEqual(t.IssueGaps{ .first = 0, .last = 1 }, backlog.cards[0].stays);
+}
+
 test "the arrow keys step up and down a column, and left and right to the card at its place" {
     const j = try boardOf(example);
     defer j.destroy();

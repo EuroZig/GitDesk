@@ -137,9 +137,15 @@ pub fn aboutRefs(a: Allocator, language: Language, refs: []const t.AboutRef) []c
     const items = must(a.alloc(t.AboutRefItem, refs.len));
     for (items, refs) |*item, ref| item.* = .{
         .name = ref.name,
-        .missing = if (ref.there) null else plain(language, .about_ref_missing),
+        .missing = if (ref.there) null else refMissing(language),
     };
     return items;
+}
+
+/// The help of a branch or tag an issue is about that the repository has none of: "No branch or
+/// tag of this name is in the repository".
+pub fn refMissing(language: Language) []const u8 {
+    return plain(language, .about_ref_missing);
 }
 
 /// The name of a workflow state + adds to the dialog Edit Columns, which its row starts with: the

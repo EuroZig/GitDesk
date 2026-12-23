@@ -146,7 +146,7 @@ pub const Found = struct {
     /// file. Null for a merge and a squash merge, which have no next step, and where the file
     /// can't be read or doesn't say a step
     /// (docs/adr/index.md#0187).
-    pub fn place(f: Found, r: *Run) Allocator.Error!?Place {
+    pub fn place(f: Found, r: *Run) (Allocator.Error || Io.Cancelable)!?Place {
         // The place of each, by its line in `paths`, and the file inside a folder.
         const line: PathLine, const inside: ?[]const u8 = switch (f.waiting) {
             .rebase_merge, .rebase_edit => .{ .rebase_merge, "msgnum" },
@@ -160,7 +160,7 @@ pub const Found = struct {
         const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
             // No commit is picked while commits are left after one committed by hand.
             error.FileNotFound => return if (inside == null) .none else null,
-            error.OutOfMemory => return error.OutOfMemory,
+            error.OutOfMemory, error.Canceled => |stop| return stop,
             else => return null,
         };
         const said = std.mem.trim(u8, text, " \t\r\n");
@@ -214,11 +214,11 @@ pub fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     for (kept) |of| {
         const kind, const line = of;
         const absolute = try r.absolute(pathOf(text, line) orelse return null);
-        Io.Dir.accessAbsolute(r.io, absolute, .{}) catch continue;
+        if (!try disk.exists(r.io, absolute)) continue;
         // git marks the folder of a `git am` as its own with the file `applying`.
         if (kind == .rebase_apply) {
             const applying = try std.fs.path.join(r.arena, &.{ absolute, "applying" });
-            if (Io.Dir.accessAbsolute(r.io, applying, .{})) |_| return .am else |_| {}
+            if (try disk.exists(r.io, applying)) return .am;
         }
         if (kind == .rebase_merge and try stoppedToEdit(r, absolute)) return .rebase_edit;
         return kind;
@@ -226,17 +226,17 @@ pub fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     // The list of the commits a cherry-pick or a revert of several has left, the one that
     // stopped first. git removes it once none is left.
     const todo_file = try r.absolute(pathOf(text, .sequencer_todo) orelse return null);
-    const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, disk.read_limit) catch return null;
+    const todo = try disk.readFile(r.arena, r.io, todo_file, disk.read_limit) orelse return null;
     return sequencerKind(todo);
 }
 
 /// Whether the rebase whose folder `rebase-merge` is at `folder` stopped at an `edit` step to
 /// wait for its commit to be changed: git wrote `amend`, and the last step of `done` is an `edit`.
-fn stoppedToEdit(r: *Run, folder: []const u8) Allocator.Error!bool {
+fn stoppedToEdit(r: *Run, folder: []const u8) (Allocator.Error || Io.Cancelable)!bool {
     const amend = try std.fs.path.join(r.arena, &.{ folder, "amend" });
-    Io.Dir.accessAbsolute(r.io, amend, .{}) catch return false;
+    if (!try disk.exists(r.io, amend)) return false;
     const done_file = try std.fs.path.join(r.arena, &.{ folder, "done" });
-    const done = Io.Dir.cwd().readFileAlloc(r.io, done_file, r.arena, disk.read_limit) catch return false;
+    const done = try disk.readFile(r.arena, r.io, done_file, disk.read_limit) orelse return false;
     return lastStepEdits(done);
 }
 
@@ -282,10 +282,10 @@ pub const index_is_head_args = [_][]const u8{ "diff-index", "--cached", "--quiet
 /// would commit it with, which for a rebase is the subject of the commit picked: the first line
 /// of `final-commit` in `rebase-apply`, whose path `paths` names, what `operation_args` printed.
 /// Null where it can't be read, or is empty.
-pub fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
+pub fn patchSubject(r: *Run, paths: []const u8) (Allocator.Error || Io.Cancelable)!?[]const u8 {
     const folder = try r.absolute(pathOf(paths, .rebase_apply) orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "final-commit" });
-    const message = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, disk.read_limit) catch return null;
+    const message = try disk.readFile(r.arena, r.io, file, disk.read_limit) orelse return null;
     const first = std.mem.trimEnd(u8, message[0 .. std.mem.findScalar(u8, message, '\n') orelse message.len], "\r");
     return if (first.len == 0) null else first;
 }
@@ -310,7 +310,7 @@ pub fn onlyBranch(refs: []const u8) ?[]const u8 {
 /// what `operation_args` printed, names. git writes the branch's full ref there, and
 /// `detached HEAD` for a rebase started on a detached HEAD, which names no branch. Null for that,
 /// for what is no rebase, and where it can't be read.
-pub fn rebasedBranch(r: *Run, paths: []const u8, w: Waiting) Allocator.Error!?[]const u8 {
+pub fn rebasedBranch(r: *Run, paths: []const u8, w: Waiting) (Allocator.Error || Io.Cancelable)!?[]const u8 {
     const line: PathLine = switch (w) {
         .rebase_merge, .rebase_edit => .rebase_merge,
         .rebase_apply => .rebase_apply,
@@ -318,10 +318,7 @@ pub fn rebasedBranch(r: *Run, paths: []const u8, w: Waiting) Allocator.Error!?[]
     };
     const folder = try r.absolute(pathOf(paths, line) orelse return null);
     const file = try std.fs.path.join(r.arena, &.{ folder, "head-name" });
-    const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return null,
-    };
+    const text = try disk.readFile(r.arena, r.io, file, .limited(4096)) orelse return null;
     return cut(std.mem.trim(u8, text, " \t\r\n"), "refs/heads/");
 }
 

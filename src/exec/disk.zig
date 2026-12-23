@@ -1,14 +1,45 @@
 //! Why the disk or the system refused what an executor did with a file or a folder, in words a
 //! person reads: what a cause says after "can't be written, as" and the like, in place of the name
-//! of the error.
+//! of the error. And the reads of a file that may be missing, which pass on only a lack of memory
+//! and a cancel.
 
 const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
 
 /// The cause of a file the disk refused to write: the file, then why (`why` of `.write`).
 pub const not_written = "{s} can't be written, as {s}";
 
 /// The most bytes an executor reads of a file of the working tree or the git folder.
-pub const read_limit: std.Io.Limit = .limited(16 * 1024 * 1024);
+pub const read_limit: Io.Limit = .limited(16 * 1024 * 1024);
+
+/// The bytes of the file at `path`, at most `limit`, in `arena`; null where it is missing or
+/// can't be read. A lack of memory and a cancel are passed on.
+pub fn readFile(arena: Allocator, io: Io, path: []const u8, limit: Io.Limit) (Allocator.Error || Io.Cancelable)!?[]u8 {
+    return Io.Dir.cwd().readFileAlloc(io, path, arena, limit) catch |e| switch (e) {
+        error.OutOfMemory, error.Canceled => |stop| stop,
+        else => null,
+    };
+}
+
+/// What the system says of the file at `path`; null where it is missing or can't be read. A cancel
+/// is passed on.
+pub fn statFile(io: Io, path: []const u8, options: Io.Dir.StatFileOptions) Io.Cancelable!?Io.File.Stat {
+    return Io.Dir.cwd().statFile(io, path, options) catch |e| switch (e) {
+        error.Canceled => error.Canceled,
+        else => null,
+    };
+}
+
+/// Whether there is a file or a folder at `path`, which is absolute, that may be read. A cancel is
+/// passed on.
+pub fn exists(io: Io, path: []const u8) Io.Cancelable!bool {
+    Io.Dir.accessAbsolute(io, path, .{}) catch |e| switch (e) {
+        error.Canceled => return error.Canceled,
+        else => return false,
+    };
+    return true;
+}
 
 /// What was refused.
 pub const Act = enum {

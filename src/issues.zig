@@ -24,8 +24,12 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     const milestones = try h.milestones().list(arena);
     const projection = try h.milestones().project(arena, all, .{ .milestones = milestones });
     // The mirrors of `.gitissuez`, a file of the work tree, which give the issues' forge ids; none
-    // where there is no such file, or it can't be read, as `git issue` reads it.
-    const config = issuez.repo_config.load(B, arena, backend) catch null;
+    // where there is no such file, or it can't be read, as `git issue` reads it. A lack of memory
+    // and a cancel are passed on.
+    const config = issuez.repo_config.load(B, arena, backend) catch |e| switch (@as(anyerror, e)) {
+        error.OutOfMemory, error.Canceled => return e,
+        else => null,
+    };
     const mirrors = if (config) |c| c.mirrors else &.{};
     const refs = try refsOf(B, arena, backend);
     var out = try issuesOf(arena, &projection, milestones, mirrors, &refs.there);

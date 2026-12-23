@@ -19,6 +19,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
+const disk = @import("disk.zig");
 const stash_entries = @import("stash_entries.zig");
 const refs_of = @import("refs.zig");
 const branch_config = @import("branch_config.zig");
@@ -344,8 +345,8 @@ pub fn gonePinned(
 /// the time of the last fetch, by GitDesk or outside it, where GitDesk's fetch of another remote
 /// than the current branch's writes none (`remote.fetch`). Null where there is no such file, or
 /// it can't be read.
-fn lastFetched(r: *Run, path: ?[]const u8) Allocator.Error!?i64 {
-    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path orelse return null), .{}) catch return null;
+fn lastFetched(r: *Run, path: ?[]const u8) (Allocator.Error || Io.Cancelable)!?i64 {
+    const stat = try disk.statFile(r.io, try r.absolute(path orelse return null), .{}) orelse return null;
     return stat.mtime.toSeconds();
 }
 

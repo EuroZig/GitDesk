@@ -583,6 +583,10 @@ Why: [ADR 0042](adr/index.md#0042).
   …, as …", "… can't be watched, as …". The reasons are one function's (`disk.why` in
   `src/exec/disk.zig`), which the saved state's share where they are the same; an error of
   memory or a cancel is returned as it is.
+- **A file that may be missing,** of the git folder or the working tree, is read with
+  `disk.readFile`, `disk.statFile` and `disk.exists`: what can't be read is null, or not there,
+  and an error of memory or a cancel is returned as it is, so a cancelled read of
+  `sequencer/todo` fails the call and never reads as nothing waiting.
 - **An error no executor expected,** one of memory among them, fails as `Internal` with words for
   its cause, never the name of the error: "GitDesk ran out of memory", "too many files are open",
   else "GitDesk met an error it didn't expect" (`disk.unexpected`, which `Executors.run` and the

@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
+const disk = @import("disk.zig");
 const refs_of = @import("refs.zig");
 const t = gitdesk.types;
 const Run = git.Run;
@@ -83,8 +84,8 @@ pub const Totals = struct {
 
 /// Where the history of the repository is cut, as its file `shallow` at `path` stands: null for a
 /// repository with all of it, or where the file can't be read.
-pub fn cutAt(r: *Run, path: ?[]const u8) Allocator.Error!?Totals.Cut {
-    const stat = Io.Dir.cwd().statFile(r.io, try r.absolute(path orelse return null), .{}) catch return null;
+pub fn cutAt(r: *Run, path: ?[]const u8) (Allocator.Error || Io.Cancelable)!?Totals.Cut {
+    const stat = try disk.statFile(r.io, try r.absolute(path orelse return null), .{}) orelse return null;
     return .{ .mtime = stat.mtime.nanoseconds, .size = stat.size };
 }
 

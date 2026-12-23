@@ -99,7 +99,7 @@ const Side = enum { old, new };
 /// `hunks` with the spans of each line whose side was coloured that far: the lines are copied
 /// into `r.arena`, their texts not. A side that can't be read, of a language not known, past
 /// `syntax_limit`, not UTF-8 or that the tokeniser gives up on leaves its lines without spans: no
-/// error but a cancel fails it.
+/// error but a cancel and a lack of memory fails it.
 pub fn colour(
     r: *git.Run,
     colouring: Colouring,
@@ -137,17 +137,17 @@ pub fn colour(
         io.async(colourSide, .{ r.beside(), colouring, request.path, request.old, &sides[0] })
     else
         null;
-    // Both are awaited before a cancel returns: each uses the arena of the work.
-    var canceled = false;
-    if (last[1] != 0) colourSide(r.beside(), colouring, request.path, request.new, &sides[1]) catch {
-        canceled = true;
+    // Both are awaited before a cancel or a lack of memory returns: each uses the arena of the work.
+    var stopped: ?error{ Canceled, OutOfMemory } = null;
+    if (last[1] != 0) colourSide(r.beside(), colouring, request.path, request.new, &sides[1]) catch |e| {
+        stopped = e;
     };
-    if (old_side) |*f| f.await(io) catch {
-        canceled = true;
-    } else if (last[0] != 0) colourSide(r.beside(), colouring, request.path, request.old, &sides[0]) catch {
-        canceled = true;
+    if (old_side) |*f| f.await(io) catch |e| {
+        stopped = stopped orelse e;
+    } else if (last[0] != 0) colourSide(r.beside(), colouring, request.path, request.old, &sides[0]) catch |e| {
+        stopped = e;
     };
-    if (canceled) return error.Canceled;
+    if (stopped) |e| return e;
 
     const out = try a.alloc(t.DiffHunk, hunks.len);
     for (hunks, out) |hunk, *copy| {
@@ -227,13 +227,16 @@ fn colourSide(
     path: []const u8,
     source: Source,
     side: *Coloured,
-) error{Canceled}!void {
+) error{ Canceled, OutOfMemory }!void {
     var r = run;
     const read = contentOf(&r, source) catch |e| switch (e) {
-        error.Canceled => return error.Canceled,
+        error.Canceled, error.OutOfMemory => |stop| return stop,
         else => return,
     } orelse return;
-    tokenise(r.io, r.arena, colouring, path, read, side) catch {};
+    tokenise(r.io, r.arena, colouring, path, read, side) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {},
+    };
 }
 
 /// The side of `source` up to `syntax_limit`, without the line that limit cuts; null for a side

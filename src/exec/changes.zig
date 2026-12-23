@@ -252,7 +252,7 @@ fn untrackedOther(work: *Work, path: []const u8) !?t.LoadedDiff {
     const r = &work.run;
     const on_disk = try std.fs.path.join(work.arena, &.{ work.repository.?, path });
     const cwd = Io.Dir.cwd();
-    const stat = cwd.statFile(work.io, on_disk, .{ .follow_symlinks = false }) catch return null;
+    const stat = try disk.statFile(work.io, on_disk, .{ .follow_symlinks = false }) orelse return null;
     switch (stat.kind) {
         .directory => return r.fail("{s} is a repository of its own, which has no diff", .{path}),
         .sym_link => {
@@ -465,7 +465,7 @@ pub fn largeFiles(work: *Work, request: t.LargeFilesRequest) !t.Paths {
     var over: std.ArrayList([]const u8) = .empty;
     for (request.paths) |path| {
         const on_disk = try std.fs.path.join(a, &.{ work.repository.?, path });
-        const stat = Io.Dir.cwd().statFile(work.io, on_disk, .{ .follow_symlinks = false }) catch continue;
+        const stat = try disk.statFile(work.io, on_disk, .{ .follow_symlinks = false }) orelse continue;
         if (stat.kind == .file and stat.size > request.over) try over.append(a, path);
     }
     if (over.items.len == 0) return .{ .paths = &.{} };

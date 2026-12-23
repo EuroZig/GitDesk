@@ -949,18 +949,34 @@ layout() {
     grep -q "\"$1\"" "$tmp/state/state.json"
 }
 
-# The id of the issue `git issue create` reports on its output, read from standard input.
-created() { sed -n 's/^Created issue //p'; }
+# The id of the issue `git issue create` reports on its output, read from standard input; where it
+# reports none, the part fails.
+created() {
+    set -- "$(sed -n 's/^Created issue //p')"
+    [ -n "$1" ] || { echo "smoke: $part: git issue create reported no issue" >&2; return 1; }
+    echo "$1"
+}
 
 # An issue named $1 that records its export to the forge $2, as `github:ada/engine`, as number $3:
-# the id of the issue.
+# the id of the issue. A part has it in a command substitution, where `set -e` holds not, so each
+# command that fails ends it.
 on_forge() {
-  made="$(git issue create "$1" | created)"
-  ref="$(git for-each-ref --format='%(refname)' "refs/issues/$made*")"
-  record="$(git commit-tree "$ref^{tree}" -p "$ref" -m "Record export #$3" -m "Provider-ID: $2#$3")"
-  git update-ref "$ref" "$record"
-  echo "$made"
+    made="$(git issue create "$1" | created)" || return
+    ref="$(git for-each-ref --format='%(refname)' "refs/issues/$made*")" || return
+    record="$(git commit-tree "$ref^{tree}" -p "$ref" -m "Record export #$3" -m "Provider-ID: $2#$3")" || return
+    git update-ref "$ref" "$record" || return
+    echo "$made"
 }
+
+# An issue with the label todo titled $3, of the author named $1 with the address $2: its id.
+issue_by() { GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" git issue create -l todo "$3" | created; }
+
+# How many open issues are in the workflow state $1, as `git issue ls` lists them: the cards of its
+# column.
+count_in_state() { git issue ls --workflow "$1" -f oneline | wc -l | tr -d ' '; }
+
+# The open issue $2 is in the workflow state $1.
+in_state() { git issue ls --workflow "$1" -f oneline | grep -q "^$2 "; }
 
 # The whole id of the milestone named $1 of `git issue`, which names its row of the sidebar; where
 # there is none, the part fails.
@@ -2011,13 +2027,6 @@ open_repo
 # click takes one out, and the diff area says how many are selected in place of a diff. Space
 # leaves out each file selected and includes it again; ⇧ with an arrow key selects the next row
 # too; a filter that hides one of two leaves the other selected alone, with its diff.
-looks() {
-    cat <<LOOKS
-appearance $1
-expect diff.placeholder 3 files selected
-snapshot $out/15d-several-files-$1
-LOOKS
-}
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 4
 click file:apple.txt
@@ -2028,9 +2037,8 @@ selected changes.files 3
 rowselected file:banana.txt
 rowunselected file:damson.txt
 gone diff.lines
-$(looks light)
-$(looks dark)
-appearance light
+expect diff.placeholder 3 files selected
+$(light_and_dark $out/15d-several-files-light $out/15d-several-files-dark)
 click file:banana.txt cmd
 selected changes.files 2
 rowunselected file:banana.txt
@@ -3452,27 +3460,29 @@ test "$(git symbolic-ref --short HEAD)" = main
 }
 
 # ---- the authors ----
+# An empty commit titled $4, of the author named $1 with the address $2, at noon of the Monday $3
+# weeks after 2026-01-05.
+commit_by() {
+    at=$((1767614400 + $3 * 604800))
+    GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="@$at +0000" GIT_COMMITTER_DATE="@$at +0000" \
+        git commit -q --allow-empty -m "$4"
+}
+
 part_authors() {
 begin authors
 identity
 git init -q -b main .
-# Commits at noon of the weeks from Monday, 2026-01-05: Ada's in the first, second and fourth,
-# none in the third; Grace's in the second and third; Margaret's one in the third.
-week() { echo $((1767614400 + $1 * 604800)); }
-by() {
-    at="$(week "$3")"
-    GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="@$at +0000" GIT_COMMITTER_DATE="@$at +0000" \
-        git commit -q --allow-empty -m "$4"
-}
-by "Ada Lovelace" ada@example.com 0 "Start the engine"
-by "Ada Lovelace" ada@example.com 0 "Add the cards"
-by "Ada Lovelace" ada@example.com 1 "Read the cards"
-by "Grace Hopper" grace@example.com 1 "Add a compiler"
-by "Grace Hopper" grace@example.com 2 "Fix a moth"
-by "Margaret Hamilton" margaret@nasa.example 2 "Land softly"
-by "Ada Lovelace" ada@example.com 3 "Note the numbers"
-by "Ada Lovelace" ada@example.com 3 "Add a loop"
-by "Ada Lovelace" ada@example.com 3 "Bernoulli numbers"
+# Commits of the weeks from Monday, 2026-01-05: Ada's in the first, second and fourth, none in the
+# third; Grace's in the second and third; Margaret's one in the third.
+commit_by "Ada Lovelace" ada@example.com 0 "Start the engine"
+commit_by "Ada Lovelace" ada@example.com 0 "Add the cards"
+commit_by "Ada Lovelace" ada@example.com 1 "Read the cards"
+commit_by "Grace Hopper" grace@example.com 1 "Add a compiler"
+commit_by "Grace Hopper" grace@example.com 2 "Fix a moth"
+commit_by "Margaret Hamilton" margaret@nasa.example 2 "Land softly"
+commit_by "Ada Lovelace" ada@example.com 3 "Note the numbers"
+commit_by "Ada Lovelace" ada@example.com 3 "Add a loop"
+commit_by "Ada Lovelace" ada@example.com 3 "Bernoulli numbers"
 # Ada's issue, assigned to Katherine, who wrote no commit: the issues alone name her.
 git issue create -a katherine@example.com "Check the orbit" > /dev/null
 open_repo
@@ -5282,17 +5292,11 @@ part_issue_authors() {
 begin issue-authors
 numbers_repo
 # Two issues of Ada's, two of Grace's, and one of another Ada Lovelace's, of another address.
-by() { GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" git issue create -l todo "$3" | created; }
 ada1="$(git issue create -l todo "Read the issues" | created)"
 ada2="$(git issue create -l gap "Write the issues" | created)"
-grace1="$(by "Grace Hopper" grace@example.com "Fix the compiler")"
-grace2="$(by "Grace Hopper" grace@example.com "Add a debugger")"
-other="$(by "Ada Lovelace" ada@example.org "Note the engine")"
-test -n "$ada1"
-test -n "$ada2"
-test -n "$grace1"
-test -n "$grace2"
-test -n "$other"
+grace1="$(issue_by "Grace Hopper" grace@example.com "Fix the compiler")"
+grace2="$(issue_by "Grace Hopper" grace@example.com "Add a debugger")"
+other="$(issue_by "Ada Lovelace" ada@example.org "Note the engine")"
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -5431,14 +5435,11 @@ cards="$(git issue create --workflow ready --blocked-by "$board" "Draw the cards
 git config issue.workflowStates "backlog,ready,in-progress,review,waiting"
 waiting="$(git issue create --workflow waiting "Wait for the forge" | created)"
 git config --unset issue.workflowStates
-test -n "$waiting"
 old="$(git issue create "Read the old issues" | created)"
 git issue close "$old" > /dev/null
-# How many cards a column of a workflow state has, as `git issue ls` lists its open issues.
-in_state() { git issue ls --workflow "$1" -f oneline | wc -l | tr -d ' '; }
-test "$(in_state backlog)" = 1
-test "$(in_state in-progress)" = 1
-test "$(in_state review)" = 0
+test "$(count_in_state backlog)" = 1
+test "$(count_in_state in-progress)" = 1
+test "$(count_in_state review)" = 0
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -5452,10 +5453,10 @@ choose issues.layout Board
 segment issues.layout Board
 wait issues.board
 gone issues.list
-is column:backlog.count $(in_state backlog)
-is column:ready.count $(in_state ready)
-is column:in-progress.count $(in_state in-progress)
-is column:review.count $(in_state review)
+is column:backlog.count $(count_in_state backlog)
+is column:ready.count $(count_in_state ready)
+is column:in-progress.count $(count_in_state in-progress)
+is column:review.count $(count_in_state review)
 is column:waiting.count 1
 is column:Done.count 0
 expect column:review.empty No issues
@@ -5607,7 +5608,7 @@ holds test "\$($order --workflow in-progress | cut -d' ' -f1 | xargs)" = "$paren
 # To done work: the issue closes, and the filter of the open issues hides it.
 carddrop card:$second column:Done 0
 gone card:$second
-holds sh -c "git issue ls -s closed -f oneline | grep -q '^$second '"
+holds git issue ls -s closed -f oneline | grep -q '^$second '
 choose issues.state Closed
 wait card:$second
 # Back to a workflow state: it opens again, last there.
@@ -5654,7 +5655,7 @@ rows changes.files 1
 select sidebar.issues
 choose issues.layout Board
 wait card:$board
-is column:backlog.count $(in_state backlog)
+is column:backlog.count $(count_in_state backlog)
 is column:testing.count 0
 wait column:staging
 taller column:backlog.cards
@@ -5910,12 +5911,6 @@ plan="$(git issue create "Plan the release" | created)"
 tag="$(git issue create -p medium --milestone-id "1 Release" "Tag the release" | created)"
 sign="$(git issue create -p critical --milestone-id "1 Release" "Sign the build" | created)"
 release_id="$(milestone_id "1 Release")"
-test -n "$fix"
-test -n "$docs"
-test -n "$draw"
-test -n "$plan"
-test -n "$tag"
-test -n "$sign"
 open_repo
 # The list's pull-down button and View › Sort Issues By: the newest first to begin with, no second
 # criterion, and Then By without the first's.
@@ -6026,11 +6021,6 @@ sort="$(git issue create -p low --rank c "Sort the cards" | created)"
 ring="$(git issue create -p high --rank d "Draw the ring" | created)"
 say="$(git issue create --rank e "Say why" | created)"
 read="$(git issue create -p medium --rank b --workflow ready "Read the order" | created)"
-test -n "$plan"
-test -n "$sort"
-test -n "$ring"
-test -n "$say"
-test -n "$read"
 order="git issue ls --sort rank -f oneline"
 open_repo
 cat > "$tmp/script" <<SCRIPT
@@ -6154,8 +6144,7 @@ numbers_repo
 # A parent with an open sub-issue, in backlog: done work takes it not.
 parent="$(git issue create "Read the issues" | created)"
 git issue create --parent "$parent" "Draw the list" > /dev/null
-in_state() { git issue ls --workflow "$1" -f oneline | grep -q "^$parent "; }
-in_state backlog
+in_state backlog "$parent"
 open_repo
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -6180,14 +6169,14 @@ closemenu
 appearance light
 choose issue.workflow.pick in-progress
 expect issue.workflow in-progress
-holds sh -c "git issue ls --workflow in-progress -f oneline | grep -q '^$parent '"
+holds git issue ls --workflow in-progress -f oneline | grep -q '^$parent '
 # Issue › Move to, for the issue the list has selected: its state checked, another picked.
 menubarmenu Issue
 item menubar.issue.move.to
 checked menubar.issue.move.to.in-progress
 pick menubar.issue.move.to.review
 expect issue.workflow review
-holds sh -c "git issue ls --workflow review -f oneline | grep -q '^$parent '"
+holds git issue ls --workflow review -f oneline | grep -q '^$parent '
 quit
 SCRIPT
 session
@@ -6200,7 +6189,6 @@ numbers_repo
 # An issue in ready and one in review, of git-native-issuez's workflow states; no .gitissuez.
 ready="$(git issue create --workflow ready "Draw the cards" | created)"
 review="$(git issue create --workflow review "Review the board" | created)"
-test -n "$review"
 test ! -e .gitissuez
 # The workflow states .gitissuez names, as git-native-issuez reads them.
 states="git -C $tmp/repo config -f .gitissuez issue.workflowStates"
@@ -6277,7 +6265,7 @@ is columns.name:1 backlog
 click dialog.submit
 gone dialog.title
 holds test "\$($states)" = testing,backlog,ready,in-progress,in-review
-holds sh -c "git -C $tmp/repo issue ls --workflow in-review -f oneline | grep -q '^$review '"
+holds git -C $tmp/repo issue ls --workflow in-review -f oneline | grep -q '^$review '
 wait column:in-review
 wait column:testing
 gone column:review
@@ -6286,7 +6274,7 @@ quit
 SCRIPT
 session
 test "$($states)" = testing,backlog,ready,in-progress,in-review
-test "$(git issue ls --workflow review -f oneline | wc -l | tr -d ' ')" = 0
+test "$(count_in_state review)" = 0
 # A state removed that an issue is in: the note says so; once saved its column stays, only the
 # issue naming it.
 cat > "$tmp/script" <<SCRIPT
@@ -7559,6 +7547,35 @@ grep -q '^Subject: \[PATCH\] Spell a number$' "$tmp/commit.patch"
 }
 
 # ---- commits moved by the keyboard ----
+# The lines of a UI script that snapshot, in the appearance $1, the newest commit $2 held over each
+# gap a move takes it to, by a drag and by the keys.
+reorder_looks() {
+    cat <<LOOKS
+click commit:$2
+selected history.commits 1
+dragover commit:$2 0
+snapshot $out/14i-drop-line-newest-end-$1
+dragend
+dragover commit:$2 2
+snapshot $out/14i-drop-line-between-$1
+dragend
+dragover commit:$2 3
+snapshot $out/14i-drop-line-under-last-$1
+dragend
+rightclick commit:$2
+pick menu.reorder
+wait reorder.carried
+snapshot $out/14i-move-newest-end-$1
+key down
+key down
+snapshot $out/14i-move-between-$1
+key down
+snapshot $out/14i-move-under-last-$1
+key escape
+gone reorder.hint
+LOOKS
+}
+
 part_reorder() {
 begin reorder
 numbers_repo
@@ -7584,39 +7601,13 @@ git commit -q --allow-empty -m "Middle"
 git commit -q --allow-empty -m "Newest"
 over="$(git rev-parse HEAD~2)"
 newest="$(git rev-parse HEAD)"
-looks() {
-	cat <<LOOKS
-click commit:$newest
-selected history.commits 1
-dragover commit:$newest 0
-snapshot $out/14i-drop-line-newest-end-$1
-dragend
-dragover commit:$newest 2
-snapshot $out/14i-drop-line-between-$1
-dragend
-dragover commit:$newest 3
-snapshot $out/14i-drop-line-under-last-$1
-dragend
-rightclick commit:$newest
-pick menu.reorder
-wait reorder.carried
-snapshot $out/14i-move-newest-end-$1
-key down
-key down
-snapshot $out/14i-move-between-$1
-key down
-snapshot $out/14i-move-under-last-$1
-key escape
-gone reorder.hint
-LOOKS
-}
 cat > "$tmp/script" <<SCRIPT
 select sidebar.history
 wait history.count
 appearance light
-$(looks light)
+$(reorder_looks light "$newest")
 appearance dark
-$(looks dark)
+$(reorder_looks dark "$newest")
 appearance light
 click commit:$newest
 key shift+down

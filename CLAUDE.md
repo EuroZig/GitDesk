@@ -6,12 +6,17 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 ## Layout
 
 - `src/machine.zig`, `src/types.zig`: GitDesk's machine and its types, by role in `src/types/`
+- `src/words.zig`, `src/words/`: the core's words, a table for each language
+  ([ADR 0312](docs/adr/0312-each-language-is-a-table-of-the-cores-words.md))
 - `src/machine/`: the machine's conditions, and its views and operations by area
 - `src/app.zig`, `src/app/`: the pure app core
 - `src/markdown/`: Markdown read into a document of blocks and runs, which the app core alone
   imports
 - `src/exec/`: executors, which run the `git` command line
 - `src/syntax/`: the tokeniser of TextMate grammars, on Oniguruma, which the executors alone import
+- `src/issues.zig`: between git-native-issuez's issues and the machine's types, for the executors
+  of the issues and the fake git
+- `src/shipped.zig`: what the app ships, which About shows
 - `src/core.zig`: the core as a library, exporting `gd_*`
 - `debug/`: the debug window on dvui, which nothing imports
   ([ADR 0314](docs/adr/0314-the-debug-tools-list-the-machine-once-and-follow-the-log.md))
@@ -50,11 +55,9 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   not built, `worked-out` for a proposal worked out and built as recommended, `conventions` for
   the macOS shell against its conventions, `friction` for where the library got in the way.
   An issue that waits for a choice of the user has `needs-decision`, until the choice is made.
-- **A todo is in a milestone, and the open milestones are done in this order:** Further
-  features, Debug tools, Issues and Markdown, Missing basics, Advanced issue handling,
-  Findings of the code review, Findings of the second code review, Findings of the third code
-  review, Linux, Terminal, Windows. A milestone's name holds no number: a new one is put in its
-  place in this line. A gap has none.
+- **A todo is in a milestone, and the open milestones are done in this order:** Linux,
+  Terminal, Windows. A milestone's name holds no number: a new one is put in its place in this
+  line. A gap has none.
 - **A todo is one step, or the parent of steps.** A step is what one sub-agent builds in some
   150 calls: it has the label of one area, it waits for no decision, and its description
   names its files and ends "Done when …". What is larger is created as a parent with its

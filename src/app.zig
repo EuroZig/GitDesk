@@ -528,6 +528,12 @@ pub const Window = struct {
         return app.status.get() orelse empty_status;
     }
 
+    /// The branch HEAD is on, with a commit or without one; null while HEAD is detached.
+    pub fn onBranch(app: *const Window) ?[]const u8 {
+        const s = app.st();
+        return if (s.tip == .detached) null else s.branch;
+    }
+
     /// The commit HEAD is at, as the status says; none where it has none.
     pub fn headSha(app: *const Window) ?[]const u8 {
         const commits = app.st().commits;
@@ -866,6 +872,11 @@ pub const Window = struct {
     /// Whether the working tree has a change of the file at `path`.
     pub fn isChanged(app: *const Window, path: []const u8) bool {
         return app.status_index.changed.contains(path);
+    }
+
+    /// The change of the file at `path` in the working tree; null where it has none.
+    pub fn changeOf(app: *const Window, path: []const u8) ?t.Change {
+        return app.status_index.changed.get(path);
     }
 
     /// The conflict of the file at `path`; null where it is not conflicted.
@@ -1759,6 +1770,33 @@ pub fn optionalEql(a: ?[]const u8, b: ?[]const u8) bool {
 }
 
 pub const eql = t.eql;
+
+/// A list of one copy of `text`, in `a`.
+pub fn oneOf(a: Allocator, text: []const u8) []const []const u8 {
+    const one = must(a.alloc([]const u8, 1));
+    one[0] = must(a.dupe(u8, text));
+    return one;
+}
+
+/// What a page of the history picks the commits of: those a text finds, of a file, by an author.
+pub const PickedBy = struct {
+    search: ?[]const u8 = null,
+    file: ?[]const u8 = null,
+    author: ?[]const u8 = null,
+};
+
+/// The first page of the history of `from`, of the commits `by` picks, copied into `a`; from
+/// nothing for a history without a commit, which reads nothing.
+pub fn firstPage(a: Allocator, from: ?[]const u8, by: PickedBy) t.HistoryPage {
+    return uim.typed.clone(a, t.HistoryPage{
+        .from = from orelse "",
+        .offset = 0,
+        .limit = t.page_size,
+        .search = by.search,
+        .file = by.file,
+        .author = by.author,
+    });
+}
 
 /// Whether the byte `i` of `text` is inside a character of UTF-8: one that continues it.
 pub fn insideCharacter(text: []const u8, i: usize) bool {

@@ -64,9 +64,21 @@ pub fn inclusionOf(lines: []const t.DiffLine, picks: []const bool) t.Inclusion {
     return if (picked == 0) .none else if (picked == changes) .all else .some;
 }
 
-/// How much of the changed lines of all of `hunks` `picks` picks.
-pub fn inclusionOfAll(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool) t.Inclusion {
-    return inclusionOf(flat(a, hunks), picks);
+/// How much of the changed lines of all of `hunks` `picks` picks, a flag for each line of them in
+/// their order.
+pub fn inclusionOfAll(hunks: []const t.DiffHunk, picks: []const bool) t.Inclusion {
+    Always.at(.a_pick_for_each_line, lineCount(hunks) == picks.len);
+    var picked: usize = 0;
+    var changes: usize = 0;
+    var start: usize = 0;
+    for (hunks) |hunk| {
+        const end = start + hunk.lines.len;
+        defer start = end;
+        const of_hunk, const changes_of_hunk = counted(hunk.lines, picks[start..end]);
+        picked += of_hunk;
+        changes += changes_of_hunk;
+    }
+    return if (picked == 0) .none else if (picked == changes) .all else .some;
 }
 
 /// The lines of `hunks`, one after the other.
@@ -536,7 +548,7 @@ test "toggling rows follows the first changed line of them, and a hunk all or no
     const lines = flat(a, sample);
     const picks = filled(a, sample, true);
     try expect(toggleRows(picks, sample, lines, 3, 4, .line)); // "two" and "2": both left out
-    try expectEqual(.some, inclusionOfAll(a, sample, picks));
+    try expectEqual(.some, inclusionOfAll(sample, picks));
     try expect(!picks[1] and !picks[2] and picks[4]);
     try expectEqual(.some, inclusionOf(sample[0].lines, picks[0..6]));
     try expect(!toggleRows(picks, sample, lines, 1, 2, .line)); // a header and context
@@ -564,7 +576,7 @@ test "toggling rows follows the first changed line of them, and a hunk all or no
     try expect(picks[1] and picks[2]);
     picks[4] = false;
     try expect(toggleHunk(picks, sample, lines, 0)); // some: all of it
-    try expectEqual(.all, inclusionOfAll(a, sample, picks));
+    try expectEqual(.all, inclusionOfAll(sample, picks));
     try expect(toggleHunk(picks, sample, lines, 1)); // all: none of it
     try expect(!picks[7]);
     try expect(!toggleHunk(picks, sample, lines, 2));

@@ -1281,7 +1281,7 @@ pub fn check(
     for (app.partialFiles()) |file| {
         if (!app.linesOfFileCanBePicked(file.path) or app.isExcluded(file.path))
             try problems.add("{s} is included in part, and its lines can't be picked", .{file.path});
-        const all = gitdesk_app.lines.inclusionOfAll(problems.arena, file.hunks, file.picks);
+        const all = gitdesk_app.lines.inclusionOfAll(file.hunks, file.picks);
         if (all != .some)
             try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
     }

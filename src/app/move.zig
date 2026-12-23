@@ -25,7 +25,7 @@ pub fn reorderedWith(app: *const Window, a: Allocator, sha: []const u8) []const 
     const all_rewritable = for (picked) |one| {
         if (!app.rewritable(one)) break false;
     } else true;
-    if (!forms.contains(picked, sha) or !all_rewritable) return must(a.dupe([]const u8, &.{sha}));
+    if (!forms.contains(picked, sha) or !all_rewritable) return core.oneOf(a, sha);
     // Each is loaded, among those that can be written again, and named once (`Selection.consistent`):
     // in the order of their places, newest first.
     const places = must(a.alloc(usize, picked.len));

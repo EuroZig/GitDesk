@@ -103,12 +103,12 @@ pub fn confirmation(
             .commit = commitName(a, app, params.sha),
         } },
         .ConfirmResetToEntryDialog => .{ .resetToEntry = .{
-            .branch = if (s.tip == .detached) null else s.branch,
+            .branch = app.onBranch(),
             .commit = entryName(a, app, params.sha),
         } },
         // The one tag named, or all of them.
         .ConfirmDeleteTagDialog => .{ .deleteTag = if (params.tag) |tag|
-            must(a.dupe([]const u8, &.{tag}))
+            core.oneOf(a, tag)
         else
             app.tagsOf(params.sha) },
         // The base the rebase dialog under it holds, or the compared branch.

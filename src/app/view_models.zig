@@ -199,11 +199,7 @@ fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core
         .checkoutSelected = texts.checkOut(a, app.shared.language, shownName(a, app)),
         .parentBranches = if (app.st().tip == .branch) parentItems(a, app, app.st().branch) else &.{},
         .gitFlowFinish = if (app.st().tip == .branch) gitFlowFinishItem(a, app, app.st().branch) else null,
-        .pushBranch = texts.pushBranchItem(
-            a,
-            app.shared.language,
-            if (app.st().tip == .detached) null else app.st().branch,
-        ),
+        .pushBranch = texts.pushBranchItem(a, app.shared.language, app.onBranch()),
         .remotes = remoteNames(a, app),
         .back = Window.trailHelp(a, app, .back),
         .forward = Window.trailHelp(a, app, .forward),
@@ -782,7 +778,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     }
     const included = app.includedCount();
     const hides_all = s.changes.len != 0 and shown.len == 0;
-    const on_branch: ?[]const u8 = if (s.tip == .detached) null else s.branch;
+    const on_branch = app.onBranch();
     const selected_lfs = if (app.selectedChangedFile()) |path| lfsItems(a, app, path) else null;
     // The placeholders of the message, each with its values, and the one a pick selects (ADR 0307,
     // ADR 0315).
@@ -915,8 +911,7 @@ fn shownName(a: Allocator, app: *const Window) ?[]const u8 {
 /// for a detached HEAD the commit it is at (ADR 0215).
 fn historyTitle(a: Allocator, app: *const Window) []const u8 {
     if (shownName(a, app)) |shown| return shown;
-    const s = app.st();
-    if (s.tip != .detached) return s.branch;
+    if (app.onBranch()) |branch| return branch;
     return texts.checkedOut(a, app.shared.language, null, app.headSha());
 }
 

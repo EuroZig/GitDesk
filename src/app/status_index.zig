@@ -1,8 +1,8 @@
 //! `StatusIndex`: what the view models and the filter look up in the status a window holds, for
-//! lookups in constant time: its changed paths, its conflicted and its resolved paths, its
-//! published branches and the worktrees other than the one open by the branch each has checked
-//! out. Its keys point into the status held, and the window makes it again whenever it holds
-//! another (`holdStatus`).
+//! lookups in constant time: the change of each changed path, its conflicted and its resolved
+//! paths, its published branches and the worktrees other than the one open by the branch each has
+//! checked out. Its keys and values point into the status held, and the window makes it again
+//! whenever it holds another (`holdStatus`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -13,7 +13,9 @@ const t = @import("gitdesk_machine").types;
 const PathIndex = @import("path_index.zig").PathIndex;
 
 pub const StatusIndex = struct {
-    changed: PathIndex = .{},
+    /// The change of each changed path, by the path it has now: a file renamed is found at its
+    /// new path.
+    changed: std.StringHashMapUnmanaged(t.Change) = .empty,
     conflicted: PathIndex = .{},
     /// The files whose conflict is resolved while an operation waits or conflicts are left: those
     /// git holds resolved (`Status.resolved`), and those it holds conflicted whose markers were
@@ -35,7 +37,7 @@ pub const StatusIndex = struct {
 
     /// Forgets the status, and keeps the memory for the next one.
     pub fn clear(index: *StatusIndex) void {
-        index.changed.clear();
+        index.changed.clearRetainingCapacity();
         index.conflicted.clear();
         index.resolved.clear();
         index.published.clear();
@@ -46,7 +48,7 @@ pub const StatusIndex = struct {
     /// `clear`.
     pub fn reset(index: *StatusIndex, gpa: Allocator, status: t.Status, open: []const u8) void {
         index.clear();
-        for (status.changes) |change| index.changed.add(gpa, change.path);
+        for (status.changes) |change| must(index.changed.put(gpa, change.path, change));
         for (status.conflicts) |conflict| {
             index.conflicted.add(gpa, conflict.path);
             if (conflict.resolvedByHand()) index.resolved.add(gpa, conflict.path);
@@ -66,7 +68,10 @@ pub const StatusIndex = struct {
     /// twice (`parseStatus`).
     pub fn consistent(index: *const StatusIndex, status: t.Status) void {
         Always.at(.index_of_the_changed_paths, index.changed.count() == status.changes.len);
-        for (status.changes) |change| Always.at(.index_of_the_changed_paths, index.changed.contains(change.path));
+        for (status.changes) |change| {
+            const held = index.changed.get(change.path);
+            Always.at(.index_of_the_changed_paths, held != null and held.?.kind == change.kind);
+        }
         Always.at(.index_of_the_conflicted_paths, index.conflicted.count() == status.conflicts.len);
         for (status.conflicts) |conflict| {
             Always.at(.index_of_the_conflicted_paths, index.conflicted.contains(conflict.path));
@@ -113,7 +118,8 @@ test "an index of a status finds its paths, those resolved, its branches and the
         },
     };
     index.reset(gpa, status, "/r");
-    try std.testing.expect(index.changed.contains("a.txt") and !index.changed.contains("b.txt"));
+    try std.testing.expectEqual(t.StatusKind.modified, index.changed.get("a.txt").?.kind);
+    try std.testing.expect(!index.changed.contains("b.txt"));
     try std.testing.expect(index.conflicted.contains("b.txt") and !index.conflicted.contains("a.txt"));
     // A file is resolved where git holds it so, or holds it conflicted with no marker left.
     try std.testing.expect(index.resolved.contains("c.txt") and index.resolved.contains("d.txt"));

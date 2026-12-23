@@ -42,13 +42,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
     const request: M.OpRequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made: a fetch, on no
         // branch too. Sync Issues talks to the remote a fetch uses.
-        .@"Op.SyncIssues" => .{
-            .branch = if (app.st().tip == .detached) null else dupe(a, app.st().branch),
-        },
+        .@"Op.SyncIssues" => .{ .branch = uim.typed.clone(a, app.onBranch()) },
         // The Fetch of the dialog that says a Push Branch was rejected fetches the remote it
         // pushed to.
         .@"Op.Fetch" => .{
-            .branch = if (app.st().tip == .detached) null else dupe(a, app.st().branch),
+            .branch = uim.typed.clone(a, app.onBranch()),
             .remote = if (call.view == .PushRejectedDialog)
                 if (app.branch_pushed.get()) |pushed| dupe(a, pushed.to.remote) else null
             else
@@ -128,10 +126,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const v = app.formValues(.CloneRepositoryDialog);
             const source = text(a, v.source);
             const home = app.shared.home.get();
-            const name = forms.cloneName(source) orelse return .{ .fail = .{
-                .name = .@"Form.Invalid",
-                .cause = must(a.print("source: {s}", .{plain(app.shared.language, .names_no_folder)})),
-            } };
+            const name = forms.cloneName(source) orelse
+                return fieldInvalid(a, app, op, .CloneRepositoryDialog, .source, .names_no_folder);
             break :clone .{ .source = source, .path = forms.inFolder(a, home, v.path, name) };
         },
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
@@ -458,11 +454,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const from = p.from orelse break :discard whole_file;
             const diff = shownLines(app, path) orelse return invalid(op, "the lines of the file are not shown");
             const to = p.to orelse from;
-            if (to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+            if (!rowsShown(diff, from, to)) return invalid(op, "the diff has no such rows");
             const picked = lines.pickedRows(a, diff.hunks, from, to, lines.reachOf(p)) orelse
                 return invalid(op, "no changed line is picked");
             // Every changed line of the file: the file is discarded whole.
-            if (lines.inclusionOfAll(a, diff.hunks, picked) == .all) break :discard whole_file;
+            if (lines.inclusionOfAll(diff.hunks, picked) == .all) break :discard whole_file;
             // The lines are those of the diff shown, which a diff read again replaces: copies.
             const hunks = uim.typed.clone(a, lines.discardPatch(a, diff.hunks, picked));
             // Some changed lines are picked and not all: the patch takes lines back.
@@ -509,9 +505,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.EditMirrors" => Window.mirrorsEdit(a, app),
         .@"Op.IgnorePath" => ignore: {
             // The file, or the files, as GitHub Desktop's menu names them (docs/decisions.md).
-            const one: [1][]const u8 = .{p.path orelse ""};
-            const named: []const []const u8 = p.paths orelse
-                if (p.path != null) &one else return invalid(op, "no file is named");
+            const named = p.paths orelse core.oneOf(a, p.path orelse return invalid(op, "no file is named"));
             break :ignore .{
                 .patterns = switch (call.action) {
                     // An extension of one of the files.
@@ -521,7 +515,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                             if (core.eql(extension, item.extension)) break true;
                         } else false;
                         if (!of_one) return invalid(op, "no file named has the extension");
-                        break :extension must(a.dupe([]const u8, &.{must(a.print("*{s}", .{item.extension}))}));
+                        break :extension core.oneOf(a, must(a.print("*{s}", .{item.extension})));
                     },
                     .@"changes.file.ignore" => uim.typed.clone(a, named),
                     // A folder that holds the file, from the top of the working tree, as GitHub
@@ -530,7 +524,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                         const file: t.Path = .{ .path = p.path orelse return invalid(op, "no file is named") };
                         const folder = p.folder orelse return invalid(op, "no folder is named");
                         if (!file.inFolder(folder)) return invalid(op, "the folder doesn't hold the file");
-                        break :folder must(a.dupe([]const u8, &.{must(a.print("/{s}", .{folder}))}));
+                        break :folder core.oneOf(a, must(a.print("/{s}", .{folder})));
                     },
                 },
             };
@@ -593,7 +587,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :restack .{ .steps = steps, .back = if (back) dupe(a, s.branch) else null };
         },
         .@"Op.StashAll" => .{ .paths = if (p.stashPath) |path|
-            must(a.dupe([]const u8, &.{dupe(a, path)}))
+            core.oneOf(a, path)
         else if (p.stashChecked == true)
             checkedPaths(a, app) orelse return invalid(op, "no changed file is checked")
         else
@@ -647,26 +641,29 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The commits the drag dropped, on the commit it dropped them on, with the message of the
         // squash dialog.
-        .@"Op.SquashCommits", .@"Op.StashAndSquash" => squash(
-            a,
-            app,
-            p.shas orelse return invalid(op, "no commits were dropped"),
-            switch (p.dropTarget orelse return invalid(op, "the commits were not dropped on a commit")) {
+        .@"Op.SquashCommits", .@"Op.StashAndSquash" => squash: {
+            const shas = p.shas orelse return invalid(op, "no commits were dropped");
+            const onto = switch (p.dropTarget orelse return invalid(op, "the commits were not dropped on a commit")) {
                 .commit => |target| target.sha,
                 .commitList, .branch => return invalid(op, "the commits were not dropped on a commit"),
-            },
-        ) orelse return invalid(op, "the squash has no message"),
+            };
+            const message = messageOf(a, app, .SquashDialog) catch |err| return unwritten(op, err);
+            break :squash .{
+                .shas = uim.typed.clone(a, shas),
+                .onto = dupe(a, onto),
+                .summary = message.summary,
+                .description = message.description,
+            };
+        },
         // What the drag that asked dropped, else the commits moved by the keyboard (ADR 0210).
         .@"Op.StashAndReorder" => return reorder(a, op, app, p),
         // The commit of the dialog that edits its message, with the message it holds.
         .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => edit: {
-            const message = app.forms.get(.EditCommitMessageDialog) orelse
-                return invalid(op, "no message is edited");
-            if (forms.trimmed(message.summary).len == 0) return invalid(op, "the message has no summary");
+            const message = messageOf(a, app, .EditCommitMessageDialog) catch |err| return unwritten(op, err);
             break :edit .{
                 .sha = dupe(a, p.sha orelse return invalid(op, "no commit is named")),
-                .summary = dupe(a, message.summary orelse ""),
-                .description = dupe(a, message.description orelse ""),
+                .summary = message.summary,
+                .description = message.description,
             };
         },
         .@"Op.CreateTag" => .{
@@ -680,7 +677,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const all = uim.typed.clone(a, tagged);
             const one = p.tag orelse break :tags .{ .tags = all };
             if (!forms.contains(all, one)) return invalid(op, "the commit has no such tag");
-            break :tags .{ .tags = uim.typed.clone(a, @as([]const []const u8, &.{one})) };
+            break :tags .{ .tags = core.oneOf(a, one) };
         },
         // The next page of the history of the newest commit loaded starts where the loaded commits
         // end. The first page comes with the status: a branch without a commit has no next one.
@@ -720,10 +717,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // nothing for a history without a commit, or without a text, which read nothing. Of the
         // file whose history is shown, its commits the text finds, or all of them without one; so
         // of the person whose commits are shown.
-        .@"Op.SearchHistory" => uim.typed.clone(a, t.HistoryPage{
-            .from = app.searchFrom(a) orelse "",
-            .offset = 0,
-            .limit = t.page_size,
+        .@"Op.SearchHistory" => core.firstPage(a, app.searchFrom(a), .{
             .search = core.Window.searchedBy(call.action.@"history.search".search),
             .file = app.fileHistory(),
             .author = app.authorHistory(),
@@ -753,13 +747,7 @@ fn fileHistoryPage(
             const typed = app.searchText();
             const author = app.authorHistory();
             const from = if (typed != null or author != null) app.searchFrom(a) else null;
-            return .{ .request = uim.typed.clone(a, t.HistoryPage{
-                .from = from orelse "",
-                .offset = 0,
-                .limit = t.page_size,
-                .search = typed,
-                .author = author,
-            }) };
+            return .{ .request = core.firstPage(a, from, .{ .search = typed, .author = author }) };
         },
         .@"file.history", .@"window.back", .@"window.forward" => {},
     }
@@ -770,10 +758,7 @@ fn fileHistoryPage(
     const head = app.loadedCommits();
     const in_history = way == null and core.Window.madeInHistory(call.stack);
     const from = if (in_history) app.searchFrom(a) else if (head.len != 0) head[0].sha else null;
-    return .{ .request = uim.typed.clone(a, t.HistoryPage{
-        .from = from orelse "",
-        .offset = 0,
-        .limit = t.page_size,
+    return .{ .request = core.firstPage(a, from, .{
         .file = path,
         .author = if (in_history) app.authorHistory() else null,
     }) };
@@ -795,20 +780,11 @@ fn authorHistoryPage(
     switch (call.action) {
         .@"history.author.clear" => {
             const from = if (typed != null or file != null) app.searchFrom(a) else null;
-            return .{ .request = uim.typed.clone(a, t.HistoryPage{
-                .from = from orelse "",
-                .offset = 0,
-                .limit = t.page_size,
-                .search = typed,
-                .file = file,
-            }) };
+            return .{ .request = core.firstPage(a, from, .{ .search = typed, .file = file }) };
         },
         .@"history.author" => |chosen| {
             const email = core.Window.authorAsked(chosen.author) orelse return invalid(op, "no person is named");
-            return .{ .request = uim.typed.clone(a, t.HistoryPage{
-                .from = app.searchFrom(a) orelse "",
-                .offset = 0,
-                .limit = t.page_size,
+            return .{ .request = core.firstPage(a, app.searchFrom(a), .{
                 .search = typed,
                 .file = file,
                 .author = email,
@@ -833,10 +809,24 @@ fn otherBranch(app: *const Window, branch: []const u8) bool {
     return forms.contains(s.branches, branch) and !core.eql(branch, s.branch);
 }
 
-/// The dialog under the call holds no branch: its form is not valid, as its field says.
-fn noBranch(a: Allocator, app: *const Window, comptime op: M.Operation) Rt.Prepared(op) {
-    const cause = must(a.print("branch: {s}", .{plain(app.shared.language, .choose_branch)}));
-    return .{ .fail = .{ .name = .@"Form.Invalid", .cause = cause } };
+/// The dialog `form` under the call holds no branch: its form is not valid, as its field says.
+fn noBranch(a: Allocator, app: *const Window, comptime op: M.Operation, comptime form: M.Form) Rt.Prepared(op) {
+    return fieldInvalid(a, app, op, form, .branch, .choose_branch);
+}
+
+/// The form `form` is not valid, as its field `field` says with the text `id`: the cause of
+/// `Form.Invalid`, as `forms.errorText` writes it.
+fn fieldInvalid(
+    a: Allocator,
+    app: *const Window,
+    comptime op: M.Operation,
+    comptime form: M.Form,
+    comptime field: M.FieldOf(form),
+    id: PlainId,
+) Rt.Prepared(op) {
+    var errors: M.NotesOf(form) = .{};
+    @field(errors, @tagName(field)) = said(app, id);
+    return .{ .fail = .{ .name = .@"Form.Invalid", .cause = forms.errorText(a, errors) } };
 }
 
 /// The call asks for what git can't do here: it fails before any step.
@@ -871,8 +861,8 @@ fn discardedFiles(a: Allocator, app: *const Window, paths: []const []const u8) t
 fn committed(app: *const Window, path: []const u8) bool {
     const s = app.st();
     if (s.totalCommits == 0) return false;
-    for (s.changes) |change| if (core.eql(change.path, path)) return change.kind.seen() != .new;
-    return true;
+    const change = app.changeOf(path) orelse return true;
+    return change.kind.seen() != .new;
 }
 
 fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
@@ -1008,7 +998,8 @@ fn cherryPick(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CherryPick")
     const op = .@"Op.CherryPick";
     const p = call.params;
     const branch = switch (call.action) {
-        .@"dialog.submit" => app.formValues(.CherryPickDialog).branch orelse return noBranch(a, app, op),
+        .@"dialog.submit" => app.formValues(.CherryPickDialog).branch orelse
+            return noBranch(a, app, op, .CherryPickDialog),
         .@"commit.drag" => |drag| switch (drag.dropTarget) {
             .branch => |target| target.branch,
             .commitList, .commit => return invalid(op, "the commits were not dropped on a branch"),
@@ -1022,7 +1013,7 @@ fn cherryPick(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.CherryPick")
 /// names none.
 fn pickedShas(a: Allocator, shas: ?[]const []const u8, sha: ?[]const u8) ?[]const []const u8 {
     if (shas) |all| return uim.typed.clone(a, all);
-    return must(a.dupe([]const u8, &.{dupe(a, sha orelse return null)}));
+    return core.oneOf(a, sha orelse return null);
 }
 
 /// The repository of GitDesk on the web, which is its help.
@@ -1143,8 +1134,7 @@ fn external(
         } } },
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             // The worktree the params name, else the working tree that is open.
-            const repository = p.worktree orelse app.workTree() orelse
-                return invalid(op, said(app, .no_repository_cause));
+            const repository = p.worktree orelse app.workTree() orelse return noRepository(op, app);
             const path = if (opened.file)
                 area_files.pathIn(a, repository, p.path orelse return invalid(op, "no file is named"))
             else
@@ -1315,16 +1305,24 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
     return dupe(a, forms.trimmed(value));
 }
 
-/// A squash of `shas` into `onto`, with the message the squash dialog holds; null where the dialog
-/// is not open or its summary is blank.
-fn squash(a: Allocator, app: *const Window, shas: []const []const u8, onto: []const u8) ?t.SquashRequest {
-    const message = app.forms.get(.SquashDialog) orelse return null;
-    if (forms.trimmed(message.summary).len == 0) return null;
-    return .{
-        .shas = uim.typed.clone(a, shas),
-        .onto = dupe(a, onto),
-        .summary = dupe(a, message.summary orelse ""),
-        .description = dupe(a, message.description orelse ""),
+/// A commit message a dialog holds, copied into `a`.
+const Message = struct { summary: []const u8, description: []const u8 };
+
+/// Why a dialog holds no message to write: it is not open, or its summary is blank.
+const Unwritten = error{ NotOpen, NoSummary };
+
+/// The message the dialog `form` holds, one with a summary.
+fn messageOf(a: Allocator, app: *const Window, comptime form: M.Form) Unwritten!Message {
+    const message = app.forms.get(form) orelse return error.NotOpen;
+    if (forms.trimmed(message.summary).len == 0) return error.NoSummary;
+    return .{ .summary = dupe(a, message.summary.?), .description = dupe(a, message.description orelse "") };
+}
+
+/// A call of `op` refused for want of a message, as `err` says why.
+fn unwritten(comptime op: M.Operation, err: Unwritten) Rt.Prepared(op) {
+    return switch (err) {
+        error.NotOpen => invalid(op, "the dialog of the message is not open"),
+        error.NoSummary => invalid(op, "the message has no summary"),
     };
 }
 
@@ -1348,7 +1346,7 @@ fn reorder(a: Allocator, comptime op: M.Operation, app: *const Window, dropped: 
 /// dialog, or the compared branch.
 fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_for: t.StashFor) Rt.Prepared(op) {
     return .{ .request = .{ .branch = switch (stash_for) {
-        .rebase => dupe(a, app.formValues(.RebaseDialog).branch orelse return noBranch(a, app, op)),
+        .rebase => dupe(a, app.formValues(.RebaseDialog).branch orelse return noBranch(a, app, op, .RebaseDialog)),
         .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
             return invalid(op, "no branch is compared")),
         .reorder,
@@ -1385,7 +1383,7 @@ fn merge(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.Merge")) Rt.Prepa
         .@"dialog.submit" => {},
     }
     const values = app.formValues(.MergeDialog);
-    const branch = values.branch orelse return noBranch(a, app, .@"Op.Merge");
+    const branch = values.branch orelse return noBranch(a, app, .@"Op.Merge", .MergeDialog);
     return .{ .request = .{
         .branch = dupe(a, branch),
         .strategy = if (values.mergeOrSquash == .squash) .squash else .merge,
@@ -1416,8 +1414,7 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
         // read doesn't hold is refused.
         .@"reflog.entry.select" => |choice| {
             const entry = app.reflogEntry(choice.entry) orelse return invalid(op, "the reflog has no such entry");
-            const shas = must(a.alloc([]const u8, 1));
-            shas[0] = dupe(a, entry.commit.sha);
+            const shas = core.oneOf(a, entry.commit.sha);
             return .{ .request = app.diffRequest(.{ .plain = .{ .commits = .{ .shas = shas } } }) };
         },
         .@"diff.expandWholeFile" => return .{ .request = app.diffRequest(.{ .wholeFile = shownDiff(a, app) }) },
@@ -1610,6 +1607,12 @@ fn shownLines(app: *const Window, path: []const u8) ?t.LoadedDiff {
     return if (core.eql(app.selection.file.get().?, path)) diff else null;
 }
 
+/// Whether the rows `from` to `to` are rows of `diff`, either way round: a drag upwards names its
+/// rows from the lowest.
+fn rowsShown(diff: t.LoadedDiff, from: u32, to: u32) bool {
+    return @max(from, to) <= diffs.rowCount(diff.hunks);
+}
+
 /// A toggle of lines or a hunk names the file whose diff is shown, and rows or a hunk of it: one
 /// that names another is refused (ADR 0038). Its checkboxes need no request.
 fn toggled(
@@ -1633,9 +1636,7 @@ fn toggled(
         },
         .@"diff.line.toggleInclude" => |range| {
             const diff = shownLines(app, range.path) orelse return invalid(op, "the lines of the file are not shown");
-            // A drag upwards names its rows from the lowest.
-            const last = @max(range.from, range.to);
-            if (last > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+            if (!rowsShown(diff, range.from, range.to)) return invalid(op, "the diff has no such rows");
         },
         .@"diff.hunk.toggleInclude" => |hunk| {
             const diff = shownLines(app, hunk.path) orelse return invalid(op, "the lines of the file are not shown");

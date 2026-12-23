@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const ArenaAllocator = std.heap.ArenaAllocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const diffs = @import("diffs.zig");
@@ -80,10 +79,9 @@ pub fn inclusionOf(app: *const Window, path: []const u8) t.Inclusion {
 /// modified and not conflicted, while no operation waits, whose index holds its result
 /// (docs/adr/index.md#0112).
 pub fn linesOfFileCanBePicked(app: *const Window, path: []const u8) bool {
-    const s = app.st();
-    if (s.operation != null or app.isConflicted(path)) return false;
-    for (s.changes) |change| if (eql(change.path, path)) return change.kind != .deleted;
-    return false;
+    if (app.st().operation != null or app.isConflicted(path)) return false;
+    const change = app.changeOf(path) orelse return false;
+    return change.kind != .deleted;
 }
 
 /// The diff of a change shown in the changes view, if its lines can be picked: it has
@@ -133,9 +131,7 @@ pub fn pickLines(
     default: bool,
 ) void {
     Always.at(.a_pick_for_each_line, picks.len == lines.lineCount(hunks));
-    var arena: ArenaAllocator = .init(app.gpa);
-    defer arena.deinit();
-    const all = lines.inclusionOfAll(arena.allocator(), hunks, picks);
+    const all = lines.inclusionOfAll(hunks, picks);
     // The file is included as its picks say, once they are kept.
     defer Always.at(.file_included_as_its_picks_say, app.inclusionOf(path) == all);
     var others: std.ArrayList([]const u8) = .empty;

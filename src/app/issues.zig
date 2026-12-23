@@ -358,12 +358,10 @@ pub fn commitShown(
             return invalid(op, "the message names no such commit"),
     }
     const loaded = app.history.commits.get() orelse &.{};
-    const page: ?t.HistoryPage = if (app.history.commits.of(sha) != null or loaded.len == 0) null else .{
-        .from = loaded[0].sha,
-        .offset = 0,
-        .limit = t.page_size,
-        .search = sha,
-    };
+    const page: ?t.HistoryPage = if (app.history.commits.of(sha) != null or loaded.len == 0)
+        null
+    else
+        core.firstPage(a, loaded[0].sha, .{ .search = sha });
     return .{ .request = uim.typed.clone(a, t.CommitShown{
         .page = page,
         .diff = app.diffRequest(.{ .plain = .{ .commits = .{ .shas = &.{sha} } } }),
@@ -657,19 +655,19 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
         } else null } },
         .@"issue.label.toggle" => |picked| label: {
             if (picked.label >= read.labels.len) return invalid(op, plain(app.shared.language, .no_such_label));
-            const name = must(a.dupe([]const u8, &.{read.labels[picked.label]}));
+            const name = core.oneOf(a, read.labels[picked.label]);
             const has = std.mem.findScalar(u32, issue.labels, picked.label) != null;
             break :label .{ .labels = if (has) .{ .remove = name } else .{ .add = name } };
         },
         .@"issue.ref.toggle" => |picked| ref: {
-            const name = must(a.dupe([]const u8, &.{picked.ref}));
+            const name = core.oneOf(a, picked.ref);
             const had = aboutNames(a, issue.refs);
             if (forms.contains(had, picked.ref)) break :ref .{ .refs = .{ .remove = name } };
             if (forms.refsError(app.shared.language, read.refs, name, had)) |why| return invalid(op, why);
             break :ref .{ .refs = .{ .add = name } };
         },
         .@"issue.blocker.toggle" => |picked| blocker: {
-            const id = must(a.dupe([]const u8, &.{picked.blocker}));
+            const id = core.oneOf(a, picked.blocker);
             if (forms.contains(issue.blockedBy, picked.blocker)) break :blocker .{ .blockedBy = .{ .remove = id } };
             if (forms.blockerError(a, app.shared.language, read, issue.id, picked.blocker)) |why|
                 return invalid(op, why);
@@ -1023,10 +1021,7 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
     for (about, refs) |*ref, name| ref.* = .{ .name = name, .there = forms.refNamed(read.refs, name) != null };
     const parent_at = if (parent) |id| forms.issueIndex(read, id) else null;
     const parent_link: ?t.IssueLink = if (parent_at) |at| linkOf(read.issues[at]) else null;
-    const parent_title: []const []const u8 = if (parent_at) |at|
-        must(a.dupe([]const u8, &.{read.issues[at].title}))
-    else
-        &.{};
+    const parent_title: []const []const u8 = if (parent_at) |at| core.oneOf(a, read.issues[at].title) else &.{};
     return .{
         .title = app.words().new_issue,
         .primary = app.words().create_issue,

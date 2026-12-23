@@ -5848,6 +5848,8 @@ click node:$short
 wait history.summary
 expect history.summary Spell a number
 select sidebar.issues
+# The graph, shown anew, scrolls to the card selected right after it is drawn.
+axselected node:$route
 reveal node:ada@example.com
 click node:ada@example.com
 wait author.name

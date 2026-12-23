@@ -45,7 +45,6 @@ cp -R Localizations/*.lproj "$app/Contents/Resources/"
 # The notices that the licenses of the software the core links ask for.
 cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
-plutil -replace LSMinimumSystemVersion -string 26.0 "$app/Contents/Info.plist"
 cp "$(swift build -c "$configuration" --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"
 # The program git asks the person through (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
 cp "$askpass" "$app/Contents/Helpers/gitdesk-askpass"

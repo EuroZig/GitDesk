@@ -528,13 +528,12 @@ final class DiffLines: NSView {
         shown?.can(GD_ACTION_diff_text_select) == true && row(at: point, side) != nil
     }
 
-    /// A right click at `point` of the text of `side`: whether it asks for the menu of the text,
-    /// of that side, on a row of the diff but the row after the last hunk.
-    func asksTextMenu(_ point: NSPoint, _ side: DiffSide) -> Bool {
-        guard shown?.can(GD_ACTION_diff_text_contextMenu) == true, row(at: point, side) != nil else { return false }
+    /// A right click at `point` of the text of `side`: asks for the menu of the text, of that
+    /// side, on a row of the diff but the row after the last hunk.
+    func asksTextMenu(_ point: NSPoint, _ side: DiffSide) {
+        guard shown?.can(GD_ACTION_diff_text_contextMenu) == true, row(at: point, side) != nil else { return }
         textSide = side
         core?.send(gd_DiffTextSide(side: split ? DiffLines.cSide(side) : nil), gd_send_diff_text_contextMenu)
-        return true
     }
 
     /// Whether the event offers `action`.
@@ -873,16 +872,15 @@ final class DiffLines: NSView {
         for side in sides { side.gutter.needsDisplay = true }
     }
 
-    /// A press at `point` of the window in a gutter: whether it starts a click or a drag there.
-    func pressed(_ point: NSPoint) -> Bool {
-        guard let (place, shownLine) = gutterLine(at: point) else { return false }
+    /// A press at `point` of the window in a gutter: starts a click or a drag there, on a line.
+    func pressed(_ point: NSPoint) {
+        guard let (place, shownLine) = gutterLine(at: point) else { return }
         if shownLine.kind == GD_DiffRowKind_hunk {
             pressedHunk = place.index
         } else {
             drag = (shownLine.span, shownLine.span)
             for side in sides { side.gutter.needsDisplay = true }
         }
-        return true
     }
 
     /// Whether a click or a drag in the gutter goes on.
@@ -928,29 +926,28 @@ final class DiffLines: NSView {
         }
     }
 
-    /// A right click at `point` of the window in a gutter: whether it asks for the menu of the
-    /// gutter, of the rows of the drag that goes on or of the line clicked; over a commit's diff,
-    /// of the line clicked, or of the other side's line beside a side without one.
-    func asksMenu(_ point: NSPoint) -> Bool {
+    /// A right click at `point` of the window in a gutter: asks for the menu of the gutter, of the
+    /// rows of the drag that goes on or of the line clicked; over a commit's diff, of the line
+    /// clicked, or of the other side's line beside a side without one.
+    func asksMenu(_ point: NSPoint) {
         if let commit = commitOfMenu, let path {
             // The menu is the commit's: on a side without a line it names the other side's.
             guard let place = gutter(at: point),
                   let clicked = line(place.index, place.side) ?? line(place.index, place.side == .old ? .new : .old)
-            else { return false }
+            else { return }
             core?.send(gd_send_commitDiff_gutter_contextMenu) {
                 gd_CommitLines(sha: $0(commit), path: $0(path), from: clicked.span.lowerBound,
                                to: clicked.span.upperBound)
             }
-            return true
+            return
         }
         guard let (_, clicked) = gutterLine(at: point, offering: GD_ACTION_diff_gutter_contextMenu), let path else {
-            return false
+            return
         }
         let rows = dragRows ?? clicked.span
         core?.send(gd_send_diff_gutter_contextMenu) {
             gd_LineRange(path: $0(path), from: rows.lowerBound, to: rows.upperBound)
         }
-        return true
     }
 
     // ---- what the UI script reads and where it clicks ----

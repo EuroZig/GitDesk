@@ -280,7 +280,7 @@ final class IssuesFilter: NSObject {
         unmergedLine = row([symbol("exclamationmark.triangle.fill", size: 11, color: .systemYellow), unmerged],
                            spacing: 4)
         for line in [notPushedLine, unmergedLine] { line.alignment = .firstBaseline }
-        let rule = separator(vertical: false)
+        let rule = separator()
         status = column([rule, notPushedLine, unmergedLine], spacing: 6)
         status.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 10, right: 0)
         // The lines inset from the pane's edges as the header's text is, the rule across it.

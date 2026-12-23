@@ -280,13 +280,8 @@ final class TableGrid: NSView, NSTextViewDelegate {
         aligns = model.aligns
         base = model.base
         super.init(frame: .zero)
-        cells = model.rows.enumerated().map { row, blocks in
-            blocks.enumerated().map { column, block in
-                let cell = made(TableLooks.text(of: block, align: aligns[column]))
-                cell.row = row
-                cell.column = column
-                return cell
-            }
+        cells = model.rows.map { blocks in
+            blocks.enumerated().map { column, block in made(TableLooks.text(of: block, align: aligns[column])) }
         }
         renumbered()
     }

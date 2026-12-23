@@ -216,7 +216,7 @@ final class AuthorPageView {
         let header = row([avatar, who], spacing: 14)
         header.alignment = .centerY
         let facts = row([commits, issues], spacing: 16)
-        let line = separator(vertical: false)
+        let line = separator()
         view = column([header, facts, line, summary, chart, chartNote], spacing: 12, insets: 20)
         view.setCustomSpacing(16, after: facts)
         view.setCustomSpacing(16, after: line)

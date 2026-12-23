@@ -49,7 +49,7 @@ Why: [ADR 0045](adr/index.md#0045).
   ([ADR 0242](adr/0242-the-core-asserts-what-must-hold-where-it-holds.md)). The app is built
   for macOS 26, whatever newer system it is built on: `Package.swift` names it as the
   deployment target, `build.zig` as the least system of the core's and the helper's target, and
-  `build.sh` as the bundle's `LSMinimumSystemVersion`. It is built for the processor of the Mac
+  `Info.plist` as the bundle's `LSMinimumSystemVersion`. It is built for the processor of the Mac
   it is built on, and what ships is built on Apple silicon. `zig build install-app` builds the
   app as it ships, running itself again with `-Doptimize=ReleaseSafe` where it was given
   another, and puts it in the user's `~/Applications`, which `build.zig` reads from `HOME` and

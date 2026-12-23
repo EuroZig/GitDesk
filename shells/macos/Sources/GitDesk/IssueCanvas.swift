@@ -66,7 +66,7 @@ class IssueCanvas: NSView {
     }
 
     /// The way an arrow key steps among the cards.
-    static func way(of event: NSEvent) -> gd_StepWay? {
+    private static func way(of event: NSEvent) -> gd_StepWay? {
         switch event.specialKey {
         case .upArrow: GD_StepWay_up
         case .downArrow: GD_StepWay_down

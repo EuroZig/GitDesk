@@ -124,8 +124,9 @@ enum FormFields {
         /// is sent as an edit, and applied in the settings. `editable` says from the model whether
         /// the field, and its button, can be edited; without it, it can. `content` tells password
         /// AutoFill what the field holds. `prefix` gives from the model the text shown before the
-        /// field, the prefix the dialog puts before what is typed, such as "feature/". `line` gives
-        /// from the model the line under its hint, as `row` draws it.
+        /// field, the prefix the dialog puts before what is typed, such as "feature/", on a field
+        /// that `chooses` nothing. `line` gives from the model the line under its hint, as `row`
+        /// draws it.
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, chooses: Chooses? = nil,
                   prefix: ((Shown) -> String?)? = nil, line: ((Shown) -> String?)? = nil,
@@ -145,33 +146,49 @@ enum FormFields {
             }
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
-            let choose = ActionButton(GitDesk.text(GD_TEXT_choose_ellipsis), identifier: "field:\(name).choose") {}
-            // The panel opens over the window the button is in, which holds the button.
-            choose.run = { [unowned choose] in
-                guard let window = choose.window else { return }
-                let panel = NSOpenPanel()
-                panel.canChooseDirectories = chooses == .folder
-                panel.canChooseFiles = chooses == .file
-                panel.allowsMultipleSelection = false
-                panel.prompt = GitDesk.text(GD_TEXT_choose)
-                beginPanel(panel, over: window) { url in
-                    guard let url else { return }
-                    core.edit(id, url.path, edit)
-                    if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+            let control: NSView
+            let choose: ActionButton?
+            let before: NSTextField?
+            if let chooses {
+                let button = ActionButton(GitDesk.text(GD_TEXT_choose_ellipsis), identifier: "field:\(name).choose") {}
+                // The panel opens over the window the button is in, which holds the button.
+                button.run = { [unowned button] in
+                    guard let window = button.window else { return }
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = chooses == .folder
+                    panel.canChooseFiles = chooses == .file
+                    panel.allowsMultipleSelection = false
+                    panel.prompt = GitDesk.text(GD_TEXT_choose)
+                    beginPanel(panel, over: window) { url in
+                        guard let url else { return }
+                        core.edit(id, url.path, edit)
+                        if let setting = applies {
+                            core.send(gd_SettingsApply(field: setting), gd_send_settings_apply)
+                        }
+                    }
                 }
+                button.controlSize = .large
+                control = GitDesk.row([input.field, button])
+                choose = button
+                before = nil
+            } else if prefix != nil {
+                let label = GitDesk.label("")
+                label.setAccessibilityIdentifier("field:\(name).prefix")
+                label.setContentHuggingPriority(.required, for: .horizontal)
+                control = GitDesk.row([label, input.field])
+                choose = nil
+                before = label
+            } else {
+                control = input.field
+                choose = nil
+                before = nil
             }
-            choose.controlSize = .large
-            let before = GitDesk.label("")
-            before.setAccessibilityIdentifier("field:\(name).prefix")
-            before.setContentHuggingPriority(.required, for: .horizontal)
-            let control: NSView = chooses != nil ? GitDesk.row([input.field, choose])
-                : prefix != nil ? GitDesk.row([before, input.field]) : input.field
             return row(name, field, control: control, named: input.field, input: input.field, line: line,
                        show: { shown, current in
                 input.show(self.held(shown, has, value) ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
-                choose.isEnabled = input.field.isEnabled
-                if let prefix { before.stringValue = prefix(shown) ?? "" }
+                choose?.isEnabled = input.field.isEnabled
+                if let prefix, let before { before.stringValue = prefix(shown) ?? "" }
             })
         }
 

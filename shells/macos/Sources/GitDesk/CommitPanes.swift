@@ -20,7 +20,7 @@ final class CommitPanes {
     /// The notice, which shows while the model has one.
     let notice: NoticeBox
     /// The line under the details, which shows with them.
-    let detailsLine = separator(vertical: false)
+    let detailsLine = separator()
     let files: CommittedFileList
     private let filesLabel: NSTextField
     private let filesColumn = NSView()

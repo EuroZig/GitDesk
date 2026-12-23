@@ -294,7 +294,7 @@ final class DiffTextView: RowTextView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        _ = lines?.asksTextMenu(convert(event.locationInWindow, from: nil), side)
+        lines?.asksTextMenu(convert(event.locationInWindow, from: nil), side)
         return nil
     }
 

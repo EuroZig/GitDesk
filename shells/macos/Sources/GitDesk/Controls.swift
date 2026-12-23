@@ -1142,13 +1142,13 @@ enum Metrics {
     static let radius: CGFloat = 8
 }
 
-/// A line between two parts of a view.
+/// A horizontal line between two parts of a view.
 @MainActor
-func separator(vertical: Bool) -> NSBox {
+func separator() -> NSBox {
     let line = NSBox()
     line.boxType = .separator
     line.translatesAutoresizingMaskIntoConstraints = false
-    if vertical { line.width(1) } else { line.height(1) }
+    line.height(1)
     return line
 }
 
@@ -1159,7 +1159,7 @@ func paneHeader(_ views: [NSView], spacing: CGFloat = 8, leading: CGFloat = Metr
     let stack = row(views, spacing: spacing)
     stack.edgeInsets = NSEdgeInsets(top: 0, left: leading, bottom: 0, right: Metrics.inset)
     stack.pin(to: header)
-    let line = separator(vertical: false)
+    let line = separator()
     header.addSubview(line)
     NSLayoutConstraint.activate([
         line.leadingAnchor.constraint(equalTo: header.leadingAnchor),

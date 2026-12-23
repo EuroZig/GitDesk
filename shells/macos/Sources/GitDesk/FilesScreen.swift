@@ -393,7 +393,7 @@ final class TreeCell: NSTableCellView {
 final class BlameCell: NSView {
     static let width: CGFloat = 240
     private let button = NSButton(title: "", target: nil, action: nil)
-    private let rule = separator(vertical: false)
+    private let rule = separator()
     private var sha: String?
     private var picked: (String) -> Void = { _ in }
 
@@ -402,8 +402,6 @@ final class BlameCell: NSView {
         wantsLayer = true
         button.isBordered = false
         button.alignment = .left
-        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        button.contentTintColor = .secondaryLabelColor
         button.lineBreakMode = .byTruncatingTail
         button.target = self
         button.action = #selector(clicked)

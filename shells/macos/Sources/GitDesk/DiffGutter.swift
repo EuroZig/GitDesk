@@ -118,7 +118,7 @@ final class DiffGutter: RowGutter, NSViewToolTipOwner {
             _ = menu(for: event)
             return
         }
-        _ = lines?.pressed(event.locationInWindow)
+        lines?.pressed(event.locationInWindow)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -132,7 +132,7 @@ final class DiffGutter: RowGutter, NSViewToolTipOwner {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        _ = lines?.asksMenu(event.locationInWindow)
+        lines?.asksMenu(event.locationInWindow)
         return nil
     }
 

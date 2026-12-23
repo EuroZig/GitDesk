@@ -612,7 +612,7 @@ final class IssueDetailView {
         }
         texts.append(commentArea)
         for part in texts {
-            let line = separator(vertical: false)
+            let line = separator()
             page.addArrangedSubview(line)
             line.widthAnchor.constraint(equalTo: page.widthAnchor, constant: -40).isActive = true
             page.addArrangedSubview(part)

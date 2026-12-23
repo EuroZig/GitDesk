@@ -473,7 +473,7 @@ final class DiffSettingsView: NSObject, PopoverContent {
         layouts.setAccessibilityRole(.radioGroup)
         layouts.setAccessibilityLabel(text(GD_TEXT_diff_display))
         layouts.setAccessibilityIdentifier("diffSettings.layouts")
-        let stack = column([display, layouts, separator(vertical: false), whitespace, hide], spacing: 8, insets: 16)
+        let stack = column([display, layouts, separator(), whitespace, hide], spacing: 8, insets: 16)
         stack.setCustomSpacing(12, after: layouts)
         stack.setCustomSpacing(12, after: stack.arrangedSubviews[2])
         stack.arrangedSubviews[2].widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true

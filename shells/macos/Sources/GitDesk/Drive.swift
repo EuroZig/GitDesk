@@ -125,7 +125,7 @@ struct DriveRefusal: Error {
 /// The keys of a keyboard by their codes on a US keyboard, as the keyboard sends them: the menu
 /// bar matches a key with Shift, such as ⇧⌘O, only in an event made from its code.
 enum Keyboard {
-    static let named: [String: UInt16] = [
+    private static let named: [String: UInt16] = [
         "escape": 53, "return": 36, "tab": 48, "up": 126, "down": 125, "left": 123, "right": 124,
         "delete": 51, "forwarddelete": 117, "space": 49, "home": 115, "end": 119, "pageup": 116, "pagedown": 121,
     ]

@@ -1544,9 +1544,7 @@ expect commit.last Committed: Nothing changed
 is commit.options 1 option
 quit
 SCRIPT
-# Recorded, so that a run where the click on new.txt's box left it on shows whether the toggle
-# reached the core.
-GITDESK_RECORD="$out/commit-options.log" session
+session
 test "$(git log -1 --format=%s)" = "Nothing changed"
 test -z "$(git show --name-only --format= HEAD)"
 test "$(git status --porcelain)" = "?? new.txt"
@@ -4010,7 +4008,6 @@ SCRIPT
 session
 test "$(git branch --show-current)" = "main"
 test "$(git status --porcelain)" = "?? new.txt"
-git branch -q -D feature/a feature/b/c release-next
 }
 
 # ---- a folder of branches that opens by its triangle ----
@@ -6544,8 +6541,6 @@ quit
 SCRIPT
 session -NSTableViewDefaultSizeMode "${size%%:*}"
 done
-git worktree remove --force "$tmp/review"
-git branch -q -D review
 }
 
 # ---- comparing branches ----
@@ -7339,10 +7334,6 @@ test "$(cat .gitignore)" = "*.log"
 test "$(git config --local user.name)" = "Local Name"
 test "$(git config --local user.email)" = "local@example.com"
 test "$(git remote get-url origin)" = "$tmp/elsewhere.git"
-rm .gitignore
-git config --local --unset user.name
-git config --local --unset user.email
-git remote remove origin
 }
 
 # ---- signing (docs/decisions.md) ----
@@ -7534,7 +7525,6 @@ quit
 SCRIPT
 session
 test "$(git tag -l)" = "v0.1"
-git tag -d v0.1 > /dev/null
 }
 
 # ---- a commit, a tag and a branch written to files the save panel picks ----
@@ -9228,10 +9218,6 @@ test "$(git log -1 --format=%s)" = "Spell three"
 test "$(git rev-parse HEAD~1)" = "$(git rev-parse main)"
 test "$(git show HEAD:numbers.txt | sed -n 3p)" = "three"
 test "$(git status --porcelain)" = "?? new.txt"
-git checkout -q main
-git branch -q -D spelled
-git reset -q --hard "$before"
-test "$(git status --porcelain)" = "?? new.txt"
 }
 
 # ---- dialogs, menus, the toolbar and activity ----
@@ -10360,12 +10346,6 @@ test "$(git branch --show-current)" = "main"
 test "$(git rev-parse --abbrev-ref topic/x@{upstream})" = "origin/topic/x"
 test "$(git log -1 --format=%s pick)" = "Add topic"
 test -z "$(git rev-parse --abbrev-ref lonely@{upstream} 2>/dev/null)"
-git checkout -q feature
-git stash pop -q
-git branch -q -D pick lonely topic/x
-git push -q origin --delete topic/x lonely
-rm -rf "$tmp/other"
-test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
 }
 
 # ---- the remotes: added, renamed, their URLs edited and removed ----
@@ -10772,7 +10752,6 @@ session
 git merge-base --is-ancestor "$up2" feature
 test "$(git rev-list --merges --count "$main"..feature)" = 2
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
-git branch -q -D clash
 }
 
 # ---- the repository's folder opened with a program the person picks ----
@@ -12231,7 +12210,7 @@ $(light_and_dark $out/37z-quit-waits-light $out/37z-quit-waits-dark)
 run touch $tmp/go
 wait the.app.did.not.end.at.the.quit
 SCRIPT
-GITDESK_RECORD="$out/quit-waits.log" session
+session
 # The app ended after the go, once both commits were made, not before the overlay was looked at.
 test -e "$tmp/go"
 test "$(git log -1 --format=%s)" = "Add new"

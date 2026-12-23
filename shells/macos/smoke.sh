@@ -542,7 +542,8 @@
 # once. This script hands it the app, http-remote, itself and what it reads of the repository in a
 # job of the folder's jobs/, and a ticket in its queue/, which launchd starts the runner on; prints
 # the run's output as it comes, from the job's pipe `output`; and moves the run, which the runner
-# makes in the job, into a folder of this user's, which the output names in place of the job's.
+# makes in the job, into a folder of this user's, which the output names in place of the job's,
+# however the run ends: a run that was ended keeps what it left, its snapshots and hung.log too.
 # The job's pipe `cancel`, open here for as long as this script runs, ends the run where it ends.
 # It fails at once, with one line that says what to do, where the run can't go there:
 #   67  there is no such user, or it has no session: not logged in since the Mac started
@@ -682,17 +683,29 @@ if [ -n "$runner" ]; then
         back="$(cd "$(mktemp -d)" && pwd -P)"
     fi
     why="$(mktemp)"
-    reader= watch=
-    # What is left of the job and the wait at the end, however it comes; a driven session's folder
-    # says it ended, with the status.
+    reader= watch= closed=
+    # What is left of the job and the wait at the end, however it comes: a run that still runs,
+    # ended by the cancel closed and waited for, 20 seconds at most, and the run moved into $back,
+    # with what it left, whether it ended or was ended; a driven session's folder says it ended,
+    # with the status.
     leave() {
         status=$?
         [ -z "$reader" ] || kill "$reader" 2> /dev/null || true
         [ -z "$watch" ] || kill -- "-$watch" 2> /dev/null || true
+        exec 3>&-
+        tries=0
+        while [ -z "$closed" ] && [ -e "$job/taken" ] && [ ! -e "$job/status" ] && [ "$tries" -lt 200 ]; do
+            tries=$((tries + 1))
+            sleep 0.1
+        done
+        if [ -d "$job/run" ]; then
+            [ -n "$drive" ] || rmdir "$back" 2> /dev/null || true
+            mv "$job/run" "$back" || true
+        fi
         rm -rf "$job" "$why" 2> /dev/null || true
         if [ -n "$drive" ]; then
             rm -f "$drive_dir/session"
-            [ ! -f "$back/drive/check.txt" ] || cp "$back/drive/check.txt" "$drive_dir/check.txt"
+            [ ! -f "$back/drive/check.txt" ] || cp "$back/drive/check.txt" "$drive_dir/check.txt" || true
             echo "$status" > "$drive_dir/ended"
         fi
     }
@@ -737,6 +750,8 @@ if [ -n "$runner" ]; then
             "zig-out/bin/gitdesk-drive $drive_dir end; gitdesk-drive alone names the commands"
     fi
     wait "$reader" || true
+    # The runner closed the output, after the status where it wrote one: the run ended.
+    [ -s "$why" ] || closed=1
     case $(cat "$why") in
     untaken)
         rm -f "$runner/queue/$(basename "$job")"
@@ -745,7 +760,8 @@ if [ -n "$runner" ]; then
         exit 76
         ;;
     late)
-        echo "smoke: the run in $user's session took longer than $bound seconds, and was ended" >&2
+        echo "smoke: the run in $user's session took longer than $bound seconds, and was ended;" \
+            "what it left is in $back" >&2
         exit 124
         ;;
     esac
@@ -753,10 +769,6 @@ if [ -n "$runner" ]; then
         echo "smoke: the runner in $user's session ended without the run's status: its log is" \
             "$runner/runner.log" >&2
         exit 70
-    fi
-    if [ -d "$job/run" ]; then
-        [ -n "$drive" ] || rmdir "$back"
-        mv "$job/run" "$back"
     fi
     exit "$status"
 fi
@@ -861,7 +873,9 @@ published_repo() {
 # A session of the app that runs the UI script $tmp/script, with the arguments given to the app.
 # The variables set before it at a call reach the app: `GITDESK_RECORD="$out/a.log" session`.
 # A session that runs longer than $hung seconds, which none does, hangs where its UI script would
-# have failed: `hung` ends it, and leaves what shows why in the part's folder.
+# have failed: `hung` ends it, and leaves what shows why in the part's folder. It returns the
+# app's exit code, after the watch ended, and sets no trap: a part cleans up in an EXIT trap of
+# its own, which runs however the part ends.
 hung=300
 session() {
     # This shell, the app's parent, which a part's subshell is: the parent of the sh that takes the
@@ -869,12 +883,11 @@ session() {
     shell=$(exec sh -c 'echo $PPID')
     hung "$shell" &
     watch=$!
-    # A session that fails ends the part, and the watch with it.
-    trap 'kill "$watch" 2> /dev/null || true' EXIT
-    GITDESK_UI_SCRIPT="$tmp/script" "$app" "$@"
-    trap - EXIT
+    local session_status=0
+    GITDESK_UI_SCRIPT="$tmp/script" "$app" "$@" || session_status=$?
     kill "$watch" 2> /dev/null || true
     wait "$watch" 2> /dev/null || true
+    return "$session_status"
 }
 
 # After $hung seconds, the app the shell $1 runs, if it still runs: what is in front, the app's
@@ -1046,8 +1059,11 @@ light_and_dark() {
 # script.failed.png beside the script it ran, in the part's folder; an app the system killed ends
 # with 137, and a session that failed after another app was made active with $disturbed.
 failed() {
+    local command=$2
+    # The shell names a session that failed by the last command it ran, the return of `session`.
+    [ "$command" != 'return "$session_status"' ] || command=session
     [ "$BASH_SUBSHELL" -gt 1 ] ||
-        echo "smoke: $part: \`$2\` failed with exit code $1; the part is in $tmp" >&2
+        echo "smoke: $part: \`$command\` failed with exit code $1; the part is in $tmp" >&2
 }
 
 # ---- the first session ----
@@ -7114,8 +7130,8 @@ hdiutil create -quiet -size 32m -fs APFS \
 volume="$(diskutil image attach --mountOptions nobrowse "$tmp/trash.dmg" |
   awk -F'\t' '$NF ~ /^\/Volumes\// {print $NF}')"
 test -d "$volume"
-# A run that fails leaves the image detached.
-trap 'failed $? "$BASH_COMMAND"; hdiutil detach -quiet -force "$volume"' ERR
+# A run that fails or is ended leaves the image detached.
+trap 'hdiutil detach -quiet -force "$volume" 2> /dev/null || true' EXIT
 trash=gitdesk-smoke-trash
 # This year, as the shell passes the core its clock and time zone.
 year="$(date +%Y)"
@@ -7235,7 +7251,7 @@ SCRIPT
 session
 test ! -e "$volume/$trash"
 hdiutil detach -quiet "$volume"
-trap 'failed $? "$BASH_COMMAND"' ERR
+trap - EXIT
 rm "$tmp/trash.dmg"
 test "$(git status --porcelain)" = "?? new.txt"
 }
@@ -10792,7 +10808,7 @@ PLIST
 printf '#!/bin/sh\ntouch "%s"\n' "$tmp/opened" > "$opener/Contents/MacOS/opener"
 chmod +x "$opener/Contents/MacOS/opener"
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-trap 'failed $? "$BASH_COMMAND"; "$lsregister" -u "$opener" 2> /dev/null || true' ERR
+trap '"$lsregister" -u "$opener" 2> /dev/null || true' EXIT
 # Repository › Open With… opens the chooser, whose Cancel opens nothing and shows no error; its
 # answer opens the folder with the application chosen. Asked in a second window, of another
 # repository, while the first window's is open, a second chooser opens beside the first, a sheet
@@ -10828,7 +10844,6 @@ holds test -e $tmp/opened
 quit
 SCRIPT
 session
-"$lsregister" -u "$opener" 2> /dev/null || true
 }
 
 # ---- the command line tool ----
@@ -11107,6 +11122,8 @@ begin behind
 published_repo
 open_repo
 echo note > "$tmp/note.txt"
+# The TextEdit the session opens ends with the part, however it ends.
+trap 'pkill -x TextEdit || true' EXIT
 # TextEdit is made active over the window of a repository that has a remote, with the list of a
 # completion open under the summary, which each event draws again. Changes of the working tree
 # from outside are read, and the keyboard shortcuts' window opens for an action that
@@ -11134,7 +11151,6 @@ behind TextEdit
 quit
 SCRIPT
 session
-pkill -x TextEdit || true
 }
 
 # ---- About, and the texts the app ships ----
@@ -12438,6 +12454,10 @@ alone() {
 # the second user's session, and <dir> gets the check and `ended` at the end.
 if [ -n "$drive" ]; then
     part=drive attempt=1
+    # <dir> says the session ended however it ends, before the app started as well.
+    [ -z "$drive_dir" ] ||
+        trap 'status=$?; rm -f "$drive_dir/session"; cp "$out/drive/check.txt" "$drive_dir/" 2> /dev/null || true
+            echo "$status" > "$drive_dir/ended"' EXIT
     alone
     begin session
     identity
@@ -12446,8 +12466,6 @@ if [ -n "$drive" ]; then
     mkdir "$out/drive"
     if [ -n "$drive_dir" ]; then
         echo "$out/drive" > "$drive_dir/session"
-        trap 'status=$?; rm -f "$drive_dir/session"; cp "$out/drive/check.txt" "$drive_dir/" 2> /dev/null;
-            echo "$status" > "$drive_dir/ended"' EXIT
         echo "drive: give the session commands with $drive_client $drive_dir <command>"
     fi
     (cd "$tmp/samples/$drive" && GITDESK_UI_DRIVE="$out/drive" "$app")

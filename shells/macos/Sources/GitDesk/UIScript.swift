@@ -1169,13 +1169,15 @@ final class UIScript {
     /// Where the line `number` of `view`, from 1, starts, or with `end` just past its end, in the
     /// window; nil where the view doesn't show it.
     private func linePoint(_ view: NSTextView, _ number: Int, end: Bool) -> NSPoint? {
-        guard let manager = view.layoutManager else { return nil }
+        guard let manager = view.layoutManager, let container = view.textContainer else { return nil }
         let string = view.string as NSString
         guard let start = Self.line(number - 1, of: string)?.location, start < string.length else { return nil }
         let fragment = manager.lineFragmentUsedRect(forGlyphAt: manager.glyphIndexForCharacter(at: start),
                                                     effectiveRange: nil)
         let origin = view.textContainerOrigin
-        let at = NSPoint(x: origin.x + (end ? fragment.maxX + 4 : 1), y: origin.y + fragment.midY)
+        // A line that wraps may fill its text container, past which a text view takes no click.
+        let x = end ? min(fragment.maxX + 4, container.size.width - 1) : 1
+        let at = NSPoint(x: origin.x + x, y: origin.y + fragment.midY)
         guard view.visibleRect.contains(at) else { return nil }
         return view.convert(at, to: nil)
     }

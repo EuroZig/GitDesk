@@ -340,12 +340,13 @@ Why: [ADR 0045](adr/index.md#0045).
   drawn as a card not selected and its issue's id in `IssueBoard.cardType`; each column is a
   destination of that type, which takes a card of its own board only. Where a card lands is read
   from the model's fields alone (`CardPlaces`, `CardLanding`: another column where the card's
-  `IssueCard.targets` give it a move, the gaps of its own column the board's order lets it land
-  in, `IssueCard.lands`, and its own place), and the column draws a `DropLine` there while the drag is over it,
+  `IssueCard.targets` give it a move, at the gaps of it that target's `lands` holds; the gaps of
+  its own column the board's order lets it land in, `IssueCard.lands`, but those that move it
+  not, `IssueCard.stays`), and the column draws a `DropLine` there while the drag is over it,
   scrolling near its top and bottom, the board sideways near its edges. Over a gap of its own
   column outside `lands` the column shows `IssuesModel.reorderRefused` in a `DropRefusal`; over
-  another column it draws the line while `reorderRefused` is null, the board sorted by Manual
-  first, and else a `DropRing` around the column, the card landing where the order puts it. The
+  a gap of another column its target's `lands` holds not, a `DropRing` around the column, the
+  card landing where the order puts it. The
   drop sends `issue.move` with the column's place and the card it lands before, none for a
   column ringed (`CardMove`). The button of the order (`IssueSortButton`) is in the header of the
   board as of the list, drawn from the same `IssuesModel.order`, `sortBy` and `thenBy`, which are
@@ -492,8 +493,8 @@ Why: [ADR 0045](adr/index.md#0045).
   whose text is the form's `refsSearch`, `parentSearch` or `blockedBySearch`, sent as an edit at
   each keystroke and shown as a `FormField` shows its value, over a table of the model's
   `refPicker`, `parentPicker` or `blockerPicker`, None first where it says so, the matches each
-  checked where `picked`, a branch or a tag with the symbol of its `kind` and one of no kind
-  dimmed, and its
+  checked where `picked`, a branch or a tag with the symbol of its `kind`, and one `missing`
+  dimmed with it as its help, and its
   `empty` in their place; ↓ and ↑ move the selection from the field, Return or a click picks, a
   pick sends `issue.parent` with the one picked or none and closes the popover, or
   `issue.ref.toggle` or `issue.blocker.toggle` with the one picked, which the core adds or takes

@@ -90,9 +90,8 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
             empty = optional(picker.has_empty, picker.empty)
         }
 
-        /// The branches and tags of `picker`, each the repository has none of with its help of
-        /// `missing`, by its name, as the field's values say it.
-        init(_ picker: gd_RefPicker, missing: [String: String]) {
+        /// The branches and tags of `picker`, each the repository has none of with its help.
+        init(_ picker: gd_RefPicker) {
             matches = list(picker.matches, picker.matches_len).map {
                 let name = text($0.name)
                 let mark: String? = switch optional($0.has_kind, $0.kind) {
@@ -102,7 +101,7 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
                 default: nil
                 }
                 return Match(id: name, key: name, title: name, mark: mark,
-                             missing: $0.has_kind == 0 ? missing[name] ?? "" : nil, picked: $0.picked != 0)
+                             missing: optional($0.has_missing, $0.missing), picked: $0.picked != 0)
             }
             empty = optional(picker.has_empty, picker.empty)
         }

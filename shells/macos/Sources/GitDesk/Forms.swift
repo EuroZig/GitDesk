@@ -915,9 +915,6 @@ enum FormFields {
             let held: (Shown, KeyPath<gd_NewIssueModel, UnsafePointer<CChar>?>) -> String = { shown, words in
                 model(shown).map { text($0[keyPath: words]) } ?? ""
             }
-            let about: (Shown) -> [AboutRef] = { shown in
-                list(model(shown)?.refs, model(shown)?.refs_len ?? 0).map(AboutRef.init)
-            }
             let placeholder = { (field: gd_NewIssueDialog_field) in
                 text(gd_NewIssueDialog_placeholder(language, field))
             }
@@ -947,10 +944,7 @@ enum FormFields {
                 f.found("refs", GD_NewIssueDialog_refs, holds: .several,
                         placeholder: placeholder(GD_NewIssueDialog_refsSearch),
                         search: { optional($0.has_refsSearch, $0.refsSearch) ?? "" },
-                        title: { held($0, \.refsHeld) }, picker: { shown in
-                            let missing = AboutRef.missing(about(shown))
-                            return model(shown).map { IssuePicker.Model($0.refPicker, missing: missing) }
-                        },
+                        title: { held($0, \.refsHeld) }, picker: { model($0).map { IssuePicker.Model($0.refPicker) } },
                         typed: { core.edit(form, $0, gd_edit_NewIssueDialog_refsSearch) },
                         picked: { name in
                             guard let name else { return }

@@ -241,7 +241,9 @@
 #                        in its column refused with the core's words, another column ringed, no
 #                        Move Up or Down; then by Manual a card reordered among its equals by a drag
 #                        and by Move Down, against `git issue ls --sort rank`, refused outside them;
-#                        a card moved to another column; the list's order apart, and the board's
+#                        over another column a line among its equals there, light and dark, and a
+#                        ring where it has none; a card moved to another column; the list's order
+#                        apart, and the board's
 #                        kept across a launch
 #   issue-workflow       the workflow state of the issue the list has selected: the detail's pop-up,
 #                        its state checked, light and dark, closed and open, a pick read back with
@@ -6046,7 +6048,7 @@ plan="$(git issue create -p high --rank b "Plan the board" | created)"
 sort="$(git issue create -p low --rank c "Sort the cards" | created)"
 ring="$(git issue create -p high --rank d "Draw the ring" | created)"
 say="$(git issue create --rank e "Say why" | created)"
-read="$(git issue create -p medium --rank b --workflow ready "Read the order" | created)"
+read="$(git issue create -p high --rank b --workflow ready "Read the order" | created)"
 order="git issue ls --sort rank -f oneline"
 open_repo
 cat > "$tmp/script" <<SCRIPT
@@ -6118,6 +6120,17 @@ wait column:backlog.drop
 dragend
 cardrefused card:$ring column:backlog 3
 expect column:backlog.refused Cards are reordered among those of the same priority
+dragend
+# In another column a card lands at a gap among those of its priority, the line there, and where
+# the order puts it where it has none of them, ringed.
+cardover card:$ring column:ready 1
+wait column:ready.drop
+gone column:ready.dropon
+$(light_and_dark $out/issue-board-order-5-other-gap $out/issue-board-order-5-other-gap-dark)
+dragend
+cardover card:$say column:ready 0
+wait column:ready.dropon
+gone column:ready.drop
 dragend
 carddrop card:$ring column:backlog 0
 order column:backlog.cards card:$ring card:$plan card:$sort card:$say

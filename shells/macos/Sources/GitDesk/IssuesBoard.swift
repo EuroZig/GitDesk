@@ -44,9 +44,14 @@ struct IssueCardEntry: Equatable {
     /// The columns it can be moved to, one per column in the board's order: its own checked, and
     /// each with the move last in it, none for its own and one it lands not in.
     let targets: [Pick]
+    /// The gaps of each of `targets` a drop of it lands at, the first and the last; nil for one
+    /// where it lands where the board's order puts it, and for its own.
+    let landsIn: [ClosedRange<Int>?]
     /// The gaps of its column a drop of it lands in, the first and the last; nil where the board's
     /// order reorders it in none.
     let lands: ClosedRange<Int>?
+    /// The gaps of its column a drop of it moves it not at: the one above it and the one under it.
+    let stays: ClosedRange<Int>
     /// Move Up and Move Down, as the board's order lets them; nil where it doesn't.
     let up: CardMove?
     let down: CardMove?
@@ -62,11 +67,19 @@ struct IssueCardEntry: Equatable {
         progress = optional(card.has_progress, card.progress)
         blocked = card.blocked != 0
         selected = card.selected != 0
-        targets = list(card.targets, card.targets_len).map(Pick.init)
-        lands = optional(card.has_lands, card.lands).map { Int($0.first) ... Int($0.last) }
+        let options = list(card.targets, card.targets_len)
+        targets = options.map(Pick.init)
+        landsIn = options.map { optional($0.has_lands, $0.lands).map(gaps) }
+        lands = optional(card.has_lands, card.lands).map(gaps)
+        stays = gaps(card.stays)
         up = optional(card.has_up, card.up).map(CardMove.init)
         down = optional(card.has_down, card.down).map(CardMove.init)
     }
+}
+
+/// The gaps of `gaps`, its first and its last.
+private func gaps(_ gaps: gd_IssueGaps) -> ClosedRange<Int> {
+    Int(gaps.first) ... Int(gaps.last)
 }
 
 /// A card moved: `issue.move` of the issue `issue` to the column at `column`, right before the card
@@ -98,9 +111,10 @@ struct CardMove: Equatable {
 }
 
 /// Where the card of an issue lands on the board, as the model's fields say alone: its own column
-/// at another place among the gaps the board's order lets it (`lands`), and another column its
-/// targets give a move to. The core refuses the rest quietly. A place is a gap of a column: before
-/// its card at that index, its count after the last.
+/// at the gaps the board's order lets it (`lands`) but those that move it not (`stays`), and
+/// another column its targets give a move to, at the gaps it lands at there (`landsIn`). The core
+/// refuses the rest quietly. A place is a gap of a column: before its card at that index, its
+/// count after the last.
 struct CardPlaces {
     let columns: [IssueColumn]
     /// The card's column, and its place in it.
@@ -123,12 +137,11 @@ struct CardPlaces {
         to == column || (to < card.targets.count && card.targets[to].sentMove != nil)
     }
 
-    /// Where a drop at the gap `gap` of the column at `to` lands, where the board lands a card of
-    /// another column at the gap it is dropped in (`byGap`) or else where its order puts it.
-    func landing(_ to: Int, gap: Int, byGap: Bool) -> CardLanding {
+    /// Where a drop at the gap `gap` of the column at `to` lands.
+    func landing(_ to: Int, gap: Int) -> CardLanding {
         guard takes(to) else { return .none }
-        guard to == column else { return byGap ? .gap(gap) : .column }
-        if gap == index || gap == index + 1 { return .none }
+        guard to == column else { return card.landsIn[to]?.contains(gap) == true ? .gap(gap) : .column }
+        if card.stays.contains(gap) { return .none }
         return card.lands?.contains(gap) == true ? .gap(gap) : .refused(gap)
     }
 
@@ -334,9 +347,7 @@ final class IssueBoard {
               let source = info.draggingSource as? BoardCardView, cardViews[id] === source,
               let column = columnViews.firstIndex(where: { $0 === columnView }), column < columns.count,
               let places = CardPlaces(columns, id: id) else { return nil }
-        let gap = columnView.gap(at: info.draggingLocation)
-        // A card of another column lands at the gap where the board reorders every card anywhere.
-        return (places, column, places.landing(column, gap: gap, byGap: reorderRefused == nil))
+        return (places, column, places.landing(column, gap: columnView.gap(at: info.draggingLocation)))
     }
 
     /// A drag over a column: it scrolls near its edges, and shows where the card lands, or why the

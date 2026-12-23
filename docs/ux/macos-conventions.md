@@ -740,8 +740,10 @@ refused, and in place of the line the column says why, in the core's words
 says what is under the pointer: the small text of a tooltip on the system's tooltip material with
 6-point corners and a soft shadow, centred on the gap, as wide as the words and the cards' width
 at most, while the drag stays there; the drag carries the card back once let go. In another column
-a card lands at the gap only while the board is sorted by Manual first, and there the line shows;
-otherwise it lands where the order puts it, and the column takes the drop as a whole, as a sorted
+a card lands at the gaps the model gives it there, and there the line shows: all of them while the
+board is sorted by Manual first, those around the cards equal to it by the first criterion while
+Manual is second. Over any other gap it lands where the order puts it, and the column takes the
+drop as a whole, as a sorted
 table does: a ring 2 points wide in `selectedContentBackgroundColor` around the column's field,
 following its corners, and no line. A column scrolls its cards while the drag is within
 24 points of its top or bottom edge, and the board scrolls sideways while it is within 24 points

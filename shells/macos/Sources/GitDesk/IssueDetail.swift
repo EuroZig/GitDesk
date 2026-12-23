@@ -391,7 +391,7 @@ final class IssueDetailView {
     private func showPickers(_ issue: gd_IssueDetails, of shown: Shown, redrawn: Bool) {
         let fields = gd_form_IssueForm(shown.window)?.pointee
         let current = shown.form.map(core.includesEdits) ?? true
-        refPicker.show(.init(issue.refPicker, missing: AboutRef.missing(drawn?.refs ?? [])),
+        refPicker.show(.init(issue.refPicker),
                        search: fields.flatMap { optional($0.has_refsSearch, $0.refsSearch) } ?? "", current: current)
         parentPicker.show(.init(issue.parentPicker), search: fields.flatMap { optional($0.has_parentSearch,
                                                                                        $0.parentSearch) } ?? "",
@@ -847,12 +847,6 @@ struct AboutRef: Equatable {
     init(_ item: gd_AboutRefItem) {
         name = text(item.name)
         missing = optional(item.has_missing, item.missing)
-    }
-
-    /// What the core says of each of `refs` the repository has none of, by its name.
-    static func missing(_ refs: [AboutRef]) -> [String: String] {
-        let said = refs.compactMap { ref in ref.missing.map { (ref.name, $0) } }
-        return Dictionary(said, uniquingKeysWith: { first, _ in first })
     }
 }
 

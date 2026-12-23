@@ -716,3 +716,42 @@ extension Core {
         return read
     }
 }
+
+/// The long list `id` of the view shown, read whole (`Core.readAll`) where the event's key of its
+/// rows differs from that of the rows read: an event that says the same is not read again.
+@MainActor
+final class LongList<Item, Row> {
+    private let core: Core
+    private let id: gd_list_id
+    private let items: (UnsafePointer<gd_range>) -> UnsafePointer<Item>?
+    private let make: (Item) -> Row
+    /// What the rows read were made of.
+    private var key: UInt64?
+
+    /// The list `id` of `core`, each row the item `items` finds in a range made into a row by `make`.
+    init(_ core: Core, _ id: gd_list_id, items: @escaping (UnsafePointer<gd_range>) -> UnsafePointer<Item>?,
+         _ make: @escaping (Item) -> Row) {
+        self.core = core
+        self.id = id
+        self.items = items
+        self.make = make
+    }
+
+    /// The rows of the event, `rows` their key and their count where it has any, none where it
+    /// has none: nil where they are of the key read, or where the view changed since the event,
+    /// whose rows the next event reads.
+    func read(_ rows: (key: UInt64, count: UInt32)?) -> [Row]? {
+        guard rows?.key != key else { return nil }
+        key = rows?.key
+        guard let read = core.readAll(id, count: Int(rows?.count ?? 0), items: items, make) else {
+            key = nil
+            return nil
+        }
+        return read
+    }
+
+    /// Forgets the rows read: the next event reads them whatever its key.
+    func forget() {
+        key = nil
+    }
+}

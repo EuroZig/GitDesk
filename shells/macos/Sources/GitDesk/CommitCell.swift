@@ -135,16 +135,7 @@ final class CommitCell: NSTableCellView {
         merge.setAccessibilityLabel(text(GD_TEXT_merge_commit_help))
         unpushed.toolTip = text(GD_TEXT_unpushed_commit_help)
         unpushed.setAccessibilityLabel(text(GD_TEXT_unpushed_commit_help))
-        for text in [summary, byline] {
-            text.lineBreakMode = .byTruncatingTail
-            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        }
-        summary.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        byline.textColor = .secondaryLabelColor
-        // The tags follow the summary, so the byline under them keeps the width of the row.
-        tags.view.keepsWidth()
-        let lines = twoLines(row([summary, tags.view], spacing: 6), byline)
+        let lines = titleOverByline(summary, byline, tags: tags.view)
         // The marks take room only while they show, so a summary is cut no sooner than it must.
         let marks = row([merge, unpushed], spacing: 6)
         marks.setHuggingPriority(.required, for: .horizontal)

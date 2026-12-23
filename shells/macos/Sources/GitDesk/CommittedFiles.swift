@@ -18,11 +18,13 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
     var contextMenu: ((String) -> Void)?
     /// The prefix of the identifier of a row's path.
     private let prefix: String
-    /// The selection is being set from an event, not by the user.
-    private var applying = false
+    /// The paths of the rows the table holds, in their order.
+    private var rowsShown: [String] = []
+    private let selection: TableSelection
 
     init(identifier: String, prefix: String, select: @escaping (String) -> Void) {
         files = FileTable(identifier: identifier)
+        selection = TableSelection(of: files.table)
         self.prefix = prefix
         self.select = select
         super.init()
@@ -39,21 +41,21 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
         self.shown = shown
         shownFiles = given
         self.canSelect = canSelect
-        applying = true
-        files.table.reloadData()
-        applying = false
-        selectFromModel()
-    }
-
-    /// Selects the row of the file the model says is selected, or none.
-    private func selectFromModel() {
-        applying = true
-        if let selected = shownFiles.firstIndex(where: { $0.selected != 0 }) {
-            files.table.selectRowIndexes([selected], byExtendingSelection: false)
+        // Rows of the same files keep their views, which show what changed of them, as the changed
+        // files' do: a reload takes the rows' views out of the table until its next layout, and a
+        // click that comes meanwhile reaches the table alone.
+        let paths = given.map { text($0.path) }
+        if paths == rowsShown {
+            for row in given.indices {
+                if let cell = files.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? CommittedFileCell {
+                    cell.show(given[row], prefix: prefix)
+                }
+            }
         } else {
-            files.table.deselectAll(nil)
+            rowsShown = paths
+            selection.reload()
         }
-        applying = false
+        selection.select(IndexSet(given.indices.filter { given[$0].selected != 0 }))
     }
 
     func numberOfRows(in _: NSTableView) -> Int {
@@ -68,14 +70,13 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
         return cell
     }
 
+    /// A click on no file sends nothing: what the model selects stays selected.
     func tableViewSelectionDidChange(_: Notification) {
-        guard !applying else { return }
-        let row = files.table.selectedRow
-        if canSelect, row >= 0, row < shownFiles.count {
+        selection.changed {
+            let row = files.table.selectedRow
+            guard canSelect, row >= 0, row < shownFiles.count else { return false }
             select(text(shownFiles[row].path))
-        } else {
-            // A click on no file sends nothing: what the model selects stays selected.
-            selectFromModel()
+            return true
         }
     }
 }

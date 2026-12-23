@@ -284,7 +284,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         countHeader.isHidden = comparing
         inset()
 
-        if !same { panes.reload() }
+        if !same { panes.selection.reload() }
         syncSelection()
         showMove(optional(model.has_moving, model.moving), of: shown)
 
@@ -325,7 +325,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             guard let commit = commit(row) else { continue }
             if commit.selected != 0 { selected.insert(row) } else { selected.remove(row) }
         }
-        panes.select(selected)
+        panes.selection.select(selected)
     }
 
     /// The commit at `index`, read with its neighbours if the event didn't carry it. A read the core
@@ -385,7 +385,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     /// A click on no commit sends nothing: what the model selects stays selected.
     func tableViewSelectionDidChange(_: Notification) {
-        panes.selectionChanged(GD_ACTION_commit_select, in: shown, sync: syncSelection) {
+        panes.selection.changed(restore: syncSelection) {
+            guard shown?.can(GD_ACTION_commit_select) == true else { return false }
             let shas = table.selectedRowIndexes.compactMap { commit($0).map { text($0.sha) } }
             guard !shas.isEmpty else { return false }
             core.select(commits: shas)

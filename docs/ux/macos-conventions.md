@@ -374,10 +374,11 @@ for each namespace, `refs/heads/`, `refs/tags/`, `refs/notes/`, as the core grou
 namespace semibold and its count ("2 refs") at its trailing end in small secondary text with
 digits of one width, as a parent issue has its count; the refs of the namespace are under it,
 indented by AppKit's step of the outline. A namespace is a container that is no ref: it has the
-triangle, a click on it or on the triangle opens or closes it, and it is never selected, as a
-folder of branches is. Every container starts open, as the groups of the sidebar do, since the
-list shows what the repository holds and its groups are few; those closed are the shell's, kept by
-namespace for each repository across launches (`refs.closed.<path>`), and not under a UI script.
+triangle, a click on it or on the triangle opens or closes it, with Option everything under it,
+and it is never selected, as a folder of branches is. Every container starts open, as the
+groups of the sidebar do, since the list shows what the repository holds and its groups are
+few; those closed are the shell's, kept by namespace for each repository across launches
+(`refs.closed.<path>`), and not under a UI script.
 A ref's row is 28 points tall, as a file's is, and one line: its name under the namespace in the
 label's colour, cut in the middle, with its full name as its help, in a column as wide as the
 widest name, 280 points at most, so what follows lines up from row to row; for a symbolic ref an

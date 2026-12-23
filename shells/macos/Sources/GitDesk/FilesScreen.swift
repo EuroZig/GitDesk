@@ -41,8 +41,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     /// folders open, by their paths. Its `applying` says the selection or the folders open are
     /// being set from an event, not by the user.
     private let tree = OutlineRows<TreeRow>(keeping: .open)
-    /// What the rows drawn were made of: an event that says the same is not read again.
-    private var rowsShown: UInt64?
+    /// The rows of the tree as the core lists them.
+    private let treeRows: LongList<gd_FileTreeRow, TreeRow>
     /// The repository whose files are drawn, which keeps the folders open across launches.
     private var repository: String?
     /// The row of the file selected as last drawn: its folders open where it is newly selected.
@@ -92,6 +92,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
 
     init(core: Core) {
         self.core = core
+        treeRows = LongList(core, GD_LIST_fileTree, items: { gd_items_fileTree($0) }, TreeRow.init)
         blameToggle = ActionButton(text(GD_TEXT_hide_blame), identifier: "files.blame.toggle",
                                    stands: GD_ACTION_files_blame_toggle) {
             core.send(gd_send_files_blame_toggle)
@@ -110,19 +111,11 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         atBar = paneHeader([symbol("clock"), atLabel, atEnd])
         atBar.isHidden = true
         super.init()
-        setUpList(outline, in: scroll, column: "file")
-        outline.outlineTableColumn = outline.tableColumns.first
-        outline.tableColumns[0].resizingMask = .autoresizingMask
-        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        outline.autoresizesOutlineColumn = false
+        setUpOutline(outline, in: scroll, of: self, column: "file", identifier: "files.tree")
         outline.rowSizeStyle = .default
         outline.indentationPerLevel = 14
-        outline.allowsEmptySelection = true
-        outline.dataSource = self
-        outline.delegate = self
         outline.target = self
         outline.action = #selector(clicked)
-        outline.setAccessibilityIdentifier("files.tree")
         outline.asked = { [weak self] row in self?.openMenu(row) }
 
         // The list: the commit of the files where it is not HEAD, the title and the count over the
@@ -182,30 +175,17 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             marked = nil
             tree.set([])
             outline.reloadData()
-            rowsShown = nil
+            treeRows.forget()
         }
-        let key: UInt64? = model.has_rows != 0 ? model.rowsKey : nil
-        if key != rowsShown {
-            rowsShown = key
-            readRows(model.has_rows != 0 ? Int(model.rows) : 0)
+        if let read = treeRows.read(model.has_rows != 0 ? (model.rowsKey, model.rows) : nil) {
+            tree.set(read)
+            outline.reloadData()
+            tree.open(in: outline)
         }
         select(optional(model.has_selectedRow, model.selectedRow).map(Int.init))
         tree.applying = false
         outline.isEnabled = shown.can(GD_ACTION_files_file_select)
         showFile(model)
-    }
-
-    /// Reads the rows of the tree anew, `count` of them, and draws them.
-    private func readRows(_ count: Int) {
-        guard let read = core.readAll(GD_LIST_fileTree, count: count, items: { gd_items_fileTree($0) },
-                                      TreeRow.init) else {
-            // The view changed since the event: the next one reads them again.
-            rowsShown = nil
-            return
-        }
-        tree.set(read)
-        outline.reloadData()
-        tree.open(in: outline)
     }
 
     /// Selects the row of the file selected, its folders opened where it is newly selected. A
@@ -343,18 +323,9 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     /// A click on a folder's row, not on its triangle, which opens or closes it by itself: opens or
     /// closes the folder, and with Option everything under it.
     @objc private func clicked() {
-        let row = outline.clickedRow
-        guard row >= 0, let item = outline.item(atRow: row), entry(of: item)?.folder == true else { return }
-        if let event = NSApp.currentEvent,
-           outline.frameOfOutlineCell(atRow: row).contains(outline.convert(event.locationInWindow, from: nil)) {
-            return
-        }
-        let all = NSApp.currentEvent?.modifierFlags.contains(.option) == true
-        if outline.isItemExpanded(item) {
-            outline.collapseItem(item, collapseChildren: all)
-        } else {
-            outline.expandItem(item, expandChildren: all)
-        }
+        guard outline.clickedRow >= 0, let item = outline.item(atRow: outline.clickedRow),
+              entry(of: item)?.folder == true else { return }
+        outline.toggleClicked(item)
     }
 
     /// Selects the row of the file the core selected, or none.
@@ -376,16 +347,6 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     private func showCommit(_ sha: String) {
         guard let shown, shown.can(GD_ACTION_files_blame_select) else { return }
         core.send(sha, gd_send_files_blame_select)
-    }
-}
-
-/// An outline that hands a right click to `asked`, with the row under it, for its menu.
-final class MenuOutline: NSOutlineView {
-    var asked: (Int) -> Void = { _ in }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        asked(row(at: convert(event.locationInWindow, from: nil)))
-        return nil
     }
 }
 

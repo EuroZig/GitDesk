@@ -81,8 +81,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The top of the files: under the banner while it shows, under the header otherwise.
     private var filesUnderHeader: NSLayoutConstraint!
     private var filesUnderBanner: NSLayoutConstraint!
-    /// The selection of the file table is being set from an event, not by the user.
-    private var applying = false
+    /// The selection of the file table, as the model says it.
+    private lazy var selection = TableSelection(of: files.table)
 
     init(core: Core) {
         self.core = core
@@ -334,7 +334,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // the rows' views out of the table until its next layout, and a click that comes meanwhile,
         // such as on a file's checkbox, reaches the table alone, which selects the row instead.
         let paths = changed.map { text($0.path) }
-        applying = true
         if paths == rowsShown {
             for row in changed.indices {
                 if let cell = files.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileCell {
@@ -343,10 +342,11 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             }
         } else {
             rowsShown = paths
-            files.table.reloadData()
+            selection.reload()
         }
-        applying = false
-        selectFromModel()
+        // The rows already selected are left as they are, which keeps the row ⇧ extends the
+        // selection from.
+        selection.select(IndexSet(changed.indices.filter { changed[$0].selected != 0 }))
         includeAll.enable(GD_ACTION_changes_includeAll_toggle, in: shown)
         includeAll.state = ChangesScreen.state(of: model.includeAll)
         // Named by the count beside it, as GitHub Desktop's box is labelled by its count.
@@ -575,28 +575,20 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.table.selectedRowIndexes.filter { $0 < changed.count }.map { text(changed[$0].path) }
     }
 
-    /// Selects the rows of the files the model says are selected, one, several or none. The rows
-    /// already so are left as they are, which keeps the row ⇧ extends the selection from.
-    private func selectFromModel() {
-        let selected = IndexSet(changed.indices.filter { changed[$0].selected != 0 })
-        guard selected != files.table.selectedRowIndexes else { return }
-        applying = true
-        files.table.selectRowIndexes(selected, byExtendingSelection: false)
-        applying = false
-    }
-
     /// A click, ⇧ or ⌘ with a click, or the arrow keys, alone or with ⇧, selected rows: one file is
-    /// selected alone, and several together.
+    /// selected alone, and several together. A click on no file sends nothing: what the model
+    /// selects stays selected.
     func tableViewSelectionDidChange(_: Notification) {
-        guard !applying else { return }
-        let paths = selectedPaths
-        if let shown, paths.count == 1, shown.can(GD_ACTION_changes_file_select) {
-            core.send(paths[0], gd_send_changes_file_select)
-        } else if let shown, paths.count > 1, shown.can(GD_ACTION_changes_files_select) {
-            core.select(changedFiles: paths)
-        } else {
-            // A click on no file sends nothing: what the model selects stays selected.
-            selectFromModel()
+        selection.changed {
+            let paths = selectedPaths
+            if let shown, paths.count == 1, shown.can(GD_ACTION_changes_file_select) {
+                core.send(paths[0], gd_send_changes_file_select)
+            } else if let shown, paths.count > 1, shown.can(GD_ACTION_changes_files_select) {
+                core.select(changedFiles: paths)
+            } else {
+                return false
+            }
+            return true
         }
     }
 

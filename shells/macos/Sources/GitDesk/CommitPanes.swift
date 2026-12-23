@@ -30,9 +30,8 @@ final class CommitPanes {
     /// The detail reaches the foot of the pane while the files and the diff show, taking the room
     /// under the details; while they don't, it is as tall as what it holds.
     private var fills: NSLayoutConstraint?
-    /// The selection of the rows is being set from an event, not by the user: the table's
-    /// delegate sends nothing for it.
-    private(set) var applying = false
+    /// The selection of the rows, as the model says it.
+    private(set) lazy var selection = TableSelection(of: table)
     /// What the rows drawn were made of: rows of the same are not drawn again.
     private var rowsShown: UInt64?
 
@@ -115,39 +114,16 @@ final class CommitPanes {
         diff.render(area, of: shown, commit: commit)
     }
 
-    /// Draws the rows again, the selection the table keeps meanwhile not the user's.
-    func reload() {
-        applying = true
-        table.reloadData()
-        applying = false
-    }
-
     /// Draws the rows again where `key`, what they are made of, differs from the rows drawn.
     func reload(rows key: UInt64?) {
         guard key != rowsShown else { return }
         rowsShown = key
-        reload()
-    }
-
-    /// Selects `rows`, where the table has others selected: true where it did.
-    @discardableResult
-    func select(_ rows: IndexSet) -> Bool {
-        guard rows != table.selectedRowIndexes else { return false }
-        applying = true
-        table.selectRowIndexes(rows, byExtendingSelection: false)
-        applying = false
-        return true
-    }
-
-    /// Selects the row `row` alone, or none, and scrolls it into sight.
-    func select(row: Int?) {
-        guard select(row.map { IndexSet(integer: $0) } ?? IndexSet()), let row else { return }
-        table.scrollRowToVisible(row)
+        selection.reload()
     }
 
     /// Selects the row of `rows` the model says is selected, or none.
     func select(selectedOf rows: UnsafeBufferPointer<some SelectedRow>) {
-        select(row: rows.firstIndex { $0.selected != 0 })
+        selection.select(row: rows.firstIndex { $0.selected != 0 })
     }
 
     /// What the screen puts in the window: the list beside the detail, at least `leastDetail` wide.
@@ -162,26 +138,17 @@ final class CommitPanes {
         return cell
     }
 
-    /// The selection of the rows changed: where the person changed it and `shown` offers `action`,
-    /// `send` sends it, true where it is on a row; else nothing is sent, and `sync` selects again
-    /// what the model selects.
-    func selectionChanged(_ action: gd_action_id, in shown: Shown?, sync: () -> Void, send: () -> Bool) {
-        guard !applying else { return }
-        if shown?.can(action) == true, send() { return }
-        sync()
-    }
-
     /// The selection of the rows `rows`, one at a time, changed: the row selected is handed to
     /// `send` where the person selected it and `shown` offers `action`; a click on no row sends
     /// nothing, and what the model selects stays selected.
     func selectionChanged<Row: SelectedRow>(of rows: UnsafeBufferPointer<Row>, _ action: gd_action_id,
                                             in shown: Shown?, send: (Row) -> Void) {
-        selectionChanged(action, in: shown, sync: { select(selectedOf: rows) }, send: {
+        selection.changed {
             let row = table.selectedRow
-            guard row >= 0, row < rows.count else { return false }
+            guard shown?.can(action) == true, row >= 0, row < rows.count else { return false }
             send(rows[row])
             return true
-        })
+        }
     }
 }
 

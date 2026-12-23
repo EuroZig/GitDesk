@@ -734,6 +734,24 @@ func twoLines(_ top: NSView, _ under: NSView, spacing: CGFloat = 2) -> NSStackVi
     return lines
 }
 
+/// `title` over `byline` in `twoLines`, the two lines of a row of a commit or of a person: the
+/// title in the system font, medium, followed by `tags`, which keep their width, where given; the
+/// byline small and secondary; each cut at its end before the views beside them give way.
+@MainActor
+func titleOverByline(_ title: NSTextField, _ byline: NSTextField, tags: NSView? = nil) -> NSStackView {
+    for text in [title, byline] {
+        text.lineBreakMode = .byTruncatingTail
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+    title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+    byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    byline.textColor = .secondaryLabelColor
+    guard let tags else { return twoLines(title, byline) }
+    // The tags follow the title, so the byline under them keeps the width of the row.
+    tags.keepsWidth()
+    return twoLines(row([title, tags], spacing: 6), byline)
+}
+
 /// A table that hands a right click to `asked`, with the row under it, for its menu, and a key to
 /// `keys` before it takes it itself: the files and the commits.
 final class MenuTable: NSTableView {
@@ -748,6 +766,17 @@ final class MenuTable: NSTableView {
 
     override func keyDown(with event: NSEvent) {
         if !keys(event) { super.keyDown(with: event) }
+    }
+}
+
+/// An outline that hands a right click to `asked`, with the row under it, for its menu: the files
+/// of a commit and the refs.
+final class MenuOutline: NSOutlineView {
+    var asked: (Int) -> Void = { _ in }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        asked(row(at: convert(event.locationInWindow, from: nil)))
+        return nil
     }
 }
 
@@ -1207,6 +1236,92 @@ func setUpRows(_ table: NSTableView, in scroll: NSScrollView,
     table.dataSource = owner
     table.delegate = owner
     table.setAccessibilityIdentifier(identifier)
+}
+
+/// Makes `outline` an outline of one column, `column` its identifier and `identifier` the
+/// outline's, in `scroll`, as wide as the scroll view whatever the indent of its rows, whose rows
+/// `owner` gives and whose selection it is told of.
+@MainActor
+func setUpOutline(_ outline: NSOutlineView, in scroll: NSScrollView,
+                  of owner: some NSOutlineViewDataSource & NSOutlineViewDelegate, column: String,
+                  identifier: String) {
+    setUpList(outline, in: scroll, column: column)
+    outline.outlineTableColumn = outline.tableColumns.first
+    outline.tableColumns[0].resizingMask = .autoresizingMask
+    outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+    outline.autoresizesOutlineColumn = false
+    outline.allowsEmptySelection = true
+    outline.dataSource = owner
+    outline.delegate = owner
+    outline.setAccessibilityIdentifier(identifier)
+}
+
+extension NSOutlineView {
+    /// Opens or closes `item`, that of the row clicked, as its triangle does, and with Option
+    /// everything under it; a click on the triangle, which opens or closes it by itself, is left
+    /// to it.
+    func toggleClicked(_ item: Any) {
+        let event = NSApp.currentEvent
+        if let event, frameOfOutlineCell(atRow: clickedRow).contains(convert(event.locationInWindow, from: nil)) {
+            return
+        }
+        let all = event?.modifierFlags.contains(.option) == true
+        if isItemExpanded(item) {
+            collapseItem(item, collapseChildren: all)
+        } else {
+            expandItem(item, expandChildren: all)
+        }
+    }
+}
+
+/// The selection of the rows of `table` as the model says it, set from an event: while it is, the
+/// table's delegate sends nothing for it; a change of the person's that sends nothing, such as a
+/// click on no row, selects again what the model selects.
+@MainActor
+final class TableSelection {
+    private let table: NSTableView
+    /// The rows the model selects, as last set.
+    private var rows = IndexSet()
+    /// The selection is being set from an event, not by the person.
+    private(set) var applying = false
+
+    init(of table: NSTableView) {
+        self.table = table
+    }
+
+    /// Draws the rows again, the selection the table keeps meanwhile not the person's.
+    func reload() {
+        applying = true
+        table.reloadData()
+        applying = false
+    }
+
+    /// Selects `rows`, those the model selects, where the table has others selected: true where it
+    /// did. The rows already so are left as they are, which keeps the row ⇧ extends the selection
+    /// from.
+    @discardableResult
+    func select(_ rows: IndexSet) -> Bool {
+        self.rows = rows
+        guard rows != table.selectedRowIndexes else { return false }
+        applying = true
+        table.selectRowIndexes(rows, byExtendingSelection: false)
+        applying = false
+        return true
+    }
+
+    /// Selects the row `row` alone, or none, and scrolls it into sight where it newly selected it.
+    func select(row: Int?) {
+        guard select(row.map { IndexSet(integer: $0) } ?? IndexSet()), let row else { return }
+        table.scrollRowToVisible(row)
+    }
+
+    /// The selection changed: where the person changed it, `send` sends it, true where it did;
+    /// where it sent nothing, `restore` selects again what the model selects, by default the rows
+    /// last set.
+    func changed(restore: (() -> Void)? = nil, send: () -> Bool) {
+        guard !applying, !send() else { return }
+        if let restore { restore() } else { select(rows) }
+    }
 }
 
 /// Puts `header` over `scroll`, the list, in `pane`, under its safe area, each as wide as the pane

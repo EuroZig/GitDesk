@@ -665,18 +665,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     /// A click on a remote's or a folder's row, not on its triangle, which opens or closes it by
     /// itself: opens or closes the row, and with Option everything under it.
     @objc private func clicked() {
-        let row = outline.clickedRow
-        guard row >= 0, let item = outline.item(atRow: row), entry(of: item)?.holds == true else { return }
-        if let event = NSApp.currentEvent,
-           outline.frameOfOutlineCell(atRow: row).contains(outline.convert(event.locationInWindow, from: nil)) {
-            return
-        }
-        let all = NSApp.currentEvent?.modifierFlags.contains(.option) == true
-        if outline.isItemExpanded(item) {
-            outline.collapseItem(item, collapseChildren: all)
-        } else {
-            outline.expandItem(item, expandChildren: all)
-        }
+        guard outline.clickedRow >= 0, let item = outline.item(atRow: outline.clickedRow),
+              entry(of: item)?.holds == true else { return }
+        outline.toggleClicked(item)
     }
 
     /// A double click on a branch checks it out; on a worktree it switches to it; on a submodule it

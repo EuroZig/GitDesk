@@ -525,7 +525,7 @@ Why: [ADR 0045](adr/index.md#0045).
   `blockedBySearch`.
   The area Authors (`AuthorsScreen.swift`) draws the `AuthorsModel`: its search field sends
   `authors.search` as the history's does, and its rows, read with `gd_slice` from the list
-  `authors` 2000 at a time (`Core.readAll`, which the refs and the files read with too) and again
+  `authors` 2000 at a time (`LongList`, which the refs and the files read with too) and again
   only where `rowsKey` differs, send `author.select` with the
   row's id as one is selected. The page draws `AuthorPage`, and its chart (`WeekChartView`) the
   `WeekChart` with AppKit's own drawing: bars from a baseline at zero to `most`, the core's `top`

@@ -27,13 +27,8 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                                                        identifier: "authors.placeholder")
     /// The rows of the list, as the model lists them.
     private var rows: [AuthorRow] = []
-    /// What the rows drawn were made of: an event that says the same is not read again.
-    private var rowsShown: UInt64?
-    /// The selection of the rows is being set from an event, not by the user.
-    private var applying = false
-    /// The row the last event selects, if any.
-    private var selected: Int?
-    private var selectedRows: IndexSet { selected.map { IndexSet(integer: $0) } ?? IndexSet() }
+    private let authorRows: LongList<gd_AuthorRow, AuthorRow>
+    private lazy var selection = TableSelection(of: table)
 
     /// A row of the list: an author, by the id `author.select` sends.
     struct AuthorRow: Equatable {
@@ -54,6 +49,7 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     init(core: Core) {
         self.core = core
+        authorRows = LongList(core, GD_LIST_authors, items: { gd_items_authors($0) }, AuthorRow.init)
         search = SearchField(core: core, placeholder: text(GD_TEXT_search_authors), identifier: "authors.search",
                              action: GD_ACTION_authors_search, send: gd_send_authors_search)
         super.init()
@@ -101,35 +97,16 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let said = optional(model.has_noMatch, model.noMatch)
         noMatch.stringValue = said ?? ""
         noMatch.isHidden = said == nil
-        let key: UInt64? = model.has_rows != 0 ? model.rowsKey : nil
-        applying = true
-        if key != rowsShown {
-            rowsShown = key
-            readRows(model.has_rows != 0 ? Int(model.rows) : 0)
+        if let read = authorRows.read(model.has_rows != 0 ? (model.rowsKey, model.rows) : nil) {
+            rows = read
+            selection.reload()
         }
-        selected = optional(model.has_selectedRow, model.selectedRow).map(Int.init)
-        if selectedRows != table.selectedRowIndexes {
-            table.selectRowIndexes(selectedRows, byExtendingSelection: false)
-            if let selected { table.scrollRowToVisible(selected) }
-        }
-        applying = false
+        selection.select(row: optional(model.has_selectedRow, model.selectedRow).map(Int.init))
         let author = optional(model.has_page, model.page)
         page.show(author)
         page.view.isHidden = author == nil
         placeholder.stringValue = text(model.placeholder)
         placeholderView.isHidden = author != nil
-    }
-
-    /// Reads the rows of the list anew, `count` of them, and draws them.
-    private func readRows(_ count: Int) {
-        guard let read = core.readAll(GD_LIST_authors, count: count, items: { gd_items_authors($0) },
-                                      AuthorRow.init) else {
-            // The view changed since the event: the next one reads them again.
-            rowsShown = nil
-            return
-        }
-        rows = read
-        table.reloadData()
     }
 
     func numberOfRows(in _: NSTableView) -> Int {
@@ -142,17 +119,14 @@ final class AuthorsScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         return cell
     }
 
+    /// A click on no row sends nothing: the row the model selects stays selected.
     func tableViewSelectionDidChange(_: Notification) {
-        guard !applying else { return }
-        let row = table.selectedRow
-        if let shown, shown.can(GD_ACTION_author_select), row >= 0, row < rows.count {
+        selection.changed {
+            let row = table.selectedRow
+            guard let shown, shown.can(GD_ACTION_author_select), row >= 0, row < rows.count else { return false }
             core.send(gd_AuthorPick(authorId: rows[row].id), gd_send_author_select)
-            return
+            return true
         }
-        // A click on no row sends nothing: the row the model selects stays selected.
-        applying = true
-        table.selectRowIndexes(selectedRows, byExtendingSelection: false)
-        applying = false
     }
 }
 
@@ -168,17 +142,10 @@ final class AuthorCell: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = AuthorCell.id
-        for text in [name, email] {
-            text.lineBreakMode = .byTruncatingTail
-            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        }
-        name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        email.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        email.textColor = .secondaryLabelColor
         commits.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         commits.textColor = .secondaryLabelColor
         commits.keepsWidth()
-        let stack = row([avatar, twoLines(name, email), commits], spacing: 10)
+        let stack = row([avatar, titleOverByline(name, email), commits], spacing: 10)
         stack.distribution = .fill
         // An author without initials keeps their place, so the lines of the rows line up.
         stack.detachesHiddenViews = false

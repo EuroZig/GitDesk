@@ -59,17 +59,9 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
         empty.alignment = .center
         empty.setAccessibilityIdentifier("issues.empty")
 
-        setUpList(outline, in: scroll, column: "issue")
-        outline.outlineTableColumn = outline.tableColumns.first
-        outline.tableColumns[0].resizingMask = .autoresizingMask
-        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        outline.autoresizesOutlineColumn = false
+        setUpOutline(outline, in: scroll, of: self, column: "issue", identifier: "issues.list")
         outline.rowHeight = 44
         outline.indentationPerLevel = 16
-        outline.allowsEmptySelection = true
-        outline.dataSource = self
-        outline.delegate = self
-        outline.setAccessibilityIdentifier("issues.list")
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 

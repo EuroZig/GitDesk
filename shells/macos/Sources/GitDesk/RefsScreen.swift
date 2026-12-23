@@ -26,8 +26,8 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
     /// The rows of the list, as the model lists them, a heading before the refs of its group, HEAD
     /// and the headings at the top; the groups closed are kept by their namespaces.
     private let tree = OutlineRows<RefEntry>(keeping: .closed)
-    /// What the rows drawn were made of: an event that says the same is not read again.
-    private var rowsShown: UInt64?
+    /// The rows of the list as the core lists them.
+    private let refRows: LongList<gd_RefRow, RefEntry>
     /// The width of the names' column: the widest name drawn, up to `widestName`.
     private var nameWidth: CGFloat = 0
     /// The repository whose refs are drawn, by its path, which keeps the groups closed across
@@ -81,23 +81,16 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
 
     init(core: Core) {
         self.core = core
+        refRows = LongList(core, GD_LIST_refs, items: { gd_items_refs($0) }, RefEntry.init)
         search = SearchField(core: core, placeholder: text(GD_TEXT_search_refs), identifier: "refs.search",
                              action: GD_ACTION_refs_search, send: gd_send_refs_search)
         super.init()
-        setUpList(outline, in: scroll, column: "ref")
-        outline.outlineTableColumn = outline.tableColumns.first
-        outline.tableColumns[0].resizingMask = .autoresizingMask
-        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        setUpOutline(outline, in: scroll, of: self, column: "ref", identifier: "refs.list")
         outline.rowHeight = 28
-        outline.allowsEmptySelection = true
         outline.allowsTypeSelect = true
-        outline.autoresizesOutlineColumn = false
-        outline.dataSource = self
-        outline.delegate = self
         outline.target = self
         outline.action = #selector(clicked)
         outline.asked = { [weak self] row in self?.openMenu(row) }
-        outline.setAccessibilityIdentifier("refs.list")
 
         // The notice, the search, then the title and the count over the refs.
         let title = headerLabel("refs.title")
@@ -125,23 +118,13 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         if givenRepository != repository {
             repository = givenRepository
             tree.read(KeptRows.key("refs.closed.", repository))
-            rowsShown = nil
+            refRows.forget()
         }
-        let key: UInt64? = model.has_rows != 0 ? model.rowsKey : nil
-        if key != rowsShown {
-            rowsShown = key
-            readRows(model.has_rows != 0 ? Int(model.rows) : 0)
-        }
+        if let read = refRows.read(model.has_rows != 0 ? (model.rowsKey, model.rows) : nil) { draw(read) }
     }
 
-    /// Reads the rows of the list anew, `count` of them, and draws them with the groups open that
-    /// the user left open.
-    private func readRows(_ count: Int) {
-        guard let read = core.readAll(GD_LIST_refs, count: count, items: { gd_items_refs($0) }, RefEntry.init) else {
-            // The view changed since the event: the next one reads them again.
-            rowsShown = nil
-            return
-        }
+    /// Draws the rows `read` with the groups open that the user left open.
+    private func draw(_ read: [RefEntry]) {
         tree.set(read)
         let font = RefCell.nameFont
         let widest = read.lazy.filter { $0.group == nil }
@@ -189,16 +172,11 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
 
     /// A click on a ref's row sends what the core says it shows: a branch's history, a remote
     /// branch's, or a tag's commit. A click on a group's row opens or closes it, as its triangle
-    /// does, which takes its own click.
+    /// does, which takes its own click, and with Option everything under it.
     @objc private func clicked() {
-        let row = outline.clickedRow
-        guard row >= 0, let item = outline.item(atRow: row), let entry = entry(of: item) else { return }
-        guard entry.group != nil else { return show(entry) }
-        if let event = NSApp.currentEvent,
-           outline.frameOfOutlineCell(atRow: row).contains(outline.convert(event.locationInWindow, from: nil)) {
-            return
-        }
-        if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
+        guard outline.clickedRow >= 0, let item = outline.item(atRow: outline.clickedRow),
+              let entry = entry(of: item) else { return }
+        if entry.group != nil { outline.toggleClicked(item) } else { show(entry) }
     }
 
     /// Sends what the ref of `entry` shows, where the event offers it.

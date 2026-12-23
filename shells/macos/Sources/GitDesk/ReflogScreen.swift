@@ -124,16 +124,7 @@ final class ReflogCell: NSTableCellView, RowCell {
     init() {
         super.init(frame: .zero)
         identifier = ReflogCell.id
-        for text in [subject, byline] {
-            text.lineBreakMode = .byTruncatingTail
-            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        }
-        subject.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        byline.textColor = .secondaryLabelColor
-        tags.view.keepsWidth()
-        let lines = twoLines(row([subject, tags.view], spacing: 6), byline)
-        let stack = row([avatar, lines], spacing: 10)
+        let stack = row([avatar, titleOverByline(subject, byline, tags: tags.view)], spacing: 10)
         stack.distribution = .fill
         // A commit without initials keeps their place, so the lines of the rows line up.
         stack.detachesHiddenViews = false

@@ -172,7 +172,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   from with `+changes` where git listed a change, which `tools/build_name.zig` asks git for at
   every build and the first line of a log names
   ([ADR 0281](adr/0281-a-log-names-the-build-it-was-recorded-on.md)). `zig build` writes the core as
-  `zig-out/lib/libgitdesk.a` and as a dynamic library, and their C header, with the event
+  `zig-out/lib/libgitdesk.a`, and its C header, with the event
   structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_effect_id`, …), a
   struct for each type a value of the ABI has and the typed inline functions for GitDesk's
   machine (`gd_send_commit_submit`, `gd_edit_CommitMessageForm_summary`, `gd_shown_ChangesView`,

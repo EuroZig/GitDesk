@@ -622,7 +622,7 @@ GitDesk runs on macOS. Its core is a library with a C ABI that a shell links.
   ([ADR 0165](docs/adr/index.md#0165)).
   They are tested against real git in temporary repositories.
 - **The core as a library** (`src/core.zig`) exports the `gd_*` functions. `zig build` writes
-  `libgitdesk.a`, a dynamic library and `gitdesk.h`. Tests drive it from the first start to a
+  `libgitdesk.a` and `gitdesk.h`. Tests drive it from the first start to a
   commit through the host, and to the changes of a real repository through the C functions.
 
 - **The macOS shell** (`shells/macos`) is a Swift package with AppKit views, drawn with Liquid
@@ -1132,8 +1132,7 @@ zig build debug -- session.log
 
 Other build steps:
 
-- `zig build`: Writes the core for a shell to link: `zig-out/lib/libgitdesk.a`, the dynamic
-  library beside it (`libgitdesk.dylib`, `libgitdesk.so` or `gitdesk.dll`),
+- `zig build`: Writes the core for a shell to link: `zig-out/lib/libgitdesk.a`,
   `zig-out/include/gitdesk.h`, and the askpass helper and the command line tool a shell ships,
   `zig-out/bin/gitdesk-askpass` and `zig-out/bin/gitdesk`;
   `zig build -p <folder>` installs them there instead, and `zig build shell -p <folder>` builds

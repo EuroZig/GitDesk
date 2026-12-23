@@ -363,22 +363,18 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_grammars", .module = grammars },
         }),
     });
-    // The installed static library, with the header: what the macOS shell links and reads.
-    var install_static: *std.Build.Step = undefined;
-    for ([_]std.lang.LinkMode{ .static, .dynamic }) |linkage| {
-        const lib = b.addLibrary(.{ .name = "gitdesk", .linkage = linkage, .root_module = core });
-        // A shell is linked by another compiler, which brings no compiler-rt of Zig's.
-        lib.bundle_compiler_rt = true;
-        lib.installHeader(header, "gitdesk.h");
-        // Without the safety checks a failed assertion is undefined behaviour: no shell links
-        // such a core.
-        if (optimize == .fast or optimize == .small) lib.step.dependOn(&b.addFail(
-            "the core a shell links is built with safety checks: -Doptimize=ReleaseSafe (ADR 0242)",
-        ).step);
-        const install = b.addInstallArtifact(lib, .{});
-        b.getInstallStep().dependOn(&install.step);
-        if (linkage == .static) install_static = &install.step;
-    }
+    // The installed static library, with the header: what a shell links and reads.
+    const lib = b.addLibrary(.{ .name = "gitdesk", .linkage = .static, .root_module = core });
+    // A shell is linked by another compiler, which brings no compiler-rt of Zig's.
+    lib.bundle_compiler_rt = true;
+    lib.installHeader(header, "gitdesk.h");
+    // Without the safety checks a failed assertion is undefined behaviour: no shell links such a
+    // core.
+    if (optimize == .fast or optimize == .small) lib.step.dependOn(&b.addFail(
+        "the core a shell links is built with safety checks: -Doptimize=ReleaseSafe (ADR 0242)",
+    ).step);
+    const install_lib = b.addInstallArtifact(lib, .{});
+    b.getInstallStep().dependOn(&install_lib.step);
     // The core's own tests, the parsers of git's output beside the executors among them: they
     // need no git, so a step runs them.
     addFastTest(b, fast_step, core);
@@ -413,7 +409,7 @@ pub fn build(b: *std.Build) void {
         build_shell.addFileArg2(b.graph.path(.install_bin, "gitdesk"), absolute);
         // Git LFS, which the app carries (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
         if (gitLfs(b)) |program| build_shell.addFileArg2(program, absolute);
-        build_shell.step.dependOn(install_static);
+        build_shell.step.dependOn(&install_lib.step);
         build_shell.step.dependOn(&install_askpass.step);
         build_shell.step.dependOn(&install_cli.step);
         b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")

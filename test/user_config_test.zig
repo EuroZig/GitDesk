@@ -97,11 +97,12 @@ const Reads = struct {
     }
 };
 
-/// Has the repository `name` sign its commits with a key of ssh's, made in the sandbox; none where
-/// the system has no `ssh-keygen`.
+/// Has the repository `name` sign its commits with a key of ssh's, made in the sandbox; the test is
+/// skipped where the system has no `ssh-keygen`.
 fn signCommits(s: *Sandbox, name: []const u8) !void {
-    const search_path = s.git_environment.searchPath orelse return;
-    const keygen = try sandbox.findProgram(s.arena(), s.io, search_path, "ssh-keygen") orelse return;
+    const search_path = s.git_environment.searchPath orelse return error.SkipZigTest;
+    const keygen = try sandbox.findProgram(s.arena(), s.io, search_path, "ssh-keygen") orelse
+        return error.SkipZigTest;
     const key = try s.path("signing-key");
     _ = try s.runProgram(&s.harness_env, &.{ keygen, "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key }, null);
     _ = try s.git(name, &.{ "config", "gpg.format", "ssh" });

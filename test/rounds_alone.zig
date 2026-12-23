@@ -23,9 +23,9 @@ test "each point of the machine is reached by a journey, settled, or one the rou
     for (tests) |test_fn| {
         if (journey.isJourney(test_fn.name)) break;
     } else return error.SkipZigTest;
+    // The runner names a test by its file and the name of its function, `test.` and its own.
     const own = for (tests, 0..) |test_fn, i| {
-        if (std.mem.endsWith(u8, test_fn.name, "rounds_alone.test.each point of the machine is reached by a " ++
-            "journey, settled, or one the rounds alone reach")) break i;
+        if (std.mem.endsWith(u8, test_fn.name, "rounds_alone." ++ @src().fn_name)) break i;
     } else return error.TestNotFound;
     _ = try journey.run(tests[own + 1 ..], journey.Unhooked{});
     const reached = &journey.reached;

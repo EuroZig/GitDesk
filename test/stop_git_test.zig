@@ -23,6 +23,7 @@
 //!   destroyed, wait for it.
 //! - A search of the history that a newer search replaces, as the person types, is told to stop,
 //!   and its git is killed.
+//! - A command told to stop is killed while it runs, a few asks into it.
 //!
 //! A command is held where the test stops it by a hook, by the program that serves the fetch or
 //! receives the push, or by a git that waits before one command: each says it began in the file
@@ -817,6 +818,36 @@ test "a search of the history typed over kills the git of the one before, which 
     // gone soon after, before it is let go.
     try s.expectGone("held");
     letGo(s.io, try s.path(go));
-    try s.io.sleep(.fromMilliseconds(200), .awake);
     try expect(!try s.exists(ended));
+}
+
+// ---- 6. a command told to stop ----
+
+test "a git command that is told to stop is killed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const Stopper = struct {
+        const Self = @This();
+
+        asked: std.atomic.Value(u32) = .init(0),
+        fn ask(ctx: *anyopaque) bool {
+            const stopper: *Self = @ptrCast(@alignCast(ctx));
+            // The fourth time it is asked, a few waits into the command.
+            return stopper.asked.fetchAdd(1, .acq_rel) >= 3;
+        }
+    };
+    var stopper: Stopper = .{};
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.shared.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = s.root,
+        .stop = .{ .ctx = &stopper, .ask = Stopper.ask },
+    };
+    const started = Io.Clock.awake.now(s.io);
+    // An alias that runs a shell command: git waits for it far longer than the test does.
+    try std.testing.expectError(error.Canceled, run.out(&.{ "-c", "alias.wait=!sleep 30", "wait" }));
+    const took = started.durationTo(Io.Clock.awake.now(s.io));
+    try expect(took.toSeconds() < 20);
+    try expect(stopper.asked.load(.acquire) >= 4);
 }

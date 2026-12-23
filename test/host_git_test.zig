@@ -4,7 +4,6 @@
 //! edits, and reads the view models it is shown.
 
 const std = @import("std");
-const Io = std.Io;
 const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const sandbox = @import("sandbox.zig");
@@ -1016,35 +1015,6 @@ test "a rebase stopped to edit in a terminal says what it waits for, and is cont
     try expectEqual(null, continued.status.operation);
     try expect(!continued.status.editing);
     try expectEqualStrings("Add c", continued.status.commits[0].summary);
-}
-
-test "a git command that is told to stop is killed" {
-    const s = try Sandbox.create();
-    defer s.destroy();
-    const Stopper = struct {
-        const Self = @This();
-
-        asked: std.atomic.Value(u32) = .init(0),
-        fn ask(ctx: *anyopaque) bool {
-            const stopper: *Self = @ptrCast(@alignCast(ctx));
-            // The third time it is asked, a few waits into the command.
-            return stopper.asked.fetchAdd(1, .acq_rel) >= 3;
-        }
-    };
-    var stopper: Stopper = .{};
-    var run: sandbox.exec.git.Run = .{
-        .git = &s.executors.shared.git,
-        .io = s.io,
-        .arena = s.arena(),
-        .cwd = s.root,
-        .stop = .{ .ctx = &stopper, .ask = Stopper.ask },
-    };
-    const began = Io.Clock.awake.now(s.io);
-    // An alias that runs a shell command: git waits for it far longer than the test does.
-    try std.testing.expectError(error.Canceled, run.out(&.{ "-c", "alias.wait=!sleep 30", "wait" }));
-    const took = began.durationTo(Io.Clock.awake.now(s.io));
-    try expect(took.toSeconds() < 20);
-    try expect(stopper.asked.load(.acquire) >= 4);
 }
 
 test "the changes are stashed and the stash dropped; a commit is tagged and its tag deleted" {

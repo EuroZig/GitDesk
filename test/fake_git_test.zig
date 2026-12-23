@@ -1958,6 +1958,15 @@ fn firstLine(
     return .{ .files = files, .action = action };
 }
 
+/// The lines of `diff` that are added or removed.
+fn changedLines(a: Allocator, diff: t.LoadedDiff) usize {
+    var changed: usize = 0;
+    for (app_lines.flat(a, diff.hunks)) |line| {
+        if (line.kind != .context) changed += 1;
+    }
+    return changed;
+}
+
 test "a commit of some lines of a file leaves the others a change, and a new file a modified one" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -2020,19 +2029,31 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
     try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
 
     const of = plainDiff(.{ .working = .{ .path = "a.txt" } });
-    try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .discard));
-    try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .discard));
+    const real_diff = try s.call(.@"Git.Diff", repo, of);
+    const fake_diff = try f.call(.@"Git.Diff", of);
+    // The fake's file has text of its own: each side is held to the lines its diff changes.
+    const real_changed = changedLines(s.arena(), real_diff);
+    const fake_changed = changedLines(f.arena(), fake_diff);
+    try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), real_diff, "a.txt", .discard));
+    try f.call(.@"Git.Apply", try firstLine(f.arena(), fake_diff, "a.txt", .discard));
     for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
         try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, after.changes);
     }
-    // One line at a time, until none is left: the file is no change any more.
-    while ((try s.status(repo)).changes.len != 0) {
+    // One line at a time, until none is left: the file is no change any more, after one discard
+    // for each line the diff changed, in git and in the fake.
+    var real_steps: usize = 1;
+    while ((try s.status(repo)).changes.len != 0) : (real_steps += 1) {
+        if (real_steps == real_changed) return error.TestDiscardsDidNotEnd;
         const diff = try s.call(.@"Git.Diff", repo, of);
         try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), diff, "a.txt", .discard));
     }
-    while ((try f.status()).changes.len != 0) {
+    try expectEqual(real_changed, real_steps);
+    var fake_steps: usize = 1;
+    while ((try f.status()).changes.len != 0) : (fake_steps += 1) {
+        if (fake_steps == fake_changed) return error.TestDiscardsDidNotEnd;
         try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .discard));
     }
+    try expectEqual(fake_changed, fake_steps);
     // A patch of a file that is no change applies in neither.
     const none = try firstLine(s.arena(), .{ .hunks = &.{.{
         .header = "",

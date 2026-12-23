@@ -664,7 +664,6 @@ pub const CompletionItem = models.CompletionItem;
 pub const CompletionHelp = models.CompletionHelp;
 pub const CompletionPrefix = models.CompletionPrefix;
 pub const Placeholder = models.Placeholder;
-pub const CommitMessageField = models.CommitMessageField;
 pub const PlaceholderSelection = models.PlaceholderSelection;
 pub const CoAuthorsField = models.CoAuthorsField;
 pub const CommitList = models.CommitList;

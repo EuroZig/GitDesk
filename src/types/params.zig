@@ -238,7 +238,7 @@ pub const CompletionAt = struct {
 /// form, by a click or Tab, by its place among the placeholders the model names in that field
 /// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 pub const PlaceholderAt = struct {
-    completionField: CompletionField,
+    message: MessageField,
     place: u32,
 };
 
@@ -255,6 +255,7 @@ pub const ValuePick = struct {
 pub const CompletionParams = struct {
     completionField: ?CompletionField = null,
     beforeCaret: ?[]const u8 = null,
+    message: ?MessageField = null,
     place: ?u32 = null,
     row: ?u32 = null,
 };
@@ -526,6 +527,7 @@ pub const MessageLinkChoice = struct {
     part: u32,
 };
 
+/// A field of a commit's message: of a commit the history shows, or of the commit form.
 pub const MessageField = enum { summary, description };
 
 /// A link of the text of the issue selected, clicked (`issue.link.open`): of its description, or of

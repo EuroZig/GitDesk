@@ -31,6 +31,7 @@ const Area = params.Area;
 const MaybeSha = params.MaybeSha;
 const CommitOption = params.CommitOption;
 const CompletionField = params.CompletionField;
+const MessageField = params.MessageField;
 const MergeStrategy = params.MergeStrategy;
 const LeaveOrBring = params.LeaveOrBring;
 const SettingsPane = settings.SettingsPane;
@@ -526,15 +527,12 @@ pub const Placeholder = struct {
     values: []const []const u8 = &.{},
 };
 
-/// A field of the commit form that holds placeholders.
-pub const CommitMessageField = enum { summary, description };
-
 /// The placeholder a shell selects after a template was picked, or a value of a placeholder before
 /// another: the field it is in, which takes the focus, and its place among that field's
 /// placeholders. It stays while the form holds what the pick set; a shell follows it once, the
 /// first time it sees its `pick`.
 pub const PlaceholderSelection = struct {
-    field: CommitMessageField,
+    field: MessageField,
     place: u32,
     /// Which pick of the window it follows: a later pick has a higher number, the same template
     /// picked again too.

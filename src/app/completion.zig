@@ -46,7 +46,7 @@ pub const Completing = struct {
 /// it, and the placeholder after that or what the shell reported typed in its place
 /// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 pub const Filling = struct {
-    field: t.CompletionField,
+    field: t.MessageField,
     /// What the field held before the placeholder.
     before: []const u8,
     /// The placeholder, its marks with it: `<#type|feat|fix#>`.
@@ -194,7 +194,7 @@ fn listOf(
 /// Where a value picked goes in a field of the commit form: in place of `text[start..end]`, the
 /// placeholder selected or what is typed in its place.
 pub const Filled = struct {
-    field: t.CompletionField,
+    field: t.MessageField,
     /// What the field holds.
     text: []const u8,
     start: usize,
@@ -209,18 +209,15 @@ pub const Filled = struct {
 pub fn valuesListed(a: Allocator, app: *const Window) ?struct { completion: t.Completion, filled: Filled } {
     const filling = app.filling.get() orelse return null;
     const message = app.forms.get(.CommitMessageForm) orelse return null;
-    const text = switch (filling.field) {
-        .summary => message.summary,
-        .description => message.description,
-        .comment => return null,
-    } orelse "";
+    const text = fieldText(message, filling.field) orelse "";
     if (!std.mem.startsWith(u8, text, filling.before)) return null;
     const start = filling.before.len;
     const at_placeholder = std.mem.startsWith(u8, text[start..], filling.placeholder);
+    const field = completionField(filling.field);
     var typed: []const u8 = "";
     if (app.completing.get()) |completing| {
         const at = completing.at;
-        if (completing.form != .CommitMessageForm or at.completionField != filling.field) return null;
+        if (completing.form != .CommitMessageForm or at.completionField != field) return null;
         if (!std.mem.startsWith(u8, text, at.beforeCaret) or !std.mem.startsWith(u8, at.beforeCaret, filling.before))
             return null;
         typed = at.beforeCaret[start..];
@@ -236,8 +233,24 @@ pub fn valuesListed(a: Allocator, app: *const Window) ?struct { completion: t.Co
     // Nothing typed, the placeholder is what a pick replaces.
     const end = if (typed.len == 0 and at_placeholder) start + filling.placeholder.len else start + typed.len;
     return .{
-        .completion = listOf(a, app.shared.language, filling.field, typed, items),
+        .completion = listOf(a, app.shared.language, field, typed, items),
         .filled = .{ .field = filling.field, .text = text, .start = start, .end = end },
+    };
+}
+
+/// What the field `field` of the commit form's `message` holds.
+pub fn fieldText(message: t.CommitMessageFields, field: t.MessageField) ?[]const u8 {
+    return switch (field) {
+        .summary => message.summary,
+        .description => message.description,
+    };
+}
+
+/// The field of the commit form `field` as one that completes a word.
+fn completionField(field: t.MessageField) t.CompletionField {
+    return switch (field) {
+        .summary => .summary,
+        .description => .description,
     };
 }
 

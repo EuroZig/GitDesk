@@ -139,16 +139,16 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // Tab and ⇧Tab step through the placeholders of both fields, before they move the focus; the
         // completion list takes them first while it shows, but for Tab in a list of values.
         summary.commands = { [weak self] selector in
-            self?.step(selector, from: GD_CommitMessageField_summary) ?? false
+            self?.step(selector, from: GD_MessageField_summary) ?? false
         }
         details.commands = { [weak self] selector, _ in
-            self?.step(selector, from: GD_CommitMessageField_description) ?? false
+            self?.step(selector, from: GD_MessageField_description) ?? false
         }
         // A pill selected alone is reported, whose values the core lists (ADR 0315).
         (summary.field as? PillField)?.pillCell?.pillSelected = { [weak self] place in
-            self?.selected(place, in: GD_CompletionField_summary)
+            self?.selected(place, in: GD_MessageField_summary)
         }
-        details.text.pillSelected = { [weak self] place in self?.selected(place, in: GD_CompletionField_description) }
+        details.text.pillSelected = { [weak self] place in self?.selected(place, in: GD_MessageField_description) }
         completing.attach(summary, as: GD_CompletionField_summary)
         completing.attach(details, as: GD_CompletionField_description)
 
@@ -403,9 +403,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     /// Sends `commit.placeholder.select` of the pill at `place` among those of `field`, selected
     /// alone by the person.
-    private func selected(_ place: Int, in field: gd_CompletionField) {
+    private func selected(_ place: Int, in field: gd_MessageField) {
         guard !following else { return }
-        core.send(gd_PlaceholderAt(completionField: field, place: UInt32(place)), gd_send_commit_placeholder_select)
+        core.send(gd_PlaceholderAt(message: field, place: UInt32(place)), gd_send_commit_placeholder_select)
     }
 
     /// Selects the placeholder the model names after a pick, with the focus in its field, the
@@ -418,7 +418,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // values of the placeholder it selected.
         completing.hide()
         let place = Int(selection.place)
-        if selection.field == GD_CommitMessageField_summary {
+        if selection.field == GD_MessageField_summary {
             let pills = summary.pills
             guard place < pills.count else { return }
             selectInSummary(pills[place])
@@ -446,10 +446,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// description, and ⇧Tab the previous one, from the description back into the summary, as
     /// Xcode's Tab steps through its placeholders; where none is left the field keeps the key.
     /// True where it took it.
-    private func step(_ selector: Selector, from field: gd_CommitMessageField) -> Bool {
+    private func step(_ selector: Selector, from field: gd_MessageField) -> Bool {
         let forward = selector == #selector(NSResponder.insertTab(_:))
         guard forward || selector == #selector(NSResponder.insertBacktab(_:)) else { return false }
-        let inSummary = field == GD_CommitMessageField_summary
+        let inSummary = field == GD_MessageField_summary
         guard let editor = inSummary ? summary.field.currentEditor() as? NSTextView : details.text else {
             return false
         }

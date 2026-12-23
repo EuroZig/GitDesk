@@ -141,7 +141,7 @@ pub fn pickTemplate(app: *Window, pick: t.CommitTemplatePick) void {
     app.untouch(.CommitMessageForm);
     // Its first placeholder, the summary's, else the description's.
     const message = app.forms.get(.CommitMessageForm).?;
-    const first: ?t.CommitMessageField = if (forms.firstPlaceholder(message.summary orelse "") != null)
+    const first: ?t.MessageField = if (forms.firstPlaceholder(message.summary orelse "") != null)
         .summary
     else if (forms.firstPlaceholder(message.description orelse "") != null)
         .description
@@ -152,7 +152,7 @@ pub fn pickTemplate(app: *Window, pick: t.CommitTemplatePick) void {
 
 /// A placeholder of the commit form: the field it is in, and its place among that field's.
 const PlaceholderPlace = struct {
-    field: t.CommitMessageField,
+    field: t.MessageField,
     place: u32,
 };
 
@@ -175,15 +175,7 @@ fn pickPlaceholder(app: *Window, selected: ?PlaceholderPlace) void {
     };
     const message = app.forms.get(.CommitMessageForm).?;
     app.placeholder_pick.set(app.gpa, .{ .message = message, .selected = at });
-    offerValues(app, completionField(at.field), at.place);
-}
-
-/// The field of the commit form `field` as one that completes a word.
-fn completionField(field: t.CommitMessageField) t.CompletionField {
-    return switch (field) {
-        .summary => .summary,
-        .description => .description,
-    };
+    offerValues(app, at.field, at.place);
 }
 
 /// The placeholder a shell selects after the last pick of a template or of a value, while the form
@@ -202,19 +194,14 @@ pub fn placeholderToSelect(app: *const Window) ?t.PlaceholderSelection {
 /// form's list offers, where it has values; none is otherwise
 /// (docs/adr/0315-a-placeholder-names-the-values-it-takes.md).
 pub fn selectPlaceholder(app: *Window, at: t.PlaceholderAt) void {
-    offerValues(app, at.completionField, at.place);
+    offerValues(app, at.message, at.place);
 }
 
 /// The values of the placeholder at `place` among those of `field` are what the commit form's list
 /// offers, from what the field holds now, nothing typed in its place; none where it has none.
-fn offerValues(app: *Window, field: t.CompletionField, place: u32) void {
+fn offerValues(app: *Window, field: t.MessageField, place: u32) void {
     app.completing.clear();
-    const message = app.forms.get(.CommitMessageForm).?;
-    const text = switch (field) {
-        .summary => message.summary,
-        .description => message.description,
-        .comment => return app.filling.clear(),
-    } orelse "";
+    const text = completions.fieldText(app.forms.get(.CommitMessageForm).?, field) orelse "";
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
     const found = forms.placeholders(arena.allocator(), text);
@@ -244,11 +231,7 @@ pub fn fillPlaceholder(app: *Window, row: u32) void {
     const filled = must(std.mem.concat(a, u8, &.{ at.text[0..at.start], value, at.text[at.end..] }));
     // A copy: the store frees what it held as it takes the message.
     var message = uim.typed.clone(a, app.forms.get(.CommitMessageForm).?);
-    const field: t.CommitMessageField = switch (at.field) {
-        .summary => .summary,
-        .description => .description,
-        .comment => unreachable,
-    };
+    const field = at.field;
     switch (field) {
         .summary => message.summary = filled,
         .description => message.description = filled,

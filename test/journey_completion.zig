@@ -589,7 +589,7 @@ test "a placeholder selected lists its values, which what is typed narrows, and 
 
     // The description's kind, selected by the shell, lists its values; a pick with nothing typed
     // replaces the placeholder, and selects the next after it in its field.
-    j.send(.@"commit.placeholder.select", .{ .completionField = .description, .place = 0 });
+    j.send(.@"commit.placeholder.select", .{ .message = .description, .place = 0 });
     list = (try listed(j)).?;
     try expectEqual(.description, list.completionField);
     try expectValues(list, &.{ "small", "large" });
@@ -604,9 +604,9 @@ test "a placeholder selected lists its values, which what is typed narrows, and 
 
     // A row the list doesn't have, a placeholder without values or a field that holds none, and a
     // list closed show none and fill nothing.
-    j.send(.@"commit.placeholder.select", .{ .completionField = .summary, .place = 0 });
+    j.send(.@"commit.placeholder.select", .{ .message = .summary, .place = 0 });
     try expectEqual(null, try listed(j));
-    j.send(.@"commit.placeholder.select", .{ .completionField = .summary, .place = 7 });
+    j.send(.@"commit.placeholder.select", .{ .message = .summary, .place = 7 });
     try expectEqual(null, try listed(j));
     j.send(.@"commit.placeholder.fill", .{ .row = 0 });
     try expectEqualStrings("fix(<#scope#>): <#what#>", (try j.form(.CommitMessageForm)).fields.summary.?);
@@ -628,7 +628,7 @@ test "a value picked in the summary's last placeholder selects the description's
     // Closed, the list shows none until the placeholder is selected again.
     j.send(.@"commit.completion.close", {});
     try expectEqual(null, try listed(j));
-    j.send(.@"commit.placeholder.select", .{ .completionField = .description, .place = 0 });
+    j.send(.@"commit.placeholder.select", .{ .message = .description, .place = 0 });
     try expectValues((try listed(j)).?, &.{ "a", "b" });
     // The last filled, none is left to select, and the message commits.
     j.send(.@"commit.placeholder.fill", .{ .row = 0 });

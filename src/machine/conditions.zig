@@ -323,7 +323,7 @@ pub fn Of(comptime M: type) type {
 
         /// What of the history keeps a reorder, a squash and an edit of a message from writing the
         /// commits selected again, in the order their conditions give it.
-        const HistoryRewrite = struct {
+        const Rewrite = struct {
             isMoving: bool,
             operation: ?t.Operation,
             showsOther: bool,
@@ -332,8 +332,29 @@ pub fn Of(comptime M: type) type {
             byAuthor: bool,
             isSearching: bool,
 
+            /// Of the variables in the order the conditions read them.
+            fn of(
+                isComparing: bool,
+                isSearching: bool,
+                ofFile: bool,
+                byAuthor: bool,
+                showsOther: bool,
+                isMoving: bool,
+                operation: ?t.Operation,
+            ) Rewrite {
+                return .{
+                    .isMoving = isMoving,
+                    .operation = operation,
+                    .showsOther = showsOther,
+                    .isComparing = isComparing,
+                    .ofFile = ofFile,
+                    .byAuthor = byAuthor,
+                    .isSearching = isSearching,
+                };
+            }
+
             /// The reason of `Why` of the first that holds; null where none does.
-            fn withheld(history: HistoryRewrite, comptime Why: type) ?Why {
+            fn withheld(history: Rewrite, comptime Why: type) ?Why {
                 if (history.isMoving) return .moving;
                 if (rewriteRefused(history.operation)) return .waiting;
                 if (history.showsOther) return .otherBranch;
@@ -370,16 +391,11 @@ pub fn Of(comptime M: type) type {
         /// Commits of a branch not checked out were dropped into the list or on a commit: a reorder or
         /// a squash would write the current branch, which is not the one they are on (ADR 0215).
         pub fn droppedInOtherBranch(payload: Payload, showsOther: bool) bool {
-            if (!showsOther) return false;
-            return switch (payload) {
-                .CommitDrag => |p| p.dropTarget != .branch,
-                else => false,
-            };
+            const drag = dragOf(payload) orelse return false;
+            return showsOther and drag.dropTarget != .branch;
         }
 
-        pub fn hasChanges(value: bool, open: bool) bool {
-            return whileOpen(open, value);
-        }
+        pub const hasChanges = whileOpen;
 
         pub fn operationInProgress(operation: ?t.Operation, open: bool) bool {
             return open and operation != null;
@@ -511,16 +527,8 @@ pub fn Of(comptime M: type) type {
             isMoving: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.ReorderWithheld) {
-            const history: HistoryRewrite = .{
-                .isMoving = isMoving,
-                .operation = operation,
-                .showsOther = showsOther,
-                .isComparing = isComparing,
-                .ofFile = ofFile,
-                .byAuthor = byAuthor,
-                .isSearching = isSearching,
-            };
-            if (history.withheld(t.ReorderWithheld)) |why| return .{ .no = why };
+            const rewrite: Rewrite = .of(isComparing, isSearching, ofFile, byAuthor, showsOther, isMoving, operation);
+            if (rewrite.withheld(t.ReorderWithheld)) |why| return .{ .no = why };
             if (commits == 0) return .{ .no = .noneSelected };
             if (!rewritable) return .{ .no = .notRewritable };
             return .yes;
@@ -539,16 +547,8 @@ pub fn Of(comptime M: type) type {
             isMoving: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.SquashWithheld) {
-            const history: HistoryRewrite = .{
-                .isMoving = isMoving,
-                .operation = operation,
-                .showsOther = showsOther,
-                .isComparing = isComparing,
-                .ofFile = ofFile,
-                .byAuthor = byAuthor,
-                .isSearching = isSearching,
-            };
-            if (history.withheld(t.SquashWithheld)) |why| return .{ .no = why };
+            const rewrite: Rewrite = .of(isComparing, isSearching, ofFile, byAuthor, showsOther, isMoving, operation);
+            if (rewrite.withheld(t.SquashWithheld)) |why| return .{ .no = why };
             if (shas == null) return .{ .no = .notSeveral };
             if (!rewritable) return .{ .no = .mergeInTheWay };
             return .yes;
@@ -598,16 +598,8 @@ pub fn Of(comptime M: type) type {
             isMoving: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.EditMessageWithheld) {
-            const history: HistoryRewrite = .{
-                .isMoving = isMoving,
-                .operation = operation,
-                .showsOther = showsOther,
-                .isComparing = isComparing,
-                .ofFile = ofFile,
-                .byAuthor = byAuthor,
-                .isSearching = isSearching,
-            };
-            if (history.withheld(t.EditMessageWithheld)) |why| return .{ .no = why };
+            const rewrite: Rewrite = .of(isComparing, isSearching, ofFile, byAuthor, showsOther, isMoving, operation);
+            if (rewrite.withheld(t.EditMessageWithheld)) |why| return .{ .no = why };
             if (sha == null) return .{ .no = .notOne };
             if (rewritable != true) return .{ .no = .afterMerge };
             return .yes;
@@ -680,11 +672,11 @@ pub fn Of(comptime M: type) type {
             return open and !setUp and tip == .branch;
         }
 
-        pub fn gitFlowSetUp(setUp: bool, open: bool) bool {
-            return whileOpen(open, setUp);
-        }
+        pub const gitFlowSetUp = whileOpen;
 
-        /// A Start of git-flow makes a branch as New Branch… does: not while a rebase waits.
+        /// A Start of git-flow makes a branch at its base, the production or the development branch
+        /// the setup names, not at HEAD, so it starts on a branch without a commit too; as New
+        /// Branch… does, not while a rebase waits.
         pub fn canStartGitFlowBranch(setUp: bool, operation: ?t.Operation, open: bool) bool {
             return open and setUp and operation != .rebase;
         }
@@ -982,9 +974,7 @@ pub fn Of(comptime M: type) type {
             return switch (patchApplicable(view, open, conflicted, operation)) {
                 .yes => .yes,
                 .no => |why| .{ .no = switch (why) {
-                    .noRepository => .noRepository,
-                    .conflicted => .conflicted,
-                    .waiting => .waiting,
+                    inline else => |reason| @field(t.ChangesPatchWithheld, @tagName(reason)),
                 } },
             };
         }
@@ -1159,17 +1149,11 @@ pub fn Of(comptime M: type) type {
         }
 
         pub fn droppedOnCommitList(payload: Payload) bool {
-            return (switch (payload) {
-                .CommitDrag => |p| p.dropTarget == .commitList,
-                else => false,
-            });
+            return if (dragOf(payload)) |drag| drag.dropTarget == .commitList else false;
         }
 
         pub fn droppedOnCommit(payload: Payload) bool {
-            return (switch (payload) {
-                .CommitDrag => |p| p.dropTarget == .commit,
-                else => false,
-            });
+            return if (dragOf(payload)) |drag| drag.dropTarget == .commit else false;
         }
 
         /// The dragged commits were dropped into the list just under one of themselves, onto the one
@@ -1177,15 +1161,13 @@ pub fn Of(comptime M: type) type {
         /// (`history.branch`): the current one in History and in a comparison, where GitHub Desktop
         /// does nothing either (docs/decisions.md, docs/adr/index.md#0215). Nothing moves.
         pub fn droppedOnItself(payload: Payload, listed: ?[]const u8) bool {
-            return switch (payload) {
-                .CommitDrag => |p| switch (p.dropTarget) {
-                    .commitList => |place| if (place.sha) |sha| contains(p.shas, sha) else false,
-                    .commit => |target| for (p.shas) |sha| {
-                        if (!eql(sha, target.sha)) break false;
-                    } else true,
-                    .branch => |target| if (listed) |branch| eql(target.branch, branch) else false,
-                },
-                else => false,
+            const drag = dragOf(payload) orelse return false;
+            return switch (drag.dropTarget) {
+                .commitList => |place| if (place.sha) |sha| t.contains(drag.shas, sha) else false,
+                .commit => |target| for (drag.shas) |sha| {
+                    if (!t.eql(sha, target.sha)) break false;
+                } else true,
+                .branch => |target| if (listed) |branch| t.eql(target.branch, branch) else false,
             };
         }
 
@@ -1194,15 +1176,21 @@ pub fn Of(comptime M: type) type {
         /// list is not the history the place moves in
         /// (docs/adr/index.md#0184),
         /// nor in the history of a branch not checked out (ADR 0215), nor in the commits a search
-        /// found, nor while something waits (`rewriteRefused`).
+        /// found or the history of a file or an author shows, nor while commits are moved already
+        /// or something waits (`rewriteRefused`): where the history's own item withholds it
+        /// (`selectedCommitsReorderable`).
         pub fn commitReorderable(
             rewritable: bool,
             isComparing: bool,
             isSearching: bool,
+            ofFile: bool,
+            byAuthor: bool,
             showsOther: bool,
+            isMoving: bool,
             operation: ?t.Operation,
         ) bool {
-            return !isComparing and !isSearching and !showsOther and rewritable and !rewriteRefused(operation);
+            const rewrite: Rewrite = .of(isComparing, isSearching, ofFile, byAuthor, showsOther, isMoving, operation);
+            return rewritable and rewrite.withheld(t.ReorderWithheld) == null;
         }
 
         /// The history is searched while no comparison is shown, whose tabs are lists of their own,
@@ -1268,14 +1256,6 @@ pub fn Of(comptime M: type) type {
             return !changes;
         }
 
-        pub fn asksOnBranchSwitch(behavior: t.BranchSwitchBehavior) bool {
-            return behavior == .ask;
-        }
-
-        pub fn bringsChangesOnBranchSwitch(behavior: t.BranchSwitchBehavior) bool {
-            return behavior == .bring;
-        }
-
         pub fn choseToLeaveChanges(payload: Payload) bool {
             return (switch (payload) {
                 .SwitchBranchChoice => |p| p.changes == .leave,
@@ -1318,33 +1298,20 @@ pub fn Of(comptime M: type) type {
             return can and open;
         }
 
-        // What a request from outside GitDesk shows in the window it brought to the front. A window
-        // with a dialog open comes to the front with it, and shows nothing else, as a window with a
-        // sheet takes nothing else on macOS.
-
-        pub fn arrivesInWorktree(view: ?View, arrival: t.Arrival) bool {
-            return arrival == .worktree and !dialogOnTop(view);
-        }
-
-        pub fn arrivesInHistory(view: ?View, arrival: t.Arrival) bool {
-            return arrival == .history and !dialogOnTop(view);
-        }
-
-        pub fn arrivesToAdd(view: ?View, arrival: t.Arrival) bool {
-            return arrival == .addLocal and !dialogOnTop(view);
-        }
-
-        pub fn arrivesToClone(view: ?View, arrival: t.Arrival) bool {
-            return arrival == .clone and !dialogOnTop(view);
-        }
-
-        pub fn arrivesInFiles(view: ?View, arrival: t.Arrival) bool {
-            return arrival == .files and !dialogOnTop(view);
-        }
-
-        fn dialogOnTop(view: ?View) bool {
+        /// The top view is a dialog: a window with one open that a request from outside GitDesk
+        /// brought to the front shows nothing else, as a window with a sheet takes nothing else on
+        /// macOS (`Arrive.Route`).
+        pub fn dialogOnTop(view: ?View) bool {
             const top = view orelse return false;
             return M.definition.views[@backingInt(top)].kind == .dialog;
+        }
+
+        /// The drag a payload of a drop of commits is; null for another payload.
+        fn dragOf(payload: Payload) ?t.CommitDrag {
+            return switch (payload) {
+                .CommitDrag => |drag| drag,
+                else => null,
+            };
         }
 
         /// The area a payload of `area.select` names; null for another payload.
@@ -1402,12 +1369,3 @@ pub fn Of(comptime M: type) type {
 
 /// Why HEAD is not on a branch with a commit, as the conditions' reasons of the same names say it.
 const OffBranch = enum { rebasing, detached, unborn };
-
-fn eql(a: []const u8, b: []const u8) bool {
-    return std.mem.eql(u8, a, b);
-}
-
-fn contains(list: []const []const u8, wanted: []const u8) bool {
-    for (list) |item| if (eql(item, wanted)) return true;
-    return false;
-}

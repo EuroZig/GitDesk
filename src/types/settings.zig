@@ -279,21 +279,21 @@ pub const StateSettings = struct {
 
     /// Whether the sidebar lists `section`.
     pub fn shows(settings: StateSettings, section: SidebarSection) bool {
-        return switch (section) {
-            .issues => settings.showIssues,
-            .milestones => settings.showMilestones,
-            .reflog => settings.showReflog,
-            .refs => settings.showRefs,
-        };
+        return showsField(&settings, section).*;
     }
 
     pub fn setShows(settings: *StateSettings, section: SidebarSection, shown: bool) void {
-        switch (section) {
-            .issues => settings.showIssues = shown,
-            .milestones => settings.showMilestones = shown,
-            .reflog => settings.showReflog = shown,
-            .refs => settings.showRefs = shown,
-        }
+        showsField(settings, section).* = shown;
+    }
+
+    /// The field of `section`, of `settings`, a pointer to the settings, const or not.
+    fn showsField(settings: anytype, section: SidebarSection) @TypeOf(&settings.showIssues) {
+        return switch (section) {
+            .issues => &settings.showIssues,
+            .milestones => &settings.showMilestones,
+            .reflog => &settings.showReflog,
+            .refs => &settings.showRefs,
+        };
     }
 };
 

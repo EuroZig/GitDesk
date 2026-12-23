@@ -127,6 +127,16 @@ test "gitdesk history shows the history of the branch checked out in the reposit
     try j.expectRunning(&.{});
 }
 
+test "gitdesk history over a dialog of the repository's window brings it to the front as it is" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.new.open", {});
+    try j.expectStack(&.{ .ChangesView, .CreateBranchDialog });
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo&show=history", .{ .top = demo });
+    try j.expectStack(&.{ .ChangesView, .CreateBranchDialog });
+    try j.expectRunning(&.{});
+}
+
 test "gitdesk history of a branch shows that branch's history, and of none, the window's error" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -407,11 +407,7 @@ pub fn cut(text: []const u8, prefix: []const u8) ?[]const u8 {
     return if (std.mem.startsWith(u8, text, prefix) and text.len > prefix.len) text[prefix.len..] else null;
 }
 
-/// Whether `list` holds `item`.
-pub fn contains(list: []const []const u8, item: []const u8) bool {
-    for (list) |other| if (std.mem.eql(u8, other, item)) return true;
-    return false;
-}
+pub const contains = t.contains;
 
 // ---- tests ----
 

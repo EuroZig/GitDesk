@@ -1478,10 +1478,7 @@ pub fn mirrorHost(address: []const u8) []const u8 {
     return "";
 }
 
-pub fn contains(list: []const []const u8, item: []const u8) bool {
-    for (list) |x| if (std.mem.eql(u8, x, item)) return true;
-    return false;
-}
+pub const contains = t.contains;
 
 /// `item` appended to `list` where it holds it not: a text by its bytes, another item by its value.
 pub fn appendOnce(comptime T: type, a: Allocator, list: *std.ArrayList(T), item: T) void {

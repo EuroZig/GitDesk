@@ -14,7 +14,8 @@
 //! (`issues`), an issue's text as a document of blocks (`documents`), the graph of the issues laid
 //! out on a grid (`issue_graph`), the area Files (`files`), the
 //! models of the area Authors (`authors`), the live state (`state`) and the view models
-//! (`models`). This file names each, as the machine and the app core read them.
+//! (`models`), and texts compared by their bytes (`strings`). This file names each, as the
+//! machine and the app core read them.
 
 const status = @import("types/status.zig");
 const settings = @import("types/settings.zig");
@@ -29,6 +30,10 @@ const authors = @import("types/authors.zig");
 const state = @import("types/state.zig");
 const models = @import("types/models.zig");
 const issue_graph = @import("types/issue_graph.zig");
+const strings = @import("types/strings.zig");
+
+pub const eql = strings.eql;
+pub const contains = strings.contains;
 
 pub const CommitInfo = status.CommitInfo;
 pub const Author = status.Author;

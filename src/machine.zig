@@ -391,7 +391,7 @@ pub const machine: uim.Machine = .{
             .reads = &.{ .view, .window(.@"history.showsOther"), .window(.@"history.hasOtherBranch") },
         },
         .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .window(.@"history.showsOther") } },
-        .{ .name = .hasChanges, .reads = &.{ .window(.@"repo.hasChanges"), .window(.repositoryOpen) } },
+        .{ .name = .hasChanges, .reads = &.{ .window(.repositoryOpen), .window(.@"repo.hasChanges") } },
         .{ .name = .operationInProgress, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
         .{ .name = .canAbort, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
         // The file of the menu, or the file the menu bar's item is given: the changed file
@@ -541,7 +541,7 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.tip"),
             .window(.repositoryOpen),
         } },
-        .{ .name = .gitFlowSetUp, .reads = &.{ .window(.@"repo.gitFlowSetUp"), .window(.repositoryOpen) } },
+        .{ .name = .gitFlowSetUp, .reads = &.{ .window(.repositoryOpen), .window(.@"repo.gitFlowSetUp") } },
         .{ .name = .canStartGitFlowBranch, .reads = &.{
             .window(.@"repo.gitFlowSetUp"),
             .window(.@"repo.operation"),
@@ -869,7 +869,10 @@ pub const machine: uim.Machine = .{
             .projection(.commitRewritable),
             .window(.@"history.comparing"),
             .window(.@"history.searching"),
+            .window(.@"history.ofFile"),
+            .window(.@"history.byAuthor"),
             .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
             .window(.@"repo.operation"),
         } },
         // Commits moved by the keyboard (ADR 0184).
@@ -900,8 +903,6 @@ pub const machine: uim.Machine = .{
         } },
         .{ .name = .remoteAhead, .reads = &.{.window(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.window(.@"repo.hasChanges")} },
-        .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
-        .{ .name = .bringsChangesOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
         .{ .name = .choseToLeaveChanges, .reads = &.{.payload} },
         .is(.promptsDiscardingChanges, .state(.@"settings.prompts.discardingChanges")),
         .is(.promptsDiscardingStash, .state(.@"settings.prompts.discardingStash")),
@@ -947,11 +948,7 @@ pub const machine: uim.Machine = .{
         // The shell ships a command line tool to link, and what a request from outside GitDesk
         // asks the window to show (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
         .is(.shipsCommandLineTool, .state(.@"app.commandLineTool")),
-        .{ .name = .arrivesInWorktree, .reads = &.{ .view, .window(.arrival) } },
-        .{ .name = .arrivesInHistory, .reads = &.{ .view, .window(.arrival) } },
-        .{ .name = .arrivesToAdd, .reads = &.{ .view, .window(.arrival) } },
-        .{ .name = .arrivesToClone, .reads = &.{ .view, .window(.arrival) } },
-        .{ .name = .arrivesInFiles, .reads = &.{ .view, .window(.arrival) } },
+        .{ .name = .dialogOnTop, .reads = &.{.view} },
         // Move Up and Move Down of the card of the issue selected: where it has a place to go,
         // which only an order of the board by Manual gives it (docs/decisions.md).
         .is(.issueMovesUp, .window(.@"issues.movesUp")),
@@ -1322,12 +1319,13 @@ pub const machine: uim.Machine = .{
         // dialog on top. Each closes two views but the main view first, the menus and the
         // popovers there, so that, wherever the window stands, the dialog it opens, or the error
         // of the history it can't show, makes the stack no deeper than it was.
-        .{ .name = .@"Arrive.Route", .cases = &.{
-            .{ .when = .arrivesInWorktree, .do = .replace(.@"Arrive.Worktree") },
-            .{ .when = .arrivesInHistory, .do = .replace(.@"Arrive.History") },
-            .{ .when = .arrivesToAdd, .do = .replace(.@"Arrive.Add") },
-            .{ .when = .arrivesToClone, .do = .replace(.@"Arrive.Clone") },
-            .{ .when = .arrivesInFiles, .do = .replace(.@"Arrive.Files") },
+        .{ .name = .@"Arrive.Route", .on = .window(.arrival), .cases = &.{
+            .{ .when = .dialogOnTop, .do = .stay },
+            .{ .is = .worktree, .do = .replace(.@"Arrive.Worktree") },
+            .{ .is = .history, .do = .replace(.@"Arrive.History") },
+            .{ .is = .addLocal, .do = .replace(.@"Arrive.Add") },
+            .{ .is = .clone, .do = .replace(.@"Arrive.Clone") },
+            .{ .is = .files, .do = .replace(.@"Arrive.Files") },
         }, .otherwise = .stay },
         .{ .name = .@"Arrive.Worktree", .cases = &.{}, .otherwise = .replace(.@"Op.ArriveInWorktree") },
         .{ .name = .@"Arrive.History", .cases = &.{}, .otherwise = .replace(.@"Op.Arrive") },
@@ -1621,11 +1619,11 @@ pub const machine: uim.Machine = .{
         // Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts). Off a
         // branch, which has no stash, they come along; a stash that overwrites the branch's asks
         // first (ADR 0247).
-        .{ .name = .@"Checkout.Route", .cases = &.{
+        .{ .name = .@"Checkout.Route", .on = .state(.@"settings.branchSwitchBehavior"), .cases = &.{
             .{ .when = .noChanges, .do = .to(.@"Op.CheckoutBranch") },
             .{ .when = .notOnBranch, .do = .to(.@"Op.CheckoutBranch") },
-            .{ .when = .asksOnBranchSwitch, .do = .to(.SwitchBranchDialog) },
-            .{ .when = .bringsChangesOnBranchSwitch, .do = .to(.@"Op.CheckoutBranch") },
+            .{ .is = .ask, .do = .to(.SwitchBranchDialog) },
+            .{ .is = .bring, .do = .to(.@"Op.CheckoutBranch") },
             .{
                 .when = .branchHasStash,
                 .do = .to(.ConfirmOverwriteStashDialog),

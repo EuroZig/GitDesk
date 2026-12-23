@@ -1761,9 +1761,7 @@ pub fn optionalEql(a: ?[]const u8, b: ?[]const u8) bool {
     return eql(x, b orelse return false);
 }
 
-pub fn eql(a: []const u8, b: []const u8) bool {
-    return std.mem.eql(u8, a, b);
-}
+pub const eql = t.eql;
 
 /// Whether the byte `i` of `text` is inside a character of UTF-8: one that continues it.
 pub fn insideCharacter(text: []const u8, i: usize) bool {

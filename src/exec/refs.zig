@@ -1,8 +1,8 @@
 //! The refs of a repository as the status reads them: its branches with their tips, the times of
-//! those and their upstreams, the branches of its remotes, its local tags, all from one
-//! `git for-each-ref`, the counts of each branch against HEAD, and the branches merged into the
-//! default one; and every ref under `refs/`, HEAD first, with what it points at
-//! (docs/architecture-executors.md).
+//! those and their upstreams, the branches of its remotes, all from one `git for-each-ref`, its
+//! local tags by their names from another, the counts of each branch against HEAD, and the
+//! branches merged into the default one; and every ref under `refs/`, HEAD first, with what it
+//! points at (docs/architecture-executors.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -11,21 +11,35 @@ const git = @import("git.zig");
 const t = gitdesk.types;
 const Run = git.Run;
 
-const refs_args = [_][]const u8{
+/// The arguments of the command that lists the branches and those of the remotes.
+pub const refs_args = [_][]const u8{
     "for-each-ref",
     "--format=%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)%00%(objectname)%00%(committerdate:unix)",
     "refs/heads",
     "refs/remotes",
 };
 
-/// The arguments of the command of a status that lists the refs: the branches, those of the
-/// remotes, and every local tag.
-pub const status_refs_args = refs_args ++ [_][]const u8{"refs/tags"};
+/// The arguments of the command of a status that lists every local tag by its full ref. It asks
+/// for nothing of the object a tag points at, which git then doesn't open: a tag whose object is
+/// gone is listed, where the format of `refs_args` makes git die of it.
+pub const tag_names_args = [_][]const u8{ "for-each-ref", "--format=%(refname)", "refs/tags" };
 
-/// Of `tags`, those `refs` lacks.
-pub fn goneOf(a: Allocator, refs: Refs, tags: []const []const u8) Allocator.Error![]const []const u8 {
+/// The names of the tags of `text`, the output of `tag_names_args`, in git's order.
+pub fn parseTagNames(a: Allocator, text: []const u8) Allocator.Error![]const []const u8 {
+    var tags: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |line| if (cut(line, "refs/tags/")) |tag| try tags.append(a, tag);
+    return tags.items;
+}
+
+/// Of `tags`, those `listed` lacks.
+pub fn goneOf(
+    a: Allocator,
+    listed: []const []const u8,
+    tags: []const []const u8,
+) Allocator.Error![]const []const u8 {
     var gone: std.ArrayList([]const u8) = .empty;
-    for (tags) |tag| if (!contains(refs.tags, tag)) try gone.append(a, tag);
+    for (tags) |tag| if (!contains(listed, tag)) try gone.append(a, tag);
     return gone.items;
 }
 
@@ -61,9 +75,6 @@ pub const Refs = struct {
     remote_refs: []const RemoteRef = &.{},
     /// The local branches that have an upstream, in git's order, each with it as a full ref.
     upstreams: []const Tracking = &.{},
-    /// The tags listed, by their names, in git's order: every local tag where the command asked
-    /// for them (`status_refs_args`), else none.
-    tags: []const []const u8 = &.{},
 };
 
 // ---- the counts of the branches against HEAD ----
@@ -203,7 +214,6 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     var published: std.ArrayList([]const u8) = .empty;
     var remote_refs: std.ArrayList(RemoteRef) = .empty;
     var upstreams: std.ArrayList(Tracking) = .empty;
-    var tags: std.ArrayList([]const u8) = .empty;
     var lines = std.mem.tokenizeScalar(u8, text, '\n');
     while (lines.next()) |line| {
         var fields = std.mem.splitScalar(u8, line, 0);
@@ -229,9 +239,8 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
             const rest = std.mem.cutPrefix(u8, target, remote) orelse continue;
             if (rest.len < 2 or rest[0] != '/') continue;
             if (refs.default == null or std.mem.eql(u8, remote, "origin")) refs.default = rest[1..];
-        } else if (cut(name, "refs/tags/")) |tag| try tags.append(a, tag);
+        }
     }
-    refs.tags = tags.items;
     refs.branches = branches.items;
     refs.tips = tips.items;
     refs.committed = committed.items;
@@ -438,6 +447,20 @@ test "the refs say which branches there are, which are published and which is th
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);
     try expect(!local.has_remote_refs);
+}
+
+test "the tags are read by their names, in git's order, and those asked about that none is are gone" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const listed = try parseTagNames(a, "refs/tags/aside/v0.9\r\nrefs/tags/v1\n");
+    try expectEqual(2, listed.len);
+    try expectEqualStrings("aside/v0.9", listed[0]);
+    try expectEqualStrings("v1", listed[1]);
+    const gone = try goneOf(a, listed, &.{ "v1", "aside", "v2" });
+    try expectEqual(2, gone.len);
+    try expectEqualStrings("aside", gone[0]);
+    try expectEqualStrings("v2", gone[1]);
 }
 
 test "the counts of ahead-behind are of the branches asked, theirs second, with the tip git counted" {

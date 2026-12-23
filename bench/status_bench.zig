@@ -111,7 +111,8 @@ pub fn main(init: std.process.Init) !void {
     try out.print("Each command alone, as the read runs it.\n", .{});
     const fixed = [_]struct { []const u8, []const []const u8 }{
         .{ "status --porcelain=v2", &status_of.status_args },
-        .{ "for-each-ref (refs)", &refs_of.status_refs_args },
+        .{ "for-each-ref (refs)", &refs_of.refs_args },
+        .{ "for-each-ref (tags)", &refs_of.tag_names_args },
         .{ "remote", &status_of.remote_args },
         .{ "rev-parse --git-path", &exec.waiting.operation_args },
         .{ "worktree list", &status_of.worktree_args },

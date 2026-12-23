@@ -7280,6 +7280,28 @@ test "the status lists every local tag, whatever its kind and its commit, in the
     try expectEqualStrings("v1", tags[1]);
 }
 
+test "the status of a repository with a tag whose object is gone lists its tags and branches" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "Add a" }});
+    _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "broken" });
+    _ = try s.git("work", &.{ "tag", "light" });
+    _ = try s.git("work", &.{ "branch", "aside" });
+    // The tag's object is loose, as git wrote it: its file goes, and the ref stays.
+    const object = try s.revParse("work", "broken");
+    const loose = try std.mem.concat(s.arena(), u8, &.{ "work/.git/objects/", object[0..2], "/", object[2..] });
+    const file = try s.path(loose);
+    try std.Io.Dir.cwd().deleteFile(s.io, file);
+
+    const status = try s.status(repo);
+    try expectEqual(2, status.tags.len);
+    try expectEqualStrings("broken", status.tags[0]);
+    try expectEqualStrings("light", status.tags[1]);
+    try expectEqual(2, status.branches.len);
+    try expectEqualStrings("aside", status.branches[0]);
+    try expectEqualStrings("main", status.branches[1]);
+}
+
 test "a push names the tags that wait for it, whatever their kind and commit, and the status says which are gone" {
     // docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md, "Tried".
     const s = try Sandbox.create();

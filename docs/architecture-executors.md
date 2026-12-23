@@ -363,8 +363,10 @@ Why: [ADR 0042](adr/index.md#0042).
   `unborn` where it names the commit `(initial)`, a branch without one; else `branch`
   ([ADR 0277](adr/0277-the-status-says-what-head-is-on.md)). A fetch on no branch names none,
   and fetches the remote a repository has without one. A renamed file is
-  a deleted and a new one. `tags` is every local tag, which the same `git for-each-ref` lists
-  (`refs/tags`), and which New Tag checks a name against ([decisions](decisions.md)).
+  a deleted and a new one. `tags` is every local tag, which a `git for-each-ref` of its own lists by
+  its ref alone (`refs/tags`), and which New Tag checks a name against ([decisions](decisions.md)):
+  it opens no tag's object, so a tag whose object is gone is listed, and the status is read, as
+  `git status` and `git tag` read it.
   `unpushedTags` is 0, which the app core counts: the read is handed the tags made in GitDesk
   that wait for a push (`StatusRead.tags`), and names those `tags` lacks (`goneTags`); it asks no remote
   ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).

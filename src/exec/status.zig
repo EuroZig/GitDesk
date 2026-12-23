@@ -1,8 +1,8 @@
 //! The status snapshot of a repository: what `Git.Status` reads after the
 //! commands of an operation (docs/architecture-message-cycle.md). It is read with a handful of git
 //! commands whose output is made for programs, and numbered by the executors. The commands that
-//! don't need each other's output run at the same time, in two rounds. The first runs seven, the
-//! commit template's among them, and the submodules' where the working tree has any. The second
+//! don't need each other's output run at the same time, in two rounds. The first runs eight, the
+//! commit template's and the local tags' among them, and the submodules' where the working tree has any. The second
 //! runs what needs the first's output: the count and the newest commits of the history the read
 //! asks for with those of it no branch of a remote has, the counts of the other branches against
 //! HEAD, the branches the default one has every commit of, the commits of its parent each stacked
@@ -160,7 +160,8 @@ pub fn snapshot(
     const io = r.io;
     // Every command is awaited before a failure returns: each uses the arena of the work.
     var tree_read = io.async(out_beside, .{ r.*, .{&status_args} });
-    var refs_read = io.async(out_beside, .{ r.*, .{&refs_of.status_refs_args} });
+    var refs_read = io.async(out_beside, .{ r.*, .{&refs_of.refs_args} });
+    var tags_read = io.async(out_beside, .{ r.*, .{&refs_of.tag_names_args} });
     var remotes_read = io.async(out_beside, .{ r.*, .{&remote_args} });
     var paths_read = io.async(out_beside, .{ r.*, .{&what_waits.operation_args} });
     var worktrees_read = io.async(out_beside, .{ r.*, .{&worktree_args} });
@@ -169,6 +170,7 @@ pub fn snapshot(
     var submodules_read = io.async(git.besideOf(submodules), .{ r.*, .{} });
     const tree_out = tree_read.await(io);
     const refs_out = refs_read.await(io);
+    const tags_out = tags_read.await(io);
     const remotes_out = remotes_read.await(io);
     const paths_out = paths_read.await(io);
     const worktrees_out = worktrees_read.await(io);
@@ -178,6 +180,7 @@ pub fn snapshot(
 
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try refs_of.parseRefs(a, try refs_out.take(r));
+    const local_tags = try refs_of.parseTagNames(a, try tags_out.take(r));
     const remotes = try remotes_out.take(r);
     // Nothing where no key matches.
     const configured = try config_out.take(r) orelse "";
@@ -290,8 +293,8 @@ pub fn snapshot(
         .behind = tree.behind,
         // The app core counts the tags that wait for a push (ADR 0253).
         .unpushedTags = 0,
-        .tags = refs.tags,
-        .goneTags = try refs_of.goneOf(a, refs, tags),
+        .tags = local_tags,
+        .goneTags = try refs_of.goneOf(a, local_tags, tags),
         .lastFetched = fetched,
         .pullRebases = !is_detached and branch_config.pullConfigOf(configured, branch).refusesChanges(),
         .changes = tree.changes,

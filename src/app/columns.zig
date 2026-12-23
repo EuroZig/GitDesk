@@ -19,11 +19,7 @@ const invalid = core.invalid;
 const op: M.Operation = .@"Op.EditColumns";
 /// The model of the window whose dialog it is.
 const Window = core.Window;
-
-/// The workflow states the settings name, of the issues read: the first of their states.
-fn configured(read: t.Issues) []const []const u8 {
-    return read.workflowStates[0..@min(read.configuredStates, read.workflowStates.len)];
-}
+const configured = @import("issues.zig").configuredStates;
 
 /// The rows of the dialog's list, as its form holds them; none while it is not open.
 fn rowsOf(app: *const Window) []const t.WorkflowColumn {

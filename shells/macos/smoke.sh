@@ -383,7 +383,7 @@
 #                        publishing to a slow remote, cancelled while it runs
 #   sheets-freed         Add Local Repository… and Clone Repository…, whose fields have a
 #                        Choose…, and the settings, each opened and closed: `heap` counts no
-#                        window of a sheet left
+#                        window of a sheet and none of the settings left
 #   conflict-marks      the marks of the list of changes while a merge waits: two files
 #                        conflicted, one resolved by a side taken and the other by its markers
 #                        edited out
@@ -9465,7 +9465,8 @@ numbers_repo
 open_repo
 # Add Local Repository… and Clone Repository…, each with a field of a folder and its Choose…,
 # opened and cancelled, and the settings opened and closed; then `heap` of the app, the parent of
-# the command run, which counts no window of a sheet: nothing holds one once it closed.
+# the command run, which counts no window of a sheet or of the settings: nothing holds one once
+# it closed.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 key cmd+o
@@ -9484,12 +9485,17 @@ run heap \$PPID > $tmp/heap.txt 2>&1; true
 quit
 SCRIPT
 session
-# The report is one: it counts the objects of the app's classes, and of a sheet's window none.
+# The report is one: it counts the objects of the app's classes, and of a sheet's window and the
+# settings' window none. A line ends in the class, its kind and its binary, the class unqualified
+# (`SheetWindow`) or, for a private one and the subclass KVO makes of it, mangled
+# (`NSKVONotifying__TtC7GitDeskP33_…11PanelWindow`).
 grep -q "Swift   GitDesk" "$tmp/heap.txt" || { echo "smoke: sheets-freed: heap read no report" >&2; return 1; }
-if grep -F "GitDesk.SheetWindow" "$tmp/heap.txt" >&2; then
-    echo "smoke: sheets-freed: a sheet's window is left once closed, as $tmp/heap.txt says" >&2
-    return 1
-fi
+for class in SheetWindow PanelWindow; do
+    if grep -E "(^|[^[:alpha:]])$class[[:space:]]+Swift[[:space:]]+GitDesk\$" "$tmp/heap.txt" >&2; then
+        echo "smoke: sheets-freed: a $class is left once closed, as $tmp/heap.txt says" >&2
+        return 1
+    fi
+done
 }
 
 # ---- the marks of conflicted and resolved files in the list of changes ----

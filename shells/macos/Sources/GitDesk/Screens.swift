@@ -291,9 +291,7 @@ final class MissingRepositoryScreen: Screen {
         let model = gd_model_MissingRepositoryView(shown.main)?.pointee
         title.stringValue = model.map { text($0.title) } ?? ""
         details.stringValue = model.map { text($0.details) } ?? ""
-        let said = model.flatMap { optional($0.has_trust, $0.trust) }
-        trustText.stringValue = said ?? ""
-        trustText.isHidden = said == nil
+        trustText.show(model.flatMap { optional($0.has_trust, $0.trust) })
         for button in [remove, again, cloneAgain, locate, trust] { button.enable(shown) }
         cloneAgain.isHidden = !shown.can(GD_ACTION_missing_cloneAgain)
         locate.isHidden = !shown.can(GD_ACTION_missing_locate)

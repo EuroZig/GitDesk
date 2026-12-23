@@ -412,9 +412,8 @@ private final class MirrorCell: NSTableCellView {
             }
             if let picked = entry.forge { forge.selectItem(withTag: Int(picked.rawValue)) } else { forge.select(nil) }
             forge.setAccessibilityIdentifier("mirrors.forge:\(place)")
-            refusal.stringValue = entry.refused ?? ""
+            refusal.show(entry.refused)
             refusal.toolTip = entry.refused
-            refusal.isHidden = entry.refused == nil
             refusalLine.isHidden = entry.refused == nil
             refusal.setAccessibilityIdentifier("mirrors.refused:\(place)")
         case .default:

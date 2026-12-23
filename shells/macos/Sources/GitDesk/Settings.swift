@@ -448,8 +448,7 @@ final class PlaceholderValueList: NSObject {
         }
         values.show(given.map { .init(name: $0) }, selection: .model(selected))
         let said = optional(model.has_valuesNote, model.valuesNote)
-        note.stringValue = said ?? ""
-        note.isHidden = said == nil
+        note.show(said)
         title.textColor = said == nil ? .labelColor : .disabledControlTextColor
         values.table.isEnabled = placeholder != nil
         values.render(shown)

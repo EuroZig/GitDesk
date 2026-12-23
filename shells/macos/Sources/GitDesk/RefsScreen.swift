@@ -110,9 +110,7 @@ final class RefsScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineView
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         count.stringValue = text(model.count)
         search.show(text(model.search), in: shown)
-        let said = optional(model.has_noMatch, model.noMatch)
-        noMatch.stringValue = said ?? ""
-        noMatch.isHidden = said == nil
+        noMatch.show(optional(model.has_noMatch, model.noMatch))
         // Another repository: its groups closed are those it had.
         let givenRepository = shown.sidebarRepository
         if givenRepository != repository {

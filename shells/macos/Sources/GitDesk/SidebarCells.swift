@@ -95,8 +95,7 @@ final class AreaCell: IconCell {
               identifier: String) {
         icon = symbol
         textField?.stringValue = title
-        badge.stringValue = said ?? ""
-        badge.isHidden = said == nil
+        badge.show(said)
         waits.isHidden = waitsFor == nil
         waits.setAccessibilityLabel(waitsFor)
         waits.setAccessibilityIdentifier("\(identifier).waits")

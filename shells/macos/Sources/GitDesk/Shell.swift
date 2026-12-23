@@ -576,8 +576,7 @@ final class BusyView: NSView {
         text.stringValue = doing
         bar.isHidden = progress?.percent == nil
         bar.doubleValue = progress?.percent ?? 0
-        phase.isHidden = progress?.phase == nil
-        phase.stringValue = progress?.phase ?? ""
+        phase.show(progress?.phase)
         // Cancel shows disabled while the call is being cancelled: the click was taken.
         let cancellable = shown.cancellableBlocking
         call = cancellable?.id

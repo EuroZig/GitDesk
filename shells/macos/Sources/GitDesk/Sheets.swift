@@ -182,8 +182,7 @@ class DialogFrame: NSObject, Sheet {
         // A message belongs to the title; anything else stands off from it.
         (self.title.superview as? NSStackView)?
             .setCustomSpacing(self.message.isHidden ? 16 : 6, after: self.title)
-        self.notice.stringValue = notice.map { text($0.text) } ?? ""
-        self.notice.isHidden = notice == nil
+        self.notice.show(notice.map { text($0.text) })
         error.stringValue = shown.error?.cause ?? ""
         errorBox.isHidden = saysError || shown.error == nil
         self.primary.title = primary ?? ""
@@ -479,9 +478,7 @@ final class FormSheet: DialogFrame {
         offer(open, in: shown)
         offer(trust, in: shown)
         trustRow.isHidden = trust.isHidden
-        let said = optional(model.has_explanation, model.explanation)
-        explanation.stringValue = said ?? ""
-        explanation.isHidden = said == nil
+        explanation.show(optional(model.has_explanation, model.explanation))
         show(shown, title: text(model.title), message: optional(model.has_message, model.message),
              notice: optional(model.has_notice, model.notice), primary: text(model.primary),
              readFirst: !trust.isHidden, canSubmit: shown.can(GD_ACTION_dialog_submit))
@@ -655,9 +652,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
             strategy.selectItem(at: BranchPickSheet.strategies.firstIndex(of: fields.mergeOrSquash) ?? 0)
         }
         offer(newBranch, in: shown)
-        let said = optional(model.has_status, model.status)
-        status.stringValue = said ?? ""
-        status.isHidden = said == nil
+        status.show(optional(model.has_status, model.status))
         preview.show(optional(model.has_preview, model.preview))
         self.fieldError.stringValue = fieldError
         self.fieldError.isHidden = fieldError.isEmpty
@@ -775,9 +770,7 @@ final class ConflictsSheet: DialogFrame {
         skip.title = skipping ?? ""
         skip.isHidden = skipping == nil
         skip.enable(shown)
-        let resolveElsewhere = optional(model.has_elsewhere, model.elsewhere)
-        elsewhere.stringValue = resolveElsewhere ?? ""
-        elsewhere.isHidden = resolveElsewhere == nil
+        elsewhere.show(optional(model.has_elsewhere, model.elsewhere))
         let next = optional(model.has_continueButton, model.continueButton)
         show(shown, title: text(model.title), message: optional(model.has_summary, model.summary),
              notice: optional(model.has_notice, model.notice), primary: next,
@@ -922,9 +915,7 @@ final class BranchesReviewSheet: DialogFrame {
             box.isEnabled = shown.can(GD_ACTION_branchesReview_toggle)
         }
         listed.fit()
-        let none = optional(model.has_empty, model.empty)
-        empty.stringValue = none ?? ""
-        empty.isHidden = none == nil
+        empty.show(optional(model.has_empty, model.empty))
         let said = optional(model.has_warning, model.warning)
         warningText.stringValue = said ?? ""
         warning.isHidden = said == nil

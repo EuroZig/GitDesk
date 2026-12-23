@@ -442,9 +442,7 @@ final class RemoteControl {
         if button.image !== image { button.image = image }
         spinner.isHidden = !busy
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
-        let when = optional(remote.has_fetched, remote.fetched)
-        fetched.stringValue = when ?? ""
-        fetched.isHidden = when == nil
+        fetched.show(optional(remote.has_fetched, remote.fetched))
         let said = optional(remote.has_badge, remote.badge)
         badge.text.stringValue = said ?? ""
         badge.isHidden = said == nil

@@ -184,12 +184,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
             if (r.localSigning) |config| .{ .@"Git.SetLocalSigning" = config } else null,
             if (r.sshKey) |key| .{ .@"Git.SetSshKey" = key } else null,
-            if (r.publish) |branch| .{ .@"Git.Push" = .{
-                .branch = branch,
-                .kind = .plain,
-                .tags = kept.tags_waiting,
-                .mayAsk = may_ask,
-            } } else null,
+            if (r.publish) |branch| pushOf(op, kept, may_ask, .{ .branch = branch, .kind = .plain }) else null,
             tagsSaved(op, kept),
         },
         .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
@@ -232,27 +227,20 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // A push names the tags that wait for it, and the saved state forgets them once it is done
         // (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
         // A push that went through syncs the issues with its remote too.
-        .@"Op.Push" => &.{ pushOf(op, call, .plain, may_ask), tagsSaved(op, kept), issuesSynced(op, call, may_ask) },
-        .@"Op.ForcePush" => &.{
-            off,
-            pushOf(op, call, .force, may_ask),
+        .@"Op.Push", .@"Op.PublishBranch" => &.{
+            pushOf(op, kept, may_ask, .{ .branch = r.branch, .kind = .plain }),
             tagsSaved(op, kept),
             issuesSynced(op, call, may_ask),
         },
-        .@"Op.PublishBranch" => &.{
-            pushOf(op, call, .plain, may_ask),
+        .@"Op.ForcePush" => &.{
+            off,
+            pushOf(op, kept, may_ask, .{ .branch = r.branch, .kind = .force }),
             tagsSaved(op, kept),
             issuesSynced(op, call, may_ask),
         },
         // To the remote and the branch on it the dialog picked, with the tags that wait.
         .@"Op.PushBranch" => &.{
-            .{ .@"Git.Push" = .{
-                .branch = r.branch,
-                .kind = r.kind,
-                .to = r.to,
-                .tags = kept.tags_waiting,
-                .mayAsk = may_ask,
-            } },
+            pushOf(op, kept, may_ask, .{ .branch = r.branch, .kind = r.kind, .to = r.to }),
             tagsSaved(op, kept),
         },
         .@"Op.AddRemote", .@"Op.EditRemoteUrl" => &.{.{ .@"Git.SetRemote" = r }},
@@ -462,7 +450,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
     };
     // A commit made closes the open issues its message closes, one after another, each with the
     // commit HEAD names as its `Fixed-By` (docs/decisions.md).
-    if (comptime op == .@"Op.Commit") {
+    if (comptime closesIssues(op)) {
         if (i - at < r.closes.len) return .{ .@"Git.EditIssue" = .{
             .issue = r.closes[i - at],
             .change = .closedByHead,
@@ -482,7 +470,7 @@ fn made(comptime op: M.Operation, call: Rt.StepCall(op), s: M.Next(op)) M.Next(o
     switch (op) {
         .@"Op.CreateRepository" => if (command_asked == .@"File.Write") {
             const write = &command_asked.@"File.Write";
-            if (std.mem.eql(u8, write.path, readme_path)) write.text = readme(op, call, call.request);
+            if (std.mem.eql(u8, write.path, readme_path)) write.text = readme(op, call);
         },
         .@"Op.DiscardChanges" => if (command_asked == .@"Git.Apply") {
             command_asked.@"Git.Apply".files = must(call.keep.dupe(t.FilePatch, &.{call.request.lines}));
@@ -519,14 +507,18 @@ pub fn fillsIndex(comptime op: M.Operation) bool {
     return op == .@"Op.Commit" or op == .@"Op.AmendCommit" or op == .@"Op.CommitFixup";
 }
 
-/// The push of the branch of a call of `op`, with the tags that wait for it.
-fn pushOf(comptime op: M.Operation, call: Rt.StepCall(op), kind: t.PushKind, may_ask: bool) M.Next(op) {
-    return .{ .@"Git.Push" = .{
-        .branch = call.request.branch,
-        .kind = kind,
-        .tags = call.kept.tags_waiting,
-        .mayAsk = may_ask,
-    } };
+/// Whether a call of `op` closes the open issues its commit's message closes, after its commit.
+pub fn closesIssues(comptime op: M.Operation) bool {
+    return op == .@"Op.Commit";
+}
+
+/// The push `push` of a call of `op`, with the tags that wait for it, and asking where `may_ask`
+/// says git may.
+fn pushOf(comptime op: M.Operation, kept: *const Kept, may_ask: bool, push: t.PushRequest) M.Next(op) {
+    var pushed = push;
+    pushed.tags = kept.tags_waiting;
+    pushed.mayAsk = may_ask;
+    return .{ .@"Git.Push" = pushed };
 }
 
 /// The sync of the issues with the remote a fetch, a pull or a push of the call's branch used, once
@@ -628,7 +620,7 @@ test "the commands of a call that are made, not named, are made once, as each is
     // git init, three files written, added and committed: the README's text alone is made, once.
     try std.testing.expectEqual(6, i);
     const asked = counting.allocations;
-    _ = readme(.@"Op.CreateRepository", create, create.request);
+    _ = readme(.@"Op.CreateRepository", create);
     try std.testing.expectEqual(counting.allocations - asked, asked);
 
     const file: t.FilePatch = .{ .path = "a", .hunks = &.{.{
@@ -647,8 +639,9 @@ test "the commands of a call that are made, not named, are made once, as each is
 }
 
 /// The README of a new repository: its name, and the description of the form.
-fn readme(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepositoryRequest) []const u8 {
+fn readme(comptime op: M.Operation, call: Rt.StepCall(op)) []const u8 {
     const a = call.keep;
+    const r = call.request;
     const name = std.fs.path.basename(call.kept.top orelse r.path);
     if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
     return must(a.print("# {s}\n", .{name}));

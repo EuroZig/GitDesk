@@ -46,7 +46,7 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const check = @import("check.zig");
 const texts = @import("texts.zig");
-const plain = @import("gitdesk_machine").words.plain;
+const plain = gitdesk.words.plain;
 const refusals = gitdesk.refusals;
 const dialogs = @import("dialogs.zig");
 const commands = @import("steps/commands.zig");
@@ -643,32 +643,26 @@ fn succeeded(
         kept.failure = .{ .name = .@"Remote.Failed", .cause = cause };
         return .@"Git.GiveUp";
     };
-    // A pull fetched, and merged nothing, as changes are in the way of its merge: the status is
-    // read, and the call fails. A pull of its own asks to stash them (`Pull.ChangesInTheWay`), and
+    // A pull fetched, and merged nothing, as changes are in the way of its merge, or git refused a
+    // revert or a cherry-pick over changes in its way, and nothing moved: the status is read, and
+    // the call fails in the app's words. A pull, a revert or a cherry-pick of its own asks to stash
+    // them (`Pull.ChangesInTheWay`, `Revert.ChangesInTheWay`, `CherryPick.ChangesInTheWay`), and
     // the model keeps what is in the way for the question; one that stashed first restores the
-    // stash, as after any command that did nothing (`restoresAfter`), and says why in git's way.
-    if (comptime M.ResultOf(effect) == t.RemoteEnd) if (result.inTheWay.len != 0) {
-        const asks = op == .@"Op.Pull" and !dropped;
-        if (asks) app.in_the_way.set(app.gpa, result.inTheWay);
-        kept.failure = .{
-            .name = if (asks) .@"Pull.ChangesInTheWay" else .@"Git.Failed",
-            .cause = texts.inTheWay(call.keep, app.shared.language, .merge, result.inTheWay),
-        };
-        return status(app, op, call) orelse end(op, call);
-    };
-    // git refused a revert or a cherry-pick over changes in its way, and nothing moved: the status
-    // is read, and the call fails in the app's words. A revert or a cherry-pick of its own asks to
-    // stash them (`Revert.ChangesInTheWay`, `CherryPick.ChangesInTheWay`), as a pull does; one that
-    // stashed first restores the stash.
-    if (comptime M.ResultOf(effect) == t.PickEnd) if (result.inTheWay.len != 0) {
+    // stash, as after any command that did nothing (`restoresAfter`), and says why.
+    if (comptime M.ResultOf(effect) == t.RemoteEnd or M.ResultOf(effect) == t.PickEnd) if (result.inTheWay.len != 0) {
         const asking: ?M.Error = switch (op) {
+            .@"Op.Pull" => .@"Pull.ChangesInTheWay",
             .@"Op.RevertCommit" => .@"Revert.ChangesInTheWay",
             .@"Op.CherryPick" => .@"CherryPick.ChangesInTheWay",
             else => null,
         };
         const asks = asking != null and !dropped;
         if (asks) app.in_the_way.set(app.gpa, result.inTheWay);
-        const refused: texts.Refused = if (effect == .@"Git.Revert") .revert else .cherryPick;
+        const refused: texts.Refused = comptime switch (effect) {
+            .@"Git.Revert" => .revert,
+            .@"Git.CherryPick" => .cherryPick,
+            else => .merge,
+        };
         kept.failure = .{
             .name = if (asks) asking.? else .@"Git.Failed",
             .cause = texts.inTheWay(call.keep, app.shared.language, refused, result.inTheWay),
@@ -1046,16 +1040,13 @@ fn readAgain(
     comptime read: ReadAgain,
     ended: ?ReadAgain,
 ) ?M.Next(op) {
-    if (comptime (read == .tree or read == .content or read == .blame) and !readsTreeAgain(op)) return null;
+    if (comptime !readsAgainOf(op, read)) return null;
     // The settings saved move a ref only where they removed the remote or published a branch.
     if (comptime op == .@"Op.SaveRepositorySettings") {
         if (!call.request.removeRemote and call.request.publish == null) return null;
     }
     return switch (read) {
-        .diff => {
-            if (comptime !readsAgain(op)) return null;
-            return .{ .@"Git.Diff" = shownAgain(op, call, app) orelse return null };
-        },
+        .diff => .{ .@"Git.Diff" = shownAgain(op, call, app) orelse return null },
         .comparison => comparedAgain(op, call, app),
         .branch => branchAgain(op, call, app),
         .search => searchAgain(op, call, app),
@@ -1075,7 +1066,6 @@ fn readAgain(
         .authors => authorsAgain(op, app),
         // The commits of the author selected by week, right after the authors were read again.
         .weeks => {
-            if (comptime !readsAuthorsAgain(op)) return null;
             if (ended != .authors) return null;
             return .{ .@"Git.AuthorWeeks" = Window.authorWeeksAgain(call.keep, app) orelse return null };
         },
@@ -1086,10 +1076,9 @@ fn readAgain(
 /// The authors read again after the status of a call that can have moved HEAD, or of a refresh,
 /// whether its command failed or not, where the window read them and HEAD moved since, as the
 /// history of HEAD is read again: the operations that list `Git.Authors` among their effects, as
-/// `head_moves.effects` of the machine lists it. Null for another operation, while the window has
+/// `head_moves.effects` of the machine lists it (`readsAuthorsAgain`). Null while the window has
 /// read none, and while HEAD is where it was.
 fn authorsAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
-    if (comptime !readsAuthorsAgain(op)) return null;
     if (!app.authorsMoved()) return null;
     return .@"Git.Authors";
 }
@@ -1112,9 +1101,8 @@ fn readsTreeAgain(comptime op: M.Operation) bool {
 /// HEAD's reflog read again after the status of a call that can have moved HEAD, or of a refresh,
 /// whether its command failed or not, where the window read it: the operations that list
 /// `Git.Reflog` among their effects, as `head_moves.effects` of the machine lists it
-/// (docs/decisions.md). Null for another operation, and while the window has read none.
+/// (docs/decisions.md, `readsReflogAgain`). Null while the window has read none.
 fn reflogAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
-    if (comptime !readsReflogAgain(op)) return null;
     if (app.reflog.get() == null) return null;
     return .@"Git.Reflog";
 }
@@ -1155,10 +1143,9 @@ fn readsRefsAgain(comptime op: M.Operation) bool {
 /// stashes: the operations that list `Git.StashEntryFiles` among their effects, as
 /// `head_moves.effects` of the machine lists it. Read where the stash selected went, and the newest
 /// is selected in its place, whose files are not held
-/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md). Null for another operation, and
-/// while the area Stashed Changes was not shown.
+/// (docs/adr/0309-every-stash-of-the-repository-is-listed.md, `readsStashAgain`). Null while the
+/// area Stashed Changes was not shown.
 fn stashAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
-    if (comptime !readsStashAgain(op)) return null;
     const sha = app.stashFilesWanted() orelse return null;
     return .{ .@"Git.StashEntryFiles" = .{ .sha = keep(op, call, sha) } };
 }
@@ -1174,14 +1161,13 @@ fn readsStashAgain(comptime op: M.Operation) bool {
 /// of the sidebar, whether the area was shown or not
 /// (docs/adr/0286-issues-are-an-area-of-the-window.md); and after the status of a fetch, a pull or
 /// a push that synced them, which each does once its command went through, whether the sync
-/// failed or not. Null for another operation, and for one that synced nothing.
+/// failed or not (`readsIssuesAgain`). Null for one that synced nothing.
 fn issuesAgain(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
-    if (comptime !readsIssuesAgain(op)) return null;
     if (comptime @hasField(M.Next(op), "Git.SyncIssues")) {
         if (call.kept.failure != null) return null;
     }
     // A commit reads them where its message closes some, whether its closes went through or not.
-    if (comptime closesIssues(op)) if (call.request.closes.len == 0) return null;
+    if (comptime commands.closesIssues(op)) if (call.request.closes.len == 0) return null;
     // A fetch of the remote a Push Branch pushed to synced none.
     if (comptime op == .@"Op.Fetch") if (call.request.remote != null) return null;
     return .@"Git.Issues";
@@ -1199,26 +1185,21 @@ fn readsIssuesAgain(comptime op: M.Operation) bool {
 /// of one or of a milestone, and Sync Issues. A commit that closes some reads them after its status, and so does a
 /// write of the workflow states or of the mirrors, to `.gitissuez` of the working tree.
 fn writesIssues(comptime op: M.Operation) bool {
-    if (closesIssues(op)) return false;
+    if (commands.closesIssues(op)) return false;
     return @hasField(M.Next(op), "Git.CreateIssue") or @hasField(M.Next(op), "Git.EditIssue") or
         @hasField(M.Next(op), "Git.EditMilestone") or op == .@"Op.SyncIssues";
-}
-
-/// Whether a call of `op` closes the open issues its commit's message closes, after its commit.
-fn closesIssues(comptime op: M.Operation) bool {
-    return op == .@"Op.Commit";
 }
 
 /// The first page of the branch the history shows, read again after the status of a call that can
 /// have moved it or switched away from it, whether its command failed or not: the operations that
 /// list `Git.Log` among their effects
-/// (docs/adr/index.md#0215). It reads as many commits as are loaded of it where more are, so the
-/// tags and the marks of a remote of each follow, as a status reads those of HEAD's history.
-/// Null for another operation, and where the history shows no branch that is not checked out.
+/// (docs/adr/index.md#0215, `readsBranchAgain`). It reads as many commits as are loaded of it where
+/// more are, so the tags and the marks of a remote of each follow, as a status reads those of HEAD's
+/// history. Null where the history shows no branch that is not checked out, and for a call that
+/// reads nothing (`readsNothing`).
 fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
-    if (comptime !readsBranchAgain(op)) return null;
     if (!app.showsOther()) return null;
-    if (comptime op == .@"Op.SaveHistoryOptions") if (call.action != .@"history.order.set") return null;
+    if (readsNothing(op, call)) return null;
     const loaded: []const t.CommitInfo = app.history.branch_commits.get() orelse &.{};
     Sometimes.at(.branch_read_again, true);
     const limit = @max(t.page_size, @as(u32, @intCast(loaded.len)));
@@ -1233,10 +1214,9 @@ fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Wind
 /// The first page of the search of the history listed, read again after the status of a call that
 /// can have moved HEAD or the branch the history shows, or after that branch's first page read
 /// again: from the newest commit of the history listed, where the search started from another. It
-/// reads as many commits as it found where more were, as `branchAgain` does. Null for another
-/// operation, and while no search is shown.
+/// reads as many commits as it found where more were, as `branchAgain` does. Null while no search
+/// is shown.
 fn searchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
-    if (comptime !readsBranchAgain(op)) return null;
     if (!app.searching()) return null;
     const tip = app.searchFrom(call.keep) orelse return null;
     if (eql(tip, app.history.search.from.get() orelse "")) return null;
@@ -1262,10 +1242,9 @@ fn readsBranchAgain(comptime op: M.Operation) bool {
 /// The comparison asked for, read again after the status of a call that can have changed the
 /// commits of either branch, whether its command failed or not: the operations that list
 /// `Git.Compare` among their effects
-/// (docs/adr/index.md#0149).
-/// Null for another operation, and while no comparison is asked for.
+/// (docs/adr/index.md#0149, `readsComparisonAgain`).
+/// Null while no comparison is asked for.
 fn comparedAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
-    if (comptime !readsComparisonAgain(op)) return null;
     const branch = app.history.compare_asked.get() orelse return null;
     return .{ .@"Git.Compare" = .{ .branch = keep(op, call, branch) } };
 }
@@ -1308,8 +1287,8 @@ fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Windo
     const selection = &app.selection;
     const asked = selection.asked.get() orelse return null;
     const path = asked.of().path() orelse return null;
+    if (readsNothing(op, call)) return null;
     const whitespace_toggled = comptime op == .@"Op.SaveDiffSettings";
-    if (whitespace_toggled and call.action != .@"diffSettings.hideWhitespace.toggle") return null;
     switch (selection.file_of) {
         .working => if (!app.isChanged(path)) return null,
         .stash => if (!app.stashChanges(path)) return null,
@@ -1416,7 +1395,7 @@ fn stepFailed(
     }
     // A close of an issue after a commit that went through failed: the commit counts as done, a
     // notice says the issue was not closed, and why, and the next close follows.
-    if (comptime closesIssues(op) and effect == .@"Git.EditIssue") {
+    if (comptime commands.closesIssues(op) and effect == .@"Git.EditIssue") {
         const issue = call.step.?.@"Git.EditIssue".issue;
         if (!app.dropped(op, call.subject)) app.issueNotClosed(op, call.id, call.task, issue, err);
         kept.taken += 1;
@@ -1795,6 +1774,17 @@ fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status, resto
 
 // ---- the status that ends a call's commands ----
 
+/// Whether a call of `op` reads nothing, neither the status nor what follows it: a change of the
+/// layout of a diff, whose rows are made of the diff held, and the graph shown or hidden, whose
+/// rows are made of the commits held.
+fn readsNothing(comptime op: M.Operation, call: Rt.StepCall(op)) bool {
+    return switch (op) {
+        .@"Op.SaveDiffSettings" => call.action != .@"diffSettings.hideWhitespace.toggle",
+        .@"Op.SaveHistoryOptions" => call.action != .@"history.order.set",
+        else => false,
+    };
+}
+
 /// The status that ends a call of `op`, once its commands ended: of the
 /// repository it acts on or makes current. Null for an operation without one,
 /// and once it was read.
@@ -1802,16 +1792,13 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
     if (comptime !@hasField(M.Next(op), "Git.Status")) return null;
     const kept = call.kept;
     if (kept.status_read) return null;
-    // A change of the layout of a diff reads nothing: its rows are made of the diff held.
-    if (comptime op == .@"Op.SaveDiffSettings") if (call.action != .@"diffSettings.hideWhitespace.toggle") return null;
-    // Nor does the graph shown or hidden: its rows are made of the commits held.
-    if (comptime op == .@"Op.SaveHistoryOptions") if (call.action != .@"history.order.set") return null;
+    if (readsNothing(op, call)) return null;
     // The working tree read in, and the repository of the list it is of (ADR 0244).
+    if (comptime looksAmongCandidates(op)) {
+        if (kept.candidates.len == 0) return null;
+        return statusOf(app, op, call, kept.candidates[0]);
+    }
     const read: ?t.OpenRepository = switch (op) {
-        .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => if (kept.candidates.len != 0)
-            kept.candidates[0]
-        else
-            null,
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.RelocateRepository",

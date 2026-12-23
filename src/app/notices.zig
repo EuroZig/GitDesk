@@ -77,7 +77,10 @@ pub fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: Op
     const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null or
         std.mem.findScalar(M.View, call.stack, .ConfirmOverwriteStashDialog) != null;
     if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
-    if (op == .@"Op.Fetch" and fetchFailedAgain(app, call.task, err)) return;
+    // A fetch of the working tree shown that GitDesk started by itself, and that fails as the last
+    // fetch of its remote did, says nothing new. A fetch that failed otherwise ends that; one that
+    // didn't run leaves it (docs/adr/index.md#0165).
+    if (comptime op == .@"Op.Fetch") if (failedAgain(app, &app.fetch_failed, call.task, err)) return;
     // Another operation never runs concurrently, nor restores a stash (`texts.Noticed`).
     const as = comptime texts.noticed(op);
     const noticed = as orelse return;
@@ -90,14 +93,6 @@ pub fn failed(app: *Window, comptime op: M.Operation, call: Rt.Call(op), err: Op
     // No dialog shows the failure of a concurrent call.
     if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
         setNotice(app, noticed, call.id, call.task, err);
-}
-
-/// A fetch of the working tree shown failed with `err`: whether it is one GitDesk started by
-/// itself, `task`, that fails as the last fetch of its remote did, with `Remote.Failed`, and so
-/// says nothing new. A fetch that failed otherwise ends that; one that didn't run leaves it
-/// (docs/adr/index.md#0165).
-fn fetchFailedAgain(app: *Window, task: ?M.Task, err: OpError) bool {
-    return failedAgain(app, &app.fetch_failed, task, err);
 }
 
 /// Whether a failure `err` of a call of `task` is one GitDesk started by itself that fails as the
@@ -122,7 +117,7 @@ fn failedAgain(app: *Window, last: *core.Held(FetchedRemote), task: ?M.Task, err
 /// failed with `err`: the call counts as done, and the notice says that the issues were not synced,
 /// and why, until a sync goes through (`issuesSynced`). Behind a fetch GitDesk starts by itself, a
 /// sync that fails as the last one of its remote did says nothing new, as such a fetch does
-/// (`fetchFailedAgain`): the notice stays as it is, and a notice of a fetch that failed goes as the
+/// (`failed`): the notice stays as it is, and a notice of a fetch that failed goes as the
 /// fetch ends done.
 pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, err: OpError) void {
     if (failedAgain(app, &app.sync_failed, task, err)) return;

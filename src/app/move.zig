@@ -19,7 +19,7 @@ pub fn moved(app: *const Window) ?[]const []const u8 {
 
 /// The commits `commit.reorder` moves from the menu of the commit `sha`, newest first: the
 /// commits selected, where it is one of them and each can be written again, as a drag takes
-/// them; else that commit.
+/// them; else that commit. What it allocates is of `a`, an arena.
 pub fn reorderedWith(app: *const Window, a: Allocator, sha: []const u8) []const []const u8 {
     const picked = app.selection.commits.get() orelse &.{};
     const all_rewritable = for (picked) |one| {
@@ -29,7 +29,6 @@ pub fn reorderedWith(app: *const Window, a: Allocator, sha: []const u8) []const 
     // Each is loaded, among those that can be written again, and named once (`Selection.consistent`):
     // in the order of their places, newest first.
     const places = must(a.alloc(usize, picked.len));
-    defer a.free(places);
     for (places, picked) |*place, one| place.* = app.commitIndex(one).?;
     std.mem.sort(usize, places, {}, std.sort.asc(usize));
     const loaded = app.loadedCommits();

@@ -20,7 +20,7 @@
 # stays, with its build cache, for the next command of the same name, which starts at once and
 # compiles only what changed: `-k suite -t ccx33` for the suites of a day of work, and `-x suite`
 # at its end. Each way the script lists the servers there are as it ends, and fails where that
-list or a deletion fails, as a server may then still be billed. Each is named
+# list or a deletion fails, as a server may then still be billed. Each is named
 # gitdesk-sim-<name or time> and labelled purpose=gitdesk-sim, in the project of the context, and
 # can be deleted in Hetzner's console as well.
 #

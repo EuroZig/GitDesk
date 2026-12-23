@@ -119,12 +119,16 @@ pub fn applyPatchWithheld(
     operation: ?t.Operation,
     conflicted: u32,
 ) []const u8 {
-    const same: t.ChangesPatchWithheld = switch (reason) {
-        .noRepository => .noRepository,
-        .conflicted => .conflicted,
-        .waiting => .waiting,
+    return patchFilesWithheld(a, language, widened(t.ChangesPatchWithheld, reason), operation, conflicted);
+}
+
+/// `reason`, a case of a reason whose cases are some of `Wide`'s, as the case of `Wide` of its name.
+/// It is inline so that a case known at compile time, one of the cases a reason shares with `Wide`
+/// beside its own, is widened alone.
+pub inline fn widened(comptime Wide: type, reason: anytype) Wide {
+    return switch (reason) {
+        inline else => |same| @field(Wide, @tagName(same)),
     };
-    return patchFilesWithheld(a, language, same, operation, conflicted);
 }
 
 /// Why Stash Checked Files is not offered, as `stashWithheld` says it, or no box is checked, or
@@ -139,13 +143,7 @@ pub fn stashCheckedWithheld(
     return switch (reason) {
         .noneChecked => plain(language, .none_checked),
         .allChecked => plain(language, .all_checked),
-        inline else => |same| stashWithheld(
-            a,
-            language,
-            @field(t.StashWithheld, @tagName(same)),
-            operation,
-            conflicted,
-        ),
+        inline else => |same| stashWithheld(a, language, widened(t.StashWithheld, same), operation, conflicted),
     };
 }
 

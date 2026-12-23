@@ -215,7 +215,7 @@ fn useSide(a: Allocator, language: Language, change: t.SideChange, by: SideName)
     };
 }
 
-test "the conflicts dialog's buttons and its own titles are in title case, and so are the form dialogs'" {
+test "the conflicts dialog's buttons and its own titles are in title case" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -233,9 +233,6 @@ test "the conflicts dialog's buttons and its own titles are in title case, and s
             if (model.skipButton) |button| try expectTitleCase(.english, button);
         }
     }
-    try expectTitleCase(.english, plain(.english, .start_rebase));
-    try expectTitleCase(.english, plain(.english, .cherry_pick_title));
-    try expectTitleCase(.english, plain(.english, .cherry_pick_button));
 }
 
 test "a banner names what waits and counts the conflicted files" {

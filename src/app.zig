@@ -1621,9 +1621,7 @@ pub const Window = struct {
             .canCommitFixup,
             .canAutosquash,
             => texts.selectedCommitsWithheld(a, in, M.ReasonOf(condition), reason, waiting),
-            .entrySelected => texts.entryWithheld(a, in, switch (reason) {
-                .noEntry => .noEntry,
-            }, waiting),
+            .entrySelected => texts.entryWithheld(a, in, texts.widened(t.ResetToEntryWithheld, reason), waiting),
             .canResetToEntry => texts.entryWithheld(a, in, reason, waiting),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,

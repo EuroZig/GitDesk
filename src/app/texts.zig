@@ -97,6 +97,7 @@ pub const mergeComparedWithheld = withheld.mergeComparedWithheld;
 pub const compareWithheld = withheld.compareWithheld;
 pub const selectedCommitsWithheld = withheld.selectedCommitsWithheld;
 pub const entryWithheld = withheld.entryWithheld;
+pub const widened = withheld.widened;
 pub const oneFileWithheld = withheld.oneFileWithheld;
 pub const diffToolWithheld = withheld.diffToolWithheld;
 pub const filesWithheld = withheld.filesWithheld;
@@ -139,7 +140,7 @@ pub const tagAt = form_dialogs.tagAt;
 pub const editMessageOf = form_dialogs.editMessageOf;
 pub const noRemoteToPublish = form_dialogs.noRemoteToPublish;
 pub const ssh_command_mark = form_dialogs.ssh_command_mark;
-pub const underHome = form_dialogs.underHome;
+pub const underHome = words.underHome;
 pub const clonesInto = form_dialogs.clonesInto;
 pub const mergeInto = form_dialogs.mergeInto;
 pub const rebaseTitle = form_dialogs.rebaseTitle;
@@ -282,5 +283,6 @@ test {
     _ = outside;
     _ = files;
     _ = completion;
+    _ = authors;
     _ = log;
 }

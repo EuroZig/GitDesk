@@ -5,11 +5,12 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const must = @import("uim").must;
-const t = @import("../../app.zig").t;
+const core = @import("../../app.zig");
+const t = core.t;
 const words = @import("gitdesk_machine").words;
 const say = words.say;
 const Language = t.Language;
-const underHome = @import("form_dialogs.zig").underHome;
+const underHome = @import("words.zig").underHome;
 
 /// The title of the dialog that signs in to `host` for git.
 pub fn signIn(a: Allocator, language: Language, host: []const u8) []const u8 {
@@ -44,13 +45,10 @@ fn keyCut(key: []const u8) bool {
 
 /// `text` without the bytes of a UTF-8 character it ends in before the character is whole.
 fn wholeCharacters(text: []const u8) []const u8 {
-    // The last character starts at the last byte that continues none, at most four from the end.
-    var start = text.len;
-    while (start > 0 and text.len - start < 4) {
-        start -= 1;
-        if (text[start] & 0xC0 != 0x80) break;
-    }
-    if (start == text.len) return text;
+    // The last character starts at the last byte that continues none.
+    if (text.len == 0) return text;
+    var start = text.len - 1;
+    while (start > 0 and core.insideCharacter(text, start)) start -= 1;
     const length = std.unicode.utf8ByteSequenceLength(text[start]) catch return text;
     return if (start + length > text.len) text[0..start] else text;
 }

@@ -4,11 +4,9 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const uim = @import("uim");
 const core = @import("../../app.zig");
 const M = core.M;
 const t = core.t;
-const must = uim.must;
 const words = @import("gitdesk_machine").words;
 const say = words.say;
 const plain = words.plain;
@@ -178,24 +176,11 @@ pub fn noRemoteToPublish(a: Allocator, language: Language, branch: []const u8) [
 /// config, which no language translates.
 pub const ssh_command_mark = "core.sshCommand";
 
-/// `path` as the settings and git's questions show it: with `~` for the home `home` it is in.
-pub fn underHome(a: Allocator, home: ?[]const u8, path: []const u8) []const u8 {
-    const folder = std.mem.trimEnd(u8, home orelse return path, "/");
-    if (folder.len == 0 or !std.mem.startsWith(u8, path, folder)) return path;
-    const rest = path[folder.len..];
-    if (rest.len == 0) return "~";
-    if (rest[0] != '/') return path;
-    return must(std.mem.concat(a, u8, &.{ "~", rest }));
-}
-
-test underHome {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    try std.testing.expectEqualStrings("~/.ssh/id", underHome(a, "/Users/ada", "/Users/ada/.ssh/id"));
-    try std.testing.expectEqualStrings("~/.ssh/id", underHome(a, "/Users/ada/", "/Users/ada/.ssh/id"));
-    try std.testing.expectEqualStrings("/Users/adam/id", underHome(a, "/Users/ada", "/Users/adam/id"));
-    try std.testing.expectEqualStrings("/keys/id", underHome(a, null, "/keys/id"));
+test "the form dialogs' titles and buttons of a rebase and a cherry-pick are in title case" {
+    const expectTitleCase = @import("words.zig").expectTitleCase;
+    try expectTitleCase(.english, plain(.english, .start_rebase));
+    try expectTitleCase(.english, plain(.english, .cherry_pick_title));
+    try expectTitleCase(.english, plain(.english, .cherry_pick_button));
 }
 
 /// What the clone dialog says under its Local Path: the folder the clone makes, `folder`.

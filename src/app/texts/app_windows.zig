@@ -33,7 +33,7 @@ pub fn keyMark(a: Allocator, language: Language, key: SigningKey) []const u8 {
 /// The name of a key the config names that none found is: an SSH key the config holds itself, by
 /// its kind; any other by its id, as `user.signingKey` has it.
 pub fn keyName(a: Allocator, language: Language, key: SigningKeyId) []const u8 {
-    if (!std.mem.startsWith(u8, key.id, "key::")) return key.id;
+    if (!key.literal()) return key.id;
     return say(a, language, .key_of_kind, .{ .kind = key.format.text(language) });
 }
 

@@ -182,8 +182,8 @@ pub fn tipCommitted(a: Allocator, c: Clock, committed: i64) []const u8 {
         .hours = .committed_hours_ago,
         .days = .committed_days_ago,
     };
-    const at = clock(a, committed, c.utc_offset);
-    return ago(a, c, ages, committed) orelse say(a, c.language, .committed_at, .{ .at = at });
+    return ago(a, c, ages, committed) orelse
+        say(a, c.language, .committed_at, .{ .at = clock(a, committed, c.utc_offset) });
 }
 
 /// The initials of a name, for an avatar: the first letter of its first word and of its last,

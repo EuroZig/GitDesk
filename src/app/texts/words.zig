@@ -1,5 +1,5 @@
-//! The words the areas of the texts share: names in a sentence, an operation that waits, a commit
-//! as a dialog names it, and English's title case. Their words in each language are in
+//! The words the areas of the texts share: names in a sentence, an operation that waits, a path
+//! from the home, a commit as a dialog names it, and English's title case. Their words in each language are in
 //! `src/words/en/words.zig`.
 
 const std = @import("std");
@@ -112,6 +112,26 @@ test "a title in title case has a capital on each word but the small ones inside
     try std.testing.expect(!titleCased("Abort applying patches"));
     try std.testing.expect(!titleCased("to Begin"));
     try std.testing.expect(!titleCased("Begin to"));
+}
+
+/// `path` as the settings and git's questions show it: with `~` for the home `home` it is in.
+pub fn underHome(a: Allocator, home: ?[]const u8, path: []const u8) []const u8 {
+    const folder = std.mem.trimEnd(u8, home orelse return path, "/");
+    if (folder.len == 0 or !std.mem.startsWith(u8, path, folder)) return path;
+    const rest = path[folder.len..];
+    if (rest.len == 0) return "~";
+    if (rest[0] != '/') return path;
+    return must(std.mem.concat(a, u8, &.{ "~", rest }));
+}
+
+test underHome {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("~/.ssh/id", underHome(a, "/Users/ada", "/Users/ada/.ssh/id"));
+    try std.testing.expectEqualStrings("~/.ssh/id", underHome(a, "/Users/ada/", "/Users/ada/.ssh/id"));
+    try std.testing.expectEqualStrings("/Users/adam/id", underHome(a, "/Users/ada", "/Users/adam/id"));
+    try std.testing.expectEqualStrings("/keys/id", underHome(a, null, "/keys/id"));
 }
 
 /// A commit by the first characters of its sha, as the texts and the history's details name it:

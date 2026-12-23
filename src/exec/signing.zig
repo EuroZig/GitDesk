@@ -168,8 +168,9 @@ fn agentKeys(a: std.mem.Allocator, listed: []const u8, files: []const []const u8
     next: while (lines.next()) |line| {
         const key = publicKey(line) orelse continue;
         for (files) |file| if (std.mem.eql(u8, file, key.data)) continue :next;
+        const id = try std.mem.concat(a, u8, &.{ t.SigningKeyId.literal_prefix, key.type, " ", key.data });
         try found.append(a, .{
-            .key = .{ .format = .ssh, .id = try std.mem.concat(a, u8, &.{ "key::", key.type, " ", key.data }) },
+            .key = .{ .format = .ssh, .id = id },
             .name = if (key.comment.len != 0) key.comment else key.type,
         });
     }

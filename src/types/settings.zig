@@ -717,6 +717,14 @@ pub const Signing = struct {
 pub const SigningKeyId = struct {
     format: SigningFormat = .openpgp,
     id: []const u8,
+
+    /// What git's `user.signingKey` starts with where it holds an SSH public key itself.
+    pub const literal_prefix = "key::";
+
+    /// Whether the id is an SSH public key itself, not a file's path or a GPG key's fingerprint.
+    pub fn literal(key: SigningKeyId) bool {
+        return std.mem.startsWith(u8, key.id, literal_prefix);
+    }
 };
 
 /// A key that can sign, which the settings offer: those of GPG with a secret key that signs, and

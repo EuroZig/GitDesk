@@ -211,12 +211,6 @@ test "the gutter's menu counts the lines it discards" {
     try std.testing.expectEqualStrings("Discard Modified Lines\u{2026}", discardRun(a, en, .modified, 2));
     try std.testing.expectEqualStrings("Discard Added Line\u{2026}", discardRun(a, en, .added, 1));
     try std.testing.expectEqualStrings("Discard Removed Lines\u{2026}", discardRun(a, en, .removed, 3));
-    // A mark of the gutter says what a click on it does, as `diff.hunk.toggleInclude` toggles a hunk
-    // and `diff.line.toggleInclude` a run of Words.
-    try std.testing.expectEqualStrings(
-        "Partly included in the next commit: click to include all of it",
-        t.Inclusion.text(.some, .english),
-    );
 }
 
 test "the changes view counts the files that show against all, and the options of the filter count theirs" {

@@ -17,8 +17,10 @@
 #   4. runs the fast tests in a test slot from the worktree, where the rebase moved the branch
 #   5. fast-forwards `main` in the main checkout to the branch
 #   6. removes the worktree, unlocked first where it is locked, and deletes the branch
-#   7. closes each issue with the commit on `main` whose trailer `Issue:` names it, or the
-#      branch's last where none does, and clears its workflow state
+#   7. closes each issue with the newest commit the branch brings to `main` whose trailer
+#      `Issue:` names it, in any case and by the id or a prefix either way, as the commit hook
+#      takes it; or with the branch's last where none does, which it says; and clears its
+#      workflow state
 #
 # Where stage 3 or 4 fails, the branch is set back to the commit it was on, so that the
 # worktree, the branch and `main` are as they were. Stage 7 can't be undone: where it fails for
@@ -136,10 +138,32 @@ git -C "$main_checkout" worktree remove "$worktree" || fail 6 "$worktree is not 
 git -C "$main_checkout" branch --quiet -d "$branch" || fail 6 "$branch is not deleted"
 say "$worktree and $branch are removed"
 
+# Says whether the id `$1` of a trailer and the issue `$2` given are one issue: either is a prefix
+# of the other, as .githooks/commit-msg takes an id or a prefix of it.
+names() {
+    [ -n "$1" ] || return 1
+    case $2 in "$1"*) return 0 ;; esac
+    case $1 in "$2"*) return 0 ;; esac
+    return 1
+}
+
 # 7. The issues, closed.
 for issue in "$@"; do
-    fixed=$(git -C "$main_checkout" log -1 --format=%H -E --grep="^Issue:.*$issue" "$main_before..$tip")
-    [ -n "$fixed" ] || fixed=$tip
+    issue=$(printf '%s' "$issue" | tr '[:upper:]' '[:lower:]')
+    fixed=
+    while read -r commit values; do
+        for id in $(printf '%s' "$values" | tr ',' ' ' | tr '[:upper:]' '[:lower:]'); do
+            if names "$id" "$issue"; then
+                fixed=$commit
+                break 2
+            fi
+        done
+    done < <(git -C "$main_checkout" log --format='%H %(trailers:key=Issue,valueonly,separator=%x2C)' \
+        "$main_before..$tip")
+    if [ -z "$fixed" ]; then
+        fixed=$tip
+        echo "land.sh: no trailer Issue: on main names $issue: it is closed with the branch's last, $tip" >&2
+    fi
     git -C "$main_checkout" issue state "$issue" --close --fixed-by "$fixed" >/dev/null ||
         fail 7 "issue $issue is not closed"
     git -C "$main_checkout" issue edit "$issue" --no-workflow >/dev/null ||

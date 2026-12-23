@@ -957,7 +957,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   the test of the tokeniser (`tools/syntax_reference.js`), the rules of GitDesk's layers, which
   the app
   core's test and the test of the layers read, the script that lands a worktree's branch on `main`
-  and closes its issues (`tools/land.sh`), the script that deletes the rented servers nothing has
+  and closes its issues (`tools/land.sh`), with the test of the commits it closes them with
+  (`tools/land.test.sh`), the script that deletes the rented servers nothing has
   used for two hours (`tools/cloud-watch.sh`), the script that runs a suite in a slot and logs
   how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the runner of the smoke
   test in the session of a second user (`tools/smoke-runner.sh`), the planter of faults in

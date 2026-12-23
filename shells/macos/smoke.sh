@@ -3202,6 +3202,7 @@ expect history.summary Spell a number
 select commit:$cited
 expect history.summary Fix #$ishort in numbers.txt
 linedrag history.description 1 1
+run printf nothing | pbcopy
 key cmd+c
 pasteboard Ada @ada-l changed numbers.txt in $short.
 width 760
@@ -4124,6 +4125,7 @@ rightclick sidebar.refs/heads/feature/api
 item menu.parentBranch Parent Branch
 checked menu.parentBranch:main
 unchecked menu.parentBranch:
+noitem menu.parentBranch:feature/ui
 snapshot $out/61a-parent-branch-menu
 closemenu
 rightclick sidebar.refs/heads/feature/ui
@@ -6001,7 +6003,8 @@ order issues.list issue:$tag issue:$sign
 quit
 SCRIPT
 session
-grep -q '"order"' "$tmp/state/state.json"
+tr -d ' \n' < "$tmp/state/state.json" |
+    grep -qF '"order":{"first":{"criterion":"priority","reversed":true},"then":{"criterion":"state","reversed":true}}'
 # Opened again, the window sorts the list as it was: the lowest priority first, then done work
 # first; None takes the second criterion away.
 cat > "$tmp/script" <<SCRIPT
@@ -6137,7 +6140,9 @@ wait card:$sort
 quit
 SCRIPT
 session
-grep -q '"boardOrder"' "$tmp/state/state.json"
+board_order='"boardOrder":{"first":{"criterion":"priority","reversed":false},'
+board_order+='"then":{"criterion":"rank","reversed":false}}'
+tr -d ' \n' < "$tmp/state/state.json" | grep -qF "$board_order"
 # Opened again, the window sorts the board as it was.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -6907,7 +6912,7 @@ snapshot $out/14a-dont-show-again
 click dialog.submit
 rows changes.files 1
 gone dialog.title
-run grep -Eq '"discardingChanges": ?false' $tmp/state/state.json
+holds grep -Eq '"discardingChanges": ?false' $tmp/state/state.json
 run echo changed >> $tmp/repo/numbers.txt
 activate
 rows changes.files 2
@@ -7441,9 +7446,10 @@ part_tags() {
 begin tags
 numbers_repo
 open_repo
-# Its menu deletes one of them; the Branch menu words the update from the default branch. The
-# cherry-pick dialog offers a new branch, and amend mode is entered from the commit's menu and left.
-git commit -q --allow-empty -m "Over the merge"
+# The last commit has the tags v0.1 and v0.2: its menu deletes one of them; the Branch menu words the
+# update from the default branch. The cherry-pick dialog offers a new branch, and amend mode is
+# entered from the commit's menu and left.
+git commit -q --allow-empty -m "Tag twice"
 git tag v0.1
 git tag v0.2
 head="$(git rev-parse HEAD)"
@@ -7468,7 +7474,7 @@ gone dialog.title
 rightclick commit:$head
 item menu.deleteTag Delete Tag v0.1
 closemenu
-# Cherry-picking offers a new branch; reordering shows its mode, which leads back to the history.
+# Cherry-picking offers a new branch, and is cancelled.
 rightclick commit:$head
 pick menu.cherryPick
 wait dialog.newBranch
@@ -7490,11 +7496,11 @@ state dialog.dontShowAgain on
 snapshot $out/14j-amend-force-push
 click dialog.submit
 gone dialog.title
-run grep -Eq '"forcePushing": ?false' $tmp/state/state.json
-expect commit.amending Amending: Over the merge
+holds grep -Eq '"forcePushing": ?false' $tmp/state/state.json
+expect commit.amending Amending: Tag twice
 expect amend.stop Cancel Amend
 expect commit.submit Amend last commit
-expect commit.summary Over the merge
+expect commit.summary Tag twice
 snapshot $out/14j-amend
 click amend.stop
 gone amend.stop
@@ -7720,10 +7726,11 @@ expect field:summary Count to ten
 expect field:description So that the numbers start small.
 expect field:description Count to twenty
 expect field:description Co-Authored-By: Bo <bo@example.com>
-run test "\$(git -C $tmp/repo log -1 --format=%s)" = "Count to thirty"
 snapshot $out/14o-squash-message
 click dialog.cancel
 gone dialog.title
+idle
+run test "\$(git -C $tmp/repo rev-parse HEAD)" = $newest
 drop commit:$newest commit:$onto
 expect field:summary Count to ten
 type field:summary
@@ -7785,6 +7792,8 @@ expect field:summary Count to thirty
 expect field:description Count to twenty
 click dialog.cancel
 gone dialog.title
+idle
+run test "\$(git -C $tmp/repo rev-parse HEAD)" = $newest
 menubartitle menubar.commit.squash Squash 2 Commits…
 menubarmenu Commit
 item menubar.commit.squash Squash 2 Commits…
@@ -7893,6 +7902,7 @@ menubarhelp menubar.history.autosquash The branch has no fixup or squash commit 
 rightclick commit:$older
 item menu.createFixup Create Fixup Commit
 item menu.createSquash Create Squash Commit
+noitem menu.autosquash
 pick menu.createFixup
 expect history.count 4
 select sidebar.changes
@@ -9462,7 +9472,7 @@ quit
 SCRIPT
 session
 test "$(git branch --show-current)" = "feature"
-test -z "$(git status --porcelain --untracked-files=no | grep -v '^A  new.txt$')"
+test "$(git status --porcelain --untracked-files=no)" = "A  new.txt"
 }
 
 # ---- sheets and the settings freed once closed ----
@@ -9615,7 +9625,7 @@ state dialog.dontShowAgain on
 snapshot $out/22-force-push
 click dialog.submit
 gone dialog.title
-run grep -Eq '"forcePushing": ?false' $tmp/state/state.json
+holds grep -Eq '"forcePushing": ?false' $tmp/state/state.json
 # The branch and its remote diverged: the badge counts both, and the menu offers a force push.
 wait toolbar.remote.badge
 snapshot $out/23-diverged
@@ -9939,7 +9949,7 @@ expect commit.last Committed: Add the cover
 snapshot $out/44c-lfs-committed
 quit
 SCRIPT
-(export PATH=/usr/bin:/bin:/usr/sbin:/sbin; session)
+PATH=/usr/bin:/bin:/usr/sbin:/sbin session
 test "$(git cat-file -p HEAD:cover.psd | head -n 1)" = "version https://git-lfs.github.com/spec/v1"
 # Changed, its diff says it is stored with Git LFS, with the old size and the new one, in place of
 # the lines of its pointer.
@@ -9951,7 +9961,7 @@ expect diff.placeholder Size: 8 B → 14 B
 snapshot $out/44d-lfs-diff
 quit
 SCRIPT
-(export PATH=/usr/bin:/bin:/usr/sbin:/sbin; session)
+PATH=/usr/bin:/bin:/usr/sbin:/sbin session
 }
 
 # ---- files too large for a commit ----
@@ -10317,7 +10327,7 @@ nodrop commit:$topic sidebar.refs/remotes/origin/main
 reveal sidebar.refs/heads/pick
 drop commit:$topic sidebar.refs/heads/pick
 reveal sidebar.refs/heads/pick.current
-run test "\$(git -C $tmp/repo log -1 --format=%s pick)" = "Add topic"
+holds test "\$(git -C $tmp/repo log -1 --format=%s pick)" = "Add topic"
 click sidebar.refs/heads/pick
 expect history.title pick
 wait history.count
@@ -10427,7 +10437,7 @@ type field:url $tmp/remote.git
 snapshot $out/27c-edit-remote-url
 click dialog.submit
 gone dialog.title
-run test "\$(git -C $tmp/repo remote get-url fork)" = "$tmp/remote.git"
+holds test "\$(git -C $tmp/repo remote get-url fork)" = "$tmp/remote.git"
 rightclick sidebar.refs/remotes/origin/
 pick menu.removeRemote
 expect dialog.title Remove Remote
@@ -11672,7 +11682,7 @@ wait dialog.submit
 click dialog.submit
 gone dialog.title
 expect toolbar.repository First app
-run grep -q '"First app"' $tmp/state/state.json
+holds grep -q '"First app"' $tmp/state/state.json
 menubar menubar.repository.alias.edit
 expect dialog.title Edit Alias
 expect dialog.submit Save
@@ -11681,7 +11691,7 @@ click dialog.cancel
 gone dialog.title
 menubar menubar.repository.alias.remove
 expect toolbar.repository one
-run ! grep -q '"First app"' $tmp/state/state.json
+holds ! grep -q '"First app"' $tmp/state/state.json
 click toolbar.repository
 checked repository:$tmp/one
 closemenu
